@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from world.checks.types import CheckResult
+    from world.checks.types import CheckResult, ModifierBreakdown
     from world.magic.types.place_conditions import PlaceResist
     from world.magic.types.techniques import SoulfrayWarning
     from world.standoffs.models import StandoffReveal
@@ -34,6 +34,10 @@ class StandoffActionResult:
     soulfray_warning: SoulfrayWarning | None = None
     # What a place did to a display's cast (#3771): sent to the caster after the room line.
     place_resists: tuple[PlaceResist, ...] = ()
+    # The roll the verb made and the modifiers it gathered, for the action to record against
+    # the room's line (None for a verb that rolled nothing or was refused).
+    check_result: CheckResult | None = None
+    check_breakdown: ModifierBreakdown | None = None
 
 
 @dataclass(frozen=True)

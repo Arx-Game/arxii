@@ -4,17 +4,21 @@ Governing invariant (RATIFIED -- Tehom, 2026-07-09): **GMs can never invent chec
 or consequence pools on whim.** Every code path in this module resolves against an
 authored catalog row (``CheckType``, a ``DifficultyChoice`` band, a ``Trait``, or a
 ``ConditionTemplate``) -- there is no integer difficulty parameter, no free-form
-stat/skill passthrough, and no ``ConsequenceOutcome``/consequence-pool reference
-anywhere here. ``InvokeCatalogCheckAction`` rolls the target's check through
+stat/skill passthrough, and no consequence-pool reference anywhere here.
+``InvokeCatalogCheckAction`` rolls the target's check through
 ``perform_check_with_modifiers`` (the target's own gear, buffs and conditions count, as on
-every other check, #4629) and returns a graded, number-free result to the invoking GM
-only; it never selects, composes, or fires a consequence pool.
+every other check, #4629) at the GM word's gap from the level the scene measures the target
+at, writes the result line to the scene's feed, records the roll as a pool-less
+``ConsequenceOutcome``, and returns the line to the invoking GM; it never selects, composes,
+or fires a consequence pool.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
+
+from django.db import transaction
 
 from actions.base import Action
 from actions.definitions.gm_shift import resolve_band_shift
@@ -23,7 +27,7 @@ from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from commands.utils.gm_resolution import resolve_model_by_pk_or_name
 from world.gm.constants import GMLevel
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
+from world.scenes.constants import InteractionMode
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -118,8 +122,7 @@ class InvokeCatalogCheckAction(Action):
     distinctions, the scene) are gathered through ``perform_check_with_modifiers`` as
     on every other check (#4629): they are the character's, not the GM's invention, and
     the same check must resolve the same at every table. It never selects, composes,
-    or fires a ``ConsequenceOutcome``/consequence pool, and no parameter on this action
-    could.
+    or fires a consequence pool, and no parameter on this action could.
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.SENIOR)`` — the ad-hoc check
     is a staff/senior stopgap for impromptu moments no authored situation covers.
@@ -133,9 +136,10 @@ class InvokeCatalogCheckAction(Action):
       the catalog. The paved road to finding the right check (Decision 4).
     - ``target`` set: invoke mode, described above.
 
-    The result is graded and number-free (``CheckResult.outcome_name`` only --
-    never raw points/roll/success_level) and goes to the invoking GM only; no
-    audit model records it (Decision 6) -- the GM narrates via pose.
+    The result is the shared text line (``result_text``). It is written to the scene's
+    feed as an outcome line attributed to the target's active persona and recorded as a
+    ``ConsequenceOutcome``; a target with no character sheet, or standing where no scene
+    is running, gets the line returned to the invoking GM only.
     """
 
     key: str = "gm_invoke_check"
@@ -159,7 +163,7 @@ class InvokeCatalogCheckAction(Action):
         target = _resolve_gm_target(kwargs)
         if target is None:
             return ActionResult(success=False, message="No such target.")
-        return self._invoke(target, kwargs)
+        return self._invoke(actor, target, kwargs)
 
     def _find(self, kwargs: dict[str, Any]) -> ActionResult:
         from world.checks.catalog_invocation import (  # noqa: PLC0415
@@ -171,13 +175,25 @@ class InvokeCatalogCheckAction(Action):
         matches = search_catalog(query)
         return ActionResult(success=True, message=render_catalog_listing(query, matches))
 
-    def _invoke(self, target: ObjectDB, kwargs: dict[str, Any]) -> ActionResult:
+    def _invoke(self, actor: ObjectDB, target: ObjectDB, kwargs: dict[str, Any]) -> ActionResult:
+        from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
         from world.checks.catalog_invocation import (  # noqa: PLC0415
             resolve_band,
             resolve_check_type_ref,
         )
+        from world.checks.gm_words import gm_word_difficulty, measuring_level  # noqa: PLC0415
         from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
-        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.checks.text import result_text  # noqa: PLC0415
+        from world.mechanics.reactions import (  # noqa: PLC0415
+            ephemeral_scene_in,
+            tell_room_non_web,
+        )
+        from world.scenes.interaction_services import (  # noqa: PLC0415
+            get_active_scene,
+            record_interaction,
+            send_outcome_text_to_non_web,
+        )
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         resolved = resolve_check_type_ref(
             kwargs.get("check_type_ref"), not_found_hint=_CATALOG_HINT
@@ -199,17 +215,34 @@ class InvokeCatalogCheckAction(Action):
             return shift_result
         effective_band, shift_note = shift_result
 
+        scene = get_active_scene(target.location)
         result = perform_check_with_modifiers(
             target,
             check_type,
-            target_difficulty=DIFFICULTY_VALUES[effective_band],
-            scene=get_active_scene(target.location),
+            target_difficulty=gm_word_difficulty(effective_band, measuring_level(scene, target)),
+            scene=scene,
         )
-        band_label = DifficultyChoice(difficulty).label
-        message = (
-            f"{target.key}: {check_type.name} ({band_label}){shift_note} -> {result.outcome_name}"
-        )
-        return ActionResult(success=True, message=message)
+        sheet = target.character_sheet
+        persona = active_persona_for_sheet(sheet) if sheet is not None else None
+        line = result_text(result, who=persona.name if persona is not None else target.key)
+        if sheet is not None and persona is not None and scene is not None:
+            interaction = record_interaction(
+                character=target,
+                content=line,
+                mode=InteractionMode.OUTCOME,
+                persona=persona,
+                on_created=roll_recorder(sheet, result),
+            )
+            if interaction is not None:
+                transaction.on_commit(
+                    lambda: send_outcome_text_to_non_web(
+                        interaction, location=target.location, exclude=[actor]
+                    )
+                )
+            elif ephemeral_scene_in(target.location) is not None:
+                # An ephemeral scene keeps no row, so the room is told with no Interaction.
+                tell_room_non_web(target.location, [line], exclude=[actor])
+        return ActionResult(success=True, message=f"{line}{shift_note}")
 
 
 @dataclass

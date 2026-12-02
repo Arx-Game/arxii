@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
 import { refreshPlaceState } from '@/conditions/queries';
@@ -20,8 +21,11 @@ export function useRally(characterId: number | null, targetPersonaId: number) {
     })
       .then((result) => {
         if (result.message) {
-          if (isDispatchFailure(result)) toast.error(result.message);
-          else toast.success(result.message);
+          const { message } = result;
+          toastAfterWheel(() => {
+            if (isDispatchFailure(result)) toast.error(message);
+            else toast.success(message);
+          });
         }
         // The target's stage, and so this menu's list, may have changed.
         queryClient.invalidateQueries({ queryKey: ['persona-menu'] }).catch(() => {});

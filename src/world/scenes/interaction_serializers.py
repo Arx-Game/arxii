@@ -1,10 +1,12 @@
 import re as _re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from world.checks.serializers import CheckLineSerializer, roller_personas
 from world.conditions.thumbnail_services import persona_face_url
 from world.magic.serializers_reflection import (
     ReachFieldsMixin,
@@ -174,6 +176,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
         source="cached_action_links",
     )
     dramatic_moment_tags = serializers.SerializerMethodField()
+    check_lines = serializers.SerializerMethodField()
     narrates = serializers.SerializerMethodField()
     endorsee_sheet_id = serializers.SerializerMethodField()
     endorsable_resonances = serializers.SerializerMethodField()
@@ -231,6 +234,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
             "target_persona_ids",
             "action_links",
             "dramatic_moment_tags",
+            "check_lines",
             "narrates",
             "endorsable_resonances",
             "act_marks",
@@ -881,6 +885,25 @@ class InteractionListSerializer(serializers.ModelSerializer):
             ReactionAggregation(emoji=emoji, count=count, reacted=emoji in user_reacted)
             for emoji, count in counts.items()
         ]
+
+    @extend_schema_field(CheckLineSerializer(many=True))
+    def get_check_lines(self, obj: Interaction) -> list[dict[str, Any]]:
+        """The rolls recorded against this row, as their public check lines.
+
+        Built with no viewer and sent to everyone the row reaches, so it holds the check line
+        fields only. A roller is named by a face on this row, its writer or a persona it
+        targets, never by a character sheet id (#2378).
+        """
+        rows = sorted(
+            [*obj.cached_combat_check_outcomes, *obj.cached_action_check_outcomes],
+            key=lambda row: row.pk,
+        )
+        if not rows:
+            return []
+        context = {"roller_personas": roller_personas(rows, obj)}
+        return cast(
+            "list[dict[str, Any]]", CheckLineSerializer(rows, many=True, context=context).data
+        )
 
     def get_dramatic_moment_tags(self, obj: Interaction) -> list[dict]:
         """Dramatic-moment badges: label always public, ``character_sheet_id`` gated (#2378).

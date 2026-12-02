@@ -11,10 +11,11 @@ from world.vitals.types import DamageConsequenceResult
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from actions.models.consequence_pools import ConsequencePool
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import Consequence
+    from world.checks.models import CheckType, Consequence
     from world.checks.outcome_models import ConsequenceOutcome
-    from world.checks.types import CheckResult
+    from world.checks.types import CheckResult, ModifierBreakdown, PendingResolution
     from world.combat.constants import HeldGroundPassOutcome
     from world.combat.models import (
         Clash,
@@ -612,6 +613,22 @@ class WonOverSnapshot:
     instances: dict[int, list[ConditionInstance]]
     designations: dict[int, ConditionInstance]
     source_labels: dict[int, str]
+
+
+@dataclass(frozen=True)
+class AftermathRoll:
+    """One participant's aftermath roll, drawn and applied but not yet recorded.
+
+    ``complete_encounter`` rolls the aftermath for each fighter before anyone's digest row
+    exists. The roll is recorded against that fighter's own digest row when it is written,
+    so the roll's check line travels with the digest and with nothing else.
+    """
+
+    check_type: CheckType
+    pool: ConsequencePool
+    pending: PendingResolution
+    breakdown: ModifierBreakdown
+    summary: str
 
 
 @dataclass(frozen=True)

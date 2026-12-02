@@ -1723,6 +1723,8 @@ class MissionInstance(SharedMemoryModel):
     )
     started_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    # Set and cleared by ``settle_mission_pause`` (#5373), which replaced the function the
+    # help text names; rewording the text would need a migration for the text alone.
     is_paused = models.BooleanField(
         default=False,
         help_text=(

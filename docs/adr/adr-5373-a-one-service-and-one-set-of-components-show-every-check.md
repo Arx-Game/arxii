@@ -1,0 +1,7 @@
+# ADR-5373-A: One service and one set of components show every check
+
+Every check a player makes or watches is described by `describe_check` before the roll and by the recorded roll's line after it, and is drawn by the components in `frontend/src/checks/` (`CheckCard`, `CheckLine`, `CheckModifiers`, `CheckWheel`). A difficulty is the result chart's name plus the whole rank gap (`Hard (-1)`), never a number of points, and a modifier is a size word, never a value. The text form for telnet lives in `world/checks/text.py`, and one wheel (`world/checks/theater.py`) is built from the roll's chart and the outcomes authored for it, with one spin rule, and delivered to everyone who can see the roll's Interaction. Before this, about forty frontend surfaces and a dozen backend strings each showed a check their own way, and one screen showed "difficulty 8". This builds on ADR-0297 (every resolved outcome is delivered): its first decision stands, and its second decision, which gave the wheel to the roller and the target only as a single level, is superseded here by the audience of the roll's Interaction and the two-level wheel.
+
+**Rejected:** each feature rendering its own difficulty text, modifier list and wheel, which is how the surfaces drifted apart and how a bare point number reached a player.
+
+> Status: accepted · Source: issue #5373 · verify against `src/world/checks/display.py` (`describe_check`), `src/world/checks/text.py`, `src/world/checks/theater.py` (`build_wheel_payload`, `should_spin`, `deliver_wheel`) and `frontend/src/checks/`

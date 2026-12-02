@@ -585,9 +585,14 @@ export interface CharacterDraft {
   resonance_creation_points: number;
   /** The Magic-skill training pool, its fit bonuses and the allocation against it (#4659). */
   magic_training: MagicTraining;
-  /** The age range CG accepts for this draft; the server composes every cap (#3663). */
+  /**
+   * The age range CG accepts for this draft; the server composes every cap (#3663). The
+   * minimum rises with the career points spent on Lineage (#5202).
+   */
   age_min: number;
   age_max: number;
+  /** The career points the chosen age holds but the career picks do not spend (#5202). */
+  career_points_unspent: number;
   /** The game calendar's month names in order, January's first (#4185). */
   ic_month_names: string[];
   /** Distinctions the draft's visible, picked Upbringing answers grant (#3660). */
@@ -857,7 +862,7 @@ export interface CGCombatStyleOption {
 }
 
 /**
- * Technique row for the CG technique-options list (pool ∪ signature ∪ species gift).
+ * Technique row for the CG technique-options list (pool ∪ tradition grant ∪ species gift).
  * From GET /api/character-creation/technique-options/?draft_id=<id>&gift_id=<id>
  */
 export interface CGTechniqueOption {
@@ -878,22 +883,22 @@ export interface CGTechniqueOption {
 
 /**
  * One chosen technique's "make it yours" pick (#4099): a name/description, a
- * signature flourish, an early specialized form, and a price, each stored by
- * id (or null to clear). Saved at `DraftData.technique_personalizations`,
+ * perk on the technique's thread (#4458), an early specialized form, and a
+ * price, each stored by id (or null to clear). Saved at `DraftData.technique_personalizations`,
  * keyed by the technique's id as a string.
  */
 export interface TechniquePersonalizationPick {
   custom_name?: string;
   custom_description?: string;
-  signature_bonus_id?: number | null;
+  perk_id?: number | null;
   early_form_id?: number | null;
   price_id?: number | null;
 }
 
 /**
- * One flourish, form or price a "make it yours" pick can take (#4099). All
+ * One perk, form or price a "make it yours" pick can take (#4099). All
  * text (`name`, `gloss`, a component's name, `inflicts`) is staff-authored.
- * `consumes` / `inflicts` are a price's real cost: empty / null for a flourish
+ * `consumes` / `inflicts` are a price's real cost: empty / null for a perk
  * or a form.
  * From GET /api/character-creation/drafts/<id>/personalization-options/
  */
@@ -913,7 +918,7 @@ export interface PersonalizationOption {
 /**
  * Everything the "make it yours" panel can offer for one chosen technique
  * (#4099). `needs_resonance` is true before the Gift Resonance step runs —
- * flourishes and forms are resonance-gated, so both arrive empty until then.
+ * perks and forms are resonance-gated, so both arrive empty until then.
  * From GET /api/character-creation/drafts/<id>/personalization-options/
  */
 export interface TechniquePersonalizationOptions {

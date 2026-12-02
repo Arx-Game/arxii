@@ -243,6 +243,11 @@ the unified Persona identity system, and non-combat scene rounds.
   fallthrough on an unrecognized kind.
 
 ### `interaction_services.py` -- outcome delivery (#3807)
+- **An ephemeral scene writes no line** (#5373): `create_interaction` and
+  `create_action_interaction_core` return an unstored row (`Interaction.unstored`, negative
+  id) there, delivered like a stored one. A writer that points a foreign key at a returned row
+  assigns `Interaction.stored` (`None` when unstored). See "An ephemeral scene writes no
+  line" in `docs/systems/scenes.md`.
 - **`deliver_outcome_interaction(interaction, *, location)`**: the shared delivery seam for a
   persisted, system-authored outcome row (a resolved social-check result, a treatment outcome,
   a cast outcome pose). Registers a `transaction.on_commit` callback that pushes the WebSocket
@@ -252,6 +257,20 @@ the unified Persona identity system, and non-combat scene rounds.
   seam in the same or an enclosing function -- enforced by `tools/lint_undelivered_interaction.py`
   (the `undelivered-interaction` pre-commit hook) and the `outcome-delivery-reviewer` agent. See
   "Result delivery" in `docs/systems/scenes.md` and ADR-0297.
+- **`outcome_recipients(interaction, *, location)`** (#5373): the objects an Interaction reaches live,
+  the audience `push_interaction` delivers to. `deliver_wheel` (`world/checks/theater.py`) sends a
+  roll's wheel to this audience, so the wheel and the row it belongs to reach the same people. A
+  scene action's rolled steps are recorded against the result row (`_record_template_consequence_outcomes`),
+  and `InteractionListSerializer.get_check_lines` plus the live `interaction` frame carry them as
+  `check_lines`. Previously a social result scheduled staged wheels for the roller and target only;
+  now `_schedule_check_outcome_theater` delivers one two-level wheel per rolled step to that audience.
+  Telnet sessions of the same audience are sent each recorded roll's line ahead of
+  the row's narration (`tell_recorded_rolls_to_non_web`, `world/mechanics/reactions.py`, which
+  reads each roll back from the row, so a scene action's line has the same label and face as the
+  web's check line); the stored content is unchanged. It does the same for every roll recorded on
+  a row (fight rolls, favor invocations). A scene action's result row names its target as a
+  target persona and stores no receiver: a receiver row would make the feed treat it as directed
+  and hide it from a bystander the live push reached.
 - **`send_outcome_text_to_non_web(interaction, *, location)`**: the telnet-parity half of
   `deliver_outcome_interaction`, run immediately rather than on commit, for a caller that
   pushes the payload synchronously itself (combat's encounter OUTCOME line, which must land

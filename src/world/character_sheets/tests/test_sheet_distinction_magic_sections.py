@@ -130,8 +130,8 @@ class SheetMagicSectionTests(TestCase):
         from world.magic.factories import (
             CharacterTechniqueFactory,
             PriceFactory,
-            SignatureMotifBonusFactory,
             TechniqueFactory,
+            ThreadPerkFactory,
         )
         from world.magic.models import Thread
 
@@ -152,9 +152,7 @@ class SheetMagicSectionTests(TestCase):
             target_technique=technique,
             level=1,
         )
-        SignatureMotifBonusFactory(
-            name="Rime walks with you", required_resonance=resonance, min_crossing_level=30
-        )
+        ThreadPerkFactory(name="Rime walks with you", resonance=resonance, min_thread_level=30)
 
         lines = SHEET_SECTIONS["magic"](_command_for(self.character))
         text = "\n".join(lines)

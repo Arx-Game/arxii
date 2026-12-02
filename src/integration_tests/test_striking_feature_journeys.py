@@ -326,7 +326,7 @@ class AStrikingFeatureOnARollIsNotNamed(JourneyCase):
         (outcome,) = response.json()["results"]
         return outcome
 
-    def test_the_rolls_line_says_striking_feature_to_him_and_to_her(self) -> None:
+    def test_the_rolls_line_says_striking_feature_to_the_roller(self) -> None:
         with force_check_outcome(CheckOutcome.objects.get(name="Failure")):
             response = self.api(self.account_of(self.corvin)).post(
                 f"/api/actions/characters/{self.corvin.pk}/dispatch/",
@@ -344,9 +344,9 @@ class AStrikingFeatureOnARollIsNotNamed(JourneyCase):
 
         his = self._roll_as_read_by(self.corvin)
         hers = self._roll_as_read_by(self.maren)
+        # Menace counted on the roll; only the roller's list names it.
+        self.assertIn("Striking feature", [m["label"] for m in his["modifiers"]])
+        self.assertEqual(hers["modifiers"], [])
         for reader in (his, hers):
-            lines = [(m["source_kind"], m["source_label"], m["value"]) for m in reader["modifiers"]]
-            # Menace counted on the roll, under the kind of source it is.
-            self.assertIn(("character", "Striking feature", 2), lines)
             # The scar's name is nowhere in what the roll's readers are sent.
             self.assertNotIn("Burn scar", json.dumps(reader))

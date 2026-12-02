@@ -5,11 +5,13 @@ Provides read-only serialization of condition data for the character sheet
 conditions tab and other UI components.
 """
 
+from dataclasses import asdict
 from typing import Any
 
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
+from world.checks.serializers import CheckCardSerializer
 from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
@@ -318,7 +320,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
     def get_total_stages(self, obj: ConditionInstance) -> int | None:
         """Get total number of stages for progressive conditions."""
         if obj.condition.has_progression:
-            return obj.condition.stages.count()
+            return len(obj.condition.cached_stages)
         return None
 
     def get_severity_scale(self, obj: ConditionInstance) -> int:
@@ -333,7 +335,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         top = max(
             (
                 stage.severity_threshold
-                for stage in obj.condition.stages.all()
+                for stage in obj.condition.cached_stages
                 if stage.severity_threshold is not None
             ),
             default=0,
@@ -373,8 +375,8 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return obj.source_item.display_name
 
     def get_nudge_source(self, obj: ConditionInstance) -> str | None:
-        """For a held nudge, which part of the cast offers it: technique, signature or vow
-        (``NudgeSource``, #5347). None for a condition that is not waiting for an answer."""
+        """For a held nudge, which part of the cast offers it: technique, thread perk or vow
+        perk (``NudgeSource``, #5347). None for a condition that is not waiting for an answer."""
         if not obj.awaiting_consent:
             return None
         from world.conditions.consent import offer_of  # noqa: PLC0415
@@ -382,7 +384,7 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return offer_of(obj).source
 
     def get_nudge_source_name(self, obj: ConditionInstance) -> str | None:
-        """For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+        """For a held nudge, the thread perk's or vow perk's name ("" for the technique itself).
         None for a condition that is not waiting for an answer (#5347)."""
         if not obj.awaiting_consent:
             return None
@@ -518,11 +520,10 @@ class CompulsionActionCostSerializer(serializers.Serializer):
     label = serializers.CharField(
         allow_null=True, help_text="The action's display label; null when it has none."
     )
-    difficulty = serializers.IntegerField()
-    forbidden = serializers.BooleanField()
-    extra_difficulty = serializers.IntegerField(
-        help_text="What is added to the difficulty because the compulsion forbids the action."
+    check_card = CheckCardSerializer(
+        help_text="The resist roll for this action, at the difficulty it needs.",
     )
+    forbidden = serializers.BooleanField()
 
 
 class ForcedBurnBandSerializer(serializers.Serializer):
@@ -558,9 +559,9 @@ class CompulsionSerializer(serializers.Serializer):
     break_free_check_name = serializers.CharField(
         allow_null=True, help_text="The check Break Free rolls; null when it cannot be shaken off."
     )
-    break_free_difficulty = serializers.IntegerField(
+    break_free_card = CheckCardSerializer(
         allow_null=True,
-        help_text="The Break Free check's difficulty in points; null when it cannot be shaken off.",
+        help_text="The Break Free check as the bearer rolls it; null when it cannot be shaken off.",
     )
 
 
@@ -577,9 +578,8 @@ def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str,
             {
                 "action_key": c.action_key,
                 "label": c.label,
-                "difficulty": c.difficulty,
+                "check_card": asdict(c.check_card),
                 "forbidden": c.forbidden,
-                "extra_difficulty": c.extra_difficulty,
             }
             for c in summary.against
         ],
@@ -591,5 +591,7 @@ def serialize_compulsion_summary(summary: CompulsionSummary | None) -> dict[str,
         "resonance_name": summary.resonance_name,
         "break_free_mode": summary.break_free_mode,
         "break_free_check_name": summary.break_free_check_name,
-        "break_free_difficulty": summary.break_free_difficulty,
+        "break_free_card": (
+            asdict(summary.break_free_card) if summary.break_free_card is not None else None
+        ),
     }

@@ -30,7 +30,9 @@ from integration_tests.harness import JourneyCase
 from world.checks import services as check_services
 from world.checks.factories import CheckTypeCapabilityModifierFactory, CheckTypeFactory
 from world.checks.models import CheckCall
+from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
+from world.checks.text import result_text
 from world.checks.types import CheckResult
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.conditions.constants import DurationType
@@ -70,11 +72,6 @@ from world.vitals.models import CharacterVitals
 # Her own total (her level term), and her total with the gloves and the buff (5 each).
 OWN = 9
 GEARED = 19
-OWN_STANDING = "Incompetent (rank 0), 50% toward Novice (rank 1)"
-# 19 is Novice (rank 1, starts at 18), 1 of its 8 points: 12.5%, shown as 12%.
-GEARED_STANDING = "Novice (rank 1), 12% toward Rank 2"
-# Trivial is 15 points: 15 of rank 0's 18 points.
-AGAINST_TRIVIAL = "against Incompetent (rank 0), 83% toward Novice (rank 1)"
 # The quarry face challenge is authored at level 1: its baseline, 18 points, where rank 1 starts.
 AGAINST_QUARRY_FACE = "against Novice (rank 1)"
 # Her capability from the approach's technique, and the gloves and the buff.
@@ -184,24 +181,33 @@ class _TheOldQuarry(JourneyCase):
 class HerOwnCheckCountsHerGear(_TheOldQuarry):
     """``check <name>`` and answering a call read her gloves and her buff."""
 
-    def test_by_telnet_her_standing_counts_the_gloves_and_the_buff(self) -> None:
-        told = self.telnet(self.ysmay, "check Climbing at trivial")
-        self.assertIn(f"Your standing: {OWN_STANDING} {AGAINST_TRIVIAL}.", told)
+    def test_by_telnet_her_roll_counts_the_gloves_and_the_buff(self) -> None:
+        with rolls_seen() as rolls:
+            told = self.telnet(self.ysmay, "check Climbing at trivial")
+        (roll,) = rolls
+        self.assertEqual(roll.total_points, OWN)
+        self.assertIn(result_text(roll, who="Ysmay"), told)
 
         self.gear_up()
 
-        told = self.telnet(self.ysmay, "check Climbing at trivial")
-        self.assertIn("Ysmay attempts Climbing (Trivial) and", told)
-        self.assertIn(f"Your standing: {GEARED_STANDING} {AGAINST_TRIVIAL}.", told)
+        with rolls_seen() as rolls:
+            told = self.telnet(self.ysmay, "check Climbing at trivial")
+        (roll,) = rolls
+        self.assertEqual(roll.total_points, GEARED)
+        self.assertIn(result_text(roll, who="Ysmay"), told)
+        self.assertNotIn("Your standing", told)
 
-    def test_from_the_web_her_standing_counts_them_too(self) -> None:
+    def test_from_the_web_her_roll_counts_them_too(self) -> None:
         self.gear_up()
 
-        result = self.web(
-            self.ysmay, "scene_self_check", check_type_ref="Climbing", difficulty="trivial"
-        )
+        with rolls_seen() as rolls:
+            result = self.web(
+                self.ysmay, "scene_self_check", check_type_ref="Climbing", difficulty="trivial"
+            )
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertIn(f"Your standing: {GEARED_STANDING} {AGAINST_TRIVIAL}.", result.detail.message)
+        (roll,) = rolls
+        self.assertEqual(roll.total_points, GEARED)
+        self.assertIn(result_text(roll, who="Ysmay"), result.detail.message)
 
     def test_answering_a_gms_call_counts_them(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.JUNIOR)
@@ -209,14 +215,16 @@ class HerOwnCheckCountsHerGear(_TheOldQuarry):
         self.telnet(self.ravenna, "callcheck Climbing=Ysmay at trivial")
         call = CheckCall.objects.get(check_type=self.climbing)
 
-        told = self.telnet(self.ysmay, f"check answer {call.pk}")
+        with rolls_seen() as rolls:
+            told = self.telnet(self.ysmay, f"check answer {call.pk}")
 
-        self.assertIn("Ysmay attempts Climbing (Trivial) and", told)
-        self.assertIn(f"Your standing: {GEARED_STANDING} {AGAINST_TRIVIAL}.", told)
+        (roll,) = rolls
+        self.assertEqual(roll.total_points, GEARED)
+        self.assertIn(result_text(roll, who="Ysmay"), told)
 
 
 class AGmCheckCountsHerGear(_TheOldQuarry):
-    """A Senior GM's ``gm check`` on her reads the same gear; the GM still sees no number."""
+    """A Senior GM's ``gm check`` on her reads the same gear and prints the shared text line."""
 
     def test_the_gm_check_rolls_her_geared_total(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.SENIOR)
@@ -225,10 +233,9 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
         with rolls_seen() as rolls:
             told = self.telnet(self.ravenna, "gm check Ysmay Climbing=trivial")
 
-        self.assertIn("Ysmay: Climbing (Trivial) -> ", told)
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
-        self.assertEqual(roll.standing_text, f"{GEARED_STANDING} {AGAINST_TRIVIAL}")
+        self.assertIn(result_text(roll, who="Ysmay"), told)
 
     def test_an_edge_still_moves_only_the_band(self) -> None:
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.SENIOR)
@@ -239,9 +246,10 @@ class AGmCheckCountsHerGear(_TheOldQuarry):
                 self.ravenna, "gm check Ysmay Climbing=easy edge=a rope is already rigged"
             )
 
-        self.assertIn("Ysmay: Climbing (Easy) [edge -> Trivial: a rope is already rigged]", told)
         (roll,) = rolls
         self.assertEqual(roll.total_points, GEARED)
+        line = result_text(roll, who="Ysmay")
+        self.assertIn(f"{line} [Edge makes it Trivial: a rope is already rigged]", told)
 
 
 class AChallengeCountsHerGear(_TheOldQuarry):
@@ -293,19 +301,14 @@ class AChallengeCountsHerGear(_TheOldQuarry):
         )
         return result.detail.check_result
 
-    def stored(self) -> dict:
-        """Her challenge's stored outcome, read back from the REST endpoint."""
-        response = self.api(self.account_of(self.ysmay)).get("/api/checks/consequence-outcomes/")
-        self.assertEqual(response.status_code, 200, response.content)
-        (outcome,) = response.json()["results"]
-        return outcome
+    def stored(self) -> ConsequenceOutcome:
+        """Her challenge's stored outcome."""
+        return ConsequenceOutcome.objects.get(character=self.ysmay.sheet_data)
 
     @staticmethod
-    def rows(outcome: dict) -> list[tuple[str, str, int]]:
+    def rows(outcome: ConsequenceOutcome) -> list[tuple[str, str, int]]:
         """Every stored row, sorted; a row stored twice shows up twice."""
-        return sorted(
-            (m["source_kind"], m["source_label"], m["value"]) for m in outcome["modifiers"]
-        )
+        return sorted(outcome.modifiers.values_list("source_kind", "source_label", "value"))
 
     def test_the_roll_and_the_stored_breakdown_count_the_gloves_and_the_buff(self) -> None:
         self.gear_up()
@@ -324,7 +327,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
             self.rows(outcome),
             sorted([GLOVES, BUFF, ("capability", "Scaling: Spider Step", CAPABILITY)]),
         )
-        self.assertEqual(outcome["modifier_total"], 15)
+        self.assertEqual(outcome.modifier_total, 15)
 
     def test_without_gear_the_stored_breakdown_holds_only_her_capability(self) -> None:
         roll = self.climb()
@@ -332,7 +335,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
         self.assertEqual(roll.total_points, OWN + CAPABILITY)
         outcome = self.stored()
         self.assertEqual(self.rows(outcome), [("capability", "Scaling: Spider Step", CAPABILITY)])
-        self.assertEqual(outcome["modifier_total"], CAPABILITY)
+        self.assertEqual(outcome.modifier_total, CAPABILITY)
 
     def test_a_capability_staff_linked_to_the_check_counts_once(self) -> None:
         # Staff linked Scaling to Climbing: her 5 Scaling adds 5 through that link, on
@@ -355,7 +358,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
                 ]
             ),
         )
-        self.assertEqual(outcome["modifier_total"], 20)
+        self.assertEqual(outcome.modifier_total, 20)
 
     def test_an_approach_with_an_action_template_counts_them_too(self) -> None:
         self.approach.action_template = ActionTemplateFactory(
@@ -372,7 +375,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
             self.rows(outcome),
             sorted([GLOVES, BUFF, ("capability", "Scaling: Spider Step", CAPABILITY)]),
         )
-        self.assertEqual(outcome["modifier_total"], 15)
+        self.assertEqual(outcome.modifier_total, 15)
 
     def test_a_once_only_blessing_helps_one_climb_and_is_spent(self) -> None:
         word = ConditionTemplateFactory(

@@ -62,6 +62,7 @@ const LIVE_BEAT: BeatView = {
       reasons: [],
       rolls_check: false,
       feeds: [],
+      check_card: null,
     },
   ],
   is_paused: false,
@@ -76,6 +77,7 @@ const RESOLVED: ResolvedBeat = {
   next_beat: null,
   epilogue: '',
   invocation: null,
+  check_line: null,
 };
 
 const resolveMutate = vi.fn();

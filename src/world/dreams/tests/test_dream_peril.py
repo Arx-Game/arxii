@@ -121,20 +121,20 @@ class DreamPerilNarrationTests(TestCase):
         # perform_check, chart lookup) regardless of the roll — which forces
         # select_consequence's no-tier-match fallback ("Unknown",
         # world/checks/consequence_resolution.py) and peril.py's
-        # messages.get(label, "You survive the dream, somehow.") default.
+        # messages.get(label, "You survive the dream.") default.
         # Asserting the exact values (not just truthiness) is what actually
         # proves outcome_label/message were threaded through correctly rather
         # than merely non-empty.
         sheet = self._dreaming_sheet_at_mental_collapse()
         result = resolve_fatigue_collapse(sheet, ActionCategory.MENTAL)
         assert result.outcome_label == "Unknown"
-        assert result.message == "You survive the dream, somehow."
+        assert result.message == "You survive the dream."
 
     def test_character_is_told_what_the_dream_did(self):
         sheet = self._dreaming_sheet_at_mental_collapse()
         sent = self._capture_msgs(sheet)
         resolve_fatigue_collapse(sheet, ActionCategory.MENTAL)
-        assert "You survive the dream, somehow." in sent
+        assert "You survive the dream." in sent
 
     def test_non_dream_collapse_has_no_narration(self):
         sheet = self._awake_sheet_at_physical_collapse()

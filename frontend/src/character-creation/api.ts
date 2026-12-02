@@ -583,7 +583,7 @@ export async function getCGTechniqueOptions(
 }
 
 /**
- * The "make it yours" options (flourishes, forms, prices) for every technique
+ * The "make it yours" options (perks, forms, prices) for every technique
  * the draft has chosen so far (#4099).
  */
 export async function getPersonalizationOptions(

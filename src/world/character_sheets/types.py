@@ -13,9 +13,9 @@ from world.covenants.style_profile import GearKindLabel
 from world.magic.types.technique_effects import (
     TechniqueEffectPayload,
     TechniqueFormPayload,
-    TechniqueNextSignaturePayload,
+    TechniqueNextPerkPayload,
+    TechniquePerkPayload,
     TechniquePricePayload,
-    TechniqueSignaturePayload,
 )
 
 # --- API response shape TypedDicts ---
@@ -251,14 +251,15 @@ class TechniqueEntry(TypedDict):
     #: least one entry. The sheet describes, so it carries the full catalogue;
     #: the in-scene cast list carries only a compact affordance.
     forms: list[TechniqueFormPayload]
-    #: The signature flourish riding whichever form is chosen, or ``None``.
-    #: Additive, never a sibling form (ADR-0072), so it sits beside the list.
-    signature: TechniqueSignaturePayload | None
+    #: Every active thread perk held on this technique's thread, staff text beside the
+    #: player's own (#4458). Empty when it holds none. Additive, never a sibling form
+    #: (ADR-0072), so it sits beside the form list.
+    perks: list[TechniquePerkPayload]
     #: The price the owner pays to cast this technique, or ``None`` (#4099).
     price: TechniquePricePayload | None
-    #: The next flourish weaving this technique's thread will unlock, or
-    #: ``None`` when the owner holds no active thread on it (#4099).
-    next_signature: TechniqueNextSignaturePayload | None
+    #: The next perk this technique's thread will reach, or ``None`` when the owner
+    #: holds no active thread on it (#4099).
+    next_perk: TechniqueNextPerkPayload | None
 
 
 class GiftEntry(TypedDict):

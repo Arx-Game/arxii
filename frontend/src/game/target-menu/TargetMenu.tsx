@@ -7,6 +7,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +19,8 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { useDispatchPlayerAction } from '@/combat/queries';
+import { CheckCard } from '@/checks/CheckCard';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useAppSelector } from '@/store/hooks';
 import { TargetMenuInputs } from './TargetMenuInputs';
 import { isDispatchFailure, type ActionRef } from '@/combat/types';
@@ -92,9 +95,13 @@ function MenuEntries({
             })
               .then((result) => {
                 if (isDispatchFailure(result)) {
-                  toast.error(result.message ?? `Couldn't ${entry.label.toLowerCase()}.`);
+                  toastAfterWheel(() =>
+                    toast.error(result.message ?? `Couldn't ${entry.label.toLowerCase()}.`)
+                  );
                 } else if (!result.deferred) {
-                  toast.success(result.message ?? `${entry.label} complete.`);
+                  toastAfterWheel(() =>
+                    toast.success(result.message ?? `${entry.label} complete.`)
+                  );
                 }
               })
               .catch(() => toast.error(`Couldn't ${entry.label.toLowerCase()}.`));
@@ -188,73 +195,51 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
         </ContextMenuContent>
       </ContextMenu>
       {authoredEntry && actorId !== null ? (
-        <Dialog
-          open
-          onOpenChange={(next) => {
-            if (!next) setAuthoredEntry(null);
+        <AuthoredActionDialog
+          entry={authoredEntry}
+          confirmDisabled={
+            dispatching ||
+            activeCharacterId !== actorId ||
+            chooserIdentity.current !== openingIdentity
+          }
+          onClose={() => setAuthoredEntry(null)}
+          onConfirm={() => {
+            if (
+              activeCharacterId !== actorId ||
+              chooserIdentity.current !== openingIdentity ||
+              authoredEntry.action === null ||
+              dispatching
+            ) {
+              setAuthoredEntry(null);
+              return;
+            }
+            if (authoredEntry.inputs.some((input) => input.required)) {
+              setAuthoredEntry(null);
+              setInputEntry(authoredEntry);
+              return;
+            }
+            setDispatching(true);
+            void mutateAsync({
+              ref: authoredEntry.action.ref as ActionRef,
+              kwargs: authoredEntry.kwargs,
+            })
+              .then((result) => {
+                if (isDispatchFailure(result))
+                  toastAfterWheel(() =>
+                    toast.error(result.message ?? `Couldn't ${authoredEntry.label.toLowerCase()}.`)
+                  );
+                else if (!result.deferred)
+                  toastAfterWheel(() =>
+                    toast.success(result.message ?? `${authoredEntry.label} complete.`)
+                  );
+              })
+              .catch(() => toast.error(`Couldn't ${authoredEntry.label.toLowerCase()}.`))
+              .finally(() => {
+                setDispatching(false);
+                setAuthoredEntry(null);
+              });
           }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{authoredEntry.label}</DialogTitle>
-              <DialogDescription>
-                {authoredEntry.action?.description ||
-                  'Review the possible outcomes before continuing.'}
-              </DialogDescription>
-              <AuthoredRequirements entry={authoredEntry} />
-            </DialogHeader>
-            <AuthoredRisk entry={authoredEntry} />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setAuthoredEntry(null)}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={
-                  dispatching ||
-                  activeCharacterId !== actorId ||
-                  chooserIdentity.current !== openingIdentity
-                }
-                onClick={() => {
-                  if (
-                    activeCharacterId !== actorId ||
-                    chooserIdentity.current !== openingIdentity ||
-                    authoredEntry.action === null ||
-                    dispatching
-                  ) {
-                    setAuthoredEntry(null);
-                    return;
-                  }
-                  if (authoredEntry.inputs.some((input) => input.required)) {
-                    setAuthoredEntry(null);
-                    setInputEntry(authoredEntry);
-                    return;
-                  }
-                  setDispatching(true);
-                  void mutateAsync({
-                    ref: authoredEntry.action.ref as ActionRef,
-                    kwargs: authoredEntry.kwargs,
-                  })
-                    .then((result) => {
-                      if (isDispatchFailure(result))
-                        toast.error(
-                          result.message ?? `Couldn't ${authoredEntry.label.toLowerCase()}.`
-                        );
-                      else if (!result.deferred)
-                        toast.success(result.message ?? `${authoredEntry.label} complete.`);
-                    })
-                    .catch(() => toast.error(`Couldn't ${authoredEntry.label.toLowerCase()}.`))
-                    .finally(() => {
-                      setDispatching(false);
-                      setAuthoredEntry(null);
-                    });
-                }}
-              >
-                Confirm action
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        />
       ) : null}
       {inputEntry && actorId !== null ? (
         <TargetMenuInputs
@@ -284,9 +269,13 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
             })
               .then((result) => {
                 if (isDispatchFailure(result))
-                  toast.error(result.message ?? `Couldn't ${inputEntry.label.toLowerCase()}.`);
+                  toastAfterWheel(() =>
+                    toast.error(result.message ?? `Couldn't ${inputEntry.label.toLowerCase()}.`)
+                  );
                 else if (!result.deferred)
-                  toast.success(result.message ?? `${inputEntry.label} complete.`);
+                  toastAfterWheel(() =>
+                    toast.success(result.message ?? `${inputEntry.label} complete.`)
+                  );
               })
               .catch(() => toast.error(`Couldn't ${inputEntry.label.toLowerCase()}.`))
               .finally(() => {
@@ -362,50 +351,59 @@ function TargetMenuBody({
   );
 }
 
-function AuthoredRequirements({ entry }: { entry: TargetMenuEntry }) {
+function AuthoredActionDialog({
+  entry,
+  confirmDisabled,
+  onClose,
+  onConfirm,
+}: {
+  entry: TargetMenuEntry;
+  confirmDisabled: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const card = entry.action?.check_card ?? null;
+  const description = entry.action?.description ?? '';
+  const footer = (
+    <DialogFooter>
+      <Button type="button" variant="outline" onClick={onClose}>
+        Cancel
+      </Button>
+      <Button type="button" disabled={confirmDisabled} onClick={onConfirm}>
+        Confirm action
+      </Button>
+    </DialogFooter>
+  );
   return (
-    <>
-      {entry.action?.difficulty ? (
-        <p className="text-sm">
-          <span className="font-medium">Difficulty:</span> {entry.action.difficulty}
-        </p>
-      ) : null}
-      {entry.action?.prerequisite_reasons.length ? (
-        <p className="text-sm">
-          <span className="font-medium">Requirement:</span>{' '}
-          {entry.action.prerequisite_reasons.join(' · ')}
-        </p>
-      ) : null}
-    </>
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent {...(description ? {} : NO_DESCRIPTION)}>
+        <DialogHeader>
+          <DialogTitle className={card ? 'sr-only' : undefined}>{entry.label}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
+          <AuthoredRequirements entry={entry} />
+        </DialogHeader>
+        {card ? (
+          <CheckCard card={card} title={entry.label}>
+            {footer}
+          </CheckCard>
+        ) : (
+          footer
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function AuthoredRisk({ entry }: { entry: TargetMenuEntry }) {
-  return (
-    <>
-      {entry.risk ? (
-        <div className="space-y-2 text-sm">
-          {entry.risk.known ? (
-            <>
-              <p>
-                {entry.risk.character_loss_possible
-                  ? 'Character loss is possible.'
-                  : 'No character-loss outcome is listed.'}
-              </p>
-              <ul className="list-disc space-y-1 pl-5">
-                {entry.risk.outcomes.map((outcome, index) => (
-                  <li key={`${outcome.stage}-${outcome.tier}-${index}`}>
-                    {outcome.stage}: {outcome.tier.replace(/_/g, ' ').toLowerCase()}
-                    {outcome.character_loss ? ' (character loss)' : ''}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p>The possible outcomes have not been described.</p>
-          )}
-        </div>
-      ) : null}
-    </>
-  );
+function AuthoredRequirements({ entry }: { entry: TargetMenuEntry }) {
+  return entry.action?.prerequisite_reasons.length ? (
+    <p className="text-sm">
+      <span className="font-medium">Requirement:</span>{' '}
+      {entry.action.prerequisite_reasons.join(' · ')}
+    </p>
+  ) : null;
 }

@@ -1,6 +1,6 @@
 """E2E: the standoff verbs through ``dispatch_player_action``, from a mission to its deed."""
 
-from types import SimpleNamespace
+from dataclasses import replace
 from unittest.mock import patch
 
 from actions.constants import ActionBackend
@@ -9,7 +9,8 @@ from actions.types import ActionRef
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
+from world.checks.types import CheckResult
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import CauseKind, EncounterOutcome, OpponentTier, RiskLevel
 from world.combat.factories import CombatEncounterFactory
@@ -41,8 +42,8 @@ def _ref(key: str) -> ActionRef:
     return ActionRef(backend=ActionBackend.REGISTRY, registry_key=key)
 
 
-def _roll(tier: CheckOutcomeFactory) -> SimpleNamespace:
-    return SimpleNamespace(success_level=tier.success_level, outcome=tier, chart=None)
+def _roll(tier: CheckOutcomeFactory) -> CheckResult:
+    return replace(make_check_result(tier.success_level), outcome=tier)
 
 
 class StandoffJourneyBase(EncounterOptionTestBase):

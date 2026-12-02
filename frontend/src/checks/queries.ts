@@ -10,6 +10,11 @@ export const sceneCheckKeys = {
   playerCheckTypes: (search: string, characterId: number | null) =>
     [...sceneCheckKeys.all, 'player-check-types', search, characterId] as const,
   myCheckCalls: () => [...sceneCheckKeys.all, 'my-check-calls'] as const,
+  card: (params: api.CheckCardParams) => [...sceneCheckKeys.all, 'card', params] as const,
+  difficultyWords: () => [...sceneCheckKeys.all, 'difficulty-words'] as const,
+  callPreview: (params: api.CheckCallPreviewParams) =>
+    [...sceneCheckKeys.all, 'call-preview', params] as const,
+  outcome: (id: number) => [...sceneCheckKeys.all, 'outcome', id] as const,
 };
 
 /** Enabled only while the picker is open — mirrors `useCheckTypeCatalog`. */
@@ -39,5 +44,45 @@ export function useMyCheckCalls(options: { enabled?: boolean } = {}) {
     enabled,
     refetchInterval: 15_000,
     staleTime: 10_000,
+  });
+}
+
+/** The check card for one check, difficulty and character. */
+export function useCheckCard(params: api.CheckCardParams, enabled = true) {
+  return useQuery({
+    queryKey: sceneCheckKeys.card(params),
+    queryFn: () => api.fetchCheckCard(params),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** The GM's difficulty words and their gaps; they change only when staff edit a chart. */
+export function useDifficultyWords(enabled = true) {
+  return useQuery({
+    queryKey: sceneCheckKeys.difficultyWords(),
+    queryFn: () => api.fetchDifficultyWords(),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** What each called roller will see for a check and a difficulty word. */
+export function useCheckCallPreview(params: api.CheckCallPreviewParams, enabled = true) {
+  return useQuery({
+    queryKey: sceneCheckKeys.callPreview(params),
+    queryFn: () => api.fetchCheckCallPreview(params),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** One recorded roll with the roller's own modifier list. */
+export function useCheckOutcome(id: number, enabled = true) {
+  return useQuery({
+    queryKey: sceneCheckKeys.outcome(id),
+    queryFn: () => api.fetchCheckOutcome(id),
+    enabled,
+    staleTime: 60_000,
   });
 }

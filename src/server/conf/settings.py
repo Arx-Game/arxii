@@ -146,6 +146,8 @@ MIDDLEWARE += [
     "allauth.account.middleware.AccountMiddleware",
     "evennia.web.utils.middleware.SharedLoginMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
+    # Lists the wheels a request sent to its own account in X-Wheels (#5373).
+    "web.wheel_header.WheelHeaderMiddleware",
 ]
 
 # Enable webclient

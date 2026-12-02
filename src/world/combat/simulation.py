@@ -27,6 +27,9 @@ Isolation contract (the entire point of this module):
 3. ``flush_cache()`` runs in a ``finally`` — the SharedMemoryModel identity
    map otherwise keeps stale rolled-back rows cached for the rest of the
    process (mirrors the precedent at ``actions/tests/test_cast_action.py:34``).
+   The same ``finally`` drops the cached table reads (``core.table_cache``) and the
+   result chart cache, which the identity map flush does not reach: both may hold
+   rows the seeder added inside the batch.
 4. Only real dice are used through the normal combat pipeline; this module
    never calls ``force_check_outcome`` and never reinvents check/damage math
    — every round is resolved by ``world.combat.services.resolve_round``.
@@ -58,6 +61,7 @@ from django.db import transaction
 from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ActionTemplateFactory
+from core.table_cache import forget_all_table_reads
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.classes.factories import CharacterClassLevelFactory
@@ -86,6 +90,7 @@ from world.magic.models import Technique
 from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.constants import RoundStatus
 from world.seeds.checks import seed_check_resolution_tables
+from world.traits.models import ResultChart
 from world.vitals.models import CharacterVitals
 
 # Ample vitals so a party never starves mid-run for reasons unrelated to the
@@ -215,6 +220,8 @@ def run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport:
         pass
     finally:
         flush_cache()
+        forget_all_table_reads()
+        ResultChart.clear_cache()
 
     iterations_run = victories + defeats + stalemates
     win_rate = victories / iterations_run if iterations_run else 0.0

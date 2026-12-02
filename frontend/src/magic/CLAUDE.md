@@ -85,7 +85,8 @@ emits real components; re-exported instead of hand-rolled so they can't drift):
   hand-rolled rather than a 1:1 schema re-export.
 - `PatchThreadRequest` — `{ name?, description? }` for PATCH /threads/{id}/
 - `ImbueRequest` — `{ ritual_id, character_sheet_id, kwargs: { thread_id, amount } }`
-- `ImbueResponse` — `{ success, message? }`
+- `ImbueResponse` — `{ success, message?, new_perks_open?, ... }`; `new_perks_open` is true when the new level opened a perk (#4458)
+- `ThreadPerkList`, `PerkPoints`, `PerkTag`, `OwnedThreadPerk`, `AvailableThreadPerk`, `HeldThreadPerks`, `BuyThreadPerkRequest`, `RenameThreadPerkRequest` — generated (#4458); `ThreadPerkResult` (`{ detail, holding_id, perk_id, thread_id, points_spent?, points_returned? }`) is hand-rolled because buy, refund and rename answer a plain dict
 - `TetherBond` — `{ relationship_id, bonded_character_sheet_id, bonded_character_name, soul_tether_role }`
 
 ### `api.ts`
@@ -149,6 +150,12 @@ conversion_type, projected_points, qualifying}]}`; owner-only, slice 6 of #4672)
 resonance_name, cost, balance, affordable, effects, level_read}`, the effects being that
   payer's own on that thread (never summed across threads) and `level_read` the thread
   level they were read at (#5123)
+
+**Thread perks (#4458):** every call sends `X-Character-ID` (the thread's owner), except the held read.
+
+- `getThreadPerks(threadId, characterSheetId)` — GET `/api/magic/thread-perks/?thread=<id>` → `ThreadPerkList` (one object, not paginated)
+- `getHeldPerks(characterSheetId)` — GET `/api/magic/thread-perks/held/?character_sheet=<id>` → `HeldThreadPerks[]` (an account that may play the sheet)
+- `buyThreadPerk(characterSheetId, body)` — POST `.../buy/` (201); `refundThreadPerk(characterSheetId, holdingId)` — POST `.../<holding_id>/refund/`; `renameThreadPerk(characterSheetId, holdingId, body)` — POST `.../<holding_id>/rename/`. A refusal is 400 `{detail}`; a too-long custom name or description is a 400 field error (`ApiError.fieldErrors`)
 
 **Teaching offer mutations:**
 
@@ -235,6 +242,7 @@ React Query hooks with a `magicKeys` query key factory.
 - `magicKeys.motifStyleBindings(characterId)` → `['magic', 'motif-styles', 'bindings', characterId]`
 - `magicKeys.styleCatalog()` → `['magic', 'motif-styles', 'catalog']`
 - `magicKeys.techniqueProgress(characterId)` → `['magic', 'technique-progress', characterId]`
+- `magicKeys.threadPerksAll()` → `['magic', 'thread-perks']`; `threadPerks(threadId)` is under it; `heldPerks(sheetId)` → `['magic', 'held-perks', sheetId]`
 
 **Alteration read hooks:**
 
@@ -270,6 +278,13 @@ React Query hooks with a `magicKeys` query key factory.
 - `useTechniqueProgress(characterId)` — GET `/api/magic/technique-progress/`
   (`X-Character-ID` header); the given character's in-progress training meters;
   disabled when `characterId ≤ 0`
+
+**Thread perk hooks (#4458):** `useThreadPerks(threadId, characterSheetId)` and
+`useHeldPerks(sheetId, enabled?)` read; `useBuyThreadPerk`, `useRefundThreadPerk` and
+`useRenameThreadPerk` (each `(threadId, characterSheetId)`) write. Every write re-reads
+`threadPerksAll()` (a perk held on one thread leaves the open list of the character's other
+threads), `thread(threadId)`, `heldPerks(sheetId)` and `['character-sheets', sheetId]` (the
+sheet's spellbook names technique perks).
 
 **Mutation hooks:**
 
@@ -388,9 +403,35 @@ that opens `WeaveThreadWizard`. Links to `/threads/:id` and `/threads/teaching`.
 
 Thread detail page at `/threads/:id`. Renders the full thread record with `ImbuePanel`,
 `XPLockBoundaryPanel`, `PullEffectPreview`, `ThreadRenameDialog`, `ThreadRetireDialog`, and
-`ThreadResonanceDialog` (opened by the "Change resonance" button, shown on a live thread).
+`ThreadResonanceDialog` (opened by the "Change resonance" button, shown on a live thread), and
+`ThreadPerksPanel` on a live thread (#4458).
 The Resonance stat says the thread's mix in words (`threadMixInWords`), and `ImbuePanel`
 gets every resonance the character holds from `useCharacterResonances` (#5123).
+
+### `components/ThreadPerksPanel.tsx`, `ThreadPerkBuyDialog.tsx`, `ThreadPerkRefundDialog.tsx` (#4458)
+
+The Perks panel on `ThreadDetailPage` (a live thread only): the counters line, the Owned section
+and the Available section. An owned row is titled `display_name` (her own text, else the text she
+wrote for the perk this one upgrades, else staff's). Under it the staff line reads
+`{staff name} · {n} point(s)`, or just `{n} point(s)` when `display_name` equals the staff name;
+then the staff description, her description (`display_description`, shown only when it differs
+from the staff description), the chips, the inactive reason, and Edit name and look / Refund. The
+chips (`components/PerkChips.tsx`, `PerkTags`) are the resonance and affinity chips, then one chip
+per `effects` line; the same chips sit in the buy and edit dialog and in `HeldPerksList`. An
+available row shows the name, cost, `Requires {name}`, the description, the chips and whichever of
+"This perk needs {n} points of {x}. This thread has {m} points.", "{n} perk points short." and
+`blocked_reason` (a missing Motif facet or a vow that is not primary, the buy's own refusal)
+applies. Buy shows only while `can_buy` is true. `ThreadPerkBuyDialog` buys (`target.kind ===
+'buy'`, starting on `refunded_custom_*`) or, opened on a held perk (`'edit'`), renames; its two
+fields stay bound to the holding's own `custom_name` and `custom_description`, never the borrowed
+text. Field errors show under their fields and a refusal's `detail` in the dialog.
+`ThreadPerkRefundDialog` says "{n} perk points come back", then "Costs {n} action point(s)" from the
+list's `refund_ap_cost` (no line at 0), and shows the server's refusal in their place. The
+character sheet's `HeldPerksList`
+(`character_sheets/components/sheet/HeldPerksList.tsx`, mounted in the Ties section for the owner
+only, where `VowPicksPanel` was) reads `useHeldPerks` and lists held perks by thread, read-only.
+Tests: `components/__tests__/ThreadPerks.test.tsx`,
+`character_sheets/components/sheet/__tests__/HeldPerksList.test.tsx`.
 
 ### `pages/WeavingTeachingOffersPage.tsx`
 
@@ -582,6 +623,10 @@ has no rows), XP-lock level, and a link to the detail page.
 ### `components/threads/ImbuePanel.tsx`
 
 Panel in `ThreadDetailPage` for spending resonance to imbue a thread. Calls `useImbueThread`.
+When the result has `new_perks_open` it prints "New perks are open on this thread." as its own line
+(the sentence is taken out of the message so it shows once). The message itself names the perk
+points the climb earned ("10 perk points earned."). `useImbueThread` and `useRetuneThread`
+refresh the perk lists, because an imbue earns points and a retune can make a perk inactive.
 With more than one held resonance (`held` prop) it shows a "Spend" pill per resonance with
 its balance, starting on the thread's leading resonance; the amount stepper stops at the
 picked resonance's balance and the pick goes out as `resonanceId`. Every held resonance is

@@ -45,8 +45,8 @@ from world.magic.services.condition_application import (
 )
 from world.magic.services.hostility import is_allegiance_renewal, is_technique_hostile
 from world.magic.services.magic_skills import resolve_cast_check
+from world.magic.services.perk_casts import apply_perk_conditions
 from world.magic.services.place_conditions import tell_deferred_place_resists
-from world.magic.services.signature_effects import apply_signature_bonus_conditions
 from world.magic.services.targeting import (
     InvalidCastTarget,
     derive_target_relationship,
@@ -223,11 +223,11 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         character, technique, cast_pull=cast_pull, cast_check=cast_check
     )
 
-    # Signature-motif bonus (#1582): a flat intensity delta on the signed technique's
-    # thread folds into the cast's power derivation (no-op / 0 when unsigned).
-    from world.magic.services.signature_effects import signature_intensity_delta  # noqa: PLC0415
+    # Thread perks (#4458): the flat intensity deltas of the active perks on the technique's
+    # thread fold into the cast's power derivation (0 when the thread holds none).
+    from world.magic.services.perk_casts import perk_intensity_delta  # noqa: PLC0415
 
-    sig_intensity_delta = signature_intensity_delta(character, technique)
+    perk_delta = perk_intensity_delta(character, technique)
 
     # Runs inside use_technique, after its gates, so only a cast that goes off pays (#4738).
     fury = fury_cast_for(
@@ -292,7 +292,7 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         pull_target=target,
         cast_check=cast_check,
         fury=fury,
-        power_intensity_bonus=sig_intensity_delta,
+        power_intensity_bonus=perk_delta,
         apply_variant=apply_variant,
         preferred_resonance=preferred_resonance,
         # Soulfray kills only in combat encounters (#4098 fix round 2) — a
@@ -377,13 +377,11 @@ def create_cast_outcome_pose(  # noqa: PLR0913 - all params describe one pose; c
     outcome_label = check_result.outcome_name if check_result is not None else "Unknown"
     success_level = check_result.success_level if check_result is not None else 0
 
-    # Signature-motif cosmetic (#1582): append the signed bonus's narrative snippet
-    # (or primary Motif facet name as fallback) to the cast-outcome narration.
-    from world.magic.services.signature_effects import resolve_signature_snippet  # noqa: PLC0415
+    # Thread perk cosmetic (#4458): append the costliest active perk's staff narrative snippet
+    # to the cast-outcome narration.
+    from world.magic.services.perk_casts import resolve_perk_snippet  # noqa: PLC0415
 
-    signature_snippet = resolve_signature_snippet(
-        caster_persona.character_sheet.character, technique
-    )
+    signature_snippet = resolve_perk_snippet(caster_persona.character_sheet.character, technique)
 
     # Price clause (#4099): the authored cast-narration line of the price THIS cast
     # paid (use_technique's one decision), never the hold's price — a cast that
@@ -648,10 +646,10 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
         soulfray_consented=soulfray_consented,
         target_bonus=condition_bonus.for_target,
     )
-    # Signature-motif bonus (#1582): apply the signed technique's bonus conditions
-    # through the SAME shared seam, over the same resolved targets. No-op when the
-    # technique is not signed or the bonus carries no condition rows.
-    apply_signature_bonus_conditions(
+    # Thread perks (#4458): apply every active perk's cast conditions through the SAME
+    # shared seam, over the same resolved targets. No-op when the thread holds no active perk
+    # or none carries a condition row.
+    apply_perk_conditions(
         character=character,
         technique=technique,
         success_level=success_level,
@@ -812,7 +810,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         power_ledger=power_ledger,
         technique_name=resolved_name,
     )
-    request.result_interaction = pose
+    request.result_interaction = pose.stored
     request.save(update_fields=["result_interaction"])
     # #3771: after the pose, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
@@ -834,7 +832,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         ledger=power_ledger,
         parts=result.technique_result.power_parts if result.technique_result else (),
     )
-    request.action_interaction = action_interaction
+    request.action_interaction = action_interaction.stored
     request.save(update_fields=["action_interaction"])
 
     # #2646: an out-of-combat PERCEPTION-tagged cast by a ground-preparing role

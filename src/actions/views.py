@@ -22,6 +22,7 @@ from actions.serializers import (
 )
 from actions.types import PlayerAction
 from web.api.permissions import IsCharacterOwner
+from world.checks.display import attach_template_cards
 
 
 class ActionsPagination(PageNumberPagination):
@@ -45,7 +46,9 @@ class AvailableActionsView(ListAPIView):
 
     def get_queryset(self) -> list[PlayerAction]:
         character = get_object_or_404(ObjectDB, pk=self.kwargs["character_id"])
-        return get_player_actions(character)
+        actions = get_player_actions(character)
+        attach_template_cards(character, actions)
+        return actions
 
 
 class PersonaMenuView(APIView):

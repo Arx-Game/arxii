@@ -23,6 +23,7 @@ export function wsPayloadToInteraction(
     // The rendered sentence (#3858) travels with the row; metadata rows resolve
     // it from the bounded body cache and older payloads fall back to content.
     line: ('line' in payload ? payload.line : undefined) ?? getNarrativeBody(payload)?.line,
+    check_lines: payload.check_lines ?? [],
     mode: payload.mode,
     visibility: payload.visibility ?? 'default',
     timestamp: payload.timestamp,

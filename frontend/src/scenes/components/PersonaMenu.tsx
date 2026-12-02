@@ -76,6 +76,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useCreateBlock, useCreateMute } from '@/social/queries';
 import { toast } from 'sonner';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { actingPersonaId } from '@/roster/persona';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import {
@@ -93,6 +94,7 @@ import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
 import { GiveMissionDialog } from './GiveMissionDialog';
 import { RallyDialog } from './RallyDialog';
+import { showActionResultNotes } from './showActionResultNotes';
 import { useRally } from './useRally';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 
@@ -331,7 +333,10 @@ export function PersonaMenu({
         initiator_persona: initiatorPersonaId ?? undefined,
       }),
     onError: (error: Error) => toast.error(error.message),
-    onSuccess: () => refreshActionOutcome(queryClient, sceneId, characterId),
+    onSuccess: (data) => {
+      showActionResultNotes(data.result);
+      refreshActionOutcome(queryClient, sceneId, characterId);
+    },
   });
 
   function handleLook() {
@@ -375,11 +380,14 @@ export function PersonaMenu({
     })
       .then((result) => {
         if (!result.message) return;
-        if (result.success) {
-          toast.success(result.message);
-        } else {
-          toast.error(result.message);
-        }
+        const { message } = result;
+        toastAfterWheel(() => {
+          if (result.success) {
+            toast.success(message);
+          } else {
+            toast.error(message);
+          }
+        });
       })
       .catch(() => {});
   }
@@ -408,11 +416,14 @@ export function PersonaMenu({
     })
       .then((result) => {
         if (!result.message) return;
-        if (result.success) {
-          toast.success(result.message);
-        } else {
-          toast.error(result.message);
-        }
+        const { message } = result;
+        toastAfterWheel(() => {
+          if (result.success) {
+            toast.success(message);
+          } else {
+            toast.error(message);
+          }
+        });
       })
       .catch(() => {});
   }

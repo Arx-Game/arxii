@@ -8,6 +8,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.character_sheets.models import CharacterSheet
+from world.checks.serializers import CheckCardSerializer, ModifierLineSerializer
 from world.clues.models import Clue
 from world.items.types import MeaningSignal
 from world.pacts.serializers import PactOfferSummarySerializer
@@ -21,7 +22,6 @@ from world.worship.models import (
     WorshippedBeing,
     WorshipRite,
 )
-from world.worship.types import InvocationDifficulty
 
 
 class WorshippedBeingRefSerializer(serializers.ModelSerializer):
@@ -196,35 +196,6 @@ class VisionCreateSerializer(serializers.Serializer):
     )
 
 
-class InvocationEaseSerializer(serializers.Serializer):
-    """One labelled ease on the invocation check (#4333)."""
-
-    label = serializers.CharField()
-    points = serializers.IntegerField()
-
-
-class InvocationDifficultySerializer(serializers.Serializer):
-    """How hard an invocation check is for the acting character, and why (#4333)."""
-
-    base_points = serializers.IntegerField()
-    base_band = serializers.CharField()
-    base_band_label = serializers.SerializerMethodField()
-    eases = InvocationEaseSerializer(many=True)
-    points = serializers.IntegerField()
-    band = serializers.CharField()
-    band_label = serializers.SerializerMethodField()
-
-    def get_base_band_label(self, obj: InvocationDifficulty) -> str:
-        from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
-
-        return DifficultyChoice(obj.base_band).label
-
-    def get_band_label(self, obj: InvocationDifficulty) -> str:
-        from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
-
-        return DifficultyChoice(obj.band).label
-
-
 class WornSignalSerializer(serializers.Serializer):
     """One reason a worn piece means something to its wearer (#4520)."""
 
@@ -241,27 +212,23 @@ class WornSignalSerializer(serializers.Serializer):
 
 class WornPieceSerializer(serializers.Serializer):
     """A worn piece carrying a facet the being favors, as the wearer sees it in the Call on
-    favor picker: what it means, whether it counts and the ease it gives (#4520)."""
+    favor picker: what it means and whether it counts (#4520). It carries no ease or
+    difficulty points (#5373)."""
 
     source = serializers.CharField()
     item_name = serializers.CharField()
     facet_name = serializers.CharField(allow_blank=True)
     signals = WornSignalSerializer(source="meaning.signals", many=True)
     points = serializers.IntegerField()
-    ease_per_point = serializers.IntegerField()
-    ease = serializers.IntegerField()
     earning_percent = serializers.IntegerField()
     counted = serializers.BooleanField()
 
 
 class WornMeaningSerializer(serializers.Serializer):
-    """What the worn pieces do for one being: the pieces, the capped ease and the earning
-    bonus (#4520)."""
+    """What the worn pieces do for one being: the pieces and the earning bonus (#4520). The
+    ease they give the check is not sent (#5373)."""
 
     pieces = WornPieceSerializer(many=True)
-    ease = serializers.IntegerField()
-    raw_ease = serializers.IntegerField()
-    ease_cap = serializers.IntegerField()
     items_counted_max = serializers.IntegerField()
     earning_percent = serializers.IntegerField()
 
@@ -277,7 +244,8 @@ class InvocationOptionSerializer(serializers.Serializer):
     refusal = serializers.CharField()
     uses_left = serializers.IntegerField()
     uses_per_week = serializers.IntegerField()
-    difficulty = InvocationDifficultySerializer(allow_null=True)
+    check_card = CheckCardSerializer(allow_null=True)
+    eased_by = ModifierLineSerializer(many=True)
     worn = WornMeaningSerializer(allow_null=True)
 
 
@@ -286,7 +254,8 @@ class InvocationBonusRowSerializer(serializers.Serializer):
 
     outcome_name = serializers.CharField()
     success_level = serializers.IntegerField()
-    bonus = serializers.IntegerField()
+    has_bonus = serializers.BooleanField()
+    size = serializers.CharField(allow_blank=True)
 
 
 class InvocationOptionsSerializer(serializers.Serializer):

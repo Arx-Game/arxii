@@ -7,6 +7,7 @@ import {
   SocialProvider,
 } from './types';
 import { getCookie } from '@/lib/utils';
+import { noteWheelsHeader } from '@/checks/wheelExpectation';
 
 function getCSRFToken(): string {
   return getCookie('csrftoken') || '';
@@ -52,6 +53,10 @@ export function apiFetch(url: string, options: RequestInit = {}): Promise<Respon
     credentials: 'include',
     ...options,
     headers,
+  }).then((response) => {
+    // A response that lists wheels is on its way ahead of them (#5373).
+    noteWheelsHeader(response);
+    return response;
   });
 }
 

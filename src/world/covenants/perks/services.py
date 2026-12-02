@@ -86,19 +86,28 @@ invariance, self-only shape, ceiling 3) and
 ``test_perk_resolution.AllyMateCountQueryBudgetTests`` (mate-count
 invariance, 2 vs 5 mates on one shared role, ceiling 6).
 
-A perk whose ``focus_pick`` is set fires only for a holder who chose that pick
-(#4759 slice 2). The chosen picks are one more query, issued only when a fetched
-candidate perk carries a pick, so a vow with no picks keeps the ceilings above.
-This applies to the live and the dormant firings alike (both go through
-``_resolve_candidate_perks``).
+A perk whose ``focus_pick`` is set fires only for a holder who holds that thread perk
+while it is active (#4759 slice 2, #4458). The active perks are read in a constant number of
+queries, issued only when a fetched candidate perk carries a pick, so a vow with no picks
+keeps the ceilings above. This applies to the live and the dormant firings alike (both go
+through ``_resolve_candidate_perks``).
+
+A perk with NO vow role belongs to its thread perk alone (#4458): it fires for the holder of
+that perk on her own rolls, scaled by the level of the thread that holds the perk. The same
+candidate-perk query reads those rows (its filter gains an OR), so a subject with a vow pays
+nothing more; a subject with no vow pays that one query where she paid none. Only when such a
+row exists does ``_resolve_perk_only`` read the subject's active perks (see
+``active_perk_levels_by_sheet``).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from world.covenants.perks.constants import PerkBeneficiary
@@ -168,6 +177,10 @@ class FiredPerk:
     ``{target}``: the covenant-mate whose action made a held situation true, and the foe
     the firing is about. Each is worked out only when the perk's line uses it; ``None``
     renders as the fallback words in ``ANNOUNCE_FALLBACKS``.
+
+    ``perk_thread_level`` (#4458) is set only on a firing of a row with no vow role: the level
+    of the thread that holds the thread perk the row belongs to. A row with a role scales by
+    the holder's vow thread instead, so it leaves this ``None``.
     """
 
     perk: VowSituationalPerk
@@ -177,6 +190,7 @@ class FiredPerk:
     is_secondary: bool = False
     ally_name: str | None = None
     target_name: str | None = None
+    perk_thread_level: int | None = None
 
 
 def applicable_perks(
@@ -207,18 +221,19 @@ def applicable_perks(
     read it.
     """
     candidates = vow_holder_candidates(subject, resolution)
-    if not candidates:
-        return []
 
     kinds = (effect_kind,) if isinstance(effect_kind, str) else tuple(effect_kind)
-    perks_by_role = _fetch_candidate_perks({c.role_id for c in candidates}, kinds)
+    perks_by_role = _fetch_candidate_perks(
+        {c.role_id for c in candidates}, kinds, with_perk_only=True
+    )
     if not perks_by_role:
         return []
 
     resolver = _PerkResolver(
         subject=subject, target=target, resolution=resolution, attacker=attacker
     )
-    return _resolve_candidate_perks(candidates, perks_by_role, resolver)
+    fired = _resolve_candidate_perks(candidates, perks_by_role, resolver) if candidates else []
+    return fired + _resolve_perk_only(subject, perks_by_role.get(None, ()), resolver)
 
 
 def vow_holder_candidates(
@@ -261,10 +276,13 @@ def vow_holder_thread_levels(candidates: list[VowHolderCandidate]) -> dict[tuple
 
 def _resolve_candidate_perks(
     candidates: list[VowHolderCandidate],
-    perks_by_role: dict[int, list[VowSituationalPerk]],
+    perks_by_role: dict[int | None, list[VowSituationalPerk]],
     resolver: _PerkResolver,
 ) -> list[FiredPerk]:
     """Resolve every fetched perk against each candidate whose beneficiaries allow it.
+
+    The ``None`` key holds perks that belong to no vow; no candidate has that role, so
+    this function never reads it.
 
     A perk with a ``focus_pick`` is skipped for a holder who did not choose it.
     """
@@ -274,7 +292,10 @@ def _resolve_candidate_perks(
     )
 
     has_pick = any(
-        perk.focus_pick_id is not None for perks in perks_by_role.values() for perk in perks
+        perk.focus_pick_id is not None
+        for role_id, perks in perks_by_role.items()
+        if role_id is not None
+        for perk in perks
     )
     chosen = chosen_pick_ids_by_holder({c.holder.pk for c in candidates}) if has_pick else {}
     fired: list[FiredPerk] = []
@@ -289,6 +310,35 @@ def _resolve_candidate_perks(
             )
             if result is not None:
                 fired.append(result)
+    return fired
+
+
+def _resolve_perk_only(
+    subject: CharacterSheet,
+    perks: Sequence[VowSituationalPerk],
+    resolver: _PerkResolver,
+) -> list[FiredPerk]:
+    """Resolve the rows that belong to a thread perk alone, for the subject who holds it (#4458).
+
+    A row with no vow role fires on its holder's own rolls and never for a covenant-mate, so its
+    beneficiary does not widen it. It fires only while the thread perk it names is held and
+    active, and it scales by the level of the thread that holds that perk (carried on the firing
+    as ``perk_thread_level``). Two queries only when such a row was fetched: the active
+    holdings, and the resonance rows of the threads whose perks need them.
+    """
+    if not perks:
+        return []
+    from world.magic.services.perks import active_perk_levels_by_sheet  # noqa: PLC0415
+
+    levels = active_perk_levels_by_sheet({subject.pk}).get(subject.pk, {})
+    fired: list[FiredPerk] = []
+    for perk in perks:
+        level = levels.get(perk.focus_pick_id)
+        if level is None:
+            continue
+        result = resolver.resolve(perk, holder=subject)
+        if result is not None:
+            fired.append(replace(result, perk_thread_level=level))
     return fired
 
 
@@ -748,23 +798,40 @@ def _group_sheet_ids(subject: CharacterSheet, resolution: object | None) -> list
 
 
 def _fetch_candidate_perks(
-    role_ids: set[int], effect_kinds: tuple[str, ...]
-) -> dict[int, list[VowSituationalPerk]]:
+    role_ids: set[int], effect_kinds: tuple[str, ...], *, with_perk_only: bool = False
+) -> dict[int | None, list[VowSituationalPerk]]:
     """Every candidate perk of the requested kinds on ``role_ids``, keyed by role.
 
     ONE query + 2 prefetch queries (``situations``, ``rungs``) — 3 total,
     independent of how many perks/situations/rungs match, and independent of
     how many kinds are requested (the module docstring's query-discipline
     contract; ``effect_kind__in`` costs the same one query as a single
-    ``effect_kind=`` would).
+    ``effect_kind=`` would). With ``with_perk_only`` the same query also reads the rows
+    that have no vow role (#4458), under the key ``None``; the caller decides whom they
+    fire for.
     """
-    from world.covenants.models import VowSituationalPerk  # noqa: PLC0415
+    from world.covenants.models import (  # noqa: PLC0415
+        VowSituationalPerk,
+        VowSituationalPerkRung,
+        VowSituationalPerkSituation,
+    )
 
-    perks = VowSituationalPerk.objects.filter(
-        covenant_role_id__in=role_ids, effect_kind__in=effect_kinds
-    ).prefetch_related("situations", "rungs")  # noqa: PREFETCH_STRING
+    role_filter = Q(covenant_role_id__in=role_ids)
+    if with_perk_only:
+        role_filter |= Q(covenant_role__isnull=True)
+    perks = VowSituationalPerk.objects.filter(role_filter, effect_kind__in=effect_kinds)
+    # Each list fills a cached list on the row, which a situation's or rung's save or
+    # delete clears (ADR-0298). A plain prefetch would park the first list read for good.
+    perks = perks.prefetch_related(
+        Prefetch(
+            "situations",
+            queryset=VowSituationalPerkSituation.objects.all(),
+            to_attr="cached_situations",
+        ),
+        Prefetch("rungs", queryset=VowSituationalPerkRung.objects.all(), to_attr="cached_rungs"),
+    )
 
-    by_role: dict[int, list[VowSituationalPerk]] = {}
+    by_role: dict[int | None, list[VowSituationalPerk]] = {}
     for perk in perks:
         by_role.setdefault(perk.covenant_role_id, []).append(perk)
     return by_role
@@ -894,7 +961,7 @@ class _PerkResolver:
         ``FiredPerk`` — this resolver doesn't scale magnitude itself, it just
         tags provenance for the caller's magnitude/guarantee seam to read.
         """
-        base_requirements = [(row.situation, row.params) for row in perk.situations.all()]
+        base_requirements = [(row.situation, row.params) for row in perk.cached_situations]
         if not all(
             self._holds(situation, params, holder) for situation, params in base_requirements
         ):
@@ -904,7 +971,7 @@ class _PerkResolver:
         rung_number: int | None = None
         cumulative_requirements = list(base_requirements)
         held_requirements = list(base_requirements)
-        for rung in perk.rungs.all():  # Meta.ordering = ["perk", "rung_number"]
+        for rung in perk.cached_rungs:  # Meta.ordering = ["perk", "rung_number"]
             cumulative_requirements.append((rung.extra_situation, rung.params))
             if not all(
                 self._holds(situation, params, holder)
@@ -1014,7 +1081,10 @@ def sum_potency_scaled_magnitudes(fired: list[FiredPerk]) -> int:
     potency_tenths: int | None = None
     total = Decimal(0)
     for firing in fired:
-        thread_level = vow_thread_level(firing.holder, firing.perk.covenant_role)
+        if firing.perk_thread_level is not None:
+            thread_level = firing.perk_thread_level
+        else:
+            thread_level = vow_thread_level(firing.holder, firing.perk.covenant_role)
         if thread_level <= 0:
             continue
         if baselines is None:

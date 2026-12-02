@@ -49,6 +49,7 @@ from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     CombatAllegiance,
@@ -143,12 +144,12 @@ CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 
 def _full_strength(*args: object, **kwargs: object) -> MagicMock:
     """A defence roll at success level 0, which takes the blow at full strength."""
-    return MagicMock(success_level=0)
+    return make_check_result(0)
 
 
 def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
     """An offence roll at success level 2, which lands a PC's strike."""
-    return MagicMock(success_level=2)
+    return make_check_result(2)
 
 
 class _TheCauseway(JourneyCase):

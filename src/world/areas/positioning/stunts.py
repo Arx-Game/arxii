@@ -28,17 +28,20 @@ from world.areas.positioning.exceptions import PositionError
 from world.areas.positioning.models import Position, PositionEdge, PositionFeature
 from world.areas.positioning.services import force_move_to_position, position_of
 from world.areas.positioning.types import StuntOption
-from world.checks.services import difficulty_points
+from world.checks.services import difficulty_points, load_difficulty_tables
 from world.mechanics.challenge_resolution import instantiate_challenge, resolve_challenge
 from world.mechanics.models import ChallengeApproach
+from world.mechanics.reactions import tell_roller_non_web
 from world.mechanics.services import (
-    _get_difficulty_indicator_for_check,
+    describe_challenge_check,
     get_capability_sources_for_character,
+    load_challenge_cards,
 )
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.checks.display import CheckCard
     from world.mechanics.types import CapabilitySource, ChallengeResolutionResult
 
 _Way = tuple[ChallengeApproach, "CapabilitySource"]
@@ -66,7 +69,9 @@ def _ways_by_template(
         return {}
     approaches = ChallengeApproach.objects.filter(
         challenge_template_id__in=template_ids, application__capability_id__in=best
-    ).select_related("application", "check_type", "challenge_template")
+    ).select_related(
+        "application", "check_type", "challenge_template", "action_template__check_type"
+    )
     ways: dict[int, list[_Way]] = {}
     for approach in approaches:
         source = best[approach.application.capability_id]
@@ -151,13 +156,48 @@ def _features_here(current: Position) -> list[PositionFeature]:
     )
 
 
-def stunt_options(character: ObjectDB) -> list[StuntOption]:  # noqa: OBJECTDB_PARAM - the PC
+def _stunt_cards(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the PC
+    features: list[PositionFeature],
+    ways: dict[int, list[_Way]],
+) -> dict[int, CheckCard]:
+    """The card of each approach ``stunt_options`` lists, by approach pk, from shared loads."""
+    listed = {}
+    for feature in features:
+        template = feature.feature_type.challenge_template
+        if ways.get(template.pk):
+            approach, source = ways[template.pk][0]
+            listed[approach.pk] = (approach, template, source)
+    tables = load_difficulty_tables()
+    loads = load_challenge_cards(
+        [(approach, template) for approach, template, _source in listed.values()]
+    )
+    return {
+        approach.pk: describe_challenge_check(
+            character,
+            approach,
+            template,
+            difficulty_points(template.severity_level, tables),
+            source,
+            location=character.location,
+            loads=loads,
+        )
+        for approach, template, source in listed.values()
+    }
+
+
+def stunt_options(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the PC
+    *,
+    with_cards: bool = False,
+) -> list[StuntOption]:
     """Every stunt ``character`` could make from a feature in her current place.
 
     One option per feature and destination, with the strongest approach on the feature's
     challenge she has a capability for (value above 0). Empty when she is nowhere, her
     place has no features, or no approach pairs with her capabilities. Bulk reads: the
-    features, their approaches, and each reach's places once.
+    features, their approaches, and each reach's places once. ``with_cards`` fills each
+    option's ``check_card``; a caller that only matches an option leaves it off.
     """
     current = position_of(character)
     if current is None:
@@ -170,7 +210,7 @@ def stunt_options(character: ObjectDB) -> list[StuntOption]:  # noqa: OBJECTDB_P
         return []
     destinations = _Destinations(current)
     type_ids = {f.feature_type_id for f in features}
-    difficulty_by_approach = {}
+    cards = _stunt_cards(character, features, ways) if with_cards else {}
     options: list[StuntOption] = []
     for feature in features:
         template = feature.feature_type.challenge_template
@@ -178,20 +218,13 @@ def stunt_options(character: ObjectDB) -> list[StuntOption]:  # noqa: OBJECTDB_P
         if not listed:
             continue
         approach, source = listed[0]
-        if approach.pk not in difficulty_by_approach:
-            difficulty_by_approach[approach.pk] = _get_difficulty_indicator_for_check(
-                character,
-                approach.check_type,
-                difficulty_points(template.severity_level),
-                source,
-            )
         options.extend(
             StuntOption(
                 feature=feature,
                 destination=destination,
                 approach=approach,
                 capability_value=source.value,
-                difficulty=difficulty_by_approach[approach.pk],
+                check_card=cards.get(approach.pk),
                 capability_source=source,
             )
             for destination in destinations.for_feature(feature, type_ids)
@@ -265,6 +298,7 @@ def perform_stunt(
             instance.is_revealed = True
             instance.save(update_fields=["is_revealed"])
         resolution = resolve_challenge(character, instance, approach, source)
+        tell_roller_non_web(character, resolution.roll_line)
         instance.is_active = False
         instance.save(update_fields=["is_active"])
         outcome = _outcome_of(resolution)

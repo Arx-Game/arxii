@@ -14,6 +14,7 @@ from django.test import TestCase
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -63,7 +64,7 @@ def _resolution_with_result(*, opponent_id, defeated):
 
 def _resolution(*, opponent_id, defeated):
     return CombatTechniqueResolution(
-        check_result=MagicMock(success_level=2, outcome=None),
+        check_result=make_check_result(2),
         damage_results=[
             OpponentDamageResult(
                 damage_dealt=20,

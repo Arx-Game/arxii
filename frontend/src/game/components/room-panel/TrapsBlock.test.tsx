@@ -1,7 +1,10 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { toast } from 'sonner';
+import { store } from '@/store/store';
+import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
+import type { CheckWheelPayload } from '@/checks/types';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { useRoomTrapsQuery } from '@/room_features/queries';
@@ -152,6 +155,68 @@ describe('TrapsBlock', () => {
     await user.click(screen.getByTestId('trap-disarm-5'));
 
     await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith('You disarm Spike Pit.');
+    });
+  });
+
+  describe('while a wheel spins', () => {
+    const WHEEL: CheckWheelPayload = {
+      title: '<Wheel>',
+      roller_name: '<Roller>',
+      roller_persona_id: 1,
+      check_name: '<Check>',
+      difficulty_word: null,
+      rank_gap: null,
+      levels: [
+        {
+          success_level: 1,
+          name: '<Good>',
+          weight: 1000,
+          percent: 100,
+          can_kill: false,
+          outcomes: [],
+        },
+      ],
+      landed_level: 1,
+      landed_outcome_index: null,
+      revealed_label: null,
+      discovery: null,
+    };
+
+    afterEach(() => {
+      act(() => {
+        while (store.getState().roulette.current) store.dispatch(dismissRoulette());
+      });
+    });
+
+    // Regression for #5373.
+    it('shows the disarm toast only after the wheel lands', async () => {
+      const user = userEvent.setup();
+      const mutate = vi.fn((_payload, options) => {
+        options.onSuccess({
+          backend: 'registry',
+          deferred: false,
+          success: true,
+          message: 'You disarm Spike Pit.',
+        });
+      });
+      mockDispatch(mutate);
+      mockUseRoomTrapsQuery.mockReturnValue({
+        data: [{ id: 5, name: 'Spike Pit', is_armed: true }],
+      } as unknown as ReturnType<typeof useRoomTrapsQuery>);
+      act(() => {
+        store.dispatch(enqueueRoulette(WHEEL));
+      });
+
+      renderWithProviders(<TrapsBlock characterId={42} />);
+      await user.click(screen.getByTestId('trap-disarm-5'));
+
+      expect(mutate).toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+
+      act(() => {
+        store.dispatch(setRouletteLanded(true));
+      });
       expect(toast.success).toHaveBeenCalledWith('You disarm Spike Pit.');
     });
   });

@@ -370,12 +370,8 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     );
     await expect(forced).not.toContainText('missed resist');
     const breakFree = banner.getByTestId('compulsion-break-free');
-    await expect(breakFree).toContainText(
-      new RegExp(
-        `Break Free: a ${seed.compelled_check_name} check\\. ` +
-          'Pass, and it stays off until this scene ends\\.'
-      )
-    );
+    await expect(breakFree).toContainText('Break Free');
+    await expect(breakFree).toContainText(seed.compelled_check_name);
     // One Break Free button per condition: it sits on the condition's own row, not the card.
     await expect(banner.getByTestId('compulsion-break-free-button')).toHaveCount(0);
     await expect(

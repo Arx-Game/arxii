@@ -3,17 +3,15 @@
  *
  * Shows a stepper for `amount` (0..balance). Amount=0 is valid (probes blocked_by).
  * On success, displays the levels climbed, the thread's new level, and blocked_by.
- * On error, shows the typed user_message inline. When the imbue opened new vow pick
- * levels (#4929), "Choose picks" leads to the character's sheet, where they are chosen.
+ * On error, shows the typed user_message inline. When the new level opened a perk the old
+ * level did not (`new_perks_open`, #4458), the result says so in its own line.
  *
  * A character holding several resonances picks which one pays (#5123), starting on the
  * thread's leading one; the amount goes into the thread as that resonance's. With one held
  * resonance there is no choice to show.
  */
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { extractErrorMessage } from '@/lib/errors';
 import { pillClass } from '../pillClass';
 import { useImbueThread } from '../../queries';
@@ -33,21 +31,22 @@ interface ImbuePanelProps {
   /** Every resonance the character holds; with more than one, the player picks the payer. */
   held?: HeldResonance[];
   characterSheetId: number;
+  /** The thread is at its cap: only the last imbue's result is shown, with no controls. */
+  atCap?: boolean;
   onResult?: (result: ImbueResponse) => void;
 }
 
+const NEW_PERKS_OPEN_LINE = 'New perks are open on this thread.';
+
 /**
- * The rite's own lines. The message ends with a vow's new-picks lines (telnet reads them
- * there); the web draws those from `new_picks` instead, with the points in bold.
+ * The rite's own lines. The message ends with the new-perks sentence when the level opened a
+ * perk (telnet reads it there); the web draws it as its own line instead.
  */
 function riteLines(result: ImbueResponse): string[] {
-  const count = result.new_picks?.length ?? 0;
-  const lines = (result.message ?? '').split('\n').filter(Boolean);
-  return count > 0 ? lines.slice(0, -count) : lines;
-}
-
-function pointsLabel(points: number): string {
-  return `${points} ${points === 1 ? 'pt' : 'pts'}`;
+  const message = result.new_perks_open
+    ? (result.message ?? '').replace(NEW_PERKS_OPEN_LINE, '').trim()
+    : (result.message ?? '');
+  return message.split('\n').filter(Boolean);
 }
 
 /** The thread's level after the imbue and how many levels it climbed. */
@@ -56,23 +55,12 @@ function climbOf(result: ImbueResponse): { level: number; gained: number } | nul
   return { level: result.new_level, gained: result.levels_gained ?? 0 };
 }
 
-/** The sheet's Ties section, where the vow's picks are chosen. */
-function ChoosePicksLink({ characterSheetId }: { characterSheetId: number }) {
-  const { data: entries } = useMyRosterEntriesQuery();
-  const entry = entries?.find((row) => row.character_id === characterSheetId);
-  if (!entry) return null;
-  return (
-    <Button asChild size="sm" variant="outline">
-      <Link to={`/characters/${entry.id}?section=ties`}>Choose picks</Link>
-    </Button>
-  );
-}
-
 export function ImbuePanel({
   thread,
   balance: leadingBalance,
   held = [],
   characterSheetId,
+  atCap = false,
   onResult,
 }: ImbuePanelProps) {
   const [amount, setAmount] = useState(1);
@@ -123,78 +111,87 @@ export function ImbuePanel({
   return (
     <div className="space-y-3 rounded-lg border p-4" data-testid="imbue-panel">
       <h3 className="text-sm font-semibold">Imbue Thread</h3>
-      <p className="text-sm text-muted-foreground">
-        Spend resonance to advance this thread. Available balance:{' '}
-        <span className="font-medium tabular-nums">{balance}</span>
-      </p>
+      {!atCap && (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Spend resonance to advance this thread. Available balance:{' '}
+            <span className="font-medium tabular-nums">{balance}</span>
+          </p>
 
-      {!hasChoice && payer && payerId !== thread.resonance && (
-        <p className="text-sm" data-testid="imbue-lone-payer">
-          Spends {payer.resonance_name}
-        </p>
-      )}
+          {!hasChoice && payer && payerId !== thread.resonance && (
+            <p className="text-sm" data-testid="imbue-lone-payer">
+              Spends {payer.resonance_name}
+            </p>
+          )}
 
-      {hasChoice && (
-        <div
-          className="flex flex-wrap items-center gap-2"
-          role="radiogroup"
-          aria-label="Spend resonance"
-          data-testid="imbue-payers"
-        >
-          <span className="text-sm">Spend:</span>
-          {options.map((h) => (
-            <button
-              key={h.resonance_id}
-              type="button"
-              role="radio"
-              aria-checked={h.resonance_id === payerId}
-              onClick={() => handlePayer(h.resonance_id)}
-              disabled={isPending}
-              data-testid={`imbue-payer-${h.resonance_id}`}
-              className={pillClass(h.resonance_id === payerId)}
+          {hasChoice && (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="radiogroup"
+              aria-label="Spend resonance"
+              data-testid="imbue-payers"
             >
-              {h.resonance_name} <span className="tabular-nums">{h.balance}</span>
-            </button>
-          ))}
-        </div>
+              <span className="text-sm">Spend:</span>
+              {options.map((h) => (
+                <button
+                  key={h.resonance_id}
+                  type="button"
+                  role="radio"
+                  aria-checked={h.resonance_id === payerId}
+                  onClick={() => handlePayer(h.resonance_id)}
+                  disabled={isPending}
+                  data-testid={`imbue-payer-${h.resonance_id}`}
+                  className={pillClass(h.resonance_id === payerId)}
+                >
+                  {h.resonance_name} <span className="tabular-nums">{h.balance}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Amount stepper */}
+          <div className="flex items-center gap-3">
+            <span className="text-sm">Amount:</span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDecrement}
+                disabled={amount <= 0 || isPending}
+                aria-label="Decrease amount"
+                data-testid="imbue-decrement"
+              >
+                -
+              </Button>
+              <span className="w-8 text-center font-medium tabular-nums" data-testid="imbue-amount">
+                {amount}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleIncrement}
+                disabled={amount >= balance || isPending}
+                aria-label="Increase amount"
+                data-testid="imbue-increment"
+              >
+                +
+              </Button>
+            </div>
+          </div>
+
+          {/* Action button */}
+          <Button
+            type="button"
+            onClick={handleImbue}
+            disabled={isPending}
+            data-testid="imbue-button"
+          >
+            {isPending ? 'Imbuing…' : 'Imbue'}
+          </Button>
+        </>
       )}
-
-      {/* Amount stepper */}
-      <div className="flex items-center gap-3">
-        <span className="text-sm">Amount:</span>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleDecrement}
-            disabled={amount <= 0 || isPending}
-            aria-label="Decrease amount"
-            data-testid="imbue-decrement"
-          >
-            -
-          </Button>
-          <span className="w-8 text-center font-medium tabular-nums" data-testid="imbue-amount">
-            {amount}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleIncrement}
-            disabled={amount >= balance || isPending}
-            aria-label="Increase amount"
-            data-testid="imbue-increment"
-          >
-            +
-          </Button>
-        </div>
-      </div>
-
-      {/* Action button */}
-      <Button type="button" onClick={handleImbue} disabled={isPending} data-testid="imbue-button">
-        {isPending ? 'Imbuing…' : 'Imbue'}
-      </Button>
 
       {/* Error state */}
       {isError && (
@@ -211,20 +208,10 @@ export function ImbuePanel({
               {riteLines(lastResult).join('\n')}
             </p>
           )}
-          {(lastResult.new_picks?.length ?? 0) > 0 && (
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-primary py-1 pl-3"
-              data-testid="imbue-new-picks"
-            >
-              <span className="flex flex-col">
-                {lastResult.new_picks?.map((opened) => (
-                  <span key={opened.level}>
-                    Vow level {opened.level}: <b>{pointsLabel(opened.points)}</b> of new picks
-                  </span>
-                ))}
-              </span>
-              <ChoosePicksLink characterSheetId={characterSheetId} />
-            </div>
+          {lastResult.new_perks_open && (
+            <p className="font-medium" data-testid="imbue-new-perks-open">
+              {NEW_PERKS_OPEN_LINE}
+            </p>
           )}
           {climb && (
             <p data-testid="imbue-levels-gained">

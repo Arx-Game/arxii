@@ -26,7 +26,9 @@ import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
 import { surroundingsForPick } from '@/magic/surroundingsForPick';
 import { CastResonancePicker } from '@/magic/components/CastResonancePicker';
 import { GiftCallUpRow } from './GiftCallUpRow';
+import { ActionResultNotes } from './ActionResultNotes';
 import { CastPowerRows, ContainmentPanel } from './ContainmentPanel';
+import { showActionResultNotes } from './showActionResultNotes';
 import {
   CastFocusLines,
   CastKindledLine,
@@ -42,6 +44,8 @@ import { isMapOnlyAction } from '@/combat/roundActionHelpers';
 import { extractErrorMessage } from '@/lib/errors';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { CheckCard } from '@/checks/CheckCard';
+import { DifficultyWord } from '@/checks/DifficultyWord';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 import {
@@ -179,6 +183,8 @@ export function ActionPanel({ sceneId }: Props) {
   const [expandedAction, setExpandedAction] = useState<string | null>(null);
   const [pendingWarning, setPendingWarning] = useState<PendingWarning | null>(null);
   const [targetingAction, setTargetingAction] = useState<PlayerAction | null>(null);
+  // The action whose check card is showing; it rolls on the click after the card (#5373).
+  const [confirmingAction, setConfirmingAction] = useState<PlayerAction | null>(null);
   // #2540: a boon dispatch held open while the asker specifies the structured ask.
   const [boonAskState, setBoonAskState] = useState<{
     action: PlayerAction;
@@ -356,6 +362,7 @@ export function ActionPanel({ sceneId }: Props) {
       }
       invalidateActionOutcomeQueries();
       toastDispositionMessage(data);
+      showActionResultNotes(data.result);
       setOpen(false);
       setTargetingAction(null);
       setStrainByAction({});
@@ -437,6 +444,17 @@ export function ActionPanel({ sceneId }: Props) {
   }
 
   function handleActionClick(action: PlayerAction) {
+    // An action that rolls shows its check card first and rolls on the next click (#5373).
+    // A targeted one shows it in the target picker.
+    if (action.check_card && action.target_spec === null) {
+      setConfirmingAction(action);
+      return;
+    }
+    rollAction(action);
+  }
+
+  function rollAction(action: PlayerAction) {
+    setConfirmingAction(null);
     if (action.ref.backend === 'challenge') {
       resolveChallenge(action);
       return;
@@ -656,7 +674,12 @@ export function ActionPanel({ sceneId }: Props) {
             <Swords className="h-5 w-5" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent side="top" align="end" className="w-80">
+        <PopoverContent
+          side="top"
+          align="end"
+          collisionPadding={8}
+          className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto"
+        >
           <div className="space-y-4">
             <h3 className="text-sm font-semibold">Actions</h3>
 
@@ -707,16 +730,19 @@ export function ActionPanel({ sceneId }: Props) {
                           variant={action.prerequisite_met ? 'outline' : 'ghost'}
                           onClick={() => handleActionClick(action)}
                           disabled={performAction.isPending || !action.prerequisite_met}
-                          className="flex-1"
+                          className="h-auto min-h-8 min-w-0 flex-1 flex-wrap justify-start whitespace-normal py-1 text-left"
                           title={action.prerequisite_reasons.join('; ') || undefined}
                         >
                           <Zap className="mr-1 h-3.5 w-3.5" />
                           {action.display_name}
-                          {action.difficulty && (
-                            <span className="ml-1 text-xs text-muted-foreground">
-                              ({action.difficulty})
+                          {action.check_card?.difficulty_word ? (
+                            <span className="ml-1.5">
+                              <DifficultyWord
+                                word={action.check_card.difficulty_word}
+                                gap={action.check_card.rank_gap}
+                              />
                             </span>
-                          )}
+                          ) : null}
                         </Button>
                         {hasEnhancements && (
                           <Button
@@ -735,6 +761,33 @@ export function ActionPanel({ sceneId }: Props) {
                           </Button>
                         )}
                       </div>
+                      {confirmingAction !== null &&
+                        stableId(confirmingAction) === stable &&
+                        confirmingAction.check_card && (
+                          <div className="mt-1.5" data-testid="action-confirm-card">
+                            <CheckCard
+                              card={confirmingAction.check_card}
+                              title={confirmingAction.display_name}
+                            >
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  disabled={performAction.isPending}
+                                  onClick={() => rollAction(confirmingAction)}
+                                >
+                                  {confirmingAction.display_name}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setConfirmingAction(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </CheckCard>
+                          </div>
+                        )}
                       {isExpanded && hasEnhancements && (
                         <div className="ml-2 mt-1 space-y-1 border-l border-muted pl-2">
                           {action.enhancements.map((enh) => {
@@ -844,6 +897,7 @@ export function ActionPanel({ sceneId }: Props) {
                         total={castLedgerResult.result.technique_result?.power_total}
                         testId="cast-power"
                       />
+                      <ActionResultNotes technique={castLedgerResult.result.technique_result} />
                       <ContainmentPanel
                         technique={castLedgerResult.result.technique_result}
                         showPower={false}
@@ -1131,6 +1185,8 @@ export function ActionPanel({ sceneId }: Props) {
       {targetingAction && targetingAction.target_spec && (
         <TargetPicker
           spec={targetingAction.target_spec}
+          card={targetingAction.check_card}
+          actionName={targetingAction.display_name}
           candidates={candidates}
           onConfirm={handleTargetConfirm}
           onCancel={handleTargetCancel}

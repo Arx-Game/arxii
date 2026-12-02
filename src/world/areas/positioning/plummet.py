@@ -524,6 +524,7 @@ def dispatch_catch(
     active catch challenge.
     """
     from world.mechanics.challenge_resolution import resolve_challenge  # noqa: PLC0415
+    from world.mechanics.reactions import tell_roller_non_web  # noqa: PLC0415
     from world.mechanics.services import get_available_actions  # noqa: PLC0415
 
     location = catcher.location
@@ -546,6 +547,7 @@ def dispatch_catch(
         chosen.resolved_challenge_approach,  # type: ignore[arg-type] — set whenever instance is
         chosen.capability_source,
     )
+    tell_roller_non_web(catcher, result.roll_line)
     resolve_catch(faller, catcher, result)
     return result
 

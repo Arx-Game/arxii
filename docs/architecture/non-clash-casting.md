@@ -33,7 +33,7 @@ since ADR-5347-C it is asked of that condition, never of the whole cast.
   unacknowledged target into a high-risk fight (#777).
 - **Benign** → resolves immediately, including on other PCs and for AREA and FILTERED_GROUP casts.
 
-Wherever a cast lands its conditions (the scene cast, a combat round, the signature bonus, a vow
+Wherever a cast lands its conditions (the scene cast, a combat round, a thread perk on the technique's thread (`apply_perk_conditions`), a vow
 perk's added effect), the shared `apply_technique_conditions` seam holds each newly landed
 behavior-altering condition on another player character (`world/conditions/consent.py`
 `hold_behaviour_changes`) until she accepts or declines it; an NPC or the caster herself gets

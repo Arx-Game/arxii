@@ -815,6 +815,7 @@ export const mockEmptyDraft: CharacterDraft = {
   },
   age_min: 18,
   age_max: 65,
+  career_points_unspent: 0,
   ic_month_names: [
     'Dreaming',
     'Choosing',
@@ -1299,10 +1300,10 @@ export const mockCGTechniqueOptionPool: CGTechniqueOption = {
   effect_summary: mockTechniqueEffectSummary,
 };
 
-export const mockCGTechniqueOptionSignature: CGTechniqueOption = {
+export const mockCGTechniqueOptionTradition: CGTechniqueOption = {
   id: 11,
   name: 'Veil of Whispers',
-  description: 'A signature technique of the tradition.',
+  description: 'A technique the tradition grants.',
   category: 'utility',
   codex_entry_id: 20,
   is_tradition_technique: true,
@@ -1312,7 +1313,7 @@ export const mockCGTechniqueOptionSignature: CGTechniqueOption = {
 
 export const mockCGTechniqueOptions: CGTechniqueOption[] = [
   mockCGTechniqueOptionPool,
-  mockCGTechniqueOptionSignature,
+  mockCGTechniqueOptionTradition,
   {
     id: 12,
     name: 'Umbral Wall',
@@ -1419,8 +1420,8 @@ export const mockCGExplanations: Record<string, string> = {
   personalize_heading: 'Make it yours (test)',
   personalize_name_title: 'Name & description (test)',
   personalize_name_gloss: 'Call it something your own (test)',
-  personalize_flourish_title: 'Signature flourish (test)',
-  personalize_flourish_gloss: 'A small, early mark on how you cast (test)',
+  personalize_flourish_title: 'A perk on the technique (test)',
+  personalize_flourish_gloss: 'A small, early perk for how it is cast (test)',
   personalize_form_title: 'Specialized form (test)',
   personalize_form_gloss: 'An early lean toward a resonance (test)',
   personalize_price_title: 'A price (test)',

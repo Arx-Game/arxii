@@ -129,18 +129,6 @@ class MenuCandidateSerializer(serializers.Serializer):
     reasons = serializers.ListField(child=serializers.CharField())
 
 
-class MenuRiskOutcomeSerializer(serializers.Serializer):
-    stage = serializers.CharField()
-    tier = serializers.CharField()
-    character_loss = serializers.BooleanField()
-
-
-class MenuRiskSerializer(serializers.Serializer):
-    known = serializers.BooleanField()
-    character_loss_possible = serializers.BooleanField(allow_null=True)
-    outcomes = MenuRiskOutcomeSerializer(many=True)
-
-
 class MenuEntryListSerializer(serializers.ListSerializer):
     def to_representation(self, data: Any) -> list[dict[str, Any]]:
         """Bind independent internal action context for each explicit entry schema."""
@@ -164,7 +152,6 @@ class MenuEntrySerializer(serializers.Serializer):
     candidates = serializers.SerializerMethodField()
     next_candidate_cursor = serializers.CharField(allow_null=True)
     action = PlayerActionSerializer(allow_null=True)
-    risk = MenuRiskSerializer(allow_null=True)
 
     def get_candidates(self, obj: dict[str, Any]) -> list[dict[str, Any]]:
         """Validate each complete candidate with independent action/kind context."""

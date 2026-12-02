@@ -95,7 +95,8 @@ from world.mechanics.services import (
     get_available_actions,
     get_capability_sources_for_character,
 )
-from world.mechanics.types import ChallengeResolutionError, DifficultyIndicator
+from world.mechanics.tests.test_action_generation import fake_check_card
+from world.mechanics.types import ChallengeResolutionError
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_services import create_action_request, respond_to_action_request
 from world.scenes.constants import InteractionMode
@@ -343,17 +344,18 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
     # --- Action discovery tests ---
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_available_actions_returns_both_approaches(
         self,
         mock_diff: object,
     ) -> None:
         """Both approaches are available when capability sources match."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         # Give character the prerequisite property so both actions are fully available
         ObjectProperty.objects.create(object=self.character, property=self.primal_property, value=1)
-        actions = get_available_actions(self.character, self.location)
+        actions = get_available_actions(self.character, self.location, with_cards=True)
         assert len(actions) == 2
 
         app_names = {a.application_name for a in actions}
@@ -361,32 +363,34 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
 
         for action in actions:
             assert action.challenge_instance_id == self.challenge.id
-            assert action.difficulty_indicator is not None
+            assert action.check_card is not None
             assert action.prerequisite_met is True
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_effect_property_filtering_on_heat_manipulation(
         self,
         mock_diff: object,
     ) -> None:
         """Heat Manipulation requires heat effect property, satisfied by resonance M2M."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         actions = get_available_actions(self.character, self.location)
         heat_actions = [a for a in actions if a.application_name == "Heat Manipulation"]
         assert len(heat_actions) == 1
         assert heat_actions[0].approach_id == self.heat_approach.id
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_missing_effect_property_excludes_approach(
         self,
         mock_diff: object,
     ) -> None:
         """A technique without the heat property cannot use Heat Manipulation."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
 
         # Create second technique with Flame only (no Heat)
         flame_only_resonance = ResonanceFactory(name="FlameOnly")
@@ -421,14 +425,15 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
     # --- Prerequisite evaluation tests ---
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_prerequisite_met_when_property_present(
         self,
         mock_diff: object,
     ) -> None:
         """Control capability prerequisite is met when character has the required property."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         ObjectProperty.objects.create(object=self.character, property=self.primal_property, value=1)
         actions = get_available_actions(self.character, self.location)
         heat_actions = [a for a in actions if a.application_name == "Heat Manipulation"]
@@ -436,14 +441,15 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
         assert all(a.prerequisite_met is True for a in heat_actions)
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_prerequisite_not_met_when_property_absent(
         self,
         mock_diff: object,
     ) -> None:
         """Control capability prerequisite fails when character lacks the required property."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         ObjectProperty.objects.filter(object=self.character, property=self.primal_property).delete()
         actions = get_available_actions(self.character, self.location)
         heat_actions = [a for a in actions if a.application_name == "Heat Manipulation"]
@@ -452,14 +458,15 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
         assert "primal_attuned" in heat_actions[0].prerequisite_reasons[0]
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_no_prerequisite_means_always_met(
         self,
         mock_diff: object,
     ) -> None:
         """Generation capability with no prerequisite always shows prerequisite_met=True."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         actions = get_available_actions(self.character, self.location)
         ignite_actions = [a for a in actions if a.application_name == "Ignite"]
         assert len(ignite_actions) == 1

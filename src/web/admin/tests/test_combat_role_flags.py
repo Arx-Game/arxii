@@ -1,11 +1,7 @@
 """The missing combat content flags (#4906, slice 4 of #4843).
 
-Vows: Warden has no picks; Fulmination has picks, and its sub-role Static Choir chooses
-from them; Lifeward is a sub-role of Warden, so it has nothing to choose either.
-
-Holders, with a budget of 4: Corvin chose Arcing Charge (3) and Kneel (value 4, one
-half-time limit: 2) at level 1, 5 of 4. Mira chose one pick worth exactly 4. A
-secondary membership and a left one are both over and never read.
+Vows: Warden has no picks; Fulmination has picks, and its sub-role Static Choir is offered
+them; Lifeward is a sub-role of Warden, so it has nothing to choose either.
 
 Conditions: Indulgence is read by a perk situation, Lonely by nothing. Signed carries
 Lonely and one vow effect lands it; Brooding carries Lonely and two effects land it;
@@ -17,27 +13,22 @@ nothing lands it either; Tipsy carries it and is landed.
 
 from __future__ import annotations
 
-from urllib.parse import urlencode
-
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from django.utils import timezone
 
 from web.admin.tuning import combat_role_flags as flags, required_content as rc
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.covenants.factories import (
-    CharacterCovenantRoleFactory,
-    CharacterVowFocusPickFactory,
     CombatStyleFactory,
     CovenantRoleFactory,
     SubroleCovenantRoleFactory,
     VowAddedEffectAppliedConditionFactory,
     VowAddedEffectFactory,
-    VowFocusPickConfigFactory,
     VowFocusPickFactory,
     VowFocusPickLimitFactory,
+    VowSituationalPerkFactory,
     VowSituationalPerkSituationFactory,
     VowStatScalingFactory,
 )
@@ -60,25 +51,21 @@ class CombatRoleFlagsCase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        VowFocusPickConfigFactory(budget_per_level=4)
         cls.warden = CovenantRoleFactory(name="Warden")
         cls.lifeward = SubroleCovenantRoleFactory(name="Lifeward", parent_role=cls.warden)
         cls.fulmination = CovenantRoleFactory(name="Fulmination")
         cls.choir = SubroleCovenantRoleFactory(name="Static Choir", parent_role=cls.fulmination)
 
-        cls.arcing = VowFocusPickFactory(covenant_role=cls.fulmination, name="Arcing", value=3)
-        cls.kneel = VowFocusPickFactory(covenant_role=cls.fulmination, name="Kneel", value=4)
-        VowFocusPickLimitFactory(pick=cls.kneel, frequency_tenths=5)
+        cls.arcing = VowFocusPickFactory(
+            target_covenant_role=cls.fulmination, name="Arcing", value=3
+        )
+        cls.kneel = VowFocusPickFactory(target_covenant_role=cls.fulmination, name="Kneel", value=4)
+        VowFocusPickLimitFactory(perk=cls.kneel, frequency_tenths=5)
         cls.open_sky = VowFocusPickFactory(
-            covenant_role=cls.fulmination, name="Under Open Sky", value=4
+            target_covenant_role=cls.fulmination, name="Under Open Sky", value=4
         )
         for pick in (cls.arcing, cls.kneel):
             VowStatScalingFactory(covenant_role=cls.fulmination, focus_pick=pick)
-
-        cls.corvin = cls._holder(cls.arcing, cls.kneel)
-        cls.mira = cls._holder(cls.open_sky)
-        cls.secondary = cls._holder(cls.arcing, cls.kneel, is_secondary=True)
-        cls.left = cls._holder(cls.arcing, cls.kneel, left_at=timezone.now())
 
         cls.indulgence = PropertyFactory(name="Indulgence")
         cls.lonely = PropertyFactory(name="Lonely")
@@ -101,13 +88,6 @@ class CombatRoleFlagsCase(TestCase):
         cls.smitten = cls._condition("Smitten", cls.indulgence, setters=0)
         cls.charmed = cls._staged("Charmed", cls.indulgence, setters=0)
         cls.tipsy = cls._condition("Tipsy", cls.indulgence, setters=1)
-
-    @classmethod
-    def _holder(cls, *picks, **membership):
-        role = CharacterCovenantRoleFactory(covenant_role=picks[0].covenant_role, **membership)
-        for pick in picks:
-            CharacterVowFocusPickFactory(character_role=role, pick=pick)
-        return role
 
     @classmethod
     def _land(cls, template, setters: int) -> None:
@@ -157,24 +137,6 @@ class VowNoPicksTest(CombatRoleFlagsCase):
         self.assertEqual(
             _url_for(result, "Lifeward"), reverse("admin_vow_builder", args=[self.lifeward.pk])
         )
-
-
-class HolderOverBudgetTest(CombatRoleFlagsCase):
-    def test_a_holder_over_budget_is_flagged_with_the_total(self) -> None:
-        name = self.corvin.character_sheet.character.db_key
-        result = flags._probe_holder_over_budget()
-        self.assertEqual(_texts(result), [f"{name}, Fulmination level 10 (5 of 4)"])
-
-    def test_the_row_links_to_the_holders_picks(self) -> None:
-        name = self.corvin.character_sheet.character.db_key
-        url = flags._probe_holder_over_budget().flagged[0].url
-        changelist = reverse("admin:arxii_charactervowfocuspick_changelist")
-        self.assertEqual(url, f"{changelist}?{urlencode({'q': name})}")
-
-    def test_exactly_at_budget_secondary_and_left_are_not_flagged(self) -> None:
-        texts = " ".join(_texts(flags._probe_holder_over_budget()))
-        for membership in (self.mira, self.secondary, self.left):
-            self.assertNotIn(membership.character_sheet.character.db_key, texts)
 
 
 class ConditionNeverReadTest(CombatRoleFlagsCase):
@@ -233,6 +195,26 @@ class PickBlankPayloadTest(CombatRoleFlagsCase):
         self.assertNotIn("Kneel", texts)
 
 
+class PerkPayloadReachTest(CombatRoleFlagsCase):
+    """A vow perk is blank only when none of the rows a player would feel names it."""
+
+    def _flagged(self, name: str) -> bool:
+        return any(name in text for text in _texts(flags._probe_pick_blank_payload()))
+
+    def test_a_perk_only_situational_bonus_means_the_perk_is_not_blank(self) -> None:
+        pick = VowFocusPickFactory(target_covenant_role=self.fulmination, name="Plain Oath")
+        self.assertTrue(self._flagged("Plain Oath"))
+        VowSituationalPerkFactory(covenant_role=None, focus_pick=pick, name="Plain Oath bonus")
+        self.assertFalse(self._flagged("Plain Oath"))
+
+    def test_a_perk_that_grants_a_condition_is_not_blank(self) -> None:
+        pick = VowFocusPickFactory(target_covenant_role=self.fulmination, name="Veil Oath")
+        self.assertTrue(self._flagged("Veil Oath"))
+        pick.condition_template = ConditionTemplateFactory(name="Veiled")
+        pick.save()
+        self.assertFalse(self._flagged("Veil Oath"))
+
+
 class StyleUnusedTest(CombatRoleFlagsCase):
     """Style nothing uses (#4932): a style no Tradition teaches, or that works with no vow."""
 
@@ -277,14 +259,13 @@ class StyleUnusedTest(CombatRoleFlagsCase):
 
 
 class RegistryTest(CombatRoleFlagsCase):
-    def test_the_six_flags_are_tuning_rows_of_the_required_content_registry(self) -> None:
+    def test_the_five_flags_are_tuning_rows_of_the_required_content_registry(self) -> None:
         keys = {dep.key: dep.tier for dep in rc._declarations() if dep.key.startswith("combat_")}
         self.assertEqual(
             keys,
             dict.fromkeys(
                 (
                     "combat_vow_no_picks",
-                    "combat_holder_over_budget",
                     "combat_condition_never_read",
                     "combat_condition_set_by_nothing",
                     "combat_pick_blank_payload",
@@ -295,7 +276,7 @@ class RegistryTest(CombatRoleFlagsCase):
         )
 
 
-#: The six probes' queries together, however many vows, picks, holders, conditions and
+#: The five probes' queries together, however many vows, picks, holders, conditions and
 #: styles (the style probe is one query, #4932). It does grow with the combo map's source
 #: list: the two condition probes read each setter source once, so a new SetterSource in
 #: web/admin/combo_map/sources.py adds 2 (the pact offer, #4341), and so does a new
@@ -317,8 +298,7 @@ class QueryCountTest(CombatRoleFlagsCase):
         before = self._run_all()
         for index in range(5):
             role = CovenantRoleFactory(name=f"Extra vow {index}")
-            pick = VowFocusPickFactory(covenant_role=role, name=f"Extra pick {index}", value=9)
-            self._holder(pick)
+            VowFocusPickFactory(target_covenant_role=role, name=f"Extra pick {index}", value=9)
             self._condition(f"Extra set {index}", self.lonely, setters=1)
             self._condition(f"Extra unset {index}", self.indulgence, setters=0)
             CombatStyleFactory(name=f"Extra style {index}")

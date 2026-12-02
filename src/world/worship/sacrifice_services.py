@@ -138,6 +138,8 @@ def sacrifice_odds(
     ]
     return SacrificeOdds(
         difficulty_points=difficulty_points,
+        difficulty_word=str(chart.name),
+        rank_gap=chart.rank_difference,
         reference_rank_name=rank.name if rank is not None else "",
         lines=lines,
     )

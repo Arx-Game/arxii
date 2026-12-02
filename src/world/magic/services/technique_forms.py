@@ -35,9 +35,9 @@ from typing import TYPE_CHECKING
 from world.magic.constants import TargetKind
 from world.magic.types.technique_effects import (
     TechniqueFormPayload,
-    TechniqueNextSignaturePayload,
+    TechniqueNextPerkPayload,
+    TechniquePerkPayload,
     TechniquePricePayload,
-    TechniqueSignaturePayload,
 )
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
-    from world.magic.models.signature import SignatureMotifBonus
+    from world.magic.models.perks import ThreadPerk, ThreadPerkHolding
     from world.magic.models.techniques import (
         CharacterTechnique,
         PriceComponentRequirement,
@@ -206,33 +206,52 @@ def creation_technique_forms(
     return forms + locked
 
 
-def creation_next_signature(
-    resonance_id: int, thread_level: int
-) -> TechniqueNextSignaturePayload | None:
-    """The next flourish a TECHNIQUE thread creation weaves will unlock, or None (#5206).
+def creation_next_perk(resonance_id: int, thread_level: int) -> TechniqueNextPerkPayload | None:
+    """The next perk a TECHNIQUE thread creation weaves will unlock, or None (#5206).
 
-    The thread a flourish bought in creation weaves (``weave_creation_technique_thread``)
-    holds the lead resonance at the flourish's own level; this is what
-    ``next_signatures_by_technique`` reads off it, for a character that does not exist yet.
+    The thread a perk bought in creation weaves (``weave_creation_technique_thread``)
+    holds the lead resonance at the perk's own level; this is what
+    ``next_perks_by_technique`` reads off it, for a character that does not exist yet.
     """
-    from world.magic.models import SignatureMotifBonus, Thread  # noqa: PLC0415
-    from world.magic.services.signature import next_signature_bonus  # noqa: PLC0415
+    from world.magic.models import Thread, ThreadPerk  # noqa: PLC0415
 
     catalog = list(
-        SignatureMotifBonus.objects.filter(
-            required_resonance_id=resonance_id, required_facet__isnull=True
+        ThreadPerk.objects.filter(
+            _perks_for_technique_threads(), resonance_id=resonance_id, required_facet__isnull=True
         )
     )
     thread = Thread(resonance_id=resonance_id, level=thread_level)
-    bonus = next_signature_bonus(thread, catalog)
-    return _next_signature_payload(bonus, thread_level) if bonus is not None else None
+    perk = _next_perk(thread, catalog)
+    return _next_perk_payload(perk, thread_level) if perk is not None else None
 
 
-def _next_signature_payload(
-    bonus: SignatureMotifBonus, thread_level: int
-) -> TechniqueNextSignaturePayload:
-    return TechniqueNextSignaturePayload(
-        name=bonus.name, min_level=bonus.min_crossing_level, thread_level=thread_level
+def _perks_for_technique_threads():
+    """A filter for the perks a TECHNIQUE thread can be offered: its kind, or every kind."""
+    from django.db.models import Q  # noqa: PLC0415
+
+    return Q(target_kind=TargetKind.TECHNIQUE) | Q(target_kind__isnull=True)
+
+
+def _next_perk(thread: Thread, catalog: Sequence[ThreadPerk]) -> ThreadPerk | None:
+    """The nearest perk in ``catalog`` this thread has not reached, or ``None`` (#4099).
+
+    Pure over ``catalog`` (a caller-fetched list), so a sheet build fetches the catalog once.
+    Considers perks made for the thread's resonance only: a facet-gated perk depends on
+    Motif facets the sheet does not walk here.
+    """
+    ahead = [
+        perk
+        for perk in catalog
+        if perk.resonance_id == thread.resonance_id
+        and perk.target_technique_id in (None, thread.target_technique_id)
+        and perk.min_thread_level > thread.level
+    ]
+    return min(ahead, key=lambda p: (p.min_thread_level, p.name)) if ahead else None
+
+
+def _next_perk_payload(perk: ThreadPerk, thread_level: int) -> TechniqueNextPerkPayload:
+    return TechniqueNextPerkPayload(
+        name=perk.name, min_level=perk.min_thread_level, thread_level=thread_level
     )
 
 
@@ -354,25 +373,75 @@ def available_technique_forms(
     return forms + locked
 
 
-def technique_signature_payload(
-    character, technique: Technique
-) -> TechniqueSignaturePayload | None:
-    """The signature flourish riding whichever form is chosen, or ``None``.
+def technique_perk_payload(
+    holding: ThreadPerkHolding, *, shown_name: str, shown_description: str
+) -> TechniquePerkPayload:
+    """One held perk as the spellbook shows it: the staff text and the player's own beside it.
 
-    Additive, never a sibling form (ADR-0072), so this is returned beside the
-    form list rather than as an entry inside it. Delegates the lookup to the
-    existing ``signature_bonus_for`` — the same read the cast wiring makes.
+    ``shown_name`` and ``shown_description`` are the text she sees for the holding (her own,
+    else the perk it requires, else staff's), so a blank custom field here means she has
+    written nothing and no earlier perk's text stands in.
     """
-    from world.magic.services.signature import signature_bonus_for  # noqa: PLC0415
-
-    bonus = signature_bonus_for(character, technique)
-    if bonus is None:
-        return None
-    return TechniqueSignaturePayload(
-        name=bonus.name,
-        narrative_snippet=bonus.narrative_snippet,
-        intensity_delta=bonus.flat_intensity_delta,
+    perk = holding.perk
+    return TechniquePerkPayload(
+        name=perk.name,
+        description=perk.description,
+        custom_name=shown_name if shown_name != perk.name else "",
+        custom_description=shown_description if shown_description != perk.description else "",
+        narrative_snippet=perk.narrative_snippet,
+        intensity_delta=perk.flat_intensity_delta,
     )
+
+
+def technique_perks_by_technique(
+    sheet: CharacterSheet,
+) -> dict[int, list[TechniquePerkPayload]]:
+    """Per technique pk, every active perk held on the sheet's thread for it (#4458).
+
+    A technique thread can hold several perks, so each technique carries a list: staff name
+    and description with the player's custom name and description, in the order the cast
+    line reads them (costliest first, then name). Perks are additive, never a sibling form
+    (ADR-0072), so this sits beside the form list.
+
+    A constant number of queries however many techniques have a thread: none when the
+    character has no live TECHNIQUE thread (the cached ``character.threads`` handler names
+    them), otherwise one read of the held rows for all those threads, grouped here, plus the
+    queries of ``active_perk_ids_by_sheet`` (the one rule for which held perks work, shared
+    with the vow rows and the situational engine).
+    """
+    from world.magic.models import ThreadPerkHolding  # noqa: PLC0415
+    from world.magic.services.perks import (  # noqa: PLC0415
+        active_perk_ids_by_sheet,
+        display_texts,
+    )
+
+    thread_technique = {
+        t.pk: t.target_technique_id
+        for t in sheet.character.threads.all()
+        if t.target_kind == TargetKind.TECHNIQUE
+    }
+    if not thread_technique:
+        return {}
+    holdings = list(
+        ThreadPerkHolding.objects.filter(thread_id__in=thread_technique)
+        .held()
+        .select_related("perk")
+    )
+    if not holdings:
+        return {}
+    active = active_perk_ids_by_sheet([sheet.pk]).get(sheet.pk, set())
+    texts = display_texts(holdings)
+    working = sorted(
+        (h for h in holdings if h.perk_id in active),
+        key=lambda h: (-h.points_spent, h.perk.name, h.perk_id),
+    )
+    result: dict[int, list[TechniquePerkPayload]] = {}
+    for holding in working:
+        name, description = texts[holding.pk]
+        result.setdefault(thread_technique[holding.thread_id], []).append(
+            technique_perk_payload(holding, shown_name=name, shown_description=description)
+        )
+    return result
 
 
 def technique_price_payload(
@@ -402,19 +471,18 @@ def technique_price_payload(
     )
 
 
-def next_signatures_by_technique(
+def next_perks_by_technique(
     character: Character,
-) -> dict[int, TechniqueNextSignaturePayload]:
-    """Per technique pk, the next flourish its TECHNIQUE thread will unlock (#4099).
+) -> dict[int, TechniqueNextPerkPayload]:
+    """Per technique pk, the next perk its TECHNIQUE thread will unlock (#4099).
 
     One catalog query per sheet build, and none when the character holds no active
     TECHNIQUE thread. A technique has one thread per owner (``uniq_thread_technique``, #5123),
-    so the flourishes in play are the ones gated on that thread's leading resonance; the
-    nearest wins, by ``min_crossing_level``, then name, then pk, so the pick never depends
+    so the perks in play are the ones made for that thread's leading resonance; the
+    nearest wins, by ``min_thread_level``, then name, then pk, so the pick never depends
     on catalog order.
     """
-    from world.magic.models import SignatureMotifBonus  # noqa: PLC0415
-    from world.magic.services.signature import next_signature_bonus  # noqa: PLC0415
+    from world.magic.models import ThreadPerk  # noqa: PLC0415
 
     # ``character.threads.all()`` (the cached handler) already filters
     # ``retired_at__isnull=True`` at the query level — no second filter needed here.
@@ -422,21 +490,22 @@ def next_signatures_by_technique(
     if not threads:
         return {}
     catalog = list(
-        SignatureMotifBonus.objects.filter(
-            required_resonance_id__in={t.resonance_id for t in threads},
+        ThreadPerk.objects.filter(
+            _perks_for_technique_threads(),
+            resonance_id__in={t.resonance_id for t in threads},
             required_facet__isnull=True,
         )
     )
-    candidates: dict[int, list[tuple[SignatureMotifBonus, Thread]]] = {}
+    candidates: dict[int, list[tuple[ThreadPerk, Thread]]] = {}
     for thread in threads:
-        bonus = next_signature_bonus(thread, catalog)
-        if bonus is not None:
-            candidates.setdefault(thread.target_technique_id, []).append((bonus, thread))
+        perk = _next_perk(thread, catalog)
+        if perk is not None:
+            candidates.setdefault(thread.target_technique_id, []).append((perk, thread))
 
-    result: dict[int, TechniqueNextSignaturePayload] = {}
+    result: dict[int, TechniqueNextPerkPayload] = {}
     for technique_id, pairs in candidates.items():
-        bonus, thread = min(
-            pairs, key=lambda pair: (pair[0].min_crossing_level, pair[0].name, pair[0].pk)
+        perk, thread = min(
+            pairs, key=lambda pair: (pair[0].min_thread_level, pair[0].name, pair[0].pk)
         )
-        result[technique_id] = _next_signature_payload(bonus, thread.level)
+        result[technique_id] = _next_perk_payload(perk, thread.level)
     return result

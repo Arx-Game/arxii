@@ -57,6 +57,7 @@ from world.areas.positioning.constants import CreatureTraversal
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     OpponentTier,
     ParticipantStatus,
@@ -126,7 +127,7 @@ class RecordingRoll:
     def __call__(self, *_args: object, **kwargs: Any) -> MagicMock:
         self.calls.append(kwargs)
         level = self.levels.pop(0) if self.levels else 0
-        return MagicMock(success_level=level, outcome=None)
+        return make_check_result(level)
 
     def extras(self) -> list[int]:
         return [call["extra_modifiers"] for call in self.calls]
@@ -143,12 +144,14 @@ class RollByCharacter(RecordingRoll):
     def __call__(self, character: Any, *_args: object, **kwargs: Any) -> MagicMock:
         self.calls.append(kwargs)
         return MagicMock(
-            success_level=self.by_name.get(character.db_key, self.default), outcome=None
+            success_level=self.by_name.get(character.db_key, self.default),
+            outcome=None,
+            chart=None,
         )
 
 
 def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _TheCellar(JourneyCase):
@@ -248,7 +251,9 @@ class _TheCellar(JourneyCase):
         return spawn_from_creature_template(self.encounter, template, position=at)
 
     def resolve(self, roll: RecordingRoll) -> None:
-        technique_roll = MagicMock(success_level=self.technique_level, outcome=None)
+        technique_roll = make_check_result(
+            self.technique_level, check_type=self.blink_step.action_template.check_type
+        )
         with patch(
             "world.combat.services.movement_use.roll_technique", return_value=technique_roll
         ):
@@ -294,18 +299,30 @@ class DodgingAutomatically(_TheCellar):
             {"character": self.ondrelle.sheet_data.pk, "encounter": self.encounter.pk},
         )
         self.assertEqual(response.status_code, 200, response.content)
-        (row,) = response.json()["results"]
-        self.assertEqual(row["modifier_total"], 4)
+        (row,) = [r for r in response.json()["results"] if r["check_name"] == "Evade"]
         self.assertEqual(
-            row["roll_breakdown"]["lines"],
-            [
-                {
-                    "label": "Dodge (Blink Step: roll +1, strength 4, 2 anima)",
-                    "value": "+4",
-                    "detail": "Character",
-                    "lapsed": False,
-                }
-            ],
+            [(line["label"], line["direction"]) for line in row["modifiers"]],
+            [("Dodge (Blink Step: strength 4 · 2 anima)", "bonus")],
+        )
+        self.assertEqual(row["roll_breakdown"]["lines"], [])
+
+    def test_the_dodge_roll_is_a_line_of_its_own_and_the_label_has_no_bare_level(self) -> None:
+        """Regression for #5373. The label printed the roll as "roll +1" and no line carried it."""
+        self.blade("Archer", at=self.gallery)
+
+        self.resolve(RecordingRoll(2))
+
+        response = self.api(self.account_of(self.ondrelle)).get(
+            "/api/checks/consequence-outcomes/",
+            {"character": self.ondrelle.sheet_data.pk, "encounter": self.encounter.pk},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        rows = {row["check_name"]: row for row in response.json()["results"]}
+        self.assertEqual(set(rows), {"Evade", "Blink Cast"})
+        self.assertEqual(rows["Blink Cast"]["success_level_name"], "<result at 1>")
+        self.assertEqual(
+            [line["label"] for line in rows["Evade"]["modifiers"]],
+            ["Dodge (Blink Step: strength 4 · 2 anima)"],
         )
 
     def test_a_failed_technique_roll_still_pays_and_dodges_in_place(self) -> None:

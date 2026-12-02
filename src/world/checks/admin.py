@@ -223,15 +223,78 @@ class ConsequenceEffectAdmin(admin.ModelAdmin):
         )
 
 
+CAN_KILL_LABEL = "Can kill"
+SPIN_THE_WHEEL_LABEL = "Spin the wheel"
+
+#: Label and help text staff read for each of the two fields, by model field name.
+_FIELD_LABELS = {
+    "character_loss": (
+        CAN_KILL_LABEL,
+        "Tick this when the result can include the character's death. A check with this "
+        "result always shows Can kill and always spins the wheel.",
+    ),
+    "theater": (
+        SPIN_THE_WHEEL_LABEL,
+        "Tick this to spin the wheel for a check that has this result, even when no result "
+        "on it can kill.",
+    ),
+}
+
+
+def _titled_boolean_filter(title: str) -> type[admin.BooleanFieldListFilter]:
+    """A yes/no list filter on a boolean field, headed by ``title`` instead of the field name."""
+
+    class TitledBooleanFilter(admin.BooleanFieldListFilter):
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            super().__init__(*args, **kwargs)
+            self.title = title
+
+    return TitledBooleanFilter
+
+
 @admin.register(Consequence)
 class ConsequenceAdmin(admin.ModelAdmin):
-    list_display = ["label", "outcome_tier", "weight", "character_loss", "deliberately_free"]
-    list_filter = ["character_loss", "deliberately_free"]
+    """The consequence list and form name two fields the way players and staff read them.
+
+    ``character_loss`` reads "Can kill" and ``theater`` reads "Spin the wheel". The labels
+    are set here, so the model's field names and verbose names stay as they are.
+    """
+
+    list_display = [
+        "label",
+        "outcome_tier",
+        "weight",
+        "can_kill",
+        "spin_the_wheel",
+        "deliberately_free",
+    ]
+    list_filter = [
+        ("character_loss", _titled_boolean_filter(CAN_KILL_LABEL)),
+        ("theater", _titled_boolean_filter(SPIN_THE_WHEEL_LABEL)),
+        "deliberately_free",
+    ]
     search_fields = ["label"]
     # Sorted so the consequence picker on a pool lists labels alphabetically (#4556).
     ordering = ["label"]
     list_select_related = ["outcome_tier"]
     inlines = [ConsequenceEffectInline]
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        """Labels and explains the two fields staff tick to show a result's weight."""
+        formfield = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if formfield is not None and db_field.name in _FIELD_LABELS:
+            label, help_text = _FIELD_LABELS[db_field.name]
+            formfield.label = label
+            formfield.help_text = help_text
+        return formfield
+
+    @admin.display(description=CAN_KILL_LABEL, boolean=True, ordering="character_loss")
+    def can_kill(self, obj: Consequence) -> bool:
+        return obj.character_loss
+
+    @admin.display(description=SPIN_THE_WHEEL_LABEL, boolean=True, ordering="theater")
+    def spin_the_wheel(self, obj: Consequence) -> bool:
+        return obj.theater
 
 
 # ---------------------------------------------------------------------------
@@ -345,6 +408,24 @@ class ModifierLevelBaselineAdmin(admin.ModelAdmin):
     list_editable = ["baseline"]
     list_filter = ["lane"]
     ordering = ["lane", "level"]
+
+    def save_model(self, request, obj, form, change) -> None:
+        super().save_model(request, obj, form, change)
+        self._resync_perks(obj.lane)
+
+    def delete_model(self, request, obj) -> None:
+        lane = obj.lane
+        super().delete_model(request, obj)
+        self._resync_perks(lane)
+
+    @staticmethod
+    def _resync_perks(lane: str) -> None:
+        """A changed perk points row can turn held perks on or off, so sync their holders."""
+        if lane != ModifierLane.THREAD_PERK_POINTS:
+            return
+        from world.magic.services.perks import resync_all_perk_holders  # noqa: PLC0415
+
+        resync_all_perk_holders()
 
 
 @admin.register(LevelTier)

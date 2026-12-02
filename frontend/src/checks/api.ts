@@ -6,7 +6,14 @@
  */
 
 import { apiFetch } from '@/evennia_replacements/api';
-import type { CheckCallTargetEntry, PlayerCheckTypeEntry } from './types';
+import type {
+  CheckCallPreview,
+  CheckCallTargetEntry,
+  CheckCardData,
+  CheckOutcomeDetail,
+  GMWord,
+  PlayerCheckTypeEntry,
+} from './types';
 
 async function throwOnBadResponse(res: Response, fallbackMessage: string): Promise<void> {
   if (res.ok) return;
@@ -39,4 +46,61 @@ export async function fetchMyCheckCalls(): Promise<CheckCallTargetEntry[]> {
   const res = await apiFetch('/api/checks/check-call-targets/');
   await throwOnBadResponse(res, 'Failed to load pending check calls');
   return (await res.json()) as CheckCallTargetEntry[];
+}
+
+export interface CheckCardParams {
+  check_type: number;
+  difficulty: string;
+  character_id: number;
+  scene?: number;
+}
+
+export interface CheckCallPreviewParams {
+  check_type: number;
+  difficulty: string;
+  /** The server requires the scene: a call preview is for one scene's GM. */
+  scene: number;
+  targets: number[];
+}
+
+/** GET /api/checks/card/: what a roll can do before it is made. */
+export async function fetchCheckCard(params: CheckCardParams): Promise<CheckCardData> {
+  const query = new URLSearchParams({
+    check_type: String(params.check_type),
+    difficulty: params.difficulty,
+    character_id: String(params.character_id),
+  });
+  if (params.scene !== undefined) query.set('scene', String(params.scene));
+  const res = await apiFetch(`/api/checks/card/?${query.toString()}`);
+  await throwOnBadResponse(res, 'Failed to load the check card');
+  return (await res.json()) as CheckCardData;
+}
+
+/** GET /api/checks/difficulty-words/: the GM's words with the gap each one measures. */
+export async function fetchDifficultyWords(): Promise<GMWord[]> {
+  const res = await apiFetch('/api/checks/difficulty-words/');
+  await throwOnBadResponse(res, 'Failed to load the difficulty words');
+  return (await res.json()) as GMWord[];
+}
+
+/** GET /api/checks/call-preview/: the word and gap each called roller will see. */
+export async function fetchCheckCallPreview(
+  params: CheckCallPreviewParams
+): Promise<CheckCallPreview> {
+  const query = new URLSearchParams({
+    check_type: String(params.check_type),
+    difficulty: params.difficulty,
+    scene: String(params.scene),
+  });
+  params.targets.forEach((target) => query.append('targets', String(target)));
+  const res = await apiFetch(`/api/checks/call-preview/?${query.toString()}`);
+  await throwOnBadResponse(res, 'Failed to load the call preview');
+  return (await res.json()) as CheckCallPreview;
+}
+
+/** GET /api/checks/consequence-outcomes/<id>/ */
+export async function fetchCheckOutcome(id: number): Promise<CheckOutcomeDetail> {
+  const res = await apiFetch(`/api/checks/consequence-outcomes/${id}/`);
+  await throwOnBadResponse(res, 'Failed to load the roll');
+  return (await res.json()) as CheckOutcomeDetail;
 }

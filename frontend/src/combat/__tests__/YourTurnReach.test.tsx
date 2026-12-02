@@ -178,7 +178,7 @@ function makeAction(
     backend: 'combat',
     display_name: `Tech ${techniqueId}`,
     description: '',
-    difficulty: null,
+    check_card: null,
     prerequisite_met: true,
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Attack' },

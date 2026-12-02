@@ -22,8 +22,10 @@ Character creation is a multi-stage process that guides players through creating
    creates the nodes and pins back-inference). No spouse, child or twin is built here
    (ADR-5102-A: a player's own family comes after creation). Then the life as grids by
    stage (#4124 beats, #4395 grids: a beginning strikes stages out, an age-scaled beat
-   allows career points, one at 19 and one more every five years to 59, spent by rank
-   (#4829: pips on the card, the age cannot drop under the points held), a general
+   allows career points, one at 19 and one more every five years to 59, of the oldest age
+   the draft may reach, spent by rank (#4829: pips on the card; #5202: the points held set
+   the draft's minimum age, which `age_min` and the age validation read and the sync raises
+   a set age to), a general
    write-in prompt never shows; #4865: the beginning's suggested life, its starred
    first-look pins (`OfferFirstLook.preselected`), loads as picks through
    `offers.load_default_life` behind the draft's `load-default-life` action, once per
@@ -321,15 +323,17 @@ for the five-branch validation gate this data must satisfy before submission.
   for the brand-new character, then `apply_creation_personalizations`
   (`world.magic.services.creation_personalization`) writes each pick's custom
   name/description/price/early_form onto the matching `CharacterTechnique` hold and, for
-  a flourish pick, calls `weave_creation_technique_thread` to start the TECHNIQUE thread.
-  Reads `draft.draft_data["technique_personalizations"]`
+  a perk pick (`perk_id`, a `ThreadPerk` with a `creation_point_cost`), calls
+  `weave_creation_technique_thread` to start the TECHNIQUE thread and writes a
+  `ThreadPerkHolding` on it with `points_spent` 0 (creation points paid for it), then
+  `sync_thread_perks` (#4458). Reads `draft.draft_data["technique_personalizations"]`
   (`TECHNIQUE_PERSONALIZATIONS_KEY`), parsed by `parse_personalization_picks` and
   pre-validated by `compute_magic_errors`/`_validate_technique_personalizations`. A pick
   for a since-deselected technique is silently ignored, never written. Whole call stays
   inside `finalize_magic_data`'s existing `@transaction.atomic` wrap. Between the seed and
   the picks, `tie_creation_facets` (#5021) ties `draft_data["selected_gift_facet_ids"]`
   (`GIFT_FACETS_KEY`, validated by `_validate_gift_facets`) to the gift resonance, so a
-  facet-gated flourish bought in creation qualifies when it is signed.
+  facet-gated perk bought in creation qualifies once its facet is tied.
 - **Trait/skill baseline stamp (#3055):** `_create_stat_values`/`_create_skill_values`/
   `_apply_post_cg_bonuses` (`services.py`) each also write a `traits.CharacterTraitChange`
   row (`source=CHARACTER_CREATION`, `old_value=0` for the brand-new stat/skill rows) —
@@ -367,7 +371,7 @@ it to the draft's account and staff while the application is submitted, in revie
 call (`whisper_lines`, `planned_introductions`, `starting_locked_xp`, `origin_story_state_for`,
 `magic_writer.creation_affinity_base` / `creation_seed_amounts`, and outside the app
 `starting_grant_for`, `item_grants_for`, `starting_languages`, `species_gift_grants`,
-`creation_technique_forms`, `creation_next_signature`, `glimpse_nudged_shares`,
+`creation_technique_forms`, `creation_next_perk`, `glimpse_nudged_shares`,
 `glimpse_left_to_write`, `rounded_aura_shares`). The Glimpse a waiting sheet shows is the one
 finalize writes (#5292): `asked_glimpse_tags`, `draft_glimpse_story` and
 `draft_glimpse_memory` from `glimpse.py`, with a Glimpse left for later stored as remembered. When finalize starts writing something a new character's sheet shows,

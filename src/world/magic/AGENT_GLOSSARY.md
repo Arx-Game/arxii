@@ -191,20 +191,16 @@ The one Thread a character holds on a Gift: its level sets the Gift's strength (
 **Thread level** (#4585, ADR-5091):
 The stored `Thread.level`, which is also the number a player sees (a thread at 30 reads 30),
 like stats and skills. Every authored thread threshold (crossings 30/60/110/160/210, variant
-and sub-role unlocks, signature minimums, pull-effect minimums) is a stored level compared
+and sub-role unlocks, thread perk minimums, pull-effect minimums) is a stored level compared
 directly; `is_thread_crossing_level` names the crossings. A thread is capped at ten times its
 owner's character level (the **level cap**, `compute_level_cap`). Formulas tuned "per 10
 thread levels" count the **thread rung** (`thread_rung(level)`, `level // 10`), an internal
 step that is never shown. _Avoid_: "shown thread level" (removed by #5091); dividing a thread
 level by 10 for display; "path cap" (threads are no longer capped by Path stage).
 
-**Signature**:
-A Thread woven into a single Technique, deepening just that technique above its Gift baseline. The character applies their Motif to the signed technique via a `SignatureMotifBonus` — an ADDITIVE flourish (intensity delta, conditions, cosmetic prose) that fires alongside the technique at cast time. The bonus is NOT a `TechniqueVariant` and does NOT change the technique's identity. No longer a level-3+ mechanic: `SignatureMotifBonus.min_crossing_level` (a thread level, default 30, authorable lower or higher) is the only gate on when a given bonus unlocks, and creation can weave a starting thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` so an early flourish is reachable at CG (#4099, ADR-4099). (ADR-0072, supersedes ADR-0056.)
-_Avoid_: technique thread (use "signature"); discordant signature (the resonance-divergence model was closed by ADR-0072).
-
-**Signature Motif Bonus**:
-The staff-authored catalog row (`SignatureMotifBonus`) that a player attaches to a TECHNIQUE-kind Thread to sign that technique. Gated on the character's Motif (facet and/or resonance). Carries `flat_intensity_delta`, `narrative_snippet`, and payload child rows (capability grants, damage profiles, applied conditions) sharing the `Abstract*` bases from `models/techniques.py`. (ADR-0072, #1582.)
-_Avoid_: signature variant, signature specialization (it is additive, not a variant form).
+**Technique thread**:
+A Thread woven into a single Technique, deepening just that technique above its Gift baseline. The thread holds thread perks (`ThreadPerkHolding` rows of a staff-authored `ThreadPerk`), and the active ones fire alongside the technique at cast time: an intensity delta, applied conditions, damage profiles and cosmetic prose. A perk is NOT a `TechniqueVariant` and does NOT change the technique's identity. `ThreadPerk.min_thread_level` (a thread level) is the only gate on when a perk opens, and creation can weave a starting thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` so an early perk is reachable at CG (#4099, ADR-4099, #4458). The signature bonus these perks replaced was removed in #4458. (ADR-0072, supersedes ADR-0056.)
+_Avoid_: signature, signature bonus, signed technique (the perk is held, not signed); discordant signature (the resonance-divergence model was closed by ADR-0072).
 
 **Hold**:
 `CharacterTechnique`, a character's hold of a Technique. Distinct from the shared catalog `Technique` it points at: a character's own name, description, price and early form all live on the hold, never on the catalog row, so two characters holding the same Technique can personalize it differently. (#4099, ADR-4099.)
@@ -314,6 +310,15 @@ The adverse consequence resolved when a cast is worked in an environment whose A
 
 **Resonance Environment**:
 The directed pairing between a caster's Affinity and the place's Affinity that conditions a cast — an ALIGNED pairing amplifies (and may grant a boon), an OPPOSED pairing backfires or defiles. Since #3771 a pairing may instead name a **Place condition** that tests casts, and a charged place that kindles the caster's own affinity gives no aligned power or boon. Modeled as nine `AffinityInteraction` rows plus a tuning singleton.
+
+**Thread perk** (#4458, ADR-4458):
+A staff-authored perk (`ThreadPerk`) that a Thread buys with its perk points. One catalog holds every kind: a vow's focus pick, what a technique thread adds to a cast, and what a crossing used to offer. A perk says which threads are offered it (a thread kind, a target, a resonance or affinity, a minimum thread level, resonance points needed, a required Motif facet, an earlier perk it upgrades) and what it does (a condition on the holder, a cast payload, vow rows that point at it). The player gives a held perk her own name and description; staff's name and description stay beside hers. _Avoid_: signature, signature bonus, flourish (for a perk; "Entry Flourish" is a different thing), crossing option, vow pick (say "focus pick" for a thread perk made for a vow), talent, feat.
+
+**Perk points** (#4458):
+The points a Thread has earned at its level to spend on thread perks, one baseline per thread level (`ModifierLane.THREAD_PERK_POINTS`). Spent points are the sum of what its held perks cost when she bought them; free points are what is left. A thread's points in one resonance are its earned points times that resonance's share of its amounts. _Avoid_: perk budget, pick budget, perk slots.
+
+**Held perk** (#4458):
+A thread perk a Thread holds (`ThreadPerkHolding`): the perk, her own name and description, the points paid and when it was acquired. A refunded perk keeps its row with a refund date, so what she wrote is never deleted, but it is no longer held: it spends no points, applies nothing and does not satisfy another perk's requirement. A held perk is active while its thread is live, has the resonance points the perk needs and holds the perk it requires; activity is worked out when read and never stored. _Avoid_: chosen pick, signed bonus, owned perk.
 
 **PowerLedger**:
 The transient, never-persisted record of how a cast's Power was derived — an ordered list of entries each carrying a stage, source label, operation, amount, and running total. It is recomputed on every cast and surfaced for transparency.

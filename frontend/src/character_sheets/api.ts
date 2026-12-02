@@ -16,9 +16,9 @@ import type { components } from '@/generated/api';
 import type {
   TechniqueEffectSummary,
   TechniqueForm,
-  TechniqueNextSignature,
+  TechniqueNextPerk,
+  TechniquePerk,
   TechniquePrice,
-  TechniqueSignature,
 } from '@/magic/types';
 
 /** Mirrors `world.character_sheets.types.TechniqueEntry`. */
@@ -43,15 +43,15 @@ export interface CharacterSheetTechnique {
    * compact affordance.
    */
   forms: TechniqueForm[];
-  /** The signature flourish riding whichever form is chosen, if any. */
-  signature: TechniqueSignature | null;
+  /** Every active thread perk held on this technique's thread; empty when none (#4458). */
+  perks: TechniquePerk[];
   /** The price the owner pays to cast this technique, or null (#4099). */
   price: TechniquePrice | null;
   /**
-   * The next flourish weaving this technique's thread will unlock, or null
-   * when the owner holds no active thread on it (#4099).
+   * The next perk this technique's thread will reach, or null when the owner
+   * holds no active thread on it (#4099).
    */
-  next_signature: TechniqueNextSignature | null;
+  next_perk: TechniqueNextPerk | null;
 }
 
 /** Mirrors `world.character_sheets.types.GiftEntry`. */

@@ -434,6 +434,7 @@ describe('ItemDetailPanel', () => {
         destroyed: false,
         soft_deleted: false,
         applied_effect_count: 1,
+        check_line: null,
       })
     );
     vi.mocked(useUseItem).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<
@@ -464,6 +465,46 @@ describe('ItemDetailPanel', () => {
     expect(screen.queryByTestId('use-result')).toBeNull();
   });
 
+  it('draws the on-use roll as a check line when the answer carries one', () => {
+    const mutate = vi.fn((_id, opts) =>
+      opts.onSuccess({
+        charges_remaining: 0,
+        destroyed: true,
+        soft_deleted: false,
+        applied_effect_count: 0,
+        check_line: {
+          outcome_id: 0,
+          roller_persona_id: 3,
+          roller_name: 'Kell',
+          check_name: '<Nerve>',
+          difficulty_word: 'Hard',
+          rank_gap: -1,
+          success_level: -2,
+          success_level_name: 'Critical Failure',
+          outcome_label: '',
+          can_kill: false,
+          is_critical: true,
+        },
+      })
+    );
+    vi.mocked(useUseItem).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<
+      typeof useUseItem
+    >);
+    const item = makeItem({
+      is_usable: true,
+      charges: 1,
+      template: { ...makeItem().template, is_consumable: true },
+    });
+    render(<ItemDetailPanel item={item} characterId={1} open onOpenChange={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^use$/i }));
+
+    const line = screen.getByTestId('check-line');
+    expect(line).toHaveTextContent('<Nerve>');
+    expect(line).toHaveTextContent('Critical Failure');
+    expect(line).toHaveAttribute('data-standout', 'red');
+  });
+
   it('clears the use-result block when a subsequent use of the same item fails', () => {
     let callCount = 0;
     const mutate = vi.fn((_id, opts) => {
@@ -474,6 +515,7 @@ describe('ItemDetailPanel', () => {
           destroyed: false,
           soft_deleted: false,
           applied_effect_count: 0,
+          check_line: null,
         });
       } else {
         opts.onError(new Error('No uses left'));

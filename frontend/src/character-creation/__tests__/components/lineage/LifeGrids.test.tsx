@@ -713,6 +713,35 @@ describe('LifeGrids', () => {
     expect(container.querySelectorAll('.ledger')).toHaveLength(1);
   });
 
+  it('the rail names the minimum age the careers set, and it follows the draft (#5202)', () => {
+    pool = [
+      beat({
+        beat_id: 5,
+        name: 'Past Careers',
+        prompt: 'What {name} did for a living.',
+        life_stage: 'adulthood',
+        selection: 'any',
+        allowance: 9,
+        allowance_is_points: true,
+        answer_offer_ids: [30],
+      }),
+    ];
+    const { rerender } = renderWithCharacterCreationProviders(
+      <LifeGrids draft={createMockDraft({ age_min: 18 })} copy={{}} />
+    );
+    const ledger = screen.getByRole('region', { name: 'Life So Far' });
+    expect(within(ledger).getByText('Minimum age 18')).toBeInTheDocument();
+    // After a pick the draft refetches with the raised minimum.
+    rerender(<LifeGrids draft={createMockDraft({ age_min: 24 })} copy={{}} />);
+    expect(within(ledger).getByText('Minimum age 24')).toBeInTheDocument();
+    expect(within(ledger).queryByText('Nothing chosen yet.')).toBeNull();
+  });
+
+  it('a life with no career-point beat names no minimum age (#5202)', () => {
+    renderWithCharacterCreationProviders(<LifeGrids draft={createMockDraft()} copy={{}} />);
+    expect(screen.queryByText(/Minimum age/)).toBeNull();
+  });
+
   it('with nothing chosen the rail says so', () => {
     renderWithCharacterCreationProviders(<LifeGrids draft={createMockDraft()} copy={{}} />);
     expect(screen.getByText('Nothing chosen yet.')).toHaveClass('empty');

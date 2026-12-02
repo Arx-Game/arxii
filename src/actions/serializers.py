@@ -5,7 +5,7 @@ Wire shape for PlayerAction:
     "backend": "challenge" | "combat" | "registry" | "world_interaction",
     "display_name": "Slash with Burning Sword",
     "description": "...",
-    "difficulty": "moderate" | null,
+    "check_card": {...} | null,
     "prerequisite_met": true,
     "prerequisite_reasons": [],
     "check_type": {"id": 1, "name": "Melee"},
@@ -36,6 +36,7 @@ from actions.constants import ActionBackend, ActionCategory, PersonaMenuGroupKey
 from actions.errors import ActionDispatchError
 from actions.result_extraction import extract_dispatch_message_data
 from actions.types import ActionRef, ActionResult, DispatchResult, PersonaMenu, PlayerAction
+from world.checks.serializers import CheckCardSerializer
 from world.magic.constants import PlaceStage
 from world.magic.serializers_substance import SurroundingsLineSerializer
 
@@ -199,7 +200,7 @@ class PlayerActionSerializer(serializers.Serializer):
     backend = serializers.CharField(read_only=True)
     display_name = serializers.CharField(read_only=True)
     description = serializers.CharField(read_only=True)
-    difficulty = serializers.SerializerMethodField()
+    check_card = CheckCardSerializer(allow_null=True, read_only=True)
     prerequisite_met = serializers.BooleanField(read_only=True)
     prerequisite_reasons = serializers.ListField(child=serializers.CharField(), read_only=True)
     check_type = serializers.SerializerMethodField()
@@ -224,12 +225,6 @@ class PlayerActionSerializer(serializers.Serializer):
     is_ultimate = serializers.BooleanField(read_only=True)
     enchants_strike = serializers.BooleanField(read_only=True)
     enchant_damage_types = serializers.ListField(child=serializers.CharField(), read_only=True)
-
-    def get_difficulty(self, obj: PlayerAction) -> str | None:
-        """Return the difficulty enum value string, or None."""
-        if obj.difficulty is None:
-            return None
-        return obj.difficulty.value
 
     @extend_schema_field(CheckTypeMinimalSerializer)
     def get_check_type(self, obj: PlayerAction) -> dict[str, object] | None:

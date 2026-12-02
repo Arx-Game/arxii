@@ -24,39 +24,27 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 - **`get_rollmod(character)`**: Public function that sums character and account rollmod values. Used by both checks and attempts apps.
 
 ### `consequence_resolution.py`
-- **`select_consequence(character, check_type, target_difficulty, consequences)`**: Generic consequence selection. Performs check, selects weighted consequence from pool, applies character loss filtering. Returns `PendingResolution` (not yet applied). Any system can call this.
+- **`select_consequence(character, check_type, target_difficulty, consequences, *, interaction=None)`**: Generic consequence selection. Performs the check, selects a weighted consequence from the pool with the roll's result, and delivers the wheel through `deliver_wheel` (to whoever `interaction` reaches, else to `character` alone). Returns `PendingResolution` (not yet applied). Any system can call this.
+- **`select_consequence_from_result(character, check_result, consequences)`**: The one function that groups consequence rows by outcome tier and draws among them by weight; every draw in the game goes through it. A plain `Consequence` is wrapped as a `WeightedConsequence`. It returns a `PendingResolution` holding the check result carrying the resolved success level (the selected row's tier), the selected row, `rows` (every row as passed in) and `hidden_ids` (the rows whose condition nobody has discovered yet). A level with no rows keeps a synthetic unsaved `Consequence`. When no row of the landed level is eligible it falls back to the nearest level with an eligible row, the better level on a tie.
 - **`apply_resolution(pending, context)`**: Apply effects from a selected consequence using `ResolutionContext` for target resolution. Returns list of `AppliedEffect`.
 
-### `theater.py` (#924, extended #3807 Part B)
-- **Resolution theater**: `check_outcome_faces(check_result)` builds a success-level roulette
-  wheel straight off `check_result.chart`'s authored `ResultChartOutcome` bands, one face per
-  band weighted by its roll-range width, selecting the face matching the check's actual
-  resolved outcome. `maybe_emit_resolution_theater` pushes the wheel to a client and never
-  raises. HARD RULE: faces are read only from the chart, never from `get_rollmod()` or any
-  outcome-guarantee logic (`perform_check` step 6/8 below) -- the wheel always shows the raw
-  chart and lands on whatever actually resolved (ADR-0297). `world.scenes.action_services
-  ._schedule_check_outcome_theater` schedules this for every resolved social check, on commit,
-  to the roller and (when present) the target. Action-template steps with at least two effective
-  consequences queue a second weighted pool wheel immediately after the chart wheel; explicit
-  stage labels are optional payload metadata and do not alter the existing roulette contract.
-  `consequence_pool_faces` takes a keyword-only `min_faces` (default `MIN_CONSEQUENCE_FACES`,
-  2) so a caller with a different "worth a spin" bar can lower it; `should_emit_theater`
-  (any face ticked `theater` or `character_loss`) is the shared gate every caller reads before
-  building a wheel. **Soulfray stage draws (#4089):** `world.magic.services.soulfray` reuses
-  this module (`consequence_pool_faces(..., min_faces=1)`, a lone candidate still spins;
-  `should_emit_theater`) to build a `SoulfrayReveal` from the drawn tier's UNFILTERED effective
-  consequences, so a `character_loss` row a non-lethal cast's own filter removed still shows as
-  a face the wheel spins past. Delivery is web-only (telnet has no `roulette_result` output),
-  happens through this module's own `maybe_emit_resolution_theater` on commit, and on the scene
-  action path is held (`defer_reveal`/`defer_soulfray_reveal`) and replayed by
-  `_schedule_check_outcome_theater` AFTER that action's own wheel(s), to the caster only. See
-  `docs/systems/magic.md`'s "Soulfray" section and ADR-4089-B.
+### `display.py`, `text.py` and `gm_words.py` (#5373)
+- **`display.py`**: `describe_check(...)` returns a `CheckCard` (check name, difficulty word, rank gap, `can_kill`, one `CardResult` per success level with its chance and `CardOutcome` rows, and the modifier lines as size words). It reads the same inputs and modifier seam as the roll and rolls nothing. Also here: `visible_modifier_rows` (the one visibility rule for modifier rows), `modifier_size` and `modifier_lines` (a modifier's size word), `pool_rows`, `hidden_consequence_ids` (outcomes with an effect that carries an undiscovered condition), `chance_percents` and `difficulty_word(rank_gap)`.
+- **`text.py`**: the telnet form of a check: `check_head`, `head_label`, `result_head`, `card_text`, `result_text`, `check_line_text`, `call_text`. `format_gap` writes a negative gap with a plain hyphen; the web components draw the true minus sign.
+- **`announce.py`**: `roll_and_announce` and `announce_pool_roll` store, tell and spin a pool roll for everyone who is there; `unread_roll_line` is the line a caller returns when no row holds it. A roll made in front of others goes through it, never a bare `select_consequence`.
+- **`gm_words.py`**: a GM's word as a rank gap from the level the story is measured at: `measuring_level`, `gm_word_difficulty`, `gm_words`, `preview_check_call`.
+
+### `theater.py` (#924, #3807, rewritten by #5373)
+- **The wheel for a resolved check.** The module builds the `roulette_result` payload for a resolved check from the check's chart and the outcomes authored for it (`build_wheel_payload`: one level per success level of the chart, each with its outcomes, landing on the resolved level and the selected outcome), decides whether the wheel spins (`should_spin`: any row can kill, a row at the landed outcome is ticked `theater`, or a social action is rolled by someone not in a fight), and delivers it (`deliver_wheel`, on commit, to everyone `outcome_recipients` gives for the roll's Interaction, or the roller alone with no Interaction). A failure to deliver never breaks resolution. Every caller goes through `deliver_wheel`: `select_consequence`, challenge resolution, the scene action path (`_schedule_check_outcome_theater`, one wheel per rolled step, then a held Soulfray wheel), standoff verbs, vitals control loss, missions, worship interventions and Soulfray stage draws (`deliver_soulfray_reveal`). See `docs/systems/checks.md`, "One check display", and ADR-5373-A.
 
 ### `types.py`
 - **`CheckResult`**: Dataclass returned by perform_check. Contains outcome, chart, ranks, and point breakdowns. No roll numbers exposed.
 - **`ResolutionContext`**: Carries typed optional refs to whatever triggered a consequence resolution (challenge_instance, action_context, future fields). Handlers use `context.character` and `context.location`.
 - **`ExtraTraitTerm`** (#4450, ADR-4450): frozen `(trait, weight)` a caller adds to ONE roll, on top of the check type's own `CheckTypeTrait` rows. Passed as the keyword-only `extra_traits: Sequence[ExtraTraitTerm] = ()`; the empty default leaves every existing roll unchanged.
 - **`PendingResolution`**: Intermediate result holding check_result and selected_consequence. Supports future reroll/negation by separating selection from application.
+
+## Showing a check
+A feature that needs to show a check calls `describe_check` before the roll and records the roll (`record_consequence_outcome(..., check_result=result)`, through `roll_recorder` or `combat_roll_recorder` as the Interaction's `on_created`) so its line travels with the Interaction after it. It draws both with the components in `frontend/src/checks/` and writes no difficulty text, modifier list or wheel of its own. A difficulty is never shown as a bare number: it is the chart's name and the whole rank gap. The card is built from what its roll is given: the same `situation_ctx` (counted, never announced), `scene`, extra points and skill terms. `describe_check` raises `ValueError` when a `breakdown` comes with `scene`, `extra_contributions` or `skip_fashion`.
 
 ## Resolution Pipeline
 
@@ -73,7 +61,9 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
    the replaced row or term adds nothing; with none it is the only stat at weight 1.0; with two
    or more it is ignored and a warning is logged. Skill rows and skill terms always count. Do
    not write a caller that assumes the override only touches a `CheckTypeTrait` row.
-2. Aspect bonus from PathAspect weights * CheckTypeAspect weights * character level
+2. Aspect bonus from PathAspect weights * CheckTypeAspect weights * one level's width at the
+   character's level. With several matching aspects the best counts in full plus the average
+   of the others, rounded half up once (#4775); a zero match is not averaged in.
 3. Level points (#2707, ADR-0166, #5093): `level_points(level)` = `CheckScaleConfig.level_share`
    x the CHECK baseline at the character's level, on EVERY check —
    a guaranteed term, additive with (not a replacement for) the aspect bonus above, which is
@@ -303,6 +293,20 @@ modifiers downstream and is left untouched. That call also passes
 ("Attracted To") toward the *initiator*, the initiator's allure rides the roll, once per gating
 condition (so "Very Attracted" doubles it). `RELATIONSHIP`-kind contributions; empty until #1697
 seeds the conditions.
+
+## Level baselines: one lane is read from level 0 (#4458)
+
+`ModifierLevelBaseline` (`modifier_models.py`) holds the typical total at each level in a
+`ModifierLane`, read through `level_baseline(level, lane)` and `load_baselines(lane)`
+(`modifier_values.py`). Previously every lane was read from level 1 or rung 1 up, so the row's
+`level` refused 0. Now `LANES_READ_FROM_LEVEL_ZERO` (`constants.py`) names the lanes that accept a
+row at level 0, and `ModifierLevelBaseline.clean()` refuses a level 0 row in any other lane (a form
+check, not a database constraint). The only member is `ModifierLane.THREAD_PERK_POINTS`: the perk
+points a thread has earned at its level, where a thread starts at level 0 and a row there lets a
+new character buy perks on a latent thread before any imbuing. A lane that is read from level 1
+up must stay out of the set, because a row at 0 would stand in for every missing level above it.
+Staff author the lane's rows (no seed), and `world.magic.services.perks._earned` reads a level with
+no row at or below it as 0 points instead of raising. See `docs/systems/magic.md` "Thread perks".
 
 ## Integration Points
 

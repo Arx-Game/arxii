@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { PlayPreferences } from '../playPreferences';
 import { usePlayPreferences } from '../playPreferences';
+import { Switch } from '@/components/ui/switch';
 
 interface DisplaySettingsProps {
   accountId?: number | null;
@@ -147,6 +148,27 @@ export function DisplaySettings({ accountId }: DisplaySettingsProps) {
             <option value="chronological">Chronological</option>
           </select>
         </label>
+        <fieldset className="space-y-2">
+          <legend className="font-medium">Rolls</legend>
+          <label className="flex min-h-11 items-center justify-between gap-2">
+            Other people&apos;s rolls{' '}
+            <Switch
+              aria-label="Other people's rolls"
+              className="data-[state=checked]:bg-teal-700"
+              checked={preferences.showOthersRolls}
+              onCheckedChange={(checked) => update({ showOthersRolls: checked })}
+            />
+          </label>
+          <label className="flex min-h-11 items-center justify-between gap-2">
+            Wheel animation{' '}
+            <Switch
+              aria-label="Wheel animation"
+              className="data-[state=checked]:bg-teal-700"
+              checked={preferences.wheelAnimation}
+              onCheckedChange={(checked) => update({ wheelAnimation: checked })}
+            />
+          </label>
+        </fieldset>
       </div>
     </details>
   );

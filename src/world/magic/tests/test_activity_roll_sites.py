@@ -561,7 +561,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
         sheet, instance, pool = self.peril(marked=True)
 
         self.assert_terms_reach(
-            "world.checks.consequence_resolution.perform_check",
+            "world.checks.services.perform_check",
             MagicActivity.RESISTING_LOSS_OF_SELF,
             lambda: _resolve_peril_via_pool(sheet, instance, pool, death_permitted=False),
         )
@@ -572,7 +572,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
         sheet, instance, pool = self.peril(marked=False)
 
         self.assert_no_terms(
-            "world.checks.consequence_resolution.perform_check",
+            "world.checks.services.perform_check",
             MagicActivity.RESISTING_LOSS_OF_SELF,
             lambda: _resolve_peril_via_pool(sheet, instance, pool, death_permitted=False),
         )
@@ -680,7 +680,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
         declaration = self.surrounded_entry(marked=True)
 
         self.assert_terms_reach(
-            "world.checks.consequence_resolution.perform_check",
+            "world.checks.announce.perform_check",
             MagicActivity.RESISTING_LOSS_OF_SELF,
             lambda: _maybe_apply_surrounded(declaration),
         )
@@ -692,7 +692,7 @@ class ConditionRollSiteTests(ActivityTermTestCase):
         declaration = self.surrounded_entry(marked=False)
 
         self.assert_no_terms(
-            "world.checks.consequence_resolution.perform_check",
+            "world.checks.announce.perform_check",
             MagicActivity.RESISTING_LOSS_OF_SELF,
             lambda: _maybe_apply_surrounded(declaration),
         )

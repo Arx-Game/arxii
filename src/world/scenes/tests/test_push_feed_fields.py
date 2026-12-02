@@ -46,13 +46,15 @@ from world.scenes.reaction_services import (
 from world.scenes.reaction_toggle_services import toggle_interaction_reaction
 from world.scenes.tests.test_reaction_windows import _binary_kind
 
-# Measured at 11 for an ordinary pose: receivers, targets, entry endorsers, resonances,
+# Measured at 13 for an ordinary pose: receivers, targets, entry endorsers, resonances,
 # pose endorsers, reactions, windows, tags, the alternate self the writer's face wears (one
 # read for the one face a push shows, #4889), action rows, the pose's resonance reach (#5308:
 # a push can land on a pose whose reach is not cached yet, so the one-row lookup is paid), and
-# the pose's marked acts (#5327: the same, one more lookup for the marks the pose carries).
+# the pose's marked acts (#5327: the same, one more lookup for the marks the pose carries), and
+# the two lists of rolls recorded against the row (a row built without ``create_interaction``
+# reads each from the database, one query each).
 # A new query here is a regression.
-QUERY_BOUND = 12
+QUERY_BOUND = 14
 
 FEED_FIELDS = (
     "visibility",
@@ -66,6 +68,7 @@ FEED_FIELDS = (
     "reactions",
     "reaction_windows",
     "dramatic_moment_tags",
+    "check_lines",
     "act_marks",
     "pending_picks",
 )

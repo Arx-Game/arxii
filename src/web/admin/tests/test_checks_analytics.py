@@ -369,7 +369,7 @@ class SlideAnalyticsTests(TestCase):
         from world.traits.models import ResultChartOutcome
 
         checks = compute_chart_checks()
-        assert checks.impossible == ["Impossible (-8)", "Failure -7 (-7)"]
+        assert checks.impossible == ["Impossible (-8)", "Impossible (-7)"]
         assert checks.impossible_above_winnable == []
         assert checks.monotonic_failures == []
         assert checks.lowest == "Impossible (-8)"
@@ -383,5 +383,5 @@ class SlideAnalyticsTests(TestCase):
         partial.max_roll = 94
         partial.save()
         assert any(
-            "Difficulty -2" in failure for failure in compute_chart_checks().monotonic_failures
+            "Daunting (-2)" in failure for failure in compute_chart_checks().monotonic_failures
         )

@@ -23,6 +23,8 @@ from django.test import override_settings
 from integration_tests.harness import JourneyCase
 from integration_tests.test_surge_rolls_journeys import _SurgeField
 from world.areas.positioning.plummet_content import ensure_catch_content
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     RALLY_GREAT_SUCCESS_LEVEL,
@@ -98,7 +100,7 @@ def give_effect_bonus(character: ObjectDB, key: str, bonus: int) -> None:
 def _partial_interpose(*_args: object, **_kwargs: object) -> CheckResult:
     """An interpose roll that lands as a partial: success level 0."""
     return CheckResult(
-        check_type=None,
+        check_type=CheckTypeFactory(),
         outcome=CheckOutcomeFactory(name="Partial interpose", success_level=0),
         chart=None,
         roller_rank=None,
@@ -112,11 +114,11 @@ def _partial_interpose(*_args: object, **_kwargs: object) -> CheckResult:
 
 def _full_swing(*_args: object, **_kwargs: object) -> MagicMock:
     """Hobb's own defence roll at success level 0: the swing lands at full strength."""
-    return MagicMock(success_level=0)
+    return make_check_result(0)
 
 
 def _no_offense(*_args: object, **_kwargs: object) -> MagicMock:
-    return MagicMock(success_level=0)
+    return make_check_result(0)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698

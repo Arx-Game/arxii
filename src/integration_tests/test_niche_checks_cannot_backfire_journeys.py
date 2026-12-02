@@ -208,13 +208,8 @@ class AClimberSeesWhyHerFallWasOnlyAFailure(_NicheCase):
             self.climb()
 
         stored = self.stored_for(self.ysmay)
-        (shown,) = [row for row in stored["outcome_display"] if row["is_selected"]]
-        self.assertEqual((shown["label"], shown["tier_name"]), (SLIPPED, "Failure"))
-        hers = [(m["source_kind"], m["source_label"], m["value"]) for m in stored["modifiers"]]
-        self.assertIn(("botch_immunity", "Cannot botch: Born to the Rock", 0), hers)
-        self.assertEqual(sum(value for _, _, value in hers), stored["modifier_total"])
+        self.assertEqual(stored["outcome_label"], SLIPPED)
+        hers = [(m["label"], m["direction"]) for m in stored["modifiers"]]
+        self.assertIn(("Cannot botch: Born to the Rock", "note"), hers)
         theirs = self.stored_for(self.maren)
-        self.assertNotIn(
-            "Born to the Rock", " ".join(m["source_label"] for m in theirs["modifiers"])
-        )
-        self.assertNotIn("botch_immunity", [m["source_kind"] for m in theirs["modifiers"]])
+        self.assertEqual(theirs["modifiers"], [])

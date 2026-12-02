@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
+import re
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -32,7 +33,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import (
     ActionCategory,
@@ -123,6 +124,7 @@ from world.relationships.factories import (
 )
 from world.scenes.constants import PersonaType, RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.seeds.modifier_values import seed_level_tiers, seed_modifier_value_tables
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
 from world.species.moon_provisioning import (
     SEED_LYCAN_GIFT_NAME,
@@ -142,14 +144,23 @@ def _berserk_of(character):
     return next((i for i in get_active_conditions(character) if i.condition_id == berserk.pk), None)
 
 
-# Two of these name the roster by persona (ruling 39), once for every participant.
-# One reads the attack check types behind the viewer's own Strike weapons (#4858).
-# One reads the applications about moving, for the viewer's own dodge plan (#5066).
-# Three read the check ladder (#5093): the fatigue level-bonus lane's baselines for the
-# viewer's capacity, and the CHECK baselines and the level tiers once for every option's cost.
-# One reads the compulsion's struggle rows (#5347). The steady plan and its capability reads
-# are gone: steadying is part of the one Rally action (#5354).
-COMPELLED_READ_QUERIES = 31
+# The read loads: the session; the encounter, the fighters' active conditions and their
+# personas; the two singleton config rows this database lacks (vitals, and Audere twice); the
+# awareness capability; the fatigue level-bonus baselines; the movement applications and the
+# step ward for the viewer's dodge plan (#5066); the compulsion, its forbidden rows, the
+# technique it would swing and the struggle bands (#5347); what the viewer brings to the
+# resist roll (the player's roll modifier, worn item modifiers, the fighting seat and the
+# Path); the Strike weapons' check types (#4858); and the round's actions, surges, marks,
+# pending attacks, turn order, held places, volatile objects, pending selections, sustained
+# actions and protections. The check ladder, the modifier tables and each check type's,
+# chart's, condition's and sheet's own rows are served from memory.
+COMPELLED_READ_QUERIES = 32
+
+
+def rolled(check: str, who: str, outcome: str) -> str:
+    """A pattern for a roll line: the check's head with whatever word and gap it read, then
+    who rolled and the outcome (``[Hold the rage · Hard (-1)] Garrick: Failure.``)."""
+    return rf"\[{re.escape(check)}[^\]]*\] {re.escape(who)}: {re.escape(outcome)}\."
 
 
 def knock_out_condition():
@@ -170,7 +181,7 @@ def knock_out(character) -> None:
 
 def _full_swing(*_args: object, **_kwargs: object) -> MagicMock:
     """A defence roll fixed at success level 0, which takes the swing at full strength."""
-    return MagicMock(success_level=0, outcome=None)
+    return make_check_result(0)
 
 
 @contextmanager
@@ -308,6 +319,7 @@ class WoundTriggers(_ControlLossCase):
         )
 
     def test_wound_below_threshold_rolls_and_failure_applies_berserk(self) -> None:
+        self.connect_telnet(self.garrick)
         self.watch(self.garrick)
         with force_check_outcome(self.failure) as capture:
             self.hit(60)
@@ -317,22 +329,25 @@ class WoundTriggers(_ControlLossCase):
         self.assertEqual(berserk.severity, 3)
         self.assertEqual(capture.target_difficulty, 26)
         # Ruling 35: cause, roll with its difficulty, then the onset, all from rows.
-        self.assertTold(
-            self.garrick,
-            "You fall below 50% health. You fight to keep control. Hold the rage vs 26: "
-            "Failure. You lose control: Berserk, severity 3, for 3 rounds.",
+        self.assertRegex(
+            self.said(self.garrick),
+            r"You fall below 50% health\. You fight to keep control\. "
+            + rolled("Hold the rage", "You", "Failure")
+            + r" You lose control: Berserk, severity 3, for 3 rounds\.",
         )
 
     def test_the_room_sees_the_loss_of_control(self) -> None:
         witness = self.make_player("Witness", room=self.field)
+        self.connect_telnet(witness)
         self.watch(witness)
         with force_check_outcome(self.failure):
             self.hit(60)
 
-        self.assertTold(
-            witness,
-            "Garrick falls below 50% health. Garrick fights to keep control. Hold the rage "
-            "vs 26: Failure. Garrick loses control: Berserk, severity 3, for 3 rounds.",
+        self.assertRegex(
+            self.said(witness),
+            r"Garrick falls below 50% health\. Garrick fights to keep control\. "
+            + rolled("Hold the rage", "Garrick", "Failure")
+            + r" Garrick loses control: Berserk, severity 3, for 3 rounds\.",
         )
 
     def test_the_onset_names_the_bands_control_and_intensity_shift(self) -> None:
@@ -341,6 +356,7 @@ class WoundTriggers(_ControlLossCase):
         band.control_change = -6
         band.intensity = 4
         band.save(update_fields=["control_change", "intensity"])
+        self.connect_telnet(self.garrick)
         self.watch(self.garrick)
         with force_check_outcome(self.failure):
             self.hit(60)
@@ -354,14 +370,16 @@ class WoundTriggers(_ControlLossCase):
         """Ruling 35: with no condition applied, only the shifts the band holds are told."""
         partial = ensure_canonical_check_outcome("Partial Success")
         ControlLossBandFactory(trigger=self.trigger, outcome=partial, control_change=-2)
+        self.connect_telnet(self.garrick)
         self.watch(self.garrick)
         with force_check_outcome(partial):
             self.hit(60)
 
-        self.assertTold(
-            self.garrick,
-            "You fall below 50% health. You fight to keep control. Hold the rage vs 26: "
-            "Partial Success. Control -2.",
+        self.assertRegex(
+            self.said(self.garrick),
+            r"You fall below 50% health\. You fight to keep control\. "
+            + rolled("Hold the rage", "You", "Partial Success")
+            + r" Control -2\.",
         )
         self.assertNotTold(self.garrick, "lose control")
         self.assertNotTold(self.garrick, "Intensity")
@@ -383,6 +401,7 @@ class WoundTriggers(_ControlLossCase):
         """Ruling 21: 60 to 15 is in the knockout band, but Garrick can still act."""
         self.vitals.health = 60
         self.vitals.save(update_fields=["health"])
+        self.connect_telnet(self.garrick)
         self.watch(self.garrick)
 
         with force_check_outcome(self.failure) as capture:
@@ -439,6 +458,7 @@ class WoundTriggers(_ControlLossCase):
         self.sheet.active_persona = hood
         self.sheet.save(update_fields=["active_persona"])
         witness = self.make_player("Witness", room=self.field)
+        self.connect_telnet(witness)
         self.watch(witness)
         with force_check_outcome(self.failure):
             self.hit(60)
@@ -515,11 +535,11 @@ class WoundTriggers(_ControlLossCase):
             scene=self.seat.encounter.scene, content__contains=line
         )
         self.assertEqual(persisted.count(), 1)
-        self.assertEqual(
+        self.assertRegex(
             persisted.get().content,
-            "a hooded man falls below 50% health. a hooded man fights to keep control. Hold "
-            "the rage vs 26: Failure. a hooded man loses control: Berserk, severity 3, for 3 "
-            "rounds.",
+            r"^a hooded man falls below 50% health\. a hooded man fights to keep control\. "
+            + rolled("Hold the rage", "a hooded man", "Failure")
+            + r" a hooded man loses control: Berserk, severity 3, for 3 rounds\.$",
         )
         self.assertShownRow(witness, line)
         self.assertNotTold(witness, "Garrick")
@@ -641,11 +661,12 @@ class StageTriggers(_ControlLossCase):
         )  # fmt: skip
         self.band(trigger, self.failure, applies=self.berserk)
         instance = apply_condition(maren, curse).instance
+        self.connect_telnet(maren)
         self.watch(maren)
 
-        with patch("world.checks.services.perform_check", wraps=perform_check) as rolled:
+        with patch("world.checks.services.perform_check", wraps=perform_check) as spy:
             advance_condition_severity(instance, 5)
-            self.assertEqual(rolled.call_count, 0)
+            self.assertEqual(spy.call_count, 0)
             self.assertIsNone(_berserk_of(maren))
             self.assertToldNothingOfControl(maren)
             with (
@@ -656,10 +677,11 @@ class StageTriggers(_ControlLossCase):
 
         self.assertEqual(capture.target_difficulty, 26)
         self.assertEqual(_berserk_of(maren).severity, 3)
-        self.assertTold(
-            maren,
-            "Hollow curse reaches the Hollowing. You fight to keep control. Hold fast vs 26: "
-            "Failure. You lose control: Berserk, severity 3, for 3 rounds.",
+        self.assertRegex(
+            self.said(maren),
+            r"Hollow curse reaches the Hollowing\. You fight to keep control\. "
+            + rolled("Hold fast", "You", "Failure")
+            + r" You lose control: Berserk, severity 3, for 3 rounds\.",
         )
 
     def _timed_curse(self):
@@ -820,11 +842,11 @@ class MoonTrigger(_ControlLossCase):
         # 18 + 8 x 10 - 16 x level 1 - min(48, 8 x thread level 2) = 66
         self.assertEqual(capture.target_difficulty, 66)
         self.assertEqual(_berserk_of(self.wynn).severity, 3)
-        check = self.trigger.check_type.name
-        self.assertTold(
-            self.wynn,
-            f"The moon pulls at you. You fight to keep control. {check} vs 66: Failure. "
-            "You lose control: Berserk, severity 3, for 3 rounds.",
+        self.assertRegex(
+            self.said(self.wynn),
+            r"The moon pulls at you\. You fight to keep control\. "
+            + rolled(self.trigger.check_type.name, "You", "Failure")
+            + r" You lose control: Berserk, severity 3, for 3 rounds\.",
         )
 
     def test_a_held_roll_leaves_the_lycan_themself(self) -> None:
@@ -942,7 +964,7 @@ class MoonTrigger(_ControlLossCase):
 
 def _land_the_swing(*_args: object, **_kwargs: object):
     """The offence roll a declared or compelled attack makes, pinned to land."""
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _CompelledMira(_ControlLossCase):
@@ -1155,13 +1177,17 @@ class ACompelledFighterWhoFlees(_CompelledMira):
         result = self.web(self.mira, "combat_flee")
         self.assertTrue(result.detail.success, result.detail.message)
 
-        with self.resist_rolls() as spy, force_check_outcome(self.partial):
+        with self.resist_rolls() as spy, force_check_outcome(self.partial) as capture:
             self.resolve()
 
-        roll = "Mira tries to flee against Berserk. Resist compulsion vs 44: Partial Success."
+        # 36, plus 8 because Berserk forbids fleeing. The resist roll is the first one.
+        self.assertEqual(capture.calls[0].check_type, self.berserk.compulsion.check_type)
+        self.assertEqual(capture.calls[0].target_difficulty, 44)
+        roll = "Mira tries to flee against Berserk. [Resist compulsion"
         strain = "Berserk drags at Mira: -4 to this action, Control -2."
         rows = self.room_rows()
         at_roll = next(i for i, row in enumerate(rows) if roll in row)
+        self.assertIn("] Mira: Partial Success.", rows[at_roll])
         at_strain = next(i for i, row in enumerate(rows) if strain in row)
         # Ruling 36: the strained cost is told from the band, right after the roll line.
         self.assertEqual(at_strain, at_roll + 1, rows)
@@ -1174,10 +1200,11 @@ class ACompelledFighterWhoFlees(_CompelledMira):
     def test_compelled_flee_failure_attacks_instead(self) -> None:
         self.telnet(self.mira, "combat flee")
 
-        with self.resist_rolls() as spy, force_check_outcome(self.failure):
+        with self.resist_rolls() as spy, force_check_outcome(self.failure) as capture:
             self.resolve()
 
-        self.assertRoomRow("Resist compulsion vs 44: Failure.")
+        self.assertEqual(capture.target_difficulty, 44)
+        self.assertRoomRow("] Mira: Failure.")
         self.assertRoomRow("Berserk wins out: Mira attacks Bandit Captain.")
         self.assertEqual(self.rolled_on(spy, self.flee_check), [])
         action = self.declared()
@@ -1202,7 +1229,7 @@ class ACompelledFighterWhoFlees(_CompelledMira):
             self.assertTrue(found, f"no round line with {needle!r}. Rows:\n{rows}")
             return found[0]
 
-        roll = first("Mira tries to flee against Berserk. Resist compulsion vs 44: Failure.")
+        roll = first("Mira tries to flee against Berserk. [Resist compulsion")
         outcome = first("Berserk wins out: Mira attacks Bandit Captain.")
         attack = first("Claw")
         self.assertLess(roll, outcome, rows)
@@ -1248,23 +1275,24 @@ class ACompelledFighterWhoHeals(_CompelledMira):
         told = self.telnet(self.mira, "cast Mend")
         self.assertNotIn("Could not", told)
 
-        with force_check_outcome(self.success):
+        with force_check_outcome(self.success) as capture:
             self.resolve()
 
         # 26 base + 0.4 of a width x 3, and Mend is not a forbidden action.
-        self.assertRoomRow(
-            "Mira tries to use Mend against Berserk. Resist compulsion vs 36: Success."
-        )
+        self.assertEqual(capture.target_difficulty, 36)
+        self.assertRoomRow("Mira tries to use Mend against Berserk. [Resist compulsion")
+        self.assertRoomRow("] Mira: Success.")
         self.assertEqual(self.declared().focused_action, self.mend)
 
     def test_a_strained_mend_rolls_at_the_penalty(self) -> None:
         self.telnet(self.mira, "cast Mend")
         offense = MagicMock(wraps=_land_the_swing)
 
-        with force_check_outcome(self.partial):
+        with force_check_outcome(self.partial) as capture:
             self.resolve(offense)
 
-        self.assertRoomRow("Resist compulsion vs 36: Partial Success.")
+        self.assertEqual(capture.calls[0].target_difficulty, 36)
+        self.assertRoomRow("] Mira: Partial Success.")
         self.assertRoomRow("Berserk drags at Mira: -4 to this action, Control -2.")
         # Kept as a modifier assertion: the strain penalty moves only the Mend roll's points,
         # not its difficulty or any line, so it has no visible effect on a pinned roll.
@@ -1283,11 +1311,13 @@ class ACompelledFighterWhoParleys(_CompelledMira):
         told = self.telnet(self.mira, "combat parley Bandit Captain")
         self.assertEqual(self.declared().maneuver, CombatManeuver.PARLEY, told)
 
-        with self.resist_rolls() as spy, force_check_outcome(self.partial):
+        with self.resist_rolls() as spy, force_check_outcome(self.partial) as capture:
             self.resolve()
 
-        # 31 + 5: parley is forbidden.
-        self.assertRoomRow("Mira tries to parley against Berserk. Resist compulsion vs 44")
+        # 36, plus 8 because Berserk forbids a parley.
+        self.assertEqual(capture.calls[0].check_type, self.berserk.compulsion.check_type)
+        self.assertEqual(capture.calls[0].target_difficulty, 44)
+        self.assertRoomRow("Mira tries to parley against Berserk. [Resist compulsion")
         parley_rolls = self.rolled_on(spy, self.parley_check)
         self.assertEqual(len(parley_rolls), 1)
         # Kept as a modifier assertion: the strain penalty moves only the parley roll's
@@ -1307,17 +1337,24 @@ class TwoCompulsionsAtOnce(_CompelledMira):
         apply_condition(self.mira, fever, severity=5, duration_rounds=3)
         self.telnet(self.mira, "combat flee")
 
-        with force_check_outcome(self.success):
+        with force_check_outcome(self.success) as capture:
             self.resolve()
 
-        self.assertRoomRow(
-            "Mira tries to flee against Battle fever. Resist compulsion vs 18: Success."
-        )
+        # Battle fever is level 1 (18 points) and adds nothing per severity.
+        self.assertEqual(capture.calls[0].target_difficulty, 18)
+        self.assertRoomRow("Mira tries to flee against Battle fever. [Resist compulsion")
+        self.assertRoomRow("] Mira: Success.")
         self.assertNoRoomRow("against Berserk")
 
 
 STEADY_ANIMA = 3
 STEADY_PER_DEPTH = 2
+
+
+def _difficulty_of(call: tuple) -> int:
+    """The target difficulty of one recorded ``perform_check`` call."""
+    args, kwargs = call
+    return kwargs["target_difficulty"] if "target_difficulty" in kwargs else args[2]
 
 
 class _SteadyingAllies(_CompelledMira):
@@ -1426,13 +1463,13 @@ class AnAllyWhoSteadies(_SteadyingAllies):
         first, second = calls[0][1]["extra_modifiers"], calls[1][1]["extra_modifiers"]
         self.assertEqual(len(calls), 2)
         self.assertEqual(second - first, 4)
+        # A Rally adds to her second roll; the flee stays at 44 on both.
+        self.assertEqual([_difficulty_of(call) for call in calls], [44, 44])
         # L2 and ruling 34: the steady line names the bonus the second roll carried, its
         # check and outcome, and the anima Brann's pool actually lost. The Rally is Brann's
         # action for the round, so no reaction is spent (#5354).
-        self.assertRoomRow(
-            "Brann's rally steadies Mira (+4). Resist compulsion vs 44: Success. "
-            "Brann spends 3 anima."
-        )
+        self.assertRoomRow("Brann steadies Mira. [Resist compulsion")
+        self.assertRoomRow("] Mira: Success. Brann spends 3 anima.")
         self.assertNoRoomRow("Berserk wins out")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
         self.assertEqual(
@@ -1464,7 +1501,9 @@ class AnAllyWhoSteadies(_SteadyingAllies):
 
         bonus = calls[1][1]["extra_modifiers"] - calls[0][1]["extra_modifiers"]
         self.assertEqual(bonus, 4 + STEADY_PER_DEPTH * 10)
-        self.assertRoomRow("Brann's rally steadies Mira (+24). Resist compulsion vs 44: Success.")
+        self.assertEqual([_difficulty_of(call) for call in calls], [44, 44])
+        self.assertRoomRow("Brann steadies Mira. [Resist compulsion")
+        self.assertRoomRow("] Mira: Success.")
         self.assertEqual(self.anima(brann), 20 - STEADY_ANIMA)
         self.assertEqual(self.anima(cade), 20)
 
@@ -1477,7 +1516,7 @@ class AnAllyWhoSteadies(_SteadyingAllies):
 
         self.resolve_with_rolls(self.failure, self.success)
 
-        self.assertRoomRow("Brann's rally steadies Mira (+4).")
+        self.assertRoomRow("Brann steadies Mira.")
         self.assertEqual(self.anima(cade), 20)
 
     def test_a_compelled_ally_cannot_steady(self) -> None:
@@ -1547,22 +1586,24 @@ class ACompelledFighterWhoWalksAway(_CompelledMira):
         self.encounter.save()
 
     def test_compelled_leave_rolls_and_success_leaves(self) -> None:
-        with force_check_outcome(self.success):
+        with force_check_outcome(self.success) as capture:
             result = self.web(self.mira, "combat_leave")
 
+        self.assertEqual(capture.target_difficulty, 52)
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertTold(
-            self.mira,
-            "Mira tries to leave the encounter against Berserk. Resist compulsion vs 52: Success.",
+        self.assertShownRow(
+            self.mira, "Mira tries to leave the encounter against Berserk. [Resist compulsion"
         )
+        self.assertShownRow(self.mira, "] Mira: Success.")
         self.seat.refresh_from_db()
         self.assertEqual(self.seat.status, ParticipantStatus.REMOVED)
 
     def test_compelled_leave_failure_stays_and_is_told_why(self) -> None:
-        with force_check_outcome(self.failure):
+        with force_check_outcome(self.failure) as capture:
             told = self.telnet(self.mira, "combat leave")
 
-        self.assertIn("Resist compulsion vs 52: Failure.", told)
+        self.assertEqual(capture.target_difficulty, 52)
+        self.assertIn("] Mira: Failure.", told)
         self.assertIn("You cannot break away.", told)
         self.seat.refresh_from_db()
         self.assertEqual(self.seat.status, ParticipantStatus.ACTIVE)
@@ -1634,13 +1675,12 @@ class ACompelledFighterWhoChangesBack(_AltSelfMira):
     def test_compelled_revert_out_of_combat_rolls(self) -> None:
         apply_condition(self.mira, self.berserk, severity=3, duration_rounds=3)
 
-        with force_check_outcome(self.failure):
+        with force_check_outcome(self.failure) as capture:
             told = self.telnet(self.mira, "form revert")
 
-        self.assertIn(
-            "the Beast tries to change back against Berserk. Resist compulsion vs 52", told
-        )
-        self.assertIn("Failure.", told)
+        self.assertEqual(capture.target_difficulty, 52)
+        self.assertIn("the Beast tries to change back against Berserk. [Resist compulsion", told)
+        self.assertIn("] the Beast: Failure.", told)
         self.assertIn("You cannot change back.", told)
         self.assertTrue(self.wearing_the_beast())
 
@@ -1698,7 +1738,8 @@ class ACompelledFighterWhoChangesBack(_AltSelfMira):
         self.assertEqual(response.status_code, 200, response.content[:400])
         worn = response.data["results"][0]["compulsion"]
         revert = next(c for c in worn["against"] if c["action_key"] == "revert_form")
-        self.assertEqual((revert["difficulty"], revert["forbidden"]), (52, True))
+        self.assertEqual(revert["check_card"]["check_name"], "Resist compulsion")
+        self.assertTrue(revert["forbidden"])
 
     def test_charmed_pc_reverts_freely(self) -> None:
         charm = ConditionTemplateFactory(
@@ -1789,9 +1830,11 @@ class TomasTalksTheBeastDown(_ATalkedDownBeast):
 
     def test_still_raging_she_rolls_to_change_back(self) -> None:
         """Beast Fury holds the talked-down self, but Berserk's compulsion still rolls."""
-        with force_check_outcome(self.success):
+        self.connect_telnet(self.mira)
+        with force_check_outcome(self.success) as capture:
             told = self.telnet(self.mira, "form revert")
 
+        self.assertEqual(capture.target_difficulty, 52)
         self.assertIn("the Beast tries to change back against Berserk.", told)
         self.assertFalse(self.wearing_the_beast())
 
@@ -1844,39 +1887,45 @@ class TheDeclarePanelPayload(_SteadyingAllies):
         self.assertEqual(own["wants_label"], "Attack an opponent")
         self.assertEqual(own["check_name"], "Resist compulsion")
         against = {row["action_key"]: row for row in own["against"]}
-        # Level 2's baseline (26) + 0.4 of a level's width (8) per severity x 3, 10 points; flee
-        # also carries Berserk's 1.0 of a level's width (8) for being forbidden.
-        self.assertEqual(
-            against["flee"],
-            {
-                "action_key": "flee",
-                "label": "Flee",
-                "difficulty": 44,
-                "forbidden": True,
-                "extra_difficulty": 8,
-            },
-        )
+        # Each action carries the card for its own resist roll, and no raw difficulty points.
+        self.assertEqual(set(against["flee"]), {"action_key", "label", "check_card", "forbidden"})
+        self.assertEqual(against["flee"]["label"], "Flee")
+        self.assertTrue(against["flee"]["forbidden"])
+        self.assertEqual(against["flee"]["check_card"]["check_name"], "Resist compulsion")
         # Leaving and changing back roll too, though neither is declared in the round.
         self.assertIn("leave", against)
-        self.assertEqual(against["revert_form"]["difficulty"], 52)
         self.assertTrue(against["revert_form"]["forbidden"])
         self.assertNotIn("engage", against)
         self.assertNotIn("yield", against)
         self.assertEqual(own["attack_target_name"], "Bandit Captain")
         self.assertIsNone(against["technique_no_target"]["label"])
         self.assertEqual(against["revert_form"]["label"], "Revert form")
-        self.assertEqual(against["technique_no_target"]["difficulty"], 36)
+        self.assertEqual(
+            against["technique_no_target"]["check_card"]["check_name"], "Resist compulsion"
+        )
         self.assertFalse(against["technique_no_target"]["forbidden"])
         self.assertNotIn("charge", against)
         self.assertIsNone(self.payload(brann, self.ally_seats["Brann"])["compulsion"])
 
+    def test_the_flee_the_panel_marks_forbidden_rolls_at_its_surcharged_difficulty(
+        self,
+    ) -> None:
+        self.telnet(self.mira, "combat flee")
+
+        with force_check_outcome(self.success) as capture:
+            self.resolve()
+
+        # Level 2's baseline (26) + 0.4 of a level's width (8) per severity x 3 makes 36, and
+        # fleeing is forbidden, which adds 1.0 of a width (8).
+        self.assertEqual(capture.calls[0].check_type, self.berserk.compulsion.check_type)
+        self.assertEqual(capture.calls[0].target_difficulty, 36 + 8)
+
     def test_telnet_declare_against_compulsion_warns(self) -> None:
         told = self.telnet(self.mira, "combat flee")
 
-        self.assertIn(
-            "Against Berserk: Resist compulsion check, difficulty 44. "
-            "If it fails, you attack instead.",
+        self.assertRegex(
             told,
+            r"Against Berserk: \[Resist compulsion[^\]]*\]\. If it fails, you attack instead\.",
         )
         self.assertIn("You declare a desperate flee.", told)
 
@@ -1901,9 +1950,11 @@ class TheDeclarePanelPayload(_SteadyingAllies):
 
     def test_the_encounter_read_for_a_compelled_viewer_costs_a_fixed_query_count(self) -> None:
         """The compulsion and every option's cost come from one read, not one per option."""
-        # A deployed database holds the fatigue row, which the identity map then serves; this
-        # one has none, so it would read the row's absence on every request.
+        # A deployed database holds the fatigue row, the level tiers and the modifier tables,
+        # which are then served from memory; an empty one is read again on every request.
         FatigueConfig.objects.get_or_create(pk=FATIGUE_SINGLETON_PK)
+        seed_level_tiers()
+        seed_modifier_value_tables()
         client = self.api(self.account_of(self.mira))
         url = f"/api/combat/{self.encounter.pk}/"
         client.get(url)  # warm the caches

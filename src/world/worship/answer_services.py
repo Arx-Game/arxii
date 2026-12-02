@@ -197,7 +197,6 @@ def sacrifice_detail(offering: CeremonyOffering) -> SacrificeDetail:
         for signal in offering.signals.all()
     ]
     from world.ceremonies.models import get_ceremony_config  # noqa: PLC0415
-    from world.worship.invocation_services import get_devotion_config  # noqa: PLC0415
     from world.worship.sacrifice_services import sacrifice_odds  # noqa: PLC0415
 
     points = sum(signal.points for signal in signals)
@@ -213,8 +212,6 @@ def sacrifice_detail(offering: CeremonyOffering) -> SacrificeDetail:
         facet_name=offering.facet.name if offering.facet_id is not None else "",
         counted=offering.counted,
         outcome_name=offering.outcome_tier.name if offering.outcome_tier_id is not None else "",
-        ease_points=effective * get_devotion_config().sacrifice_ease_per_point,
-        difficulty_points=difficulty,
         odds=sacrifice_odds(difficulty) if difficulty is not None else None,
     )
 

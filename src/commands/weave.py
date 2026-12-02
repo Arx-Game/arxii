@@ -18,8 +18,8 @@ Supported anchor kwargs (exactly one required per invocation):
     ``capstone=<id or title>``        — TargetKind.RELATIONSHIP_CAPSTONE (one
         of the caller's OWN recorded capstones)
     ``facet=<name or id>``            — TargetKind.FACET
-    ``technique=<name or id>``        — TargetKind.TECHNIQUE (signature
-        thread; the caller must already know the technique)
+    ``technique=<name or id>``        — TargetKind.TECHNIQUE (the thread
+        technique perks attach to; the caller must already know the technique)
     ``role=<name or id>``             — TargetKind.COVENANT_ROLE
     ``mantle=<name or id>``           — TargetKind.MANTLE
 

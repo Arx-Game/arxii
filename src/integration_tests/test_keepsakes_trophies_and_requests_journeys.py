@@ -133,10 +133,10 @@ class KeepingWhatMatters(JourneyCase):
         _wait_passed(self._keepsake())
 
         told = self.telnet(self.wenna, "invoke Highwind")
-        # 1 for the subject and 2 because it is the being: 3 points, 3 ease a point.
         self.assertIn(
-            "Kept: frayed climbing rope (a keepsake of Highwind): 3 points x 3 = eased 9", told
+            "Kept: frayed climbing rope (a keepsake of Highwind): counts toward the ease", told
         )
+        self.assertNotIn("eased 9", told)
         self.assertIn("What you wear or carry: frayed climbing rope", told)
         self.assertNotIn(WORDS, told)
 
@@ -152,8 +152,9 @@ class KeepingWhatMatters(JourneyCase):
         told = self.telnet(self.wenna, "invoke Highwind")
 
         self.assertIn(
-            "Relic: frayed climbing rope (a relic of Highwind): 2 points x 3 = eased 6", told
+            "Relic: frayed climbing rope (a relic of Highwind): counts toward the ease", told
         )
+        self.assertNotIn("eased 6", told)
 
     def test_she_keeps_only_so_many_and_the_refusals_are_told_in_words(self) -> None:
         for number in range(5):

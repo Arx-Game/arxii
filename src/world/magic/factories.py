@@ -12,6 +12,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.models import PathStage
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionModifierEffect
+from world.covenants.constants import FocusPickLimitKind
 from world.covenants.factories import CovenantFactory, CovenantRoleFactory
 from world.magic.audere import (
     AudereThreshold,
@@ -755,17 +756,77 @@ class TechniqueVariantFactory(factory.django.DjangoModelFactory):
     codex_entry = None
 
 
-class SignatureMotifBonusFactory(factory.django.DjangoModelFactory):
-    class Meta:
-        model = "arxii.SignatureMotifBonus"
+# --- Thread perks (#4458) ---
 
-    name = factory.Sequence(lambda n: f"Flourish {n}")
-    narrative_snippet = ""
-    required_resonance = factory.SubFactory(ResonanceFactory)
-    required_facet = None
-    flat_intensity_delta = 1
-    min_crossing_level = 10
-    creation_point_cost = None
+
+class ThreadPerkFactory(factory.django.DjangoModelFactory):
+    """A thread perk that fits every thread kind: a placeholder name, level 10, worth 4.
+
+    The name is a sequence, so each call makes a new row (no ``django_get_or_create``).
+    """
+
+    class Meta:
+        model = "arxii.ThreadPerk"
+
+    name = factory.Sequence(lambda n: f"perk-{n}")
+    description = ""
+    min_thread_level = 10
+    value = 4
+
+
+class ThreadPerkLimitFactory(factory.django.DjangoModelFactory):
+    """A TARGET limit met half the time, which halves the perk's cost."""
+
+    class Meta:
+        model = "arxii.ThreadPerkLimit"
+
+    perk = factory.SubFactory(ThreadPerkFactory)
+    kind = FocusPickLimitKind.TARGET
+    frequency_tenths = 5
+    reduction = 0
+    description = ""
+
+
+class ThreadPerkHoldingFactory(factory.django.DjangoModelFactory):
+    """A held perk on a thread. Pass ``refunded_at`` for a refunded one."""
+
+    class Meta:
+        model = "arxii.ThreadPerkHolding"
+
+    thread = factory.SubFactory("world.magic.factories.ThreadFactory")
+    perk = factory.SubFactory(ThreadPerkFactory)
+    custom_name = ""
+    custom_description = ""
+    points_spent = 0
+    refunded_at = None
+
+
+class ThreadPerkDamageProfileFactory(factory.django.DjangoModelFactory):
+    """An untyped damage profile on a perk's cast payload."""
+
+    class Meta:
+        model = "arxii.ThreadPerkDamageProfile"
+
+    perk = factory.SubFactory(ThreadPerkFactory)
+    damage_type = None
+    minimum_success_level = 1
+    base_damage = 5
+    damage_intensity_multiplier = Decimal(0)
+    damage_per_extra_sl = 0
+
+
+class ThreadPerkAppliedConditionFactory(factory.django.DjangoModelFactory):
+    """A condition a perk applies to an enemy on a cast."""
+
+    class Meta:
+        model = "arxii.ThreadPerkAppliedCondition"
+
+    perk = factory.SubFactory(ThreadPerkFactory)
+    condition = factory.SubFactory(_CONDITION_TEMPLATE_FACTORY)
+    target_kind = "enemy"
+    minimum_success_level = 1
+    base_severity = 1
+    stack_count = 1
 
 
 # --- Substances and Primum (#5125) ---
@@ -1837,23 +1898,6 @@ class DriftCorrectionRiteFactory(RitualFactory):
             RitualComponentRequirement.objects.create(
                 ritual=self, matches_target_resonance=True, quantity=1
             )
-
-
-class ReswearRiteFactory(RitualFactory):
-    """Test factory for the Rite of Re-swearing, which changes a chosen vow pick (#4940).
-
-    A SERVICE ritual found by its service path, with no anima or components unless a
-    test adds them. Staff author the real row; this is a test stand-in.
-    """
-
-    class Meta:
-        model = Ritual
-        django_get_or_create = ("name",)
-
-    name = "Rite of Re-swearing"
-    execution_kind = RitualExecutionKind.SERVICE
-    service_function_path = "world.covenants.focus_picks.reswear_vow_pick"
-    flow = None
 
 
 class ThreadRetuneRiteFactory(RitualFactory):

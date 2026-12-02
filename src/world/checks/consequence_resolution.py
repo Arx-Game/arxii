@@ -9,10 +9,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from world.checks.display import hidden_consequence_ids
 from world.checks.models import Consequence
 from world.checks.outcome_utils import filter_character_loss, select_weighted
 from world.checks.services import perform_check
-from world.checks.theater import maybe_emit_resolution_theater
+from world.checks.theater import deliver_wheel
 from world.checks.types import PendingResolution
 from world.mechanics.types import AppliedEffect
 
@@ -21,8 +22,9 @@ if TYPE_CHECKING:
 
     from actions.models.consequence_pools import ConsequencePool
     from actions.types import WeightedConsequence
-    from world.checks.models import CheckType, Consequence
+    from world.checks.models import CheckType
     from world.checks.types import CheckResult, ExtraTraitTerm, ResolutionContext
+    from world.scenes.models import Interaction
     from world.traits.models import CheckOutcome
 
 
@@ -30,96 +32,154 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     character: ObjectDB,
     check_type: CheckType,
     target_difficulty: int,
-    consequences: list[Consequence],
+    consequences: Sequence[Consequence | WeightedConsequence],
     extra_modifiers: int = 0,
     *,
     extra_traits: Sequence[ExtraTraitTerm] = (),
+    interaction: Interaction | None = None,
 ) -> PendingResolution:
-    """Perform a check and select a consequence from the pool.
+    """Perform a check, then select a consequence from the pool with the roll's result.
 
     Does NOT apply any effects. Returns an intermediate result that can be
     inspected, modified (future: rerolled), or applied.
 
-    The caller assembles the consequence list — this function does not know
+    The draw is delivered through ``deliver_wheel``: to whoever ``interaction`` reaches, or
+    to ``character`` alone when no Interaction is given.
+
+    The caller assembles the consequence list; this function does not know
     about challenge templates, approaches, or any domain-specific structure.
-    It always applies character loss filtering. ``extra_traits`` adds skill terms to the
-    roll (#4450).
+    ``extra_traits`` adds skill terms to the roll (#4450). Selection is
+    :func:`select_consequence_from_result`.
     """
     check_result = perform_check(
         character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
     )
-
-    outcome = check_result.outcome
-    tier_consequences = [c for c in consequences if c.outcome_tier == outcome]
-
-    if tier_consequences:
-        selected = select_weighted(tier_consequences)
-        selected = filter_character_loss(character, selected, tier_consequences)
-        # #924 — dramatic pools fire the roulette reveal on the roller's client.
-        # Title is data-driven (check type, else the tier's authored name) —
-        # check_type may be None in mocked/test resolution contexts.
-        if check_type is not None:
-            title = check_type.name
-        else:
-            title = tier_consequences[0].outcome_tier.name
-        maybe_emit_resolution_theater(
-            character=character,
-            title=title,
-            consequences=tier_consequences,
-            selected=selected,
-        )
+    pending = select_consequence_from_result(character, check_result, consequences)
+    landed = pending.check_result.outcome
+    if check_type is not None:
+        title = check_type.public_name
     else:
+        title = str(landed.name) if landed is not None else ""
+    deliver_wheel(
+        title=title,
+        check_result=pending.check_result,
+        rows=pending.rows,
+        selected=pending.selected_consequence,
+        landed_outcome=landed,
+        hidden_ids=pending.hidden_ids,
+        roller=character,
+        interaction=interaction,
+        location=character.location,
+    )
+    return pending
+
+
+def selected_consequence_row(pending: PendingResolution) -> Consequence | None:
+    """The saved ``Consequence`` a draw selected, or None for the unsaved fallback.
+
+    A pool draw selects a ``WeightedConsequence``; this unwraps it. A level with no authored
+    row selects a synthetic unsaved ``Consequence``, which has no row to store or show.
+    """
+    from actions.types import WeightedConsequence  # noqa: PLC0415
+
+    chosen = pending.selected_consequence
+    if isinstance(chosen, WeightedConsequence):
+        chosen = chosen.consequence
+    return None if chosen.pk is None else chosen
+
+
+def select_consequence_from_result(
+    character: ObjectDB,
+    check_result: CheckResult,
+    consequences: Sequence[Consequence | WeightedConsequence],
+) -> PendingResolution:
+    """Select the consequence a roll's success level lands on, from ``consequences``.
+
+    The one place that groups rows by outcome tier and draws among them. A plain
+    ``Consequence`` is wrapped as a ``WeightedConsequence``. The draw is by weight among the
+    rows of the landed success level. The returned ``PendingResolution`` holds the check
+    result carrying the resolved success level (the selected row's tier), the selected row,
+    ``rows`` (every row as passed in) and ``hidden_ids``. A level with no rows keeps a
+    synthetic unsaved ``Consequence``.
+
+    When no row of the landed level is eligible, selection falls back to the nearest level
+    with an eligible row, the better level on a tie.
+    """
+    from world.checks.services import get_rollmod  # noqa: PLC0415
+
+    rows = tuple(_as_weighted(consequence) for consequence in consequences)
+    hidden_ids = hidden_consequence_ids(rows)
+    outcome = check_result.outcome
+    by_tier = _rows_by_tier(rows) if outcome is not None else []
+    landed_rows = next((tier_rows for tier, tier_rows in by_tier if tier == outcome), [])
+
+    if not landed_rows:
         selected = Consequence(
             outcome_tier=outcome,
             label=str(outcome.name) if outcome else "Unknown",
             weight=1,
             character_loss=False,
         )
-
-    return PendingResolution(
-        check_result=check_result,
-        selected_consequence=selected,
-    )
-
-
-def select_consequence_from_result(
-    character: ObjectDB,
-    check_result: CheckResult,
-    consequences: list[WeightedConsequence],
-) -> PendingResolution:
-    """Select a consequence using an existing check result.
-
-    Same tier filtering, weighted selection, and character loss filtering
-    as select_consequence(), but skips perform_check() — reuses the
-    provided result. Used for context pools that share the main action's roll.
-
-    WeightedConsequence exposes .weight, .character_loss, .outcome_tier
-    attributes so select_weighted() and filter_character_loss() work via
-    duck-typed getattr().
-    """
-    from world.checks.models import Consequence as ConsequenceModel  # noqa: PLC0415
-
-    outcome = check_result.outcome
-    tier_consequences = [c for c in consequences if c.outcome_tier == outcome]
-
-    if tier_consequences:
-        selected = select_weighted(tier_consequences)
-        selected = filter_character_loss(character, selected, tier_consequences)
-        # #924 deliberately NOT wired here: these are duck-typed
-        # WeightedConsequence rows (no .label/.theater contract) sharing the
-        # main action's roll — the main roll's pool carries the theater.
-    else:
-        selected = ConsequenceModel(
-            outcome_tier=outcome,
-            label=str(outcome.name) if outcome else "Unknown",
-            weight=1,
-            character_loss=False,
+        return PendingResolution(
+            check_result=check_result,
+            selected_consequence=selected,
+            rows=rows,
+            hidden_ids=hidden_ids,
         )
 
+    selected = filter_character_loss(character, select_weighted(landed_rows), landed_rows)
+    if selected.character_loss and get_rollmod(character) > 0:
+        eligible = [
+            (tier, tier_rows)
+            for tier, tier_rows in by_tier
+            if any(not row.character_loss for row in tier_rows)
+        ]
+        if eligible:
+            _, nearest_rows = min(
+                eligible,
+                key=lambda pair: (
+                    abs(pair[0].success_level - check_result.success_level),
+                    -pair[0].success_level,
+                ),
+            )
+            selected = filter_character_loss(character, select_weighted(nearest_rows), nearest_rows)
+
+    if selected.outcome_tier != outcome:
+        check_result = check_result.with_outcome(selected.outcome_tier)
     return PendingResolution(
         check_result=check_result,
         selected_consequence=selected,
+        rows=rows,
+        hidden_ids=hidden_ids,
     )
+
+
+def _as_weighted(consequence: Consequence | WeightedConsequence) -> WeightedConsequence:
+    """``consequence`` as a ``WeightedConsequence``; a row that already is one is kept."""
+    from actions.types import WeightedConsequence  # noqa: PLC0415
+
+    if isinstance(consequence, WeightedConsequence):
+        return consequence
+    return WeightedConsequence(
+        consequence=consequence,
+        weight=consequence.weight,
+        character_loss=consequence.character_loss,
+    )
+
+
+def _rows_by_tier(
+    rows: Sequence[WeightedConsequence],
+) -> list[tuple[CheckOutcome, list[WeightedConsequence]]]:
+    """``rows`` grouped by their outcome tier, each group in pool order."""
+    groups: list[tuple[CheckOutcome, list[WeightedConsequence]]] = []
+    for row in rows:
+        for tier, tier_rows in groups:
+            if tier == row.outcome_tier:
+                tier_rows.append(row)
+                break
+        else:
+            groups.append((row.outcome_tier, [row]))
+    return groups
 
 
 def apply_resolution(

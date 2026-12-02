@@ -8,8 +8,6 @@ lenient. Driven through ``resolve_round`` with a real technique and a real pipel
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 from django.test import TestCase
 from evennia.objects.models import ObjectDB
 
@@ -18,6 +16,7 @@ from actions.factories import ActionTemplateFactory
 from world.areas.positioning.services import connect_positions, create_position, place_in_position
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -47,7 +46,7 @@ FIZZLE_SUFFIX = "'s strike finds no one in reach."
 
 
 def _hit(*args, **kwargs):
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class PcLiveReachTests(TestCase):

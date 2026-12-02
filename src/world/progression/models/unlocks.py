@@ -241,6 +241,36 @@ class TraitRatingUnlock(SharedMemoryModel):
 
 # Abstract Requirements System
 
+#: Every target a requirement row can gate. Exactly one is set on each row, and a requirement
+#: kind that cannot gate some of them says so by passing a shorter list to
+#: ``exactly_one_target_q``. Adding a target here is what widens every kind's constraint.
+UNLOCK_TARGET_FIELDS: tuple[str, ...] = (
+    "class_level_unlock",
+    "thread_crossing_threshold",
+    "path",
+    "technique",
+    "thread_perk",
+)
+
+#: The targets a legend or item requirement can gate (never a path or a technique).
+LEVEL_AND_PERK_TARGET_FIELDS: tuple[str, ...] = (
+    "class_level_unlock",
+    "thread_crossing_threshold",
+    "thread_perk",
+)
+
+
+def exactly_one_target_q(allowed: tuple[str, ...]) -> models.Q:
+    """A row sets exactly one of the ``allowed`` targets, and none of the others."""
+    combined = models.Q()
+    for name in allowed:
+        only_this = models.Q(**{f"{name}__isnull": False})
+        for other in UNLOCK_TARGET_FIELDS:
+            if other != name:
+                only_this &= models.Q(**{f"{other}__isnull": True})
+        combined |= only_this
+    return combined
+
 
 class AbstractUnlockRequirement(models.Model):
     """Abstract base for all types of requirements for unlock targets.
@@ -249,8 +279,8 @@ class AbstractUnlockRequirement(models.Model):
     the base now supports a polymorphic unlock target, one of a
     ``ClassLevelUnlock`` (Durance path), a ``ThreadCrossingThreshold`` (thread
     crossing gate), a ``Path`` (hybrid path entry gate, #2538), or a
-    ``Technique`` (technique learning gate, #4097). Exactly one of the four
-    FKs must be set, enforced by a CheckConstraint.
+    ``Technique`` (technique learning gate, #4097), or a ``ThreadPerk`` (thread perk
+    gate, #4458). Exactly one of the five FKs must be set, enforced by a CheckConstraint.
 
     See ADR-0090 for the boundary choice and the ADR-0016 (shared base) vs
     ADR-0089 (sibling-per-domain) justification.
@@ -282,7 +312,7 @@ class AbstractUnlockRequirement(models.Model):
         help_text=(
             "Thread crossing threshold this requirement gates. "
             "Exactly one of class_level_unlock / thread_crossing_threshold / path / "
-            "technique must be set."
+            "technique / thread_perk must be set."
         ),
     )
     path = models.ForeignKey(
@@ -294,7 +324,8 @@ class AbstractUnlockRequirement(models.Model):
         help_text=(
             "Path this requirement gates (#2538). Used for hybrid path entry "
             "and cross-path technique learning. Exactly one of "
-            "class_level_unlock / thread_crossing_threshold / path / technique must be set."
+            "class_level_unlock / thread_crossing_threshold / path / technique / "
+            "thread_perk must be set."
         ),
     )
     technique = models.ForeignKey(
@@ -305,7 +336,20 @@ class AbstractUnlockRequirement(models.Model):
         blank=True,
         help_text=(
             "Technique this requirement gates learning of (#4097). Exactly one of "
-            "class_level_unlock / thread_crossing_threshold / path / technique must be set."
+            "class_level_unlock / thread_crossing_threshold / path / technique / "
+            "thread_perk must be set."
+        ),
+    )
+    thread_perk = models.ForeignKey(
+        "arxii.ThreadPerk",
+        on_delete=models.CASCADE,
+        related_name=_REQUIREMENTS_RELATED_NAME,
+        null=True,
+        blank=True,
+        help_text=(
+            "Thread perk this requirement gates buying (#4458). Exactly one of "
+            "class_level_unlock / thread_crossing_threshold / path / technique / "
+            "thread_perk must be set."
         ),
     )
 
@@ -313,30 +357,7 @@ class AbstractUnlockRequirement(models.Model):
         abstract = True
         constraints = [
             models.CheckConstraint(
-                check=(
-                    models.Q(class_level_unlock__isnull=False)
-                    & models.Q(thread_crossing_threshold__isnull=True)
-                    & models.Q(path__isnull=True)
-                    & models.Q(technique__isnull=True)
-                )
-                | (
-                    models.Q(class_level_unlock__isnull=True)
-                    & models.Q(thread_crossing_threshold__isnull=False)
-                    & models.Q(path__isnull=True)
-                    & models.Q(technique__isnull=True)
-                )
-                | (
-                    models.Q(class_level_unlock__isnull=True)
-                    & models.Q(thread_crossing_threshold__isnull=True)
-                    & models.Q(path__isnull=False)
-                    & models.Q(technique__isnull=True)
-                )
-                | (
-                    models.Q(class_level_unlock__isnull=True)
-                    & models.Q(thread_crossing_threshold__isnull=True)
-                    & models.Q(path__isnull=True)
-                    & models.Q(technique__isnull=False)
-                ),
+                check=exactly_one_target_q(UNLOCK_TARGET_FIELDS),
                 name="%(class)s_exactly_one_unlock_target",
             ),
         ]
@@ -633,11 +654,11 @@ class RelationshipRequirement(AbstractClassLevelRequirement):
 class LegendRequirement(AbstractClassLevelRequirement):
     """Requires a minimum total legend value for path leveling.
 
-    Deliberately narrower than the base's four-way polymorphic target: this type
-    accepts only ``class_level_unlock`` or ``thread_crossing_threshold`` (never
-    ``path`` or ``technique``), enforced by its own ``Meta.constraints`` below
+    Deliberately narrower than the base's five-way polymorphic target: this type
+    accepts only ``class_level_unlock``, ``thread_crossing_threshold`` or ``thread_perk``
+    (never ``path`` or ``technique``), enforced by its own ``Meta.constraints`` below
     rather than the base class's ``exactly_one_unlock_target`` constraint (#4097
-    fix round 1).
+    fix round 1, #4458).
     """
 
     minimum_legend = models.PositiveIntegerField(
@@ -663,18 +684,7 @@ class LegendRequirement(AbstractClassLevelRequirement):
         verbose_name_plural = "Legend Requirements"
         constraints = [
             models.CheckConstraint(
-                check=(
-                    models.Q(class_level_unlock__isnull=False)
-                    & models.Q(thread_crossing_threshold__isnull=True)
-                    & models.Q(path__isnull=True)
-                    & models.Q(technique__isnull=True)
-                )
-                | (
-                    models.Q(class_level_unlock__isnull=True)
-                    & models.Q(thread_crossing_threshold__isnull=False)
-                    & models.Q(path__isnull=True)
-                    & models.Q(technique__isnull=True)
-                ),
+                check=exactly_one_target_q(LEVEL_AND_PERK_TARGET_FIELDS),
                 name="legendrequirement_exactly_one_unlock_target",
             ),
         ]
@@ -787,11 +797,11 @@ class ItemRequirement(AbstractClassLevelRequirement):
     holds, at/above a tier floor) is set. Possession-only — is_met_by_character
     never consumes the qualifying item (#1859 Decision 4).
 
-    Also deliberately narrower than the base's four-way polymorphic unlock
-    target: this type accepts only ``class_level_unlock`` or
-    ``thread_crossing_threshold`` (never ``path`` or ``technique``), enforced by
+    Also deliberately narrower than the base's five-way polymorphic unlock
+    target: this type accepts only ``class_level_unlock``, ``thread_crossing_threshold``
+    or ``thread_perk`` (never ``path`` or ``technique``), enforced by
     its own ``Meta.constraints`` below rather than the base class's
-    ``exactly_one_unlock_target`` constraint (#4097 fix round 1).
+    ``exactly_one_unlock_target`` constraint (#4097 fix round 1, #4458).
     """
 
     item_template = models.ForeignKey(
@@ -840,18 +850,7 @@ class ItemRequirement(AbstractClassLevelRequirement):
                 name="itemrequirement_exactly_one_mode",
             ),
             models.CheckConstraint(
-                check=(
-                    models.Q(class_level_unlock__isnull=False)
-                    & models.Q(thread_crossing_threshold__isnull=True)
-                    & models.Q(path__isnull=True)
-                    & models.Q(technique__isnull=True)
-                )
-                | (
-                    models.Q(class_level_unlock__isnull=True)
-                    & models.Q(thread_crossing_threshold__isnull=False)
-                    & models.Q(path__isnull=True)
-                    & models.Q(technique__isnull=True)
-                ),
+                check=exactly_one_target_q(LEVEL_AND_PERK_TARGET_FIELDS),
                 name="itemrequirement_exactly_one_unlock_target",
             ),
         ]

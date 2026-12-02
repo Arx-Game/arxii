@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from world.checks.display import difficulty_word
+from world.checks.text import check_head
 from world.combat.constants import SurgeTriggerKind
 from world.combat.escalation import apply_dramatic_surge
 from world.combat.models import DramaticSurgeRecord, SurgeDegreeBand, SurgeTuning
@@ -173,30 +175,31 @@ def roll_line(  # noqa: PLR0913 - the line is built from each part of the roll
     *,
     check_type: CheckType,
     trigger_kind: str,
-    potency: int | None,
     outcome: CheckOutcome,
     amount: int,
     control_change: int,
     condition_name: str,
     vow_scaling: int = 0,
+    rank_gap: int | None = None,
 ) -> str:
     """The caption the surged player sees, for example
-    ``Composure check vs taunt potency 60 · Failure · Intensity +2 · control -1 · Goaded``.
+    ``[Composure · Hard (-1)] · Failure · Intensity +2 · control -1 · Goaded``.
 
-    Parts are joined with " · ". Control appears only when it changed, the condition name
-    last and only when it applied, and a hurt ally's intensity says it was scaled by the
-    wound. ``vow_scaling`` is the intensity the rallier's Rally surge intensity added above
-    100% (the maneuver effect catalog, #4783; any modifier source, not only a vow), shown
-    right after the intensity as ``surge +N`` when it is above 0.
+    The head is the check's name with the difficulty word and rank gap of its chart, or the
+    name alone when there is no word (#5373). Parts are joined with " · ". Control appears
+    only when it changed, the condition name last and only when it applied, and a hurt
+    ally's intensity says the wound scaled it. ``vow_scaling`` is the intensity the
+    rallier's Rally surge intensity added above 100% (the maneuver effect catalog, #4783;
+    any modifier source, not only a vow), shown right after the intensity as ``surge +N``
+    when it is above 0.
     The surged player's character is sent it live; the round payload rebuilds it
     from the stored record for the same viewers (#4737).
     """
-    label = POTENCY_LABELS.get(trigger_kind, "difficulty")
-    against = f" vs {label} {potency}" if potency is not None else ""
+    word = difficulty_word(rank_gap) if rank_gap is not None else None
     intensity = f"Intensity +{amount}"
     if trigger_kind == SurgeTriggerKind.ALLY_HURT:
-        intensity += " (scaled by the wound)"
-    parts = [f"{check_type.name} check{against}", outcome.name, intensity]
+        intensity += " (the wound scaled it)"
+    parts = [check_head(check_type.public_name, word, rank_gap), outcome.name, intensity]
     if vow_scaling > 0:
         parts.append(f"surge +{vow_scaling}")
     if control_change:
@@ -219,6 +222,8 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     tuning: SurgeTuning | None = None,
     cause: str = "",
     vow_scaled: bool = False,
+    rank_gap: int | None = None,
+    check_result: CheckResult | None = None,
 ) -> DramaticSurgeBeat | None:
     """Write one rolled surge from the band the roll's outcome picks (#4737).
 
@@ -246,9 +251,18 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     ``cause`` is the line the surged player, GMs and staff read for this surge (who taunted
     or rallied, or the wound); it is stored on the record and never shown to others.
 
-    The roll line goes to the surged player's character only, once the surrounding
-    transaction commits; the room still gets just the generic narration
-    ``apply_dramatic_surge`` sends.
+    ``rank_gap`` is the whole rank gap of the roll's chart (None when the roll had no chart),
+    stored on the record and read by the roll line's difficulty word (#5373).
+
+    ``check_result`` is the surged player's own roll (a taunt, a dig deep, a hurt ally's
+    bond; a Rally has none, its roll is the rallier's and is recorded by the Rally). When it
+    is given and the surge has a room line, that line is written as a Narrator OUTCOME row
+    with the roll recorded against it (``combat_roll_recorder``), like every other fight
+    roll (#5373): whoever the row reaches reads the roll's check line on the web and is
+    told it on telnet. The record keeps its fields either way.
+
+    The roll line, with the intensity, control and condition, goes to the surged player's
+    character only, once the surrounding transaction commits.
     """
     if encounter.escalation_curve is None:
         return None
@@ -267,6 +281,13 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
         return None
     vow_scaling = max(0, amount - band.intensity) if vow_scaled else 0
     character = participant.character_sheet.character
+    recorder = None
+    if check_result is not None:
+        from world.combat.interaction_services import combat_roll_recorder  # noqa: PLC0415
+
+        recorder = combat_roll_recorder(
+            participant.character_sheet, check_result, tell_in=encounter.room
+        )
     condition_name = ""
     # One transaction: if applying the condition raises, the surge record rolls back too,
     # so a retry is not swallowed by the dedup with the condition lost.
@@ -284,6 +305,8 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
             narrate=amount > 0,
             cause=cause,
             vow_scaling=vow_scaling,
+            rank_gap=rank_gap,
+            on_created=recorder,
         )
         if beat is None:
             return None
@@ -306,12 +329,12 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     line = roll_line(
         check_type=tuning.check_type,
         trigger_kind=trigger_kind,
-        potency=potency,
         outcome=outcome,
         amount=amount,
         control_change=band.control_change,
         condition_name=condition_name,
         vow_scaling=vow_scaling,
+        rank_gap=rank_gap,
     )
     # The round resolves inside an atomic block: tell the player once it has committed.
     transaction.on_commit(lambda: character.msg(line))

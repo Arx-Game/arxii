@@ -550,7 +550,7 @@ export function useRegistryDispatch(encounterId: number, characterId: number) {
 /**
  * Fetch ConsequenceOutcome records for a character (or pool).
  *
- * Returns the roulette display + modifier breakdown for each outcome.
+ * Returns each stored roll with the fields a check line draws.
  * Disabled when no params are provided (avoids a fetch-all).
  * staleTime is generous — outcomes are append-only, never mutated.
  */

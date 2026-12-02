@@ -149,7 +149,8 @@ Designed as a connected set (ADRs 0050–0057); most of it has now landed. See
 - ✅ **XP-unlock contract** — wired (#2131 closed the inert/unreachable spend loops; ADR-0053).
 - **Signature technique-thread** — re-scope `TargetKind.TECHNIQUE` to a per-technique signature delta
   (own resonance, may diverge → discordant signature). ADR-0056. `partial` (the sibling gift-thread
-  specialization #1581 landed).
+  specialization #1581 landed). The additive signature bonus that ADR-0072 built instead was
+  replaced by thread perks in #4458.
 - **Fall / Redemption conversion service** — resonance-type conversion without violating the monotonic
   `lifetime_earned` invariant. ADR-0054. `intent` — the conversion-table defect is one of the four
   tracked on #2967.

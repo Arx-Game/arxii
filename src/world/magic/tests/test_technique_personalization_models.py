@@ -10,7 +10,6 @@ from world.magic.factories import (
     EffectTypeFactory,
     PriceFactory,
     RestrictionFactory,
-    SignatureMotifBonusFactory,
     TechniqueFactory,
     TechniqueVariantFactory,
 )
@@ -97,10 +96,6 @@ class PersonalizationConstraintTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             hold.save(update_fields=["custom_name"])
         CharacterTechnique.flush_instance_cache()
-
-    def test_flourish_cost_needs_a_level_below_the_first_crossing(self) -> None:
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            SignatureMotifBonusFactory(min_crossing_level=30, creation_point_cost=2)
 
     def test_design_restriction_cannot_carry_a_creation_cost(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():

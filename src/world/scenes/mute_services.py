@@ -52,6 +52,20 @@ def ooc_muted_persona_ids_for_viewer(*, viewer_account: Any) -> set[int]:
     )
 
 
+def ic_muter_account_ids(*, persona: Persona) -> set[int]:
+    """Account ids that have IC-muted this very face, ``persona`` (#5373).
+
+    The speaker-side twin of ``muted_persona_ids_for_viewer``, for a live push that must leave
+    out every viewer whose feed skips this face: one query instead of one per viewer. Only a
+    mute naming the face counts, as for the OOC twin below.
+    """
+    return set(
+        Mute.objects.filter(muted_persona=persona, mute_ic=True).values_list(
+            "owner__account_id", flat=True
+        )
+    )
+
+
 def ooc_muter_account_ids(*, persona: Persona) -> set[int]:
     """Account ids that have OOC-muted this very face, ``persona`` (#4337).
 

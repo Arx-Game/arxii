@@ -15,8 +15,11 @@ if TYPE_CHECKING:
 
 
 def persist_power_ledger(*, interaction: Interaction, ledger: PowerLedger | None) -> None:
-    """Copy a transient PowerLedger's entries onto the interaction. No-op when empty."""
-    if ledger is None or not ledger.entries:
+    """Copy a transient PowerLedger's entries onto the interaction.
+
+    No-op when empty, or for a row that is never stored (``Interaction.is_unstored``).
+    """
+    if ledger is None or not ledger.entries or interaction.is_unstored:
         return
     InteractionPowerLedgerEntry.objects.bulk_create(
         [
@@ -35,8 +38,11 @@ def persist_power_ledger(*, interaction: Interaction, ledger: PowerLedger | None
 
 
 def persist_power_parts(*, interaction: Interaction, parts: Sequence[PowerPart]) -> None:
-    """Save a cast's power rows on the interaction, in order (#5347). No-op when empty."""
-    if not parts:
+    """Save a cast's power rows on the interaction, in order (#5347).
+
+    No-op when empty, or for a row that is never stored (``Interaction.is_unstored``).
+    """
+    if not parts or interaction.is_unstored:
         return
     InteractionPowerPart.objects.bulk_create(
         [

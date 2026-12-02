@@ -96,10 +96,9 @@ const prompt: StewardPrompt = {
       facet_name: '',
       counted: true,
       outcome_name: 'Success',
-      ease_points: 20,
-      difficulty_points: 55,
       odds: {
-        difficulty_points: 55,
+        difficulty_word: 'Hard',
+        rank_gap: -1,
         reference_rank_name: 'Competent',
         lines: [
           { outcome_name: 'Failure', success_level: -1, percent: 40 },
@@ -181,16 +180,19 @@ describe('TableBeings', () => {
     expect(screen.getByText(/members of this table/)).toBeInTheDocument();
   });
 
-  it('shows the GM each sacrifice with its signals, ease, odds and roll', async () => {
+  it('shows the GM each sacrifice with its signals, the difficulty word, odds and roll', async () => {
     mockData([prompt]);
     const user = userEvent.setup();
     render(<TableBeings table={table} />);
     await user.click(screen.getByRole('button', { name: 'Open' }));
 
     expect(screen.getByText('[name] sacrifices [item].')).toBeInTheDocument();
-    expect(screen.getByTestId('sacrifice-odds-note')).toHaveTextContent(
-      '2 points, eased 20, difficulty 55. For a Competent roller: 40% Failure, 60% Success. This roll: Success.'
+    const note = screen.getByTestId('sacrifice-odds-note');
+    expect(note).toHaveTextContent(
+      '2 points. For a Competent roller: 40% Failure, 60% Success. This roll: Success.'
     );
+    expect(screen.getByTestId('difficulty-word')).toHaveTextContent('Hard(\u22121)');
+    expect(note).not.toHaveTextContent(/difficulty|eased/i);
   });
 
   it('shows the GM each worn piece that eased an invocation with its signals and ease', async () => {

@@ -1,6 +1,7 @@
 """The standoff grade preview counts social contributions the way its roll does (#4594)."""
 
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -48,10 +49,11 @@ class GradePreviewTapersTests(TestCase):
         ).extra_modifiers_total
 
         with patch(
-            "world.standoffs.services.view.preview_check_difficulty", return_value=0
+            "world.checks.display._compute_check_breakdown",
+            return_value=SimpleNamespace(standing=SimpleNamespace(chart=None)),
         ) as preview:
             _Grader(sheet=self.sheet).grade(self.check_type, 50, social)
 
         # Four 10s taper to 10 + 8.75 + 7.66 + 6.70 = 33, not the plain 40.
         self.assertEqual(rolled, 33)
-        self.assertEqual(preview.call_args.args[3], rolled)
+        self.assertEqual(preview.call_args.kwargs["extra_modifiers"], rolled)

@@ -91,6 +91,7 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
         *,
         persona_ids: list[int] | None = None,
         since: str | None = None,
+        in_scenes: models.QuerySet | None = None,
     ) -> InteractionQuerySet:
         """Interactions ``account`` may read, preserving any prefetches on ``self``.
 
@@ -100,6 +101,10 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
         slot. Callers pass the account's CURRENT persona ids (empty for anonymous) and the
         optional ``since`` time bound (the request's ``since`` param); both are request
         concerns kept out of this DB-pure method.
+
+        ``in_scenes`` (scene ids, usually a subquery) narrows every read of the partitioned
+        table to those scenes. The result is exactly the unnarrowed one's rows in those
+        scenes, for a caller that wants no others.
 
         staff -> everything except very-private (#1219); anonymous -> public room-heard
         only; authenticated non-staff -> public room-heard, plus content reaching them as
@@ -113,10 +118,18 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
         from world.scenes.models import Interaction, SceneParticipation  # noqa: PLC0415
         from world.scenes.place_models import InteractionReceiver  # noqa: PLC0415
 
+        # ``rows`` is what each arm below reads and ``narrowed`` what the result is drawn
+        # from; both are held to ``in_scenes`` when the caller names them.
+        rows = Interaction.objects.all()
+        narrowed = self
+        if in_scenes is not None:
+            rows = rows.filter(scene_id__in=in_scenes)
+            narrowed = self.filter(scene_id__in=in_scenes)
+
         is_authenticated = account is not None and account.is_authenticated
         if is_authenticated and account.is_staff:
             # Staff sees everything except very-private (#1219: that tier admits no exception).
-            return self.exclude(visibility=InteractionVisibility.VERY_PRIVATE)
+            return narrowed.exclude(visibility=InteractionVisibility.VERY_PRIVATE)
 
         # Time bound for partition pruning; the 'since' param overrides the 90-day default.
         time_bound = {"timestamp__gte": since or (timezone.now() - timedelta(days=90))}
@@ -124,14 +137,14 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
         room_heard = room_heard_q()
 
         # Public room-heard -> anyone, including unauthenticated viewers.
-        public_visible = Interaction.objects.filter(
+        public_visible = rows.filter(
             room_heard,
             models.Q(scene__privacy_mode=ScenePrivacyMode.PUBLIC) | models.Q(scene__isnull=True),
             **time_bound,
         ).values("pk")
 
         if not is_authenticated:
-            return self.filter(pk__in=public_visible)
+            return narrowed.filter(pk__in=public_visible)
 
         account_id = account.pk
         current_persona_ids = persona_ids or []
@@ -154,7 +167,7 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
                 )
             )
 
-        written_scene_ids = Interaction.objects.filter(
+        written_scene_ids = rows.filter(
             _in_own_tenure(sheet_field="persona__character_sheet_id", time_field="timestamp"),
             persona_id__in=current_persona_ids,
             scene__isnull=False,
@@ -174,27 +187,27 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
         # Private content reaches this account ONLY as an actual party -- writer or receiver,
         # pinned BY ACCOUNT at creation. Persona inheritance and mere scene presence never
         # grant it; a former party keeps it. This is the whole privacy guarantee.
-        party = Interaction.objects.filter(
+        party = rows.filter(
             models.Q(writer_account_id=account_id) | models.Q(receivers__account_id=account_id),
             **time_bound,
         ).values("pk")
-        present_visible = Interaction.objects.filter(
+        present_visible = rows.filter(
             models.Q(scene_id__in=written_scene_ids) | models.Q(scene_id__in=received_scene_ids),
             room_heard,
             **time_bound,
         ).values("pk")
-        participated_visible = Interaction.objects.filter(
+        participated_visible = rows.filter(
             room_heard, scene_id__in=participated_scene_ids, **time_bound
         ).values("pk")
         # The GM who ran a scene sees everything in it except very-private.
         gm_visible = (
-            Interaction.objects.filter(scene_id__in=gm_scene_ids, **time_bound)
+            rows.filter(scene_id__in=gm_scene_ids, **time_bound)
             .exclude(visibility=InteractionVisibility.VERY_PRIVATE)
             .values("pk")
         )
 
         visible_ids = public_visible.union(party, present_visible, participated_visible, gm_visible)
-        return self.filter(pk__in=visible_ids)
+        return narrowed.filter(pk__in=visible_ids)
 
     def readable_by(
         self,
@@ -202,6 +215,7 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
         *,
         persona_ids: list[int] | None = None,
         since: str | None = None,
+        in_scenes: models.QuerySet | None = None,
     ) -> InteractionQuerySet:
         """``visible_to`` minus the faces the viewer's blocks hide (#1278): what ``account``
         may actually read.
@@ -215,7 +229,9 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
         # Local import: block_services imports the scenes models, which import this module.
         from world.scenes.block_services import hidden_persona_ids_for_viewer  # noqa: PLC0415
 
-        queryset = self.visible_to(account, persona_ids=persona_ids, since=since)
+        queryset = self.visible_to(
+            account, persona_ids=persona_ids, since=since, in_scenes=in_scenes
+        )
         if account is None or not account.is_authenticated or account.is_staff:
             return queryset
         hidden_persona_ids = hidden_persona_ids_for_viewer(viewer_account=account)

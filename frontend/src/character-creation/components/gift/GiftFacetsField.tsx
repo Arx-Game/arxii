@@ -2,7 +2,7 @@
  * GiftFacetsField (#5021): the optional facet pick for the gift resonance, under the
  * Gift stage's Motif. Up to five facets from the staff-authored vocabulary (the shared
  * FacetPicker, no create), saved at `draft_data.selected_gift_facet_ids`. A picked facet
- * opens the flourishes gated on it in "make it yours" (the personalization options key
+ * opens the perks gated on it in "make it yours" (the personalization options key
  * carries the picks, so they refetch), and finalize ties the picks to the gift resonance.
  */
 

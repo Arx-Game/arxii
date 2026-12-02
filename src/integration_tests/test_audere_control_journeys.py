@@ -33,6 +33,7 @@ from django.urls import reverse
 
 from integration_tests.harness import JourneyCase
 from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentTier, RiskLevel
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -80,7 +81,7 @@ CONTROL_LINE_START = "Your control lets you break through"
 
 def _clean_cast(*args: object, **kwargs: object) -> MagicMock:
     """An offence roll at success level 2, which lands the cast."""
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _AFightWithAFrayedSoul(JourneyCase):

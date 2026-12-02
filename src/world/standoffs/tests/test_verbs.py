@@ -1,12 +1,14 @@
 """Standoff verbs: read, press, terms, fight and share an angle."""
 
-from types import SimpleNamespace
+from dataclasses import replace
 from unittest.mock import patch
 
 from django.test import TestCase
 
 from world.checks.factories import CheckTypeFactory
 from world.checks.social_target import SocialDifficulty
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import CauseKind, OpponentStatus, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -45,9 +47,10 @@ CHECK = "world.standoffs.services.verbs.perform_check"
 SOCIAL = "world.standoffs.services.verbs.social_target_difficulty"
 
 
-def forced(level: int) -> SimpleNamespace:
+def forced(level: int) -> CheckResult:
+    """A roll landing at ``level``, with the check it rolled, as ``perform_check`` returns."""
     outcome = CheckOutcomeFactory(name=f"Forced tier {level}", success_level=level)
-    return SimpleNamespace(success_level=level, outcome=outcome, chart=None)
+    return replace(make_check_result(level), outcome=outcome)
 
 
 class VerbBase(TestCase):
@@ -538,27 +541,28 @@ class TermsTheaterTests(VerbBase):
         super().setUp()
         self.terms = StandoffTermsFactory(effect=TermsEffect.PASS)
 
-    def _assert_emitted(self, level: int) -> None:
-        theater = "world.standoffs.services.verbs.maybe_emit_resolution_theater"
-        faces = "world.standoffs.services.verbs.check_outcome_faces"
+    def _assert_delivered(self, level: int) -> None:
+        wheel = "world.standoffs.services.verbs.deliver_wheel"
         with (
             patch(CHECK, return_value=forced(level)) as roll,
-            patch(faces, return_value=(["face"], "picked")) as built,
-            patch(theater) as emit,
-            self.captureOnCommitCallbacks(execute=True),
+            patch(wheel) as deliver,
         ):
             standoff_terms(self.participant, self.group, self.terms)
-        built.assert_called_once_with(roll.return_value)
-        emit.assert_called_once_with(
-            character=self.participant.character_sheet.character,
+        character = self.participant.character_sheet.character
+        deliver.assert_called_once_with(
             title=self.terms.name,
-            consequences=["face"],
-            selected="picked",
-            force=True,
+            check_result=roll.return_value,
+            rows=(),
+            selected=None,
+            landed_outcome=roll.return_value.outcome,
+            roller=character,
+            location=self.encounter.room,
+            is_social_action=True,
+            to_room=True,
         )
 
-    def test_the_terms_roll_emits_the_success_wheel(self) -> None:
-        self._assert_emitted(1)
+    def test_the_terms_roll_delivers_the_success_wheel(self) -> None:
+        self._assert_delivered(1)
 
-    def test_a_refused_terms_roll_emits_the_wheel_too(self) -> None:
-        self._assert_emitted(-1)
+    def test_a_refused_terms_roll_delivers_the_wheel_too(self) -> None:
+        self._assert_delivered(-1)

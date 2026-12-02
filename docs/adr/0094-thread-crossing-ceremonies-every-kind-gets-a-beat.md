@@ -53,3 +53,5 @@ debug-level no-op rather than silently returning `None`.
 
 > Status: accepted · Source: epic #1986, subissue #1987 · Confidence: derived-from-design, builds
 > on the proven `fire_variant_discoveries` + `AbstractSpecializedVariant` pattern from #1578
+
+> Amended by ADR-4458: the crossing beat stays; the choice offer it opened is removed.

@@ -79,10 +79,13 @@ def get_effective_consequences(pool: ConsequencePool) -> list[WeightedConsequenc
     modifications (additions, exclusions, weight overrides); see
     ``merge_pool_entries``.
     """
-    entries = list(pool.entries.select_related("consequence__outcome_tier"))
+    # Ordered, so a wheel lists a level's outcomes in the same order on every draw.
+    entries = list(pool.entries.select_related("consequence__outcome_tier").order_by("pk"))
     if pool.parent_id is None:
         return merge_pool_entries(entries, None)
-    parent_entries = list(pool.parent.entries.select_related("consequence__outcome_tier"))
+    parent_entries = list(
+        pool.parent.entries.select_related("consequence__outcome_tier").order_by("pk")
+    )
     return merge_pool_entries(entries, parent_entries)
 
 
@@ -108,6 +111,7 @@ def start_action_resolution(  # noqa: PLR0913
     check_type: CheckType | None = None,
     effort_level: str | None = None,
     extra_traits: Sequence[ExtraTraitTerm] = (),
+    breakdown: ModifierBreakdown | None = None,
 ) -> PendingActionResolution:
     """Start an action resolution pipeline and run it to completion or pause.
 
@@ -132,6 +136,11 @@ def start_action_resolution(  # noqa: PLR0913
     ``extra_traits`` (#4450): skill terms the main check adds at call time, passed to
     ``perform_check`` and stored on the pending record so a GATED resume rolls the same
     terms. Gates are unaffected. ``()`` (the default) leaves every roll unchanged.
+
+    ``breakdown``: the modifier breakdown the caller gathered for the main check. It is
+    passed to ``perform_check`` (which carries it onto the result and does not read it) and
+    stored on the pending record so a GATED resume carries the same one. ``None`` (the
+    default) records no breakdown.
     """
     pending = PendingActionResolution(
         template_id=template.pk,
@@ -147,6 +156,7 @@ def start_action_resolution(  # noqa: PLR0913
         extra_modifiers=extra_modifiers,
         effort_level=effort_level,
         extra_traits=tuple(extra_traits),
+        breakdown=breakdown,
     )
 
     if template.pipeline == Pipeline.GATED:
@@ -182,6 +192,7 @@ def start_action_resolution(  # noqa: PLR0913
         check_type=check_type,
         effort_level=effort_level,
         extra_traits=extra_traits,
+        breakdown=breakdown,
     )
     pending.main_result = main_result
     pending.current_phase = ResolutionPhase.MAIN_RESOLVED
@@ -200,6 +211,7 @@ def start_resisted_action_resolution(  # noqa: PLR0913 - mirrors start_action_re
     context: ResolutionContext,
     effort_level: str | None,
     extra_modifiers: int = 0,
+    breakdown: ModifierBreakdown | None = None,
 ) -> PendingActionResolution:
     """Resolve an action whose target rolls instead of its actor (#4418).
 
@@ -209,7 +221,8 @@ def start_resisted_action_resolution(  # noqa: PLR0913 - mirrors start_action_re
     mirrored result drives the template's own consequence pool, exactly as the NPC's own
     roll would have. The resister's own unmirrored roll rides on
     ``main_result.rolled_check_result`` for the wheel. ``effort_level`` and
-    ``extra_modifiers`` are the resister's. Main step only: gates are not run.
+    ``extra_modifiers`` are the resister's. Main step only: gates are not run. ``breakdown``
+    is the resister's gathered modifier breakdown, carried onto both rolls' results.
     """
     pending = PendingActionResolution(
         template_id=template.pk,
@@ -231,6 +244,7 @@ def start_resisted_action_resolution(  # noqa: PLR0913 - mirrors start_action_re
         target_difficulty,
         extra_modifiers=extra_modifiers,
         effort_level=effort_level,
+        breakdown=breakdown,
     )
     mirrored = resist_result.with_outcome(
         mirrored_outcome(resist_result.outcome) if resist_result.outcome else None
@@ -251,6 +265,7 @@ def start_resisted_action_resolution(  # noqa: PLR0913 - mirrors start_action_re
     )
     # The wheel spins the resister's own roll on their own chart, never the mirror.
     pending.main_result.rolled_check_result = resist_result
+    pending.main_result.roller_sheet_id = resister.pk
     pending.current_phase = ResolutionPhase.COMPLETE
     return pending
 
@@ -306,6 +321,7 @@ def _resume_confirmed(
             pending.extra_modifiers,
             effort_level=pending.effort_level,
             extra_traits=pending.extra_traits,
+            breakdown=pending.breakdown,
         )
         pending.current_phase = ResolutionPhase.MAIN_RESOLVED
         # The main check just rolled with the condition terms the caller folded into
@@ -410,6 +426,7 @@ def _run_main_step(  # noqa: PLR0913
     check_type: CheckType | None = None,
     effort_level: str | None = None,
     extra_traits: Sequence[ExtraTraitTerm] = (),
+    breakdown: ModifierBreakdown | None = None,
 ) -> StepResult:
     """Run the main resolution step."""
     check_result = perform_check(
@@ -419,6 +436,7 @@ def _run_main_step(  # noqa: PLR0913
         extra_modifiers=extra_modifiers,
         effort_level=effort_level,
         extra_traits=extra_traits,
+        breakdown=breakdown,
     )
 
     if template.consequence_pool is None:
@@ -485,6 +503,21 @@ def _run_context_pools(
     return results
 
 
+def gate_consequences(template: ActionTemplate) -> list[WeightedConsequence]:
+    """The consequences of a GATED template's gate pools; none for any other pipeline.
+
+    These are rolled before the main check, so a check card reads them for what can kill.
+    """
+    if template.pipeline != Pipeline.GATED:
+        return []
+    return [
+        row
+        for gate in template.gates.order_by("step_order")
+        if gate.consequence_pool_id
+        for row in get_effective_consequences(gate.consequence_pool)
+    ]
+
+
 def _pool_has_character_loss(pool: ConsequencePool) -> bool:
     """Check if any effective consequence in the pool has character_loss=True."""
     consequences = get_effective_consequences(pool)
@@ -512,6 +545,7 @@ def _build_step_result(
         consequence_id=consequence_id,
         consequence_pool_id=consequence_pool_id,
         applied_effect_ids=effect_ids if effect_ids else None,
+        hidden_consequence_ids=pending_resolution.hidden_ids,
     )
 
 

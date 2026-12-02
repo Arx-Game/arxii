@@ -51,6 +51,7 @@ from world.areas.positioning.constants import CreatureTraversal
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     OpponentTier,
     ParticipantStatus,
@@ -117,14 +118,14 @@ class RecordingRoll:
     def __call__(self, *_args: object, **kwargs: Any) -> MagicMock:
         self.calls.append(kwargs)
         level = self.levels.pop(0) if self.levels else 0
-        return MagicMock(success_level=level, outcome=None)
+        return make_check_result(level)
 
     def extras(self) -> list[int]:
         return [call["extra_modifiers"] for call in self.calls]
 
 
 def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _TheCellar(JourneyCase):
@@ -181,7 +182,7 @@ class _TheCellar(JourneyCase):
             base_value=BLINK_VALUE,
             intensity_multiplier=0,
         )
-        self.technique_roll = MagicMock(success_level=1, outcome=None)
+        self.technique_roll = make_check_result(1)
         patcher = patch(
             "world.combat.services.movement_use.roll_technique",
             side_effect=lambda *_a, **_k: self.technique_roll,
@@ -347,7 +348,7 @@ class TheRollSetsHowFar(_TheCellar):
         self.ondrelle = self.fighter("Ondrelle", at=self.doorway)
 
     def test_a_failed_roll_leaves_her_in_place_paid(self) -> None:
-        self.technique_roll = MagicMock(success_level=0, outcome=None)
+        self.technique_roll = make_check_result(0)
 
         result = self.web(self.ondrelle, "move_to_position", position_id=self.stage.pk)
 

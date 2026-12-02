@@ -15,13 +15,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useViewerPersonaId } from '@/roster/persona';
+import { CheckLine } from '@/checks/CheckLine';
+import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
+import { useResultHeld } from '@/checks/wheelHold';
 import { excerptOf } from '@/lib/formatParser';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
 import { Badge } from '@/components/ui/badge';
 import { NominateButton } from '@/components/NominateButton';
 import { PersonaMenu, type PersonaMenuProps } from './PersonaMenu';
-import { ActionResult } from './ActionResult';
 import { ActMarkChips } from './ActMarkChips';
 import { ActorLine } from './ActorLine';
 import { NarratedEventTag } from './NarratedEventTag';
@@ -143,6 +145,38 @@ function CompanionTell({ interaction }: { interaction: Interaction }) {
     >
       (via {interaction.persona.name})
     </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Check lines (#5373)
+// ---------------------------------------------------------------------------
+
+/**
+ * One `CheckLine` per roll recorded against the interaction, each named for whoever rolled
+ * it (a target rolls on another persona's row). Only the roller (one of the viewer's own
+ * faces) gets the modifier control.
+ */
+function CheckLines({
+  interaction,
+  viewerPersonaIds,
+}: {
+  interaction: Interaction;
+  viewerPersonaIds: ReadonlySet<number>;
+}) {
+  if (interaction.check_lines.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-col items-start gap-1" data-testid="check-lines">
+      {interaction.check_lines.map((line) => (
+        <CheckLine
+          key={line.outcome_id}
+          line={line}
+          who={line.roller_name}
+          isMine={isOwnRoll(line.roller_persona_id, viewerPersonaIds)}
+          interactionId={interaction.id}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -371,6 +405,10 @@ export function PoseUnit({
   const viewerPersonaId = useViewerPersonaId();
   const isSelfPose = viewerPersonaId != null && interaction.persona.id === viewerPersonaId;
   const canNominate = Boolean(sceneId) && !isSelfPose;
+  // A check line offers its modifier list only to its roller.
+  const viewerPersonaIds = useViewerPersonaIds();
+  // A fresh narrator result waits for the wheel that decides it.
+  const resultHeld = useResultHeld(interaction.timestamp);
   // The play menu's Kudos (#4128); the strip's standalone chip moved here.
   const kudos = useKudos(sceneId, interaction.id);
 
@@ -403,9 +441,13 @@ export function PoseUnit({
             {new Date(interaction.timestamp).toLocaleString()}
           </span>
         </div>
-        <div className="mt-1">
-          <ActionResult content={interaction.content} />
-        </div>
+        {interaction.check_lines.length > 0 ? (
+          <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
+        ) : (
+          <div className="mt-1 text-sm">
+            <FormattedContent content={interaction.content} />
+          </div>
+        )}
         <button
           type="button"
           className="mt-1 flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
@@ -449,6 +491,14 @@ export function PoseUnit({
   // targetable character, so no avatar / context menu / target affordance.
   // -------------------------------------------------------------------------
   if (interaction.mode === 'outcome') {
+    if (interaction.check_lines.length === 0 && resultHeld) return null;
+    if (interaction.check_lines.length > 0) {
+      return (
+        <div className="my-1 pl-2" data-testid="pose-unit-outcome">
+          <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
+        </div>
+      );
+    }
     return (
       <div
         className="my-1 pl-2 text-sm italic text-muted-foreground"
@@ -468,7 +518,14 @@ export function PoseUnit({
   // The receiver-scoped leg (mode 'whisper', the private vision) renders as
   // its own tinted block. Theme tokens only — never the demo's literal amber.
   // -------------------------------------------------------------------------
-  if (interaction.narrates) return <NarrationUnit interaction={interaction} />;
+  if (interaction.narrates) {
+    return (
+      <>
+        <NarrationUnit interaction={interaction} />
+        <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
+      </>
+    );
+  }
 
   // -------------------------------------------------------------------------
   // State 1 + 2: POSE (with or without linked actions): one prose line (#4128).
@@ -565,6 +622,8 @@ export function PoseUnit({
       </div>
 
       <CompanionTell interaction={interaction} />
+
+      <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
 
       {/* The resonances this pose marked, with the act each points at (#5327) */}
       <ActMarkChips interaction={interaction} sceneId={sceneId} interactive={!readOnly} />

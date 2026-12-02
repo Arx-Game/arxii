@@ -7,6 +7,8 @@ from typing import Any
 from django.db.models import Prefetch, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
 from rest_framework.serializers import Serializer
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
@@ -215,13 +217,41 @@ class BattleUnitTemplateViewSet(ReadOnlyModelViewSet):
     def get_queryset(self) -> QuerySet[BattleUnitTemplate]:
         return BattleUnitTemplate.objects.order_by("name").prefetch_related(
             Prefetch(
-                "properties",
-                queryset=Property.objects.order_by("name"),
-                to_attr="cached_properties",
-            ),
-            Prefetch(
                 "capability_values",
                 queryset=BattleUnitTemplateCapability.objects.select_related("capability"),
                 to_attr="cached_capability_values",
             ),
         )
+
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """List a page of templates, reading each one's properties from one query.
+
+        Properties are identity-mapped rows that templates share, so a ``Prefetch`` of
+        them would hand one row's prefetch bookkeeping to every template that lists it.
+        The through rows are read once for the page instead and handed to the serializer.
+        """
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        templates = list(queryset) if page is None else page
+        context = {
+            **self.get_serializer_context(),
+            "properties_by_template": self._properties_by_template(templates),
+        }
+        serializer = self.get_serializer(templates, many=True, context=context)
+        if page is None:
+            return Response(serializer.data)
+        return self.get_paginated_response(serializer.data)
+
+    @staticmethod
+    def _properties_by_template(templates: list[BattleUnitTemplate]) -> dict[int, list[Property]]:
+        """Map each template's id to its properties, ordered by name, in one query."""
+        through = BattleUnitTemplate.properties.through
+        links = (
+            through.objects.filter(battleunittemplate__in=templates)
+            .select_related("property")
+            .order_by("property__name")
+        )
+        by_template: dict[int, list[Property]] = {template.pk: [] for template in templates}
+        for link in links:
+            by_template[link.battleunittemplate_id].append(link.property)
+        return by_template

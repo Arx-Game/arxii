@@ -370,8 +370,8 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
     from world.magic.services.cast_threads import applicable_threads_for_cast  # noqa: PLC0415
     from world.magic.services.corruption import cast_corruption_part  # noqa: PLC0415
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
+    from world.magic.services.perk_casts import perk_intensity_delta  # noqa: PLC0415
     from world.magic.services.power_terms import get_aura_power_config  # noqa: PLC0415
-    from world.magic.services.signature_effects import signature_intensity_delta  # noqa: PLC0415
     from world.magic.services.substance import source_power_lines  # noqa: PLC0415
     from world.magic.services.surplus import safe_amount  # noqa: PLC0415
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
@@ -411,7 +411,7 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
     )
     target_sheet = target.character_sheet if target is not None else None
     target_affinity, is_wound, skill_rank = _edge_target(technique, target, wound)
-    intensity_bonus = max(signature_intensity_delta(character, technique), 0)
+    intensity_bonus = max(perk_intensity_delta(character, technique), 0)
     edge_config = get_aura_power_config()
     kindled, kindled_here = _kindled_lines(sheet, technique, cast_resonance, threads)
     environment_name = place_resonance_name(character.location, environment)

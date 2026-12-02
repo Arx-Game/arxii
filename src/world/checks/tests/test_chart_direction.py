@@ -83,9 +83,8 @@ class ChartDirectionTests(TestCase):
     def test_hopeless_matchup_is_not_reported_impossible(self):
         """The chip charts -5 and -6 keep their Success outcome (#2707, #4551 decision 5).
 
-        chart_has_success_outcomes(rank_difference) feeds
-        world.mechanics.services._get_difficulty_indicator_for_check, which maps False to
-        DifficultyIndicator.IMPOSSIBLE. Charts -6 (1% Success) and -5 (5%) stay winnable so
+        chart_has_success_outcomes(rank_difference) is False only on the charts
+        named Impossible. Charts -6 (1% Success) and -5 (5%) stay winnable so
         a party far above its level chips away. Charts -7 and -8 are the impossible ones
         (see ImpossibleChartTests); the approach is listed labelled Impossible, not dropped.
         """
@@ -234,8 +233,8 @@ class ImpossibleChartTests(TestCase):
         winnable = [chart_has_success_outcomes(rd) for rd in range(_DEEPEST, _HIGHEST + 1)]
         self.assertEqual(winnable, sorted(winnable))
 
-    def test_placeholder_names_for_the_deep_charts(self):
-        self.assertEqual(ResultChart.objects.get(rank_difference=-7).name, "Failure -7")
+    def test_the_deep_charts_are_named_impossible(self):
+        self.assertEqual(ResultChart.objects.get(rank_difference=-7).name, "Impossible")
         self.assertEqual(ResultChart.objects.get(rank_difference=-8).name, "Impossible")
 
     def test_below_minus_eight_resolves_to_the_impossible_chart(self):

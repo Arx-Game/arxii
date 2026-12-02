@@ -31,7 +31,6 @@ from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.conditions.factories import CapabilityTypeFactory
-from world.mechanics.constants import DifficultyIndicator
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -39,6 +38,7 @@ from world.mechanics.factories import (
     PropertyFactory,
 )
 from world.mechanics.models import ChallengeInstance, CharacterChallengeRecord
+from world.mechanics.tests.test_action_generation import fake_check_card
 
 
 def _set_character_location(character: ObjectDB, room: ObjectDB) -> ObjectDB:
@@ -53,8 +53,9 @@ def _set_character_location(character: ObjectDB, room: ObjectDB) -> ObjectDB:
 
 
 _MODERATE_DIFFICULTY_PATCH = patch(
-    "world.mechanics.services._get_difficulty_indicator_for_check",
-    return_value=DifficultyIndicator.MODERATE,
+    "world.mechanics.services.describe_challenge_check",
+    autospec=True,
+    return_value=fake_check_card(0),
 )
 
 

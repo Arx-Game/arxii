@@ -10,7 +10,6 @@ InteractionPowerLedgerEntry rows.
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock
 
 from django.test import TestCase
 
@@ -18,6 +17,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
@@ -106,7 +106,7 @@ class CombatPowerLedgerPersistTests(TestCase):
         encounter, _participant, _opponent, action = self._setup_encounter()
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         resolve_round(encounter, offense_check_fn=mock_check_fn)
 

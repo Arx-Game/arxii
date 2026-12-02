@@ -7,6 +7,7 @@ from django.test import TestCase
 from actions.constants import ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
+from world.checks.test_helpers import make_check_double_recordable
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_services import respond_to_action_request
 from world.scenes.factories import PersonaFactory, SceneActionRequestFactory, SceneFactory
@@ -18,6 +19,7 @@ def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     check_result.success_level = 1 if success else -1
     check_result.outcome = None
     check_result.outcome_name = "Success" if success else "Failure"
+    make_check_double_recordable(check_result)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

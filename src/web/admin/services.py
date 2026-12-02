@@ -22,7 +22,13 @@ from django.db.models.fields.related import ForeignKey
 
 from core.app_domains import resolve_model_by_name
 from core.natural_keys import count_natural_key_args
+from core.table_cache import forget_all_table_reads, forget_table_reads
+from evennia_extensions.mixins import RelatedCacheClearingMixin
 from web.admin.constants import ImportAction
+from world.character_sheets.models import CharacterSheet
+from world.checks.models import CheckType
+from world.conditions.models import ConditionStage, ConditionTemplate
+from world.traits.models import ResultChart, ResultChartOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -630,10 +636,25 @@ def _execute_replace(
 
     for obj in objects:
         try:
-            obj.save()
+            save_deserialized(obj)
             mr.created += 1
         except Exception as exc:  # noqa: BLE001
             mr.errors.append(f"Error saving record: {exc}")
+
+
+def save_deserialized(obj: Any) -> None:
+    """Save a deserialized record, then clear the caches its model's ``save()`` clears.
+
+    ``DeserializedObject.save()`` writes through ``Model.save_base`` and so runs no model
+    ``save()`` override.
+    """
+    obj.save()
+    instance = obj.object
+    forget_table_reads(type(instance))
+    if isinstance(instance, RelatedCacheClearingMixin):
+        instance.clear_related_caches()
+    if isinstance(instance, ResultChart | ResultChartOutcome):
+        ResultChart.clear_cache()
 
 
 def _execute_merge(
@@ -654,7 +675,7 @@ def _execute_merge(
 def _merge_without_nk(obj: Any, mr: ModelImportResult) -> None:
     """Merge a single record without natural key support (create only)."""
     try:
-        obj.save()
+        save_deserialized(obj)
         mr.created += 1
     except Exception as exc:  # noqa: BLE001
         mr.errors.append(f"Error saving record: {exc}")
@@ -689,7 +710,7 @@ def _merge_create_new(
     """Create a new record during merge (no existing match found)."""
     try:
         obj.object.pk = None
-        obj.save()
+        save_deserialized(obj)
         mr.created += 1
     except Exception as exc:  # noqa: BLE001
         mr.errors.append(f"Error creating {nk}: {exc}")
@@ -778,6 +799,41 @@ def _deserialize_model_records(
 # ---------------------------------------------------------------------------
 
 
+#: The row lists cached on an owner, by owner model (ADR-5373-D).
+_OWNER_ROW_LISTS: tuple[tuple[type, tuple[str, ...]], ...] = (
+    (
+        CheckType,
+        (
+            "cached_trait_rows",
+            "cached_specialization_rows",
+            "cached_capability_rows",
+            "cached_aspect_rows",
+        ),
+    ),
+    (ResultChart, ("cached_outcome_rows",)),
+    (
+        ConditionTemplate,
+        ("cached_stages", "cached_check_modifiers", "cached_damage_dealt_modifiers"),
+    ),
+    (ConditionStage, ("cached_check_modifiers", "cached_damage_dealt_modifiers")),
+    (CharacterSheet, ("cached_character_class_levels", "current_level")),
+)
+
+
+def _forget_rolled_back_rows() -> None:
+    """Drop every cached row list and table read after an import rolled back.
+
+    A replace deletes rows, which leaves their shared instances with no pk, and an owner's
+    list then prunes them although the rollback kept the rows.
+    """
+    for model, names in _OWNER_ROW_LISTS:
+        for instance in model.get_all_cached_instances():
+            for name in names:
+                instance.__dict__.pop(name, None)
+    ResultChart.clear_cache()
+    forget_all_table_reads()
+
+
 def execute_import(
     fixture_data: str,
     model_actions: dict[str, str],
@@ -854,5 +910,6 @@ def execute_import(
         result.success = False
         result.error_message = f"Import failed (rolled back): {exc}"
         logger.exception("Import transaction failed")
+        _forget_rolled_back_rows()
 
     return result
