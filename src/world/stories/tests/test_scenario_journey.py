@@ -33,6 +33,7 @@ from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.models import MissionNode
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.stories.constants import BeatKind, BeatOutcome, BeatPredicateType, StoryScope
 from world.stories.factories import (
@@ -86,11 +87,9 @@ class ScenarioJourneyTests(APITestCase):
         self.player1_actor, self.player1_sheet = _make_actor_with_account(
             "journey_player1_actor", self.room, self.player1_account
         )
-        # Story-log player-tier access reads the raw db_account FK (not the
-        # roster-tenure-derived active_account) -- see
-        # world.stories.permissions._story_log_user_has_access.
-        self.player1_actor.db_account = self.player1_account
-        self.player1_actor.save()
+        # Story-log player-tier access reads the roster tenure through the selection;
+        # _make_actor_with_account does not select the character.
+        set_selected_entry(self.player1_account.player_data, self.player1_sheet.roster_entry)
 
         self.player2_account = AccountFactory(username="journey-player2")
         self.player2_actor, self.player2_sheet = _make_actor_with_account(

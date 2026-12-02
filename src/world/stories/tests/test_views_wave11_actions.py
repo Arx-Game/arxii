@@ -49,6 +49,7 @@ from world.stories.models import (
     BeatCompletion,
     EpisodeResolution,
 )
+from world.stories.tests.played_by import play_as
 
 # ---------------------------------------------------------------------------
 # 11.1: POST /api/episodes/{id}/resolve/
@@ -381,10 +382,8 @@ class BeatContributeActionTest(APITestCase):
         cls.other_account = AccountFactory()
 
         cls.player_character = CharacterFactory()
-        cls.player_character.db_account = cls.player_account
-        cls.player_character.save()
-
         cls.player_sheet = CharacterSheetFactory(character=cls.player_character)
+        play_as(cls.player_account, cls.player_sheet, select=True)
 
         cls.story = StoryFactory(scope=StoryScope.CHARACTER)
         cls.chapter = ChapterFactory(story=cls.story)

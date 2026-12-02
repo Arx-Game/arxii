@@ -28,6 +28,7 @@ from world.stories.factories import (
     StoryFactory,
     StoryParticipationFactory,
 )
+from world.stories.tests.played_by import play_as
 
 # ---------------------------------------------------------------------------
 # AggregateBeatContributionViewSet
@@ -47,8 +48,7 @@ class AggregateBeatContributionViewSetTest(APITestCase):
         # Contributing character's account
         cls.contributor_account = AccountFactory()
         cls.contributor_char = CharacterSheetFactory().character
-        cls.contributor_char.db_account = cls.contributor_account
-        cls.contributor_char.save()
+        play_as(cls.contributor_account, cls.contributor_char.sheet_data, select=True)
         cls.character_sheet = CharacterSheetFactory(character=cls.contributor_char)
 
         # Unrelated user
@@ -318,8 +318,7 @@ class SessionRequestViewSetTest(APITestCase):
         # Participant's account
         cls.participant_account = AccountFactory()
         cls.participant_char = CharacterSheetFactory().character
-        cls.participant_char.db_account = cls.participant_account
-        cls.participant_char.save()
+        play_as(cls.participant_account, cls.participant_char.sheet_data, select=True)
 
         # Assigned GM
         cls.gm_account = AccountFactory()

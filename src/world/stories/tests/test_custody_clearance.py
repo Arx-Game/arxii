@@ -41,15 +41,15 @@ from world.stories.services.custody_clearance import (
     resolve_escalation,
     revoke_clearance,
 )
+from world.stories.tests.played_by import play_as
 from world.stories.types import StoryStatus
 
 
 def _gm_with_notification_sheet(gm_profile):
-    """Give gm_profile's account a character with a resolvable primary-persona sheet."""
-    char = CharacterFactory()
-    char.db_account = gm_profile.account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    """Give gm_profile's account a selected character (its notification target, #5288)."""
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(gm_profile.account, sheet, select=True)
+    return sheet
 
 
 def _account_playing(character_sheet):

@@ -29,6 +29,7 @@ from world.stories.serializers import (
     EpisodeDetailSerializer,
     StoryDetailSerializer,
 )
+from world.stories.tests.played_by import play_as
 
 DESCRIPTION_SENTINEL = "GM-only authoring description sentinel"
 CONSEQUENCES_SENTINEL = "GM-only consequences sentinel"
@@ -37,10 +38,9 @@ SUMMARY_SENTINEL = "Player-facing recap sentinel"
 
 def _make_character_sheet_for_account(account):
     """Create a CharacterSheet whose ObjectDB character is owned by account."""
-    char = CharacterFactory()
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(account, sheet, select=True)
+    return sheet
 
 
 class StoryDetailVisibilitySplitTests(APITestCase):

@@ -19,14 +19,14 @@ from world.gm.factories import (
 )
 from world.stories.constants import StoryScope
 from world.stories.factories import StoryFactory
+from world.stories.tests.played_by import play_as
 
 
 def _character_with_account(account):
-    """Return a CharacterSheet whose character.db_account == account."""
-    char = CharacterFactory()
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    """Return a CharacterSheet that account plays, with nobody logged in as it (#5288)."""
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(account, sheet, select=True)
+    return sheet
 
 
 class AssignToTableActionTest(APITestCase):

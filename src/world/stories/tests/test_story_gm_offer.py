@@ -26,6 +26,7 @@ from world.stories.services.tables import (
     offer_story_to_gm,
     withdraw_story_offer,
 )
+from world.stories.tests.played_by import play_as
 
 # ---------------------------------------------------------------------------
 # Task 3.1 — Model tests
@@ -124,10 +125,9 @@ class StoryGMOfferUniquePendingConstraintTest(TestCase):
 
 def _character_sheet_with_account(account):
     """Return a CharacterSheet whose character.db_account == account."""
-    char = CharacterFactory()
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(account, sheet, select=True)
+    return sheet
 
 
 class OfferStoryToGMServiceTest(TestCase):
@@ -597,17 +597,15 @@ class OfferNotificationRoutingTest(TestCase):
         # Player side: account + character sheet
         cls.player_account = AccountFactory()
         cls.player_char = CharacterFactory()
-        cls.player_char.db_account = cls.player_account
-        cls.player_char.save()
         cls.player_sheet = CharacterSheetFactory(character=cls.player_char)
+        play_as(cls.player_account, cls.player_sheet, select=True)
 
         # GM side: GMProfile + account + character sheet
         cls.gm = GMProfileFactory()
         cls.gm_table = GMTableFactory(gm=cls.gm, status=GMTableStatus.ACTIVE)
         cls.gm_char = CharacterFactory()
-        cls.gm_char.db_account = cls.gm.account
-        cls.gm_char.save()
         cls.gm_sheet = CharacterSheetFactory(character=cls.gm_char)
+        play_as(cls.gm.account, cls.gm_sheet, select=True)
 
         cls.story = StoryFactory(
             scope=StoryScope.CHARACTER,
