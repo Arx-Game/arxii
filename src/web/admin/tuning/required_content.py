@@ -4520,7 +4520,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             consequence=(
                 "Soulfray cannot be found: no cast accrues Soulfray (the first cast "
-                "below the anima threshold raises ConditionTemplate.DoesNotExist), "
+                "that takes her below 0 anima raises ConditionTemplate.DoesNotExist), "
                 "the non-lethal cap and the safety checkpoint's death warning see no "
                 "stages, Audere never sees a Soulfray stage, and the Soulfray Stage "
                 "Builder lists nothing."

@@ -392,7 +392,7 @@ non-lethal imprecision consequences.
 | Function | Location | Purpose |
 |----------|----------|---------|
 | `advance_condition_severity(instance, amount)` | `conditions/services.py` | Increment severity, advance stage if threshold crossed |
-| `calculate_soulfray_severity(current, maximum, deficit, config)` | `magic/services.py` | Compute Soulfray severity from anima state |
+| `calculate_soulfray_severity(deficit, config)` | `magic/services.py` | Compute Soulfray severity from the anima deficit |
 | `get_soulfray_warning(character)` | `magic/services.py` | Return current Soulfray stage warning for safety checkpoint |
 
 ## New ConsequenceEffect Type
