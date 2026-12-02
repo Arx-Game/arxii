@@ -151,6 +151,7 @@ def _resolve_taunt_on_participant(
         tuning=tuning,
         cause=f"{persona_name_of(participant)} taunts {persona_name_of(target)}.",
         rank_gap=result.rank_difference if result.chart is not None else None,
+        check_result=result,
     )
 
 

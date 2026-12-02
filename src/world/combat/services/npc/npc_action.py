@@ -126,6 +126,7 @@ def _resolve_npc_taunt_on_target(
         tuning=tuning,
         cause=cause,
         rank_gap=result.rank_difference if result.chart is not None else None,
+        check_result=result,
     )
 
 

@@ -207,6 +207,7 @@ def dig_deep(participant: CombatParticipant, resonance: Resonance | None = None)
                 vow_scaled=intensity_scale != 1,
                 cause=_cause(participant, resonance, kindled_tier),
                 rank_gap=result.rank_difference if result.chart is not None else None,
+                check_result=result,
             )
         committed = True
     finally:

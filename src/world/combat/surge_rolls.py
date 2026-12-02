@@ -223,6 +223,7 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     cause: str = "",
     vow_scaled: bool = False,
     rank_gap: int | None = None,
+    check_result: CheckResult | None = None,
 ) -> DramaticSurgeBeat | None:
     """Write one rolled surge from the band the roll's outcome picks (#4737).
 
@@ -253,9 +254,15 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     ``rank_gap`` is the whole rank gap of the roll's chart (None when the roll had no chart),
     stored on the record and read by the roll line's difficulty word (#5373).
 
-    The roll line goes to the surged player's character only, once the surrounding
-    transaction commits; the room still gets just the generic narration
-    ``apply_dramatic_surge`` sends.
+    ``check_result`` is the surged player's own roll (a taunt, a dig deep, a hurt ally's
+    bond; a Rally has none, its roll is the rallier's and is recorded by the Rally). When it
+    is given and the surge has a room line, that line is written as a Narrator OUTCOME row
+    with the roll recorded against it (``combat_roll_recorder``), like every other fight
+    roll (#5373): whoever the row reaches reads the roll's check line on the web and is
+    told it on telnet. The record keeps its fields either way.
+
+    The roll line, with the intensity, control and condition, goes to the surged player's
+    character only, once the surrounding transaction commits.
     """
     if encounter.escalation_curve is None:
         return None
@@ -274,6 +281,13 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
         return None
     vow_scaling = max(0, amount - band.intensity) if vow_scaled else 0
     character = participant.character_sheet.character
+    recorder = None
+    if check_result is not None:
+        from world.combat.interaction_services import combat_roll_recorder  # noqa: PLC0415
+
+        recorder = combat_roll_recorder(
+            participant.character_sheet, check_result, tell_in=encounter.room
+        )
     condition_name = ""
     # One transaction: if applying the condition raises, the surge record rolls back too,
     # so a retry is not swallowed by the dedup with the condition lost.
@@ -292,6 +306,7 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
             cause=cause,
             vow_scaling=vow_scaling,
             rank_gap=rank_gap,
+            on_created=recorder,
         )
         if beat is None:
             return None

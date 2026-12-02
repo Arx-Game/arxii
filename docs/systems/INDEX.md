@@ -9447,8 +9447,11 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   `surge_roll_for_participant` (the social-check roll seam), `band_for_outcome` / `pick_band`
   (exact band, else the nearest worse), `apply_rolled_surge` (writes through
   `apply_dramatic_surge`, applies the band's condition in one transaction, and sends the
-  surged character the `roll_line` once the surrounding transaction commits), a quiet no-op
-  without an escalation curve. **Zero-amount rule:** a band whose scaled intensity is 0 and
+  surged character the `roll_line` once the surrounding transaction commits; given the
+  surged player's own `check_result` (#5373: a taunt, a dig deep, a hurt ally's bond; a Rally
+  has none) the room line is a Narrator OUTCOME row with the roll recorded against it
+  (`combat_roll_recorder`), so whoever the row reaches reads the check line on the web and
+  is told it on telnet), a quiet no-op without an escalation curve. **Zero-amount rule:** a band whose scaled intensity is 0 and
   that carries no control change and no condition writes nothing and leaves the round's slot
   free; with a control change or condition the record is written but the room gets no
   "power surges" line (`narrate=False`) and the round payload narration is "". The record
