@@ -2,10 +2,11 @@
 
 One real character's techniques, each with what its vows add (the static view,
 ``vow_added_effects_on_techniques``, which ignores the unlock level, context, situation
-and frequency by design) and its power preview (#4930), the focus picks it chose with
-the points spent on them at each level, and the sheet facts a reader needs beside them:
-path, gifts, vows, the style's defense type and the combat style (#4932, #4975). The picks are
-the perks held on the character's vow threads (``ThreadPerkHolding``, #4458).
+and frequency by design) and its power preview (#4930), the perks it chose with
+the points spent on them at each level (on vow threads, and on every other thread), and the
+sheet facts a reader needs beside them: path, gifts, vows, the style's defense type and the
+combat style (#4932, #4975). The vow picks are the perks held on the character's vow threads
+(``ThreadPerkHolding``, #4458).
 
 The page's query count is fixed however many added effects or picks the character has;
 it grows with the character's live vow memberships, and by the power evaluator's own
@@ -31,6 +32,7 @@ from world.covenants.style_fit import style_vow_ids
 from world.magic.constants import TargetKind, TechniqueFunction
 from world.magic.models import CharacterGift, Technique, Thread
 from world.magic.models.perks import ThreadPerkHolding
+from world.magic.services.perks import active_perk_levels_by_sheet
 from world.magic.services.technique_effects import technique_payload_prefetches
 
 if TYPE_CHECKING:
@@ -106,6 +108,17 @@ class PickLevel:
 
 
 @dataclass(frozen=True)
+class OtherPerk:
+    """One perk held on a thread that is not a vow thread, and whether it works now."""
+
+    thread: str
+    kind: str
+    perk: Link
+    spent: int
+    active: bool
+
+
+@dataclass(frozen=True)
 class HeldVow:
     """One live vow membership: the vow, its thread level, and its defense style.
 
@@ -149,6 +162,7 @@ class Kit:
     sheet_url: str
     techniques: list[TechniqueLine]
     picks: list[PickLevel]
+    other_perks: list[OtherPerk]
     sheet: SheetFacts
 
     @property
@@ -329,6 +343,59 @@ def pick_levels(sheet: CharacterSheet, memberships: list[CharacterCovenantRole])
     ]
 
 
+def _thread_label(thread: Thread) -> str:
+    """The thread's own name, else the name of what it is woven on, else its kind."""
+    if thread.name.strip():
+        return thread.name.strip()
+    anchor = (
+        thread.target_trait
+        or thread.target_technique
+        or thread.target_gift
+        or thread.target_facet
+        or thread.target_mantle
+    )
+    return anchor.name if anchor is not None else thread.get_target_kind_display()
+
+
+def other_perks(sheet: CharacterSheet) -> list[OtherPerk]:
+    """Every perk held on one of the character's live threads that is not a vow thread.
+
+    One query for the held rows with each thread's anchor, and the batch active reader's own
+    reads (``active_perk_levels_by_sheet``, a fixed number however many perks are held).
+    """
+    holdings = list(
+        ThreadPerkHolding.objects.held()
+        .filter(thread__owner=sheet, thread__retired_at__isnull=True)
+        .exclude(thread__target_kind=TargetKind.COVENANT_ROLE)
+        .select_related(
+            "perk",
+            "thread",
+            "thread__target_trait",
+            "thread__target_technique",
+            "thread__target_gift",
+            "thread__target_facet",
+            "thread__target_mantle",
+        )
+        .order_by("thread__target_kind", "thread__id", "perk__name")
+    )
+    if not holdings:
+        return []
+    working = active_perk_levels_by_sheet([sheet.pk]).get(sheet.pk, {})
+    return [
+        OtherPerk(
+            thread=_thread_label(holding.thread),
+            kind=holding.thread.get_target_kind_display(),
+            perk=Link(
+                label=holding.perk.name,
+                url=reverse("admin:arxii_threadperk_change", args=[holding.perk_id]),
+            ),
+            spent=holding.points_spent,
+            active=working.get(holding.perk_id) == holding.thread.level,
+        )
+        for holding in holdings
+    ]
+
+
 def held_vows(
     sheet: CharacterSheet,
     memberships: list[CharacterCovenantRole],
@@ -410,5 +477,6 @@ def kit_for(sheet: CharacterSheet) -> Kit:
         sheet_url=reverse("admin:arxii_charactersheet_change", args=[sheet.pk]),
         techniques=technique_lines(sheet, memberships, levels),
         picks=pick_levels(sheet, memberships),
+        other_perks=other_perks(sheet),
         sheet=sheet_facts(sheet, memberships, levels),
     )

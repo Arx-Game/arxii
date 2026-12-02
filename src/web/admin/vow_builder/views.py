@@ -260,6 +260,7 @@ def _render_page(
             ],
             "picks": forms.picks,
             "level_sections": _level_sections(role, forms, forms.stored, payload),
+            "quick_add_levels": VOW_FOCUS_PICK_LEVELS,
             "base_payload": payload.get(None, []),
             "base_add_links": _payload_add_links(role, None),
             "sub_roles": [

@@ -186,12 +186,13 @@ def combat_roles_links(user: AbstractBaseUser | AnonymousUser) -> list[CombatRol
         VowFocusPick,
         VowSituationalPerk,
     )
-    from world.magic.models.perks import ThreadPerkConfig  # noqa: PLC0415
+    from world.magic.models.perks import ThreadPerk, ThreadPerkConfig  # noqa: PLC0415
     from world.mechanics.models import Property  # noqa: PLC0415
 
     counted = [
         (CovenantRole, "Covenant roles", "role"),
-        (VowFocusPick, "Vow focus picks", "pick"),
+        (VowFocusPick, "Vow perks", "perk"),
+        (ThreadPerk, "Thread perks", "perk"),
         (VowAddedEffect, "Vow added effects", "effect"),
         (VowSituationalPerk, "Vow situational perks", "perk"),
         (CombatStyle, "Combat styles", "style"),

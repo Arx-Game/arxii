@@ -60,7 +60,7 @@
       </div>
 
       <div class="module" id="kit-view-picks">
-        <h2>Focus picks held</h2>
+        <h2>Vow perks held</h2>
         <table class="tuning-table kv-table">
           <tbody>
             {% for level in kit.picks %}
@@ -69,7 +69,7 @@
                 <td class="kv-num">{{ level.spent }} points</td>
               </tr>
             {% empty %}
-              <tr><td colspan="2" class="kv-muted">{% if kit.primary_vows %}No focus picks held.{% else %}No primary vow, so no focus picks.{% endif %}</td></tr>
+              <tr><td colspan="2" class="kv-muted">{% if kit.primary_vows %}No vow perks held.{% else %}No primary vow, so no vow perks.{% endif %}</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -78,6 +78,22 @@
             {% for vow in kit.primary_vows %}<a href="{{ vow.vow.url }}">{{ vow.vow.label }} vow page</a>{% if not forloop.last %} &middot; {% endif %}{% endfor %}
           </p>
         {% endif %}
+      </div>
+
+      <div class="module" id="kit-view-other-perks">
+        <h2>Perks on other threads</h2>
+        <table class="tuning-table kv-table">
+          <tbody>
+            {% for held in kit.other_perks %}
+              <tr>
+                <th scope="row">{{ held.thread }} &middot; {{ held.kind }} &middot; <a href="{{ held.perk.url }}">{{ held.perk.label }}</a></th>
+                <td class="kv-num">{{ held.spent }} points{% if not held.active %} &middot; not working yet{% endif %}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="2" class="kv-muted">No perks held on other threads.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
 

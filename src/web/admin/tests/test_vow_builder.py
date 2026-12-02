@@ -59,7 +59,7 @@ from world.magic.factories import (
     ThreadFactory,
     ThreadPerkHoldingFactory,
 )
-from world.magic.models.perks import ThreadPerkLimit
+from world.magic.models.perks import ThreadPerk, ThreadPerkLimit
 from world.skills.factories import SkillFactory
 from world.traits.factories import (
     CheckOutcomeFactory,
@@ -195,10 +195,22 @@ class VowPageGetTests(VowPageCase):
             self.assertIn(text, body)
         self.assertNotIn("Budget by level", body)
         self.assertIn("Techniques this vow rides", body)
-        for header in ("Level", "Pick", "Value", "Limits", "Price", "Payload", "Held by"):
+        for header in ("Level", "Pick", "Value", "Limits", "Cost", "Payload", "Held by"):
             self.assertIn(f"<span>{header}</span>", body)
         self.assertIn('data-stored-price="2"', body)  # Kneel, the price the script compares to
         self.assertIn('href="/admin/_vow_builder/', body)
+
+    def test_a_perk_at_any_level_gets_its_own_section_in_order_and_a_level_control(self) -> None:
+        VowFocusPickFactory(
+            target_covenant_role=self.role, min_thread_level=15, name="Between Rungs", value=2
+        )
+        self.client.force_login(self.author)
+        body = self._get()
+        sections = re.findall(r'data-level-section data-level="(\d+)"', body)
+        self.assertEqual(sections, ["10", "15", "20", "30"])
+        self.assertIn("+ Add perk at level 10", body)
+        self.assertIn('id="add-pick-other-level"', body)
+        self.assertIn("+ Add perk at that level", body)
 
     def test_header_chip_sub_roles_and_specialty_rides(self) -> None:
         self.role.description = "Ranged damage. Strikes from afar."
@@ -290,6 +302,26 @@ class VowPageSaveTests(VowPageCase):
         self.assertTrue(LogEntry.objects.filter(object_id=str(self.role.pk)).exists())
         self.assertIn("<span data-pick-value>5</span>", self._get())
 
+    def test_a_new_perk_at_a_level_that_was_never_a_choice_saves_as_a_vow_perk(self) -> None:
+        self.client.force_login(self.author)
+        response = self.client.post(
+            self.url,
+            self._payload(
+                **{
+                    "picks-TOTAL_FORMS": "4",
+                    "picks-3-min_thread_level": "15",
+                    "picks-3-name": "Between Rungs",
+                    "picks-3-value": "3",
+                    "picks-3-description": "",
+                }
+            ),
+        )
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        saved = ThreadPerk.objects.get(name="Between Rungs")
+        self.assertEqual(saved.min_thread_level, 15)
+        self.assertEqual(saved.target_kind, TargetKind.COVENANT_ROLE)
+        self.assertEqual(saved.target_covenant_role, self.role)
+
     def test_raising_a_held_pick_warns_with_each_holder_and_saves_nothing(self) -> None:
         self.client.force_login(self.author)
         response = self.client.post(
@@ -299,7 +331,9 @@ class VowPageSaveTests(VowPageCase):
         body = response.content.decode()
         self.assertIn("Before you save", body)
         self.assertIn("unsaved changes: 1", body)
-        self.assertIn("Kneel&#x27;s price goes from 2 to 3. Two characters hold it.", body)
+        self.assertIn(
+            "Kneel&#x27;s cost goes from 2 to 3 perk points. Two characters hold it.", body
+        )
         self.assertRegex(body, r"Ysolde Marrow</a>\s+2 points paid stay spent\.")
         self.assertRegex(
             body,
@@ -362,7 +396,7 @@ class VowPageSaveTests(VowPageCase):
         self.client.force_login(self.author)
         key = f"l{self.kneel.pk}-0-frequency_tenths"
         body = self.client.post(self.url, self._payload(**{key: "3"})).content.decode()
-        self.assertIn("Kneel&#x27;s price goes from 2 to 1.", body)
+        self.assertIn("Kneel&#x27;s cost goes from 2 to 1 perk points.", body)
         self.assertRegex(body, r"Ysolde Marrow</a>\s+2 points paid stay spent\.")
 
     def test_a_refused_edit_leaves_the_cached_pick_as_stored(self) -> None:

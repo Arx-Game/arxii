@@ -50,7 +50,8 @@ class CombatRolesPanelTests(TestCase):
             [
                 "Vow pages",
                 "Covenant roles",
-                "Vow focus picks",
+                "Vow perks",
+                "Thread perks",
                 "Vow added effects",
                 "Vow situational perks",
                 "Combat styles",

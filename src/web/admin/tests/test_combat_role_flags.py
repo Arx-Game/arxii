@@ -28,6 +28,7 @@ from world.covenants.factories import (
     VowAddedEffectFactory,
     VowFocusPickFactory,
     VowFocusPickLimitFactory,
+    VowSituationalPerkFactory,
     VowSituationalPerkSituationFactory,
     VowStatScalingFactory,
 )
@@ -192,6 +193,26 @@ class PickBlankPayloadTest(CombatRoleFlagsCase):
         texts = " ".join(_texts(flags._probe_pick_blank_payload()))
         self.assertNotIn("Arcing", texts)
         self.assertNotIn("Kneel", texts)
+
+
+class PerkPayloadReachTest(CombatRoleFlagsCase):
+    """A vow perk is blank only when none of the rows a player would feel names it."""
+
+    def _flagged(self, name: str) -> bool:
+        return any(name in text for text in _texts(flags._probe_pick_blank_payload()))
+
+    def test_a_perk_only_situational_bonus_means_the_perk_is_not_blank(self) -> None:
+        pick = VowFocusPickFactory(target_covenant_role=self.fulmination, name="Plain Oath")
+        self.assertTrue(self._flagged("Plain Oath"))
+        VowSituationalPerkFactory(covenant_role=None, focus_pick=pick, name="Plain Oath bonus")
+        self.assertFalse(self._flagged("Plain Oath"))
+
+    def test_a_perk_that_grants_a_condition_is_not_blank(self) -> None:
+        pick = VowFocusPickFactory(target_covenant_role=self.fulmination, name="Veil Oath")
+        self.assertTrue(self._flagged("Veil Oath"))
+        pick.condition_template = ConditionTemplateFactory(name="Veiled")
+        pick.save()
+        self.assertFalse(self._flagged("Veil Oath"))
 
 
 class StyleUnusedTest(CombatRoleFlagsCase):

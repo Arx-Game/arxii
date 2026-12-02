@@ -38,6 +38,8 @@ from world.magic.factories import (
     GiftFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
+    ThreadFactory,
+    ThreadPerkFactory,
     ThreadPerkHoldingFactory,
 )
 from world.magic.models import Thread
@@ -211,6 +213,25 @@ class PicksAndSheetTest(KitLiveCase):
             level.picks[1].url, reverse("admin:arxii_vowfocuspick_change", args=[self.spark.pk])
         )
 
+    def test_perks_on_other_threads_are_listed_with_whether_they_work(self) -> None:
+        thread = ThreadFactory(owner=self.sheet, level=10)
+        working = ThreadPerkFactory(name="Steady Hand")
+        waiting = ThreadPerkFactory(name="Deep Hand", required_resonance_points=50)
+        ThreadPerkHoldingFactory(thread=thread, perk=working, points_spent=2)
+        ThreadPerkHoldingFactory(thread=thread, perk=waiting, points_spent=3)
+        held = {row.perk.label: row for row in live.kit_for(self.sheet).other_perks}
+        self.assertEqual(set(held), {"Steady Hand", "Deep Hand"})
+        self.assertEqual((held["Steady Hand"].spent, held["Steady Hand"].active), (2, True))
+        self.assertEqual((held["Deep Hand"].spent, held["Deep Hand"].active), (3, False))
+        self.assertEqual(held["Steady Hand"].thread, thread.target_trait.name)
+        self.assertEqual(
+            held["Steady Hand"].perk.url,
+            reverse("admin:arxii_threadperk_change", args=[working.pk]),
+        )
+
+    def test_a_vow_threads_perks_are_not_listed_among_the_other_threads(self) -> None:
+        self.assertEqual(live.kit_for(self.sheet).other_perks, [])
+
     def test_the_sheet_names_path_gift_vow_level_and_defense(self) -> None:
         self.sheet.combat_style = CombatStyleFactory(
             name="Kit Evasion Style", defense_style=DefenseStyle.EVASION
@@ -365,6 +386,20 @@ class QueryCountTest(KitLiveCase):
             live.kit_for(sheet)
         return len(queries)
 
+    def _with_other_perks(self, count: int):
+        sheet = self._holder(techniques=1, picks=1)
+        thread = ThreadFactory(owner=sheet, level=10)
+        for _ in range(count):
+            ThreadPerkHoldingFactory(thread=thread, perk=ThreadPerkFactory(), points_spent=1)
+        return sheet
+
+    def test_perks_on_other_threads_cost_a_fixed_number_of_reads(self) -> None:
+        self._count(self._with_other_perks(1))  # warm the shared rows
+        small = self._count(self._with_other_perks(1))
+        large = self._count(self._with_other_perks(5))
+        self.assertEqual(small, large)
+        self.assertEqual(large, KIT_QUERIES_WITH_OTHER_PERKS)
+
     def test_the_count_is_the_same_at_two_sizes(self) -> None:
         self._count(self._holder(techniques=1, picks=1))  # warm the shared rows
         small = self._count(self._holder(techniques=1, picks=1))
@@ -376,7 +411,11 @@ class QueryCountTest(KitLiveCase):
 #: One primary vow with picks and techniques the vow adds to: the memberships, thread
 #: levels, the techniques with six payload prefetches, their function tags, the
 #: sub-role resolve, the added effects with four payload prefetches, the held picks
-#: (twice: the filter and the picks module), the pick limits, path and gifts,
-#: and the power preview's frame (#4930: two check ranks, the result charts and the
+#: (twice: the filter and the picks module), the held perks on other threads, the pick limits,
+#: path and gifts, and the power preview's frame (#4930: two check ranks, the result charts and the
 #: blend config, read once; the Preview column reads nothing per technique here).
-KIT_QUERIES = 24
+KIT_QUERIES = 25
+
+#: The same character holding perks on a thread that is not a vow thread: ``KIT_QUERIES`` already
+#: has the other-perks module's held rows; the batch active reader adds one read for them.
+KIT_QUERIES_WITH_OTHER_PERKS = 26

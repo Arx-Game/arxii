@@ -157,7 +157,8 @@ class PickChange:
         word = _COUNT_WORDS[count] if count < len(_COUNT_WORDS) else str(count)
         holds = "character holds it" if count == 1 else "characters hold it"
         return (
-            f"{self.name}'s price goes from {self.old_price} to {self.new_price}. {word} {holds}."
+            f"{self.name}'s cost goes from {self.old_price} to {self.new_price} perk points. "
+            f"{word} {holds}."
         )
 
 

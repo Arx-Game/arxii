@@ -69,6 +69,7 @@ from world.covenants.models import (
     VowAddedEffect,
     VowAddedEffectAppliedCondition,
     VowAddedEffectRemovedCondition,
+    VowFocusPick,
     VowSituationalPerkRung,
     VowSituationalPerkSituation,
     WeaknessPoolEntry,
@@ -653,7 +654,7 @@ READER_SOURCES: tuple[ReaderSource, ...] = (
         lambda row: f"{row.get_situation_display()}, turns on the perk",
         owner="perk",
         label=lambda row: str(row.perk),
-        related=("perk__covenant_role",),
+        related=("perk__covenant_role", "perk__focus_pick"),
     ),
     ReaderSource(
         "perk rung",
@@ -663,7 +664,7 @@ READER_SOURCES: tuple[ReaderSource, ...] = (
         lambda row: f"rung {row.rung_number}: {row.get_extra_situation_display().lower()}",
         owner="perk",
         label=lambda row: str(row.perk),
-        related=("perk__covenant_role",),
+        related=("perk__covenant_role", "perk__focus_pick"),
     ),
     ReaderSource(
         "vow effect",
@@ -830,6 +831,11 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(Technique, "properties", "tags on the technique itself"),
     ExcludedField(
         Substance, "property", "carried by every technique of a gift with the substance (#5125)"
+    ),
+    ExcludedField(
+        VowFocusPick,
+        "condition_template",
+        "the same rows as ThreadPerk.condition_template, listed through ThreadPerk (#4458)",
     ),
     ExcludedField(TechniqueRemovedCondition, "condition", _REMOVER),
     ExcludedField(VowAddedEffectRemovedCondition, "condition", _REMOVER),

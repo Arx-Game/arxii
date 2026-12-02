@@ -97,7 +97,9 @@ class HolderImpactTests(_HolderCase):
 class PickChangesTests(_HolderCase):
     def test_a_raise_names_the_pick_and_what_each_holder_paid(self) -> None:
         (change,) = live.pick_changes(self.role, {self.kneel.pk: 3, self.halo.pk: 2})
-        self.assertEqual(change.headline, "Kneel's price goes from 2 to 3. Two characters hold it.")
+        self.assertEqual(
+            change.headline, "Kneel's cost goes from 2 to 3 perk points. Two characters hold it."
+        )
         lines = {line.impact.holder_name: line.text for line in change.holders}
         self.assertEqual(lines["Ysolde"], "2 points paid stay spent.")
         self.assertEqual(lines["Corvin"], "also holds Static Halo. 2 points paid stay spent.")

@@ -1,7 +1,7 @@
 """The kit view page through the test client (#4918, slice 5 of #4843).
 
 Staff open one character and read its techniques with what the vow adds, its held
-focus picks with the points spent on them, and its path, gift, vow and defense. Read only: staff
+perks with the points spent on them, and its path, gift, vow and defense. Read only: staff
 who can view character sheets may open it. The character is ``KitLiveCase``'s.
 """
 
@@ -128,7 +128,7 @@ class KitPageTest(KitPageCase):
     def test_a_character_with_nothing_says_what_is_absent(self) -> None:
         body = self.get(self.url(CharacterSheetFactory().pk))
         self.assertIn("Knows no techniques.", body)
-        self.assertIn("No primary vow, so no focus picks.", body)
+        self.assertIn("No primary vow, so no vow perks.", body)
         self.assertIn("No live vow", body)
         self.assertIn("No path &middot; no gift", body)
         self.assertIn('<th scope="col">Vow adds</th>', body)
@@ -287,4 +287,5 @@ class KitViewStylingTest(KitPageCase):
 # development cost, fatigue and check scale configs).
 # #5124: one more, the Kindling config singleton's add check (a new settings singleton).
 # #4889: one more, the face placeholder config singleton's add check (a new settings singleton).
-PAGE_QUERIES = 82
+# #4458: one more, the held perks on threads that are not vow threads (the other-perks module).
+PAGE_QUERIES = 83

@@ -154,9 +154,10 @@ def _probe_condition_set_by_nothing() -> ProbeResult:
 
 
 def _probe_pick_blank_payload() -> ProbeResult:
-    """A focus pick with no stat scaling, situational perk or added effect of its own.
+    """A vow perk with no stat scaling, situational perk, added effect or condition of its own.
 
-    A holder can buy it with perk points, and it does nothing. One query.
+    A holder can buy it with perk points, and it does nothing. A situational row counts
+    whether or not it names a vow, and a perk that grants a condition is not blank. One query.
     """
     from world.covenants.models import (  # noqa: PLC0415
         VowAddedEffect,
@@ -170,7 +171,10 @@ def _probe_pick_blank_payload() -> ProbeResult:
 
     picks = (
         VowFocusPick.objects.filter(
-            ~payload(VowStatScaling), ~payload(VowSituationalPerk), ~payload(VowAddedEffect)
+            ~payload(VowStatScaling),
+            ~payload(VowSituationalPerk),
+            ~payload(VowAddedEffect),
+            condition_template__isnull=True,
         )
         .select_related("target_covenant_role")
         .order_by("target_covenant_role__name", "min_thread_level", "name")
@@ -276,8 +280,9 @@ def combat_role_declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.TUNING,
             consumer="world/covenants/focus_picks.py holder_has_pick()",
             consequence=(
-                "A holder can buy this pick with perk points, and it adds nothing: "
-                "no stat scaling, situational perk or added effect names it."
+                "A holder can buy this perk with perk points, and it adds nothing: "
+                "no stat scaling, situational perk or added effect names it, and it "
+                "grants no condition."
             ),
             probe=CustomProbe(fn=_probe_pick_blank_payload),
             admin_model="VowFocusPick",

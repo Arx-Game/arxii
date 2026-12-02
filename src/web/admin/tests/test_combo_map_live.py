@@ -9,7 +9,9 @@ Tipsy itself.
 
 from __future__ import annotations
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from web.admin.combo_map import live
@@ -23,10 +25,16 @@ from world.covenants.factories import (
     VowAddedEffectAppliedConditionFactory,
     VowAddedEffectFactory,
     VowFocusPickFactory,
+    VowSituationalPerkFactory,
     VowSituationalPerkSituationFactory,
 )
 from world.covenants.perks.constants import Situation
-from world.magic.factories import TechniqueAppliedConditionFactory, TechniqueFactory
+from world.magic.factories import (
+    TechniqueAppliedConditionFactory,
+    TechniqueFactory,
+    ThreadPerkAppliedConditionFactory,
+    ThreadPerkFactory,
+)
 from world.mechanics.constants import EffectKind
 from world.mechanics.factories import ModifierTargetFactory, PrerequisiteFactory, PropertyFactory
 from world.standoffs.factories import StandoffApproachFactory
@@ -106,6 +114,21 @@ class SettersTest(ComboMapLiveCase):
             ],
         )
 
+    def test_a_perk_of_any_kind_lands_its_condition_and_links_to_the_perk_page(self) -> None:
+        sight = ThreadPerkFactory(name="Wine Sight", condition_template=self.signed)
+        cast = ThreadPerkFactory(name="Steady Pour")
+        ThreadPerkAppliedConditionFactory(perk=cast, condition=self.signed)
+        rows = {r.source.label: r for r in live.setters_for_conditions([self.signed])}
+        self.assertEqual(set(rows), {"Wine Sight", "Steady Pour"})
+        self.assertEqual(
+            rows["Wine Sight"].source.url,
+            reverse("admin:arxii_threadperk_change", args=[sight.pk]),
+        )
+        self.assertEqual(
+            rows["Steady Pour"].source.url,
+            reverse("admin:arxii_threadperk_change", args=[cast.pk]),
+        )
+
     def test_a_pick_effect_names_its_pick_and_level(self) -> None:
         pick = VowFocusPickFactory(
             target_covenant_role=self.role, name="What They Want", min_thread_level=10
@@ -127,6 +150,33 @@ class SettersTest(ComboMapLiveCase):
 
 
 class ReadersTest(ComboMapLiveCase):
+    def _perk_only_situation(self, name: str) -> None:
+        perk = VowSituationalPerkFactory(
+            covenant_role=None, focus_pick=ThreadPerkFactory(name=name), name=f"{name} bonus"
+        )
+        VowSituationalPerkSituationFactory(
+            perk=perk,
+            situation=Situation.TARGET_HAS_CONDITION_PROPERTY,
+            condition_property=self.indulgence,
+        )
+
+    def test_a_perk_only_situation_reads_the_property_under_its_perk_name(self) -> None:
+        self._perk_only_situation("Wine Sight")
+        labels = [r.source.label for r in live.readers_for_property(self.indulgence)]
+        self.assertIn("Wine Sight: Wine Sight bonus", labels)
+
+    def test_perk_only_situations_cost_the_same_reads_however_many_there_are(self) -> None:
+        def reads() -> int:
+            with CaptureQueriesContext(connection) as queries:
+                live.readers_for_property(self.indulgence)
+            return len(queries)
+
+        self._perk_only_situation("First Sight")
+        one = reads()
+        self._perk_only_situation("Second Sight")
+        self._perk_only_situation("Third Sight")
+        self.assertEqual(reads(), one)
+
     def test_property_readers(self) -> None:
         rows = live.readers_for_property(self.indulgence)
         self.assertEqual(
