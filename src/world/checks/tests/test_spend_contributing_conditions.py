@@ -287,6 +287,8 @@ _NOT_A_ROLL = {
     "world/checks/services.py::compute_obstacle_rating",
     # the check card, built before the roll: previews never spend
     "world/checks/display.py::describe_checks",
+    # the same preview for the available-actions listing: one breakdown per check type
+    "world/checks/display.py::attach_template_cards",
     # gathers the same preview's modifiers once for the compulsion read's resist cards
     "world/conditions/control_loss.py::_roller_breakdown",
 }
