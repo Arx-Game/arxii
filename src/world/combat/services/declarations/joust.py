@@ -16,6 +16,7 @@ from world.combat.constants import (
     EncounterType,
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
     effective_weapon_profile,
@@ -91,9 +92,9 @@ def declare_joust(
             msg = "Cannot joust: both duelists must wield a lance."
             raise ValueError(msg)
 
-    action, _created = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _created = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": technique,
             "focused_category": technique.action_category,

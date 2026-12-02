@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import ENTITY_TYPE_PC, CombatManeuver, OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.techniques.kindled_deed import award_unrolled
 from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
@@ -76,9 +77,9 @@ def declare_use_item(
         msg = "Invalid use-item target type."
         raise ValueError(msg)
 
-    action, _ = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _ = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": None,
             "focused_category": None,

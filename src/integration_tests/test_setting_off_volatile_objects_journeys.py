@@ -53,12 +53,14 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, CombatRoundAction, RoundChallengeDeclaration
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.tests.test_mounted_combat import _equip_weapon, _mount
 from world.conditions.factories import (
     CapabilityTypeFactory,
     DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
 )
 from world.fatigue.constants import EffortLevel
+from world.items.constants import GearArchetype
 from world.magic.constants import TechniqueReach
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -78,10 +80,15 @@ from world.mechanics.factories import (
     PropertyFactory,
     TraitCapabilityDerivationFactory,
 )
+from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.mechanics.models import ChallengeInstance, ObjectProperty, PropertyDetonation
 from world.mechanics.services import volatile_object_property
 from world.scenes.constants import RoundStatus
-from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.factories import (
+    CheckSystemSetupFactory,
+    SkillTraitFactory,
+    StatTraitFactory,
+)
 from world.traits.models import CharacterTraitValue, CheckOutcome
 from world.vitals.models import CharacterVitals
 
@@ -657,3 +664,102 @@ class TheBlastCountsForSpectacle(_FireballAtTheOil):
 
         credit = f"before {self.persona_of(self.ysmay)}'s Fireball"
         self.assertFalse([r for r in self.mailbox(self.wren).rows if credit in r])
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
+    """Ysmay casts Fireball at the oil, then thinks better of it and declares something else.
+
+    The new declaration replaces the whole action, so the oil is not set off: the hunter is
+    hit by what she declared last, the oil stands, and the room hears no set-off.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Ysmay stands on the Stair, one step from both the oil and the hunter on the Landing.
+        place_in_position(self.ysmay, self.stair)
+        self.watch(self.wren)
+        self.cast_at_the_oil()
+
+    def assertOilStands(self) -> None:  # noqa: N802 - unittest style
+        self.assertIsNotNone(volatile_object_property(self.oil), "the oil stands")
+        self.assertFalse(
+            [r for r in self.mailbox(self.wren).rows if "sets off Spilled lamp oil" in r],
+            "the room hears no set-off",
+        )
+        action = CombatRoundAction.objects.get(participant=self.ysmay_in_fight)
+        self.assertIsNone(action.volatile_object_target_id)
+
+    def test_a_charge_declared_after_the_cast_hits_the_hunter_not_the_oil(self) -> None:
+        ensure_maneuver_effects()
+        _mount(self.ysmay)
+
+        declared = self.web(
+            self.ysmay, "combat_charge", opponent_id=self.hunter.pk, technique_id=self.sparkle.pk
+        )
+        self.assertTrue(declared.detail.success, declared.detail.message)
+        self.resolve_succeeding()
+
+        # Sparkle's own 20 and the charge's catalog 5; no 150 percent blast on top.
+        self.assertEqual(self.health_of(self.hunter), 100 - (CAST_DAMAGE + 5))
+        self.assertOilStands()
+
+    def test_a_strike_declared_after_the_cast_hits_the_hunter_not_the_oil(self) -> None:
+        # Composed like production's melee attack check: strength plus the Melee Combat skill.
+        melee = CheckTypeFactory(name="Melee Attack")
+        CheckTypeTraitFactory(check_type=melee, trait=StatTraitFactory(name="strength"), weight=1)
+        CheckTypeTraitFactory(
+            check_type=melee, trait=SkillTraitFactory(name="Melee Combat"), weight=1
+        )
+        ensure_maneuver_effects()
+        sword = _equip_weapon(self.ysmay, archetype=GearArchetype.MELEE_ONE_HAND, damage=8)
+
+        declared = self.web(
+            self.ysmay, "combat_strike", opponent_id=self.hunter.pk, weapon_id=sword.pk
+        )
+        self.assertTrue(declared.detail.success, declared.detail.message)
+        self.resolve_succeeding()
+
+        self.assertLess(self.health_of(self.hunter), 100, "the strike landed")
+        self.assertGreater(self.health_of(self.hunter), 100 - 30, "and it was not the blast")
+        self.assertOilStands()
+
+    def test_a_cast_at_the_hunter_declared_after_forgets_the_oil(self) -> None:
+        self.cast(self.fireball, focused_opponent_target_id=self.hunter.pk)
+
+        self.resolve_succeeding()
+
+        self.assertEqual(self.health_of(self.hunter), 100 - CAST_DAMAGE, "no amplify")
+        self.assertOilStands()
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class TheOilMovesOutOfReachBeforeTheCastGoesOff(_FireballAtTheOil):
+    def test_cast_fizzles_when_the_caster_can_no_longer_reach_the_oil(self) -> None:
+        place_in_position(self.ysmay, self.stair)
+        self.watch(self.wren)
+        self.cast_at_the_oil()
+        # Before the round resolves she is pushed back to the Street, two steps from the oil.
+        place_in_position(self.ysmay, self.street)
+
+        self.resolve_succeeding()
+
+        self.assertEqual(self.health_of(self.hunter), 100)
+        self.assertIsNotNone(volatile_object_property(self.oil), "nothing was set off")
+        self.assertShownRow(self.wren, "finds no one in reach")
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class AnAmbiguousNameIsStillReported(_FireballAtTheOil):
+    def test_two_opponents_of_that_name_are_reported_even_beside_a_volatile_object(self) -> None:
+        self.hunter.name = "Hunter"
+        self.hunter.save(update_fields=["name"])
+        CombatOpponentFactory(
+            encounter=self.encounter, name="Hunter", allegiance=CombatAllegiance.ENEMY
+        )
+        self.oil.key = "Hunter"
+
+        told = self.telnet(self.ysmay, "cast Fireball at Hunter")
+
+        self.assertIn("More than one opponent named 'Hunter'", told)
+        self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))

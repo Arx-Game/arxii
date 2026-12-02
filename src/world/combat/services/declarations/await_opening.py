@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
 from world.scenes.constants import RoundStatus
@@ -90,9 +91,9 @@ def declare_await_opening(
         raise ValueError(_ERR_NOT_DECLARING)
     validate_waiting_strike_technique(participant, technique)
 
-    action, _created = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _created = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": technique,
             "focused_category": technique.action_category,

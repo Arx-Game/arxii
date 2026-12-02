@@ -97,6 +97,10 @@ _SECONDARY_SLOT: dict[str, str] = {
 }
 
 
+class NoSuchTargetError(CommandError):
+    """An ``at <name>`` that no opponent or ally in the fight answers to."""
+
+
 class _CombatCommandMixin(PullParsingMixin):
     """Shared helpers for combat telnet commands.
 
@@ -772,7 +776,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         )
         if not matches:
             msg = f"No active ally named '{name}' in this encounter."
-            raise CommandError(msg)
+            raise NoSuchTargetError(msg)
         if len(matches) > 1:
             msg = f"More than one ally named '{name}' — be more specific."
             raise CommandError(msg)
@@ -810,7 +814,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         )
         if not matches:
             msg = f"No active opponent named '{name}' in this encounter."
-            raise CommandError(msg)
+            raise NoSuchTargetError(msg)
         if len(matches) > 1:
             msg = f"More than one opponent named '{name}' — be more specific."
             raise CommandError(msg)
@@ -1101,8 +1105,9 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
                     ally_id = self._resolve_ally_target_id(participant)
                     if ally_id is not None:
                         kwargs["focused_ally_target_id"] = ally_id
-            except CommandError:
+            except NoSuchTargetError:
                 # No opponent or ally by that name: it may name a volatile object (#4154).
+                # An ambiguous name ("more than one opponent") is still reported as it was.
                 object_id = self._resolve_volatile_object_id()
                 if object_id is None:
                     raise

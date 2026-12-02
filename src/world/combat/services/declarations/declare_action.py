@@ -21,6 +21,7 @@ from world.combat.services.declarations.declaration_validation import (
     _validate_technique_reach,
     _validate_volatile_target,
 )
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.sustained_declaration import (
     _sync_sustained_technique_declaration,
 )
@@ -203,9 +204,9 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     # Refused here, before anything is recorded or charged.
     refuse_resonance_off_thread(participant, focused_action, cast_resonance)
 
-    action, _created = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _created = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": focused_action,
             "focused_category": focused_category,

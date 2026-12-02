@@ -36,6 +36,7 @@ from world.combat.constants import (
     OpponentStatus,
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.types import ActionOutcome, StrikeWeapon
 from world.fatigue.constants import EffortLevel
 from world.items.constants import WEAPON_ARCHETYPES, GearArchetype
@@ -254,9 +255,9 @@ def declare_strike(  # noqa: PLR0913 - the Strike's picks: target, weapon, use, 
     if technique is not None:
         _validate_enchantment(participant, technique)
 
-    action, _created = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _created = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": technique,
             "focused_category": ActionCategory.PHYSICAL,

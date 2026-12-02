@@ -11,6 +11,7 @@ from world.combat.models import (
     CombatParticipant,
     CombatRoundAction,
 )
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
 from world.scenes.constants import RoundStatus
 
@@ -56,9 +57,9 @@ def declare_cover(
     if ally.encounter_id != encounter.pk or ally.status != ParticipantStatus.ACTIVE:
         msg = "Cover target must be an active participant in this encounter."
         raise ValueError(msg)
-    action, _ = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _ = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": None,
             "focused_category": None,
