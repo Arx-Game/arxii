@@ -194,6 +194,19 @@ form keeps "Save and add another". An admin whose `has_add_permission` is False 
 shows the button; Evennia's and Django's own admins keep their defaults. Tests:
 `tests/test_save_as_new.py`.
 
+### A one-row config admin asks `cached_exists()`, never `exists()` (#5352)
+
+Every admin page builds the sidebar's app list, which calls `has_add_permission` on every
+registered admin, and the front page builds it twice. An admin for a one-row config table
+offers Add only while the row is missing, so it answers
+`return not TheConfig.objects.cached_exists()` (`core.managers.CachedAllMixin`): the table
+is loaded once per process and the answer comes from the identity map after that, and a
+row staff create or delete is seen at once. `TheConfig.objects.exists()` there is one
+query per config admin on every admin page (51 of them before #5352). Tests:
+`tests/test_admin_site.py` `AdminPageQueryCountTest` bounds a repeat load of the front
+page, the Missing combat content page and a changelist, and names any admin whose Add
+check still makes a query.
+
 ### Load Conflict Resolution (#3017)
 
 **Purpose:** the admin-side counterpart to the credited-row load guard in
@@ -1565,8 +1578,8 @@ Demo screen 3 of the #4843 spec.
 - **Files** - `web/admin/combo_map/`: `sources.py` (`SETTER_SOURCES`, `READER_SOURCES`,
   `EXCLUDED_FIELDS`: one entry per model field pointing at `Property`, `ConditionTemplate` or
   `ConditionStage`, each source naming its kind label, its field, the row its label links to
-  and its Lands/Does text; an exclusion says why), `live.py` (pure reads, one query per
-  source: `conditions_carrying`, `properties_carried`, `setters_for_conditions`,
+  and its Lands/Does text; an exclusion says why), `live.py` (pure reads:
+  `conditions_carrying`, `properties_carried`, `setters_for_conditions`,
   `readers_for_property`, `readers_for_properties`, `readers_for_condition`, `property_map`,
   `condition_map` -> `ComboMap` with `set_by_nothing`/`read_by_nothing`), `views.py`.
   Templates in `web/templates/admin/combo_map/`: `page.html`, `_css.html`.
@@ -1600,13 +1613,27 @@ Demo screen 3 of the #4843 spec.
   `authoring_tags.combo_map_url` filter in `change_form.html`).
 - Tests: `tests/test_combo_map_live.py` (carriers, setters, readers, marks),
   `tests/test_combo_map.py` (both pages through the client, the gate, the pick routes, the
-  change-form links, a query-count pin, and the styling test: every class under
-  `#combo-map-root` has a rule reaching the page, with and without gap marks).
+  change-form links, a query count that stays flat as rows are added, and the styling
+  test: every class under `#combo-map-root` has a rule reaching the page, with and without
+  gap marks).
   Deliberate no-ADR: the page follows the approved #4843 spec.
 - **Batched reads (#4906)** - `properties_carried_by(templates)` and
   `readers_for_conditions(templates)` answer for many conditions at once, keyed by pk;
   `properties_carried` and `readers_for_condition` call them. `SetterRow.condition_pk`
   carries the landed template, so nothing joins setters to conditions by name.
+- **What a source costs to read (#5352)** - no query per source field. A source's table is
+  a staff-written lookup unless the source says `read_by_query=True`. `live._rows_naming`
+  loads a lookup whole once per process through `cached_all(field, *related)`, which joins
+  what the rows point at into that one load, and filters it in memory on every later read.
+  The `read_by_query` sources are the tables play writes or that hold a row per character
+  or item (worn items, techniques, alternate selves, mage scars, story beats) and the one
+  M2M join table (threat pool conditions), which has no identity map. `live._queried_rows`
+  reads those together: one UNION query finds the matching rows in all of them, then one
+  query per source that has any loads them. A new source on a table play writes must say
+  `read_by_query=True`; `tests/test_combo_map_sources.py` fails a lookup source whose
+  manager has no `cached_all`. A setter's `narrow` is a test run on the row, not a `Q`.
+  Rows written by another process (a shell, a deploy step) reach the map on the next
+  restart, as with every `cached_all` table.
 
 ## Missing combat content (#4906, slice 4 of #4843)
 
@@ -1635,11 +1662,18 @@ path changes.
   link per row whose text is the flag's `FIX_LABELS` entry ("vow page", "their picks",
   "combo map", "style") and whose `aria-label` names the row. With nothing open, "Nothing is flagged."
 - **Panel** - `combat_roles._missing_combat_content_link` runs
-  `collect_combat_role_flags()` on every front-page load for a superuser: a fixed 117
-  queries, whatever the catalog size. The count is `CombatRolesLink.flag_count`, drawn as a
-  `.combat-roles-flagdot` pill (`arx_admin.css`) before the note.
-- **Queries** - fixed however many vows, picks, holders or conditions; pinned in
-  `tests/test_combat_role_flags.py` `QueryCountTest`.
+  `collect_combat_role_flags()` on every front-page load for a superuser. The count is
+  `CombatRolesLink.flag_count`, drawn as a `.combat-roles-flagdot` pill (`arx_admin.css`)
+  before the note.
+- **Queries (#5352)** - a repeat load of the five flags makes at most 9 queries, plus one for
+  each `read_by_query` combo map table that has a matching row, however many vows, picks
+  or conditions there are and however many source fields the combo map lists. The
+  first load in a process also reads each staff-written source table once. The two
+  condition flags share one read of the map: `combat_role_declarations()` hands both the
+  same cached `_condition_wiring`, which lasts for that one list of declarations.
+  `tests/test_combat_role_flags.py` `QueryCountTest` holds the bound
+  (`REPEAT_LOAD_QUERIES`), checks that a new source field adds no query, and checks what
+  the flags add to the front page and to this page.
 - Tests: `tests/test_combat_role_flags.py` (each flag's positive and negative cases and
   links), `tests/test_combat_content_page.py` (the page through the client, the gate, the
   links opening, and the styling test), `tests/test_combat_roles_panel.py` (the row's
@@ -1696,7 +1730,7 @@ points spent on them, and the sheet facts beside them, the combat style among th
   the style's own reads and one query per primary vow; an unstyled one adds none): 25 for
   the kit reads
   (`tests/test_kit_view_live.py` `KIT_QUERIES`, four of them the preview frame), 26 when the
-  character also holds a perk on a non-vow thread (`KIT_QUERIES_WITH_OTHER_PERKS`), 83 for the
+  character also holds a perk on a non-vow thread (`KIT_QUERIES_WITH_OTHER_PERKS`), 32 for the
   whole request (`tests/test_kit_view.py` `PAGE_QUERIES`, mostly admin chrome). A technique
   whose own or vow rows apply conditions costs the evaluator's per-row lookups. Function tags are read with
   one `values_list` (`function_tags_by_technique`), never prefetched onto the identity-mapped

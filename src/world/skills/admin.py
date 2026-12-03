@@ -83,7 +83,7 @@ class SkillPointBudgetAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, _request):
         # Only allow one budget row
-        return not SkillPointBudget.objects.exists()
+        return not SkillPointBudget.objects.cached_exists()
 
     def has_delete_permission(self, _request, _obj=None):
         return False

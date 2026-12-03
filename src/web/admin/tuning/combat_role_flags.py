@@ -4,16 +4,19 @@ Five Required content probes, each naming the rows it flags and the page that fi
 one (``FlaggedRow``). They are tuning flags: the game runs with every one of them open,
 nothing is blocked, and no save refuses a row for them. The two condition flags read the
 combo map's own lists (``web.admin.combo_map.live``), so the flags and the map cannot
-disagree about what sets or reads a condition.
+disagree about what sets or reads a condition. The two share one read of the map
+(``combat_role_declarations``).
 
 Every probe runs a fixed number of queries however many vows, picks, holders or
-conditions there are.
+conditions there are, and however many source fields the combo map lists (#5352).
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache, partial
 from typing import TYPE_CHECKING
 
 from django.db.models import Exists, OuterRef, Q
@@ -69,49 +72,48 @@ def _probe_vow_no_picks() -> ProbeResult:
 
 @dataclass(frozen=True)
 class _ConditionWiring:
-    """What carries, sets and reads every condition that carries a property.
+    """What carries, sets, reads and names every condition that carries a property.
 
     ``carrying`` lists those templates by name; the maps are keyed by template pk
-    (``setters`` holds the first setter's label and how many there are).
+    (``setters`` holds every setter's label, in the combo map's order). ``named`` holds
+    the pks of the carrying templates a reader names directly.
     """
 
     carrying: list[ConditionTemplate]
     read_properties: dict[int, list[str]]
     setters: dict[int, list[str]]
+    named: set[int]
 
 
-def _condition_wiring(*, with_condition_readers: bool) -> tuple[_ConditionWiring, set[int]]:
-    """The combo map's reads for every property-carrying condition, batched.
-
-    Returns the wiring and the pks of carrying templates something names directly (an
-    empty set unless ``with_condition_readers``).
-    """
+def _condition_wiring() -> _ConditionWiring:
+    """The combo map's reads for every property-carrying condition, batched."""
     from web.admin.combo_map import live  # noqa: PLC0415
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
-    from world.mechanics.models import Property  # noqa: PLC0415
 
     templates = list(ConditionTemplate.objects.order_by("name"))
     carried = live.properties_carried_by(templates)
     carrying = [t for t in templates if carried[t.pk]]
     if not carrying:
-        return _ConditionWiring(carrying=[], read_properties={}, setters={}), set()
-    prop_ids = {row.pk for t in carrying for row in carried[t.pk]}
-    readers = live.readers_for_properties(Property.objects.filter(pk__in=prop_ids))
+        return _ConditionWiring(carrying=[], read_properties={}, setters={}, named=set())
+    readers = live.readers_for_properties({row.pk for t in carrying for row in carried[t.pk]})
     read_properties = {
         t.pk: [row.name for row in carried[t.pk] if readers[row.pk]] for t in carrying
     }
     setters: dict[int, list[str]] = defaultdict(list)
     for setter in live.setters_for_conditions(carrying):
         setters[setter.condition_pk].append(setter.source.label)
-    named: set[int] = set()
-    if with_condition_readers:
-        by_condition = live.readers_for_conditions(carrying)
-        named = {pk for pk, rows in by_condition.items() if rows}
-    wiring = _ConditionWiring(carrying=carrying, read_properties=read_properties, setters=setters)
-    return wiring, named
+    named = {pk for pk, rows in live.readers_for_conditions(carrying).items() if rows}
+    return _ConditionWiring(
+        carrying=carrying, read_properties=read_properties, setters=setters, named=named
+    )
 
 
-def _probe_condition_never_read() -> ProbeResult:
+#: Where a condition flag gets the wiring: its own read, or the one a list of
+#: declarations shares between its two condition flags.
+_WiringRead = Callable[[], _ConditionWiring]
+
+
+def _probe_condition_never_read(read: _WiringRead = _condition_wiring) -> ProbeResult:
     """A condition something lands, carrying properties nothing reads, named by nothing.
 
     Its properties are what a perk situation, a vow effect or a modifier target reads
@@ -119,11 +121,11 @@ def _probe_condition_never_read() -> ProbeResult:
     landing it changes nothing in play. A condition that carries no property is not
     flagged here. The same reads as the condition's combo map.
     """
-    wiring, named = _condition_wiring(with_condition_readers=True)
+    wiring = read()
     rows: list[FlaggedRow] = []
     for template in wiring.carrying:
         setters = wiring.setters.get(template.pk, [])
-        if not setters or wiring.read_properties[template.pk] or template.pk in named:
+        if not setters or wiring.read_properties[template.pk] or template.pk in wiring.named:
             continue
         more = f" and {len(setters) - 1} more" if len(setters) > 1 else ""
         rows.append(
@@ -135,13 +137,13 @@ def _probe_condition_never_read() -> ProbeResult:
     return _flags(rows)
 
 
-def _probe_condition_set_by_nothing() -> ProbeResult:
+def _probe_condition_set_by_nothing(read: _WiringRead = _condition_wiring) -> ProbeResult:
     """A condition carrying a property something reads, that no authored row lands.
 
     The reader waits on a carrier that never appears. The same reads as the
     condition's combo map.
     """
-    wiring, _named = _condition_wiring(with_condition_readers=False)
+    wiring = read()
     rows = [
         FlaggedRow(
             text=f"{template.name} ({', '.join(wiring.read_properties[template.pk])})",
@@ -235,7 +237,12 @@ _CONSUMER_COMBO = (
 
 
 def combat_role_declarations() -> tuple[ContentDependency, ...]:
-    """The five missing combat content flags, in the order an author works through a vow."""
+    """The five missing combat content flags, in the order an author works through a vow.
+
+    The two condition flags of one returned list share one read of the combo map: the
+    first to resolve makes it and the other reuses it. A new list reads afresh.
+    """
+    wiring = cache(_condition_wiring)
     return (
         ContentDependency(
             key="combat_vow_no_picks",
@@ -258,7 +265,7 @@ def combat_role_declarations() -> tuple[ContentDependency, ...]:
                 "Something lands this condition, but nothing reads its properties or names "
                 "it, so it changes nothing in play beyond its own effects."
             ),
-            probe=CustomProbe(fn=_probe_condition_never_read),
+            probe=CustomProbe(fn=partial(_probe_condition_never_read, wiring)),
             admin_model="ConditionTemplate",
         ),
         ContentDependency(
@@ -271,7 +278,7 @@ def combat_role_declarations() -> tuple[ContentDependency, ...]:
                 "no technique, vow effect or other row lands the condition, so the reader "
                 "never finds a carrier through it."
             ),
-            probe=CustomProbe(fn=_probe_condition_set_by_nothing),
+            probe=CustomProbe(fn=partial(_probe_condition_set_by_nothing, wiring)),
             admin_model="ConditionTemplate",
         ),
         ContentDependency(

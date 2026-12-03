@@ -392,7 +392,7 @@ class GMRewardConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
         """Singleton — no adding a second row via admin."""
-        return not GMRewardConfig.objects.exists()
+        return not GMRewardConfig.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         """Singleton — never delete the row (services rely on it existing)."""

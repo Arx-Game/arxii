@@ -288,4 +288,6 @@ class KitViewStylingTest(KitPageCase):
 # #5124: one more, the Kindling config singleton's add check (a new settings singleton).
 # #4889: one more, the face placeholder config singleton's add check (a new settings singleton).
 # #4458: one more, the held perks on threads that are not vow threads (the other-perks module).
-PAGE_QUERIES = 83
+# #5352: 52 fewer. A config singleton's add check now reads the identity map, so the admin
+# chrome makes no query per singleton on a repeat load.
+PAGE_QUERIES = 32

@@ -160,11 +160,13 @@ class CachedAllMixin:
 
     ``cached_all()`` forces one full-table load (which populates the model's
     own SharedMemoryModel identity map, ``__instance_cache__``, as a side
-    effect of iterating real instances) and remembers a per-manager-instance
-    ``_all_loaded`` flag. Every subsequent call reads back through that same
-    identity map rather than keeping a second, separate cached list -- so an
-    unrelated ``Model.objects.get(pk=X)`` call elsewhere in the codebase also
-    becomes a free hit once a catalog is warm (#1846).
+    effect of iterating real instances) and remembers, per manager instance,
+    the identity-map dict that load filled (``_all_loaded``). Every subsequent
+    call reads back through that same identity map rather than keeping a
+    second, separate cached list -- so an unrelated ``Model.objects.get(pk=X)``
+    call elsewhere in the codebase also becomes a free hit once a catalog is
+    warm (#1846). After an identity-map flush the next call loads the table
+    again (#5352).
 
     Use on small, admin-authored catalog tables (property/terrain/weather
     modifier rows, intensity tiers, mishap pool tiers, etc.) where "cache the
@@ -174,12 +176,36 @@ class CachedAllMixin:
     See BattleStateCache (world/battles/state_cache.py) for that shape.
     """
 
-    def cached_all(self) -> list:
-        """Return every row, querying the DB only on the very first call."""
-        if not self.__dict__.get("_all_loaded"):
-            list(self.all())  # each row self-registers in __instance_cache__
-            self.__dict__["_all_loaded"] = True
-        return list(self.model.__dbclass__.__instance_cache__.values())
+    def cached_all(self, *related: str) -> list:
+        """Return every row, querying the DB only on the very first call.
+
+        ``related`` names relations to join into that first load (``select_related``
+        paths), for a caller that walks them on every row: the whole table and what
+        each row points at then arrive in one query, and the walks are free
+        afterwards (#5352). A table an earlier call already loaded is not loaded
+        again; its relations resolve through the identity map as they are walked.
+        """
+        dbclass = self.model.__dbclass__
+        if self.__dict__.get("_all_loaded") is not dbclass.__instance_cache__:
+            # Each row self-registers in __instance_cache__.
+            list(self.select_related(*related) if related else self.all())
+            # Remember the dict this load filled, not a bare flag: an identity-map
+            # flush (Evennia's memory brake, ``flush_instance_cache``) swaps in a new
+            # dict, and a flag that outlived it left every later call answering with
+            # whatever rows had been loaded since. The flushed dict is held until this
+            # manager's next call, which is a small price on a table kept whole anyway.
+            self.__dict__["_all_loaded"] = dbclass.__instance_cache__
+        return list(dbclass.__instance_cache__.values())
+
+    def cached_exists(self) -> bool:
+        """Whether the table holds any row, with no query once ``cached_all()`` has run.
+
+        For the question every admin page asks of every one-row config table: may staff
+        still add its row (#5352). A row created or deleted through the ORM in this
+        process is seen at once, because a save registers it in the identity map and a
+        delete removes it.
+        """
+        return bool(self.cached_all())
 
     def flush_all_cache(self) -> None:
         """Clear the stashed full-table-loaded flag on this manager instance.

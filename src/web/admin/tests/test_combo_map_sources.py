@@ -63,3 +63,14 @@ class ComboMapSourcesTest(SimpleTestCase):
 
     def test_every_exclusion_gives_a_reason(self) -> None:
         self.assertEqual([_name((e.model, e.field)) for e in EXCLUDED_FIELDS if not e.reason], [])
+
+    def test_every_source_loaded_whole_has_a_manager_that_can_load_it(self) -> None:
+        """A source not marked ``read_by_query`` is answered from ``cached_all()``."""
+        without = sorted(
+            {
+                _name((source.model, source.field))
+                for source in (*SETTER_SOURCES, *READER_SOURCES)
+                if not source.read_by_query and not hasattr(source.model.objects, "cached_all")
+            }
+        )
+        self.assertEqual(without, [], "Mark each read_by_query, or give its manager cached_all()")

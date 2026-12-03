@@ -743,7 +743,7 @@ class BreathHoldConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second config; there can be only one."""
-        return not BreathHoldConfig.objects.exists()
+        return not BreathHoldConfig.objects.cached_exists()
 
 
 @admin.register(BreathHoldDurationAward)
@@ -795,7 +795,7 @@ class SettleConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second config; there can be only one."""
-        return not SettleConfig.objects.exists()
+        return not SettleConfig.objects.cached_exists()
 
 
 # =============================================================================

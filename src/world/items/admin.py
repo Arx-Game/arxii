@@ -891,7 +891,7 @@ class AudacityTuningAdmin(admin.ModelAdmin):
     )
 
     def has_add_permission(self, request) -> bool:  # noqa: ARG002
-        return not AudacityTuning.objects.exists()
+        return not AudacityTuning.objects.cached_exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
         return False

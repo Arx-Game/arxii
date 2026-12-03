@@ -18,7 +18,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.functional import cached_property
 
-from core.managers import ArxSharedMemoryManager, GuardedSharedMemoryManager
+from core.managers import ArxSharedMemoryManager, CachedAllMixin, GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from core.testing import register_test_cache_flusher
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 _MISSING: object = object()
 
 
-class AffinityInteractionManager(GuardedSharedMemoryManager):
+class AffinityInteractionManager(CachedAllMixin, GuardedSharedMemoryManager):
     """Manager for AffinityInteraction with a cached lookup over the fixed 9-row table.
 
     Test-isolation: the cross-process cache is stored as a class-level dict
@@ -615,7 +615,7 @@ class ResonanceChargeStep(NaturalKeyMixin, SharedMemoryModel):
             raise ValidationError({"starts_at": "A lower step must start at less charge."})
 
 
-class ResonanceAlignmentBoonTierManager(GuardedSharedMemoryManager):
+class ResonanceAlignmentBoonTierManager(CachedAllMixin, GuardedSharedMemoryManager):
     """Manager for ResonanceAlignmentBoonTier with a cached distinct-template set.
 
     Test-isolation: the cross-process cache is stored as a class-level

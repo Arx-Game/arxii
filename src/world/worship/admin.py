@@ -1113,7 +1113,7 @@ class DevotionConfigAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         del request
-        return not DevotionConfig.objects.exists()
+        return not DevotionConfig.objects.cached_exists()
 
     def has_delete_permission(
         self, request: HttpRequest, obj: DevotionConfig | None = None
