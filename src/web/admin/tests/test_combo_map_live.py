@@ -172,6 +172,7 @@ class ReadersTest(ComboMapLiveCase):
             return len(queries)
 
         self._perk_only_situation("First Sight")
+        reads()  # The first read loads the staff-written tables into memory (#5352).
         one = reads()
         self._perk_only_situation("Second Sight")
         self._perk_only_situation("Third Sight")
