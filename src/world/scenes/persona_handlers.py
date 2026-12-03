@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 
 if TYPE_CHECKING:
+    from evennia_extensions.models import PlayerData
     from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona, Scene
 
@@ -45,8 +46,6 @@ class ScenePersonaHandler:
         contract. Every other caller (combat, boundaries, decisive checks, the
         scene-close sweep, etc.) keeps the old default and is unaffected.
         """
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
         room = self.scene.room
         present_ids = None if room is None else {obj.pk for obj in room.contents}
         personas: list[Persona] = []
@@ -57,15 +56,7 @@ class ScenePersonaHandler:
                 player_data = participation.account.player_data
             except ObjectDoesNotExist:
                 continue
-            for character in player_data.get_available_characters():
-                if present_ids is not None and character.pk not in present_ids:
-                    continue
-                try:
-                    sheet = character.sheet_data
-                    persona = active_persona_for_sheet(sheet)
-                except (AttributeError, ObjectDoesNotExist):
-                    continue
-                personas.append(persona)
+            personas.extend(_present_personas(player_data, present_ids))
         return personas
 
     def took_part_sheets(self) -> list[CharacterSheet]:
@@ -117,3 +108,21 @@ class ScenePersonaHandler:
             if sheet is not None and current_player_of(sheet) is not None:
                 sheets.append(sheet)
         return sheets
+
+
+def _present_personas(player_data: PlayerData, present_ids: set[int] | None) -> list[Persona]:
+    """The active persona of each of ``player_data``'s characters among ``present_ids``.
+
+    ``present_ids`` of None keeps every character (a scene with no room).
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    personas: list[Persona] = []
+    for character in player_data.get_available_characters():
+        if present_ids is not None and character.pk not in present_ids:
+            continue
+        try:
+            personas.append(active_persona_for_sheet(character.sheet_data))
+        except (AttributeError, ObjectDoesNotExist):
+            continue
+    return personas
