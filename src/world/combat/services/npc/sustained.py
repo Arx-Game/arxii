@@ -45,7 +45,8 @@ def _mature_sustained_technique(sustained: SustainedAction, round_number: int) -
     player's consent for THIS specific cast — it does not expire at maturation,
     it IS what the player is committing to) and the cast geometry FKs
     (``cast_destination``, ``cast_position_a``, ``cast_position_b``,
-    ``redirect_opponent_target``, ``redirect_object_target``) — these describe
+    ``redirect_opponent_target``, ``redirect_object_target``,
+    ``volatile_object_target``) — these describe
     the declared cast itself, not per-round resolution bookkeeping, so they
     carry forward unchanged into the maturation round.
 

@@ -9,6 +9,8 @@ from world.combat.constants import ActionCategory, SustainedKind
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant, SustainedAction
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.magic.models import Technique
 
 
@@ -18,11 +20,16 @@ class DeclarationRefusedError(ValueError):
     ``code`` is an ``ActionDispatchError`` code; the web dispatch turns it into a 400
     with that code's fixed message. It stays a ``ValueError`` so callers that already
     catch one keep working.
+
+    ``user_message`` is an optional player-safe line the raiser composed from names it
+    knows (a technique, an object); the web dispatch shows it instead of the code's fixed
+    message.
     """
 
-    def __init__(self, msg: str, *, code: str) -> None:
+    def __init__(self, msg: str, *, code: str, user_message: str | None = None) -> None:
         super().__init__(msg)
         self.code = code
+        self.user_message = user_message
 
 
 def _validate_no_pending_sustained(
@@ -187,6 +194,32 @@ def _validate_technique_reach(
 
     if not technique_can_reach(attacker_objectdb, focused_action, target_objectdb):
         raise ActionDispatchError(ActionDispatchError.TARGET_OUT_OF_REACH)
+
+
+def _validate_volatile_target(
+    participant: CombatParticipant,
+    focused_action: Technique | None,
+    volatile_object_target: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any object may be volatile
+    *,
+    has_other_target: bool,
+) -> None:
+    """Raise unless the focused technique can be cast at the volatile object (#4154).
+
+    Nothing to check when the declaration names no object. The object is the cast's one
+    target, so an opponent or ally target beside it is a conflict; a declaration with no
+    focused technique has nothing to cast at it.
+    """
+    from world.combat.services.detonation import refuse_unsettable_volatile_target  # noqa: PLC0415
+
+    if volatile_object_target is None:
+        return
+    if has_other_target:
+        msg = "Cannot target both an object and an opponent or ally."
+        raise DeclarationRefusedError(msg, code=ActionDispatchError.VOLATILE_TARGET_CONFLICT)
+    if focused_action is None:
+        msg = "Cannot set an object off without a focused technique."
+        raise DeclarationRefusedError(msg, code=ActionDispatchError.VOLATILE_TARGET_INVALID)
+    refuse_unsettable_volatile_target(participant, focused_action, volatile_object_target)
 
 
 def _validate_strain_commitment(participant: CombatParticipant, strain_commitment: int) -> None:

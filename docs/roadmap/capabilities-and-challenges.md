@@ -519,6 +519,38 @@ section for the full design.
   chain end to end, with fail-closed negative-direction controls (no technique link → no
   affordance).
 
+### Phase 9: Setting Off Volatile Objects in a Fight — DONE (#4154)
+
+The first place a capability's Application is used inside a fight against a staged object.
+Full behaviour is in `docs/systems/mechanics.md` "Volatile objects" and
+`docs/systems/magic.md` "Cast at a volatile object"; the decisions are ADR-4154-A and the
+amendment to ADR-0124.
+
+- **What was built** - Any character with a capability (from a technique, a trait or a
+  condition) that has an `Application` on a volatile property can set that object off. A
+  bare-object attempt made while a combat declaration window is open is declared as the
+  round's action (`ActionBackend.WORLD_INTERACTION` through `_declare_world_interaction`,
+  minting or reusing the `ChallengeInstance`) and is resolved by the round's declared-challenge
+  post-pass; a success fires the detonation pool for the check's outcome tier. A technique
+  that grants the capability can be cast at the object. Both go through the one service
+  `detonate_volatile_object`, which catches only active ENEMY-allegiance opponents at the
+  object's spot, applies the pool's non-damage effects, spends the object and posts one room
+  line. The guardian redirect uses the same service and no longer hurts player characters or
+  ally opponents.
+- **Reach** - The character must stand at the object's spot or one step away; a cast uses
+  the technique's own reach.
+- **Damage** - A technique trigger deals the cast's per-target damage times
+  `PropertyDetonation.amplify_percent` / 100. Any other source deals the pool's damage for
+  the check's outcome tier. The blast faces the same devastating-action test as a cast, so
+  spectacle credits the setter.
+- **Surfaces** - Telnet `setoff <object>`; "Set off" rows on the combat screen; volatile
+  objects drawn on the battle map; the staff Volatile object kind builder that edits a
+  property, its detonation and its applications on one page and links each default
+  challenge template to the property.
+- **Still open** - Equipment as a capability source (#4445), so a carried torch or crowbar
+  cannot yet set an object off; discovering a hidden volatile object with a check;
+  chain reactions.
+
 ## Cross-System Integration
 
 ### Magic (world/magic)
@@ -556,7 +588,7 @@ section for the full design.
 - **Skill checks** — ChallengeApproach.check_type connects to the check pipeline where skill values matter
 
 ### Items & Equipment (not yet built)
-- **Equipment as capability source** — items will be a fourth source type alongside techniques, traits, and conditions. A lockpick grants lockpicking capability; a fire sword grants fire_generation
+- **Equipment as capability source** — items will be a fourth source type alongside techniques, traits, and conditions. A lockpick grants lockpicking capability; a fire sword grants fire_generation (open as #4445; Phase 9's non-cast set-off offer comes from the bare-object path, which reads every capability source the character has)
 - **Item Properties** — items themselves can have Properties (metallic, magical, fragile) making them targets for Challenges (e.g., a rust spell targets metallic items)
 
 ### Crafting (not yet built)

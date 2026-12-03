@@ -120,6 +120,7 @@ from web.admin.views import (
     toggle_export_exclusion,
     toggle_pin_model,
 )
+from web.admin.volatile_kind_builder.views import volatile_kind, volatile_kind_pick
 from web.admin.vow_builder.views import vow_builder, vow_builder_pick, vow_builder_review
 
 urlpatterns = [
@@ -362,6 +363,9 @@ urlpatterns = [
         soulfray_builder_review,
         name="admin_soulfray_builder_review",
     ),
+    path("_volatile_kind/pick/", volatile_kind_pick, name="admin_volatile_kind_pick"),
+    path("_volatile_kind/new/", volatile_kind, name="admin_volatile_kind_new"),
+    path("_volatile_kind/<int:property_pk>/", volatile_kind, name="admin_volatile_kind"),
     path("_trial_builder/", trial_builder_index, name="admin_trial_builder_index"),
     path("_trial_builder/<int:option_pk>/", trial_builder, name="admin_trial_builder"),
     path(

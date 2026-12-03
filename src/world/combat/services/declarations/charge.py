@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import CombatManeuver, OpponentStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
 from world.scenes.constants import RoundStatus
 
@@ -84,9 +85,9 @@ def declare_charge(
             msg = "Cannot charge: the target is not reachable."
             raise ValueError(msg)
 
-    action, _created = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _created = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": technique,
             "focused_category": technique.action_category,

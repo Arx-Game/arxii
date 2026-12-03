@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
     from world.mechanics.models import ChallengeApproach, ChallengeInstance
-    from world.mechanics.types import ChallengeResolutionResult
+    from world.mechanics.types import AvailableAction, ChallengeResolutionResult
 
 logger = logging.getLogger(__name__)
 
@@ -804,18 +804,46 @@ class ChallengeResolutionRequest:
     actor_label: str
 
 
+def _matching_available_action(
+    req: ChallengeResolutionRequest, available_actions: list[AvailableAction]
+) -> AvailableAction | None:
+    """The available action that matches the declared challenge and approach, prerequisites met."""
+    return next(
+        (
+            a
+            for a in available_actions
+            if (
+                a.challenge_instance_id == req.challenge_instance.pk
+                and a.approach_id == req.approach.pk
+                and a.prerequisite_met
+            )
+        ),
+        None,
+    )
+
+
 def resolve_challenge_declarations(
     requests: list[ChallengeResolutionRequest],
     *,
     broadcast: Callable[[str], None],
+    after_each: Callable[[ChallengeResolutionRequest, ChallengeResolutionResult], None]
+    | None = None,
+    available: Callable[[ChallengeResolutionRequest], list[AvailableAction]] | None = None,
+    on_skip: Callable[[ChallengeResolutionRequest], None] | None = None,
 ) -> list[ChallengeResolutionResult]:
     """Resolve a PRE-ORDERED list of declared challenge actions.
 
     For each request:
 
-    1. Re-validate eligibility via ``get_available_actions`` — skip+log if no match.
+    1. Re-validate eligibility via ``available`` (default ``get_available_actions`` at the
+       challenge's location): an action matching the declared challenge and approach whose
+       prerequisites are met. No match is skipped and logged, and ``on_skip(request)`` is
+       called when given, so the caller can tell the actor why. A fight passes its own
+       availability (``fight_available_actions``), so reach is re-checked here too (#4154).
     2. Call ``resolve_challenge``; skip if outcome is None.
     3. Tell the room the OUTCOME narration when ``outcome.check_result`` is set.
+    4. Call ``after_each(request, outcome)`` when given, before the next request is
+       re-validated, so what one declaration changes (a spent object) is seen by the next.
 
     The narration is the text of the one outcome Interaction ``resolve_challenge`` writes
     for the roll (``outcome_text``), so the roll's check line and the narration are one
@@ -837,19 +865,12 @@ def resolve_challenge_declarations(
 
     outcomes: list[ChallengeResolutionResult] = []
     for req in requests:
-        location = req.challenge_instance.location
-        available_actions = get_available_actions(req.character, location)
-        matching = next(
-            (
-                a
-                for a in available_actions
-                if (
-                    a.challenge_instance_id == req.challenge_instance.pk
-                    and a.approach_id == req.approach.pk
-                )
-            ),
-            None,
+        available_actions = (
+            get_available_actions(req.character, req.challenge_instance.location)
+            if available is None
+            else available(req)
         )
+        matching = _matching_available_action(req, available_actions)
         if matching is None:
             logger.warning(
                 "Skipping deferred challenge declaration for character %s "
@@ -858,6 +879,8 @@ def resolve_challenge_declarations(
                 req.challenge_instance.pk,
                 req.approach.pk,
             )
+            if on_skip is not None:
+                on_skip(req)
             continue
         written: list[str] = []
         outcome = resolve_challenge(
@@ -876,6 +899,8 @@ def resolve_challenge_declarations(
             tell_roller_non_web(req.character, written[0])
         elif outcome.check_result is not None:
             broadcast(_challenge_narration(req, outcome.check_result))
+        if after_each is not None:
+            after_each(req, outcome)
     return outcomes
 
 

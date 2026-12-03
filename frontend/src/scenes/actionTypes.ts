@@ -211,6 +211,24 @@ export interface PlayerAction {
   enchants_strike?: boolean;
   /** The damage types a weapon technique adds to a Strike ("fire"), once each. */
   enchant_damage_types?: string[];
+  /**
+   * The volatile objects in the fight's room this cast can be aimed at (#4154), one "Set off"
+   * target row each. Empty or absent for any other action.
+   */
+  volatile_object_options?: VolatileObjectOption[];
+  /**
+   * The object a challenge or world-interaction action is aimed at (#4154): how the combat
+   * screen tells a "Set off" action from any other. Null or absent when it has no object.
+   */
+  target_object_id?: number | null;
+}
+
+/** A volatile object a cast can be aimed at (#4154), from the technique's action. */
+export interface VolatileObjectOption {
+  object_id: number;
+  object_name: string;
+  position_id: number;
+  position_name: string;
 }
 
 export interface CastPreview {

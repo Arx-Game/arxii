@@ -43,6 +43,7 @@ import {
   TARGET_OUTLINE_HOVER,
   TARGET_OUTLINE_PICKING,
   TERRAIN_TILE,
+  VOLATILE_TEXT,
   center,
   chipWidth,
   fitChipText,
@@ -64,11 +65,21 @@ export interface HeldPlace {
   holder_names: readonly string[];
 }
 
+/** A volatile object at a place (#4154): its name and staff-authored short description. */
+export interface VolatileSpot {
+  id: number;
+  name: string;
+  position_id: number | null;
+  description: string;
+}
+
 export interface BattleMapProps {
   nodes: PositionNodeLike[];
   edges: PositionEdgeLike[];
   occupantsByPosition: Map<number, BattleOccupant[]>;
   heldPositions: readonly HeldPlace[];
+  /** Volatile objects, drawn at their place with their description beneath (#4154). */
+  volatileObjects?: readonly VolatileSpot[];
   moveActions: PlayerAction[];
   /** The place the viewer stands in; a square there is a free step. */
   ownPositionId: number | null;
@@ -124,11 +135,67 @@ function placeSquares(
   return squares;
 }
 
+interface VolatileChipPlacement {
+  id: number;
+  full: string;
+  text: string;
+  y: number;
+}
+
+/**
+ * One chip per volatile object, stacked from `firstY` down the place. A chip is moved down
+ * until its band meets no token's square, so it never covers a token; when no band in the
+ * place is clear it goes just beneath the place.
+ */
+function placeVolatileChips({
+  volatiles,
+  area,
+  tokens,
+  firstY,
+  chipRoom,
+}: {
+  volatiles: readonly VolatileSpot[];
+  area: MapArea;
+  tokens: PlacedToken<BattleOccupant>[];
+  firstY: number;
+  chipRoom: number;
+}): VolatileChipPlacement[] {
+  const bottom = (area.y + area.h) * CELL;
+  const left = area.x * CELL + 3;
+  const covered = (y: number, width: number) =>
+    tokens.some(
+      (t) =>
+        t.x * CELL < left + width &&
+        (t.x + 1) * CELL > left &&
+        t.y * CELL < y + 4 &&
+        (t.y + 1) * CELL > y - 11
+    );
+  const placed: VolatileChipPlacement[] = [];
+  let cursor = firstY;
+  let below = bottom + 15;
+  for (const object of volatiles) {
+    const full = `${object.name} · volatile`;
+    const text = fitChipText(full, chipRoom);
+    const width = chipWidth(text);
+    let y = cursor;
+    while (y + 4 <= bottom && covered(y, width)) y += 4;
+    if (y + 4 > bottom) {
+      y = below;
+      below += 17;
+    } else {
+      cursor = y + 17;
+    }
+    placed.push({ id: object.id, full, text, y });
+  }
+  return placed;
+}
+
 function PlaceArea({
   node,
   area,
   tokens,
   holders,
+  volatiles,
   canMove,
   picking,
   ariaLabel,
@@ -140,6 +207,7 @@ function PlaceArea({
   area: MapArea;
   tokens: PlacedToken<BattleOccupant>[];
   holders: readonly string[] | undefined;
+  volatiles: readonly VolatileSpot[];
   canMove: boolean;
   picking: boolean;
   ariaLabel: string;
@@ -153,7 +221,24 @@ function PlaceArea({
   const nameText = fitChipText(node.name, chipRoom);
   const heldFull = held ? `Held by ${holders!.join(', ')}` : null;
   const heldText = heldFull ? fitChipText(heldFull, chipRoom) : null;
-  const cut = nameText !== node.name || heldText !== heldFull;
+  // Each volatile object is one compact chip, "<name> · volatile"; its description is the
+  // hover title. A chip sits in the first band below the labels that no token covers.
+  const volatileChips = placeVolatileChips({
+    volatiles,
+    area,
+    tokens,
+    firstY: area.y * CELL + 32 + (heldText ? 17 : 0),
+    chipRoom,
+  });
+  const volatileLines = volatiles.flatMap((object) =>
+    object.description === ''
+      ? [`${object.name} · volatile`]
+      : [`${object.name} · volatile: ${object.description}`]
+  );
+  const cut =
+    nameText !== node.name ||
+    heldText !== heldFull ||
+    volatileChips.some((chip) => chip.text !== chip.full);
   const squares = placeSquares(node, area, onPlace);
   return (
     <g
@@ -228,7 +313,11 @@ function PlaceArea({
           onClick={() => onPlace(node.id, null)}
         />
       ))}
-      {cut && <title>{heldFull ? `${node.name}. ${heldFull}` : node.name}</title>}
+      {(cut || volatiles.length > 0) && (
+        <title>
+          {[node.name, heldFull, ...volatileLines].filter((line) => line !== null).join('. ')}
+        </title>
+      )}
       <LabelChip
         x={area.x * CELL + 6}
         y={area.y * CELL + 15}
@@ -239,6 +328,15 @@ function PlaceArea({
       {heldText && (
         <LabelChip x={area.x * CELL + 6} y={area.y * CELL + 32} text={heldText} color="#ff9aa6" />
       )}
+      {volatileChips.map((chip) => (
+        <LabelChip
+          key={`volatile-${node.id}-${chip.id}`}
+          x={area.x * CELL + 6}
+          y={chip.y}
+          text={chip.text}
+          color={VOLATILE_TEXT}
+        />
+      ))}
     </g>
   );
 }
@@ -339,6 +437,7 @@ export function BattleMap({
   edges,
   occupantsByPosition,
   heldPositions,
+  volatileObjects,
   telegraphs,
   moveActions,
   ownPositionId,
@@ -368,6 +467,15 @@ export function BattleMap({
     }
     return map;
   }, [moveActions]);
+
+  const volatilesAt = useMemo(() => {
+    const map = new Map<number, VolatileSpot[]>();
+    for (const object of volatileObjects ?? []) {
+      if (object.position_id === null) continue;
+      map.set(object.position_id, [...(map.get(object.position_id) ?? []), object]);
+    }
+    return map;
+  }, [volatileObjects]);
 
   const heldBy = useMemo(
     () => new Map(heldPositions.map((h) => [h.position_id, h.holder_names])),
@@ -593,6 +701,7 @@ export function BattleMap({
             area={areas.get(node.id)!}
             tokens={groundTokens.get(node.id) ?? []}
             holders={heldBy.get(node.id)}
+            volatiles={volatilesAt.get(node.id) ?? []}
             canMove={moveActionByPositionId.has(node.id)}
             picking={picking}
             ariaLabel={placeAriaLabel(node.name, occupantsByPosition.get(node.id) ?? [])}

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from world.combat.constants import ENTITY_TYPE_PC
+from typing import TYPE_CHECKING
+
+from world.combat.constants import ENTITY_TYPE_PC, CombatAllegiance, OpponentStatus
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -10,6 +12,11 @@ from world.combat.models import (
     RoundChallengeDeclaration,
 )
 from world.mechanics.types import ChallengeResolutionResult
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from world.scenes.round_services import ChallengeResolutionRequest
 
 
 def _resolve_declared_challenges(
@@ -34,6 +41,7 @@ def _resolve_declared_challenges(
     is consistent with the rest of round resolution.
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.combat.services.detonation import fight_available_actions  # noqa: PLC0415
     from world.scenes.round_services import (  # noqa: PLC0415
         ChallengeResolutionRequest,
         resolve_challenge_declarations,
@@ -94,11 +102,19 @@ def _resolve_declared_challenges(
         )
         for decl in ordered
     ]
+    participant_by_character = {
+        decl.participant.character_sheet.character.pk: decl.participant for decl in ordered
+    }
     outcomes = resolve_challenge_declarations(
         requests,
         broadcast=lambda narration: broadcast_action_outcome(
             encounter=encounter, narration=narration
         ),
+        after_each=_set_off_after_each(encounter, participant_by_character),
+        available=lambda req: fight_available_actions(
+            participant_by_character[req.character.pk], req.challenge_instance.location
+        ),
+        on_skip=lambda req: _tell_skipped_setter(participant_by_character[req.character.pk], req),
     )
 
     # Delete all bridge rows for this round inside the outer atomic block.
@@ -108,3 +124,95 @@ def _resolve_declared_challenges(
     ).delete()
 
     return outcomes
+
+
+def _tell_skipped_setter(participant: CombatParticipant, req: ChallengeResolutionRequest) -> None:
+    """Tell a skipped setter privately why their declared set-off did nothing (#4154).
+
+    The object already went up (an earlier setter, cast or redirect spent it this round),
+    or the setter is no longer at its spot or one step away. Any other skip (a capability
+    lost since declaring) says nothing, as before.
+    """
+    from world.combat.services.detonation import (  # noqa: PLC0415
+        ALREADY_GONE_LINE,
+        OUT_OF_REACH_LINE,
+        object_in_reach,
+        tell_setter,
+    )
+    from world.mechanics.models import ObjectProperty  # noqa: PLC0415
+
+    target = req.challenge_instance.target_object
+    target_property = req.approach.application.target_property
+    character = participant.character_sheet.character
+    is_set_off = hasattr(target_property, "detonation")
+    if (
+        is_set_off
+        and not ObjectProperty.objects.filter(object=target, property=target_property).exists()
+    ):
+        tell_setter(character, ALREADY_GONE_LINE, target.db_key)
+    elif not object_in_reach(participant, target):
+        tell_setter(character, OUT_OF_REACH_LINE, target.db_key)
+
+
+def _set_off_after_each(
+    encounter: CombatEncounter, participant_by_character: dict[int, CombatParticipant]
+) -> Callable[[ChallengeResolutionRequest, ChallengeResolutionResult], None]:
+    """The per-declaration step that sets off a volatile object the check just beat (#4154)."""
+
+    def _after_each(req: ChallengeResolutionRequest, result: ChallengeResolutionResult) -> None:
+        _set_off_volatile_object(encounter, participant_by_character[req.character.pk], req, result)
+
+    return _after_each
+
+
+def _set_off_volatile_object(
+    encounter: CombatEncounter,
+    participant: CombatParticipant,
+    req: ChallengeResolutionRequest,
+    result: ChallengeResolutionResult,
+) -> None:
+    """Set off the declared object when its check succeeded and the approach is the trigger.
+
+    The trigger is a successful check on an approach whose Application targets the volatile
+    property the object carries; the check's outcome tier grades the detonation pool. A
+    failed check sets nothing off (the template's own failure consequence already applied).
+    The blast's damage then faces the same devastating-action test a cast's damage does,
+    credited to the setter. Runs between declarations, so the object a first setter spent
+    is gone when the next declaration is revalidated and that one is skipped quietly.
+    """
+    from world.combat.services.detonation import detonate_volatile_object  # noqa: PLC0415
+    from world.combat.services.techniques.spectacle import (  # noqa: PLC0415
+        _maybe_apply_spectacle_for_blast,
+    )
+    from world.combat.types import ActionOutcome  # noqa: PLC0415
+    from world.mechanics.services import volatile_object_property  # noqa: PLC0415
+
+    check = result.check_result
+    if check is None or check.success_level < 1:
+        return
+    target = req.challenge_instance.target_object
+    obj_property = volatile_object_property(target)
+    if obj_property is None or req.approach.application.target_property_id != (
+        obj_property.property_id
+    ):
+        return
+
+    health_before = dict(
+        encounter.opponents.filter(
+            status=OpponentStatus.ACTIVE, allegiance=CombatAllegiance.ENEMY
+        ).values_list("pk", "health")
+    )
+    detonation = detonate_volatile_object(
+        encounter,
+        obj_property,
+        outcome_tier=check.outcome,
+        actor_label=req.actor_label,
+        setter_sheet=participant.character_sheet,
+    )
+    blast = ActionOutcome(
+        entity_type=ENTITY_TYPE_PC,
+        entity_label=req.actor_label,
+        damage_results=list(detonation.damage_results),
+        participant_id=participant.pk,
+    )
+    _maybe_apply_spectacle_for_blast(participant, target.db_key, blast, health_before)

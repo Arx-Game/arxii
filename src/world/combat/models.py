@@ -1977,6 +1977,20 @@ class CombatRoundAction(RelatedCacheClearingMixin, CommittingDeclaration, Shared
             "null means 'away' (the universal fallback)."
         ),
     )
+    # noqa: OBJECTDB_FIELD
+    # ObjectDB by design (#4154): a volatile object can be any object a GM stages a
+    # property on, so a narrower model would exclude the prop case.
+    volatile_object_target = models.ForeignKey(
+        OBJECTS_OBJECTDB_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The volatile object this action sets off, for a technique cast or a "
+            "capability attempt aimed at it (#4154). Null when the action sets off nothing."
+        ),
+    )
     interaction = models.ForeignKey(
         "arxii.Interaction",
         on_delete=models.SET_NULL,
@@ -2012,8 +2026,14 @@ class CombatRoundAction(RelatedCacheClearingMixin, CommittingDeclaration, Shared
 
     def clean(self) -> None:
         super().clean()
-        if self.focused_opponent_target_id and self.focused_ally_target_id:
-            msg = "Action cannot target both an opponent and an ally simultaneously."
+        # A cast names at most one target: an opponent, an ally or a volatile object (#4154).
+        targets = [
+            self.focused_opponent_target_id,
+            self.focused_ally_target_id,
+            self.volatile_object_target_id,
+        ]
+        if sum(target is not None for target in targets) > 1:
+            msg = "Action can target only one of an opponent, an ally or an object."
             raise ValidationError(msg)
         if self.redirect_opponent_target_id and self.redirect_object_target_id:
             msg = "A redirect declaration cannot target both an enemy and an object."

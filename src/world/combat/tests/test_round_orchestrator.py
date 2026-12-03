@@ -853,7 +853,7 @@ class ResolveDeclaredChallengesTests(TestCase):
         cap_source = _make_dummy_capability_source()
 
         def patched_get_available_actions(
-            character: object, location: object, **kwargs: object
+            character: object, location: object, capability_sources: object = None
         ) -> list[AvailableAction]:
             """Return the appropriate AvailableAction by challenge instance location."""
             if character == participant1.character_sheet.character:
@@ -1097,7 +1097,7 @@ class ResolveDeclaredChallengesTests(TestCase):
         cap_source = _make_dummy_capability_source()
 
         def patched_get_available_actions(
-            character: object, location: object, **kwargs: object
+            character: object, location: object, capability_sources: object = None
         ) -> list[AvailableAction]:
             if character == participant_eligible.character_sheet.character:
                 return [

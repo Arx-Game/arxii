@@ -1,0 +1,11 @@
+{% comment %}
+One field as admin's aligned form row (the markup `admin/includes/fieldset.html` emits
+and `forms.css` styles): the label in the label column, the widget beside it, the help
+line under the widget. Takes `field` (a bound field).
+{% endcomment %}
+<div class="form-row{% if field.errors %} errors{% endif %}">{{ field.errors }}
+  <div>
+    <div class="flex-container">{{ field.label_tag }}{{ field }}</div>
+    {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+  </div>
+</div>

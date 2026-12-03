@@ -73,12 +73,17 @@ def is_attack_on_opponent(action: CombatRoundAction) -> bool:
     """Whether ``action``'s roll is an attack aimed at an opponent (#4858).
 
     Intensity helps attacks only: the to-hit bonus and the miss surge both ask this. A
-    Strike, a technique or charge at an opponent, and a joust pass are attacks; a heal, a
-    ward, a buff, or a cast at oneself or an ally is not.
+    Strike, a technique or charge at an opponent, and a joust pass are attacks, and so is
+    a cast at a volatile object (#4154: its blast catches the enemies at the object's
+    spot); a heal, a ward, a buff, or a cast at oneself or an ally is not.
     """
     from world.combat.constants import CombatManeuver  # noqa: PLC0415
 
-    return action.focused_opponent_target_id is not None or action.maneuver == CombatManeuver.JOUST
+    return (
+        action.focused_opponent_target_id is not None
+        or action.volatile_object_target_id is not None
+        or action.maneuver == CombatManeuver.JOUST
+    )
 
 
 def intensity_to_hit_contribution(

@@ -10,6 +10,7 @@ from world.combat.constants import (
     SurgeTriggerKind,
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _social_verb_success_level
 from world.combat.services.encounter.config import get_social_maneuver_config
 from world.combat.services.encounter.threat import accumulate_threat
@@ -78,9 +79,9 @@ def declare_taunt(
             raise ValueError(msg)
         opponent_target = target
 
-    action, _ = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _ = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": None,
             "focused_category": None,

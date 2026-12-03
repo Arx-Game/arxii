@@ -98,7 +98,9 @@ def _build_affected_targets(
     - opponent target → opp.objectdb (always present after CombatOpponent refactor;
       None-guarded for pathological state)
     - ally target → ally.character_sheet.character
-    - both null → empty list
+    - both null → empty list. A cast at a volatile object (#4154) lands here on purpose:
+      the object is not a target of the technique's own effects; the detonation pool
+      supplies the non-damage effects and the combat list shows who the blast caught.
     """
     targets: list = []
     seen: set[int] = set()
@@ -317,8 +319,20 @@ def finds_no_one_in_reach(
     the declare-time reach gate is re-checked live. A single opponent or ally target
     fizzles when out of reach. An AREA / FILTERED_GROUP cast fizzles only when it had
     opponents to act on and none of them is still in reach. Unplaced combatants and
-    self-targeted casts never fizzle.
+    self-targeted casts never fizzle. A cast at a volatile object (#4154) is re-checked the
+    same way: it fizzles when the object's spot has left the technique's reach, and only
+    then. An empty spot is a blast that catches no one, not a cast with nothing to hit.
     """
+    if action.volatile_object_target_id is not None:
+        from world.combat.reach import technique_can_reach  # noqa: PLC0415
+        from world.combat.services.detonation import volatile_target_of  # noqa: PLC0415
+
+        target = volatile_target_of(action)
+        # An object gone since the declaration is not out of reach: the cast resolves and
+        # its caster is told it already went up.
+        return target is not None and not technique_can_reach(
+            participant.character_sheet.character, technique, target
+        )
     if technique.target_type in (ActionTargetType.AREA, ActionTargetType.FILTERED_GROUP):
         candidates = aoe_opponent_candidates(participant, action, technique)
         return bool(candidates) and not opponents_in_reach(

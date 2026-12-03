@@ -968,8 +968,12 @@ class CombatEncounterViewSet(ModelViewSet):
                 {"detail": _ERR_NOT_PARTICIPANT},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        current_action = self._current_round_action(participant, encounter)
-        if not current_action:
+        from world.combat.services.declarations.round_action import (  # noqa: PLC0415
+            has_declared_this_round,
+        )
+
+        # A declared object action (a set-off) is a declared action too (#4154).
+        if not has_declared_this_round(participant, encounter.round_number):
             return Response(
                 {"detail": _ERR_NO_ACTION},
                 status=status.HTTP_400_BAD_REQUEST,

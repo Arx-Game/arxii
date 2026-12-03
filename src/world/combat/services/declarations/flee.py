@@ -27,6 +27,7 @@ from world.combat.models import (
     EngagementLock,
     FleeTierModifier,
 )
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _record_combat_consequence
 from world.combat.services.encounter.config import get_flee_config
 from world.combat.services.techniques.kindled_deed import award_rolled
@@ -73,9 +74,9 @@ def declare_flee(participant: CombatParticipant) -> CombatRoundAction:
     if is_dead(participant.character_sheet):
         msg = "Cannot flee: character is dead."
         raise ValueError(msg)
-    action, _ = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _ = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": None,
             "focused_category": None,

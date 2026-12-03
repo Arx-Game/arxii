@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from world.combat.constants import PaceMode, ParticipantStatus
 from world.combat.models import CombatEncounter, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.round_action import object_action_participant_ids
 from world.combat.services.rounds.resolution import resolve_round
 from world.combat.types import RoundResolutionResult
 from world.scenes.constants import RoundStatus
@@ -26,8 +27,9 @@ def maybe_resolve_on_ready(encounter: CombatEncounter) -> RoundResolutionResult 
     Only applies in ``PaceMode.READY`` — ``TIMED`` encounters keep resolving via
     the game-clock sweep (``check_and_resolve_timed_encounters``); ``MANUAL``
     encounters resolve only on an explicit GM/force-resolve call. Compares the
-    ACTIVE participant count against this round's ``is_ready=True``
-    ``CombatRoundAction`` count; when they're equal (and non-zero — an
+    ACTIVE participants against those ready this round: an ``is_ready=True``
+    ``CombatRoundAction``, or a declared object action (a set-off, #4154,
+    ``object_action_participant_ids``); when every one is ready (and non-zero — an
     encounter with no active participants never fires), ``resolve_round`` is
     called. Returns the resolution result, or ``None`` when the round didn't
     resolve.
@@ -37,19 +39,25 @@ def maybe_resolve_on_ready(encounter: CombatEncounter) -> RoundResolutionResult 
     if encounter.status != RoundStatus.DECLARING:
         return None
 
-    active_count = CombatParticipant.objects.filter(
-        encounter=encounter,
-        status=ParticipantStatus.ACTIVE,
-    ).count()
-    if active_count == 0:
+    active_ids = list(
+        CombatParticipant.objects.filter(
+            encounter=encounter,
+            status=ParticipantStatus.ACTIVE,
+        ).values_list("pk", flat=True)
+    )
+    if not active_ids:
         return None
 
-    ready_count = CombatRoundAction.objects.filter(
-        participant__encounter=encounter,
-        round_number=encounter.round_number,
-        is_ready=True,
-    ).count()
-    if ready_count != active_count:
+    ready_ids = set(
+        CombatRoundAction.objects.filter(
+            participant_id__in=active_ids,
+            round_number=encounter.round_number,
+            is_ready=True,
+        ).values_list("participant_id", flat=True)
+    )
+    # A declared object action (a set-off) counts as ready (#4154).
+    ready_ids |= object_action_participant_ids(active_ids, encounter.round_number)
+    if len(ready_ids) != len(active_ids):
         return None
 
     return resolve_round(encounter)

@@ -1513,6 +1513,47 @@ A superuser admin page for "I want people to be able to do X": one page per `App
 
 Full reference: `docs/systems/mechanics.md` "Power Builder".
 
+## Volatile object kind builder (#4154)
+
+A superuser admin page for one kind of volatile object: the `Property`, its
+`PropertyDetonation` (consequence pool and `amplify_percent`) and the `Application` rows
+that pair a capability with it, on one page in one save. `web/admin/volatile_kind_builder/`
+(`views.py`: `volatile_kind`, `volatile_kind_pick`; `forms.py`; `live.py`, pure reads;
+`save.py`), templates in `web/templates/admin/volatile_kind_builder/`. URLs
+`_volatile_kind/pick/` (`?pk=` a property with a detonation, 400 otherwise),
+`_volatile_kind/new/`, `_volatile_kind/<property_pk>/`. The existing separate admins stay.
+
+- **Four fieldsets** - The property (name, category, short description); When it goes off
+  (the pool, its entries read-only by outcome tier with each consequence's effects on one
+  line and its narration, the amplify percent); Which capabilities can set it off (one row per
+  `Application` whose `target_property` is this property, plus a blank row and "+ add
+  another"); Where it is used (read-only: objects carrying the property, in how many rooms,
+  and situation templates whose challenge templates list it). The submit row is admin's own
+  three buttons (Save, Save and add another, Save and continue editing).
+- **Plain forms, so a refusal writes nothing** - every form is a `Form`, not a `ModelForm`;
+  the view assigns cleaned values only after all are valid, inside one `transaction.atomic()`,
+  with every row the save can write kept in a `CacheGuard` and restored on any path that does
+  not commit.
+- **A default challenge lists the property** - saving an application with a default template
+  also get-or-creates a `ChallengeTemplateProperty` (value 1, the plain "acts on this
+  property" link the seeders write) for that template and property: the combat path offers
+  and re-validates a set-off only when the template lists the property. The builder never
+  removes an old `ChallengeTemplateProperty` link when an application's default template
+  changes, because the template may be shared or the link may have been authored by hand; remove
+  a stale one in the existing admin. The save also creates the application's
+  `ChallengeApproach` on that template (`_ensure_approach`), copying the check type from the
+  template's first approach and crediting it; a template with no approach to copy from is
+  refused by name ("<template> has no approach to copy a check type from. Give it one
+  first."). The default-template field's help text says the template's own success effects
+  also apply when the object is set off.
+- **Credit** - the property and each application the save wrote are `stamp_written` to the
+  operator's contributor; an unlinked operator sees the setup guidance and nothing saves.
+- **Ways in** - the "Open in the Volatile object kind builder" object tool on a
+  `PropertyDetonation` change form (`links.builder_url`) and an object tool on its changelist
+  (`admin/arxii/propertydetonation/change_list_object_tools.html`).
+- Links `admin/css/forms.css` itself (#3667). Journeys:
+  `src/integration_tests/test_volatile_object_kind_builder_journeys.py`.
+
 ## Combo map (#4891, slice 3 of #4843)
 
 **Purpose:** one read-only page per condition property and per condition template: the

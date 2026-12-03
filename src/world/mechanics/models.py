@@ -8,7 +8,7 @@ are collected, stacked, and applied to checks and other game mechanics.
 """
 
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,6 +18,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.mixins import RelatedCacheClearingMixin
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -1310,8 +1311,14 @@ class Property(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return self.name
 
 
-class ChallengeTemplateProperty(SharedMemoryModel):
-    """Through model for ChallengeTemplate → Property M2M with value."""
+class ChallengeTemplateProperty(RelatedCacheClearingMixin, SharedMemoryModel):
+    """Through model for ChallengeTemplate → Property M2M with value.
+
+    Saving or deleting a row clears its template's cached lists (#4154), so a template a
+    long-lived process holds sees a property linked by the builder or an admin inline.
+    """
+
+    related_cache_fields: ClassVar[list[str]] = ["challenge_template"]
 
     challenge_template = models.ForeignKey(
         "ChallengeTemplate",
@@ -1432,10 +1439,11 @@ class PropertyDetonation(SharedMemoryModel):
 
     An object is volatile when it holds an ``ObjectProperty`` whose ``property``
     has a ``PropertyDetonation`` row (see ``Property.detonation``, the OneToOne
-    reverse accessor). Combat redirect resolution (#2210) fires
-    ``consequence_pool`` against everyone positioned at the volatile object's
-    Position when a guardian redirects saved damage into it, then deletes the
-    triggering ``ObjectProperty`` row — the volatility is spent, not reusable.
+    reverse accessor). When the object goes off, ``consequence_pool`` catches the
+    enemy opponents positioned at the volatile object's Position, for every
+    trigger (a guardian's redirect of saved damage, a technique cast, a capability
+    attempt), then the triggering ``ObjectProperty`` row is deleted: the volatility
+    is spent, not reusable.
     """
 
     property = models.OneToOneField(
@@ -1447,7 +1455,14 @@ class PropertyDetonation(SharedMemoryModel):
         _CONSEQUENCE_POOL_MODEL,
         on_delete=models.PROTECT,
         related_name="property_detonations",
-        help_text="Graded/deterministic payload fired against everyone at the object's position.",
+        help_text="Graded/deterministic payload caught by the enemies at the object's position.",
+    )
+    amplify_percent = models.PositiveSmallIntegerField(
+        default=100,
+        help_text=(
+            "For a technique trigger only: the multiplier on each enemy's cast damage. "
+            "100 is the cast's own damage; 150 is one and a half times."
+        ),
     )
     description = models.TextField(blank=True)
 
@@ -1811,7 +1826,9 @@ class ChallengeTemplateConsequence(SharedMemoryModel):
         return f"{self.challenge_template.name}: {self.consequence.label}"
 
 
-class ChallengeApproach(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class ChallengeApproach(
+    RelatedCacheClearingMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel
+):
     """
     A way to resolve a Challenge, linking an Application to a check type.
 
@@ -1822,7 +1839,12 @@ class ChallengeApproach(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     ``challenge_approach_unique_per_template`` constraint already enforces this
     as the true minimal uniqueness (a Challenge offers at most one approach per
     Application), so no new DB constraint was needed to add the natural key.
+
+    Saving or deleting one clears its template's cached lists (#4154), as
+    ``ChallengeTemplateProperty`` does.
     """
+
+    related_cache_fields: ClassVar[list[str]] = ["challenge_template"]
 
     challenge_template = models.ForeignKey(
         ChallengeTemplate,

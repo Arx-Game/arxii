@@ -844,6 +844,19 @@ class TestDispatchPlayerActionChallengeDeferred(django.test.TestCase):
         cls.challenge_instance, cls.approach, cls.capability, cls.check_type = (
             _make_challenge_setup(cls.sheet, cls.room)
         )
+        # In a fight a technique's capability is used by casting it (#4154), so the
+        # object action needs a source of its own: a trait that derives the capability.
+        from decimal import Decimal
+
+        from world.mechanics.factories import TraitCapabilityDerivationFactory
+        from world.traits.factories import StatTraitFactory
+        from world.traits.models import CharacterTraitValue
+
+        trait = StatTraitFactory(name="Deferred challenge strength")
+        TraitCapabilityDerivationFactory(
+            trait=trait, capability=cls.capability, base_value=0, trait_multiplier=Decimal(1)
+        )
+        CharacterTraitValue.objects.create(character=cls.sheet, trait=trait, value=5)
 
     def setUp(self) -> None:
         self._difficulty_patch = _MODERATE_DIFFICULTY_PATCH

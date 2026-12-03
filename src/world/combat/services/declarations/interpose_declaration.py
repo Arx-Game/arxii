@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.services.declarations.redirect import _validate_redirect_declaration
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
 from world.scenes.constants import RoundStatus
 
@@ -97,9 +98,9 @@ def declare_interpose(  # noqa: PLR0913 - interpose declaration requires all red
 
     _validate_redirect_declaration(encounter, redirect_opponent_target, redirect_object_target)
 
-    action, _ = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _ = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": technique,
             "focused_category": None,

@@ -733,7 +733,7 @@ class TargetMenuAPITests(TestCase):
         )
         null = replace(actual, target_object=None, challenge_instance_id=999991)
         with patch(
-            "actions.target_menu.get_available_actions",
+            "actions.target_menu.reachable_available_actions",
             return_value=[null, actual, actual],
         ):
             rows = [

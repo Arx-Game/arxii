@@ -72,6 +72,7 @@ import dataclasses
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 
 from actions.constants import ActionBackend, ActionCategory, TargetKind
 from actions.errors import ActionDispatchError
@@ -105,8 +106,11 @@ if TYPE_CHECKING:
     from world.areas.positioning.models import Position
     from world.character_sheets.models import CharacterSheet
     from world.combat.types import PassOption
+    from world.conditions.models import ConditionTemplate
     from world.consent.models import SocialConsentCategory
     from world.magic.models import CharacterAnima, Resonance, Technique
+    from world.magic.types.kindling import KindledResonance
+    from world.magic.types.techniques import CastResonanceOption
     from world.mechanics.types import AvailableAction
     from world.scenes.action_availability import AvailableEnhancement
 
@@ -122,6 +126,23 @@ _UNSET = object()
 SERVER_SUPPLIED_KWARGS = frozenset({"account"})
 
 _TELNET_CONFIRM_LINE = "Send the command again to go ahead."
+
+
+def _route_world_interaction(
+    character: ObjectDB,
+    sheet: CharacterSheet | None,
+    ref: ActionRef,
+    ctx: RoundContext | None,
+) -> DispatchResult:
+    """Route a WORLD_INTERACTION ref (#2503): mint + resolve immediately.
+
+    In a fight with the declaration window open it is the round's declared action
+    instead (#4154): a combatant must not act outside the round.
+    """
+    _refuse_closed_combat_round(ctx)
+    if _is_open_combat_declaration(ctx):
+        return _declare_world_interaction(character, sheet, ref, ctx)  # type: ignore[arg-type] — a combat ctx exists only when a sheet resolved
+    return _dispatch_world_interaction(character, ref, ctx)
 
 
 def dispatch_player_action(
@@ -174,10 +195,8 @@ def dispatch_player_action(
     if ref.backend == ActionBackend.REGISTRY:
         return _dispatch_registry(character, ref, kwargs, ctx)
 
-    # WORLD_INTERACTION (#2503): bare-object affordance — mint + resolve immediately,
-    # no round-declaration gating (mirrors REGISTRY's always-immediate treatment).
     if ref.backend == ActionBackend.WORLD_INTERACTION:
-        return _dispatch_world_interaction(character, ref, ctx)
+        return _route_world_interaction(character, sheet, ref, ctx)
 
     # SCENE_ADAPTIVE: anti-spam gated, then immediate or declaration-deferred.
     if ref.backend == ActionBackend.SCENE_ADAPTIVE:
@@ -185,6 +204,7 @@ def dispatch_player_action(
 
     # Step 2: recover authoritative resolution inputs (validates ref against current availability).
     if ref.backend == ActionBackend.CHALLENGE:
+        _refuse_closed_combat_round(ctx)
         avail = _find_available_action_for_ref(character, ref)
         if from_telnet:
             # The confirmation reads the card, so it is built for this one match.
@@ -218,6 +238,7 @@ def dispatch_player_action(
         # Attempt presence-gated resolution: once every present ACTIVE participant has
         # declared, the social round resolves automatically.
         _maybe_resolve_scene_round(ctx)
+        _maybe_resolve_combat_round_on_ready(ctx)
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
@@ -474,16 +495,85 @@ def _dispatch_world_interaction(
     )
 
 
+def _refuse_closed_combat_round(ctx: RoundContext | None) -> None:
+    """Refuse an object action from a fighter while the round is not taking declarations.
+
+    In a fight an object action is the round's declared action (#4154); while the round
+    resolves or waits between rounds it is neither declared nor resolved on the spot, so a
+    combatant never acts outside the round.
+
+    Raises:
+        ActionDispatchError: ``ROUND_DECLARATION_CLOSED`` for a combat round not DECLARING.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+
+    if isinstance(ctx, CombatRoundContext) and not ctx.is_declaration_open:
+        raise ActionDispatchError(ActionDispatchError.ROUND_DECLARATION_CLOSED)
+
+
+def _is_open_combat_declaration(ctx: RoundContext | None) -> bool:
+    """True when *ctx* is a combat round whose declaration window is open."""
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+
+    return isinstance(ctx, CombatRoundContext) and ctx.is_declaration_open
+
+
+def _declare_world_interaction(
+    character: ObjectDB,
+    sheet: CharacterSheet,
+    ref: ActionRef,
+    ctx: RoundContext,
+) -> DispatchResult:
+    """Declare a bare-object attempt as the character's action for the round (#4154).
+
+    Validates *ref* against current availability (the position gate included), then
+    gets or mints the challenge for the object: an active instance of the same template at
+    the same place and object is reused (a second setter joins the first's), otherwise
+    one is minted. The attempt is recorded as an ordinary challenge declaration, so the
+    round's post-pass rolls it in initiative order and revalidates it like any other.
+    Returns deferred: nothing happens until the round resolves.
+    """
+    # Deferred import: challenge_resolution imports actions.services; top-level would cycle.
+    from world.mechanics.challenge_resolution import instantiate_challenge  # noqa: PLC0415
+    from world.mechanics.models import ChallengeInstance  # noqa: PLC0415
+
+    avail = _find_available_action_for_world_interaction_ref(character, ref, allow_minted=True)
+    with transaction.atomic():
+        if avail.challenge_instance_id is None:
+            location = character.db_location
+            template = avail.resolved_default_template
+            target_object = avail.target_object
+            if location is None or template is None or target_object is None:
+                # Defensive: a bare-object AvailableAction always carries all three.
+                raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+            instance = ChallengeInstance.objects.filter(
+                template=template, location=location, target_object=target_object, is_active=True
+            ).first() or instantiate_challenge(
+                template, location=location, target_object=target_object
+            )
+            avail = dataclasses.replace(
+                avail,
+                challenge_instance_id=instance.pk,
+                approach_id=avail.resolved_challenge_approach.pk,  # type: ignore[union-attr]
+                resolved_challenge_instance=instance,
+            )
+        ctx.record_declaration(sheet, _avail_to_player_action(avail), {})
+    _maybe_resolve_combat_round_on_ready(ctx)
+    return DispatchResult(backend=ActionBackend.WORLD_INTERACTION, deferred=True)
+
+
 def _find_available_action_for_world_interaction_ref(
-    character: ObjectDB, ref: ActionRef
+    character: ObjectDB, ref: ActionRef, *, allow_minted: bool = False
 ) -> AvailableAction:
     """Find the synthesized bare-object ``AvailableAction`` matching *ref* (#2503).
 
-    Recomputes ``get_available_actions`` fresh (no caching) and matches on
+    Recomputes the character's reachable actions fresh (no caching) and matches on
     ``(application_id, target_object_id)`` — the two ids stable before any
     ``ChallengeInstance`` exists. Only matches synthesized entries
     (``challenge_instance_id is None``); an authored CHALLENGE action can never
-    satisfy a WORLD_INTERACTION ref.
+    satisfy a WORLD_INTERACTION ref, unless ``allow_minted`` is set (#4154): a
+    declaration in a fight also matches the challenge an earlier attempt minted for the
+    same application and object, so a second setter holding the same ref still finds it.
 
     Raises:
         ActionDispatchError: With ``UNKNOWN_ACTION_REF`` if no match found.
@@ -492,17 +582,49 @@ def _find_available_action_for_world_interaction_ref(
     if location is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
-    available = get_available_actions(character, location)
-    for avail in available:
-        if (
-            avail.challenge_instance_id is None
-            and avail.target_object is not None
-            and avail.application_id == ref.application_id
-            and avail.target_object.pk == ref.target_object_id
-        ):
+    for avail in reachable_available_actions(character, location):
+        if avail.application_id != ref.application_id:
+            continue
+        if avail.challenge_instance_id is None:
+            target = avail.target_object
+        elif allow_minted and avail.resolved_challenge_instance is not None:
+            target = avail.resolved_challenge_instance.target_object
+        else:
+            continue
+        # A greyed-out entry (unmet prerequisites) is shown, never dispatchable (#4154).
+        if target is not None and target.pk == ref.target_object_id and avail.prerequisite_met:
             return avail
 
     raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+
+
+def reachable_available_actions(
+    character: ObjectDB,
+    location: ObjectDB,  # noqa: OBJECTDB_PARAM - a room, whatever its typeclass
+    *,
+    with_cards: bool = False,
+) -> list[AvailableAction]:
+    """The actions *character* can take at *location*, with the fight rules applied (#4154).
+
+    Outside a fight this is ``get_available_actions``. In a fight it is
+    ``fight_available_actions``: a technique's capability is used by casting it, never
+    through an object action, and an object out of reach is not offered. Every read of
+    availability a player acts on goes through here (the action list, the target menu and
+    the dispatch checks), so a forged ref for an object across the room is refused like one
+    that was never offered.
+    """
+    sheet = _get_character_sheet(character)
+    if sheet is not None:
+        from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+        from world.combat.services.detonation import fight_available_actions  # noqa: PLC0415
+
+        combat_ctx = resolve_combat_round_context(sheet)
+        if combat_ctx is not None:
+            actions = fight_available_actions(combat_ctx.participant, location)
+            if with_cards:
+                attach_check_cards(character, actions, location)
+            return actions
+    return get_available_actions(character, location, with_cards=with_cards)
 
 
 def _tick_scene_round_if_active(ctx: RoundContext | None) -> None:
@@ -548,6 +670,22 @@ def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:
         from world.scenes.round_services import maybe_resolve_scene_round  # noqa: PLC0415
 
         maybe_resolve_scene_round(ctx.scene_round)
+
+
+def _maybe_resolve_combat_round_on_ready(ctx: RoundContext | None) -> None:
+    """Resolve a READY-pace fight now if this object action was the last to be ready (#4154).
+
+    A declared object action (a set-off) counts as ready, so the setter may be the last
+    participant the round waits on; this runs the same check ``ReadyAction`` does.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+
+    if isinstance(ctx, CombatRoundContext):
+        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+            maybe_resolve_on_ready,
+        )
+
+        maybe_resolve_on_ready(ctx.participant.encounter)
 
 
 def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[PlayerAction]:
@@ -627,7 +765,7 @@ def _challenge_actions(character: ObjectDB, *, with_cards: bool = False) -> list
     if location is None:
         return []
 
-    available = get_available_actions(character, location, with_cards=with_cards)
+    available = reachable_available_actions(character, location, with_cards=with_cards)
     result: list[PlayerAction] = []
 
     for avail in available:
@@ -791,11 +929,11 @@ def _combat_actions(
     # Soulfray + fury declaration context (#1543). One soulfray lookup per
     # character; fury tiers are a small authored catalog; anchors are the
     # caster's consented relationships with a non-zero bond.
+    from world.combat.services.detonation import volatile_cast_targets  # noqa: PLC0415
     from world.magic.services.capability_requirements import (  # noqa: PLC0415
         technique_performable,
     )
     from world.magic.services.cast_resonance_options import (  # noqa: PLC0415
-        cast_resonance_options,
         kindling_by_resonance,
     )
     from world.magic.services.magic_skills import cast_check_type  # noqa: PLC0415
@@ -831,6 +969,10 @@ def _combat_actions(
     result: list[PlayerAction] = []
     # #5125: the Primum lines of one gift in this room, read once for all its techniques.
     lines_cache: dict = {}
+    # #4154: the volatile objects each technique can be cast at, read once for every technique.
+    volatile_options = (
+        volatile_cast_targets(combat_round.participant, techniques) if combat_round else {}
+    )
     for technique in techniques:
         if not technique_performable(character, technique):
             continue
@@ -873,30 +1015,23 @@ def _combat_actions(
                 action_category=technique.action_category,
                 reach=technique.reach,
                 protective_flavor=protective_flavor,
-                reactive_anima_cost=(
-                    protective_template.reactive_anima_cost if protective_template else None
-                ),
+                reactive_anima_cost=_reactive_anima_cost(protective_template),
                 position_target_shape=position_target_shape(technique),
                 soulfray_warning=preview.soulfray_warning,
                 available_fury_tiers=fury_tiers,
                 eligible_fury_resonances=eligible_fury_resonances,
                 # A Strike names no resonance, so a technique that enchants one is always worked
                 # in the default resonance and offers no options (#5231).
-                cast_resonance_options=(
-                    ()
-                    if technique.enchants_strike
-                    else tuple(
-                        cast_resonance_options(
-                            character,
-                            technique,
-                            sheet=sheet,
-                            kindling=kindling,
-                            alt_resonance=alt_resonance,
-                            lines_cache=lines_cache,
-                        )
-                    )
+                cast_resonance_options=_cast_resonance_option_tuple(
+                    character,
+                    technique,
+                    sheet=sheet,
+                    kindling=kindling,
+                    alt_resonance=alt_resonance,
+                    lines_cache=lines_cache,
                 ),
                 is_ultimate=technique.is_ultimate,
+                volatile_object_options=tuple(volatile_options.get(technique.pk, ())),
                 cast_preview=preview,
                 enchants_strike=technique.enchants_strike,
                 enchant_damage_types=_enchant_damage_types(technique),
@@ -904,6 +1039,43 @@ def _combat_actions(
         )
 
     return result
+
+
+def _reactive_anima_cost(protective_template: ConditionTemplate | None) -> int | None:
+    """The anima a guardian declaration's protective condition costs when it reacts, if any."""
+    return protective_template.reactive_anima_cost if protective_template else None
+
+
+def _cast_resonance_option_tuple(  # noqa: PLR0913 - the caller hands in what it reads once
+    character: ObjectDB,
+    technique: Technique,
+    *,
+    sheet: CharacterSheet,
+    kindling: dict[int, KindledResonance],
+    alt_resonance: Resonance | None | object,
+    lines_cache: dict,
+) -> tuple[CastResonanceOption, ...]:
+    """The resonances a cast may be worked in (#5231).
+
+    A Strike names no resonance, so a technique that enchants one is always worked in the
+    default resonance and offers no options.
+    """
+    from world.magic.services.cast_resonance_options import (  # noqa: PLC0415
+        cast_resonance_options,
+    )
+
+    if technique.enchants_strike:
+        return ()
+    return tuple(
+        cast_resonance_options(
+            character,
+            technique,
+            sheet=sheet,
+            kindling=kindling,
+            alt_resonance=alt_resonance,
+            lines_cache=lines_cache,
+        )
+    )
 
 
 def _enchant_damage_types(technique: Technique) -> tuple[str, ...]:
@@ -1224,11 +1396,13 @@ def _find_available_action_for_ref(character: ObjectDB, ref: ActionRef) -> Avail
     if location is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
 
-    available = get_available_actions(character, location)
+    available = reachable_available_actions(character, location)
     for avail in available:
         if (
             avail.challenge_instance_id == ref.challenge_instance_id
             and avail.approach_id == ref.approach_id
+            # A greyed-out entry (unmet prerequisites) is shown, never dispatchable (#4154).
+            and avail.prerequisite_met
         ):
             return avail
 
@@ -1275,8 +1449,10 @@ def _avail_to_player_action(avail: AvailableAction) -> PlayerAction:
             check_card=avail.check_card,
             prerequisite_met=avail.prerequisite_met,
             prerequisite_reasons=avail.prerequisite_reasons,
+            target_object_id=avail.target_object.pk,
         )
 
+    instance = avail.resolved_challenge_instance
     ref = ActionRef(
         backend=ActionBackend.CHALLENGE,
         challenge_instance_id=avail.challenge_instance_id,
@@ -1292,6 +1468,7 @@ def _avail_to_player_action(avail: AvailableAction) -> PlayerAction:
         check_card=avail.check_card,
         prerequisite_met=avail.prerequisite_met,
         prerequisite_reasons=avail.prerequisite_reasons,
+        target_object_id=instance.target_object_id if instance is not None else None,
     )
 
 

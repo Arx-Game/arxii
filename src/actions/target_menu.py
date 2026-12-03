@@ -7,7 +7,7 @@ from typing import Any
 from django.core import signing
 
 from actions.constants import ActionBackend
-from actions.player_interface import _avail_to_player_action
+from actions.player_interface import _avail_to_player_action, reachable_available_actions
 from actions.registry import get_action
 from actions.target_menu_serializers import MenuEntrySerializer
 from actions.target_menu_types import (
@@ -18,7 +18,7 @@ from actions.target_menu_types import (
 )
 from actions.target_resolution import resolve_menu_target
 from actions.types import ActionRef
-from world.mechanics.services import attach_check_cards, get_available_actions
+from world.mechanics.services import attach_check_cards
 
 ACTION_GIVE = "give"
 ACTION_PUT_IN = "put_in"
@@ -231,7 +231,7 @@ def _authored_entries(actor: Any, resolved: Any) -> list[dict[str, Any]]:
     ):
         return []
     matched = []
-    for index, avail in enumerate(get_available_actions(actor, actor.location)):
+    for index, avail in enumerate(reachable_available_actions(actor, actor.location)):
         instance = avail.resolved_challenge_instance
         if instance is None:
             target = avail.target_object

@@ -152,9 +152,10 @@ def _berserk_of(character):
 # resist roll (the player's roll modifier, worn item modifiers, the fighting seat and the
 # Path); the Strike weapons' check types (#4858); and the round's actions, surges, marks,
 # pending attacks, turn order, held places, volatile objects, pending selections, sustained
-# actions and protections. The check ladder, the modifier tables and each check type's,
-# chart's, condition's and sheet's own rows are served from memory.
-COMPELLED_READ_QUERIES = 32
+# actions and protections; and the viewer's own declared set-off for the round (#4154). The
+# check ladder, the modifier tables and each check type's, chart's, condition's and sheet's
+# own rows are served from memory.
+COMPELLED_READ_QUERIES = 33
 
 
 def rolled(check: str, who: str, outcome: str) -> str:

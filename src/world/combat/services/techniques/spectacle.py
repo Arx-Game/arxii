@@ -10,6 +10,7 @@ from world.combat.services.damage.damage_totals import _opponent_damage_totals
 from world.combat.types import ActionOutcome, CombatTechniqueResult
 
 if TYPE_CHECKING:
+    from world.combat.models import SpectacleConfig
     from world.magic.models import Technique
 
 
@@ -25,12 +26,7 @@ def _maybe_apply_spectacle_for_action(
     Deliberately unguarded: a failure here is a bug and should fail loudly.
     """
     from world.combat.models import SpectacleConfig  # noqa: PLC0415
-    from world.combat.spectacle import (  # noqa: PLC0415
-        apply_spectacle,
-        classify_cast,
-        deliver_spectacle,
-        is_devastating,
-    )
+    from world.combat.spectacle import classify_cast  # noqa: PLC0415
 
     config = SpectacleConfig.load()
     kind = None
@@ -49,17 +45,69 @@ def _maybe_apply_spectacle_for_action(
             )
             cast_technique = technique
     if kind is None:
-        damage = _opponent_damage_totals(outcome)
-        if is_devastating(damage_by_opponent=damage, health_before=health_before, config=config):
-            kind = SpectacleKind.DEVASTATING_ACTION
+        kind = _devastating_kind(outcome, health_before, config)
     if kind is None:
         return
-    result = apply_spectacle(
-        encounter=participant.encounter,
-        caster_sheet=participant.character_sheet,
+    _deliver_earned_spectacle(
+        participant,
         kind=kind,
         display_name=technique.name,
         success_level=success_level,
         technique=cast_technique,
+    )
+
+
+def _maybe_apply_spectacle_for_blast(
+    participant: CombatParticipant,
+    display_name: str,
+    outcome: ActionOutcome,
+    health_before: dict[int, int],
+) -> None:
+    """A blast no cast carried (a set-off volatile object) can still be devastating (#4154).
+
+    The same test a cast's damage faces (``is_devastating`` over the action's opponent
+    damage), without the cast-only kinds: there is no technique to be an ultimate or a
+    critical one.
+    """
+    from world.combat.models import SpectacleConfig  # noqa: PLC0415
+
+    kind = _devastating_kind(outcome, health_before, SpectacleConfig.load())
+    if kind is None:
+        return
+    _deliver_earned_spectacle(
+        participant, kind=kind, display_name=display_name, success_level=0, technique=None
+    )
+
+
+def _devastating_kind(
+    outcome: ActionOutcome, health_before: dict[int, int], config: SpectacleConfig
+) -> str | None:
+    """``DEVASTATING_ACTION`` when the action's damage removed enough enemy health."""
+    from world.combat.spectacle import is_devastating  # noqa: PLC0415
+
+    damage = _opponent_damage_totals(outcome)
+    if is_devastating(damage_by_opponent=damage, health_before=health_before, config=config):
+        return SpectacleKind.DEVASTATING_ACTION
+    return None
+
+
+def _deliver_earned_spectacle(
+    participant: CombatParticipant,
+    *,
+    kind: str,
+    display_name: str,
+    success_level: int,
+    technique: Technique | None,
+) -> None:
+    """Shake the witnesses for an earned display and post its lines."""
+    from world.combat.spectacle import apply_spectacle, deliver_spectacle  # noqa: PLC0415
+
+    result = apply_spectacle(
+        encounter=participant.encounter,
+        caster_sheet=participant.character_sheet,
+        kind=kind,
+        display_name=display_name,
+        success_level=success_level,
+        technique=technique,
     )
     deliver_spectacle(participant.encounter, result)

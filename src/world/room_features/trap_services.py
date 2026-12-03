@@ -230,16 +230,13 @@ def fire_pool_at_characters(
 
     Unlike ``_resolve_trap_pool`` (rolls a detection check, then applies ONE
     selected consequence), this fires every authored consequence in the pool
-    unconditionally — extracted so callers who already know the pool must go
-    off (no detection roll makes sense) reuse the same
-    ``apply_pool_deterministically`` plumbing rather than duplicating it.
-    Used by redirect-detonation resolution (#2210) to fire a volatile object's
-    ``PropertyDetonation.consequence_pool`` at every combatant positioned there.
+    unconditionally, with no roll, reusing the ``apply_pool_deterministically``
+    plumbing. It is a general "fire this pool at these characters" primitive; a combat
+    volatile-object detonation does not use it (it reaches enemies only, through
+    ``world.combat.services.detonation``).
 
     Typed ``ObjectDB`` (not the narrower ``Character``) to match
-    ``ResolutionContext.character``'s own typing — callers pass whichever
-    ObjectDB-typed actors/targets they already have on hand (participants'
-    characters, opponents' objectdbs); this module isn't in the
+    ``ResolutionContext.character``'s own typing; this module isn't in the
     ``objectdb-param`` lint's current scope.
     """
     for character in characters:

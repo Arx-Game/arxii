@@ -658,17 +658,29 @@ class ReadyAction(Action):
             maybe_resolve_on_ready,
             toggle_action_ready,
         )
+        from world.combat.services.declarations.round_action import (  # noqa: PLC0415
+            object_action_participant_ids,
+        )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
         participant = _active_combat_participant(actor, {RoundStatus.DECLARING})
         if participant is None:
             return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
         action = _current_round_action(participant)
-        if action is None:
+        # A declared object action (a set-off) is the round's action and counts as ready
+        # (#4154); a rider row beside it (a Rally) is marked ready with it.
+        declared_object_action = bool(
+            object_action_participant_ids([participant.pk], participant.encounter.round_number)
+        )
+        if action is None and not declared_object_action:
             return ActionResult(success=False, message=NO_ACTION_DECLARED_MESSAGE)
-        toggle_action_ready(action)
-        if not action.is_ready:
-            return ActionResult(success=True, message="You are no longer ready.")
+        if declared_object_action:
+            if action is not None and not action.is_ready:
+                toggle_action_ready(action)
+        else:
+            toggle_action_ready(action)
+            if not action.is_ready:
+                return ActionResult(success=True, message="You are no longer ready.")
         # #2120: in PaceMode.READY, this may be the last participant to ready
         # — check whether the round should resolve now rather than wait out
         # the TIMED sweep. Un-readying (handled above) never triggers this.

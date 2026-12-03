@@ -260,6 +260,12 @@ from world.combat.services.declarations.use_item import (
     _resolve_use_item,
     declare_use_item,
 )
+from world.combat.services.detonation import (
+    DetonationResult,
+    caught_by_detonation,
+    detonate_volatile_object,
+    drop_unreachable_object_actions,
+)
 from world.combat.services.encounter.aftermath import (
     _apply_aftermath_rules,
     _apply_opponent_aftermath_pools,
@@ -557,6 +563,7 @@ __all__ = [
     "_UNSET",
     "ClashContributionDeclaration",
     "CombatTechniqueResolver",
+    "DetonationResult",
     "_TargetT",
     "_accumulate_damage_threat",
     "_acting_story_for_encounter",
@@ -788,6 +795,7 @@ __all__ = [
     "apply_rampart_interception",
     "assess_break_bar",
     "begin_declaration_phase",
+    "caught_by_detonation",
     "check_and_advance_boss_phase",
     "cleanup_completed_encounter",
     "collect_check_modifiers",
@@ -812,9 +820,11 @@ __all__ = [
     "declare_use_item",
     "delete_ephemeral_npc",
     "detect_available_combos",
+    "detonate_volatile_object",
     "dispatch_interpose",
     "dispatch_succor",
     "drain_reactive_upkeep",
+    "drop_unreachable_object_actions",
     "effective_soak_from_armor",
     "effective_weapon_profile",
     "elevation_bonus",

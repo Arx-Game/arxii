@@ -651,6 +651,101 @@ the rest of the damage.
 **Not built.** Opponent scopes on a single maneuver effect, on to hit, and on derived or sized
 amounts (#4824).
 
+## Volatile objects: setting one off in a fight (#4154) [BUILT & WIRED]
+
+A volatile object is a game object carrying an `ObjectProperty` whose `Property` has a
+`PropertyDetonation` row (`volatile_object_property(target)`). `PropertyDetonation` holds
+the `consequence_pool` the blast draws from and `amplify_percent` (PositiveSmallInteger,
+default 100), the multiplier a technique trigger puts on each enemy's cast damage. The
+player-facing word is "set off"; in code it is "detonate". Equipment as a capability
+source is not built and stays open as #4445, so a torch or crowbar cannot yet set an
+object off; traits and conditions can, and a technique does by being cast at the object
+(in a fight a technique's capability never sets a volatile object off as an object action:
+`fight_available_actions` drops TECHNIQUE capability sources for an application whose
+property has a `PropertyDetonation`; every other challenge, such as a climb over a
+conjured barrier, keeps them). Declaring an object action in a READY-pace fight runs
+`maybe_resolve_on_ready`, so the last setter to act resolves the round.
+
+- **One service for every trigger** - `world.combat.services.detonation.
+  detonate_volatile_object(encounter, obj_property, *, outcome_tier, actor_label,
+  with_technique=None, setter_sheet=None, from_redirect=False, pool_damage=True, cast_damage=None,
+  audience=None) -> DetonationResult` is the only detonation. The guardian redirect, a
+  capability attempt and a technique cast all call it. `setter_sheet` is the character who
+  set it off: the source of each enemy's damage and, through their active persona, a legend
+  award's participant. A redirect (`from_redirect=True`) credits no one: its damage has no
+  source and skips each enemy's pre-apply band, so it earns no spectacle. A
+  `DetonationResult` holds the caught opponents, the `OpponentDamageResult` list and the
+  first consequence fired.
+- **Who is caught** - `caught_by_detonation(encounter, position)` and the batch form
+  `caught_by_detonation_at(encounter, positions)` return only ACTIVE opponents with
+  `CombatAllegiance.ENEMY` whose game object sits at the object's `Position`. Player
+  characters and ALLY opponents at the spot take nothing, for every trigger including the
+  redirect (owner ruling, 2026-10-18). An object with no `Position` returns an empty result
+  and is not spent.
+- **What it does** - The detonation pool's consequences are read once and, when the trigger
+  has an outcome tier, kept for the pool's tier that tier lands on (`clamp_tier_to_pool`,
+  so a tier the pool has no entry for still fires the nearest one; the redirect has none,
+  so every consequence fires). DEAL_DAMAGE effects never go through the normal effect
+  handler; each goes to every caught enemy still ACTIVE through `apply_damage_to_opponent`.
+  A spot effect (CREATE_POSITION, SEVER_EDGE, CONNECT_EDGE, LEGEND_AWARD, or any effect
+  whose target is LOCATION) applies once at the object's spot with the object as actor.
+  Every other effect applies to each caught enemy: a SELF effect with the enemy as both
+  character and target, a TARGET effect with the object as character and the enemy as
+  target. A skipped effect is logged.
+  Effects, damage and spending the object share one transaction. The object is spent:
+  its `ObjectProperty` is deleted and every active `ChallengeInstance` aimed at it is
+  deactivated. The room gets one line, "<persona> sets off <object>: <n> enemy caught." (or
+  "<persona> sets off <object> with <technique>: <n> enemies caught." when `with_technique`
+  names the technique; the noun is "enemy" for one and "enemies" otherwise), then each fired
+  consequence's label. A viewer the cast's concealment hides the caster from (`audience`)
+  reads "<object> goes up: <n> enemies caught." instead.
+- **The setter is told why nothing went off** - `tell_setter` sends the setter, on commit,
+  "<object> has already gone up." when another setter got there first, and "<object> is
+  out of reach." when the object's spot left reach before the round resolved.
+- **Two damage rules** (ADR-4154-A) - A technique trigger (`pool_damage=False`) takes each
+  enemy's damage from the cast's own profile path times `amplify_percent` / 100, and the
+  pool's DEAL_DAMAGE effects are skipped. Any other trigger (`pool_damage=True`) applies the
+  pool's DEAL_DAMAGE effects for the check's outcome tier.
+- **Capability attempt as the round's action** - In a fight with the declaration window
+  open, `dispatch_player_action` no longer resolves a bare-object attempt at once:
+  `_declare_world_interaction` gets or mints the `ChallengeInstance` (an active one for
+  the same template, place and object is reused, so a second setter joins the first's) and
+  records it as an ordinary challenge declaration; it returns deferred. When the round
+  resolves, `_resolve_declared_challenges` rolls it in initiative order (matching only an
+  action whose prerequisites are met, from `fight_available_actions`; a declaration that no
+  longer matches is skipped and its setter told why) and
+  `_set_off_volatile_object` runs after each declaration: a check with success level 1 or
+  more on an approach whose `Application` targets the object's property calls
+  `detonate_volatile_object` with the check's outcome tier. A failed check sets nothing
+  off, and the template's own failure consequence has already applied. The blast's damage
+  then faces the devastating-action test through `_maybe_apply_spectacle_for_blast`.
+- **One action a round** - An object action is the participant's declared action for the
+  round. `upsert_round_action` deletes it when a round action replaces it, and
+  `object_action_participant_ids` / `has_declared_this_round`
+  (`world/combat/services/declarations/round_action.py`) let held back, readiness, Ready
+  and compulsions count it as declared and ready. A compulsion counts a set-off as the
+  attack the compulsion wants; any other object action is resisted at base difficulty.
+  The WORLD_INTERACTION and CHALLENGE backends refuse a combat dispatch outside DECLARING
+  (`ROUND_DECLARATION_CLOSED`).
+- **Reach** - In a fight `drop_unreachable_object_actions` keeps an action on any object
+  only when the character's `Position` is the object's or one step away
+  (`position_reachable` with `TechniqueReach.ADJACENT`); a volatile object with no spot is
+  not offered. `object_in_reach(participant, obj)` is the single-object form.
+  `actions.player_interface.reachable_available_actions` applies it to the action list, the
+  target menu and every dispatch check, so a forged ref for an object across the room is
+  refused like one never offered.
+- **Cast at a volatile object** - see `magic.md`, "Cast at a volatile object".
+- **Telnet** - `setoff <object> [= <action>]` (`commands/set_off.py`, `CmdSetOff`) is thin
+  over `dispatch_player_action`.
+- **Admin** - the Volatile object kind builder edits a `Property`, its `PropertyDetonation`
+  and the `Application` rows for it on one page (`web/admin/volatile_kind_builder/`; see
+  `src/web/admin/CLAUDE.md`). Saving an application with a default template also links
+  that template to the property through `ChallengeTemplateProperty`, because the combat
+  path offers a set-off only when the template lists the property, and creates the
+  application's `ChallengeApproach` on that template. `ChallengeTemplateProperty` and
+  `ChallengeApproach` clear their template's related cache on save, so an edit reaches a
+  fight already in progress.
+
 ## API Endpoints
 
 ### Modifier Categories

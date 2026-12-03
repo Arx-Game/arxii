@@ -9,6 +9,7 @@ from world.combat.models import (
     CombatParticipant,
     CombatRoundAction,
 )
+from world.combat.services.declarations.round_action import object_action_participant_ids
 from world.combat.services.npc.narration import _dual_dispatch_combat_narration
 
 
@@ -23,11 +24,12 @@ def _narrate_held_back(
     Only under TIMED and MANUAL pace: READY cannot resolve until every ACTIVE
     participant has readied a ``CombatRoundAction``, so a silent skip is
     impossible there. A participant who declared a ``SustainedAction`` this
-    round is committing, not holding back.
+    round is committing, not holding back, and so is one who declared an object
+    action (a set-off, #4154).
     """
     if encounter.pace_mode not in (PaceMode.TIMED, PaceMode.MANUAL):
         return
-    held = [
+    candidates = [
         entity
         for entity_type, entity in resolution_order
         if entity_type == ENTITY_TYPE_PC
@@ -35,6 +37,13 @@ def _narrate_held_back(
         and entity.pk not in sustaining_participant_ids
         and entity.pk not in pc_actions
     ]
+    if not candidates:
+        return
+    # An object action (a set-off) is a declared action with no round row (#4154).
+    declared_object_action = object_action_participant_ids(
+        [p.pk for p in candidates], encounter.round_number
+    )
+    held = [p for p in candidates if p.pk not in declared_object_action]
     if not held:
         return
     from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415

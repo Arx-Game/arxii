@@ -171,6 +171,18 @@ class TargetSpecSerializer(serializers.Serializer):
     filters = TargetFiltersSerializer(read_only=True)
 
 
+class VolatileObjectOptionSerializer(serializers.Serializer):
+    """One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
+
+    The picker sends ``object_id`` back as ``volatile_object_target_id``.
+    """
+
+    object_id = serializers.IntegerField(read_only=True)
+    object_name = serializers.CharField(read_only=True)
+    position_id = serializers.IntegerField(read_only=True)
+    position_name = serializers.CharField(read_only=True)
+
+
 class CastPreviewSerializer(serializers.Serializer):
     """Read-only serializer for CastPreview: what a cast would run at right now (#4799)."""
 
@@ -225,6 +237,8 @@ class PlayerActionSerializer(serializers.Serializer):
     eligible_fury_resonances = FuryResonanceOptionSerializer(many=True, read_only=True)
     cast_resonance_options = CastResonanceOptionSerializer(many=True, read_only=True)
     cast_preview = CastPreviewSerializer(read_only=True, allow_null=True)
+    volatile_object_options = VolatileObjectOptionSerializer(many=True, read_only=True)
+    target_object_id = serializers.IntegerField(read_only=True, allow_null=True)
     is_ultimate = serializers.BooleanField(read_only=True)
     enchants_strike = serializers.BooleanField(read_only=True)
     enchant_damage_types = serializers.ListField(child=serializers.CharField(), read_only=True)

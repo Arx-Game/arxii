@@ -176,6 +176,7 @@ def _changes_to_make_room(participant: CombatParticipant) -> dict[str, object]:
             "strike_thrown": False,
             "combo_upgrade": None,
             "cast_resonance": None,  # the replaced action's resonance goes with it (#5231)
+            "volatile_object_target": None,  # so does the object a cast was aimed at (#4154)
             "is_ready": False,
         }
     if existing.focused_category == ActionCategory.SOCIAL:

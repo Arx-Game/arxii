@@ -22,7 +22,12 @@ from evennia import create_object
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import place_in_position
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import CombatManeuver, OpponentStatus, ParticipantStatus
+from world.combat.constants import (
+    CombatAllegiance,
+    CombatManeuver,
+    OpponentStatus,
+    ParticipantStatus,
+)
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -37,7 +42,7 @@ from world.magic.factories import CharacterAnimaFactory
 from world.magic.models import CharacterTechnique, Technique
 from world.mechanics.models import ObjectProperty
 from world.scenes.constants import RoundStatus
-from world.scenes.models import PendingSuddenHarm
+from world.scenes.models import PendingSuddenHarm, Persona
 from world.vitals.models import CharacterVitals
 
 
@@ -271,20 +276,12 @@ class RedirectVolatileObjectResolutionTest(_RedirectResolutionTestBase):
         place_in_position(self.keg, self.position)
         place_in_position(self.ally, self.position)
 
-    def test_detonation_fires_pool_and_consumes_property(self) -> None:
+    def test_detonation_consumes_property(self) -> None:
         self._declare(redirect_object_target=self.keg)
 
-        with (
-            patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)),
-            patch("world.room_features.trap_services.fire_pool_at_characters") as mock_fire,
-        ):
+        with patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)):
             apply_damage_to_participant(self.ally_participant, 40)
 
-        self.assertEqual(mock_fire.call_count, 1)
-        pool_arg = mock_fire.call_args.args[0]
-        self.assertEqual(pool_arg, self.volatile_property.detonation.consequence_pool)
-        fired_characters = mock_fire.call_args.args[1]
-        self.assertIn(self.ally, list(fired_characters))
         self.assertFalse(
             ObjectProperty.objects.filter(pk=self.object_property.pk).exists(),
             "the volatile ObjectProperty must be consumed (deleted) — one-shot",
@@ -304,12 +301,8 @@ class RedirectVolatileObjectResolutionTest(_RedirectResolutionTestBase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the "Fire" DamageType is sample-gated (#2698)
-class RedirectVolatileObjectEnemyDamageTest(_RedirectResolutionTestBase):
-    """A detonation hurts enemies at the object's position, not only PCs (#4376).
-
-    Real path, no mocked pool: the enemy's objectdb has no character vitals, so
-    the pool's DEAL_DAMAGE must reach the enemy through ``apply_damage_to_opponent``.
-    """
+class _VolatileEnemyBase(_RedirectResolutionTestBase):
+    """A keg, a guardian, an ally PC and one enemy, all at one spot."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -339,47 +332,45 @@ class RedirectVolatileObjectEnemyDamageTest(_RedirectResolutionTestBase):
             opponent.refresh_from_db()
         return [c.kwargs.get("narration", "") for c in mock_broadcast.call_args_list]
 
-    def test_detonation_damages_enemy_and_pc_at_the_spot(self) -> None:
+
+@override_settings(SEED_SAMPLE_CONTENT=True)  # the "Fire" DamageType is sample-gated (#2698)
+class RedirectVolatileObjectEnemyDamageTest(_VolatileEnemyBase):
+    """A detonation hurts the enemies at the object's position only (#4376, #4154).
+
+    Real path, no mocked pool: the enemy's objectdb has no character vitals, so
+    the pool's DEAL_DAMAGE must reach the enemy through ``apply_damage_to_opponent``.
+    """
+
+    def test_detonation_damages_enemy_not_pc_or_ally(self) -> None:
         # Expected, written before the run: the authored blast is 15 Fire damage.
-        # Enemy 100 -> 85 (no soak or resistance on a fresh mook). The PC's 15 goes
-        # through the sudden-harm path: applied now, or held as a PendingSuddenHarm
-        # for an Interpose beat. Each check is a subTest so one run shows every state.
+        # Enemy 100 -> 85 (no soak or resistance on a fresh mook). A PC standing at the
+        # spot takes nothing and has no harm held for it; neither does an ALLY-allegiance
+        # opponent there (owner ruling C: enemies only).
+        friendly = CombatOpponentFactory(
+            encounter=self.encounter,
+            status=OpponentStatus.ACTIVE,
+            allegiance=CombatAllegiance.ALLY,
+            health=100,
+            max_health=100,
+        )
+        place_in_position(friendly.objectdb, self.position)
         guardian_vitals = CharacterVitals.objects.get(
             character_sheet=self.guardian_participant.character_sheet
         )
-        narrations = self._detonate_and_read([self.opponent])
+        self._detonate_and_read([self.opponent, friendly])
         self.ally_vitals.refresh_from_db()
         guardian_vitals.refresh_from_db()
-        pc_pending = PendingSuddenHarm.objects.filter(
-            target_sheet=self.ally_sheet, amount=15
-        ).count()
-        guardian_pending = PendingSuddenHarm.objects.filter(
-            target_sheet=self.guardian_participant.character_sheet, amount=15
-        ).count()
         with self.subTest("enemy at the spot takes the blast"):
-            self.assertEqual(
-                self.opponent.health, 85, f"enemy health={self.opponent.health} (expected 85)"
-            )
-        with self.subTest("PC at the spot takes the blast"):
-            self.assertTrue(
-                pc_pending or self.ally_vitals.health == 85,
-                f"PC health={self.ally_vitals.health} pending_15={pc_pending} "
-                "(expected 85 or held)",
-            )
+            self.assertEqual(self.opponent.health, 85)
+        with self.subTest("ally-allegiance opponent at the spot is untouched"):
+            self.assertEqual(friendly.health, 100)
+        with self.subTest("PC at the spot takes nothing and has no held harm"):
+            self.assertEqual(self.ally_vitals.health, 100)
+            self.assertFalse(PendingSuddenHarm.objects.filter(target_sheet=self.ally_sheet))
         with self.subTest("guardian is not the damage target"):
-            self.assertEqual(
-                (guardian_vitals.health, guardian_pending),
-                (100, 0),
-                f"guardian health={guardian_vitals.health} pending_15={guardian_pending} "
-                "(expected health 100, no pending harm)",
-            )
-        with self.subTest("outcome names the enemy's damage"):
-            self.assertTrue(
-                any(self.opponent.name in n and "15 damage" in n for n in narrations),
-                f"broadcasts={narrations}",
-            )
+            self.assertEqual(guardian_vitals.health, 100)
 
-    def test_each_enemy_at_the_spot_gets_its_own_line(self) -> None:
+    def test_all_enemies_at_the_spot_share_one_summary_line(self) -> None:
         second = CombatOpponentFactory(
             encounter=self.encounter,
             status=OpponentStatus.ACTIVE,
@@ -391,12 +382,15 @@ class RedirectVolatileObjectEnemyDamageTest(_RedirectResolutionTestBase):
         narrations = self._detonate_and_read([self.opponent, second])
         self.assertEqual(self.opponent.health, 85)
         self.assertEqual(second.health, 85)
-        lines = [n for n in narrations if "caught in the blast for 15 damage" in n]
-        self.assertEqual(len(lines), 2, f"one line per enemy; broadcasts={narrations}")
-        self.assertTrue(any(self.opponent.name in n for n in lines), lines)
-        self.assertTrue(any(second.name in n for n in lines), lines)
+        persona_name = Persona.objects.get(character_sheet=self.guardian_sheet).name
+        self.assertIn(f"{persona_name} sets off PowderKeg: 2 enemies caught.", narrations)
+        self.assertFalse(
+            [n for n in narrations if "caught in the blast" in n],
+            f"no per-enemy damage lines; broadcasts={narrations}",
+        )
 
 
+@override_settings(SEED_SAMPLE_CONTENT=True)  # the "Fire" DamageType is sample-gated (#2698)
 @override_settings(SEED_SAMPLE_CONTENT=True)  # gates on #2698
 class VolatileObjectsSerializerTest(TestCase):
     """EncounterDetailSerializer.volatile_objects lists volatile objects in the room (#2210)."""

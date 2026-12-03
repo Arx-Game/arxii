@@ -88,12 +88,15 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   `saved = amount_before - payload.amount` after the shared tri-level grade routes to
   the destination — clean-enemy full amount, partial-enemy half, defeated-enemy or
   consumed/moved/position-less object degrades to "away" (the universal fallback).
-  Volatile-object detonation fires `PropertyDetonation.consequence_pool` at every
-  combatant positioned there (new `world.room_features.trap_services.
-  fire_pool_at_characters`; each PC takes the blast as its own context, #4376). Enemies
-  positioned there take each authored DEAL_DAMAGE through `apply_damage_to_opponent`
-  (#4376), since an enemy has no character vitals. Then the triggering `ObjectProperty`
-  is deleted, one-shot.
+  Volatile-object detonation goes through the one shared service
+  `world.combat.services.detonation.detonate_volatile_object` (#4154), which every
+  trigger uses. Only active ENEMY-allegiance opponents at the object's spot are caught
+  (`caught_by_detonation`); player characters and ally opponents there take nothing.
+  The redirect is untiered: every consequence in `PropertyDetonation.consequence_pool`
+  fires, each DEAL_DAMAGE through `apply_damage_to_opponent` per caught enemy, and the
+  other effects apply once against the object's spot. Then the triggering `ObjectProperty`
+  is deleted (one-shot) and the room gets one line, "<persona> sets off <object>: <n>
+  enemies caught."
   Journey-proven end-to-end (`world/combat/tests/test_redirect_resolution.py`,
   `actions/tests/test_combat_maneuvers.py::InterposeRedirectDispatchSeamTest` —
   the last one drives the real `InterposeAction.run()` seam, not just the service
@@ -101,6 +104,24 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   Web: the Guard panel's technique picker no longer excludes `redirect`; picking one
   reveals a destination select sourced from `EncounterDetailSerializer.
   volatile_objects` + `encounter.opponents`.
+- **Setting off a volatile object in a fight (#4154, ADR-4154-A, amends ADR-0124),
+  SQLite tier, journey-proven** (`integration_tests/test_setting_off_volatile_objects_
+  journeys.py`, `test_volatile_object_kind_builder_journeys.py`). Any character whose
+  capability has an `Application` on a volatile object's property can set it off: a
+  trait- or condition-based attempt is declared as the round's action
+  (`_declare_world_interaction`) and, when the round resolves, a winning check fires the
+  detonation pool for its outcome tier; a technique that grants such a capability can be
+  cast at the object (`CombatRoundAction.volatile_object_target`) for the cast's own damage
+  times `PropertyDetonation.amplify_percent` / 100. Both triggers need the character at the
+  object's spot or one step away (a cast uses the technique's reach, checked at declaration
+  and at resolution). The blast catches only active enemies at the spot, never the setter's
+  own side (the guardian redirect follows the same rule), the blast counts for spectacle
+  and the room line names the setter. A failed attempt sets nothing off. Telnet `setoff
+  <object>` and `cast <technique> at <object>`; the combat screen lists "Set off" rows and
+  draws volatile objects on the battle map; staff author a kind on the Volatile object
+  kind builder page. Not built: equipment as a capability source (#4445, so a carried torch
+  or crowbar cannot yet set an object off), hidden volatile objects revealed by a check,
+  chain reactions.
 - **Telegraphed enemy wind-ups + reaction economy (#2637, #2639, ADR-0161),
   SQLite tier, journey-proven.** A `ThreatPoolEntry.windup_rounds > 0` entry telegraphs
   instead of landing same-round — declares a `PendingOpponentAttack` (dual-dispatch

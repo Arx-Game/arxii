@@ -19,13 +19,17 @@ from world.combat.services.declarations.declaration_validation import (
     _validate_strain_commitment,
     _validate_target_kind_alignment,
     _validate_technique_reach,
+    _validate_volatile_target,
 )
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.sustained_declaration import (
     _sync_sustained_technique_declaration,
 )
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.areas.positioning.models import Position
     from world.magic.models import FuryTier, Resonance, Technique
 
@@ -85,6 +89,7 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     cast_position_a: Position | None = None,
     cast_position_b: Position | None = None,
     cast_resonance: Resonance | None = None,
+    volatile_object_target: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any object may be volatile
 ) -> CombatRoundAction:
     """Declare a PC's action for the current round.
 
@@ -96,7 +101,10 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     - The passive slot matching the focused_category must be None.
     - focused_opponent_target and focused_ally_target are mutually exclusive.
     - focused_action's condition_applications target_kinds must match the supplied target.
-    - A pure-damage technique (base_power, no condition rows) requires focused_opponent_target.
+    - A pure-damage technique (base_power, no condition rows) requires focused_opponent_target,
+      unless the cast is aimed at a volatile object (#4154), which is then its only target:
+      it excludes an opponent and an ally, and the technique must be able to set it off
+      from where the caster stands (``refuse_unsettable_volatile_target``).
 
     ``cast_destination``/``cast_position_a``/``cast_position_b`` are pre-validated
     (see ``resolve_cast_position_params``, #2206) — this function only persists them.
@@ -164,8 +172,16 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
         msg = "Action cannot target both an opponent and an ally."
         raise DeclarationRefusedError(msg, code=ActionDispatchError.TARGET_CONFLICT)
 
-    # Target-kind alignment with technique authoring
-    if focused_action is not None:
+    _validate_volatile_target(
+        participant,
+        focused_action,
+        volatile_object_target,
+        has_other_target=bool(focused_opponent_target or focused_ally_target),
+    )
+
+    # Target-kind alignment with technique authoring. A cast at a volatile object names no
+    # opponent or ally to align with: the object is its one target.
+    if focused_action is not None and volatile_object_target is None:
         _validate_target_kind_alignment(
             participant,
             focused_action,
@@ -188,9 +204,9 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     # Refused here, before anything is recorded or charged.
     refuse_resonance_off_thread(participant, focused_action, cast_resonance)
 
-    action, _created = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _created = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": focused_action,
             "focused_category": focused_category,
@@ -211,6 +227,7 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
             "cast_position_a": cast_position_a,
             "cast_position_b": cast_position_b,
             "cast_resonance": cast_resonance,
+            "volatile_object_target": volatile_object_target,
             **_rally_dropped_by(focused_action, focused_category, social_passive),
         },
     )

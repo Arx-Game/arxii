@@ -25,6 +25,8 @@ export const LABEL_TEXT = '#f1e3c8';
 export const GOLD = '#f4d27a';
 export const AIR = '#9fd3ff';
 export const HELD = '#d64a5c';
+/** A volatile object's name and description beside its place (#4154). */
+export const VOLATILE_TEXT = '#8fd6a1';
 export const SIDE_RING: Record<CombatSide, string> = {
   ally: '#d6a650',
   enemy: '#d64a5c',

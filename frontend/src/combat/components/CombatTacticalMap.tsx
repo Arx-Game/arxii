@@ -364,6 +364,7 @@ export function CombatTacticalMap({
             edges={encounter.position_edges ?? []}
             occupantsByPosition={occupantsByPosition}
             heldPositions={encounter.held_positions ?? []}
+            volatileObjects={encounter.volatile_objects ?? []}
             telegraphs={(encounter.pending_attacks ?? [])
               .filter((a) => !a.cancelled && a.covered_position_id !== null)
               .map((a) => ({

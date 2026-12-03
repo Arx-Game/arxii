@@ -21,7 +21,7 @@ from world.conditions.models import ConditionStage, ConditionTemplate
 from world.covenants.models import CovenantRole
 from world.distinctions.models import Distinction
 from world.magic.services.soulfray import is_soulfray_stage
-from world.mechanics.models import Application, Property
+from world.mechanics.models import Application, Property, PropertyDetonation
 from world.missions.constants import OptionKind
 from world.missions.models import MissionOption, MissionOptionOpponentLine
 from world.societies.models import Organization, Society
@@ -59,12 +59,16 @@ def builder_url(obj: object) -> str:
     its Placement page (#4361). A ``WorshippedBeing`` opens on the Being Service
     builder (#4333). A CHECK ``MissionOption`` opens on the Trial builder (#4513). A
     ``CovenantRole`` opens on its vow page (#4880). An ``Application`` opens on the Power
-    Builder (#5066).
+    Builder (#5066). A ``PropertyDetonation`` opens on the Volatile object kind builder
+    (#4154), keyed by its property.
     """
     if isinstance(obj, ConditionStage):
         if obj.pk and is_soulfray_stage(obj):
             return reverse("admin_soulfray_builder", args=[obj.pk])
         return ""
+    if isinstance(obj, PropertyDetonation):
+        # The page is keyed by the property, which the detonation hangs off.
+        return reverse("admin_volatile_kind", args=[obj.property_id]) if obj.pk else ""
     if isinstance(obj, MissionOption) and obj.option_kind != OptionKind.CHECK:
         return ""  # a trial's routes are keyed by a check's outcome tiers
     for model, url_name in _BUILDER_ROUTES:
@@ -86,6 +90,7 @@ _BUILDER_LABELS: tuple[tuple[type[Model] | tuple[type[Model], ...], str], ...] =
     (MissionOption, "Open in Trial builder"),
     (CovenantRole, "Open the vow page"),
     (Application, "Open in the Power Builder"),
+    (PropertyDetonation, "Open in the Volatile object kind builder"),
 )
 
 

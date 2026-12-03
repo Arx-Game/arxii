@@ -1,0 +1,7 @@
+{% comment %}One application row: capability and the fixed property, name, default challenge.{% endcomment %}
+<tr data-application-row>
+  <td>{% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}{{ form.non_field_errors }}{{ form.capability.errors }}{{ form.capability }}</td>
+  <td class="vk-fixed">+ property {% if prop %}{{ prop.name }}{% else %}(this one){% endif %}</td>
+  <td>{{ form.name.errors }}{{ form.name }}</td>
+  <td>{{ form.default_template.errors }}{{ form.default_template }}</td>
+</tr>

@@ -348,6 +348,40 @@ class CombatRoundContext(RoundContext):
             cast_positions,
         )
 
+    @staticmethod
+    def _merge_volatile_target(
+        slot: str,
+        focused: Any,
+        existing: CombatRoundAction | None,
+        kwargs: dict[str, Any],
+    ) -> ObjectDB | None:
+        """The volatile object the merged declaration is aimed at (#4154), if any.
+
+        Like the opponent and ally targets it belongs to the focused slot: a FOCUSED
+        dispatch re-supplies it from ``volatile_object_target_id`` (absent means none, so
+        re-aiming the cast at an opponent forgets the object), and a passive dispatch keeps
+        the row's own while a focused technique is still declared.
+
+        Raises:
+            ActionDispatchError: ``VOLATILE_TARGET_INVALID`` if the id names no object.
+        """
+        from actions.constants import CombatActionSlot  # noqa: PLC0415
+        from world.combat.services.detonation import volatile_target_of  # noqa: PLC0415
+
+        if slot != CombatActionSlot.FOCUSED:
+            # A deleted object leaves a stale id on a resident row: read it by id.
+            return volatile_target_of(existing) if existing and focused is not None else None
+        object_id = kwargs.get("volatile_object_target_id")
+        if object_id is None:
+            return None
+        from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+        try:
+            return ObjectDB.objects.get(pk=int(object_id))
+        # OverflowError: a websocket JSON ``Infinity`` reaches int() as a float.
+        except (TypeError, ValueError, OverflowError, ObjectDB.DoesNotExist) as exc:
+            raise ActionDispatchError(ActionDispatchError.VOLATILE_TARGET_INVALID) from exc
+
     def _resolve_cast_positions(
         self,
         technique: Any,
@@ -593,6 +627,7 @@ class CombatRoundContext(RoundContext):
             aoe_opponents,
             cast_positions,
         ) = self._merge_slot_into_existing(slot, technique, existing, kwargs)
+        volatile_object_target = self._merge_volatile_target(slot, focused, existing, kwargs)
 
         # The focused cast and each passive arrive as separate calls; a passive call names
         # no resonance and must not wipe the one the focused cast chose. The Gift's thread may
@@ -636,10 +671,11 @@ class CombatRoundContext(RoundContext):
                 cast_position_a=cast_positions["cast_position_a"],
                 cast_position_b=cast_positions["cast_position_b"],
                 cast_resonance=cast_resonance,
+                volatile_object_target=volatile_object_target,
             )
         except DeclarationRefusedError as exc:
             # A refusal the player can meet comes back as a 400 with its reason (#4796).
-            raise ActionDispatchError(exc.code) from exc
+            raise ActionDispatchError(exc.code, user_message=exc.user_message) from exc
 
         # #3771: a pull the cast's own door paid before this declaration is tested now that
         # the declaration is accepted. A client cannot send the instance the check asks for.
@@ -662,20 +698,31 @@ class CombatRoundContext(RoundContext):
         kwargs: dict[str, Any],
     ) -> None:
         """Refuse invalid focused casts before changing the caster's pull balance."""
+        from actions.constants import CombatActionSlot  # noqa: PLC0415
         from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
             DeclarationRefusedError,
         )
         from world.combat.services.declarations.declare_action import (  # noqa: PLC0415
             refuse_resonance_off_thread,
         )
+        from world.combat.services.detonation import (  # noqa: PLC0415
+            refuse_unsettable_volatile_target,
+        )
 
         _refuse_weapon_technique(technique)
         # Refused before the pull is committed, as telnet does: declare_action would
         # refuse it too, but only after the pull had changed an identity-mapped balance.
+        # A volatile object the technique cannot set off is refused here for the same
+        # reason (#4154).
+        volatile_target = self._merge_volatile_target(
+            CombatActionSlot.FOCUSED, technique, None, kwargs
+        )
         try:
             refuse_resonance_off_thread(participant, technique, cast_resonance)
+            if volatile_target is not None:
+                refuse_unsettable_volatile_target(participant, technique, volatile_target)
         except DeclarationRefusedError as exc:
-            raise ActionDispatchError(exc.code) from exc
+            raise ActionDispatchError(exc.code, user_message=exc.user_message) from exc
         self._commit_focused_pull(participant, technique, kwargs)
 
     def _resolve_aoe_opponents(

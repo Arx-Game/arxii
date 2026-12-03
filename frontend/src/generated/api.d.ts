@@ -34490,6 +34490,11 @@ export interface components {
      * @enum {string}
      */
     DeclaredRiskEnum: 'none' | 'low' | 'moderate' | 'high' | 'extreme';
+    /** @description The volatile object the viewer's own declared challenge is aimed at (#4154). */
+    DeclaredSetOff: {
+      readonly object_id: number;
+      readonly object_name: string;
+    };
     /** @description An INTERIOR_DESIGN ProjectTemplate row from the admin-authored catalog. */
     DecorationTemplate: {
       readonly id: number;
@@ -35508,6 +35513,7 @@ export interface components {
       readonly position_edges: components['schemas']['PositionEdge'][];
       readonly held_positions: components['schemas']['HeldPosition'][];
       readonly volatile_objects: components['schemas']['VolatileObject'][];
+      readonly declared_set_off: components['schemas']['DeclaredSetOff'] | null;
       readonly objective: components['schemas']['ObjectiveSnapshot'] | null;
       readonly pending_selections: components['schemas']['PendingSelection'][];
       readonly sustained_actions: components['schemas']['SustainedAction'][];
@@ -50206,6 +50212,8 @@ export interface components {
       readonly eligible_fury_resonances: components['schemas']['FuryResonanceOption'][];
       readonly cast_resonance_options: components['schemas']['CastResonanceOption'][];
       readonly cast_preview: components['schemas']['CastPreview'] | null;
+      readonly volatile_object_options: components['schemas']['VolatileObjectOption'][];
+      readonly target_object_id: number | null;
       readonly is_ultimate: boolean;
       readonly enchants_strike: boolean;
       readonly enchant_damage_types: string[];
@@ -57910,6 +57918,19 @@ export interface components {
       readonly name: string;
       readonly position_id: number | null;
       readonly position_name: string | null;
+      readonly description: string;
+      readonly caught_names: string[];
+    };
+    /**
+     * @description One volatile object a cast can be aimed at: its id and name, and the spot it is at (#4154).
+     *
+     *     The picker sends ``object_id`` back as ``volatile_object_target_id``.
+     */
+    VolatileObjectOption: {
+      readonly object_id: number;
+      readonly object_name: string;
+      readonly position_id: number;
+      readonly position_name: string;
     };
     /** @description Serializer for Voyage — includes nested participants and invites. */
     Voyage: {

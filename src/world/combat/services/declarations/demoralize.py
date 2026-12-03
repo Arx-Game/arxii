@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from world.combat.constants import ENTITY_TYPE_PC, CombatManeuver, OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _social_verb_success_level
 from world.combat.services.encounter.config import get_social_maneuver_config
 from world.combat.types import ActionOutcome
@@ -43,9 +44,9 @@ def declare_demoralize(
         msg = "Demoralize target must be an active opponent in this encounter."
         raise ValueError(msg)
 
-    action, _ = CombatRoundAction.objects.update_or_create(
-        participant=participant,
-        round_number=encounter.round_number,
+    action, _ = upsert_round_action(
+        participant,
+        encounter.round_number,
         defaults={
             "focused_action": None,
             "focused_category": None,
