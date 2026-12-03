@@ -428,7 +428,7 @@ class AlterationFullPipelineTests(TestCase):
         # The soulfray_stage already has consequence_pool wired with MAGICAL_SCARS effect.
 
         # --- Technique: high anima cost, low control so effective_cost > current_anima ---
-        # With SoulfrayConfig threshold=0.30: anima=0/10 = 0.0 < 0.30 → severity > 0.
+        # At anima 0 the cost 20 is all deficit, so severity > 0 (deficit x deficit_scale).
         cls.technique = TechniqueFactory(
             name="Overburn Blast (pipeline test)",
             intensity=5,
@@ -436,15 +436,12 @@ class AlterationFullPipelineTests(TestCase):
             anima_cost=20,
         )
 
-        # --- SoulfrayConfig: threshold 0.30, severity_scale 10 ---
+        # --- SoulfrayConfig: deficit_scale 5 ---
         from world.checks.factories import CheckTypeFactory
 
         cls.resilience_check_type = CheckTypeFactory(name="Resilience (pipeline test)")
-        from decimal import Decimal
 
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=1,

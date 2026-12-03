@@ -374,7 +374,7 @@ class _LethalAudereFixture(_AudereCombatFixture):
 
     def setUp(self) -> None:
         super().setUp()
-        # Soulfray accrues once the post-cast pool sits below 30%; the gate stage's
+        # Soulfray accrues once a cast takes her below 0 anima; the gate stage's
         # pool holds one consequence, and it is character_loss.
         self.soulfray_config = SoulfrayConfigFactory(resilience_check_type=CheckTypeFactory())
         self.loss_tier = CheckOutcomeFactory(name="Soulfray loss tier E2E", success_level=-3)

@@ -639,9 +639,9 @@ class EntranceAction(_SocialTemplateAction):
         return _ActionResult(
             success=False,
             message=(
-                f"{warning.stage_description} "  # type: ignore[attr-defined]
+                f"{warning.shortfall_line} {warning.stage_description} "  # type: ignore[attr-defined]
                 "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
-            ),
+            ).lstrip(),
         )
 
     @staticmethod

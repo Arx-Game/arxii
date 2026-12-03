@@ -901,13 +901,11 @@ class AudereDuringClashTests(TestCase):
         #   - Three library MagicalAlterationTemplate entries (tiers 1–3)
         cls.alteration_content = MagicContent.create_alteration_content()
 
-        # --- SoulfrayConfig: low threshold so a tiny anima pool triggers Soulfray immediately ---
+        # --- SoulfrayConfig: the deficit scale (this test sets Soulfray by hand) ---
         from world.checks.factories import CheckTypeFactory
 
         cls.resilience_check_type = CheckTypeFactory(name="Resilience (Audere clash test)")
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.10"),
-            severity_scale=5,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=0,

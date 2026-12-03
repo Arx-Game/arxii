@@ -105,8 +105,7 @@ HEDGE = "Thorn Hedge"
 BLINK_VALUE = 10
 EXTRA_MOVEMENT = 5  # baseline 5 + 5 = 10 movement = 2 hops a round
 BLINK_TO_STAGE = "Blink to Stage (2 anima)"
-EMPTY_POOL_SEVERITY = 10  # SoulfrayConfigFactory: severity_scale 10 at anima 0
-DEFICIT_SEVERITY = 5  # deficit_scale 5 x the 1 anima she lacked
+DEFICIT_SEVERITY = 5  # SoulfrayConfigFactory: deficit_scale 5 x the 1 anima she lacked
 
 
 class RecordingRoll:
@@ -391,7 +390,7 @@ class TooLittleAnima(_TheCellar):
         self.assertEqual(self.participant(ondrelle).hops_used, 1)
         frayed = self.soulfray_on(ondrelle)
         self.assertIsNotNone(frayed)
-        self.assertEqual(frayed.severity, EMPTY_POOL_SEVERITY + DEFICIT_SEVERITY)
+        self.assertEqual(frayed.severity, DEFICIT_SEVERITY)
 
     def test_typed_on_telnet_with_one_anima(self) -> None:
         ondrelle = self.fighter("Ondrelle", at=self.doorway, anima=1)

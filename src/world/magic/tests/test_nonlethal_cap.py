@@ -9,7 +9,6 @@ setup in a LETHAL encounter (``lethal=True``, the default) keeps everything live
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -39,7 +38,8 @@ from world.mechanics.factories import CharacterEngagementFactory
 
 
 class DeductAnimaNonLethalTests(TestCase):
-    """``deduct_anima`` clamps cost to available anima when ``lethal`` is False."""
+    """``deduct_anima`` clamps the spend to available anima when ``lethal`` is False, and
+    still reports the shortfall, which Soulfray counts (#5397)."""
 
     def setUp(self) -> None:
         self.anima = CharacterAnimaFactory(current=3, maximum=10)
@@ -51,9 +51,9 @@ class DeductAnimaNonLethalTests(TestCase):
         self.anima.refresh_from_db()
         self.assertEqual(self.anima.current, 0)
 
-    def test_non_lethal_clamps_cost_no_deficit(self) -> None:
+    def test_non_lethal_clamps_the_spend_and_reports_the_shortfall(self) -> None:
         deficit = deduct_anima(self.character, 10, lethal=False)
-        self.assertEqual(deficit, 0)
+        self.assertEqual(deficit, 7)
         self.anima.refresh_from_db()
         # Only the available anima is spent — no life-force draw past zero.
         self.assertEqual(self.anima.current, 0)
@@ -67,8 +67,6 @@ class _SoulfrayCapTestBase(TestCase):
     def setUpTestData(cls) -> None:
         cls.resilience_check_type = CheckTypeFactory(name="Resilience (nonlethal cap test)")
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=1,
@@ -210,6 +208,25 @@ class SoulfrayNonLethalTests(_SoulfrayCapTestBase):
         # No character_loss consequence applied.
         if result.soulfray_result is not None:
             self.assertIsNone(result.soulfray_result.stage_consequence)
+
+
+class SoulfraySeverityCeilingTests(_SoulfrayCapTestBase):
+    """Severity from a deficit is bounded below the death-risk stage only when non-lethal."""
+
+    def test_non_lethal_severity_stops_below_the_death_risk_stage(self) -> None:
+        from world.magic.services import calculate_soulfray_severity
+        from world.magic.services.soulfray import nonlethal_severity_ceiling
+
+        ceiling = nonlethal_severity_ceiling()
+        self.assertEqual(ceiling, 1)  # the death-risk stage starts at severity 2
+
+        bounded = calculate_soulfray_severity(deficit=50, config=self.soulfray_config, lethal=False)
+        unbounded = calculate_soulfray_severity(
+            deficit=50, config=self.soulfray_config, lethal=True
+        )
+
+        self.assertEqual(bounded, ceiling)
+        self.assertEqual(unbounded, 250)  # 50 x deficit_scale 5
 
 
 class SoulfrayRevealCastTests(_SoulfrayCapTestBase):

@@ -1377,6 +1377,77 @@ describe('ActionPanel', () => {
     });
   });
 
+  // #5397: a cast that costs more anima than she has names the stage it would leave her in
+  // and waits for her to accept it before the cast goes out.
+  it('asks her to accept the Soulfray stage a cast past her anima would leave her in', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    vi.mocked(useCastableTechniques).mockReturnValue({
+      data: [
+        {
+          id: 10,
+          name: 'Aegis Field',
+          anima_cost: 8,
+          tier: 1,
+          intensity: 2,
+          control: 1,
+          hostile: false,
+          description: 'A test warding technique.',
+          effect_summary: CASTABLE_EFFECT_SUMMARY,
+          forms: [CASTABLE_BASE_FORM],
+          cast_preview: {
+            intensity: 2,
+            control: 1,
+            effective_anima_cost: 3,
+            surroundings: [],
+            soulfray_warning: {
+              stage_name: '<Fraying>',
+              stage_description: 'Your soul thins at the edges.',
+              has_death_risk: false,
+              anima_shortfall: 5,
+              shortfall_line:
+                'This costs 5 more anima than you have, so it will leave you in <Fraying>.',
+            },
+          },
+        },
+      ],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useCastableTechniques>);
+    await mockRosterWithPersona();
+    vi.mocked(castTechnique).mockResolvedValue({ id: 99, status: 'pending' });
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await waitFor(() => {
+      expect(screen.getByText('Cast')).toBeInTheDocument();
+    });
+    await user.click(screen.getByText('Cast'));
+    await waitFor(() => {
+      expect(screen.getByText('Aegis Field')).toBeInTheDocument();
+    });
+    await user.click(screen.getByText('Aegis Field'));
+
+    const gate = await screen.findByTestId('cast-shortfall-gate');
+    expect(gate).toHaveTextContent(
+      'This costs 5 more anima than you have, so it will leave you in <Fraying>.'
+    );
+    // The sentence names the stage, so the heading does not.
+    expect(within(gate).getByRole('heading')).toHaveTextContent(/^Soulfray Warning$/);
+    const castButton = screen.getByRole('button', { name: /cast aegis field/i });
+    expect(castButton).toBeDisabled();
+
+    await user.click(screen.getByTestId('cast-shortfall-checkbox'));
+    expect(castButton).toBeEnabled();
+    await user.click(castButton);
+
+    await waitFor(() => {
+      expect(castTechnique).toHaveBeenCalledWith(
+        '42',
+        expect.objectContaining({ technique_id: 10 })
+      );
+    });
+  });
+
   // -------------------------------------------------------------------------
   const ledgerWith = (...terms: { label: string; amount: number }[]) => ({
     entries: [

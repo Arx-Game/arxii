@@ -731,6 +731,10 @@ In-memory (no DB) transient stores:
 Key: `"cast_technique"`. Resolves a standalone technique cast via `request_technique_cast`
 (`world.scenes.cast_services`). Soulfray consent gate:
 
+- The combat gate (`_combat_soulfray_gate`) and the scene pre-flight price the cast with
+  `soulfray_warning_for_cast`, so a cast that costs more anima than she has is warned about
+  the stage its shortfall would reach (`SoulfrayWarning.anima_shortfall`, `shortfall_line`,
+  #5397); the message adds `shortfall_line` before the stage description.
 - When `get_soulfray_warning` is non-None and `confirm_soulfray_risk=False`, the action registers a
   `PendingCast` and returns `success=False` — the dispatcher does NOT record anti-spam or advance the
   pose-order quorum. The actor is prompted to `accept soulfray` or `decline soulfray` (handled by

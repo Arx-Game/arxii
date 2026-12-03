@@ -51,9 +51,7 @@ class TestCorruptionPerCastPipeline(TestCase):
 
     setUpTestData calls seed_magic_config() to set up all required singletons
     (AnimaConfig, SoulfrayConfig, ResonanceGainConfig, CorruptionConfig, etc.)
-    with correct types.  seed_magic_config() now stores SoulfrayConfig's
-    soulfray_threshold_ratio as Decimal("0.30"), so use_technique()'s Step 7
-    soulfray guard no longer raises TypeError.
+    with correct types.
 
     Individual tests create their own characters, CharacterAnima rows, and
     resonances with ConditionTemplates so each scenario is fully isolated.
@@ -66,8 +64,7 @@ class TestCorruptionPerCastPipeline(TestCase):
     def setUpTestData(cls) -> None:
         from world.seeds.game_content.magic import seed_magic_config
 
-        # seed_magic_config() creates all required singletons (including
-        # SoulfrayConfig with Decimal("0.30") for soulfray_threshold_ratio)
+        # seed_magic_config() creates all required singletons (including SoulfrayConfig)
         # and the CorruptionConfig with default coefficients.
         result = seed_magic_config()
         cls.corruption_config = result.corruption_config

@@ -131,9 +131,19 @@ marked **[POWER]** read the derived power (landed-effect side).
 2. **Effective anima cost** — `calculate_effective_anima_cost`:
    `effective_cost = max(base_cost − (control − intensity), 0) + max(strain_commitment, 0)`.
    High control lowers cost; high intensity raises it. **[INTENSITY]**
-3. **Soulfray safety checkpoint** — if an active Soulfray stage warns of risk and the
-   caster has not confirmed, the cast **aborts with no anima spent**, returning an
-   unconfirmed result for the UI to confirm.
+3. **Soulfray safety checkpoint** — `get_soulfray_warning` is asked with the cast's cost
+   before any clamp (`AnimaCostResult.cost_before_clamp`) and her anima. A cast that costs
+   more anima than she has (glut counts as anima she has) returns a warning that names the
+   Soulfray stage the shortfall would leave her in, with `anima_shortfall` and the one
+   `shortfall_line` sentence; a non-lethal cast names the stage its capped severity reaches,
+   never a death-risk stage (#5397). A cast inside her anima returns the warning for the
+   stage she is already in, if any. If a warning exists and the caster has not confirmed,
+   the cast **aborts with no anima spent**, returning an unconfirmed result for the UI to
+   confirm. The scene cast card, the combat declaration (`CastTechniqueAction`'s combat
+   gate), the telnet accept step and the gift call-up all ask the same function, so none
+   can drift from the charge. `soulfray_warning_for_cast` prices a technique and asks it
+   for callers that hold no cost yet. Callers that still read only the stage she is in:
+   the blink movement list, round context, waiting strikes, the dodge check-in and prayer.
 4. **Evaluate resonance environment (once)** — `evaluate_resonance_environment` runs
    a single time; the result feeds both power derivation (step 5) and the
    environment reaction (step 10). Evaluating once is a deliberate double-count guard.
@@ -161,8 +171,8 @@ marked **[POWER]** read the derived power (landed-effect side).
    - **Clash:** a check-only resolve function; power is captured for `outcome_to_delta`
      → `ClashRound` progress (no damage applied here). **[POWER]**
 10. **Consequences** — fired after the effect resolves, all reading **intensity**:
-    Soulfray accumulation (`calculate_soulfray_severity`, scales with anima ratio and
-    deficit), the control mishap rider when `control_deficit = intensity − control > 0`
+    Soulfray accumulation (`calculate_soulfray_severity`, scales with the anima deficit
+    alone: Soulfray starts below 0 anima, #5397), the control mishap rider when `control_deficit = intensity − control > 0`
     (`select_mishap_pool` → consequence-pool roll), technique fatigue, Audere /
     Audere Majora offer gating (`maybe_create_audere_offer`), resonance attribution
     (intensity split across the gift's resonances), per-cast corruption accrual, and the
@@ -207,7 +217,9 @@ costs the caster.
   resumes the lifecycle on accept.
 - **Overburn vs safe** — when `effective_cost > current anima`, step 8 draws the
   deficit from life force and step 10's Soulfray accumulation escalates accordingly.
-  Non-lethal encounters clamp cost to available anima (no overburn).
+  Non-lethal encounters clamp the spend to available anima (no life-force draw); the anima
+  she lacked is still the deficit, and its Soulfray severity is bounded below the first
+  death-risk stage (#5397).
 - **Warded vs unwarded target** — only a target with `barrier_strength > 0` triggers
   the penetration contest (`power-derivation.md` §4); unwarded casts record no
   `PENETRATION` ledger entry.

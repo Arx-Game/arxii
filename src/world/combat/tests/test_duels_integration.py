@@ -348,10 +348,12 @@ class PvpNonLethalCapFastTierTests(TestCase):
         # Clean up anima so setUpTestData sheet is reusable across tests.
         self.anima.delete()
 
-    def test_non_lethal_duel_deduct_anima_no_deficit(self):
-        """deduct_anima(lethal=False) clamps to available anima: zero deficit."""
+    def test_non_lethal_duel_deduct_anima_clamps_the_spend(self):
+        """deduct_anima(lethal=False) spends only what she has, and reports the rest (#5397)."""
         deficit = deduct_anima(self.sheet.character, 10, lethal=False)
-        self.assertEqual(deficit, 0, "Non-lethal cast must not generate overburn deficit")
+        self.assertEqual(deficit, 10, "The anima she lacked is the shortfall Soulfray counts")
+        self.anima.refresh_from_db()
+        self.assertEqual(self.anima.current, 0, "Her pool never goes below 0 in a duel")
 
     def test_lethal_cast_would_create_deficit(self):
         """Confirm lethal=True does create a deficit (control: the gate is real)."""
@@ -390,8 +392,6 @@ class PvpNonLethalCapSoulfrayTests(TestCase):
 
         cls.resilience_check_type = CheckTypeFactory(name="Resilience (duel nonlethal test)")
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=1,
@@ -462,43 +462,29 @@ class PvpNonLethalCapSoulfrayTests(TestCase):
             lethal=False,
         )
 
-    def test_non_lethal_cast_no_deficit(self):
-        """Non-lethal cast draws no overburn deficit (anima clamped at 0)."""
+    def test_non_lethal_cast_no_overburn_in_the_cost(self):
+        """Non-lethal cast draws no life force: the cost shows no overburn (anima clamped at 0)."""
         result = self._run_non_lethal()
         self.assertEqual(result.anima_cost.deficit, 0)
 
     def test_non_lethal_cast_severity_clamped_below_death_stage(self):
         """Non-lethal soulfray: severity ceiling prevents reaching the death-risk stage.
 
-        With a single death-risk stage at severity_threshold=2, the ceiling is 1.
-        After the first cast the character sits at severity 1 (the ceiling).  A
-        second non-lethal cast hits the ``_nonlethal_bounded_advance`` short-circuit
-        (bounded=0) and returns immediately — the character never advances to the
-        death stage and ``stage_consequence`` is guaranteed None.
-
-        The ``_fire_stage_consequence_pool`` character_loss FILTER (which evaluates
-        the pool and strips ``character_loss`` entries before selection) is exercised
-        by the dedicated ``test_nonlethal_cap.py`` unit tests; this test covers the
-        upstream ceiling-clamp guard.
+        The anima she lacked counts (#5397), but a non-lethal cast is bounded below the
+        first death-risk stage. With a single death-risk stage at severity_threshold=2 the
+        ceiling is 1. The first cast puts her at severity 1 (the ceiling). A second cast
+        adds nothing, so she never reaches the death stage and ``stage_consequence`` is None.
         """
-        # First cast creates soulfray at severity 1 (the non-lethal ceiling).
-        self._run_non_lethal()
+        first = self._run_non_lethal()
+        self.assertIsNotNone(first.soulfray_result)
         self.anima.refresh_from_db()
         self.anima.current = 0
         self.anima.save(update_fields=["current"])
 
-        # Second cast: already at ceiling → _nonlethal_bounded_advance returns
-        # bounded=0 and short-circuits before the consequence pool is reached.
         result = self._run_non_lethal()
 
-        # The soulfray result must exist (the condition was already created) and
-        # must carry no stage_consequence — the ceiling clamp guarantees this
-        # unconditionally (no conditional skip).
         self.assertIsNotNone(result.soulfray_result)
-        self.assertIsNone(
-            result.soulfray_result.stage_consequence,
-            "Non-lethal PvP cast at severity ceiling must not fire any stage consequence",
-        )
+        self.assertIsNone(result.soulfray_result.stage_consequence)
 
 
 # ---------------------------------------------------------------------------

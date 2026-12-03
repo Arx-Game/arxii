@@ -484,6 +484,7 @@ class SeeingTheTrade(_AtTheFord):
                 "control": 40 - SEETHING_SURRENDERS,
                 "effective_anima_cost": 0,
                 "surroundings": [],
+                "soulfray_warning": None,
             },
         )
         # The cast itself runs at the intensity the card showed.
@@ -514,7 +515,13 @@ class SeeingTheTrade(_AtTheFord):
         )
         self.assertEqual(
             cast["cast_preview"],
-            {"intensity": 50, "control": 40, "effective_anima_cost": 5, "surroundings": []},
+            {
+                "intensity": 50,
+                "control": 40,
+                "effective_anima_cost": 5,
+                "surroundings": [],
+                "soulfray_warning": None,
+            },
         )
 
 

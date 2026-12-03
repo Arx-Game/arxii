@@ -567,6 +567,9 @@ class CastPreview:
     #: #5018: her gift's substance here: the call-up this cast makes and its power line,
     #: and any surroundings restriction it fails. Shown under the cost.
     surroundings: tuple[SurroundingsLine, ...] = ()
+    #: #5397: the Soulfray stage this cast would leave her in (a cast that costs more anima than
+    #: she has starts Soulfray), else the stage she is in now; None when she has none.
+    soulfray_warning: SoulfrayWarning | None = None
 
 
 @dataclass(frozen=True)

@@ -52938,10 +52938,16 @@ components:
           items:
             $ref: '#/components/schemas/SurroundingsLine'
           readOnly: true
+        soulfray_warning:
+          allOf:
+          - $ref: '#/components/schemas/SoulfrayWarning'
+          readOnly: true
+          nullable: true
       required:
       - control
       - effective_anima_cost
       - intensity
+      - soulfray_warning
       - surroundings
     CastPullRequestRequest:
       type: object
@@ -96525,8 +96531,16 @@ components:
         has_death_risk:
           type: boolean
           readOnly: true
+        anima_shortfall:
+          type: integer
+          readOnly: true
+        shortfall_line:
+          type: string
+          readOnly: true
       required:
+      - anima_shortfall
       - has_death_risk
+      - shortfall_line
       - stage_description
       - stage_name
     SpeakerQueue:

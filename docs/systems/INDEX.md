@@ -353,7 +353,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   `maybe_create_audere_offer` take `runtime_control`, stored as
   `PendingAudereOffer.fired_control`. `SoulfrayConfig.anima_zero_stage` +
   `anima_zero_ceiling(current_anima)` keep Soulfray below that stage while anima is left
-  (`_handle_soulfray_accumulation`, lower of it and the non-lethal cap).
+  (`_handle_soulfray_accumulation`, lower of it and the non-lethal cap). Since #5397 a
+  cast adds Soulfray only below 0 anima (`calculate_soulfray_severity(deficit, config)`),
+  so a cast's own severity never meets this cap.
   `IntensityTier.control_modifier` is 0 or more; Required content row
   `intensity-tiers-never-lower-control`. See magic.md.
 - **Models:**

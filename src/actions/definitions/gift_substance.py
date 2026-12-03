@@ -120,9 +120,9 @@ def _charge_and_apply(
             refusal = _mark_round(participant)
             if refusal is not None:
                 return ActionResult(success=False, message=refusal)
-        deficit = deduct_anima(actor, offer.effective_cost, lethal=lethal)
+        deficit = deduct_anima(actor, offer.cost_before_cap, lethal=lethal)
         anima = CharacterAnima.objects.filter(character_id=actor.pk).first()
-        if anima is not None and offer.effective_cost > 0:
+        if anima is not None and offer.cost_before_cap > 0:
             accumulate_soulfray(
                 character=actor,
                 anima=anima,
@@ -159,6 +159,7 @@ class CallUpSubstanceAction(Action):
         confirm_soulfray_risk: object = False,
         **kwargs: Any,
     ) -> ActionResult:
+        from world.magic.models import CharacterAnima  # noqa: PLC0415
         from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
         from world.magic.services.substance import call_up_offers  # noqa: PLC0415
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
@@ -184,13 +185,23 @@ class CallUpSubstanceAction(Action):
             )
         if participant is not None and participant.encounter.status != RoundStatus.DECLARING:
             return ActionResult(success=False, message=NOT_DECLARING_MESSAGE)
-        warning = get_soulfray_warning(actor) if offer.effective_cost > 0 else None
+        anima = CharacterAnima.objects.filter(character_id=actor.pk).first()
+        warning = (
+            get_soulfray_warning(
+                actor, requested_cost=offer.cost_before_cap, anima=anima, lethal=lethal
+            )
+            if offer.cost_before_cap > 0
+            else None
+        )
         if warning is not None and not truthy_kwarg(confirm_soulfray_risk):
             return ActionResult(
                 success=False,
                 message=(
-                    f"Calling up {label} will cost {offer.effective_cost} anima and may worsen "
-                    "your condition. Confirm to call it up anyway."
+                    warning.shortfall_line
+                    or (
+                        f"Calling up {label} will cost {offer.effective_cost} anima and may "
+                        "worsen your condition."
+                    )
                 ),
                 data={"needs_soulfray_confirm": True, "cost": offer.effective_cost},
             )
