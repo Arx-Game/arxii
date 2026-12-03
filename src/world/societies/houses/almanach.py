@@ -447,11 +447,11 @@ def move_rung(title: Title, new_parent: Title, *, force: bool = False) -> Title:
     own_area.parent = parent_area
     own_area.save()
     if held.exists():
-        _reswear_after_move(title, old_liege)
+        _swear_again_after_move(title, old_liege)
     return title
 
 
-def _reswear_after_move(title: Title, old_liege: Organization | None) -> None:
+def _swear_again_after_move(title: Title, old_liege: Organization | None) -> None:
     """After a forced move: every held chain top under ``title`` (``title`` itself
     included) whose oath pointed at ``old_liege`` by containment swears to the new
     containment liege instead; a pledged or foreign oath stays (#4983)."""
@@ -467,10 +467,10 @@ def _reswear_after_move(title: Title, old_liege: Organization | None) -> None:
         if not family:
             continue
         edge = FealtyEdge.objects.filter(vassal_id=org_id).select_related("liege").first()
-        _reswear_one_family(_family_top(family), edge, old_liege)
+        _swear_one_family_again(_family_top(family), edge, old_liege)
 
 
-def _reswear_one_family(
+def _swear_one_family_again(
     family_top: Title, edge: FealtyEdge | None, old_liege: Organization | None
 ) -> None:
     """One moved house: a pledged or foreign oath stays; an oath to the old containment
@@ -1153,8 +1153,8 @@ def record_kin(  # noqa: PLR0913 — keyword-only public service API
 
     The shared kin-writing engine: moved verbatim off the staff
     ``almanach_edit_kin`` action's own create branch and generalized so
-    founder finalize (``materialize_house_claim``) can place a founder-
-    written kin tree through the same seam, including placing the founder's
+    definer finalize (``materialize_house_claim``) can place a definer-
+    written kin tree through the same seam, including placing the definer's
     OWN already-existing node (pass it as ``node`` instead of a bare name).
 
     A blank ``name`` on a freshly created node marks a future app-in slot —
@@ -1170,7 +1170,7 @@ def record_kin(  # noqa: PLR0913 — keyword-only public service API
     (``recognize_birth``) and, when no rule enrolls them, joins as BORN all
     the same (#5114); any relation WITH an explicit ``basis``
     (the materialize path, for MOTHER/FATHER/GRANDPARENT/SIBLING/CHILD rows
-    the founder wrote in directly) joins the house's family on that basis.
+    the definer wrote in directly) joins the house's family on that basis.
     WARD rows never get a family membership — household retainers are
     staff/service-placed, not family (#3983 Decision 1) — so callers placing
     one must leave ``basis`` empty. A POSITION is refused outright: an open

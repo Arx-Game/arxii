@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
+from django.db.models.manager import BaseManager
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from actions.registry import get_action
 from actions.serializers import CastPreviewSerializer, CastResonanceOptionSerializer
+from world.checks.display import CheckCard, describe_check, pool_rows
+from world.checks.serializers import CheckCardSerializer
 from world.combat.cast_seed import encounter_requiring_risk_acknowledgement
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import MAX_RESONANCE_BURN, PlaceCardStyle
@@ -25,7 +29,7 @@ from world.magic.services.technique_forms import (
 )
 from world.magic.services.technique_personalization import hold_display_name
 from world.magic.specialization.services import ALT_RESONANCE_UNSET, SHEET_UNSET
-from world.roster.services.npc_lending import current_player_of
+from world.roster.services.npc_lending import current_player_ids
 from world.scenes.action_constants import (
     ActionDelivery,
     ActionRequestStatus,
@@ -35,7 +39,12 @@ from world.scenes.action_constants import (
     DifficultyChoice,
 )
 from world.scenes.action_models import SceneActionRequest, SceneActionTarget
-from world.scenes.action_services import request_is_resist_only
+from world.scenes.action_services import (
+    _pc_resists,
+    _social_check_contributions,
+    _technique_modifier_collector,
+    request_is_resist_only,
+)
 from world.worship.constants import FAVOR_INVOCATION_LINE_MAX_LENGTH
 
 if TYPE_CHECKING:
@@ -495,6 +504,35 @@ def _stakes_summaries_for_scene(scene: Scene) -> list[dict] | None:
     return [stakes_summary_for_beat(beat) for beat in beats]
 
 
+#: Context key: each listed request's initiator sheet id to the account id playing it now.
+INITIATOR_PLAYER_IDS_KEY = "initiator_player_ids"
+
+
+def _initiator_player_id(context: dict[str, Any], action_request: SceneActionRequest) -> int | None:
+    """The account id playing the request's initiator now, or None when nobody does.
+
+    The one answer for every field only the initiator's player reads. It is
+    ``current_player_of``'s rule read from the tenure and loan rows
+    (``current_player_ids``), taken from the list's single read when the context holds it.
+    """
+    sheet_id = action_request.initiator_persona.character_sheet_id
+    player_ids = context.get(INITIATOR_PLAYER_IDS_KEY, {})
+    if sheet_id not in player_ids:
+        player_ids = current_player_ids([sheet_id])
+    return player_ids[sheet_id]
+
+
+class _ActionRequestListSerializer(serializers.ListSerializer):
+    """Reads who plays every listed request's initiator at once, into the context."""
+
+    def to_representation(self, data: Any) -> list[Any]:  # type: ignore[invalid-method-override]
+        rows = list(data.all() if isinstance(data, BaseManager) else data)
+        self.context[INITIATOR_PLAYER_IDS_KEY] = current_player_ids(
+            row.initiator_persona.character_sheet_id for row in rows
+        )
+        return super().to_representation(rows)
+
+
 class _CombatStakesCacheMixin:
     """Per-instance memoization for the consent-prompt risk/stakes fields (#1770 PR4).
 
@@ -552,6 +590,67 @@ class _CombatStakesCacheMixin:
         return self._stakes_by_scene_id[scene.pk]
 
 
+def _initiator_check_card(
+    action_request: SceneActionRequest, *, viewer_is_staff: bool
+) -> CheckCard | None:
+    """The card for the roll an action request's initiator makes, or None when they make none.
+
+    The request has no card without an action template. A player character resisting a story
+    NPC's action rolls instead of the NPC, so the NPC's request has none either. The roll's
+    modifiers are the ones ``_resolve_action_against_persona`` gathers: the plain branch
+    reads the directed relationship and allegiance contributions through
+    ``_social_check_contributions`` (the declared favor rolls once at resolution, so it is
+    not read here) and the technique branch reads the roll's own collector, with the
+    technique's skill term. The social fatigue penalty counts as the roll counts it. The
+    difficulty is the request's resolved difficulty, None while it is unanswered.
+    """
+    from actions.constants import ActionCategory  # noqa: PLC0415
+    from actions.services import gate_consequences  # noqa: PLC0415
+    from world.fatigue.services import get_fatigue_penalty  # noqa: PLC0415
+    from world.magic.services.magic_skills import technique_skill_term  # noqa: PLC0415
+
+    template = action_request.action_template
+    if template is None or template.check_type_id is None:
+        return None
+    target_persona = action_request.target_persona
+    if target_persona is not None and _pc_resists(action_request, target_persona):
+        return None
+    sheet = action_request.initiator_persona.character_sheet
+    character = sheet.character
+    check_type = template.check_type
+    extra_traits = ()
+    breakdown = None
+    extra_contributions = None
+    # Only a gathered breakdown reads the scene; the technique's own collector has it already.
+    scene = action_request.scene
+    if action_request.technique is not None:
+        scene = None
+        skill_term = technique_skill_term(character, action_request.technique)
+        extra_traits = (skill_term,) if skill_term is not None else ()
+        breakdown = _technique_modifier_collector(action_request, check_type, extra_traits)()
+    elif target_persona is not None:
+        extra_contributions = _social_check_contributions(
+            action_request,
+            target_persona,
+            None,
+            settles_allegiance=template.settles_allegiance,
+        )
+    return describe_check(
+        character,
+        check_type,
+        action_request.resolved_difficulty,
+        pool_rows(template.consequence_pool),
+        earlier_rows=gate_consequences(template),
+        extra_modifiers=get_fatigue_penalty(sheet, ActionCategory.SOCIAL),
+        effort_level=action_request.effort_level or None,
+        scene=scene,
+        extra_contributions=extra_contributions,
+        extra_traits=extra_traits,
+        breakdown=breakdown,
+        viewer_is_staff=viewer_is_staff,
+    )
+
+
 class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSerializer):
     initiator_name = serializers.CharField(source="initiator_persona.name", read_only=True)
     target_name = serializers.CharField(source="target_persona.name", read_only=True)
@@ -564,9 +663,27 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
     resist_only = serializers.SerializerMethodField()
     resist_check_name = serializers.SerializerMethodField()
     ritual_partner_effect = serializers.SerializerMethodField()
+    check_card = serializers.SerializerMethodField()
 
     def _resist_subject(self, obj: SceneActionRequest) -> tuple[SceneActionRequest, None]:
         return obj, None
+
+    @extend_schema_field(CheckCardSerializer(allow_null=True))
+    def get_check_card(self, obj: SceneActionRequest) -> dict[str, Any] | None:
+        """The action's check as its initiator will roll it; None for any other reader.
+
+        Built from the request's own action template: its check type and the outcomes of
+        its consequence pool. While the target has not answered, no difficulty is known
+        and the card shows the check and its outcomes with no word and no chances. Once
+        the request has a resolved difficulty, the card reads at it.
+        """
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return None
+        if _initiator_player_id(self.context, obj) != request.user.pk:
+            return None
+        card = _initiator_check_card(obj, viewer_is_staff=request.user.is_staff)
+        return asdict(card) if card is not None else None
 
     def get_ritual_partner_effect(self, obj: SceneActionRequest) -> str:
         """What an Anima ritual will do to the partner's fatigue, in one sentence the consent
@@ -640,6 +757,7 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
         return self._stakes_for_scene(obj.scene)
 
     class Meta:
+        list_serializer_class = _ActionRequestListSerializer
         model = SceneActionRequest
         fields = [
             "id",
@@ -656,7 +774,6 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
             "delivery",
             "status",
             "difficulty_choice",
-            "resolved_difficulty",
             "result_interaction",
             "action_interaction",
             "strain_commitment",
@@ -666,6 +783,7 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
             "resist_only",
             "resist_check_name",
             "ritual_partner_effect",
+            "check_card",
             "created_at",
             "resolved_at",
         ]
@@ -677,7 +795,7 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
             "boon",
             "resist_only",
             "resist_check_name",
-            "resolved_difficulty",
+            "check_card",
             "result_interaction",
             "action_interaction",
             "created_at",
@@ -988,8 +1106,8 @@ class TechniqueResultSerializer(serializers.Serializer):
         request = self.context.get("request")
         if request is None:
             return False
-        player = current_player_of(action_request.initiator_persona.character_sheet)
-        return player is not None and request.user == player
+        player_id = _initiator_player_id(self.context, action_request)
+        return player_id is not None and request.user.pk == player_id
 
     @extend_schema_field(SubstanceCallUpSerializer(allow_null=True))
     def get_substance_call_up(self, obj: object) -> dict | None:
@@ -1099,8 +1217,8 @@ class EnhancedSceneActionResultSerializer(serializers.Serializer):
             return None
         # The initiator's player is whoever holds her roster tenure: an unpuppeted character has
         # no account on her (Evennia clears it), and her player still sees her own recovery.
-        initiator_account = current_player_of(action_request.initiator_persona.character_sheet)
-        if initiator_account is None or request.user != initiator_account:
+        player_id = _initiator_player_id(self.context, action_request)
+        if player_id is None or request.user.pk != player_id:
             return None
         # Suppression justified: transient side-channel stash from the anima resolver.
         payload = getattr(action_request, "_anima_recovery_payload", None)  # noqa: GETATTR_LITERAL

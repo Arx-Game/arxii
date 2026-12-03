@@ -46,7 +46,11 @@ from world.character_creation.constants import (
     schooling_max_rank,
 )
 from world.character_creation.glimpse import GLIMPSE_MEMORY_KEY, GLIMPSE_TAG_IDS_KEY
-from world.character_creation.magic_training import reconcile_magic_training
+from world.character_creation.magic_training import (
+    path_skill,
+    reconcile_magic_training,
+    skill_start,
+)
 from world.character_creation.models import (
     AGE_MAX,
     AGE_MIN,
@@ -70,8 +74,9 @@ from world.character_creation.models import (
     TraditionStateLine,
 )
 from world.character_creation.offers import (
-    age_pick_allowance,
     age_scaled_points_spent,
+    career_minimum_age,
+    career_points_unspent,
     schooling_training_points,
     youngest_age_for_points,
 )
@@ -99,6 +104,7 @@ from world.game_clock.services import get_ic_now
 from world.magic.constants import GLIMPSE_AXIS_CONFIG, GlimpseMemory, GlimpseTagAxis
 from world.magic.models import Gift, GlimpseTag, Technique, Tradition, TraditionGiftGrant
 from world.magic.serializers import TechniqueEffectSummarySerializer
+from world.magic.services.magic_skills import path_magic_skill
 from world.magic.types.personalization import PersonalizationOptionSet
 from world.mechanics.constants import GOAL_CATEGORY_NAME, ReadsAs
 from world.roster.constants import MembershipBasis
@@ -295,7 +301,7 @@ class StartingAreaSerializer(serializers.ModelSerializer):
     realm_formal_name = serializers.CharField(
         source="realm.formal_name", read_only=True, allow_null=True, default=None
     )
-    # The founder ladder defaults to the starting realm (#3983 Plan B).
+    # The definer ladder defaults to the starting realm (#3983 Plan B).
     realm_id = serializers.IntegerField(read_only=True, allow_null=True)
     crest_image = serializers.SerializerMethodField()
 
@@ -376,10 +382,19 @@ class CGPointBudgetSerializer(serializers.ModelSerializer):
         read_only_fields = ["id"]
 
 
+class PathTraitRefSerializer(serializers.Serializer):
+    """A stat or a skill named on a Path card: its id and its name."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class PathSerializer(serializers.ModelSerializer):
     """Serializer for Path in CG context."""
 
     aspects = serializers.SerializerMethodField()
+    stats = serializers.SerializerMethodField()
+    skill = serializers.SerializerMethodField()
     codex_entry_ids = serializers.SerializerMethodField()
     not_yet_implemented = serializers.SerializerMethodField()
 
@@ -394,9 +409,27 @@ class PathSerializer(serializers.ModelSerializer):
             "icon_url",
             "icon_name",
             "aspects",
+            "stats",
+            "skill",
             "codex_entry_ids",
             "not_yet_implemented",
         ]
+
+    @extend_schema_field(PathTraitRefSerializer(many=True))
+    def get_stats(self, obj: Path) -> list[dict[str, Any]]:
+        """The stats a character on this Path rolls for a magic check, in name order."""
+        # "The Path's stat should show on the Path card, with no minimum" (owner,
+        # 2026-12-01, #5394). Empty until staff set the Path's stat. Read from
+        # ``cached_stats``, which the identity-mapped Path keeps after its first read.
+        return [{"id": stat.pk, "name": stat.name} for stat in obj.cached_stats]
+
+    @extend_schema_field(PathTraitRefSerializer(allow_null=True))
+    def get_skill(self, obj: Path) -> dict[str, Any] | None:
+        """The magic skill of this Path, which a new character starts with at 10."""
+        # The active skill of the Path's casting style (``path_magic_skill``); None when
+        # the style names none.
+        skill = path_magic_skill(obj)
+        return {"id": skill.pk, "name": skill.name} if skill is not None else None
 
     def get_not_yet_implemented(self, obj: Path) -> bool:
         """Whether no Tradition offers a new character a gift on this Path yet."""
@@ -791,10 +824,10 @@ class CGPriceComponentSerializer(serializers.Serializer):
 
 
 class CGPersonalizationOptionSerializer(serializers.Serializer):
-    """One flourish, form or price a CG pick can take (#4099). All text is authored.
+    """One perk, form or price a CG pick can take (#4099). All text is authored.
 
     ``consumes`` / ``inflicts`` are a price's real cost (always empty / null for a
-    flourish or a form), so a player sees what a price spends before choosing it.
+    perk or a form), so a player sees what a price spends before choosing it.
     """
 
     id = serializers.IntegerField()
@@ -832,7 +865,7 @@ class CGTechniquePersonalizationOptionsSerializer(serializers.Serializer):
                 "intensity_delta": b.flat_intensity_delta,
                 "control_delta": 0,
                 "power_bonus": 0,
-                "level": b.min_crossing_level,
+                "level": b.min_thread_level,
                 "cost": b.creation_point_cost,
                 "consumes": [],
                 "inflicts": None,
@@ -1608,14 +1641,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     )
     # Appearance fields
     height_band = HeightBandSerializer(read_only=True)
+    # Any band resolves here; ``validate`` refuses one the draft is not offered (#5315).
     height_band_id = serializers.PrimaryKeyRelatedField(
-        queryset=HeightBand.objects.filter(is_cg_selectable=True),
+        queryset=HeightBand.objects.all(),
         source="height_band",
         write_only=True,
         required=False,
         allow_null=True,
     )
     height_inches = serializers.IntegerField(required=False, allow_null=True)
+    # The bands the Appearance stage offers this draft: the selectable ones plus any a
+    # taller height band card opens (#5315).
+    height_bands = serializers.SerializerMethodField()
     build = BuildSerializer(read_only=True)
     build_id = serializers.PrimaryKeyRelatedField(
         queryset=Build.objects.filter(is_cg_selectable=True),
@@ -1686,6 +1723,9 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     # appearance stage clamps to these instead of knowing the rule.
     age_min = serializers.SerializerMethodField()
     age_max = serializers.SerializerMethodField()
+    # The career points the age holds but the picks do not spend (#5202), so Review can
+    # name them as it names unspent CG points.
+    career_points_unspent = serializers.SerializerMethodField()
     # The birthday picker's month names in calendar order (#4185), so the folio
     # never keeps its own copy of the game's calendar.
     ic_month_names = serializers.SerializerMethodField()
@@ -1745,6 +1785,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "second_parent_species_id",
             "height_band",
             "height_band_id",
+            "height_bands",
             "height_inches",
             "build",
             "build_id",
@@ -1777,6 +1818,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "magic_training",
             "age_min",
             "age_max",
+            "career_points_unspent",
             "ic_month_names",
             "bundled_distinctions",
             "derived_anchors",
@@ -1794,6 +1836,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "id",
             "age_min",
             "age_max",
+            "career_points_unspent",
             "ic_month_names",
             "enemy_offers",
             "enemy_price_tables",
@@ -1823,6 +1866,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "bundled_distinctions",
             "derived_anchors",
         ]
+
+    @extend_schema_field(HeightBandSerializer(many=True))
+    def get_height_bands(self, obj: CharacterDraft) -> list[dict]:
+        """The bands this draft may pick, tallest-opening cards included (#5315)."""
+        return HeightBandSerializer(obj.offered_height_bands(), many=True).data
 
     def get_has_existing_characters(self, obj: CharacterDraft) -> bool:
         """True if account has any active roster tenure (for advanced CG options)."""
@@ -1884,8 +1932,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             value = allocation.get(str(skill_id), 0)
             return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
+        # ``value`` is the pool points spent on the skill and ``base`` the rating it
+        # starts at before any are spent: PATH_SKILL_START for the Path's skill, 0 for
+        # the rest (#5394). The character's rating is base + value, up to ``max``.
+        start = path_skill(obj)
         skills = [
-            {"id": skill.pk, "name": skill.name, "value": value_of(skill.pk), "max": max_value}
+            {
+                "id": skill.pk,
+                "name": skill.name,
+                "value": value_of(skill.pk),
+                "base": skill_start(start, skill.pk),
+                "max": max_value,
+            }
             for skill in training_skills(obj).order_by("name")
         ]
         return {
@@ -1959,7 +2017,12 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         return get_drift_config().creation_points
 
     def get_age_min(self, obj: CharacterDraft) -> int:
-        return age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).minimum
+        # The general floor, raised by the career points the draft has spent (#5202).
+        general = age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).minimum
+        return max(general, career_minimum_age(obj))
+
+    def get_career_points_unspent(self, obj: CharacterDraft) -> int:
+        return career_points_unspent(obj)
 
     def get_age_max(self, obj: CharacterDraft) -> int:
         return age_bounds(obj.selected_species, obj.selected_beginnings, get_ic_now()).maximum
@@ -2207,16 +2270,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         raise serializers.ValidationError(msg)
 
     def _refuse_age_under_career_points(self, age: int) -> None:
-        """The age floor (#4829): an age whose career points are fewer than the ranks the
-        draft already holds on a career-point beat is refused, naming the youngest age
-        that fits, so a player unpicks a career or a rank before growing younger.
+        """The age floor (#4829, #5202): an age under the minimum the draft's careers set is
+        refused, naming the careers and the youngest age that fits, so a player unpicks a
+        career or a rank before growing younger. One point leaves the minimum at the general
+        floor, so it refuses nothing.
         """
-        if self.instance is None:
+        if self.instance is None or age >= career_minimum_age(self.instance):
             return
         spent = age_scaled_points_spent(self.instance)
         total = sum(rank for _, rank in spent)
-        if total <= age_pick_allowance(age):
-            return
         held = " and ".join(f"{name} at rank {rank}" for name, rank in spent)
         points = "career point" if total == 1 else "career points"
         msg = (
@@ -2281,13 +2343,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             for retired in RETIRED_BACKGROUND_KEYS:
                 merged.pop(retired, None)
             validated_data["draft_data"] = merged
-        restyled = {"selected_tradition", "selected_combat_style"} & validated_data.keys()
+        restyled = {
+            "selected_tradition",
+            "selected_combat_style",
+            "selected_path",
+        } & validated_data.keys()
         left_stage = instance.current_stage
         instance = super().update(instance, validated_data)
         self._record_stage_move(instance, left_stage)
         if restyled:
             # A style the Tradition does not teach is cleared, and another style's
-            # skill drops out of the training allocation (#4921).
+            # skill drops out of the training allocation (#4921). A new Path has its own
+            # skill starting at 10, so the points spent on it are trimmed to fit (#5394).
             reconcile_magic_training(instance)
         return instance
 
@@ -2419,7 +2486,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         """``entry`` is a dict of only the allowed keys, with plain (non-bool) int ids."""
         if not isinstance(entry, dict) or set(entry) - allowed:
             return False
-        for id_field in ("signature_bonus_id", "early_form_id", "price_id"):
+        for id_field in ("perk_id", "early_form_id", "price_id"):
             value = entry.get(id_field)
             if value is not None and (not isinstance(value, int) or isinstance(value, bool)):
                 return False
@@ -2479,7 +2546,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         allowed = {
             "custom_name",
             "custom_description",
-            "signature_bonus_id",
+            "perk_id",
             "early_form_id",
             "price_id",
         }
@@ -2975,9 +3042,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         """Cross-field validation."""
-        height_band = attrs.get("height_band") or (
-            self.instance.height_band if self.instance else None
-        )
+        picked_band = attrs.get("height_band")
+        if picked_band is not None:
+            offered = (
+                self.instance.offered_height_bands()
+                if self.instance
+                else HeightBand.objects.filter(is_cg_selectable=True)
+            )
+            if not offered.filter(pk=picked_band.pk).exists():
+                raise serializers.ValidationError(
+                    {"height_band_id": f"{picked_band.display_name} is not open to you."}
+                )
+        height_band = picked_band or (self.instance.height_band if self.instance else None)
         height_inches = attrs.get("height_inches")
 
         if (
@@ -3216,7 +3292,7 @@ class HouseFeatureSerializer(serializers.ModelSerializer):
 
 class HoldingKindOptionSerializer(serializers.ModelSerializer):
     """A holding kind a template plants on the seat domain at finalization
-    (#3983 Plan B) — lets the founder Lands leaf show what a rung produces."""
+    (#3983 Plan B) — lets the definer Lands leaf show what a rung produces."""
 
     class Meta:
         model = HoldingKind
@@ -3377,7 +3453,7 @@ class ClaimAspectPickSerializer(serializers.Serializer):
 
 
 class ClaimKinDraftSerializer(serializers.Serializer):
-    """One founder-written kin row (#3983 Plan B); converted to a
+    """One definer-written kin row (#3983 Plan B); converted to a
     ``ClaimKinDraft`` by ``HouseClaimSubmitSerializer.validate()``."""
 
     name = serializers.CharField(required=False, allow_blank=True, default="")
@@ -3397,7 +3473,7 @@ class ClaimKinDraftSerializer(serializers.Serializer):
 
 
 class ClaimLandDraftSerializer(serializers.Serializer):
-    """One founder-written land row for a rung of the claimed chain (#3983
+    """One definer-written land row for a rung of the claimed chain (#3983
     Plan B); converted to a ``ClaimLandDraft`` by
     ``HouseClaimSubmitSerializer.validate()``."""
 
@@ -3409,7 +3485,7 @@ class ClaimLandDraftSerializer(serializers.Serializer):
 
 
 class ClaimObservanceDraftSerializer(serializers.Serializer):
-    """One founder-written day of remembrance (#4206); converted to a
+    """One definer-written day of remembrance (#4206); converted to a
     ``ClaimObservanceDraft`` by ``HouseClaimSubmitSerializer.validate()``.
     Calendar bounds are checked by the service's shared gate."""
 
@@ -3420,7 +3496,7 @@ class ClaimObservanceDraftSerializer(serializers.Serializer):
 
 
 class ClaimEstateSerializer(serializers.Serializer):
-    """The founder's optional estate pitch (#3983 Plan B)."""
+    """The definer's optional estate pitch (#3983 Plan B)."""
 
     name = serializers.CharField(required=False, allow_blank=True, default="")
     description = serializers.CharField(required=False, allow_blank=True, default="")
@@ -3546,7 +3622,7 @@ class ClaimableTitleSerializer(serializers.ModelSerializer):
 
 
 class HouseClaimKinSerializer(serializers.ModelSerializer):
-    """One founder-written kin row, as CG echoes it back (#3983 Plan B)."""
+    """One definer-written kin row, as CG echoes it back (#3983 Plan B)."""
 
     gender_id = serializers.IntegerField(read_only=True, allow_null=True)
     born_into_id = serializers.IntegerField(read_only=True, allow_null=True)
@@ -3567,7 +3643,7 @@ class HouseClaimKinSerializer(serializers.ModelSerializer):
 
 
 class HouseClaimLandSerializer(serializers.ModelSerializer):
-    """One founder-written land row, as CG echoes it back (#3983 Plan B)."""
+    """One definer-written land row, as CG echoes it back (#3983 Plan B)."""
 
     title_id = serializers.IntegerField(read_only=True)
     land_shapes = serializers.SerializerMethodField()
@@ -3582,7 +3658,7 @@ class HouseClaimLandSerializer(serializers.ModelSerializer):
 
 
 class HouseClaimObservanceSerializer(serializers.ModelSerializer):
-    """One founder-written day of remembrance, as CG echoes it back (#4206)."""
+    """One definer-written day of remembrance, as CG echoes it back (#4206)."""
 
     class Meta:
         model = HouseClaimObservance

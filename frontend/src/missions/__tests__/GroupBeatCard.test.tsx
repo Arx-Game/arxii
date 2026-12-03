@@ -34,6 +34,7 @@ const PICK_BEAT: GroupBeatResult = {
         reasons: [],
         rolls_check: false,
         feeds: [],
+        check_card: null,
       },
     ],
     ballots: [
@@ -68,6 +69,7 @@ const RESOLVED: ResolvedBeat = {
   next_beat: null,
   epilogue: '',
   invocation: null,
+  check_line: null,
 };
 
 const useGroupBeatMock = vi.fn();

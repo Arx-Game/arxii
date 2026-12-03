@@ -154,3 +154,21 @@ length and structure are smells, not the test, because clipped prose is as hard 
 read as dense prose. The hook imports the scorer from a copy installed beside it, and
 any failure exits 0, so it cannot block a command the way the first PreToolUse draft
 of #5132 did.
+
+**2026-12-02: a Fable session wrote the same habits.** The rules told a Fable-family
+session to skip the `plain-prose-reviewer`. A Fable session then posted #4458 with the
+title "Thread perks: one catalog, bought with points a thread earns" and showed the
+owner a demo. He called the title "extremely noticeable as AI-written, distractingly
+so". The reviewer, run afterwards, found 38 lines of the same family on the demo and
+61 in the spec, and the scorer had flagged none of the titles. He also flagged a
+section headed "Yours": an agent feels compelled to address a user, and the screen's
+real contrast was owned against not owned. Three things changed. The reviewer now runs
+on text that lasts in every session. The scorer flags a comma followed by a participle
+and a preposition wherever one appears in a sentence or a title. It also flags the
+phrase "yours to". Three reviewers read demo and screen copy: `plain-prose-reviewer`,
+`design-prereview-reviewer` and `overexplaining-copy-reviewer`. Each now flags text
+that addresses the player where nobody else is on the screen. The plain-prose reviewer
+rewrote terse screen copy into "You ..." sentences on that demo, and it no longer does.
+The same demo tagged the player's own text "hers" beside tags that read "staff" and
+"fixed". A possessive pronoun in place of a role name is the same habit, and the
+reviewers flag it on any label, shown to players or not.

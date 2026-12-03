@@ -17,10 +17,15 @@ export type PaginatedAlmanachRealmList = components['schemas']['PaginatedAlmanac
 export type LadderRow = components['schemas']['LadderRow'];
 export type LadderPayload = components['schemas']['LadderPayload'];
 
+/** The ladder cut a house definer reads. The wire value stays `'founder'`
+ * (the `?for=founder` query value the API accepts, #4982 renamed the code and
+ * copy around it and left the wire alone). */
+export const DEFINER_LADDER_MODE = 'founder' as const;
+
 /** `?for=` cut of the realm ladder (`AlmanachRealmViewSet.ladder`) — `staff`
- * stays `IsAdminUser`; `founder` is opened to any authenticated player
- * (Plan B Task 3) so `SeatPicker`/`FounderAlmanach` can read it directly. */
-export type LadderMode = 'staff' | 'founder';
+ * stays `IsAdminUser`; the definer's cut is opened to any authenticated player
+ * (Plan B Task 3) so `SeatPicker`/`DefinerAlmanach` can read it directly. */
+export type LadderMode = 'staff' | typeof DEFINER_LADDER_MODE;
 
 export type AlmanachHouseSummary = components['schemas']['AlmanachHouseSummary'];
 export type PaginatedAlmanachHouseSummaryList =
@@ -37,8 +42,8 @@ export type AlmanachHouseOffice = components['schemas']['AlmanachHouseOffice'];
 
 /**
  * `GET /api/almanach/realms/{id}/charter/` (#3983 Plan B Task 3) — the
- * realm-level facts the founder Almanach's Seat/House chapters gloss (the
- * duchy's succession law, its founder-particle pair, the House chapter's
+ * realm-level facts the definer Almanach's Seat/House chapters gloss (the
+ * duchy's succession law, its born/taken-in particle pair, the House chapter's
  * Quiddity prompt, and the realm's capital for the Estate step). Hand-typed
  * rather than a generated alias: Task 3 is landing the endpoint and schema
  * regen concurrently with this task, so `components['schemas']` doesn't
@@ -72,7 +77,7 @@ export interface AlmanachFamilyNode {
   believed_deceased: boolean;
   /** How this person is of the family (#5114): their membership's basis
    * ("born", "founding", "married_in", ...), "" for a relative on the tree who
-   * is not of the name. Absent on a founder's draft. */
+   * is not of the name. Absent on a definer's draft. */
   basis?: string;
   /** The record's own facts (#4239): missing, and what it says of a death. */
   is_missing?: boolean;
@@ -83,7 +88,7 @@ export interface AlmanachFamilyNode {
  * other kinship read (`_family_payload`, `almanach_reads.py`). */
 export interface AlmanachFamily {
   /** The Family pk (#4239), what Create Kin needs; null for a house with no family row.
-   * Optional so the founder's draft shape, which has no row yet, still fits. */
+   * Optional so the definer's draft shape, which has no row yet, still fits. */
   family_id?: number | null;
   /** Who holds the house's top title today (#5114): the head of house. Null or
    * absent when the house holds none, the title is vacant, or this is a draft. */

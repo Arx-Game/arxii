@@ -826,50 +826,6 @@ class CharacterThreadHandler:
                     )
         return granted
 
-    @cached_property
-    def _crossing_choices(self) -> list:
-        """Batch-fetch all CrossingChoice rows for the character's threads.
-
-        Returns CrossingChoice instances with select_related on ``option`` and
-        ``option__condition_template`` so read paths don't fire follow-up queries.
-        """
-        from world.magic.models.crossing import CrossingChoice  # noqa: PLC0415
-
-        thread_ids = [t.pk for t in self._all]
-        if not thread_ids:
-            return []
-        return list(
-            CrossingChoice.objects.filter(thread_id__in=thread_ids).select_related(
-                "option", "option__condition_template", "thread__resonance"
-            )
-        )
-
-    def passive_flat_bonus_for_resonance(self, resonance_id: int) -> int:
-        """Sum flat bonuses from crossing choices for a specific resonance.
-
-        Reads ConditionModifierEffect rows on each choice's
-        option.condition_template. The modifier_target must not be
-        ``power_multiplier`` (which is a percent-delta, not a flat addend).
-        Read by the cast power pipeline alongside the existing distinction-power
-        flat bonus.
-        """
-        from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
-
-        total = 0
-        for choice in self._crossing_choices:
-            thread = next((t for t in self._all if t.pk == choice.thread_id), None)
-            if thread is None or thread.resonance_id != resonance_id:
-                continue
-            template = choice.option.condition_template
-            effects = ConditionModifierEffect.objects.filter(
-                condition=template,
-            )
-            for effect in effects:
-                if effect.modifier_target.name == "power_multiplier":  # noqa: STRING_LITERAL
-                    continue
-                total += effect.value
-        return total
-
     def invalidate(self) -> None:
         """Clear the cached thread list and any pull-side cache derived from threads.
 
@@ -881,7 +837,6 @@ class CharacterThreadHandler:
         self.__dict__.pop("_all", None)
         self.__dict__.pop("_rows_by_thread", None)
         self.__dict__.pop("_passive_capability_grants_cache", None)
-        self.__dict__.pop("_crossing_choices", None)
         self.__dict__.pop("context_free_power", None)
         self.__dict__.pop("_tier0_intensity_bumps", None)
         self.__dict__.pop("_gift_id_by_technique_cache", None)

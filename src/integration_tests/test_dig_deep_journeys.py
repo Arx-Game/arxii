@@ -73,11 +73,9 @@ class DiggingDeep(_DigDeepField):
         self.assertIn("Cost: mental fatigue 3.", told)
         self.assertEqual(self.intensity(self.mira), SUCCESS_DIG_DEEP)
         self.assertEqual(self.mental_fatigue(), FATIGUE_COST)
-        self.assertTold(
-            self.mira,
-            f"Resolve check vs resolve difficulty {DIG_DEEP_DIFFICULTY} · Success "
-            f"· Intensity +{SUCCESS_DIG_DEEP}",
-        )
+        # The head is "[Resolve]", or "[Resolve · <word> (<gap>)]" when the roll has a gap.
+        self.assertTold(self.mira, "[Resolve")
+        self.assertTold(self.mira, f"] · Success · Intensity +{SUCCESS_DIG_DEEP}")
         record = self.records(SurgeTriggerKind.DUG_DEEP).get()
         self.assertEqual(record.participant, self.mira_seat)
         self.assertEqual(record.potency, DIG_DEEP_DIFFICULTY)

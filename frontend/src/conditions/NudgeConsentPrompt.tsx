@@ -2,7 +2,7 @@
  * NudgeConsentPrompt (#5347, demo Screen 4, the patient's frame).
  *
  * A cast can offer its target a behaviour-changing nudge: the technique's own condition, the
- * caster's signature's, or a vow perk's. The rest of the cast lands at once; only the nudge is
+ * caster's thread perk's, or a vow perk's. The rest of the cast lands at once; only the nudge is
  * held, suppressed, until the target answers. This lists each held nudge with Accept and
  * Decline, answered through the `answer_condition_consent` registry action, and renders
  * nothing when none is waiting.
@@ -24,7 +24,7 @@ interface NudgeConsentPromptProps {
 /**
  * The same sentence the telnet offer line opens with, naming the part of the cast that offers
  * the nudge: "Healer A's Mending Light mended you. Their vow perk Hands That Lift also offers
- * X.", "Ysmay's Honeyed Words reached you and offers X.", or "... Their signature Wolf's Hunger
+ * X.", "Ysmay's Honeyed Words reached you and offers X.", or "... Their perk Wolf's Hunger
  * also offers X." A technique that is not a heal "reached you" instead.
  */
 function offerSentence(nudge: ConditionInstance): string {
@@ -34,7 +34,7 @@ function offerSentence(nudge: ConditionInstance): string {
   const reached = nudge.source_technique_is_mend ? 'mended you' : 'reached you';
   const lead = `${caster}'s ${technique} ${reached}`;
   if (nudge.nudge_source === 'technique') return `${lead} and offers ${nudge.name}.`;
-  const part = nudge.nudge_source === 'signature' ? 'Their signature' : 'Their vow perk';
+  const part = nudge.nudge_source === 'thread_perk' ? 'Their perk' : 'Their vow perk';
   const named = nudge.nudge_source_name ? `${part} ${nudge.nudge_source_name}` : part;
   return `${lead}. ${named} also offers ${nudge.name}.`;
 }

@@ -59,6 +59,17 @@ DIFFICULTY_VALUES: dict[str, int] = {
     DifficultyChoice.HARROWING: 90,
 }
 
+#: The rank gap each GM word stands for (#5373): how many ranks the check sits below (positive)
+#: or above (negative) the level it is measured from. A positive gap is an easier check.
+GM_WORD_RANK_GAPS: dict[str, int] = {
+    DifficultyChoice.TRIVIAL: 5,
+    DifficultyChoice.EASY: 3,
+    DifficultyChoice.NORMAL: 1,
+    DifficultyChoice.HARD: -1,
+    DifficultyChoice.DAUNTING: -3,
+    DifficultyChoice.HARROWING: -5,
+}
+
 #: Points between two adjacent difficulty bands (#2865). Derived from the table
 #: above rather than re-typed as a literal, so re-tuning the bands can never
 #: leave a stale step behind. The bands are evenly spaced by construction; the

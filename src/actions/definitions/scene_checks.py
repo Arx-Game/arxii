@@ -25,6 +25,7 @@ Five actions:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -40,14 +41,16 @@ from actions.prerequisites import (
 from actions.types import ActionContext, ActionResult, TargetType
 from world.checks.constants import CheckCallTargetStatus
 from world.gm.constants import GMLevel
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
 from world.scenes.constants import InteractionMode
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from actions.models import ConsequencePool
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import CheckCall, CheckType
+    from world.checks.models import CheckCall, CheckType, Consequence
+    from world.checks.types import CheckResult, ModifierBreakdown
+    from world.scenes.models import Interaction
     from world.worship.types import InvocationRequest
 
 _SELF_CHECK_HINT = "No such check -- try `check find <term>`."
@@ -138,19 +141,66 @@ def _echo_to_telnet_bystanders(
             obj.msg(text, session=sessions)
 
 
-def _tell_check_targets(
-    call: CheckCall, target_sheets: list[CharacterSheet], narration: str
-) -> None:
-    """Tell each called character the call and the two replies to type.
+def roll_recorder(  # noqa: PLR0913 - one keyword per part of a stored roll
+    character_sheet: CharacterSheet,
+    result: CheckResult,
+    *,
+    breakdown: ModifierBreakdown | None = None,
+    pool: ConsequencePool | None = None,
+    selected_consequence: Consequence | None = None,
+    check_type: CheckType | None = None,
+) -> Callable[[Interaction], None]:
+    """An ``on_created`` callback that records ``result`` against the Interaction it is given.
 
+    Wraps ``record_consequence_outcome``: one ``ConsequenceOutcome`` carrying the roll's
+    modifier breakdown and its result, linked through ``action_interaction`` to the outcome
+    line the roll printed. A self-check has no pool and no selected consequence; a
+    challenge roll passes its own pool, selected consequence, gathered ``breakdown`` and
+    ``check_type``. ``breakdown`` defaults to the one the result carries.
+    """
+
+    def record(interaction: Interaction) -> None:
+        from world.checks.services import record_consequence_outcome  # noqa: PLC0415
+        from world.checks.types import ModifierBreakdown as EmptyBreakdown  # noqa: PLC0415
+
+        used = breakdown
+        if used is None:
+            used = result.breakdown or EmptyBreakdown()
+        record_consequence_outcome(
+            character_sheet=character_sheet,
+            check_type=check_type or result.check_type,
+            pool=pool,
+            selected_consequence=selected_consequence,
+            breakdown=used,
+            action_interaction=interaction,
+            summary=interaction.content,
+            check_result=result,
+        )
+
+    return record
+
+
+def _tell_check_targets(
+    call: CheckCall, target_sheets: list[CharacterSheet], narrations: dict[int, str]
+) -> None:
+    """Tell each called character on telnet their own call line and the two replies to type.
+
+    ``narrations`` maps a target's sheet pk to the call line graded for that target.
     ``record_interaction`` reaches the web only, and the narration carries no
     call id, so until #3657's journey asked a telnet target was never prompted
-    and could not have answered (the same gap the org and event invites had).
+    and could not have answered (the same gap the org and event invites had). A web
+    session reads the call's row and its prompt card instead, so it is sent no text.
     """
+    from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
+
     for sheet in target_sheets:
-        sheet.character.msg(
-            f"{narration} check answer {call.pk} to roll, check decline {call.pk} to refuse."
-        )
+        sessions = non_web_sessions(sheet.character)
+        if sessions:
+            sheet.character.msg(
+                f"{narrations[sheet.pk]} check answer {call.pk} to roll, "
+                f"check decline {call.pk} to refuse.",
+                session=sessions,
+            )
 
 
 def _perform_and_broadcast_self_check(
@@ -160,7 +210,7 @@ def _perform_and_broadcast_self_check(
     band: str,
     invocation: InvocationRequest | None = None,
 ) -> ActionResult:
-    """Roll the check with every modifier and broadcast a number-free narration to the room.
+    """Roll the check with every modifier and broadcast the roll's text line to the room.
 
     Shared by ``SceneSelfCheckAction`` and ``AnswerCheckCallAction`` -- the one place
     a catalog check actually rolls and reaches the scene feed. Attributes the
@@ -169,8 +219,9 @@ def _perform_and_broadcast_self_check(
     payload-persona name at all, so the label MUST be embedded in the content, and it
     must be the presenting face to honor the #981 alt-leak rule).
 
-    The roller's own message ends with their standing (#4601): "Your standing: Expert
-    (rank 3), 67% toward Master (rank 4) against Master (rank 4)." The broadcast does not.
+    The roll's difficulty is the GM word's gap from the level the scene measures the roller
+    at (``measuring_level``). The line is ``result_text``, and the roll is recorded against
+    the Interaction that carries it.
 
     ``invocation`` (#4333): a Call on favor rolls first; its lines reach the room
     and its bonus is added to this check. The roller's result message carries
@@ -180,11 +231,12 @@ def _perform_and_broadcast_self_check(
     with the room's active scene (#4629), the same seam every other check uses; the
     favor bonus rides on top as ``extra_modifiers``.
     """
+    from world.checks.gm_words import gm_word_difficulty, measuring_level  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
+    from world.checks.text import result_text  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         get_active_scene,
         record_interaction,
-        render_challenge_outcome_narration,
     )
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
@@ -216,31 +268,21 @@ def _perform_and_broadcast_self_check(
     result = perform_check_with_modifiers(
         actor,
         check_type,
-        target_difficulty=DIFFICULTY_VALUES[band],
+        target_difficulty=gm_word_difficulty(band, measuring_level(scene, actor)),
         extra_modifiers=favor_bonus,
         scene=scene,
     )
-    band_label = DifficultyChoice(band).label
-    narration = render_challenge_outcome_narration(
-        actor_label=persona.name,
-        challenge_name=check_type.name,
-        approach_name=band_label,
-        outcome_label=result.outcome_name,
-        success_level=result.success_level,
-    )
+    narration = result_text(result, who=persona.name)
     record_interaction(
         character=actor,
         content=narration,
         mode=InteractionMode.OUTCOME,
         persona=persona,
+        on_created=roll_recorder(actor_sheet, result),
     )
     # On commit, after the invocation's own lines (also delivered on commit).
     transaction.on_commit(lambda: _echo_to_telnet_bystanders(actor, narration))
-    # The roller alone reads where they stood: ranks with their numbers and how far
-    # through the band each side sat (#4601). The room's narration stays number-free.
-    standing_line = f"Your standing: {result.standing_text}." if result.standing_text else ""
-    lines = [*favor_lines, narration, standing_line]
-    return ActionResult(success=True, message="\n".join(line for line in lines if line))
+    return ActionResult(success=True, message="\n".join([*favor_lines, narration]))
 
 
 @dataclass
@@ -332,12 +374,17 @@ class CallForCheckAction(Action):
             resolve_band,
             resolve_check_type_ref,
         )
+        from world.checks.gm_words import preview_check_call  # noqa: PLC0415
         from world.checks.models import CheckCall, CheckCallTarget  # noqa: PLC0415
+        from world.checks.text import call_text  # noqa: PLC0415
         from world.scenes.interaction_services import (  # noqa: PLC0415
             get_active_scene,
             record_interaction,
         )
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+        from world.scenes.services import (  # noqa: PLC0415
+            active_persona_for_sheet,
+            persona_names_for_sheets,
+        )
 
         actor_sheet = actor.character_sheet
         if actor_sheet is None:
@@ -369,7 +416,6 @@ class CallForCheckAction(Action):
             )
 
         caller_persona = active_persona_for_sheet(actor_sheet)
-        band_label = DifficultyChoice(band).label
 
         with transaction.atomic():
             call = CheckCall.objects.create(
@@ -382,10 +428,28 @@ class CallForCheckAction(Action):
                 CheckCallTarget(call=call, target_sheet=sheet) for sheet in target_sheets
             )
 
-        target_names = ", ".join(active_persona_for_sheet(sheet).name for sheet in target_sheets)
-        narration = (
-            f"{caller_persona.name} calls for a check: {check_type.name} ({band_label}) "
-            f"from {target_names}."
+        # One preview per target: each is graded at their own level.
+        rollers = {
+            roller.sheet_id: roller
+            for roller in preview_check_call(check_type, band, scene, target_sheets).rollers
+        }
+        target_lines = {
+            sheet.pk: call_text(
+                check_type.public_name,
+                rollers[sheet.pk].difficulty_word,
+                rollers[sheet.pk].rank_gap,
+                caller=caller_persona.name,
+            )
+            for sheet in target_sheets
+        }
+        # The room's line names who was called and carries no word: the words differ by target.
+        names = persona_names_for_sheets(sheet.pk for sheet in target_sheets)
+        narration = call_text(
+            check_type.public_name,
+            None,
+            None,
+            caller=caller_persona.name,
+            targets=[names[sheet.pk] for sheet in target_sheets],
         )
         record_interaction(
             character=actor,
@@ -393,7 +457,7 @@ class CallForCheckAction(Action):
             mode=InteractionMode.OUTCOME,
             persona=caller_persona,
         )
-        _tell_check_targets(call, target_sheets, narration)
+        _tell_check_targets(call, target_sheets, target_lines)
         target_ids = frozenset(sheet.character.pk for sheet in target_sheets)
         transaction.on_commit(
             lambda: _echo_to_telnet_bystanders(actor, narration, skip_ids=target_ids)

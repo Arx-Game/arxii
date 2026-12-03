@@ -403,8 +403,13 @@ class PathViewSet(viewsets.ReadOnlyModelViewSet):
             queryset=PathCodexGrant.objects.all(),
             to_attr="cached_codex_grants",
         )
+        # The card names the stats and the skill a magic check on the Path rolls (#5394).
+        # The skill rides the style join. The stats are read from ``Path.cached_stats``
+        # with no prefetch here: a Path is identity-mapped, so each Path's list is
+        # queried once per process (until staff save the Path) and costs nothing after.
         return (
             Path.objects.filter(stage=PathStage.PROSPECT, is_active=True)
+            .select_related("style__skill")
             .prefetch_related(path_aspects_prefetch, codex_grants_prefetch)
             .order_by("sort_order", "name")
         )
@@ -601,7 +606,7 @@ class CGGiftOptionViewSet(viewsets.ReadOnlyModelViewSet):
     Empty list until the draft has both a selected tradition and a selected path.
     Delegates availability resolution to ``world.magic.services.cg_catalog
     .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-    signature) techniques for this path is excluded.
+    grant) techniques for this path is excluded.
     """
 
     serializer_class = CGGiftOptionSerializer
@@ -718,7 +723,7 @@ class CGCombatStyleOptionViewSet(viewsets.ReadOnlyModelViewSet):
 
 class CGTechniqueOptionViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    List technique options (pool U signature) for a draft's (path, gift, tradition)
+    List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
     pick during CG (#2426).
 
     Query params:
@@ -895,7 +900,7 @@ class CGOriginTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                 "family_templates__charter_questions__options",  # noqa: PREFETCH_STRING
                 "family_templates__features",  # noqa: PREFETCH_STRING
                 "family_templates__served_house_choices",  # noqa: PREFETCH_STRING
-                # The founder's template option (#3983) also renders what the
+                # The definer's template option (#3983) also renders what the
                 # seat produces and its succession law; one query each, not per row.
                 "family_templates__holdings",  # noqa: PREFETCH_STRING
                 "family_templates__default_succession_law",  # noqa: PREFETCH_STRING

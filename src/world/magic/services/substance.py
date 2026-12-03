@@ -519,7 +519,19 @@ def call_up_offers(
             current_anima=current,
             lethal=lethal,
         )
+        uncapped = calculate_effective_anima_cost(
+            base_cost=plan.call_up_anima,
+            runtime_intensity=stats.intensity,
+            runtime_control=stats.control,
+            current_anima=current,
+            lethal=True,
+        )
         offers.append(
-            CallUpOffer(plan=plan, effective_cost=cost.effective_cost, current_anima=current)
+            CallUpOffer(
+                plan=plan,
+                effective_cost=cost.effective_cost,
+                current_anima=current,
+                uncapped_cost=uncapped.effective_cost,
+            )
         )
     return offers

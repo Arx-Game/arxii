@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Any
 
 from actions.constants import ActionBackend, ActionCategory, CombatActionSlot, TargetKind
 from world.magic.types.techniques import CastResonanceOption, SoulfrayWarning
-from world.mechanics.constants import DifficultyIndicator
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -19,8 +18,9 @@ if TYPE_CHECKING:
     from actions.models.action_templates import ActionTemplate
     from actions.models.consequence_pools import ConsequencePoolEntry
     from flows.scene_data_manager import SceneDataManager
+    from world.checks.display import CheckCard
     from world.checks.models import CheckType, Consequence
-    from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm, ModifierBreakdown
     from world.magic.types.substance import SurroundingsLine
     from world.mechanics.types import ChallengeResolutionResult
     from world.scenes.action_availability import AvailableEnhancement
@@ -313,7 +313,7 @@ class PlayerAction:
     check_type: CheckType | None = None
     action_template: ActionTemplate | None = None
     description: str = ""
-    difficulty: DifficultyIndicator | None = None
+    check_card: CheckCard | None = None
     prerequisite_met: bool = True
     prerequisite_reasons: list[str] = field(default_factory=list)
 
@@ -470,6 +470,13 @@ class StepResult:
     # ``check_result`` is the resister's roll mirrored to the actor's side (it drives the
     # consequence pool); this is the resister's own roll, on their own chart.
     rolled_check_result: CheckResult | None = None
+    # The sheet that rolled this step when it is not the action's initiator: a resisted
+    # action's resister (a character sheet shares its character's primary key). ``None``
+    # means the initiator rolled.
+    roller_sheet_id: int | None = None
+    # The ids of the pool rows whose condition nobody has discovered yet; the wheel and
+    # the card show them without a label.
+    hidden_consequence_ids: frozenset[int] = frozenset()
 
 
 @dataclass
@@ -501,6 +508,9 @@ class PendingActionResolution:
     # Skill terms the main check adds at call time (#4450), carried like
     # extra_modifiers so a paused GATED pipeline's resume rolls the same terms.
     extra_traits: tuple[ExtraTraitTerm, ...] = ()
+    # The modifier breakdown the caller gathered for the main check, carried like
+    # extra_traits so a paused GATED pipeline's resume rolls with the same one.
+    breakdown: ModifierBreakdown | None = None
     # Once-only condition instances whose terms are folded into ``extra_modifiers`` but
     # whose roll has not happened yet (#4584). Set by the scene sites when the resolution
     # paused before its main check; the resume spends them right after that check rolls.
@@ -557,6 +567,9 @@ class CastPreview:
     #: #5018: her gift's substance here: the call-up this cast makes and its power line,
     #: and any surroundings restriction it fails. Shown under the cost.
     surroundings: tuple[SurroundingsLine, ...] = ()
+    #: #5397: the Soulfray stage this cast would leave her in (a cast that costs more anima than
+    #: she has starts Soulfray), else the stage she is in now; None when she has none.
+    soulfray_warning: SoulfrayWarning | None = None
 
 
 @dataclass(frozen=True)

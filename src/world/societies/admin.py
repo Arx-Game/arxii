@@ -133,7 +133,7 @@ class OrganizationFacetInline(admin.TabularInline):
     """The house's charter answers, a Quiddity among them (#5064): the staff fallback
     to the Almanach house page's picker. ``definition`` is the question, ``option`` the
     answer; the admin does not re-derive the patron from a patron question's pick,
-    the house page and founding do."""
+    the house page and a house claim do."""
 
     model = OrganizationFacet
     formset = OneRowPerFormSet
@@ -1597,7 +1597,7 @@ class HouseFeatureAdmin(admin.ModelAdmin):
 
 
 class HouseClaimFacetInline(admin.TabularInline):
-    """#2079 — the founder's picks, read-only for the review queue."""
+    """#2079 — the definer's picks, read-only for the review queue."""
 
     model = HouseClaimFacet
     formset = OneRowPerFormSet
@@ -1610,7 +1610,7 @@ class HouseClaimFacetInline(admin.TabularInline):
 
 
 class HouseClaimKinInline(admin.TabularInline):
-    """#3983 Plan B — the founder-written kin tree, read-only for the review queue."""
+    """#3983 Plan B — the definer-written kin tree, read-only for the review queue."""
 
     model = HouseClaimKin
     extra = 0
@@ -1632,7 +1632,7 @@ class HouseClaimKinInline(admin.TabularInline):
 
 
 class HouseClaimLandInline(admin.TabularInline):
-    """#3983 Plan B — the founder's per-rung land writing, read-only for the review queue."""
+    """#3983 Plan B — the definer's per-rung land writing, read-only for the review queue."""
 
     model = HouseClaimLand
     formset = OneRowPerFormSet
@@ -1645,7 +1645,7 @@ class HouseClaimLandInline(admin.TabularInline):
 
 
 class HouseClaimObservanceInline(admin.TabularInline):
-    """#4206 — the founder's days of remembrance, read-only for the review queue."""
+    """#4206 — the definer's days of remembrance, read-only for the review queue."""
 
     model = HouseClaimObservance
     extra = 0

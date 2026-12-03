@@ -100,6 +100,7 @@ function makePose(overrides: Partial<Interaction> = {}): Interaction {
     id: 1,
     persona: { id: 1, name: 'Someone' },
     content: 'poses quietly.',
+    check_lines: [],
     mode: 'pose',
     visibility: 'default',
     timestamp: '2026-08-01T20:05:00Z',

@@ -1,7 +1,6 @@
 """Journeys: earned displays shake witnesses through real round resolution (#4147)."""
 
 from decimal import Decimal
-from types import SimpleNamespace
 from unittest import mock
 
 from django.contrib.contenttypes.models import ContentType
@@ -11,6 +10,8 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import ActionCategory, OpponentStatus, OpponentTier, SpectacleKind
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -57,13 +58,9 @@ from world.vitals.models import CharacterVitals
 PATH_LEVEL = "world.combat.spectacle.get_character_path_level"
 
 
-def _check(success_level: int) -> SimpleNamespace:
+def _check(success_level: int) -> CheckResult:
     """A roll result as ``perform_check`` returns one: it always names the check it rolled."""
-    return SimpleNamespace(
-        success_level=success_level,
-        outcome=None,
-        check_type=CheckTypeFactory(),
-    )
+    return make_check_result(success_level, check_type=CheckTypeFactory())
 
 
 class SpectacleWiringTests(TestCase):

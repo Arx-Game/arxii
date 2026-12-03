@@ -274,7 +274,11 @@ class LanguageGateTests(NamedNPCBase):
         by_id = {a.approach_id: a for a in view.approaches if a.group_id == self.company.pk}
         self.assertEqual(by_id[self.verbal.pk].refusal, REFUSAL_NO_SHARED_LANGUAGE)
         self.assertEqual(by_id[self.gesture.pk].refusal, "")
-        self.assertTrue(by_id[self.verbal.pk].grade, "a refused approach still shows its grade")
+        self.assertEqual(
+            by_id[self.verbal.pk].card.check_name,
+            self.verbal.check_type.name,
+            "a refused approach still shows its card",
+        )
         terms = [t for t in view.terms if t.group_id == self.company.pk]
         self.assertEqual({t.refusal for t in terms}, {REFUSAL_NO_SHARED_LANGUAGE})
 

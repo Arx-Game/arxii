@@ -6,7 +6,7 @@
  * wired. Most routes here are staff-only (`IsAdminUser`, `almanach_views.py`)
  * — the ten REGISTRY actions and `fetchHouses`/`fetchHouseDocument`. Plan B
  * Task 3 opened `fetchRealms`/`fetchLadder`/`fetchLandShapes`/`fetchCharter`
- * to any authenticated player (`IsAuthenticated`) so the Founder Almanach
+ * to any authenticated player (`IsAuthenticated`) so the Definer Almanach
  * can read them directly (`fetchCharter`'s own comment says so; see
  * `types.ts`'s `LadderMode` for the ladder's own `?for=staff|founder` cut).
  */
@@ -89,7 +89,7 @@ export function fetchLandShapes(): Promise<PaginatedLandShapeList> {
  * succession law, the realm's blank-floor nobiliary particle, its House
  * chapter's Quiddity prompt, and its capital's name. Opened to any
  * authenticated player (Task 3), unlike the staff-only reads above — the
- * Founder Almanach's Seat/House chapters call it directly.
+ * Definer Almanach's Seat/House chapters call it directly.
  */
 export function fetchCharter(realmId: number): Promise<RealmCharter> {
   return getJson(`/api/almanach/realms/${realmId}/charter/`, 'Failed to load the realm charter.');

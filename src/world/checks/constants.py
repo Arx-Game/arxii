@@ -167,6 +167,8 @@ class ModifierLane(models.TextChoices):
     facet thread's rung, and ``VOW_EFFECT_SEVERITY``, ``VOW_EFFECT_DURATION`` and
     ``VOW_EFFECT_DAMAGE`` the same for a vow added effect's severity, duration and damage at
     the holder's vow thread's rung (the difference from the effect's unlock rung).
+    ``THREAD_PERK_POINTS`` (#4458) is the perk points a thread earns at its level, one row per
+    thread level; spent points are worked out from the holdings, never stored.
     """
 
     CHECK = "check", "Check points"
@@ -186,6 +188,7 @@ class ModifierLane(models.TextChoices):
     VOW_EFFECT_SEVERITY = "vow_effect_severity", "Vow effect severity"
     VOW_EFFECT_DURATION = "vow_effect_duration", "Vow effect duration"
     VOW_EFFECT_DAMAGE = "vow_effect_damage", "Vow effect damage"
+    THREAD_PERK_POINTS = "thread_perk_points", "Thread perk points"
 
 
 #: The lanes that value a sized modifier, so the only lanes that carry size fractions, value
@@ -199,6 +202,11 @@ SIZED_MODIFIER_LANES: frozenset[str] = frozenset(
         ModifierLane.PARTIAL_PROTECTION,
     }
 )
+
+#: The lanes whose level baselines may start at level 0 (#4458). A thread starts at level 0
+#: and earns perk points from there, so that lane reads a row at 0. Every other lane is read
+#: from level 1 or rung 1 up, where a row at 0 would stand in for every missing level above it.
+LANES_READ_FROM_LEVEL_ZERO: frozenset[str] = frozenset({ModifierLane.THREAD_PERK_POINTS})
 
 
 class ModifierSize(models.IntegerChoices):
@@ -216,6 +224,14 @@ class ModifierSize(models.IntegerChoices):
     LARGE = 3, "Large"
     EXCEPTIONAL = 4, "Exceptional"
     PARAMOUNT = 5, "Paramount"
+
+
+class ModifierDirection(models.TextChoices):
+    """Which way a modifier line moves a roll, or a note that moves nothing."""
+
+    BONUS = "bonus", "bonus"
+    PENALTY = "penalty", "penalty"
+    NOTE = "note", "note"
 
 
 class CheckCallTargetStatus(models.TextChoices):

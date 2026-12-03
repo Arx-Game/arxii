@@ -1,6 +1,6 @@
 """Missing combat content flags (#4906, slice 4 of #4843): gaps in a vow's combat kit.
 
-Six Required content probes, each naming the rows it flags and the page that fixes each
+Five Required content probes, each naming the rows it flags and the page that fixes each
 one (``FlaggedRow``). They are tuning flags: the game runs with every one of them open,
 nothing is blocked, and no save refuses a row for them. The two condition flags read the
 combo map's own lists (``web.admin.combo_map.live``), so the flags and the map cannot
@@ -18,7 +18,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache, partial
 from typing import TYPE_CHECKING
-from urllib.parse import urlencode
 
 from django.db.models import Exists, OuterRef, Q
 from django.urls import reverse
@@ -36,7 +35,6 @@ if TYPE_CHECKING:
     from django.db.models import Model
 
     from world.conditions.models import ConditionTemplate
-    from world.covenants.models import CharacterCovenantRole
 
 
 def _flags(rows: list[FlaggedRow]) -> ProbeResult:
@@ -55,7 +53,7 @@ def _condition_map(template_id: int) -> str:
 
 
 def _probe_vow_no_picks() -> ProbeResult:
-    """A vow with no focus pick to choose: none of its own, and none on its anchor.
+    """A vow with no focus pick to buy: none of its own, and none on its anchor.
 
     A sub-role holder chooses from the anchor vow's catalog as well as the sub-role's
     own (``focus_picks.choosable_role_ids``), so a sub-role whose anchor has picks is
@@ -63,53 +61,13 @@ def _probe_vow_no_picks() -> ProbeResult:
     """
     from world.covenants.models import CovenantRole, VowFocusPick  # noqa: PLC0415
 
-    with_picks = set(VowFocusPick.objects.values_list("covenant_role_id", flat=True))
+    with_picks = set(VowFocusPick.objects.values_list("target_covenant_role_id", flat=True))
     rows = [
         FlaggedRow(text=role.name, url=_vow_page(role.pk))
         for role in CovenantRole.objects.order_by("name")
         if role.pk not in with_picks and role.parent_role_id not in with_picks
     ]
     return _flags(rows)
-
-
-def _probe_holder_over_budget() -> ProbeResult:
-    """A live primary membership whose chosen picks at one level cost more than the budget.
-
-    The price is ``pick_price`` and the budget ``focus_pick_budget()``, the same numbers
-    ``validate_character_focus_pick`` refuses a save with; a row gets past that check by
-    a later price or budget change. A secondary vow gets no picks and a left membership
-    counts for nothing, so neither is read. Two queries: the choices, and the limits of
-    every pick they name, summed per level by ``spent_by_membership_level`` (the kit view's
-    sum too, #4918).
-    """
-    from web.admin.vow_builder.live import focus_pick_budget  # noqa: PLC0415
-    from world.covenants.focus_picks import spent_by_membership_level  # noqa: PLC0415
-    from world.covenants.models import CharacterVowFocusPick  # noqa: PLC0415
-
-    budget = focus_pick_budget()
-    choices = list(
-        CharacterVowFocusPick.objects.filter(
-            character_role__left_at__isnull=True, character_role__is_secondary=False
-        ).select_related(
-            "character_role__character_sheet__character", "character_role__covenant_role", "pick"
-        )
-    )
-    totals = spent_by_membership_level(choices)
-    memberships: dict[int, CharacterCovenantRole] = {
-        choice.character_role_id: choice.character_role for choice in choices
-    }
-    changelist = reverse("admin:arxii_charactervowfocuspick_changelist")
-    over: list[tuple[str, int, FlaggedRow]] = []
-    for (membership_id, level), total in totals.items():
-        if total <= budget:
-            continue
-        membership = memberships[membership_id]
-        holder = membership.character_sheet.character.db_key
-        text = f"{holder}, {membership.covenant_role.name} level {level} ({total} of {budget})"
-        url = f"{changelist}?{urlencode({'q': holder})}"
-        over.append((holder, level, FlaggedRow(text=text, url=url)))
-    over.sort(key=lambda item: (item[0], item[1], item[2].text))
-    return _flags([row for _holder, _level, row in over])
 
 
 @dataclass(frozen=True)
@@ -198,9 +156,10 @@ def _probe_condition_set_by_nothing(read: _WiringRead = _condition_wiring) -> Pr
 
 
 def _probe_pick_blank_payload() -> ProbeResult:
-    """A focus pick with no stat scaling, situational perk or added effect of its own.
+    """A vow perk with no stat scaling, situational perk, added effect or condition of its own.
 
-    A holder can choose it and spend budget on it, and it does nothing. One query.
+    A holder can buy it with perk points, and it does nothing. A situational row counts
+    whether or not it names a vow, and a perk that grants a condition is not blank. One query.
     """
     from world.covenants.models import (  # noqa: PLC0415
         VowAddedEffect,
@@ -214,14 +173,18 @@ def _probe_pick_blank_payload() -> ProbeResult:
 
     picks = (
         VowFocusPick.objects.filter(
-            ~payload(VowStatScaling), ~payload(VowSituationalPerk), ~payload(VowAddedEffect)
+            ~payload(VowStatScaling),
+            ~payload(VowSituationalPerk),
+            ~payload(VowAddedEffect),
+            condition_template__isnull=True,
         )
-        .select_related("covenant_role")
-        .order_by("covenant_role__name", "pick_level", "name")
+        .select_related("target_covenant_role")
+        .order_by("target_covenant_role__name", "min_thread_level", "name")
     )
     rows = [
         FlaggedRow(
-            text=f"{pick.name} ({pick.covenant_role.name})", url=_vow_page(pick.covenant_role_id)
+            text=f"{pick.name} ({pick.target_covenant_role.name})",
+            url=_vow_page(pick.target_covenant_role_id),
         )
         for pick in picks
     ]
@@ -266,7 +229,7 @@ def _probe_combat_style_unused() -> ProbeResult:
     return _flags(rows)
 
 
-_CONSUMER_PICKS = "world/covenants/focus_picks.py validate_character_focus_pick(), pick_price()"
+_CONSUMER_PICKS = "world/covenants/focus_picks.py choosable_role_ids(), pick_price()"
 _CONSUMER_COMBO = (
     "web/admin/combo_map/sources.py SETTER_SOURCES, READER_SOURCES "
     "(read through web/admin/combo_map/live.py)"
@@ -274,7 +237,7 @@ _CONSUMER_COMBO = (
 
 
 def combat_role_declarations() -> tuple[ContentDependency, ...]:
-    """The six missing combat content flags, in the order an author works through a vow.
+    """The five missing combat content flags, in the order an author works through a vow.
 
     The two condition flags of one returned list share one read of the combo map: the
     first to resolve makes it and the other reuses it. A new list reads afresh.
@@ -287,23 +250,11 @@ def combat_role_declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.TUNING,
             consumer=_CONSUMER_PICKS,
             consequence=(
-                "A holder of this vow has no focus pick to choose at any level, so the "
+                "A holder of this vow has no focus pick to buy at any level, so the "
                 "vow plays as its base kit only."
             ),
             probe=CustomProbe(fn=_probe_vow_no_picks),
             admin_model="CovenantRole",
-        ),
-        ContentDependency(
-            key="combat_holder_over_budget",
-            label="Holder over budget",
-            tier=DependencyTier.TUNING,
-            consumer=_CONSUMER_PICKS,
-            consequence=(
-                "The holder's picks at that level cost more than the budget, after a price "
-                "or budget change; they keep every pick until staff trims one."
-            ),
-            probe=CustomProbe(fn=_probe_holder_over_budget),
-            admin_model="CharacterVowFocusPick",
         ),
         ContentDependency(
             key="combat_condition_never_read",
@@ -336,8 +287,9 @@ def combat_role_declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.TUNING,
             consumer="world/covenants/focus_picks.py holder_has_pick()",
             consequence=(
-                "A holder can choose this pick and spend budget on it, and it adds nothing: "
-                "no stat scaling, situational perk or added effect names it."
+                "A holder can buy this perk with perk points, and it adds nothing: "
+                "no stat scaling, situational perk or added effect names it, and it "
+                "grants no condition."
             ),
             probe=CustomProbe(fn=_probe_pick_blank_payload),
             admin_model="VowFocusPick",
@@ -364,7 +316,6 @@ def combat_role_declarations() -> tuple[ContentDependency, ...]:
 #: by dependency key (demo screen 6: "vow page", "combo map").
 FIX_LABELS: dict[str, str] = {
     "combat_vow_no_picks": "vow page",
-    "combat_holder_over_budget": "their picks",
     "combat_condition_never_read": "combo map",
     "combat_condition_set_by_nothing": "combo map",
     "combat_pick_blank_payload": "vow page",
@@ -373,7 +324,7 @@ FIX_LABELS: dict[str, str] = {
 
 
 def collect_combat_role_flags() -> list[DependencyRow]:
-    """The six flags resolved, in declaration order, for the Missing combat content page
+    """The five flags resolved, in declaration order, for the Missing combat content page
     and the Combat roles panel. A clear flag is ``result.present``."""
     return [
         DependencyRow(dependency=dependency, result=dependency.probe.resolve(None))

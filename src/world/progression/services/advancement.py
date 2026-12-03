@@ -588,7 +588,8 @@ def advance_class_level_via_session(*, session: RitualSession) -> list[ClassLeve
             officiant=officiant_sheet,
             ritual=session.ritual,
             scene=scene,
-            declaration_interaction=interaction,
+            # An ephemeral scene's row is never stored, so there is no row to point at.
+            declaration_interaction=interaction.stored if interaction is not None else None,
             level_before=level_before,
             level_after=target_level,
         )

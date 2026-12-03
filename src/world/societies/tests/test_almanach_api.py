@@ -1,5 +1,5 @@
 """Tests for the Almanach de Catenys API (#3983 Task 5, Plan B Task 3): the
-realm/founder reads (open to any authenticated account), plus the
+realm/definer reads (open to any authenticated account), plus the
 staff-only ladder cut, house list/document, and house-authoring surface."""
 
 from unittest.mock import patch
@@ -221,7 +221,7 @@ class AlmanachApiTests(TestCase):
         assert res.status_code == 200
         assert mock_document_for_house.call_args.kwargs["viewer"] is OMNISCIENT
 
-    def test_staff_can_still_reach_the_founder_ladder_cut(self) -> None:
+    def test_staff_can_still_reach_the_definer_ladder_cut(self) -> None:
         """The ``?for=founder`` cut opened to every authenticated account
         (#3983 Plan B Task 3) stays reachable by staff too."""
         client = APIClient()
@@ -259,7 +259,7 @@ class AlmanachApiTests(TestCase):
     def test_players_are_refused_the_staff_cut_and_the_house_document(self) -> None:
         """#3983 Plan B Task 3: only the ``?for=staff`` ladder cut and the
         houses viewset (list/document) stay admin-only for a non-staff
-        account — see ``test_non_staff_reaches_the_founder_reads`` for the
+        account — see ``test_non_staff_reaches_the_definer_reads`` for the
         surfaces opened to every authenticated account."""
         client = APIClient()
         client.force_authenticate(self.player)
@@ -270,10 +270,10 @@ class AlmanachApiTests(TestCase):
         assert client.get(f"/api/almanach/houses/{self.crown.pk}/").status_code == 403
         assert client.get(f"/api/almanach/houses/{self.crown.pk}/document/").status_code == 403
 
-    def test_non_staff_reaches_the_founder_reads(self) -> None:
-        """#3983 Plan B Task 3: the realm picker, the founder ladder cut, the
+    def test_non_staff_reaches_the_definer_reads(self) -> None:
+        """#3983 Plan B Task 3: the realm picker, the definer ladder cut, the
         land-shape catalog, and the realm charter are open to any
-        authenticated account so a founder can read them mid-draft."""
+        authenticated account so a definer can read them mid-draft."""
         client = APIClient()
         client.force_authenticate(self.player)
         assert client.get("/api/almanach/realms/").status_code == 200
@@ -282,7 +282,7 @@ class AlmanachApiTests(TestCase):
         assert client.get("/api/almanach/land-shapes/").status_code == 200
         assert client.get(f"/api/almanach/realms/{self.realm.pk}/charter/").status_code == 200
 
-    def test_anonymous_requests_are_refused_the_founder_reads_too(self) -> None:
+    def test_anonymous_requests_are_refused_the_definer_reads_too(self) -> None:
         client = APIClient()
         assert client.get("/api/almanach/realms/").status_code in (401, 403)
         assert client.get("/api/almanach/land-shapes/").status_code in (401, 403)

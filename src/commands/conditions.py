@@ -149,7 +149,7 @@ class CmdNudge(ArxCommand):
         nudge decline [<condition>]
 
     A cast that would change how you act, such as a charm, offers it as a nudge: the
-    technique itself, the caster's signature or one of their vow perks can carry it. A bare
+    technique itself, the caster's thread perks or their vow perks can carry it. A bare
     nudge lists the ones waiting for your answer. Accepting lets it take hold; declining
     removes it and the rest of the cast stays, a heal included. Name the condition when more
     than one waits.

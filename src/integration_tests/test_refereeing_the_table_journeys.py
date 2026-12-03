@@ -50,7 +50,7 @@ from world.progression.models import (
     XPTransaction,
 )
 from world.progression.types import ProgressionReason
-from world.scenes.action_constants import DifficultyChoice
+from world.scenes.action_constants import GM_WORD_RANK_GAPS, DifficultyChoice
 from world.scenes.constants import InteractionMode, InteractionVisibility
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction, Scene
@@ -65,6 +65,7 @@ from world.traits.models import (
     CharacterTraitChange,
     CharacterTraitValue,
     PointConversionRange,
+    ResultChart,
     TraitCategory,
     TraitChangeSource,
     TraitType,
@@ -85,6 +86,15 @@ def check_system_with_ranks() -> None:
     """Outcomes and charts for the roll, plus the point conversion and ranks a
     check weighted on a stat reads when it turns the stat into points."""
     CheckSystemSetupFactory.create()
+    # A GM's word is the name of the chart at its gap, so name those six charts for the words.
+    for key, gap in GM_WORD_RANK_GAPS.items():
+        chart = ResultChart.objects.filter(rank_difference=gap).first()
+        if chart is None:
+            ResultChart.objects.create(rank_difference=gap, name=DifficultyChoice(key).label)
+        else:
+            chart.name = DifficultyChoice(key).label
+            chart.save(update_fields=["name"])
+    ResultChart.clear_cache()
     PointConversionRange.objects.get_or_create(
         trait_type=TraitType.STAT,
         min_value=1,
@@ -113,10 +123,6 @@ def xp_earned(account: object) -> int:
         .first()
         or 0
     )
-
-
-def has_a_number(text: str) -> bool:
-    return any(ch.isdigit() for ch in text)
 
 
 class _TheLongTable(JourneyCase):
@@ -166,8 +172,8 @@ class _TheLongTable(JourneyCase):
 class CallingAnImpromptuCheck(_TheLongTable):
     """Ravenna, a Senior GM, calls a catalog check on Ysmay for a moment no situation covers.
 
-    The result is graded and number-free and reaches Ravenna alone: nothing is
-    written to the feed and nobody at the table hears it. A GM below Senior
+    The result is the shared text line: Ravenna is told it and it is written to the
+    scene's feed as an outcome line in Ysmay's name. A GM below Senior
     trust is sent to ``setsituation`` instead (ADR-0110).
     """
 
@@ -200,38 +206,35 @@ class CallingAnImpromptuCheck(_TheLongTable):
 
         with ROLL_WELL:
             told = self.telnet(self.ravenna, "gm check Ysmay Tracking=hard")
-        self.assertIn("Ysmay: Tracking (Hard) -> ", told)
-        self.assertFalse(has_a_number(told), told)
-        self.assertNotTold(self.ysmay, "Tracking")
-        self.assertNotTold(self.hobb, "Tracking")
-        self.assertEqual(outcome_lines(self.scene), [])
+        self.assertIn("[Tracking", told)
+        self.assertIn("] Ysmay: ", told)
+        (line,) = outcome_lines(self.scene)
+        self.assertIn(line, told)
 
         with ROLL_WELL:
             told = self.telnet(self.ravenna, f"gm check Ysmay {self.tracking.pk}=normal")
-        self.assertIn("Ysmay: Tracking (Normal) -> ", told)
+        self.assertIn("] Ysmay: ", told)
+        self.assertEqual(len(outcome_lines(self.scene)), 2)
 
     def test_every_band_reads_back_as_a_word(self) -> None:
         for band in DifficultyChoice.values:
             with ROLL_WELL:
                 told = self.telnet(self.ravenna, f"gm check Ysmay Tracking={band}")
-            self.assertIn(f"Ysmay: Tracking ({DifficultyChoice(band).label}) -> ", told)
-            self.assertFalse(has_a_number(told), told)
+            self.assertRegex(told, r"\[Tracking( · [^\]]+ \((?:[+-]\d+|0)\))?\] Ysmay: ")
 
     def test_an_edge_or_a_setback_moves_the_band_one_step_with_its_reason(self) -> None:
         with ROLL_WELL:
             told = self.telnet(
                 self.ravenna, "gm check Ysmay Tracking=hard edge=an ally braces the ladder"
             )
-        self.assertIn(
-            "Ysmay: Tracking (Hard) [edge -> Normal: an ally braces the ladder] -> ", told
-        )
+        self.assertIn("] Ysmay: ", told)
+        self.assertIn(" [Edge makes it Normal: an ally braces the ladder]", told)
         with ROLL_WELL:
             told = self.telnet(
                 self.ravenna, "gm check Ysmay Tracking=hard setback=the footing is treacherous"
             )
-        self.assertIn(
-            "Ysmay: Tracking (Hard) [setback -> Daunting: the footing is treacherous] -> ", told
-        )
+        self.assertIn("] Ysmay: ", told)
+        self.assertIn(" [Setback makes it Daunting: the footing is treacherous]", told)
         self.assertIn(
             "Shift with edge or setback, not both.",
             self.telnet(self.ravenna, "gm check Ysmay Tracking=hard edge=help setback=hindrance"),
@@ -269,7 +272,7 @@ class CallingAnImpromptuCheck(_TheLongTable):
         dagny = self.staff()
         with ROLL_WELL:
             told = self.telnet(dagny, "gm check Ysmay Tracking=hard")
-        self.assertIn("Ysmay: Tracking (Hard) -> ", told)
+        self.assertIn("] Ysmay: ", told)
 
     def test_the_web_names_her_by_id_and_ignores_an_invented_number(self) -> None:
         with ROLL_WELL:
@@ -281,7 +284,8 @@ class CallingAnImpromptuCheck(_TheLongTable):
                 difficulty="hard",
             )
         self.assertTrue(called.detail.success, called.detail.message)
-        self.assertIn("Ysmay: Tracking (Hard) -> ", called.detail.message)
+        self.assertIn("[Tracking", called.detail.message)
+        self.assertIn("] Ysmay: ", called.detail.message)
 
         nobody = self.web(
             self.ravenna,
@@ -318,7 +322,7 @@ class CallingAnImpromptuCheck(_TheLongTable):
                 edge_reason="",
             )
         self.assertTrue(extras.detail.success, extras.detail.message)
-        self.assertIn("Ysmay: Tracking (Trivial) -> ", extras.detail.message)
+        self.assertIn("] Ysmay: ", extras.detail.message)
         self.assertNotIn("edge", extras.detail.message)
 
 

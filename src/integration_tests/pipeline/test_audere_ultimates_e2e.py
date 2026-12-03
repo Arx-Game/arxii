@@ -54,6 +54,7 @@ from commands.combat import CmdDeclareTechnique
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import recordable_check_double
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
@@ -236,7 +237,9 @@ class _AudereCombatFixture(APITestCase):
 
     def _resolve(self, encounter: CombatEncounter) -> None:
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=self.combat_outcome)
+            mock_perform.return_value = recordable_check_double(
+                success_level=2, outcome=self.combat_outcome
+            )
             resolve_round(encounter)
         encounter.refresh_from_db()
 
@@ -371,7 +374,7 @@ class _LethalAudereFixture(_AudereCombatFixture):
 
     def setUp(self) -> None:
         super().setUp()
-        # Soulfray accrues once the post-cast pool sits below 30%; the gate stage's
+        # Soulfray accrues once a cast takes her below 0 anima; the gate stage's
         # pool holds one consequence, and it is character_loss.
         self.soulfray_config = SoulfrayConfigFactory(resilience_check_type=CheckTypeFactory())
         self.loss_tier = CheckOutcomeFactory(name="Soulfray loss tier E2E", success_level=-3)

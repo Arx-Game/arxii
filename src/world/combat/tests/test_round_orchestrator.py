@@ -8,6 +8,8 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     ActionCategory,
@@ -150,7 +152,7 @@ class ResolveRoundBasicTests(TestCase):
         encounter, _participant, opponent, _action, _npc_action = self._setup_encounter()
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         resolve_round(
             encounter,
@@ -187,7 +189,7 @@ class ResolveRoundBasicTests(TestCase):
         action.focused_action.save(update_fields=["action_template"])
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         # Called exactly as the production view calls it: NO offense_check_type.
         resolve_round(encounter, offense_check_fn=mock_check_fn)
@@ -248,7 +250,7 @@ class ResolveRoundBasicTests(TestCase):
         )
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         result = resolve_round(
             encounter,
@@ -407,16 +409,13 @@ class ResolveRoundDefenseCheckTests(TestCase):
         npc_action.targets.add(participant)
 
         # Mock defense check to return partial success (success_level=1 → 50% damage)
-        mock_check = MagicMock()
-        mock_result = MagicMock()
-        mock_result.success_level = 1
-        mock_result.outcome = None
-        mock_check.return_value = mock_result
-        # A real check type: the defense roll is recorded against it (#4884).
+        # A real check type and result: the defense roll is recorded from them (#4884).
         mock_check_type = CheckTypeFactory()
+        mock_check = MagicMock(return_value=make_check_result(1, check_type=mock_check_type))
+        offense_result = make_check_result(2)
 
         def mock_offense_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return offense_result
 
         resolve_round(
             encounter,
@@ -503,7 +502,7 @@ class ResolveRoundBossPhaseTests(TestCase):
         )
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         result = resolve_round(
             encounter,
@@ -583,11 +582,7 @@ class ResolveRoundOffenseCheckTests(TestCase):
         """PC check with success_level=0 deals no damage."""
         encounter, _participant, opponent = self._setup_encounter()
 
-        mock_check = MagicMock()
-        mock_result = MagicMock()
-        mock_result.success_level = 0
-        mock_result.outcome = None
-        mock_check.return_value = mock_result
+        mock_check = MagicMock(return_value=make_check_result(0))
 
         resolve_round(
             encounter,
@@ -656,12 +651,19 @@ class ResolveDeclaredChallengesTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.check_outcome = CheckOutcomeFactory(name="ChallengeSuccess", success_level=2)
 
-    def _make_mock_check_result(self) -> MagicMock:
-        """Return a mock CheckResult with a real CheckOutcome for FK compatibility."""
-        result = MagicMock()
-        result.outcome = self.check_outcome
-        result.success_level = 2
-        return result
+    def _make_mock_check_result(self) -> CheckResult:
+        """Return a CheckResult with a real CheckOutcome and check type for FK compatibility."""
+        return CheckResult(
+            check_type=CheckTypeFactory(),
+            outcome=self.check_outcome,
+            chart=None,
+            roller_rank=None,
+            target_rank=None,
+            rank_difference=0,
+            trait_points=0,
+            aspect_bonus=0,
+            total_points=0,
+        )
 
     def _setup_declaring_encounter(
         self,
@@ -1134,7 +1136,7 @@ class ResolveDeclaredChallengesTests(TestCase):
 
 
 class OffenseCheckSourceTests(TestCase):
-    """#2014: the offense check is the caster's personal check when provisioned."""
+    """#2014, #5394: the offense check is the shared magic check when the caster has a Path."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -1211,7 +1213,7 @@ class OffenseCheckSourceTests(TestCase):
         """Wrap this file's existing offense_check_fn fake so it also records."""
 
         def inner(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         def check_fn(character, check_type, extra_modifiers=0, fatigue_penalty=0, **kwargs):
             captured.append(check_type)
@@ -1225,35 +1227,23 @@ class OffenseCheckSourceTests(TestCase):
 
         return check_fn
 
-    def test_unprovisioned_pc_rolls_template_check(self) -> None:
+    def test_pc_with_no_path_rolls_template_check(self) -> None:
         encounter, _participant, _opponent, action, _npc_action = self._setup_encounter()
         technique = action.focused_action
         captured = []
         resolve_round(encounter, offense_check_fn=self._recording_check_fn(captured))
         self.assertEqual(captured, [technique.action_template.check_type])
 
-    def test_provisioned_pc_rolls_personal_check(self) -> None:
-        from evennia.accounts.models import AccountDB
-
-        from world.magic.constants import RitualExecutionKind
-        from world.magic.factories import RitualCheckConfigFactory, teach_ritual
-        from world.magic.models.rituals import Ritual
+    def test_pc_with_a_path_rolls_the_magic_check(self) -> None:
+        from world.classes.factories import PathFactory
+        from world.magic.seeds_cast import get_magic_check_type
+        from world.progression.factories import CharacterPathHistoryFactory
 
         encounter, participant, _opponent, action, _npc_action = self._setup_encounter()
         technique = action.focused_action
-        character = participant.character_sheet.character
-        account = AccountDB.objects.create(username=f"combat_cc_{id(self)}")
-        ritual = Ritual.objects.create(
-            name=f"combat_cc_ritual_{id(self)}",
-            author_account=account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        )
-        config = RitualCheckConfigFactory(ritual=ritual)
-        character.db_account = account
-        character.save(update_fields=["db_account"])
-        teach_ritual(ritual, participant.character_sheet)
+        CharacterPathHistoryFactory(character=participant.character_sheet, path=PathFactory())
 
         captured = []
         resolve_round(encounter, offense_check_fn=self._recording_check_fn(captured))
-        self.assertEqual(captured, [config.check_type])
-        self.assertNotEqual(config.check_type, technique.action_template.check_type)
+        self.assertEqual(captured, [get_magic_check_type()])
+        self.assertNotEqual(get_magic_check_type(), technique.action_template.check_type)

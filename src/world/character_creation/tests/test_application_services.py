@@ -50,7 +50,6 @@ from world.roster.models import Roster
 from world.roster.models.choices import RosterType
 from world.roster.seeds import ensure_rosters
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
-from world.skills.factories import SkillFactory
 from world.tarot.constants import ArcanaType
 from world.tarot.models import TarotCard
 
@@ -776,7 +775,7 @@ class ApproveApplicationIntegrationTests(TestCase):
         cls.tradition = TraditionFactory()
 
         # Gift-stage validator fixtures (#2426): a gift available for (tradition, path)
-        # with a pool technique, plus a Skill and the STAT trait for the anima check.
+        # with a pool technique. The stage asks for no stat and no skill (#5394).
         cls.gift = GiftFactory(name="Approve Integration Gift")
         path_grant = PathGiftGrantFactory(path=cls.path, gift=cls.gift)
         cls.technique = TechniqueFactory(
@@ -786,8 +785,6 @@ class ApproveApplicationIntegrationTests(TestCase):
         )
         path_grant.starter_techniques.set([cls.technique])
         TraditionGiftGrantFactory(tradition=cls.tradition, gift=cls.gift)
-        cls.skill = SkillFactory()
-        cls.stat_trait = Trait.objects.get(name="strength")
 
     def setUp(self):
         from world.traits.models import CharacterTraitValue, Trait
@@ -806,8 +803,6 @@ class ApproveApplicationIntegrationTests(TestCase):
         draft.draft_data["selected_gift_id"] = self.gift.id
         draft.draft_data["selected_technique_ids"] = [self.technique.id]
         draft.draft_data["gift_resonance_weights"] = single_resonance_weights(self.resonance)
-        draft.draft_data["anima_check_stat_id"] = self.stat_trait.id
-        draft.draft_data["anima_check_skill_id"] = self.skill.id
         draft.save(update_fields=["draft_data"])
 
     def _create_approved_application(self):

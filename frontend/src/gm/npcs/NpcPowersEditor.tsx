@@ -109,8 +109,6 @@ export function NpcPowersEditor({ value, onChange }: NpcPowersEditorProps) {
     !value.gift && 'gift',
     value.techniques.length === 0 && 'a technique',
     !value.resonance && 'resonance',
-    !value.animaStat && 'anima stat',
-    !value.animaSkill && 'anima skill',
   ].filter(Boolean) as string[];
 
   if (!options) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -176,22 +174,6 @@ export function NpcPowersEditor({ value, onChange }: NpcPowersEditorProps) {
             </label>
           ))}
         </fieldset>
-      )}
-      {started && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Pick
-            label="Anima stat"
-            value={value.animaStat}
-            options={options.stats}
-            onChange={(animaStat) => set({ animaStat })}
-          />
-          <Pick
-            label="Anima skill"
-            value={value.animaSkill}
-            options={options.skills}
-            onChange={(animaSkill) => set({ animaSkill })}
-          />
-        </div>
       )}
       {started && missing.length > 0 && (
         <p data-testid="powers-magic-incomplete" className="text-xs text-muted-foreground">

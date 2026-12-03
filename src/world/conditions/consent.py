@@ -2,7 +2,7 @@
 
 Maintainer, 2026-11-29: "Consent needed." Maintainer, 2026-11-30: every behaviour-changing
 condition, whether a vow perk's added effect, the technique's own applied conditions or the
-caster's signature bonus carries it, lands held and waits for its bearer's answer, and the
+caster's thread perk carries it, lands held and waits for its bearer's answer, and the
 rest of the cast always resolves at once. No cast waits for consent because of one.
 
 The condition is applied like any other, then held: ``is_suppressed`` keeps every reader of
@@ -11,7 +11,7 @@ the hold and a decline removes the row. A decline removes only a held row, never
 condition the bearer already carries. An NPC, or the caster herself, gets it at once, with
 no hold: NPCs are targets, and a caster who cast it on herself has already agreed to it.
 ``apply_technique_conditions`` holds every row it lands, so the scene cast, combat, the
-signature bonus and the vow rows all pass through the one rule here.
+thread perk and the vow rows all pass through the one rule here.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ class ConsentNotPending(Exception):
 class NudgeOffer:
     """Which part of the cast offers a held condition, and that part's name.
 
-    ``name`` is the signature's or the vow perk's name, and empty for the technique itself.
+    ``name`` is the thread perk's or the vow perk's name, and empty for the technique itself.
     """
 
     source: NudgeSource = NudgeSource.TECHNIQUE
@@ -102,9 +102,10 @@ def offer_of(instance: ConditionInstance) -> NudgeOffer:
     """Which part of the cast offered a held condition, read back from its provenance.
 
     The condition is the technique's own when the source technique applies it, the
-    signature's when the caster's signature bonus on that technique applies it, and a vow
-    perk's otherwise (named by the caster's engaged vow, ``source_vow``). The web nudge card
-    reads this, so it names the same part the telnet offer line named.
+    thread perk's when an active perk on the caster's
+    thread for that technique applies it, and a vow perk's otherwise (named by the caster's
+    engaged vow, ``source_vow``). The web nudge card reads this, so it names the same part the
+    telnet offer line named.
     """
     technique = instance.source_technique
     if technique is not None:
@@ -115,14 +116,11 @@ def offer_of(instance: ConditionInstance) -> NudgeOffer:
             return NudgeOffer(source=NudgeSource.TECHNIQUE)
         caster = instance.source_character
         if caster is not None:
-            from world.magic.services.signature import signature_bonus_for  # noqa: PLC0415
+            from world.magic.services.perk_casts import perk_offering_condition  # noqa: PLC0415
 
-            bonus = signature_bonus_for(caster, technique)
-            if bonus is not None and any(
-                row.condition_id == instance.condition_id
-                for row in bonus.cached_condition_applications
-            ):
-                return NudgeOffer(source=NudgeSource.SIGNATURE, name=bonus.name)
+            perk_name = perk_offering_condition(caster, technique, instance.condition_id)
+            if perk_name is not None:
+                return NudgeOffer(source=NudgeSource.THREAD_PERK, name=perk_name)
     vow = instance.source_vow
     return NudgeOffer(source=NudgeSource.VOW, name=vow.name if vow is not None else "")
 
@@ -139,14 +137,14 @@ def offer_sentence(
 
     "Aldric's Mending Light mended you. Their vow perk Hands That Lift also offers Calm." A
     technique that is not a heal "reached you"; a technique's own condition is offered by the
-    technique ("Aldric's Honeyed Words reached you and offers Charmed."), a signature's by the
-    signature ("Their signature Wolf's Hunger also offers Charmed.").
+    technique ("Aldric's Honeyed Words reached you and offers Charmed."), a thread perk's by the
+    perk ("Their perk Wolf's Hunger also offers Charmed.").
     """
     lead = f"{caster_name}'s {technique_name} {'mended you' if mend else 'reached you'}"
     if offer.source == NudgeSource.TECHNIQUE:
         return f"{lead} and offers {condition_name}."
-    if offer.source == NudgeSource.SIGNATURE:
-        part = f"Their signature {offer.name}" if offer.name else "Their signature"
+    if offer.source == NudgeSource.THREAD_PERK:
+        part = f"Their perk {offer.name}" if offer.name else "Their perk"
     else:
         part = f"Their vow perk {offer.name}" if offer.name else "Their vow perk"
     return f"{lead}. {part} also offers {condition_name}."

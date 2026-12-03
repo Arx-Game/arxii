@@ -1,3 +1,4 @@
+import type { CheckLineData } from '@/checks/types';
 import type { components } from '@/generated/api';
 
 export interface RosterEntryRef {
@@ -538,6 +539,8 @@ export interface Interaction {
    * Absent on rows serialized before it existed.
    */
   line?: string;
+  /** The check lines of a roll this row carries, one per roller (#5373). */
+  check_lines: CheckLineData[];
   mode: string;
   visibility: string;
   timestamp: string;

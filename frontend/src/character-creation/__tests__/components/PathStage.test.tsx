@@ -19,8 +19,30 @@ vi.mock('../../queries', async (importOriginal) => ({
     return {
       data: [
         mockPath,
-        // No gift is written for this one yet (#5197).
-        { ...mockPath, id: 99, name: 'Whisper', aspects: ['Cunning'], not_yet_implemented: true },
+        // No gift is written for this one yet (#5197), and staff have not set its
+        // statistic (#5394).
+        {
+          ...mockPath,
+          id: 99,
+          name: 'Whisper',
+          aspects: ['Cunning'],
+          stats: [],
+          skill: { id: 32, name: 'Susurration' },
+          not_yet_implemented: true,
+        },
+        // A Path with neither a statistic nor a skill.
+        { ...mockPath, id: 100, name: 'Unwritten', aspects: [], stats: [], skill: null },
+        // A later Path rolls more than one statistic (#5384).
+        {
+          ...mockPath,
+          id: 101,
+          name: 'Twofold',
+          stats: [
+            { id: 12, name: 'composure' },
+            { id: 11, name: 'stamina' },
+          ],
+          skill: null,
+        },
       ],
       isLoading: false,
       error: null,
@@ -39,6 +61,43 @@ describe('PathStage (folio)', () => {
     const list = screen.getByRole('list', { name: 'Paths' });
     expect(within(list).getByText(mockPath.name)).toBeInTheDocument();
     expect(within(list).getByText('Cunning')).toBeInTheDocument();
+  });
+
+  // #5394: "The Path's stat should show on the Path card, with no minimum" (owner,
+  // 2026-12-01); the card names the Path's skill too.
+  describe("the Path's statistic and skill on its card", () => {
+    const card = (name: string) =>
+      within(screen.getByRole('list', { name: 'Paths' }))
+        .getByText(name)
+        .closest('li') as HTMLElement;
+    const profile = (name: string) => card(name).querySelector('.entry-profile');
+
+    it('names the statistic and the skill in the closed entry, with no number', () => {
+      renderWithCharacterCreationProviders(
+        <PathStage draft={createMockDraft({ selected_path: null })} />
+      );
+      const lines = profile(mockPath.name) as HTMLElement;
+      // In the summary, so it reads while the entry is closed.
+      expect(lines.closest('summary')).not.toBeNull();
+      expect(lines).toHaveTextContent('StatisticStaminaSkillManifestation');
+      expect(lines).not.toHaveTextContent(/\d/);
+    });
+
+    it('shows the skill alone while the statistic is not set, with no filler', () => {
+      renderWithCharacterCreationProviders(<PathStage draft={createMockDraft()} />);
+      expect(profile('Whisper')).toHaveTextContent(/^SkillSusurration$/);
+    });
+
+    it('draws nothing for a Path with neither', () => {
+      renderWithCharacterCreationProviders(<PathStage draft={createMockDraft()} />);
+      expect(profile('Unwritten')).toBeNull();
+      expect(card('Unwritten')).not.toHaveTextContent(/statistic|skill|none/i);
+    });
+
+    it('lists every statistic of a Path that rolls more than one', () => {
+      renderWithCharacterCreationProviders(<PathStage draft={createMockDraft()} />);
+      expect(profile('Twofold')).toHaveTextContent(/^StatisticsComposure, Stamina$/);
+    });
   });
 
   it('writes the chosen path from the foot door', async () => {

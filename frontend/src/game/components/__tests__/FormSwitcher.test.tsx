@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { SwitchableAlternateSelf } from '../../formQueries';
 import { FormSwitcher } from '../FormSwitcher';
+import { checkCardFixture } from '@/combat/__tests__/checkCardFixture';
 
 const { state } = vi.hoisted(() => ({
   state: { alternates: [] as SwitchableAlternateSelf[] },
@@ -65,7 +66,7 @@ describe('FormSwitcher', () => {
     expect(screen.getByTitle('Shift into an alternate self')).toHaveTextContent('True self');
   });
 
-  it('marks Revert with its difficulty while a compulsion judges changing back', () => {
+  it('marks Revert with its difficulty word while a compulsion judges changing back', () => {
     state.alternates = [
       {
         ...alternate(2, 'Wolf'),
@@ -80,14 +81,13 @@ describe('FormSwitcher', () => {
           resonance_name: null,
           break_free_mode: 'none',
           break_free_check_name: null,
-          break_free_difficulty: null,
+          break_free_card: null,
           against: [
             {
               action_key: 'revert_form',
               label: 'revert_form',
-              difficulty: 41,
               forbidden: true,
-              extra_difficulty: 10,
+              check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
             },
           ],
         },
@@ -95,7 +95,7 @@ describe('FormSwitcher', () => {
     ];
     render(<FormSwitcher characterSheetId={1} />);
     expect(screen.getByTestId('compulsion-difficulty-revert_form')).toHaveTextContent(
-      'Forbidden, difficulty 41'
+      'ForbiddenDaunting(−3)'
     );
   });
 });

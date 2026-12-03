@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import { SeatPicker } from '../founder/SeatPicker';
-import { TIER_RANK } from '../founder/steps';
+import { SeatPicker } from '../definer/SeatPicker';
+import { TIER_RANK } from '../definer/steps';
 import type { LadderRow } from '../types';
 
 const rows = [
@@ -167,11 +167,11 @@ test('gates the Claim column by the permitted tier and marks held/comes-with row
     />
   );
 
-  // A county-tier founder can't claim a duchy — no button on Fervor's row.
+  // A county-tier definer can't claim a duchy — no button on Fervor's row.
   expect(screen.queryByRole('button', { name: /claim fervor/i })).not.toBeInTheDocument();
 
   // The county row is bundled into Fervor's own claim ("comes with Fervor") —
-  // a dash, never a button, regardless of the founder's permitted tier. Its
+  // a dash, never a button, regardless of the definer's permitted tier. Its
   // own `vassals` count is also 0, so the row carries two dashes; either is
   // proof the trailing cell rendered `—`, not a Claim button.
   const comesWithRow = screen.getByText('comes with Fervor').closest('tr') as HTMLElement;

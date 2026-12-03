@@ -24,10 +24,12 @@ from world.scenes.constants import InteractionMode, InteractionVisibility
 from world.scenes.models import Interaction
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
+    from world.checks.types import CheckResult, ModifierBreakdown
     from world.combat.models import (
         ClashContribution,
         CombatEncounter,
@@ -151,11 +153,23 @@ def create_action_interaction(  # noqa: PLR0913 - one arg per resolved-action fi
     )
 
 
+def link_round_action(action: CombatRoundAction, interaction: Interaction) -> None:
+    """Record on ``action`` the ACTION row it resolved into.
+
+    A row that is never stored (an ephemeral scene's) leaves the link empty and keeps the
+    time, which is what the turn panel reads a fight's rolls together by.
+    """
+    action.interaction = interaction.stored
+    action.interaction_timestamp = interaction.timestamp
+    action.save(update_fields=["interaction", "interaction_timestamp"])
+
+
 def create_npc_action_interaction(
     *,
     opponent_action: CombatOpponentAction,
     target_label: str | None = None,
     target_personas: list[Persona] | None = None,
+    push: bool = True,
 ) -> Interaction:
     """Create one ACTION-mode Interaction for a resolving NPC action.
 
@@ -166,37 +180,41 @@ def create_npc_action_interaction(
     real pose-log row.
 
     The encounter's scene is always set since #1236; it is passed through to
-    Interaction.scene (which remains nullable for non-combat interactions).
+    Interaction.scene (which remains nullable for non-combat interactions). In an
+    ephemeral scene the row is held in memory and never stored (``create_interaction``).
 
     ``target_personas`` (#3787 Task 5) records which PC(s) this NPC action struck
     -- one shared row may need several, since an NPC action can hit multiple PC
     participants at once (see ``_resolve_npc_action``'s lazy, memoised factory).
     Written unvalidated via ``write_target_personas`` -- see that function's
     docstring for why combat's own targets skip the narrative reachability check.
+
+    ``push=False`` leaves the row unpushed: the caller records the rolls that belong on
+    it (each target's defense roll, each survivability save) and then pushes it once with
+    ``push_interaction(interaction, location=encounter.room)``, so the live payload carries
+    every check line.
     """
     from world.combat.narrator import get_or_create_narrator_persona  # noqa: PLC0415
-    from world.scenes.interaction_services import write_target_personas  # noqa: PLC0415
+    from world.scenes.interaction_services import create_action_interaction_core  # noqa: PLC0415
 
     threat = opponent_action.threat_entry
     content = f"{threat.name} at {target_label}" if target_label else threat.name
     narrator = get_or_create_narrator_persona()
-    scene = opponent_action.opponent.encounter.scene
-    interaction = Interaction.objects.create(
+    interaction = create_action_interaction_core(
         persona=narrator,
-        scene=scene,
-        content=content,
-        mode=InteractionMode.ACTION,
+        scene=opponent_action.opponent.encounter.scene,
+        summary_label=content,
+        target_personas=target_personas,
     )
-    if target_personas:
-        write_target_personas(interaction, target_personas)
     # Delivered live like a PC's action row (#4884): since the defender's roll is
     # recorded on it, every defended blow mints this row, and a row only the refetch
     # showed would appear in the log after the fact. Its content is the action's label
     # ("Blade strike at Mira"), the counterpart of a PC's "Strike at Bandit"; the round's
     # narration of what happened is a separate OUTCOME row.
-    from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
+    if push:
+        from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
 
-    push_interaction(interaction, location=opponent_action.opponent.encounter.room)
+        push_interaction(interaction, location=opponent_action.opponent.encounter.room)
     return interaction
 
 
@@ -449,8 +467,8 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
     an environment amplification. Combo and non-magic paths pass ``None`` and
     get no clause, preserving backward compatibility.
 
-    When ``signature_snippet`` is supplied (the caster's technique is signed with
-    a ``SignatureMotifBonus``, #1728), its cosmetic "— <snippet>" clause is
+    When ``signature_snippet`` is supplied (the caster's technique thread holds
+    an active thread perk with a snippet, #1728, #4458), its cosmetic "— <snippet>" clause is
     appended alongside the power clause — the combat-narration sibling of
     ``render_cast_outcome_narration``'s signature handling.
 
@@ -778,6 +796,47 @@ def _victory_outcome_clauses(
     return clauses
 
 
+def combat_roll_recorder(
+    character_sheet: CharacterSheet,
+    result: CheckResult,
+    *,
+    breakdown: ModifierBreakdown | None = None,
+    tell_in: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - the room the line is told in
+) -> Callable[[Interaction], None]:
+    """An ``on_created`` callback that records ``result`` against the round's Interaction.
+
+    Wraps ``record_consequence_outcome``: one ``ConsequenceOutcome`` with no pool and no
+    selected consequence, carrying the roll's modifier breakdown (``breakdown``, else the one
+    the result carries) and its result, linked through ``combat_interaction`` to the outcome
+    line the roll printed. The sibling of ``actions.definitions.scene_checks.roll_recorder``,
+    which links ``action_interaction``.
+
+    ``tell_in`` is the room to tell: once recorded, the roll's line goes to the telnet
+    sessions the row reaches there, now, so it arrives ahead of the row's own text. Leave it
+    out for a row whose text already carries the roll's line.
+    """
+
+    def record(interaction: Interaction) -> None:
+        from world.checks.services import record_consequence_outcome  # noqa: PLC0415
+        from world.checks.types import ModifierBreakdown as EmptyBreakdown  # noqa: PLC0415
+        from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
+
+        record_consequence_outcome(
+            character_sheet,
+            result.check_type,
+            None,
+            None,
+            breakdown or result.breakdown or EmptyBreakdown(),
+            combat_interaction=interaction,
+            summary=interaction.content[:255],
+            check_result=result,
+        )
+        if tell_in is not None:
+            tell_recorded_rolls_to_non_web(interaction, location=tell_in, immediate=True)
+
+    return record
+
+
 def broadcast_action_outcome(  # noqa: PLR0913 - keyword-only delivery options
     *,
     encounter: CombatEncounter,
@@ -786,8 +845,13 @@ def broadcast_action_outcome(  # noqa: PLR0913 - keyword-only delivery options
     unattributed_narration: str = "",
     target_personas: list[Persona] | None = None,
     telnet_exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - room characters
+    on_created: Callable[[Interaction], None] | None = None,
 ) -> Interaction | None:
     """Persist a Narrator-authored OUTCOME interaction and broadcast it.
+
+    ``on_created``, if given, is called with the Interaction once it and its target rows
+    exist and before the first push, on the concealed branch too. It is the seam
+    ``record_interaction`` offers under the same name.
 
     ``telnet_exclude`` (#4858) names characters whose telnet sessions skip this line
     because the caller tells them the same event in their own words; the web row and the
@@ -799,6 +863,9 @@ def broadcast_action_outcome(  # noqa: PLR0913 - keyword-only delivery options
     broadcast goes to every object in the encounter room via the existing
     interaction WebSocket payload. When the encounter has no room, the
     interaction is still persisted (durable) but not broadcast.
+
+    In an ephemeral scene nothing is stored: the same readers are sent the same lines,
+    and the returned row exists only in memory (``Interaction.is_unstored``).
 
     Every row also goes to the non-web (telnet/ssh) sessions it reaches as plain
     text (``send_outcome_text_to_non_web``, #3807), synchronously, right after its
@@ -872,6 +939,8 @@ def broadcast_action_outcome(  # noqa: PLR0913 - keyword-only delivery options
         # member of it and naming them here would be no more principled than
         # naming them on the lower tiers.
         write_target_personas(interaction, target_personas)
+    if on_created is not None:
+        on_created(interaction)
 
     room = encounter.room
     if room is None:

@@ -22,7 +22,6 @@ from world.magic.views import (
     CharacterResonanceViewSet,
     ChooseUltimateView,
     ConsequencePoolCatalogViewSet,
-    CrossingRespondView,
     DramaticMomentTagViewSet,
     DramaticMomentTypeViewSet,
     EffectTypeViewSet,
@@ -33,7 +32,6 @@ from world.magic.views import (
     PendingAlterationViewSet,
     PendingAudereMajoraOfferViewSet,
     PendingAudereOfferViewSet,
-    PendingCrossingOfferViewSet,
     PendingDriftConversionOfferViewSet,
     PendingEntryFlourishOfferViewSet,
     PendingStageAdvanceOfferViewSet,
@@ -60,6 +58,7 @@ from world.magic.views import (
     TechniqueStyleViewSet,
     TechniqueViewSet,
     ThreadHubSummaryView,
+    ThreadPerkViewSet,
     ThreadPullPreviewView,
     ThreadViewSet,
     ThreadWeavingTeachingOfferViewSet,
@@ -106,6 +105,8 @@ router.register(
 
 # Resonance Pivot Spec A §4.5 — Thread / Ritual / Teaching offer surface
 router.register("threads", ThreadViewSet, basename="thread")
+# #4458 - a thread's perk screen, and buying, refunding and renaming a perk
+router.register("thread-perks", ThreadPerkViewSet, basename="thread-perk")
 router.register("rituals", RitualViewSet, basename="ritual")
 router.register(
     "teaching-offers",
@@ -160,11 +161,6 @@ router.register(
 from world.magic.views_sanctum import SanctumViewSet  # noqa: E402
 
 router.register("sanctums", SanctumViewSet, basename="sanctum")
-
-# #1728 Task 4 — Signature Motif Bonus (#1582) web surface
-from world.magic.views_signature import SignatureViewSet  # noqa: E402
-
-router.register("signatures", SignatureViewSet, basename="signature")
 
 # #2030 Task 4 — Motif style-binding web surface
 from world.magic.views_motif_style import MotifStyleViewSet  # noqa: E402
@@ -395,22 +391,6 @@ urlpatterns = [
         "settling-rite/",
         SettlingRiteView.as_view(),
         name="settling-rite",
-    ),
-    # #1989 — Trait crossing offer inbox + respond
-    path(
-        "crossing/pending/",
-        PendingCrossingOfferViewSet.as_view({"get": "list"}),
-        name="crossing-pending-list",
-    ),
-    path(
-        "crossing/pending/<int:pk>/",
-        PendingCrossingOfferViewSet.as_view({"get": "retrieve"}),
-        name="crossing-pending-detail",
-    ),
-    path(
-        "crossing/respond/",
-        CrossingRespondView.as_view(),
-        name="crossing-respond",
     ),
     # #2116 — Gift/technique acquisition surface.
     path(

@@ -173,8 +173,8 @@ export function crownSwornTo(rows: LadderRow[]): string | undefined {
 
 /**
  * `crownSwornTo`, falling back to any root row's own plain `sworn_to` when
- * no row carries the "(crown)" suffix — the founder-facing "vassal of
- * House X" caption's more forgiving read (`FounderAlmanach`/`SeatPicker`
+ * no row carries the "(crown)" suffix — the definer-facing "vassal of
+ * House X" caption's more forgiving read (`DefinerAlmanach`/`SeatPicker`
  * both reimplemented this identically, #3983 final review M12). Never
  * `undefined`; `''` when nothing at all is known. Deliberately NOT what
  * `AlmanachPage.tsx` uses — its own staff "on record" `crown` field wants

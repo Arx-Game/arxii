@@ -43,7 +43,7 @@ export interface StartingArea {
   /**
    * The Almanach realm id the area's ladder lives under (#3983 Plan B),
    * once Task 3 adds it to the API — optional so a draft fetched before
-   * that lands still typechecks. The Founder Almanach's realm switcher
+   * that lands still typechecks. The Definer Almanach's realm switcher
    * falls back to the first realm `useRealms()` returns when this is
    * absent, per Task 4's controller-verified decision.
    */
@@ -372,10 +372,23 @@ export interface Path {
   icon_url: string | null;
   icon_name: string; // Lucide icon name (e.g., 'swords', 'eye')
   aspects: string[]; // Aspect names only (weights are staff-only)
+  /**
+   * The stats a character on this Path rolls for a magic check, in name order (#5394):
+   * one for a starting Path, none until staff set it.
+   */
+  stats: PathTraitRef[];
+  /** The Path's magic skill, which a new character starts with at 10; null when it names none. */
+  skill: PathTraitRef | null;
   codex_entry_ids: number[];
   /** No content behind this choice yet (#5197): listed and selectable, marked on the page. */
   not_yet_implemented: boolean;
   skill_suggestions?: PathSkillSuggestion[];
+}
+
+/** A stat or a skill named on a Path card. */
+export interface PathTraitRef {
+  id: number;
+  name: string;
 }
 
 export interface Pronouns {
@@ -530,6 +543,9 @@ export interface CharacterDraft {
   /** Species id of the invented non-dominant parent when cross-species (#2815). */
   second_parent_species: number | null;
   height_band: HeightBand | null;
+  /** The bands this draft may pick: the selectable ones plus any a taller height band
+   *  card opens (#5315). */
+  height_bands: HeightBand[];
   height_inches: number | null;
   build: Build | null;
   selected_path: Path | null;
@@ -569,9 +585,14 @@ export interface CharacterDraft {
   resonance_creation_points: number;
   /** The Magic-skill training pool, its fit bonuses and the allocation against it (#4659). */
   magic_training: MagicTraining;
-  /** The age range CG accepts for this draft; the server composes every cap (#3663). */
+  /**
+   * The age range CG accepts for this draft; the server composes every cap (#3663). The
+   * minimum rises with the career points spent on Lineage (#5202).
+   */
   age_min: number;
   age_max: number;
+  /** The career points the chosen age holds but the career picks do not spend (#5202). */
+  career_points_unspent: number;
   /** The game calendar's month names in order, January's first (#4185). */
   ic_month_names: string[];
   /** Distinctions the draft's visible, picked Upbringing answers grant (#3660). */
@@ -767,11 +788,16 @@ export interface MagicTrainingSource {
   show_rank: boolean;
 }
 
-/** A Magic skill the training pool is spent on, with its allocated value (#4659). */
+/**
+ * A Magic skill the training pool is spent on (#4659). `value` is the pool points spent
+ * on it and `base` the rating it starts at before any are spent: 10 for the Path's
+ * skill, 0 for the rest (#5394). The rating is `base + value`, up to `max`.
+ */
 export interface MagicTrainingSkill {
   id: number;
   name: string;
   value: number;
+  base: number;
   max: number;
 }
 
@@ -836,7 +862,7 @@ export interface CGCombatStyleOption {
 }
 
 /**
- * Technique row for the CG technique-options list (pool ∪ signature ∪ species gift).
+ * Technique row for the CG technique-options list (pool ∪ tradition grant ∪ species gift).
  * From GET /api/character-creation/technique-options/?draft_id=<id>&gift_id=<id>
  */
 export interface CGTechniqueOption {
@@ -857,22 +883,22 @@ export interface CGTechniqueOption {
 
 /**
  * One chosen technique's "make it yours" pick (#4099): a name/description, a
- * signature flourish, an early specialized form, and a price, each stored by
- * id (or null to clear). Saved at `DraftData.technique_personalizations`,
+ * perk on the technique's thread (#4458), an early specialized form, and a
+ * price, each stored by id (or null to clear). Saved at `DraftData.technique_personalizations`,
  * keyed by the technique's id as a string.
  */
 export interface TechniquePersonalizationPick {
   custom_name?: string;
   custom_description?: string;
-  signature_bonus_id?: number | null;
+  perk_id?: number | null;
   early_form_id?: number | null;
   price_id?: number | null;
 }
 
 /**
- * One flourish, form or price a "make it yours" pick can take (#4099). All
+ * One perk, form or price a "make it yours" pick can take (#4099). All
  * text (`name`, `gloss`, a component's name, `inflicts`) is staff-authored.
- * `consumes` / `inflicts` are a price's real cost: empty / null for a flourish
+ * `consumes` / `inflicts` are a price's real cost: empty / null for a perk
  * or a form.
  * From GET /api/character-creation/drafts/<id>/personalization-options/
  */
@@ -892,7 +918,7 @@ export interface PersonalizationOption {
 /**
  * Everything the "make it yours" panel can offer for one chosen technique
  * (#4099). `needs_resonance` is true before the Gift Resonance step runs —
- * flourishes and forms are resonance-gated, so both arrive empty until then.
+ * perks and forms are resonance-gated, so both arrive empty until then.
  * From GET /api/character-creation/drafts/<id>/personalization-options/
  */
 export interface TechniquePersonalizationOptions {
@@ -1203,10 +1229,6 @@ export interface DraftData {
   // Magic skill allocation of the training pool: skill id -> value (#4659). The
   // whole map is sent on every save.
   magic_skills?: Record<string, number>;
-  // Magic fields - Anima Check (the stat + skill every cast rolls, #2426)
-  anima_check_stat_id?: number | null;
-  anima_check_skill_id?: number | null;
-  anima_ritual_name?: string;
   motif_description?: string;
   // The Glimpse guided flow (#2427)
   glimpse_story?: string;
@@ -1388,9 +1410,9 @@ export interface OriginTemplateSlotChoice {
 export type FamilyPath = 'claimed' | 'named' | 'none';
 
 /**
- * A founder-written kin's relation to the head of the claimed house (#3983
+ * A definer-written kin's relation to the head of the claimed house (#3983
  * Plan B; mirrors `world.societies.houses.constants.ClaimKinRelation`).
- * The founder dialog (Plan B Task 5) offers every value but `grandparent`.
+ * The definer dialog (Plan B Task 5) offers every value but `grandparent`.
  */
 export type ClaimKinRelation =
   | 'head'
@@ -1514,7 +1536,7 @@ export interface OriginTemplate {
   family_templates: FamilyTemplate[];
   slots: OriginTemplateSlot[];
   /**
-   * The highest House tier this Upbringing may found (#3983 Plan B), a
+   * The highest House tier this Upbringing may define (#3983 Plan B), a
    * `TitleTier` value (e.g. `'duchy'`) or `''` for no ceiling. Required as
    * of Plan B Task 6 (the backend field itself is non-optional,
    * `src/generated/api.d.ts`'s `OriginTemplate.max_claim_tier`) —

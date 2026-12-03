@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from rest_framework import serializers
 
+from world.checks.serializers import CheckCardSerializer
 from world.combat.constants import CauseKind
 from world.mechanics.models import Property
 from world.societies.models import Organization
@@ -39,8 +40,7 @@ class GroupViewSerializer(serializers.Serializer):
     drives = DriveViewSerializer(many=True)
     revealed_faction_rules = serializers.ListField(child=serializers.CharField())
     read_check = serializers.CharField()
-    read_grade = serializers.CharField()
-    read_grade_label = serializers.CharField()
+    read_card = CheckCardSerializer(allow_null=True)
     morale_state = serializers.CharField()
     terms_morale_ease = serializers.IntegerField()
     emboldened = serializers.BooleanField()
@@ -53,16 +53,14 @@ class LeverViewSerializer(serializers.Serializer):
 
 class TechniqueGradeSerializer(serializers.Serializer):
     technique_id = serializers.IntegerField()
-    grade = serializers.CharField()
-    grade_label = serializers.CharField()
+    card = CheckCardSerializer()
 
 
 class ApproachViewSerializer(serializers.Serializer):
     approach_id = serializers.IntegerField()
     group_id = serializers.IntegerField()
     name = serializers.CharField()
-    grade = serializers.CharField()
-    grade_label = serializers.CharField()
+    card = CheckCardSerializer()
     check_caption = serializers.CharField()
     levers = LeverViewSerializer(many=True)
     hits_revealed_drive = serializers.BooleanField()
@@ -83,8 +81,7 @@ class TermsViewSerializer(serializers.Serializer):
     name = serializers.CharField()
     group_id = serializers.IntegerField()
     description = serializers.CharField(allow_blank=True)
-    grade = serializers.CharField()
-    grade_label = serializers.CharField()
+    card = CheckCardSerializer()
     critical_label = serializers.CharField(allow_blank=True)
     levers = LeverViewSerializer(many=True)
     refusal = serializers.CharField(allow_blank=True)

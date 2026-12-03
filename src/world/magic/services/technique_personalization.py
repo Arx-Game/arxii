@@ -264,8 +264,8 @@ def seed_motif_from_gift_resonance(sheet: CharacterSheet, resonance: Resonance) 
     """Ensure ``sheet``'s Motif carries ``resonance`` as a gift resonance (idempotent).
 
     ``MotifResonance.is_from_gift`` documents that gift resonances are auto-populated,
-    but nothing did it; without a Motif no ``SignatureMotifBonus`` ever qualifies
-    (``SignatureMotifBonus.qualifies_for``). Called at CG finalize (#4099).
+    but nothing did it; without a Motif no perk with a ``required_facet`` can be bought
+    (``buy_thread_perk``'s facet check). Called at CG finalize (#4099).
     """
     from world.magic.models import Motif, MotifResonance  # noqa: PLC0415
 

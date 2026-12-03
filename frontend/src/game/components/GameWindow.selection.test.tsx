@@ -25,6 +25,7 @@ vi.mock('@/hooks/useGameSocket', () => ({
 
 const mutateMock = vi.fn();
 vi.mock('@/roster/queries', () => ({
+  useMyRosterEntriesQuery: () => ({ data: [] }),
   useSelectCharacterMutation: () => ({
     mutate: mutateMock,
     mutateAsync: vi.fn(async (entryId: number) => {

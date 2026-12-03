@@ -47,29 +47,43 @@ if TYPE_CHECKING:
     from world.combat.models import CombatOpponent
     from world.combat.types import CombatTechniqueResolution
     from world.magic.models import Technique
+    from world.magic.types.magic_skills import CastCheck
 
     PerformCheckFn = Callable[..., CheckResult]
 
 
-def _run_combat_technique_pipeline(
+def _combat_cast_check(participant: CombatParticipant, technique: Technique) -> CastCheck | None:
+    """What a combat cast of ``technique`` rolls for ``participant``, or None.
+
+    None when the technique has no action_template (not configured for combat use) or no
+    check resolves. Resolved once per cast: the pipeline rolls it and the deed award reads
+    the same terms (#5394).
+    """
+    if technique.action_template is None:
+        return None
+    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
+
+    return resolve_cast_check(participant.character_sheet.character, technique)
+
+
+def _run_combat_technique_pipeline(  # noqa: PLR0913 - the cast, its fatigue pool and its check
     participant: CombatParticipant,
     action: CombatRoundAction,
     technique: Technique,
     fatigue_category: str,
     offense_check_fn: PerformCheckFn | None,
+    cast_check: CastCheck | None = None,
 ) -> CombatTechniqueResult:
     """Run the magic combat-technique pipeline for a single focused action.
 
-    Resolves the cast check (check type plus the technique skill term) and rolls it via
-    ``resolve_combat_technique``. Raises ``ActionDispatchError(TECHNIQUE_NOT_COMBAT_READY)``
-    if the technique has no action_template (not configured for combat use).
+    Rolls the cast check (check type plus the technique skill term and the Path's stats) via
+    ``resolve_combat_technique``. ``cast_check`` is the check its caller already resolved
+    (``_combat_cast_check``); without one it is resolved here. Raises
+    ``ActionDispatchError(TECHNIQUE_NOT_COMBAT_READY)`` if the technique has no
+    action_template (not configured for combat use).
     """
-    template = technique.action_template
-    if template is None:
-        raise ActionDispatchError(ActionDispatchError.TECHNIQUE_NOT_COMBAT_READY)
-    from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
-
-    cast_check = resolve_cast_check(participant.character_sheet.character, technique)
+    if cast_check is None:
+        cast_check = _combat_cast_check(participant, technique)
     if cast_check is None:
         raise ActionDispatchError(ActionDispatchError.TECHNIQUE_NOT_COMBAT_READY)
     return _svc.resolve_combat_technique(
@@ -303,8 +317,10 @@ def resolve_pc_technique(
         ).values_list("pk", "health")
     )
     if run_pipeline:
+        # Resolved here so the deed award below reads the terms the cast rolled (#5394).
+        cast_check = _combat_cast_check(participant, technique)
         combat_result = _svc._run_combat_technique_pipeline(  # noqa: SLF001 (test patch seam)
-            participant, action, technique, fatigue_category, offense_check_fn
+            participant, action, technique, fatigue_category, offense_check_fn, cast_check
         )
         # The non-attack path returns a CombatTechniqueResolution, which carries no use result.
         if (
@@ -316,7 +332,7 @@ def resolve_pc_technique(
             return outcome
         outcome.damage_results.extend(combat_result.damage_results)
         _maybe_record_miss(participant, target, combat_result)
-        award_for_technique_cast(participant, action, combat_result)
+        award_for_technique_cast(participant, action, combat_result, cast_check)
         if action.from_entrance:
             _maybe_suggest_entrance_dramatic_moment(participant, combat_result)
         _maybe_produce_insight_for_cast(participant, combat_result, technique)

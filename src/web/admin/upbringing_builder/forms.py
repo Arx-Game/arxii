@@ -48,7 +48,7 @@ class UpbringingForm(forms.ModelForm):
             "parentage_note": "About their parents",
             "cg_point_cost": "Point cost",
             "closed_distinctions": "Distinctions",
-            "max_claim_tier": "Founders may claim up to",
+            "max_claim_tier": "Definers may claim up to",
         }
         widgets = {
             "closed_distinctions": FilteredSelectMultiple("distinctions", is_stacked=False),
@@ -184,7 +184,7 @@ UPBRINGING_FIELDSETS = (
             "fields": (
                 ("allows_claim_family", "allows_name_family", "allows_no_family"),
                 "claimable_kinds",
-                # The founder's ceiling on the realm ladder (#3983): a claim-path knob,
+                # The definer's ceiling on the realm ladder (#3983): a claim-path knob,
                 # so it sits with the claim path's other one (#4202).
                 "max_claim_tier",
                 "family_templates",

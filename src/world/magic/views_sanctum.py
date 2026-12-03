@@ -134,7 +134,7 @@ class SanctumViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
     # Write endpoints — converge on action.run()
     # ------------------------------------------------------------------
     # Actor resolution (``_resolve_actor``) is inherited from ``PuppetActorMixin``
-    # (extracted to ``views_actor.py`` in #1728 so ``SignatureViewSet`` can share it).
+    # (extracted to ``views_actor.py`` in #1728 so other viewsets can share it).
 
     @action(detail=True, methods=["post"], url_path="homecoming")
     def homecoming(self, request, feature_instance_id=None):

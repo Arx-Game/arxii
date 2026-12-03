@@ -105,3 +105,20 @@ def test_shell_punctuation_after_the_body_is_not_read_as_prose(installed):
     text = advise(installed, f'gh pr edit 9 --body "{BAD_BODY}"; echo "exit $?"')
     assert "either." in text
     assert "semicolon" not in text
+
+
+def test_a_clause_hung_on_a_comma_by_a_participle_is_pointed_out(installed):
+    """Regression for the title of #4458, which the owner called AI-written (2026-12-02)."""
+    title = "Thread perks: one catalog, bought with points a thread earns"
+    text = advise(installed, f'gh issue edit 4458 --title "{title}"')
+    assert "', bought with ...'" in text
+    plain = "Thread perks replace the three older perk systems"
+    assert advise(installed, f'gh issue edit 4458 --title "{plain}"') == ""
+    body = "The spec lists twelve calls, made by the implementer. The implementer made them."
+    text = advise(installed, f'gh issue comment 4458 --body "{body}"')
+    assert "', made by ...'" in text
+    assert "The implementer made them" not in text
+    series = "She renamed the perk, moved it to another thread and gave it up."
+    assert advise(installed, f'gh issue comment 4458 --body "{series}"') == ""
+    address = "Every thread earns three points and they are yours to spend."
+    assert "'yours to spend'" in advise(installed, f'gh issue comment 4458 --body "{address}"')

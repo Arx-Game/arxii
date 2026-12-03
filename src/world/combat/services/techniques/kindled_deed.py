@@ -25,8 +25,9 @@ from world.magic.types.kindling import KindlingAct
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
-    from world.checks.types import CheckResult
+    from world.checks.types import CheckResult, ExtraTraitTerm
     from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+    from world.magic.types.magic_skills import CastCheck
     from world.traits.models import CheckOutcome
 
 
@@ -76,6 +77,7 @@ def award_rolled(  # noqa: PLR0913 - the act's kind, name, who it was aimed at a
     aids: bool = False,
     check_type: CheckType | None = None,
     category: str = "",
+    extra_traits: tuple[ExtraTraitTerm, ...] = (),
 ) -> None:
     """Earn what a PC's act feeds, scaled by the ``outcome`` of the roll it made.
 
@@ -85,6 +87,8 @@ def award_rolled(  # noqa: PLR0913 - the act's kind, name, who it was aimed at a
     outcome row (normally none). ``check_type`` is the roll's check, whose stat the bonus
     resonance check borrows, and ``category`` the fatigue pool a gain from the act charges
     (blank: the one the kind implies); both are passed when the caller holds them (#5327).
+    ``extra_traits`` are the terms the roll added to ``check_type``: a magic check carries
+    its Path's stats there (#5394), so the caller of a magic check passes them.
     """
     award_kindled_deeds(
         participant.character_sheet,
@@ -101,6 +105,7 @@ def award_rolled(  # noqa: PLR0913 - the act's kind, name, who it was aimed at a
             ),
             category=category,
             check_type=check_type,
+            extra_traits=extra_traits,
         ),
         outcome=outcome,
         resolution=CombatRoundContext(participant),
@@ -147,10 +152,14 @@ def award_for_technique_cast(
     participant: CombatParticipant,
     action: CombatRoundAction,
     result: CombatTechniqueResult | CombatTechniqueResolution,
+    cast_check: CastCheck | None = None,
 ) -> None:
     """Earn the resonances a PC's technique cast feeds, scaled by the cast's roll.
 
-    A cast on an ally aids; otherwise it is a technique act on its target.
+    A cast on an ally aids; otherwise it is a technique act on its target. ``cast_check`` is
+    what the cast rolled, as its caller resolved it: its terms carry the Path's stats
+    (#5394), which the bonus resonance check borrows. Without it only the stats on the
+    rolled check type are read.
     """
     check = _technique_check(result)
     if check is None:
@@ -167,6 +176,7 @@ def award_for_technique_cast(
         category=(
             action.focused_action.action_category if action.focused_action is not None else ""
         ),
+        extra_traits=cast_check.extra_traits if cast_check is not None else (),
     )
 
 

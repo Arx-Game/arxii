@@ -52,3 +52,5 @@ Social, investigation, resist, and multi-stat checks stay separate.
   from authored situations is a separate follow-up.
 
 > **Amended by ADR-4450 (#4450, 2026-10-18):** a roll may also add skills at call time through `extra_traits`; the check type stays the base, and a `stat_override` still replaces only the STAT row.
+
+> **Amended by ADR-5394 (#5394, 2026-12-02):** a call-time term may carry a stat, and the magic check carries its Path's stat that way. A `stat_override` now replaces the roll's one stat whether it is a STAT row on the check type or a STAT-type term in `extra_traits`, at that stat's own weight. Rows and terms are counted together, so a roll with two or more stats still logs a warning and ignores the override. A roll with no stat takes the override as its only stat at weight 1.0.

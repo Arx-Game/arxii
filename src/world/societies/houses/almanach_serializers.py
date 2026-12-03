@@ -262,7 +262,7 @@ class LandShapeSerializer(serializers.ModelSerializer):
 
 
 class RealmCharterSerializer(serializers.Serializer):
-    """The realm's charter defaults for the founder ladder (mirrors
+    """The realm's charter defaults for the definer ladder (mirrors
     ``almanach_reads.RealmCharter``, #3983 Plan B Task 3); ``succession_law``
     reuses ``AlmanachSuccessionLawSerializer``'s ``{name, codex_entry_id}``
     shape, the same one the house document already renders."""

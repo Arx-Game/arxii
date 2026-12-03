@@ -2,11 +2,11 @@
 
 The Bonuses band walks only the targets ``equipment_walk_target_ids`` names, so that set
 must hold every target ``equipment_walk_total`` gives a non-zero amount on. The character
-here exercises each of the walk's terms once: a worn facet's tier-0 pull, its
-``FacetEffectBonus`` row and its crossing choice; a mantle's tier-0 pull and crossing
-choice; the motif's style coherence; an engaged covenant role's bonus, its vow stat
-scaling, and the covenant level bonus. A walk term added without a read in
-``equipment_walk_target_ids`` should get its own setup here, and then fails this test.
+here exercises each of the walk's terms once: a worn facet's tier-0 pull and its
+``FacetEffectBonus`` row; a mantle's tier-0 pull; the motif's style coherence; an engaged
+covenant role's bonus, its vow stat scaling, and the covenant level bonus. A walk term added
+without a read in ``equipment_walk_target_ids`` should get its own setup here, and then fails
+this test.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from django.test import TestCase, tag
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassLevelFactory
-from world.conditions.factories import ConditionModifierEffectFactory, ConditionTemplateFactory
 from world.covenants.constants import CovenantType
 from world.covenants.factories import CovenantFactory, make_engaged_member
 from world.covenants.models import CovenantLevelBonus, CovenantRoleBonus, VowStatScaling
@@ -43,27 +42,12 @@ from world.magic.factories import (
     ThreadPullEffectFactory,
 )
 from world.magic.models import FacetEffectBonus
-from world.magic.models.crossing import CrossingChoice, CrossingOption
 from world.mechanics.constants import MANEUVER_EFFECT_CATEGORY_NAME, ManeuverEffectKey
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects, get_maneuver_effect
 from world.mechanics.models import ModifierTarget
 from world.mechanics.services import equipment_walk_target_ids, equipment_walk_total
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
-
-
-def _crossing(thread, kind: str, resonance, target, value: int) -> None:
-    """A crossing choice on ``thread`` whose condition adds ``value`` to ``target``."""
-    template = ConditionTemplateFactory()
-    ConditionModifierEffectFactory(condition=template, modifier_target=target, value=value)
-    option = CrossingOption.objects.create(
-        target_kind=kind,
-        resonance=resonance,
-        crossing_level=30,
-        name=f"Crossing {kind} {target.name}",
-        condition_template=template,
-    )
-    CrossingChoice.objects.create(thread=thread, crossing_level=30, option=option)
 
 
 # The facet walker reads the equipped-items handler over the identity map; SQLite's reused
@@ -87,10 +71,10 @@ class EquipmentWalkTargetIdsCoverTheWalkTest(TestCase):
                 name=name, category=resonance_category, target_resonance=resonance
             )
 
-        # A worn facet: its tier-0 pull, its FacetEffectBonus row and its crossing choice.
+        # A worn facet: its tier-0 pull and its FacetEffectBonus row.
         cls.facet_resonance, cls.facet_target = resonance_target("WalkFacetPull")
         facet = FacetFactory(name="WalkFacet")
-        facet_thread = ThreadFactory(
+        ThreadFactory(
             owner=cls.sheet,
             resonance=cls.facet_resonance,
             target_kind=TargetKind.FACET,
@@ -111,8 +95,6 @@ class EquipmentWalkTargetIdsCoverTheWalkTest(TestCase):
             scope_maneuver_effect=get_maneuver_effect(ManeuverEffectKey.STRIKE_BASE_DAMAGE),
         )
         FacetEffectBonus.objects.create(facet=facet, target=cls.maneuver_target, amount_tenths=10)
-        cls.facet_crossing_target = ModifierTargetFactory(name="WalkFacetCrossing", category=stat)
-        _crossing(facet_thread, TargetKind.FACET, cls.facet_resonance, cls.facet_crossing_target, 4)
 
         # One worn piece carries the facet and a style the motif binds.
         style = StyleFactory(name="WalkStyle")
@@ -136,9 +118,9 @@ class EquipmentWalkTargetIdsCoverTheWalkTest(TestCase):
             equipment_layer=EquipmentLayer.BASE,
         )
 
-        # A mantle: its tier-0 pull and its crossing choice.
+        # A mantle: its tier-0 pull.
         cls.mantle_resonance, cls.mantle_target = resonance_target("WalkMantlePull")
-        mantle_thread = ThreadFactory(
+        ThreadFactory(
             owner=cls.sheet,
             resonance=cls.mantle_resonance,
             target_kind=TargetKind.MANTLE,
@@ -152,10 +134,6 @@ class EquipmentWalkTargetIdsCoverTheWalkTest(TestCase):
             tier=0,
             effect_kind=EffectKind.FLAT_BONUS,
             flat_bonus_amount=3,
-        )
-        cls.mantle_crossing_target = ModifierTargetFactory(name="WalkMantleCrossing", category=stat)
-        _crossing(
-            mantle_thread, TargetKind.MANTLE, cls.mantle_resonance, cls.mantle_crossing_target, 6
         )
 
         # An engaged covenant role: its own bonus, its vow stat scaling, the level bonus.
@@ -195,10 +173,8 @@ class EquipmentWalkTargetIdsCoverTheWalkTest(TestCase):
         for target in (
             self.facet_target,
             self.maneuver_target,
-            self.facet_crossing_target,
             self.style_target,
             self.mantle_target,
-            self.mantle_crossing_target,
             self.role_target,
             self.vow_target,
             self.level_target,
@@ -219,4 +195,4 @@ class EquipmentWalkTargetIdsCoverTheWalkTest(TestCase):
         }
 
         self.assertEqual(missed, set())
-        self.assertGreaterEqual(len(reached), 9)
+        self.assertGreaterEqual(len(reached), 7)

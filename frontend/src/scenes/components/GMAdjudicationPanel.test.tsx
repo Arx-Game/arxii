@@ -131,6 +131,20 @@ vi.mock('@/gm-adjudication/queries', () => ({
   })),
 }));
 
+const WORDS = [
+  { key: 'trivial', word: '<Trivial>', rank_gap: 5 },
+  { key: 'easy', word: '<Easy>', rank_gap: 3 },
+  { key: 'normal', word: '<Normal>', rank_gap: 1 },
+  { key: 'hard', word: '<Hard>', rank_gap: -1 },
+  { key: 'daunting', word: '<Daunting>', rank_gap: -3 },
+  { key: 'harrowing', word: '<Harrowing>', rank_gap: -5 },
+];
+
+vi.mock('@/checks/queries', () => ({
+  useDifficultyWords: vi.fn(() => ({ data: WORDS })),
+  useCheckCallPreview: vi.fn(() => ({ data: undefined })),
+}));
+
 vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
@@ -141,7 +155,6 @@ vi.mock('sonner', () => ({
 import { GMAdjudicationPanel } from './GMAdjudicationPanel';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { toast } from 'sonner';
-import { DIFFICULTY_BANDS } from '@/gm-adjudication/types';
 
 function makeScene(overrides: Partial<SceneDetail> = {}): SceneDetail {
   return {
@@ -354,7 +367,7 @@ test('Call Check: picking a fitting check selects it and pre-fills the band from
   await user.click(screen.getByRole('button', { name: 'Use this check' }));
 
   expect(screen.getByTestId('gm-check-type-select')).toHaveValue('7');
-  expect(screen.getByLabelText('Difficulty')).toHaveValue('hard');
+  expect(screen.getByRole('radio', { name: '<Hard>' })).toBeChecked();
 
   await user.click(screen.getByTestId('gm-check-submit'));
 
@@ -373,7 +386,7 @@ test('Call Check: no running beat leaves the band at its default', async () => {
   await user.click(screen.getByTestId('finder-toggle'));
   await user.click(screen.getByRole('button', { name: 'Use this check' }));
 
-  expect(screen.getByLabelText('Difficulty')).toHaveValue('normal');
+  expect(screen.getByRole('radio', { name: '<Normal>' })).toBeChecked();
 });
 
 test('Situation: Place on a finder template dispatches set_situation with its id', async () => {
@@ -410,17 +423,6 @@ test('Situation: Place on a finder challenge dispatches place_challenge with its
       kwargs: expect.objectContaining({ challenge_template_id: 9 }),
     })
   );
-});
-
-test('DIFFICULTY_BANDS matches the guide values the server can send', () => {
-  expect(DIFFICULTY_BANDS.map((band) => band.value)).toEqual([
-    'trivial',
-    'easy',
-    'normal',
-    'hard',
-    'daunting',
-    'harrowing',
-  ]);
 });
 
 test('a failed dispatch surfaces the refusal message via toast.error', async () => {

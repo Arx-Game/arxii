@@ -692,7 +692,7 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
         return pool, consequence, condition_template, tier_outcome
 
     def test_flee_success_marks_fled_without_consequence(self) -> None:
-        """Forced SUCCESS (level 0) → FLED; no ConsequenceOutcome recorded."""
+        """Forced SUCCESS (level 0) → FLED; the roll is recorded with no pool or consequence."""
         encounter, _ = self._make_encounter()
         participant = self._add_pc(encounter, role=self.fast_role)
         self._seed_config()
@@ -704,7 +704,10 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
 
         participant.refresh_from_db()
         assert participant.status == ParticipantStatus.FLED
-        assert ConsequenceOutcome.objects.count() == 0
+        roll = ConsequenceOutcome.objects.get()
+        assert roll.outcome == success
+        assert roll.pool is None
+        assert roll.selected_consequence is None
 
     def test_flee_partial_escapes_at_a_cost(self) -> None:
         """Forced PARTIAL (level -1) → FLED + pool consequence applied and recorded."""

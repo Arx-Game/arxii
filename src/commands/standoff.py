@@ -16,12 +16,14 @@ from actions.constants import ActionBackend
 from actions.types import ActionResult
 from commands.command import DispatchCommand
 from commands.exceptions import CommandError
+from world.checks.text import check_head
 from world.standoffs.constants import ProfileChange
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from actions.types import ActionRef, DispatchResult
+    from world.checks.display import CheckCard
     from world.combat.models import CombatEncounter, CombatParticipant
     from world.standoffs.models import StandoffGroup
     from world.standoffs.services.gm_view import GMGroupView, GMStandoffView
@@ -557,8 +559,8 @@ def _render_group(view: StandoffView, group: GroupView) -> list[str]:
         f"  {group.name} ({group.member_count}) - "
         + _state_words(group.state, group.morale_state, emboldened=group.emboldened)
     ]
-    if group.read_grade_label:
-        lines.append(f"    read ({group.read_check}): {group.read_grade_label}")
+    if group.read_card is not None:
+        lines.append(f"    read {_card_head(group.read_card)}")
     if group.hidden_count:
         lines.append(f"    There is more to read here ({group.hidden_count} unread).")
     if group.cause is not None:
@@ -580,7 +582,7 @@ def _render_group(view: StandoffView, group: GroupView) -> list[str]:
         if approach.group_id == group.group_id:
             lines.extend(_render_approach(view, approach))
     lines.extend(
-        f"    terms {terms.name}: {terms.grade_label}"
+        f"    terms {terms.name}: {_card_head(terms.card)}"
         + (f" (on a critical: {terms.critical_label})" if terms.critical_label else "")
         + _lever_suffix(terms.levers)
         + _refusal_suffix(terms.refusal)
@@ -598,12 +600,18 @@ def _render_approach(view: StandoffView, approach: ApproachView) -> list[str]:
     """
     suffix = _lever_suffix(approach.levers) + _refusal_suffix(approach.refusal)
     if not approach.technique_grades:
-        return [f"    press {approach.name}: {approach.grade_label}{suffix}"]
+        return [f"    press {approach.name}: {_card_head(approach.card)}{suffix}"]
     names = {t.technique_id: t.name for t in view.display_techniques}
     return [
-        f"    press {approach.name} with {names[grade.technique_id]}: {grade.grade_label}{suffix}"
+        f"    press {approach.name} with {names[grade.technique_id]}: {_card_head(grade.card)}"
+        f"{suffix}"
         for grade in approach.technique_grades
     ]
+
+
+def _card_head(card: CheckCard) -> str:
+    """A card's bracketed head: its check, the difficulty word and the gap."""
+    return check_head(card.check_name, card.difficulty_word, card.rank_gap)
 
 
 def _refusal_suffix(refusal: str) -> str:

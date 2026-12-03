@@ -20,6 +20,7 @@ from world.combat.factories import (
 )
 from world.magic.factories import CharacterTechniqueFactory, TechniqueFactory
 from world.mechanics.factories import PropertyFactory
+from world.seeds.checks import seed_check_resolution_tables
 from world.standoffs.constants import DriveStrength, RevealKind
 from world.standoffs.factories import (
     CreatureDriveFactory,
@@ -32,12 +33,16 @@ from world.standoffs.factories import (
 )
 from world.standoffs.models import StandoffAngleShare, StandoffConfig
 from world.standoffs.services.state import open_standoff
+from world.traits.models import ResultChart
 
 _DISPATCH = "commands.command.dispatch_player_action"
 
 
 class CmdStandoffTests(TestCase):
     def setUp(self) -> None:
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
         self.character = CharacterFactory(db_key="standoffer")
         self.sheet = CharacterSheetFactory(character=self.character)
         self.encounter = CombatEncounterFactory()
@@ -215,8 +220,8 @@ class CmdStandoffTests(TestCase):
         cmd = self._cmd("")
         cmd.func()
         text = cmd.msg.call_args.args[0]
-        self.assertRegex(text, r"press Hard Stare: \w+")
-        self.assertRegex(text, r"terms Let Us Pass: \w+")
+        self.assertRegex(text, r"press Hard Stare: \[\S+ · Hard \(0\)\]")
+        self.assertRegex(text, r"terms Let Us Pass: \[\S+ · Hard \(0\)\]")
         self.assertIn("my own pang", text)
         self.assertNotIn("SOMEONE ELSES", text)
         self.assertIn("unread", text)
@@ -233,8 +238,8 @@ class CmdStandoffTests(TestCase):
         cmd = self._cmd("")
         cmd.func()
         text = cmd.msg.call_args.args[0]
-        self.assertRegex(text, r"terms Let Us Pass: \w+ \(on a critical: Turn\)")
-        self.assertNotRegex(text, r"terms Plain Terms: \w+ \(on a critical")
+        self.assertRegex(text, r"terms Let Us Pass: \[\S+ · Hard \(0\)\] \(on a critical: Turn\)")
+        self.assertNotRegex(text, r"terms Plain Terms: \[\S+ · Hard \(0\)\] \(on a critical")
 
     def test_summary_shows_an_angle_another_character_shared(self) -> None:
         other = CharacterSheetFactory()
@@ -276,7 +281,8 @@ class CmdStandoffTests(TestCase):
         text = cmd.msg.call_args.args[0]
         self.assertTrue(text.startswith(f"Standoff at {self.encounter.room.db_key}:"))
         self.assertNotIn("impossible", text)
-        self.assertIn("Hard Stare: Impossible", text)
+        # An even match is a gap of 0, which the seeded charts name Hard.
+        self.assertRegex(text, r"Hard Stare: \[\S+ · Hard \(0\)\]")
 
     def test_summary_outside_a_standoff(self) -> None:
         self.character = CharacterFactory(db_key="bystander")

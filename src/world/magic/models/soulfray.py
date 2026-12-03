@@ -22,19 +22,11 @@ class SoulfrayConfig(SharedMemoryModel):
 
     objects = ArxSharedMemoryManager()
 
-    soulfray_threshold_ratio = models.DecimalField(
-        max_digits=3,
-        decimal_places=2,
-        help_text=(
-            "Anima ratio (current/max) below which technique use "
-            "accumulates Soulfray severity. E.g., 0.30 = below 30%%."
-        ),
-    )
-    severity_scale = models.PositiveIntegerField(
-        help_text="Base scaling factor for converting depletion into severity.",
-    )
     deficit_scale = models.PositiveIntegerField(
-        help_text="Additional scaling factor for deficit (anima spent beyond zero).",
+        help_text=(
+            "Soulfray severity added for each point of anima a cast takes below 0. "
+            "Soulfray starts only below 0, so a cast that leaves her at 0 or above adds none."
+        ),
     )
     resilience_check_type = models.ForeignKey(
         "arxii.CheckType",
@@ -90,10 +82,7 @@ class SoulfrayConfig(SharedMemoryModel):
         verbose_name_plural = "Soulfray Configurations"
 
     def __str__(self) -> str:
-        return (
-            f"SoulfrayConfig(threshold={self.soulfray_threshold_ratio}, "
-            f"scale={self.severity_scale})"
-        )
+        return f"SoulfrayConfig(deficit_scale={self.deficit_scale})"
 
     def clean(self) -> None:
         """The anima-0 stage must be a severity stage of the Soulfray template (#4740)."""

@@ -368,6 +368,7 @@ test.describe('a pose is a prose line (#4128)', () => {
               my_pose_endorsement: null,
               entry_endorsers: [],
               entry_endorsed_by_me: false,
+              check_lines: [],
             },
           ],
           threadId: 'a1',

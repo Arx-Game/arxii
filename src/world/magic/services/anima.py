@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.magic.models.affinity import Resonance
+    from world.magic.models.ritual_check_config import RitualCheckConfig
     from world.magic.models.rituals import Ritual
     from world.roster.models import RosterEntry
     from world.scenes.models import Persona, Scene
@@ -29,22 +30,25 @@ logger = logging.getLogger(__name__)
 
 
 def deduct_anima(character: ObjectDB, effective_cost: int, *, lethal: bool = True) -> int:
-    """Deduct anima from character, returning the overburn deficit.
+    """Deduct anima from character, returning the shortfall: the anima the cost took below 0.
 
     Uses select_for_update inside transaction.atomic for race-condition
     safety, following the ActionPointPool.spend() pattern.
-    Returns 0 if no overburn, positive int if life force is drawn.
+    Returns 0 when she had the anima, else how many points she lacked.
 
     ``lethal`` defaults to ``True`` so existing callers are unaffected. In a
-    NON-LETHAL encounter (``lethal=False``) the effective cost is clamped to the
-    caster's currently available anima, so the deduction never draws life force
-    past zero and the returned deficit is always ``0`` (no overburn).
+    NON-LETHAL encounter (``lethal=False``) the spend is clamped to the caster's
+    available anima, so her pool never goes below 0 and no life force is drawn. The
+    shortfall is still returned, since Soulfray counts it (#5397); a caller that turns it
+    into Soulfray passes ``lethal=False`` on, which bounds the severity below the first
+    death-risk stage.
     """
     if effective_cost <= 0:
         return 0
 
     with transaction.atomic():
         anima = CharacterAnima.objects.select_for_update().get(character_id=character.pk)
+        shortfall = max(effective_cost - anima.current - anima.glut, 0)
         if not lethal:
             # Non-lethal: never spend past available anima — no life-force draw.
             effective_cost = min(effective_cost, anima.current + anima.glut)
@@ -52,11 +56,10 @@ def deduct_anima(character: ObjectDB, effective_cost: int, *, lethal: bool = Tru
         # real pool); implemented here in #3001 — it was documented but inert.
         from_glut = min(effective_cost, anima.glut)
         remainder = effective_cost - from_glut
-        deficit = max(remainder - anima.current, 0)
         anima.glut -= from_glut
         anima.current = max(anima.current - remainder, 0)
         anima.save(update_fields=["current", "glut"])
-    return deficit
+    return shortfall
 
 
 def recompute_max_anima(character_sheet: CharacterSheet) -> int:
@@ -125,14 +128,6 @@ def get_character_anima_ritual(character):  # noqa: OBJECTDB_PARAM — Evennia c
         .order_by("pk")
         .first()
     )
-
-
-def get_character_cast_check(character):  # noqa: OBJECTDB_PARAM — Evennia character
-    """The CheckType a character's technique casts roll, or None for fallback."""
-    ritual = get_character_anima_ritual(character)
-    if ritual is None or not hasattr(ritual, "check_config"):
-        return None
-    return ritual.check_config.check_type
 
 
 def ritual_succeeded(outcome: CheckOutcome) -> bool:
@@ -348,10 +343,12 @@ def provision_player_anima_ritual(  # noqa: PLR0913
 ) -> Ritual | None:
     """Create a SCENE_ACTION Ritual + sidecar + CharacterRitualKnowledge for a player.
 
-    Called during character creation finalization (Phase 8 §8.1; explicit
-    stat/skill wiring #2426). When ``stat``/``skill`` are provided (the
-    player's CG Anima Check pick), they are used as-is — no default
-    resolution. When omitted (legacy/test-only callers), falls back to
+    The stat and skill set here are the ritual's own roll. No magic check reads them: it
+    rolls the Path's stats and the technique's skill (#5394).
+
+    Written for character creation finalization (Phase 8 §8.1; explicit
+    stat/skill wiring #2426). When ``stat``/``skill`` are provided, they are
+    used as-is — no default resolution. When omitted, falls back to
     Willpower for the stat and the character's highest-valued skill (or the
     first active skill) for the skill. Both can be changed post-CG via the
     ritual management UI. Description and narrative prose are derived from
@@ -449,8 +446,8 @@ def provision_player_anima_ritual(  # noqa: PLR0913
     # just assigned) or `raise` (propagates, skipping everything below).
     assert ritual is not None  # noqa: S101  # type narrowing for mypy/ty
 
-    # 4. Synthesize the character's personal magic check (#1306) — rolled by this
-    # ritual AND by the character's technique casts. Idempotent.
+    # 4. Synthesize the character's own check type (#1306), rolled by this ritual only:
+    # a magic check rolls the Path's stats and the technique's skill (#5394). Idempotent.
     from world.magic.seeds_checks import (  # noqa: PLC0415
         ensure_character_magic_check_type,
     )
@@ -474,6 +471,74 @@ def provision_player_anima_ritual(  # noqa: PLR0913
     )
 
     return ritual
+
+
+MAGIC_SKILL_REFUSAL = (
+    "Choose a skill outside the Magic category. Your magic already adds its own skill to "
+    "every roll."
+)
+NOT_A_STAT_REFUSAL = "Choose one of the statistics."
+
+
+def validate_anima_check_picks(stat: Trait | None, skill: Skill | None) -> None:
+    """Refuse a stat that is not a STAT trait and a Magic-category skill (#5222).
+
+    These are the picks of the ritual's own roll; no magic check reads them (#5394). A
+    Magic skill is refused because the ritual's roll adds the Magic skills staff mapped to
+    it as terms of its own (``MagicActivity.ANIMA_RITUAL``), so picking one here could
+    count it twice.
+    """
+    from world.magic.exceptions import AnimaCheckChangeError  # noqa: PLC0415
+    from world.magic.services.magic_skills import magic_category_skills  # noqa: PLC0415
+    from world.traits.models import TraitType  # noqa: PLC0415
+
+    if stat is not None and stat.trait_type != TraitType.STAT:
+        raise AnimaCheckChangeError(NOT_A_STAT_REFUSAL, field="stat_id")
+    if skill is not None and magic_category_skills().filter(pk=skill.pk).exists():
+        raise AnimaCheckChangeError(MAGIC_SKILL_REFUSAL, field="skill_id")
+
+
+@transaction.atomic
+def change_anima_check(
+    config: RitualCheckConfig, *, stat: Trait | None = None, skill: Skill | None = None
+) -> RitualCheckConfig:
+    """Set a new statistic and/or skill on an anima ritual and make the roll follow (#5222).
+
+    The ritual rolls the character's own ``CheckType``, not the config's ``stat`` and
+    ``skill`` columns, so writing the columns alone changes only what the sheet shows. No
+    magic check reads either: it rolls the Path's stats and the technique's skill (#5394).
+    When the config points at a per-character check type (``owner_sheet`` set), this
+    rebuilds it through ``ensure_character_magic_check_type`` (the one builder) and then
+    removes the old STAT and SKILL trait rows, so it keeps exactly one of each. The Arcana
+    aspect and every row of any other check type are untouched. A config on a shared,
+    authored check type (a staff-made ritual) has only its columns updated.
+
+    Raises ``AnimaCheckChangeError`` for a stat that is not a STAT trait or a Magic skill.
+    """
+    from world.checks.models import CheckTypeTrait  # noqa: PLC0415
+    from world.magic.seeds_checks import ensure_character_magic_check_type  # noqa: PLC0415
+    from world.traits.models import TraitType  # noqa: PLC0415
+
+    validate_anima_check_picks(stat, skill)
+    if stat is not None:
+        config.stat = stat
+    if skill is not None:
+        config.skill = skill
+    config.save(update_fields=[name for name, value in (("stat", stat), ("skill", skill)) if value])
+
+    check_type = config.check_type
+    if check_type is None or check_type.owner_sheet_id is None:
+        return config
+    check_type = ensure_character_magic_check_type(
+        check_type.owner_sheet, stat=config.stat, skill=config.skill
+    )
+    CheckTypeTrait.objects.filter(
+        check_type=check_type, trait__trait_type__in=[TraitType.STAT, TraitType.SKILL]
+    ).exclude(trait__in=[config.stat, config.skill]).delete()
+    if config.check_type_id != check_type.pk:
+        config.check_type = check_type
+        config.save(update_fields=["check_type"])
+    return config
 
 
 def has_performed_anima_ritual_in_scene(

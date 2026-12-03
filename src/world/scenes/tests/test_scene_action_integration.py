@@ -26,6 +26,7 @@ from world.scenes.action_constants import (
 )
 from world.scenes.action_services import create_action_request, respond_to_action_request
 from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.models import InteractionTargetPersona
 from world.scenes.place_models import InteractionReceiver
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import CharacterTraitValue, Trait
@@ -144,9 +145,12 @@ class TestSceneActionIntegration(_BaseActionIntegrationTest):
         assert request.status == ActionRequestStatus.RESOLVED
         assert request.result_interaction is not None
 
-        # Target is a receiver of the interaction
-        receivers = InteractionReceiver.objects.filter(interaction=request.result_interaction)
-        assert receivers.filter(persona=self.target).exists()
+        # The room heard the row: its target is a target persona, and no receiver row makes
+        # the feed treat it as directed.
+        interaction = request.result_interaction
+        targets = InteractionTargetPersona.objects.filter(interaction=interaction)
+        assert targets.filter(persona=self.target).exists()
+        assert not InteractionReceiver.objects.filter(interaction=interaction).exists()
 
     def test_hard_difficulty_affects_check(self) -> None:
         """The defender's plausibility band at consent maps to a higher target difficulty."""

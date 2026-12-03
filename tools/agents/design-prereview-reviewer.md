@@ -72,7 +72,22 @@ which are the signature of agent prose:
   "it is not X, it is Y", aphoristic closers that restate the paragraph, and
   stacked triads of adjectives;
 - metaphorical field or label names where a plain name would do;
+- a section heading, a label or a status line on a screen that addresses the
+  player ("Yours", "Your name for it", "You earned 10 points", "yours to
+  spend") where the player's character is the only one acting and nothing is set
+  beside anyone else's. The conventional label names the state or the thing
+  ("Owned", "Available", "Custom name"). Owner, on the #4458 demo (2026-12-02):
+  "It's owned vs not";
+- a possessive pronoun where a role name belongs, on any label, tag, legend or
+  placeholder, shown to players or not: "hers" or "yours" for "player", "her name
+  for it" for "custom name";
+- a title or heading built as a noun phrase, a comma and a participle clause
+  ("one catalog, bought with points a thread earns");
 - lyrical phrasing in a rules or UI label.
+Do not flag screen copy for being short. A heading, a label or a status line
+drawn on a screen is terse by convention: "3 perk points short." is fine, and
+it is never rewritten into a longer sentence or into one that starts with
+"You".
 Also flag any described situation that does not begin with "Example:" when it
 is a situation a reader is meant to picture. Quote the sentence you flag. The fuller prose-voice check, including the
 noun-verb-preposition shape and the dangling trailing clause, belongs to

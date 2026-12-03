@@ -58,6 +58,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.journals.models import JournalEntry
     from world.scenes.models import Interaction
+    from world.traits.models import Trait
 
 _UNKNOWN_RESONANCE = "That resonance does not exist. Choose one from the list."
 _NO_ACT = "That act is not on your list of acts. Choose one from the list of acts you can mark."
@@ -221,6 +222,17 @@ def weekly_percent_paid(sheet: CharacterSheet) -> WeeklyStanding:
     )
 
 
+def recorded_act_stat(act: RecordedAct) -> Trait | None:
+    """The stat of the roll ``act`` made, which the bonus check of a mark borrows (#5308).
+
+    The stat the act stored when its roll added the stat as a term (a magic check and its
+    Path's stat, #5394), else the heaviest stat on its check type, else None.
+    """
+    if act.stat_id is not None:
+        return act.stat
+    return act_stat(act.check_type) if act.check_type is not None else None
+
+
 def mark_base_amount(act: RecordedAct, resonance: Resonance) -> int | None:
     """What marking ``act`` with ``resonance`` is worth before the weekly table and fatigue.
 
@@ -285,7 +297,7 @@ def record_pending_mark(
         and RecordedAct.objects.filter(marked_journal_entry=journal_entry).exists()
     ):
         raise MarkError(_ENTRY_HAS_MARK)
-    act = RecordedAct.objects.select_related("outcome", "check_type", "target_sheet").get(
+    act = RecordedAct.objects.select_related("outcome", "check_type", "stat", "target_sheet").get(
         pk=pending.act_id
     )
     resonance = Resonance.objects.select_related("affinity").get(pk=pending.resonance_id)
@@ -314,7 +326,7 @@ def record_pending_mark(
         resonance,
         charge.amount,
         source=GainSource.MARKED_ACT,
-        act_stat=act_stat(act.check_type) if act.check_type is not None else None,
+        act_stat=recorded_act_stat(act),
         deed_label=act.label,
         ledger_out=ledger,
     )

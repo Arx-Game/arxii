@@ -346,8 +346,10 @@ part builds on the last; that is one PR.
 finding. It catches phrasing that makes the owner read a sentence twice: an idea
 as the subject of a verb, a trailing clause whose meaning the text never states,
 short phrases that pack a whole clause, and invented labels such as "Ruling 1" or
-"Slice A3" (it lists labels as smells, which you may keep). Skip it in a Fable-family session, which does not have these
-habits, and in any subagent, because the owner does not read subagent output.
+"Slice A3" (it lists labels as smells, which you may keep). Run it in every
+session, a Fable-family one included: the title and demo of #4458 came from a Fable
+session and still had these habits (2026-12-02). Skip it only in a subagent,
+because the owner does not read subagent output.
 Record ran or skipped in the PR Notes.
 
 Then hand off for **spec review** and exit:

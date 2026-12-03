@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useSceneInteractions } from '../hooks/useSceneInteractions';
 import { useThreading } from '../hooks/useThreading';
 import { threadToComposerMode } from '../hooks/threadToComposerMode';
@@ -8,6 +8,10 @@ import { SceneMessages } from './SceneMessages';
 import type { PoseUnitAvatarClickPersona } from './PoseUnit';
 import type { ComposerMode } from '@/game/components/CommandInput';
 import type { ActionAttachmentInfo } from '../actionTypes';
+import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
+import { usePlayPreferences } from '@/game/playPreferences';
+import { visibleRolls } from '@/game/feedRows';
+import { useAccount } from '@/store/hooks';
 
 interface SceneInteractionPanelProps {
   sceneId: string;
@@ -30,7 +34,18 @@ export function SceneInteractionPanel({
   canGm,
   onAvatarClick,
 }: SceneInteractionPanelProps) {
-  const { allInteractions, hasNextPage, fetchNextPage } = useSceneInteractions(sceneId, null);
+  const {
+    allInteractions: loadedInteractions,
+    hasNextPage,
+    fetchNextPage,
+  } = useSceneInteractions(sceneId, null);
+  const account = useAccount();
+  const { preferences } = usePlayPreferences(account?.id);
+  const viewerPersonaIds = useViewerPersonaIds();
+  const allInteractions = useMemo(
+    () => visibleRolls(loadedInteractions, preferences.showOthersRolls, viewerPersonaIds),
+    [loadedInteractions, preferences.showOthersRolls, viewerPersonaIds]
+  );
   const {
     threads,
     filteredInteractions,

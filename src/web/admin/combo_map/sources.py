@@ -73,6 +73,7 @@ from world.covenants.models import (
     VowAddedEffect,
     VowAddedEffectAppliedCondition,
     VowAddedEffectRemovedCondition,
+    VowFocusPick,
     VowSituationalPerkRung,
     VowSituationalPerkSituation,
     WeaknessPoolEntry,
@@ -87,17 +88,16 @@ from world.magic.audere_majora import (
 from world.magic.models.affinity import Resonance
 from world.magic.models.alterations import MagicalAlterationTemplate
 from world.magic.models.corruption_config import CorruptionConfig
-from world.magic.models.crossing import CrossingOption
 from world.magic.models.drift import DriftConfig
 from world.magic.models.fury import FuryConfig
 from world.magic.models.kindling import KindlingConfig, KindlingSituation
+from world.magic.models.perks import ThreadPerk, ThreadPerkAppliedCondition
 from world.magic.models.place_conditions import SceneConditionStage
 from world.magic.models.resonance_environment import (
     AffinityInteraction,
     ResonanceAlignmentBoonTier,
 )
 from world.magic.models.rituals import Ritual
-from world.magic.models.signature import SignatureMotifBonusAppliedCondition
 from world.magic.models.soulfray import SoulfrayConfig
 from world.magic.models.substance import Substance
 from world.magic.models.technique_draft import (
@@ -191,7 +191,7 @@ def _vow_effect_label(row: Any) -> str:
     effect = row.effect
     pick = effect.focus_pick
     where = (
-        f"{effect.covenant_role.name} pick {pick.name}, level {pick.pick_level}"
+        f"{effect.covenant_role.name} pick {pick.name}, level {pick.min_thread_level}"
         if pick is not None
         else f"{effect.covenant_role.name} base vow"
     )
@@ -337,13 +337,20 @@ SETTER_SOURCES: tuple[SetterSource, ...] = (
         related=("effect__covenant_role", "effect__focus_pick"),
     ),
     SetterSource(
-        "signature bonus",
-        SignatureMotifBonusAppliedCondition,
+        "thread perk",
+        ThreadPerkAppliedCondition,
         "condition",
         _by_target_kind,
-        owner="signature_bonus",
-        label=_named("signature_bonus"),
-        related=("signature_bonus",),
+        owner="perk",
+        label=_named("perk"),
+        related=("perk",),
+    ),
+    SetterSource(
+        "thread perk",
+        ThreadPerk,
+        "condition_template",
+        _fixed("on the holder while the perk is active"),
+        label=_named(),
     ),
     SetterSource(
         "miracle",
@@ -679,7 +686,7 @@ READER_SOURCES: tuple[ReaderSource, ...] = (
         lambda row: f"{row.get_situation_display()}, turns on the perk",
         owner="perk",
         label=lambda row: str(row.perk),
-        related=("perk__covenant_role",),
+        related=("perk__covenant_role", "perk__focus_pick"),
     ),
     ReaderSource(
         "perk rung",
@@ -689,7 +696,7 @@ READER_SOURCES: tuple[ReaderSource, ...] = (
         lambda row: f"rung {row.rung_number}: {row.get_extra_situation_display().lower()}",
         owner="perk",
         label=lambda row: str(row.perk),
-        related=("perk__covenant_role",),
+        related=("perk__covenant_role", "perk__focus_pick"),
     ),
     ReaderSource(
         "vow effect",
@@ -859,6 +866,11 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(
         Substance, "property", "carried by every technique of a gift with the substance (#5125)"
     ),
+    ExcludedField(
+        VowFocusPick,
+        "condition_template",
+        "the same rows as ThreadPerk.condition_template, listed through ThreadPerk (#4458)",
+    ),
     ExcludedField(TechniqueRemovedCondition, "condition", _REMOVER),
     ExcludedField(VowAddedEffectRemovedCondition, "condition", _REMOVER),
     ExcludedField(RemoveConditionOnCheckConfig, "condition", _REMOVER),
@@ -906,11 +918,6 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(CompanionAbility, "grants_property", _UNREAD),
     ExcludedField(CompanionAbility, "effect_properties", _UNREAD),
     ExcludedField(Ritual, "site_property", _UNREAD),
-    ExcludedField(
-        CrossingOption,
-        "condition_template",
-        "its effects are summed as passive bonuses; the condition is never applied",
-    ),
     ExcludedField(
         ConsequenceEffect,
         "property",

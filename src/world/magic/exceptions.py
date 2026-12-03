@@ -4,6 +4,7 @@ per the project's no-str(exc)-in-API rule (CLAUDE.md)."""
 from typing import ClassVar
 
 from world.magic.constants import InapplicabilityReason
+from world.magic.perk_text import counted
 
 
 class MagicError(Exception):
@@ -26,6 +27,21 @@ class MagicError(Exception):
         # user_message — never leak the internals.
         if type(self) is MagicError and args and isinstance(args[0], str) and args[0]:
             self.user_message = args[0]
+
+
+class AnimaCheckChangeError(MagicError):
+    """A change to an anima ritual's statistic or skill was refused (#5222).
+
+    ``field`` names the request field the refusal belongs to (``stat_id`` or
+    ``skill_id``), so a serializer can put the player-facing ``user_message`` on it.
+    """
+
+    user_message = "That is not a valid choice for your anima check."
+
+    def __init__(self, user_message: str, *, field: str) -> None:
+        super().__init__(user_message)
+        self.field = field
+        self.user_message = user_message
 
 
 class ResonanceNotOnGiftThread(MagicError):
@@ -574,28 +590,6 @@ class EntryFlourishOfferNotFoundError(EntryFlourishOfferError):
 
 
 # =============================================================================
-# Trait crossing exceptions (#1989)
-# =============================================================================
-
-
-class CrossingOfferError(Exception):
-    """Base error for crossing offer resolution."""
-
-    user_message: str = "An error occurred with your crossing offer."
-    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset()
-
-
-class CrossingOfferNotFoundError(CrossingOfferError):
-    user_message = "You have no pending crossing offer."
-    SAFE_MESSAGES = frozenset({user_message})
-
-
-class CrossingOfferStaleError(CrossingOfferError):
-    user_message = "That option is no longer available for this crossing."
-    SAFE_MESSAGES = frozenset({user_message})
-
-
-# =============================================================================
 # Dramatic moment exceptions (#544)
 # =============================================================================
 
@@ -717,7 +711,7 @@ class GiftNotOwned(MagicError):
 
 
 class TechniqueNotOwned(MagicError):
-    """Raised when weaving a signature (TECHNIQUE) thread on a technique the
+    """Raised when weaving a TECHNIQUE thread on a technique the
     character does not know (no CharacterTechnique row)."""
 
     user_message = "You do not know this technique."
@@ -740,29 +734,6 @@ class RelationshipTierTooLow(MagicError):
     claimed the tier ``RelationshipGrowthConfig.thread_min_tier`` requires (#3957)."""
 
     user_message = "The relationship has not reached the tier a thread needs."
-
-
-# =============================================================================
-# Signature-bonus selection exceptions (#1582)
-# =============================================================================
-
-
-class NotATechniqueThread(MagicError):
-    """Raised when set_signature_bonus is called on a non-TECHNIQUE-kind Thread."""
-
-    user_message = "A signature bonus can only be set on a technique thread."
-
-
-class SignatureBonusNotAvailable(MagicError):
-    """Raised when the requested SignatureMotifBonus does not qualify for the owner's Motif."""
-
-    user_message = "This bonus is not available for your motif."
-
-
-class SignatureBonusLocked(MagicError):
-    """Raised when the bonus requires a higher crossing level than the thread has reached."""
-
-    user_message = "That signature bonus requires a deeper thread. Keep imbuing."
 
 
 # =============================================================================
@@ -796,17 +767,14 @@ class FacetNotBound(MagicError):
 
 
 class FacetNeededByFlourish(MagicError):
-    """Raised when unbinding would take away the last binding a signed flourish needs."""
+    """Raised when unbinding would take away the last tie of a facet a held perk needs."""
 
-    user_message = "A flourish you have chosen needs that facet. Clear the flourish first."
+    user_message = "A perk you hold needs that facet. Refund the perk first."
 
-    def __init__(self, flourish_name: str = "") -> None:
-        super().__init__(flourish_name)
-        if flourish_name:
-            self.user_message = (
-                f"Your {flourish_name} flourish needs that facet. "
-                "Clear the flourish first with 'signature clear'."
-            )
+    def __init__(self, perk_name: str = "") -> None:
+        super().__init__(perk_name)
+        if perk_name:
+            self.user_message = f"The perk {perk_name} needs that facet. Refund the perk first."
 
 
 # =============================================================================
@@ -1168,3 +1136,155 @@ class HarvestNotConfigured(MagicError):
     """Staff have not set up Primum harvesting: no check, no skill, or no Primum item (#5125)."""
 
     user_message = "Primum cannot be extracted yet."
+
+
+class ThreadPerkError(MagicError):
+    """Base for the refusals buying, refunding or renaming a thread perk can raise (#4458).
+
+    Each subclass carries its own ``user_message``. A subclass that names a number or a
+    thing builds the sentence in ``__init__``, so the internal arguments never reach the player.
+    """
+
+    user_message = "That perk cannot be changed."
+
+
+class PerkDoesNotFit(ThreadPerkError):
+    """The perk is not offered to this thread (its kind, target, tie or resonance differs)."""
+
+    user_message = "This perk does not fit this thread."
+
+
+class PerkNeedsFacet(ThreadPerkError):
+    """The Motif does not hold the facet the perk requires."""
+
+    user_message = "The Motif needs a facet for this perk."
+
+    def __init__(self, facet_name: str = "") -> None:
+        super().__init__(facet_name)
+        if facet_name:
+            self.user_message = f"The Motif needs the {facet_name} facet for this perk."
+
+
+class PerkLevelTooLow(ThreadPerkError):
+    """The thread is below the perk's ``min_thread_level``."""
+
+    user_message = "This thread is not at the level this perk needs."
+
+    def __init__(self, level_needed: int = 0) -> None:
+        super().__init__(str(level_needed))
+        if level_needed:
+            self.user_message = f"This perk needs thread level {level_needed}."
+
+
+class PerkNeedsResonance(ThreadPerkError):
+    """The thread has fewer points of the perk's resonance than the perk needs."""
+
+    user_message = "This thread has too few points of the perk's resonance."
+
+    def __init__(self, needed: int = 0, have: int = 0, resonance_name: str = "") -> None:
+        super().__init__(f"needed={needed} have={have}")
+        if resonance_name:
+            self.user_message = (
+                f"This perk needs {counted(needed, 'point')} of {resonance_name}. "
+                f"This thread has {counted(have, 'point')}."
+            )
+
+
+class PerkPointsShort(ThreadPerkError):
+    """The thread's free perk points do not cover the perk's cost."""
+
+    user_message = "This thread has too few perk points."
+
+    def __init__(self, short: int = 0) -> None:
+        super().__init__(str(short))
+        if short:
+            self.user_message = f"{counted(short, 'perk point')} short."
+
+
+class PerkAlreadyHeld(ThreadPerkError):
+    """The thread already holds this perk."""
+
+    user_message = "This thread already holds this perk."
+
+
+class PerkHeldOnAnotherThread(ThreadPerkError):
+    """Another of the character's threads already holds this perk."""
+
+    user_message = "Another thread already holds this perk."
+
+
+class PerkNeedsPrimaryVow(ThreadPerkError):
+    """A perk on a vow thread is bought on a primary vow only."""
+
+    user_message = "Perks on a vow thread are bought on a primary vow only."
+
+
+class PerkNeedsRequiredPerk(ThreadPerkError):
+    """The thread does not hold the perk this one requires."""
+
+    user_message = "The thread must hold another perk first."
+
+    def __init__(self, required_name: str = "") -> None:
+        super().__init__(required_name)
+        if required_name:
+            self.user_message = f"Requires {required_name}."
+
+
+class PerkRequirementsUnmet(ThreadPerkError):
+    """A requirement row on the perk is not met; ``failed`` holds each unmet requirement."""
+
+    user_message = "This perk's requirements are not met."
+
+    def __init__(self, failed: list[str] | None = None) -> None:
+        super().__init__("; ".join(failed or []))
+        self.failed = failed or []
+        if self.failed:
+            self.user_message = "This perk's requirements are not met: " + "; ".join(self.failed)
+
+
+class PerkTextTooLong(ThreadPerkError):
+    """The name or description a player gave a perk is longer than a held perk keeps."""
+
+    user_message = "That perk text is too long."
+
+    def __init__(self, field: str = "", limit: int = 0) -> None:
+        super().__init__(f"{field} limit={limit}")
+        if field and limit:
+            self.user_message = f"A perk {field} holds at most {limit} characters."
+
+
+class PerkNotHeld(ThreadPerkError):
+    """The holding was refunded, so there is nothing to refund or rename."""
+
+    user_message = "This perk is not held."
+
+
+class PerkRefundInScene(ThreadPerkError):
+    """A perk is never refunded while a scene runs in the room or the character is in a fight."""
+
+    user_message = "A perk cannot be refunded during a scene."
+
+
+class PerkRefundBlockedByUpgrade(ThreadPerkError):
+    """A held perk on the thread requires the perk being refunded."""
+
+    user_message = "An upgrade requires this perk. Refund the upgrade first."
+
+    def __init__(self, upgrade_name: str = "") -> None:
+        super().__init__(upgrade_name)
+        if upgrade_name:
+            self.user_message = f"{upgrade_name} requires this perk. Refund {upgrade_name} first."
+
+
+class PerkRefundNeedsActionPoints(ThreadPerkError):
+    """The character has fewer action points than a refund takes."""
+
+    user_message = "Refunding a perk takes action points."
+
+    def __init__(self, cost: int = 0, have: int = 0) -> None:
+        super().__init__(f"cost={cost} have={have}")
+        if cost:
+            self.user_message = (
+                f"Refunding a perk takes {counted(cost, 'action point')}. "
+                f"{have} {'is' if have == 1 else 'are'} available."
+            )

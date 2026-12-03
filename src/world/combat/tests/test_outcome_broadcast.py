@@ -8,7 +8,6 @@ the room over the WebSocket broadcast path.
 
 from decimal import Decimal
 from unittest import mock
-from unittest.mock import MagicMock
 
 from django.test import TestCase
 
@@ -16,6 +15,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
@@ -127,7 +127,7 @@ class OutcomeBroadcastTest(TestCase):
         encounter = self._setup_encounter(mook_health=15)
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         # No captureOnCommitCallbacks: the encounter-outcome push is synchronous.
         with mock.patch("world.scenes.interaction_services._broadcast_to_location") as broadcast:
@@ -155,7 +155,7 @@ class OutcomeBroadcastTest(TestCase):
         encounter = self._setup_encounter(pc_hit_text="{actor} hurls a spear of rime at {target}")
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         with mock.patch("world.scenes.interaction_services._broadcast_to_location"):
             resolve_round(encounter, offense_check_fn=mock_check_fn)
@@ -175,7 +175,7 @@ class OutcomeBroadcastTest(TestCase):
         encounter = self._setup_encounter(npc_hit_text="{actor} rakes {target} with its claws")
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         with mock.patch("world.scenes.interaction_services._broadcast_to_location"):
             resolve_round(encounter, offense_check_fn=mock_check_fn)

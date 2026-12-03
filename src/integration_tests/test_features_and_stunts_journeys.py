@@ -10,6 +10,7 @@ See the Hall fixture below for the rows.
 
 from __future__ import annotations
 
+import re
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -212,7 +213,8 @@ ROOM_MISSED = "{name} tries the Chandelier and doesn't make it."
 CANT_FROM_HERE = "You can't do that from here."
 STOPPED_BY = "You are stopped by {name}."
 NO_GM = "Only staff or the scene's GM can do that."
-DIFFICULTY_LABELS = {"Impossible", "Easy", "Moderate", "Hard", "Very Hard"}
+#: A stunt's difficulty text: the result chart's word and the signed rank gap, "Hard (-1)".
+WORD_AND_GAP = re.compile(r"^\S.* \([+-]\d+\)$")
 
 
 class _TheHall(JourneyCase):
@@ -363,7 +365,7 @@ class AStuntInTheMoveList(_TheHall):
         entry = stunts[STUNT_ENTRY.format(place="Stage")]
         capability, _, difficulty = entry.description.partition(" · ")
         self.assertEqual(capability, "acrobatics")
-        self.assertIn(difficulty, DIFFICULTY_LABELS)
+        self.assertRegex(difficulty, WORD_AND_GAP)
         self.assertTrue(entry.prerequisite_met)
         self.assertEqual(entry.ref.feature_id, self.chandelier.pk)
         self.assertEqual(entry.ref.position_id, self.stage.pk)

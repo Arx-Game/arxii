@@ -50,21 +50,22 @@ from world.traits.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType, CheckTypeCapabilityModifier, Consequence
     from world.checks.slide import RankStep
-    from world.checks.types import ExtraTraitTerm, RollSnapshot
+    from world.checks.types import ExtraTraitTerm, RollSnapshot, TaperRule
+    from world.conditions.models import ConditionInstance
     from world.covenants.models import VowSituationalPerk
     from world.covenants.perks.context import SituationContext
     from world.covenants.perks.services import FiredPerk
     from world.items.models import ItemCheckModifier
     from world.mechanics.derived_amounts import DerivedInputs
     from world.mechanics.models import CharacterChallengeRecord, ModifierTarget
-    from world.scenes.models import Interaction, Scene, SceneCheckModifier
+    from world.scenes.models import Interaction, Persona, Scene, SceneCheckModifier
     from world.skills.models import Specialization
     from world.traits.handlers import TraitHandler
 
@@ -84,6 +85,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     level_override: int | None = None,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    breakdown: "ModifierBreakdown | None" = None,
 ) -> CheckResult:
     """
     Main check resolution function.
@@ -133,8 +135,11 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             path), raising the outcome to the effective floor when it landed
             below one and announcing only when a guarantee actually altered
             the outcome — see ``_apply_outcome_guarantees``.
-        stat_override: (#2757; ``int`` form #2879) substitutes for the check's STAT
-            trait when the check has at most one STAT-type trait. A ``str`` names a
+        stat_override: (#2757; ``int`` form #2879) substitutes for the roll's STAT
+            trait when the roll has at most one. The roll's stat is a STAT-type row on
+            the check type or a STAT-type term in ``extra_traits`` (#5394: the magic
+            check's Path stat is a term), and rows and terms are counted together.
+            A ``str`` names a
             single trait to substitute directly. An ``int`` (0-10) instead blends
             strength/agility by that weight in tenths — 10 = pure strength, 0 = pure
             agility — via ``(strength * w + agility * (10 - w)) / 10``. ``None``
@@ -145,6 +150,10 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             roll, even when the trait is also on the check type), and their trait ids
             ride the capability ``involved_traits``. ``()`` (the default) is
             byte-identical to before.
+        breakdown: the modifier breakdown the caller gathered for this roll. It is carried
+            onto the returned ``CheckResult.breakdown`` on the rolled and the forced-outcome
+            path and is read by nothing in the roll itself. ``None`` (the default) leaves
+            ``CheckResult.breakdown`` ``None``.
     """
     # Test-rig seam (NOT a production code path).
     from world.checks.test_helpers import _consume_forced_outcome, _record_capture  # noqa: PLC0415
@@ -173,11 +182,12 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             stat_override=stat_override,
             extra_traits=extra_traits,
         )
+        result.breakdown = breakdown
         _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
         _record_legend_contribution(character, check_type, result)
         return result
 
-    breakdown = _compute_check_breakdown(
+    check_breakdown = _compute_check_breakdown(
         character,
         check_type,
         target_difficulty=target_difficulty,
@@ -197,12 +207,17 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     # One roll: the face, plus where inside it the roll fell, so a slid chart's
     # fractional band edges count exactly (#4601). An unslid chart reads only the face.
     check_roll = CheckRoll(face=effective_roll, fraction=random.random())  # noqa: S311 # NOSONAR game RNG
-    outcome = breakdown.standing.slid.outcome_for(check_roll.position) if breakdown.chart else None
+    outcome = (
+        check_breakdown.standing.slid.outcome_for(check_roll.position)
+        if check_breakdown.chart
+        else None
+    )
     outcome = _apply_outcome_guarantees(
-        character, outcome, breakdown.chart, situation_ctx, check_type
+        character, outcome, check_breakdown.chart, situation_ctx, check_type
     )
 
-    result = _check_result(check_type, outcome, breakdown, effective_roll=effective_roll)
+    result = _check_result(check_type, outcome, check_breakdown, effective_roll=effective_roll)
+    result.breakdown = breakdown
     _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
     _record_legend_contribution(character, check_type, result)
     return result
@@ -377,6 +392,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
             level_override=level_override,
             stat_override=stat_override,
             extra_traits=extra_traits,
+            breakdown=sheetless,
         )
     breakdown = collect_check_modifiers(
         sheet,
@@ -398,6 +414,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
         level_override=level_override,
         stat_override=stat_override,
         extra_traits=extra_traits,
+        breakdown=breakdown,
     )
     # Lazy import: world.conditions.services imports this module at load time.
     from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
@@ -622,6 +639,7 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
     level_override: int | None = None,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    announce: bool = True,
 ) -> _CheckBreakdown:
     """Compute stat + skill + specialization + aspect + level points, ranks, and chart
 
@@ -648,6 +666,10 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
     Ranks and the chart come from ``world.checks.slide.resolve_standing`` (#4601): both
     full totals' band positions and the fractional rank difference, modifiers included
     (#4723). ``rank_difference`` is the whole difference of the chart the roll uses.
+
+    ``announce=False`` (a check card, #5373) counts the situational perk points the roll
+    would count but announces nothing, live or dormant: a card is built before the roll
+    and the roll announces its own firings.
     """
     handler: TraitHandler = character.traits  # type: ignore[attr-defined] — ObjectDB typeclass extension
     if level_override is not None:
@@ -667,7 +689,9 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
     capability_points = _calculate_capability_points(
         character, check_type, extra_traits=extra_traits
     )
-    perk_bonus = _situational_perk_check_bonus(character, check_type, situation_ctx)
+    perk_bonus = _situational_perk_check_bonus(
+        character, check_type, situation_ctx, announce=announce
+    )
     total_points = (
         trait_points
         + specialization_points
@@ -701,6 +725,8 @@ def _situational_perk_check_bonus(
     character: "ObjectDB",
     check_type: "CheckType",
     situation_ctx: "SituationContext | None",
+    *,
+    announce: bool = True,
 ) -> int:
     """Σ fired ``CHECK_BONUS`` situational perks, each a share of one level's width at the
     rung of its holder's vow thread (#2536, Task 5; #5093).
@@ -714,6 +740,9 @@ def _situational_perk_check_bonus(
     ``perks.services.perk_scope_matches`` (#2536 slice 3) — the shared
     mission/battle scope filter both this function and
     ``vow_situational_power_term`` run every fired perk through.
+
+    ``announce=False`` counts the same points and announces nothing (a check card, #5373);
+    it also skips the dormant pass, which only ever announces.
 
     Returns 0 with no query beyond resolving the character's
     ``CharacterSheet`` when ``situation_ctx`` is ``None`` — the
@@ -764,24 +793,25 @@ def _situational_perk_check_bonus(
         attacker=situation_ctx.attacker,
     )
 
-    dormant = dormant_perk_firings(
-        sheet,
-        effect_kind=PerkEffectKind.CHECK_BONUS,
-        resolution=situation_ctx.resolution,
-        target=situation_ctx.target,
-        mission=situation_ctx.mission,
-        battle_action_kind=situation_ctx.battle_action_kind,
-        attacker=situation_ctx.attacker,
-        roll_kind=situation_ctx.roll_kind,
-        roll_kind_perks_only=situation_ctx.roll_kind_perks_only,
-    )
-    if dormant:
-        dormant_scoped = [
-            firing
-            for firing in dormant
-            if firing.perk.check_type_id is None or firing.perk.check_type_id == check_type.pk
-        ]
-        announce_dormant_perks(dormant_scoped, subject=sheet)
+    if announce:
+        dormant = dormant_perk_firings(
+            sheet,
+            effect_kind=PerkEffectKind.CHECK_BONUS,
+            resolution=situation_ctx.resolution,
+            target=situation_ctx.target,
+            mission=situation_ctx.mission,
+            battle_action_kind=situation_ctx.battle_action_kind,
+            attacker=situation_ctx.attacker,
+            roll_kind=situation_ctx.roll_kind,
+            roll_kind_perks_only=situation_ctx.roll_kind_perks_only,
+        )
+        if dormant:
+            dormant_scoped = [
+                firing
+                for firing in dormant
+                if firing.perk.check_type_id is None or firing.perk.check_type_id == check_type.pk
+            ]
+            announce_dormant_perks(dormant_scoped, subject=sheet)
 
     scoped = [
         firing
@@ -799,7 +829,8 @@ def _situational_perk_check_bonus(
     if not scoped:
         return 0
 
-    announce_fired_perks(scoped, subject=sheet, location=character.location)
+    if announce:
+        announce_fired_perks(scoped, subject=sheet, location=character.location)
 
     return sum_potency_scaled_magnitudes(scoped)
 
@@ -1256,10 +1287,8 @@ def _aspect_match_weights(
     if not path_aspects:
         return []
 
-    check_type_aspects = check_type.aspects.select_related("aspect").all()  # type: ignore[attr-defined] — reverse FK manager from CheckTypeAspect
-
     weights: list[Decimal] = []
-    for check_aspect in check_type_aspects:
+    for check_aspect in check_type.cached_aspect_rows:
         path_weight = path_aspects.get(check_aspect.aspect_id, 0)
         if path_weight:
             weights.append(check_aspect.weight * path_weight)
@@ -1274,7 +1303,11 @@ def _calculate_aspect_bonus(
     """The aspect-match term for the character's most recent path, sized at ``level`` (#5093).
 
     Each matching aspect's weight product (``_aspect_match_weights``) is a share of one
-    level's width at ``level``, like a modifier's size fraction, rounded half up. The acting
+    level's width at ``level``, like a modifier's size fraction. The best match counts in
+    full, plus the average of the other matches (#4775, owner's rule of 2026-10-27), rounded
+    half up once: staff list every aspect that plausibly applies to a check, and a character
+    who matches several gets more than one match but never the sum of all. A match worth
+    nothing is not averaged in, and a weak extra match may lower the average. The acting
     side reads it at the roller's level, and the opposing side reads it at the defender's
     (``level_opposition``): one sizing for both. 0 below level 1 and on a database whose CHECK
     baselines are too few to give a width (fewer than two rows).
@@ -1286,7 +1319,13 @@ def _calculate_aspect_bonus(
     if len(table.levels) < _MIN_BASELINE_ROWS_FOR_WIDTH:
         return 0
     width = table.width(level)
-    return sum(round_half_up(weight * width) for weight in weights)
+    shares = sorted((weight * width for weight in weights if weight), reverse=True)
+    if not shares:
+        return 0
+    best, others = shares[0], shares[1:]
+    if others:
+        best += sum(others) / len(others)
+    return round_half_up(best)
 
 
 def _calculate_trait_points(
@@ -1301,37 +1340,37 @@ def _calculate_trait_points(
     For each CheckTypeTrait, multiply raw trait value by weight (truncated to int),
     then convert the weighted value to points via PointConversionRange, and sum.
 
-    When ``stat_override`` is set (#2757), STAT-type CheckTypeTrait rows are
-    skipped and the override stat's value is substituted in their place —
-    borrowing the weight from the check's first STAT-type trait so authored
-    stat weighting is preserved regardless of which stat is selected.
+    When ``stat_override`` is set (#2757), the roll's one stat is skipped and the
+    override stat's value is substituted in its place, at that stat's own weight, so
+    authored stat weighting is preserved regardless of which stat is selected. The
+    roll's stat is a STAT-type CheckTypeTrait row or a STAT-type term in
+    ``extra_traits`` (#5394: the magic check carries its Path's stat as a term).
+    A roll with no stat takes the override as its only stat at weight 1.0.
     SKILL-type traits always contribute. ``None`` (the default) is
-    byte-identical to the pre-#2757 behavior. A check with 2+ STAT-type
-    traits logs a warning and ignores the override (the substitution would
-    lose a stat). An ``int`` (0-10, #2879) blends strength/agility at that
+    byte-identical to the pre-#2757 behavior. A roll with 2+ stats, counting rows
+    and terms together, logs a warning and ignores the override (the substitution
+    would lose a stat). An ``int`` (0-10, #2879) blends strength/agility at that
     strength weight instead of naming a single trait — see
     :func:`_calculate_trait_points_with_override`.
 
-    ``extra_traits`` (#4450) are call-time skill terms scored like extra rows: the same
-    value x weight conversion, added after the check type's own rows (and after any
-    stat override, which only ever substitutes the check's STAT row). A trait that is
-    both on the check type and a term is counted twice, by design.
+    ``extra_traits`` (#4450) are call-time terms scored like extra rows: the same
+    value x weight conversion, added after the check type's own rows. A trait that is
+    both on the check type and a term is counted twice, by design. A STAT-type term
+    that an override replaces adds nothing of its own.
     """
-    check_type_traits = check_type.traits.select_related("trait").all()  # type: ignore[attr-defined] — reverse FK manager from CheckTypeTrait
-    extra_points = sum(_weighted_trait_points(handler, term) for term in extra_traits)
+    check_type_traits = check_type.cached_trait_rows
 
     if stat_override is not None:
         overridden = _calculate_trait_points_with_override(
-            handler, check_type, check_type_traits, stat_override
+            handler, check_type, check_type_traits, stat_override, extra_traits=extra_traits
         )
         if overridden is not None:
-            return overridden + extra_points
+            return overridden
         # stat_count > 1: warning already logged, fall through to default.
 
     # Default path: stat_override is None or was ignored — byte-identical to pre-#2757.
-    return (
-        sum(_weighted_trait_points(handler, ct_trait) for ct_trait in check_type_traits)
-        + extra_points
+    return sum(_weighted_trait_points(handler, ct_trait) for ct_trait in check_type_traits) + sum(
+        _weighted_trait_points(handler, term) for term in extra_traits
     )
 
 
@@ -1351,12 +1390,25 @@ def _weighted_trait_points(handler: "TraitHandler", ct_trait) -> int:
     return PointConversionRange.calculate_points(trait.trait_type, weighted_value)
 
 
-def _stat_trait_count_and_weight(check_type_traits) -> tuple[int, Decimal]:
-    """How many STAT-type rows the check has, and the first one's weight (1.0 if none)."""
+def _is_stat_term(ct_trait) -> bool:
+    """Whether a ``CheckTypeTrait`` row or an ``ExtraTraitTerm`` carries a STAT-type trait."""
+    return cast(Trait, ct_trait.trait).trait_type == TraitType.STAT
+
+
+def _stat_trait_count_and_weight(
+    check_type_traits,
+    extra_traits: "Sequence[ExtraTraitTerm]" = (),
+) -> tuple[int, Decimal]:
+    """How many stats the roll has, and the first one's weight (1.0 if none).
+
+    A stat is a STAT-type row on the check type or a STAT-type term in ``extra_traits``
+    (#5394). Rows are read before terms, and a term's weight is its own. With no terms
+    the answer is the check type's rows alone.
+    """
     stat_weight: Decimal = Decimal("1.0")
     stat_count = 0
-    for ct_trait in check_type_traits:
-        if cast(Trait, ct_trait.trait).trait_type == TraitType.STAT:
+    for ct_trait in (*check_type_traits, *extra_traits):
+        if _is_stat_term(ct_trait):
             stat_count += 1
             if stat_count == 1:
                 stat_weight = ct_trait.weight
@@ -1381,23 +1433,30 @@ def _calculate_trait_points_with_override(
     check_type: "CheckType",
     check_type_traits,
     stat_override: str | int,
+    extra_traits: "Sequence[ExtraTraitTerm]" = (),
 ) -> int | None:
     """Compute trait points when a stat_override is active (#2757).
 
     Returns the substituted total, or ``None`` when the override should be
-    ignored (the check has 2+ STAT-type traits — the substitution would lose
+    ignored (the roll has 2+ stats — the substitution would lose
     a stat). In the latter case a warning is logged and the caller falls
     through to the default path. An ``int`` (0-10, #2879) blends
     ``"strength"``/``"agility"`` at that strength weight instead of naming a
     single trait via the ``str`` path.
+
+    The roll's stats are the check type's STAT-type rows plus the STAT-type terms in
+    ``extra_traits`` (#5394), so the override replaces the magic check's Path stat,
+    which arrives as a term, the same way it replaces a row. The returned total
+    counts every non-STAT row and every non-STAT term; the replaced stat, row or
+    term, adds nothing of its own. With no terms the total is the rows' alone.
     """
-    # Count STAT traits and borrow the first STAT weight for the override.
-    stat_count, stat_weight = _stat_trait_count_and_weight(check_type_traits)
+    # Count the roll's stats and borrow the first one's weight for the override.
+    stat_count, stat_weight = _stat_trait_count_and_weight(check_type_traits, extra_traits)
 
     if stat_count > 1:
         logger.warning(
-            "stat_override=%r passed for check %r with %d STAT-type traits — "
-            "override ignored (would lose a stat).",
+            "stat_override=%r passed for check %r with %d STAT-type traits "
+            "(rows plus call-time terms) — override ignored (would lose a stat).",
             stat_override,
             check_type.name,
             stat_count,
@@ -1405,18 +1464,18 @@ def _calculate_trait_points_with_override(
         return None
 
     total = 0
-    # Substitute the override stat (borrowed weight if a STAT trait existed,
-    # or weight 1.0 if the check had no STAT traits).
+    # Substitute the override stat (borrowed weight if the roll had a stat,
+    # or weight 1.0 if it had none).
     override_value = _override_stat_value(handler, stat_override)
     if override_value > 0:
         weighted_value = int(override_value * stat_weight)
         if weighted_value > 0:
             total += PointConversionRange.calculate_points(TraitType.STAT, weighted_value)
-    # Add all non-STAT (SKILL) traits from the check's own composition.
+    # Add every non-STAT (SKILL) trait: the check's own rows, then the call-time terms.
     total += sum(
         _weighted_trait_points(handler, ct_trait)
-        for ct_trait in check_type_traits
-        if cast(Trait, ct_trait.trait).trait_type != TraitType.STAT
+        for ct_trait in (*check_type_traits, *extra_traits)
+        if not _is_stat_term(ct_trait)
     )
     return total
 
@@ -1444,7 +1503,7 @@ def _calculate_specialization_points(
 
     total = 0
     seen: set[int] = set()
-    for ct_spec in check_type.specializations.select_related("specialization").all():  # type: ignore[attr-defined] — reverse FK from CheckTypeSpecialization
+    for ct_spec in check_type.cached_specialization_rows:
         spec = ct_spec.specialization
         seen.add(spec.pk)
         value = get_specialization_value(character, spec)
@@ -1498,7 +1557,7 @@ def _capability_point_allocation(
     TRAIT-kind thread whose trait backs THIS check demonstrate ambient activation
     (see ``get_effective_capability_value``'s docstring on the TRAIT-stays-dark
     default) instead of silently missing out just because this read has no explicit
-    action attached. One query for the whole allocation (never per capability row).
+    action attached. The trait rows are the check type's cached ones.
     Call-time ``extra_traits`` (#4450) are in scope for the roll too, so their trait ids
     are appended (once each) to ``involved_traits``.
 
@@ -1511,9 +1570,8 @@ def _capability_point_allocation(
     from world.conditions.services import get_effective_capability_value  # noqa: PLC0415
     from world.magic.types.pull import PullActionContext  # noqa: PLC0415
 
-    # check_type.traits is the reverse FK manager from CheckTypeTrait.
-    traits_qs = check_type.traits.values_list("trait_id", flat=True)  # type: ignore[attr-defined]
-    involved_traits = tuple(dict.fromkeys([*traits_qs, *(term.trait.pk for term in extra_traits)]))
+    trait_ids = [row.trait_id for row in check_type.cached_trait_rows]
+    involved_traits = tuple(dict.fromkeys([*trait_ids, *(term.trait.pk for term in extra_traits)]))
     action_ctx = PullActionContext(involved_traits=involved_traits)
 
     raw_products: list[Decimal] = [
@@ -1567,9 +1625,7 @@ def _calculate_capability_points(
     A character with no CharacterSheet (``sheet_data``) contributes 0 and never raises —
     mirrors the guard in ``get_rollmod``.
     """
-    capability_modifiers = list(
-        check_type.capability_modifiers.select_related("capability").all()  # type: ignore[attr-defined] — reverse FK manager from CheckTypeCapabilityModifier
-    )
+    capability_modifiers = list(check_type.cached_capability_rows)
     if not capability_modifiers:
         return 0
 
@@ -1935,6 +1991,45 @@ def _apply_roll_snapshot(outcome: ConsequenceOutcome, snapshot: "RollSnapshot | 
     outcome.armor_share_tenths = snapshot.armor_share_tenths
 
 
+def recorded_rank_gap(check_result: CheckResult | None) -> int | None:
+    """The rank gap a roll stores: the result's whole difference when it rolled on a chart."""
+    if check_result is None or check_result.chart is None:
+        return None
+    return check_result.rank_difference
+
+
+def roll_face(
+    character_sheet: "CharacterSheet", interaction: "Interaction | None"
+) -> "Persona | None":
+    """The face ``character_sheet`` rolls under on ``interaction``, read at the time of asking.
+
+    The Interaction's writer persona when its sheet is the roller's, else a persona the
+    Interaction targets that is the roller's, else the face the roller presents now (a
+    narrator's row names neither). None for a sheet with no persona. A roll being recorded or
+    delivered asks this once; a stored roll keeps the answer.
+    """
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    if interaction is not None:
+        if interaction.persona.character_sheet_id == character_sheet.pk:
+            return interaction.persona
+        own = next(
+            (
+                face
+                for face in interaction.cached_target_personas
+                if face.character_sheet_id == character_sheet.pk
+            ),
+            None,
+        )
+        if own is not None:
+            return own
+    try:
+        return active_persona_for_sheet(character_sheet)
+    except Persona.DoesNotExist:
+        return None
+
+
 def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs all context fields
     character_sheet: "CharacterSheet",
     check_type: "CheckType",
@@ -1950,6 +2045,7 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
     snapshot: "RollSnapshot | None" = None,
     combat_round: int | None = None,
     combat_roll_kind: str | None = None,
+    check_result: CheckResult | None = None,
 ) -> ConsequenceOutcome:
     """Persist one consequence-resolution event as a ConsequenceOutcome + modifier rows.
 
@@ -1963,6 +2059,10 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
     constraint on the range-partitioned arxii_interaction table.
 
     Modifier rows are bulk-created in a single query (no per-row saves).
+
+    An Interaction that is never stored (``Interaction.is_unstored``, an ephemeral scene's)
+    is not linked: the row keeps the timestamp and the roll, stores no ``summary``, and is
+    added to the Interaction's cached rolls so its check line is pushed with it.
 
     Args:
         character_sheet: The CharacterSheet of the resolving character.
@@ -1990,6 +2090,9 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
             in.
         combat_roll_kind: ``CombatRollKind`` for a roll laid out as rows (a Strike's hit
             or damage roll, a defense roll); None for any other.
+        check_result: The rolled result this event records. When given, the row stores its
+            rank gap (None when the result has no chart) and its outcome. None stores
+            neither.
 
     Returns:
         The newly created ConsequenceOutcome instance.
@@ -2002,24 +2105,31 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         challenge_record=challenge_record,
         action_interaction=action_interaction,
     )
+    source = combat_interaction or action_interaction
+    # An ephemeral scene's row is never stored: the roll keeps its numbers, no text, and no
+    # link, and rides the row in memory so its check line is pushed with it.
+    unstored = source is not None and source.is_unstored
     if combat_round is None and combat_interaction is not None:
         combat_round = _current_combat_round(combat_interaction)
     outcome = ConsequenceOutcome(
         character=character_sheet,
+        roller_persona=roll_face(character_sheet, source),
         combat_round=combat_round,
         combat_roll_kind=combat_roll_kind,
         check_type=check_type,
         pool=pool,
         selected_consequence=selected_consequence,
         modifier_total=breakdown.total,
-        summary=summary,
+        rank_gap=recorded_rank_gap(check_result),
+        outcome=check_result.outcome if check_result is not None else None,
+        summary="" if unstored else summary,
         skill_rating=skill_rating,
-        combat_interaction=combat_interaction,
+        combat_interaction=None if unstored else combat_interaction,
         combat_interaction_timestamp=(
             combat_interaction.timestamp if combat_interaction is not None else None
         ),
         challenge_record=challenge_record,
-        action_interaction=action_interaction,
+        action_interaction=None if unstored else action_interaction,
         action_interaction_timestamp=(
             action_interaction.timestamp if action_interaction is not None else None
         ),
@@ -2037,12 +2147,24 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
                     source_kind=contribution.source_kind,
                     source_label=contribution.source_label,
                     value=counted,
+                    size=contribution.size,
                 )
                 for contribution, counted in zip(
                     breakdown.contributions, breakdown.counted_values(), strict=True
                 )
             ]
         )
+
+    if unstored and combat_interaction is not None:
+        combat_interaction.cached_combat_check_outcomes = [
+            *combat_interaction.cached_combat_check_outcomes,
+            outcome,
+        ]
+    elif unstored and action_interaction is not None:
+        action_interaction.cached_action_check_outcomes = [
+            *action_interaction.cached_action_check_outcomes,
+            outcome,
+        ]
 
     return outcome
 
@@ -2055,6 +2177,9 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
     extra_contributions: list[ModifierContribution] | None = None,
     skip_fashion: bool = False,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
+    item_modifiers: "Sequence[ItemCheckModifier] | None" = None,
+    tapers: "Mapping[str, TaperRule] | None" = None,
 ) -> ModifierBreakdown:
     """Aggregate all modifier contributions for a check into a ModifierBreakdown.
 
@@ -2077,6 +2202,14 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
         extra_traits: (#4450) call-time skill terms; their trait ids join the
             capability rows' ``involved_traits`` so the CAPABILITY contributions
             match what the roll path scores.
+        active_conditions: The character's active condition instances when the caller
+            already holds them (the encounter read does), so they are not read again.
+            See ``world.conditions.services._check_modifier_for_target``.
+        item_modifiers: The worn items' modifiers on this check type when the caller
+            already holds them (``equipped_item_check_modifiers`` for several check types in
+            one read), so they are not read again. None reads them here.
+        tapers: The check lane's ``load_taper_rules()`` when the caller already holds it.
+            None reads it here.
 
     Never spends a condition: previews call this too (e.g. the standoff view). A once-only
     (UNTIL_USED) condition is spent by use, so a caller whose breakdown feeds a real roll
@@ -2096,7 +2229,7 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
     contributions: list[ModifierContribution] = []
 
     # --- CONDITION contributions ---
-    contributions.extend(condition_contributions(character_sheet, check_type))
+    contributions.extend(condition_contributions(character_sheet, check_type, active_conditions))
 
     # --- ROLLMOD contribution ---
     # get_rollmod sums sheet_data.rollmod + account.player_data.rollmod;
@@ -2139,38 +2272,12 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
         contributions.extend(_scene_check_contributions(scene_mods))
 
     # --- EQUIPMENT contributions ---
-    from world.items.models import ItemCheckModifier  # noqa: PLC0415
-
     character = character_sheet.character
     if isinstance(check_type, _DjangoModel) and character is not None:
-        # requires_attunement (#3430): a flagged template only contributes when the
-        # SAME joined ItemInstance is both equipped by this character and attuned to
-        # them. Both legs of the attuned branch live in one Q() so Django's
-        # multi-valued-relationship join-sharing binds them to one instance row
-        # (the ratified apply-once stacking rule — see ItemTemplate.requires_attunement's
-        # help_text); an unflagged template only needs the equipped leg. .distinct()
-        # still collapses multiple equipped/attuned instances of the same template
-        # to one contribution.
-        #
-        # #4628: the annotation runs over the same filtered instance join, so a row's
-        # ``item_level`` is the best quality-tier level among the instances that let it
-        # count (equipped, and attuned when required), never a carried spare's. The
-        # GROUP BY the aggregate adds is what used to be ``.distinct()``.
-        item_mods = list(
-            ItemCheckModifier.objects.filter(
-                Q(
-                    template__requires_attunement=False,
-                    template__instances__equipped_slots__character=character_sheet,
-                )
-                | Q(
-                    template__requires_attunement=True,
-                    template__instances__equipped_slots__character=character_sheet,
-                    template__instances__attuned_to_character_sheet=character_sheet,
-                ),
-                check_type=check_type,
-            )
-            .select_related("template")
-            .annotate(item_level=Max("template__instances__quality_tier__modifier_level"))
+        item_mods = (
+            list(item_modifiers)
+            if item_modifiers is not None
+            else equipped_item_check_modifiers(character_sheet, [check_type]).get(check_type.pk, [])
         )
         contributions.extend(_equipment_check_contributions(item_mods))
 
@@ -2218,8 +2325,52 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
     # the breakdown's totals apply them. No rows = a plain sum, as before.
     return ModifierBreakdown(
         contributions=contributions,
-        tapers=load_taper_rules(ModifierLane.CHECK),
+        tapers=load_taper_rules(ModifierLane.CHECK) if tapers is None else tapers,
     )
+
+
+def equipped_item_check_modifiers(
+    character_sheet: "CharacterSheet",
+    check_types: "Sequence[CheckType]",
+) -> "dict[int, list[ItemCheckModifier]]":
+    """The item check modifiers the sheet's worn items give on ``check_types``, by check type id.
+
+    One read for every check type given. A check type with no modifier has no entry.
+
+    requires_attunement (#3430): a flagged template only contributes when the SAME joined
+    ItemInstance is both equipped by this character and attuned to them. Both legs of the
+    attuned branch live in one Q() so Django's multi-valued-relationship join-sharing binds
+    them to one instance row (the ratified apply-once stacking rule, see
+    ItemTemplate.requires_attunement's help_text); an unflagged template only needs the
+    equipped leg. The GROUP BY the annotation adds collapses multiple equipped or attuned
+    instances of the same template to one contribution.
+
+    #4628: the annotation runs over the same filtered instance join, so a row's
+    ``item_level`` is the best quality-tier level among the instances that let it count
+    (equipped, and attuned when required), never a carried spare's.
+    """
+    from world.items.models import ItemCheckModifier  # noqa: PLC0415
+
+    rows = (
+        ItemCheckModifier.objects.filter(
+            Q(
+                template__requires_attunement=False,
+                template__instances__equipped_slots__character=character_sheet,
+            )
+            | Q(
+                template__requires_attunement=True,
+                template__instances__equipped_slots__character=character_sheet,
+                template__instances__attuned_to_character_sheet=character_sheet,
+            ),
+            check_type__in=list(check_types),
+        )
+        .select_related("template")
+        .annotate(item_level=Max("template__instances__quality_tier__modifier_level"))
+    )
+    by_check_type: dict[int, list[ItemCheckModifier]] = {}
+    for row in rows:
+        by_check_type.setdefault(row.check_type_id, []).append(row)
+    return by_check_type
 
 
 def _scene_check_contributions(
@@ -2449,7 +2600,7 @@ def _aspect_contributions(
     if not ModifierTarget.aspect_targets_exist():
         return []
     contributions: list[ModifierContribution] = []
-    for check_aspect in check_type.aspects.select_related("aspect").all():  # type: ignore[attr-defined] — reverse FK manager from CheckTypeAspect
+    for check_aspect in check_type.cached_aspect_rows:
         target = ModifierTarget.get_for_aspect(check_aspect.aspect_id)
         if target is None or not target.is_active:
             continue
@@ -2486,12 +2637,10 @@ def _capability_contributions(
     provenance) always sum EXACTLY to the same truncated total that moved ``total_points`` on
     the roll path. The truncated total is allocated back across rows by largest remainder
     (see ``_capability_point_allocation`` docstring); zero-value rows are dropped only AFTER
-    that allocation. No authored rows -> no queries beyond ``check_type.capability_modifiers``
-    itself (the curated gate).
+    that allocation. No authored rows -> nothing beyond the check type's cached capability
+    rows is read (the curated gate).
     """
-    capability_modifiers = list(
-        check_type.capability_modifiers.select_related("capability").all()  # type: ignore[attr-defined] — reverse FK manager from CheckTypeCapabilityModifier
-    )
+    capability_modifiers = list(check_type.cached_capability_rows)
     if not capability_modifiers:
         return []
 

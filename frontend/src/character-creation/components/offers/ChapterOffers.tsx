@@ -21,7 +21,7 @@
  * never wraps this component in a second div of its own.
  */
 
-import { Fragment, useCallback, useId, useMemo, type ReactNode } from 'react';
+import { Fragment, useCallback, useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { TermButton, TermPopover } from '@/components/term/DefinedTerm';
 import { useTermPopover, type TermPopoverState } from '@/components/term/useTermPopover';
 import { useDraftDistinctions, useSyncDistinctions } from '@/hooks/useDistinctions';
@@ -415,10 +415,42 @@ function CardText({
   );
 }
 
+/** What a card's block lends it: whether it is full, saving, spends career points and how
+ * many are left, and whether a full block can move a point to an unpicked card. */
+interface BlockState {
+  full: boolean;
+  saving: boolean;
+  pointsPicks: boolean;
+  pointsLeft: number | null;
+  canSwap: boolean;
+}
+
+/** How one card stands in its block (#4829, #5202). */
+function cardState(offer: VisibleOffer, rank: number, block: BlockState) {
+  const selected = rank > 0;
+  const ranked = offer.max_rank > 1;
+  // A full career-point block does not grey the cards it could still swap into: a press
+  // moves a point from the lowest pick to this card (#5202).
+  const swapsIn = block.canSwap && !selected && !offer.held;
+  const waiting = block.full && !selected && !swapsIn;
+  const busy = offer.is_locked || block.saving || waiting;
+  // On a career-point grid a ranked card's rank is its pips (`RankPips`, #4829).
+  const pips = block.pointsPicks && ranked && !offer.held;
+  // A swap gives the card one point, so a full block leaves an unpicked card its first pip.
+  const roomLeft = block.pointsLeft === null ? offer.max_rank : rank + block.pointsLeft;
+  const reach = swapsIn ? 1 : roomLeft;
+  // An unranked card nobody holds is picked by its name (`PickName`); so is a ranked card
+  // on a career-point grid until it has a rank, and the name's cover makes the whole card
+  // press for rank one (#5202).
+  const pickable = !offer.held && (!ranked || (pips && !selected));
+  return { selected, ranked, swapsIn, busy, pips, reach, pickable };
+}
+
 /** A ranked card's ranks as pips (#4829), in the card's top right on a career-point grid.
  * A pip at or under the held rank is on; one past the points this card could still take
  * is off; a click sets that rank (the first pip of an unpicked card picks it; the held
- * rank's own pip clears it). */
+ * rank's own pip clears it). Each pip is a 1.5rem press target around a smaller dot
+ * (`cg.css`, #5202). */
 function RankPips({
   offer,
   rank,
@@ -671,6 +703,20 @@ export function ChapterOffers({
     [draftDistinctions, syncDistinctions, exclusive, blockOfferIds]
   );
 
+  const applySwap = (offer: VisibleOffer, lowest: VisibleOffer) => {
+    // One save: the lowest-ranked pick gives up a point (its last one removes it) and the
+    // pressed card takes rank one (#5202).
+    const lowestRank = rankOf(lowest.offer_id);
+    const base = choiceEntries(draftDistinctions).flatMap((e) => {
+      if (e.id !== lowest.distinction_id) return [e];
+      return lowestRank > 1 ? [{ ...e, rank: lowestRank - 1 }] : [];
+    });
+    syncDistinctions.mutate([
+      ...base,
+      { id: offer.distinction_id, rank: 1, offer_id: offer.offer_id },
+    ]);
+  };
+
   if (isLoading) {
     return (
       <p className="ledger-line" aria-busy="true">
@@ -695,6 +741,17 @@ export function ChapterOffers({
     !exclusive && maxPicks !== null && (pointsPicks || maxPicks > 1) && pickedHere >= maxPicks;
   // The points still free in this block, for the pips (#4829); null when nothing bounds it.
   const pointsLeft = pointsPicks && maxPicks !== null ? Math.max(0, maxPicks - pickedHere) : null;
+  // Where a point comes from when a full career-point block takes another card (#5202):
+  // the lowest-ranked pick, the first in the grid's order on a tie.
+  const lowestPick =
+    full && pointsPicks
+      ? offers
+          .filter((o) => !o.held && rankOf(o.offer_id) > 0)
+          .reduce<VisibleOffer | null>(
+            (low, o) => (low === null || rankOf(o.offer_id) < rankOf(low.offer_id) ? o : low),
+            null
+          )
+      : null;
 
   // The fold (#3709): the Beginning's pinned lines show at rest; when none is
   // pinned the first three by the server's order stand in; everything else waits
@@ -712,20 +769,28 @@ export function ChapterOffers({
 
   const renderOffer = (offer: VisibleOffer) => {
     const rank = rankOf(offer.offer_id);
-    const selected = rank > 0;
-    const ranked = offer.max_rank > 1;
-    const waiting = full && !selected;
-    const busy = offer.is_locked || saving || waiting;
-    // On a career-point grid a ranked card's rank is its pips (`RankPips`, #4829).
-    const pips = pointsPicks && ranked && !offer.held;
-    const reach = pointsLeft === null ? offer.max_rank : rank + pointsLeft;
+    const { selected, ranked, swapsIn, busy, pips, reach, pickable } = cardState(offer, rank, {
+      full,
+      saving,
+      pointsPicks,
+      pointsLeft,
+      canSwap: lowestPick !== null,
+    });
     const isCover = coverOfferId !== null && coverOfferId === offer.offer_id;
+    // The card's own press takes rank one, or swaps a point in when the block is full.
+    const takeOne = () => {
+      if (swapsIn && lowestPick !== null) applySwap(offer, lowestPick);
+      else applyRank(offer, 1);
+    };
     const toggle = () => {
       if (interceptPick?.(offer, selected)) return;
-      applyRank(offer, selected ? 0 : 1);
+      if (selected) applyRank(offer, 0);
+      else takeOne();
     };
-    // An unranked card nobody holds is picked by its name (`PickName`).
-    const pickable = !ranked && !offer.held;
+    const setRank = (next: number) => {
+      if (rank === 0 && next === 1) takeOne();
+      else applyRank(offer, next);
+    };
     const about = `${blockId}-${offer.offer_id}`;
     const withTerms = Boolean(terms);
     const lines = cardLines(offer, layout, withTerms, {
@@ -787,13 +852,7 @@ export function ChapterOffers({
           )}
         </span>
         {pips && (
-          <RankPips
-            offer={offer}
-            rank={rank}
-            reach={reach}
-            saving={saving}
-            onRank={(next) => applyRank(offer, next)}
-          />
+          <RankPips offer={offer} rank={rank} reach={reach} saving={saving} onRank={setRank} />
         )}
       </>
     );
@@ -812,7 +871,15 @@ export function ChapterOffers({
       <li key={offer.offer_id}>
         {ranked ? (
           <div
-            className={cn('stance', pips && 'ranked', isCover && 'cover')}
+            className={cn(
+              'stance',
+              pips && 'ranked',
+              pickable && 'pickable',
+              // A card with a rank is picked: its box is filled, as an unranked card's is.
+              selected && 'picked',
+              isCover && 'cover'
+            )}
+            style={pips ? ({ '--pips': offer.max_rank } as CSSProperties) : undefined}
             role="group"
             aria-label={offer.name}
             aria-disabled={busy || undefined}

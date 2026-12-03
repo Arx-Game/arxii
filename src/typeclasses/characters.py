@@ -538,7 +538,24 @@ class Character(ObjectParent, DefaultCharacter):
                     fallback.key,
                 )
                 self.home = fallback
-        super().at_pre_puppet(account, session=session, **kwargs)
+        prelogout = self.db.prelogout_location
+        try:
+            super().at_pre_puppet(account, session=session, **kwargs)
+        except AttributeError:
+            # #5314: Evennia's restore once set a truthy location and read None back.
+            # The cause is unknown; this records what the restore had to work with.
+            logger.exception(
+                "Character %s (#%s) could not be restored on entry: prelogout %r (pk %s), "
+                "home %r (pk %s), location now %r.",
+                self.key,
+                self.pk,
+                prelogout,
+                prelogout.pk if prelogout is not None else None,
+                self.home,
+                self.home.pk if self.home is not None else None,
+                self.location,
+            )
+            raise
 
     def _entry_error(self, session, code: str) -> None:
         """Tell the joining client why entry did not become ready."""
@@ -672,6 +689,15 @@ class Character(ObjectParent, DefaultCharacter):
         self._run_entry_step(
             "friends", lambda: notify_friends_of_status(self, online=True), joining
         )
+        self._run_entry_step("mission_pause", self._settle_mission_pause, joining)
+
+    def _settle_mission_pause(self) -> None:
+        """A mission paused by someone being away resumes once this return makes the party whole."""
+        from world.missions.services.play import settle_mission_pause
+
+        sheet = self.character_sheet
+        if sheet is not None:
+            settle_mission_pause(sheet)
 
     def _reconcile_alignment(self) -> None:
         """Apply the presence-tied tier condition for the place she logs in to (#3771)."""
@@ -1311,11 +1337,11 @@ class Character(ObjectParent, DefaultCharacter):
             if sheet is not None:
                 from world.battles.services import maybe_pause_battle_for_disconnect
                 from world.combat.services import maybe_pause_encounter_for_disconnect
-                from world.missions.services.play import maybe_pause_mission_for_disconnect
+                from world.missions.services.play import settle_mission_pause
 
                 maybe_pause_encounter_for_disconnect(sheet)
                 maybe_pause_battle_for_disconnect(sheet)
-                maybe_pause_mission_for_disconnect(sheet)
+                settle_mission_pause(sheet, leaving_session=session)
 
 
 def _guard_encounter_line(encounter) -> str:

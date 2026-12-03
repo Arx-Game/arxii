@@ -924,6 +924,8 @@ def _try_technique_interpose(
         outcome=check_result.outcome,
         aids=True,
         check_type=check_result.check_type,
+        # The terms of the magic check: they carry the guardian's Path stats (#5394).
+        extra_traits=cast_check.extra_traits,
     )
 
     # Debit on fire (any non-fizzle resolution) - anima, not fatigue. A consented

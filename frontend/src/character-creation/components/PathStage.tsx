@@ -40,10 +40,36 @@ import { useCGExplanations, usePathSkillSuggestions, usePaths, useUpdateDraft } 
 import type { CharacterDraft, Path } from '../types';
 import { NOT_YET_IMPLEMENTED } from '../constants';
 import { Stage, STAGE_LABELS } from '../types';
+import { capitalize } from '../utils';
 import { cgRecord } from '../cgRecord';
 
 interface PathStageProps {
   draft: CharacterDraft;
+}
+
+/**
+ * What a magic check on this Path rolls (#5394), read in the closed entry too: the
+ * Path's statistic, then its skill. "The Path's stat should show on the Path card, with
+ * no minimum" (owner, 2026-12-01), so no number stands beside either. A Path whose
+ * statistic staff have not set shows the skill alone.
+ */
+function PathProfile({ path }: { path: Path }) {
+  return (
+    <>
+      {path.stats.length > 0 && (
+        <>
+          <span className="profile-key">{path.stats.length > 1 ? 'Statistics' : 'Statistic'}</span>
+          <span>{path.stats.map((stat) => capitalize(stat.name)).join(', ')}</span>
+        </>
+      )}
+      {path.skill && (
+        <>
+          <span className="profile-key">Skill</span>
+          <span>{path.skill.name}</span>
+        </>
+      )}
+    </>
+  );
 }
 
 // Map icon_name strings (from Django admin) to Lucide components.
@@ -139,6 +165,8 @@ export function PathStage({ draft }: PathStageProps) {
               open={isChosen}
               onChoose={() => choose(p)}
               onSetAside={() => choose(null)}
+              // Nothing is drawn for a Path with neither: no "none set" line.
+              profile={p.stats.length > 0 || p.skill ? <PathProfile path={p} /> : undefined}
             >
               <Paragraphs text={p.description} />
               {p.skill_suggestions && p.skill_suggestions.length > 0 && (

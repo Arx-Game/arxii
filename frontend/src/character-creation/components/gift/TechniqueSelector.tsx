@@ -2,7 +2,7 @@
  * TechniqueSelector (#3630) — techniques as index entries, third step of the
  * Gift funnel.
  *
- * Lists the technique options (pool ∪ signature) for the chosen gift, grouped
+ * Lists the technique options (pool ∪ tradition grant) for the chosen gift, grouped
  * by category using the same Offense/Defense/Enhancement/Affliction/Utility
  * labels the old CantripSelector used for cantrip archetypes. Picks are capped
  * at `draft.starting_technique_picks` (base 1 + distinction bonus).

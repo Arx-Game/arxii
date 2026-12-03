@@ -19,7 +19,7 @@ limits formset and its payload lines. `entry` is a views._PickEntry.
     {% if f.non_field_errors %}<p class="errornote">{{ f.non_field_errors }}</p>{% endif %}
     <table class="tuning-table vb-table">
       <tbody>
-        <tr><th scope="row">{{ f.pick_level.label_tag }}</th><td>{{ f.pick_level.errors }}{{ f.pick_level }}</td>
+        <tr><th scope="row">{{ f.min_thread_level.label_tag }}</th><td>{{ f.min_thread_level.errors }}{{ f.min_thread_level }}</td>
           <th scope="row">{{ f.value.label_tag }}</th><td>{{ f.value.errors }}{{ f.value }}</td></tr>
         <tr><th scope="row">{{ f.name.label_tag }}</th><td colspan="3">{{ f.name.errors }}{{ f.name }}</td></tr>
         <tr><th scope="row">{{ f.description.label_tag }}</th>

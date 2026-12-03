@@ -365,7 +365,7 @@ class DispatchCommand(ArxCommand):
         try:
             ref = self.resolve_action_ref()
             kwargs = self.resolve_action_args()
-            result = dispatch_player_action(self.caller, ref, kwargs)
+            result = dispatch_player_action(self.caller, ref, kwargs, from_telnet=True)
         except ActionDispatchError as err:
             self.msg(err.user_message)
             return

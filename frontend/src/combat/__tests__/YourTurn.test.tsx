@@ -8,7 +8,7 @@
  * - @/scenes/actionQueries (fetchAvailableActions)
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
@@ -203,6 +203,7 @@ import { YourTurn } from '../sections/YourTurn';
 import type { YourTurnProps } from '../sections/YourTurn';
 import type { EncounterDetail, Opponent, Participant, RoundCombo, RoundComboSlot } from '../types';
 import type { PlayerAction } from '@/scenes/actionTypes';
+import { checkCardFixture } from './checkCardFixture';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -421,7 +422,7 @@ function makePlayerAction(clashId: number | null, displayName: string): PlayerAc
     backend: 'combat',
     display_name: displayName,
     description: '',
-    difficulty: null,
+    check_card: null,
     prerequisite_met: true,
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Attack' },
@@ -1576,7 +1577,7 @@ function makeMoveAction(positionId: number, name: string): PlayerAction {
     backend: 'registry',
     display_name: name,
     description: '',
-    difficulty: null,
+    check_card: null,
     prerequisite_met: true,
     prerequisite_reasons: [],
     check_type: { id: 0, name: '' },
@@ -1651,7 +1652,7 @@ describe('YourTurn — Task 8 move-to-position actions', () => {
       backend: 'registry',
       display_name: 'Some Other Action',
       description: '',
-      difficulty: null,
+      check_card: null,
       prerequisite_met: true,
       prerequisite_reasons: [],
       check_type: { id: 0, name: '' },
@@ -3281,22 +3282,26 @@ describe('YourTurn — compulsion', () => {
     resonance_name: null,
     break_free_mode: 'none',
     break_free_check_name: null,
-    break_free_difficulty: null,
+    break_free_card: null,
     attack_target_name: 'Bandit Captain',
     check_name: 'Resist compulsion',
     against: [
-      { action_key: 'flee', label: 'Flee', difficulty: 36, forbidden: true, extra_difficulty: 5 },
+      {
+        action_key: 'flee',
+        label: 'Flee',
+        forbidden: true,
+        check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
+      },
       {
         action_key: 'use_item',
         label: 'Use Item',
-        difficulty: 31,
         forbidden: false,
-        extra_difficulty: 0,
+        check_card: checkCardFixture(),
       },
     ],
   };
 
-  it('shows the banner and marks flee with its difficulty', () => {
+  it('shows the banner and marks flee with its difficulty word', () => {
     setupMocks();
     const encounter = makeEncounter({
       status: 'declaring',
@@ -3309,11 +3314,11 @@ describe('YourTurn — compulsion', () => {
     expect(screen.getByTestId('compulsion-declare-note')).toHaveTextContent(
       'If you declare nothing, you attack, as today.'
     );
-    expect(screen.getByTestId('compulsion-difficulty-flee')).toHaveTextContent('difficulty 36');
+    expect(screen.getByTestId('compulsion-difficulty-flee')).toHaveTextContent('Daunting');
     expect(screen.queryByTestId('compulsion-mark-cover')).not.toBeInTheDocument();
   });
 
-  it('says what a declared forbidden maneuver adds, under that maneuver', () => {
+  it('draws the check card for a declared forbidden maneuver, under that maneuver', () => {
     setupMocks();
     const encounter = makeEncounter({
       status: 'declaring',
@@ -3332,9 +3337,8 @@ describe('YourTurn — compulsion', () => {
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
     const box = screen.getByTestId('compulsion-chosen-line');
-    expect(box).toHaveTextContent(
-      'Berserk forbids Flee: Resist compulsion check, difficulty 36 (31 to resist, +5'
-    );
+    expect(box).toHaveTextContent('Berserk forbids Flee.');
+    expect(within(box).getByTestId('difficulty-word')).toHaveTextContent('Daunting');
     // Ruling 37: the box sits under the chosen action (the declared flee), not the banner.
     expect(screen.getByTestId('flee-declared-badge').nextElementSibling).toBe(box);
     expect(screen.getByTestId('compulsion-banner').nextElementSibling).not.toBe(box);
@@ -3349,9 +3353,8 @@ describe('YourTurn — compulsion', () => {
         {
           action_key: 'parley',
           label: 'Parley',
-          difficulty: 36,
           forbidden: true,
-          extra_difficulty: 5,
+          check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
         },
       ],
     };
@@ -3372,11 +3375,11 @@ describe('YourTurn — compulsion', () => {
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
     const box = screen.getByTestId('compulsion-chosen-line');
-    expect(box).toHaveTextContent('Berserk forbids Parley: Resist compulsion check, difficulty 36');
+    expect(box).toHaveTextContent('Berserk forbids Parley.');
     expect(screen.getByTestId('maneuver-declaration-section')).toContainElement(box);
   });
 
-  it('marks Use Item with its difficulty when a held item can be used', () => {
+  it('marks Use Item with its difficulty word when a held item can be used', () => {
     setupMocks({ inventory: [{ id: 9, display_name: 'Healing Potion', is_usable: true }] });
     const encounter = makeEncounter({
       status: 'declaring',
@@ -3385,7 +3388,7 @@ describe('YourTurn — compulsion', () => {
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
-    expect(screen.getByTestId('compulsion-difficulty-use_item')).toHaveTextContent('Difficulty 31');
+    expect(screen.getByTestId('compulsion-difficulty-use_item')).toHaveTextContent('Hard');
     expect(screen.getByTestId('use-item-section')).toBeInTheDocument();
   });
 

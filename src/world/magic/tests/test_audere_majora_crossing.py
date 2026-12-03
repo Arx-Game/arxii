@@ -2,9 +2,9 @@
 
 import contextlib
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import CharacterFactory, RoomProfileFactory
 from world.classes.factories import PathFactory
 from world.classes.models import CharacterClassLevel, PathStage
 from world.conditions.factories import ConditionInstanceFactory
@@ -38,7 +38,7 @@ from world.magic.tests.majora_fixtures import build_crossing_world
 from world.magic.types import AlterationGateError
 from world.mechanics.engagement import CharacterEngagement
 from world.progression.models import CharacterPathHistory
-from world.scenes.constants import InteractionMode
+from world.scenes.constants import InteractionMode, ScenePrivacyMode
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
 
@@ -178,6 +178,36 @@ class CrossingWithSceneTests(TestCase):
         )
         assert crossing.scene == self.scene
         assert crossing.declaration_interaction_id == result.declaration_interaction_id
+
+
+@tag("regression")
+class CrossingInEphemeralSceneTests(TestCase):
+    """An ephemeral scene stores no declaration row, so no stored id is reported."""
+
+    def setUp(self) -> None:
+        wire_audere_power_multipliers()
+        (
+            self.character,
+            self.sheet,
+            self.threshold,
+            self.prospect_path,
+            self.puissant_path,
+            self.offer,
+        ) = _build_crossing_character(boundary_level=8, suffix="_ephemeral")
+        room_profile = RoomProfileFactory(is_public=False)
+        self.character.location = room_profile.objectdb
+        SceneFactory(location=room_profile, is_active=True, privacy_mode=ScenePrivacyMode.EPHEMERAL)
+
+    def test_the_result_and_receipt_name_no_declaration_row(self) -> None:
+        """Regression for #5373."""
+        result = _accept(self.offer, self.puissant_path)
+
+        assert result.declaration_interaction_id is None
+        crossing = AudereMajoraCrossing.objects.get(
+            character_sheet=self.sheet, threshold=self.threshold
+        )
+        assert crossing.declaration_interaction is None
+        assert Interaction.objects.filter(mode=InteractionMode.POSE).count() == 0
 
 
 # ---------------------------------------------------------------------------

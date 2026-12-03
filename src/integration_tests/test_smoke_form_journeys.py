@@ -24,11 +24,12 @@ the same blow with no form.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from actions.factories import ActionTemplateFactory
 from integration_tests.test_dodging_journeys import RecordingRoll, _clean_hit, _TheCellar
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.models import CombatEncounter
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.damage.passive_techniques import PASSIVE_SOURCE_PREFIX
@@ -106,7 +107,7 @@ class _SmokeInTheCellar(_TheCellar):
         before = self.health(self.ysolde)
         with patch(
             "world.combat.services.movement_use.roll_technique",
-            side_effect=lambda *_a, **_k: MagicMock(success_level=self.form_level, outcome=None),
+            side_effect=lambda *_a, **_k: make_check_result(self.form_level),
         ):
             resolve_round(
                 self.encounter,

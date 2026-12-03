@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from decimal import Decimal
 from typing import TYPE_CHECKING, ClassVar
 
+from django.db import transaction
 from drf_spectacular.utils import extend_schema_field
 from evennia.accounts.models import AccountDB
 from rest_framework import serializers
@@ -56,7 +57,6 @@ from world.magic.models import (
     CharacterResonance,
     CharacterSurgeText,
     CharacterThreadWeavingUnlock,
-    CrossingOption,
     DriftConversionOffer,
     EffectType,
     Facet,
@@ -67,7 +67,6 @@ from world.magic.models import (
     MotifResonanceAssociation,
     MotifResonanceStyle,
     PendingAlteration,
-    PendingCrossingOffer,
     PoseEndorsement,
     Resonance,
     ResonanceGrant,
@@ -91,6 +90,7 @@ from world.magic.models.fall_redemption import ConversionType
 from world.magic.models.sessions import RitualSession
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.serializers_sineating import MireForSinnerSerializer
+from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.roster.models import RosterEntry
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
 
@@ -1548,7 +1548,9 @@ class RitualSerializer(serializers.ModelSerializer):
 class RitualCheckConfigPatchSerializer(serializers.Serializer):
     """Write serializer for the nested check_config on a PATCH.
 
-    Only fields that players can meaningfully update are included.
+    Only fields that players can meaningfully update are included. ``check_type_id`` is
+    deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+    ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
     All are optional (partial update semantics). FK fields accept integer PKs
     and are resolved to model instances in validate().
     """
@@ -1556,7 +1558,6 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
     stat_id = serializers.IntegerField(required=False)
     skill_id = serializers.IntegerField(required=False)
     specialization_id = serializers.IntegerField(required=False, allow_null=True)
-    check_type_id = serializers.IntegerField(required=False, allow_null=True)
     target_difficulty_level = serializers.IntegerField(min_value=0, required=False)
 
     @staticmethod
@@ -1585,7 +1586,8 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
 
     def validate(self, attrs: dict) -> dict:
         """Resolve integer PK fields to model instances."""
-        from world.checks.models import CheckType  # noqa: PLC0415
+        from world.magic.exceptions import AnimaCheckChangeError  # noqa: PLC0415
+        from world.magic.services.anima import validate_anima_check_picks  # noqa: PLC0415
         from world.skills.models import Skill, Specialization  # noqa: PLC0415
         from world.traits.models import Trait, TraitType  # noqa: PLC0415
 
@@ -1607,10 +1609,15 @@ class RitualCheckConfigPatchSerializer(serializers.Serializer):
         self._resolve_nullable_fk(
             attrs, "specialization_id", Specialization, "specialization", resolved
         )
-        self._resolve_nullable_fk(attrs, "check_type_id", CheckType, "check_type", resolved)
 
         if "target_difficulty_level" in attrs:  # noqa: STRING_LITERAL
             resolved["target_difficulty_level"] = attrs["target_difficulty_level"]
+        # Refuse a Magic skill here, in validation (#5222): ``update`` then writes nothing
+        # onto the identity-mapped ritual or config for a PATCH that is going to be refused.
+        try:
+            validate_anima_check_picks(resolved.get("stat"), resolved.get("skill"))
+        except AnimaCheckChangeError as exc:
+            raise serializers.ValidationError({exc.field: exc.user_message}) from exc
         return resolved
 
 
@@ -1630,11 +1637,25 @@ class RitualPatchSerializer(serializers.ModelSerializer):
 
     def update(self, instance: Ritual, validated_data: dict) -> Ritual:
         """Update top-level fields then optionally update the check config."""
+        from world.magic.exceptions import AnimaCheckChangeError  # noqa: PLC0415
+        from world.magic.services.anima import change_anima_check  # noqa: PLC0415
+
         config_data = validated_data.pop("check_config", None)
-        ritual = super().update(instance, validated_data)
-        if config_data:
+        with transaction.atomic():
+            ritual = super().update(instance, validated_data)
             config = instance.check_config_or_none
-            if config is not None:
+            if config_data and config is not None:
+                # The roll follows the statistic and skill, so they go through the service.
+                # It runs first: it refuses before writing anything, so a refusal leaves the
+                # identity-mapped config as stored, with no other field set on it.
+                stat = config_data.pop("stat", None)
+                skill = config_data.pop("skill", None)
+                try:
+                    change_anima_check(config, stat=stat, skill=skill)
+                except AnimaCheckChangeError as exc:
+                    raise serializers.ValidationError(
+                        {"check_config": {exc.field: exc.user_message}}
+                    ) from exc
                 for field, value in config_data.items():
                     setattr(config, field, value)
                 config.save()
@@ -4628,62 +4649,6 @@ class SettlingRiteResultSerializer(serializers.Serializer):
 
 
 # =============================================================================
-# Trait crossing serializers (#1989)
-# =============================================================================
-
-
-class CrossingOptionSerializer(serializers.ModelSerializer):
-    """Serializer for an authored CrossingOption."""
-
-    class Meta:
-        model = CrossingOption
-        fields = ["id", "name", "description", "condition_template"]
-
-
-class PendingCrossingOfferSerializer(serializers.ModelSerializer):
-    """Serializer for a pending crossing offer + nested options."""
-
-    options = serializers.SerializerMethodField()
-    target_kind = serializers.CharField(source="thread.target_kind", read_only=True)
-    resonance_name = serializers.CharField(source="thread.resonance.name", read_only=True)
-
-    class Meta:
-        model = PendingCrossingOffer
-        fields = [
-            "id",
-            "thread",
-            "crossing_level",
-            "created_at",
-            "target_kind",
-            "resonance_name",
-            "options",
-        ]
-
-    def get_options(self, obj):
-        options = CrossingOption.objects.filter(
-            target_kind=obj.thread.target_kind,
-            resonance=obj.thread.resonance,
-            crossing_level=obj.crossing_level,
-        )
-        return CrossingOptionSerializer(options, many=True).data
-
-
-class CrossingRespondSerializer(serializers.Serializer):
-    """Request shape for the player's crossing option pick."""
-
-    offer_id = serializers.IntegerField()
-    option_id = serializers.IntegerField()
-
-
-class CrossingResultSerializer(serializers.Serializer):
-    """Read serializer for CrossingResult (crossing.py dataclass)."""
-
-    option_name = serializers.CharField()
-    effect_kind = serializers.CharField()
-    crossing_level = serializers.IntegerField()
-
-
-# =============================================================================
 # Technique progress meters — web surface for check-based training (#2739)
 # =============================================================================
 
@@ -4950,3 +4915,163 @@ class AnimaRitualAnswerSerializer(serializers.Serializer):
     """The body of an answer: true to endorse the ritual, false to withhold."""
 
     endorse = serializers.BooleanField()
+
+
+# ---------------------------------------------------------------------------
+# Thread perks (#4458): what the perk screen reads, and the three things it writes
+
+
+class PerkTagSerializer(serializers.Serializer):
+    """A resonance or an affinity shown as a chip: its id and its name."""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
+def _perk_tag(row) -> dict[str, object] | None:
+    """The chip for a perk's resonance or affinity, or None when the perk names neither."""
+    return None if row is None else {"id": row.pk, "name": row.name}
+
+
+class OwnedThreadPerkSerializer(serializers.Serializer):
+    """One perk a thread holds: staff's text beside the player's own, and whether it works.
+
+    ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+    the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+    """
+
+    holding_id = serializers.IntegerField(source="holding.pk", read_only=True)
+    perk_id = serializers.IntegerField(source="holding.perk_id", read_only=True)
+    staff_name = serializers.CharField(source="holding.perk.name", read_only=True)
+    staff_description = serializers.CharField(source="holding.perk.description", read_only=True)
+    description_guidance = serializers.CharField(
+        source="holding.perk.description_guidance", read_only=True
+    )
+    custom_name = serializers.CharField(source="holding.custom_name", read_only=True)
+    custom_description = serializers.CharField(source="holding.custom_description", read_only=True)
+    display_name = serializers.CharField(read_only=True)
+    display_description = serializers.CharField(read_only=True)
+    resonance = serializers.SerializerMethodField()
+    affinity = serializers.SerializerMethodField()
+    effects = serializers.ListField(child=serializers.CharField(), read_only=True)
+    points_spent = serializers.IntegerField(source="holding.points_spent", read_only=True)
+    active = serializers.BooleanField(read_only=True)
+    inactive_reason = serializers.CharField(read_only=True)
+    requires_name = serializers.CharField(read_only=True)
+
+    @extend_schema_field(PerkTagSerializer(allow_null=True))
+    def get_resonance(self, state) -> dict[str, object] | None:
+        return _perk_tag(state.holding.perk.resonance)
+
+    @extend_schema_field(PerkTagSerializer(allow_null=True))
+    def get_affinity(self, state) -> dict[str, object] | None:
+        return _perk_tag(state.holding.perk.affinity)
+
+
+class AvailableThreadPerkSerializer(serializers.Serializer):
+    """One perk a thread is offered: its cost, what stands in the way and any kept text.
+
+    ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
+    last time this thread held the perk, so buying it again can bring the text back.
+    ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
+    or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
+    lines.
+    """
+
+    perk_id = serializers.IntegerField(source="perk.pk", read_only=True)
+    staff_name = serializers.CharField(source="perk.name", read_only=True)
+    staff_description = serializers.CharField(source="perk.description", read_only=True)
+    description_guidance = serializers.CharField(source="perk.description_guidance", read_only=True)
+    resonance = serializers.SerializerMethodField()
+    affinity = serializers.SerializerMethodField()
+    cost = serializers.IntegerField(read_only=True)
+    can_buy = serializers.BooleanField(read_only=True)
+    blocked_reason = serializers.CharField(read_only=True)
+    effects = serializers.ListField(child=serializers.CharField(), read_only=True)
+    points_short = serializers.IntegerField(read_only=True)
+    resonance_points_needed = serializers.IntegerField(read_only=True)
+    resonance_points_have = serializers.IntegerField(read_only=True)
+    requires_name = serializers.SerializerMethodField()
+    requires_held = serializers.BooleanField(read_only=True)
+    refunded_custom_name = serializers.SerializerMethodField()
+    refunded_custom_description = serializers.SerializerMethodField()
+
+    @extend_schema_field(PerkTagSerializer(allow_null=True))
+    def get_resonance(self, row) -> dict[str, object] | None:
+        return _perk_tag(row.perk.resonance)
+
+    @extend_schema_field(PerkTagSerializer(allow_null=True))
+    def get_affinity(self, row) -> dict[str, object] | None:
+        return _perk_tag(row.perk.affinity)
+
+    def get_requires_name(self, row) -> str:
+        """The required perk under the name its holder reads: hers when held, else staff's."""
+        if row.requires is None:
+            return ""
+        return self.context["held_names"].get(row.requires.pk, row.requires.name)
+
+    def get_refunded_custom_name(self, row) -> str:
+        return self.context["refunded_text"].get(row.perk.pk, ("", ""))[0]
+
+    def get_refunded_custom_description(self, row) -> str:
+        return self.context["refunded_text"].get(row.perk.pk, ("", ""))[1]
+
+
+class PerkPointsSerializer(serializers.Serializer):
+    """A thread's perk points: earned from its level, spent on held perks, and what is free."""
+
+    earned = serializers.IntegerField(read_only=True)
+    spent = serializers.IntegerField(read_only=True)
+    free = serializers.IntegerField(read_only=True)
+
+
+class ThreadPerkListSerializer(serializers.Serializer):
+    """One thread's perk screen: its points, the perks it holds and the perks it is offered.
+
+    ``refund_ap_cost`` is the action points one refund costs; 0 means it costs none.
+    """
+
+    points = PerkPointsSerializer(read_only=True)
+    refund_ap_cost = serializers.IntegerField(read_only=True)
+    owned = OwnedThreadPerkSerializer(many=True, read_only=True)
+    available = serializers.SerializerMethodField()
+
+    @extend_schema_field(AvailableThreadPerkSerializer(many=True))
+    def get_available(self, listing) -> list[dict[str, object]]:
+        held_names = {state.holding.perk_id: state.display_name for state in listing.owned}
+        return AvailableThreadPerkSerializer(
+            listing.available,
+            many=True,
+            context={"refunded_text": listing.refunded_text, "held_names": held_names},
+        ).data
+
+
+class HeldThreadPerksSerializer(serializers.Serializer):
+    """Every held perk on one live thread, for the character sheet's read-only list."""
+
+    thread_id = serializers.IntegerField(source="thread.pk", read_only=True)
+    thread_name = serializers.CharField(read_only=True)
+    target_kind = serializers.CharField(source="thread.target_kind", read_only=True)
+    owned = OwnedThreadPerkSerializer(source="perks", many=True, read_only=True)
+
+
+class ThreadPerkRenameSerializer(serializers.Serializer):
+    """The body of a rename: the player's own name and description for a held perk."""
+
+    custom_name = serializers.CharField(
+        max_length=CUSTOM_NAME_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+    custom_description = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+
+
+class ThreadPerkBuySerializer(ThreadPerkRenameSerializer):
+    """The body of a buy: the thread, the perk and the player's own text for it.
+
+    The thread and the perk are named by id. The action refuses a thread that is not the
+    character's own, and a perk the thread is not offered, with the same line.
+    """
+
+    thread = serializers.IntegerField(min_value=1)
+    perk = serializers.IntegerField(min_value=1)

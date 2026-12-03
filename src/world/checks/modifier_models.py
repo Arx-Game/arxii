@@ -31,7 +31,9 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from core.table_cache import TableCachedModel
 from world.checks.constants import (
+    LANES_READ_FROM_LEVEL_ZERO,
     SIZED_MODIFIER_LANES,
     ModifierLane,
     ModifierSize,
@@ -49,7 +51,7 @@ def _require_sized_lane(lane: str, row_noun: str) -> None:
         raise ValidationError({"lane": msg})
 
 
-class ModifierSizeFraction(SharedMemoryModel):
+class ModifierSizeFraction(TableCachedModel, SharedMemoryModel):
     """How much of one level's width a modifier of ``size`` is worth in a lane (#5093).
 
     A modifier's value is ``fraction`` times the lane's level width at the modifier's
@@ -98,7 +100,7 @@ class ModifierSizeFraction(SharedMemoryModel):
         _require_sized_lane(self.lane, "size fractions")
 
 
-class ModifierValue(SharedMemoryModel):
+class ModifierValue(TableCachedModel, SharedMemoryModel):
     """An override of a derived modifier value: a modifier of ``size`` at exactly
     ``level`` is worth ``value`` in the lane's units, whatever its size fraction says.
 
@@ -149,7 +151,7 @@ class ModifierValue(SharedMemoryModel):
         _require_sized_lane(self.lane, "value overrides")
 
 
-class ModifierLevelBaseline(SharedMemoryModel):
+class ModifierLevelBaseline(TableCachedModel, SharedMemoryModel):
     """The typical total a character of ``level`` reaches in a lane.
 
     For the check lane, the check total of a character of that level on a check in
@@ -166,8 +168,11 @@ class ModifierLevelBaseline(SharedMemoryModel):
         help_text=_LANE_HELP,
     )
     level = models.PositiveSmallIntegerField(
-        validators=[MinValueValidator(1)],
-        help_text="The character level this baseline starts at.",
+        validators=[MinValueValidator(0)],
+        help_text=(
+            "The level this baseline starts at: 1 or higher. The thread perk points lane "
+            "also takes a row at level 0, because a thread starts at level 0."
+        ),
     )
     baseline = models.PositiveIntegerField(
         help_text="The typical total at this level, in the lane's units.",
@@ -187,8 +192,15 @@ class ModifierLevelBaseline(SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.get_lane_display()}: level {self.level} baseline {self.baseline}"
 
+    def clean(self) -> None:
+        super().clean()
+        if self.level == 0 and self.lane not in LANES_READ_FROM_LEVEL_ZERO:
+            label = ModifierLane(self.lane).label if self.lane in ModifierLane.values else self.lane
+            msg = f"The {label} lane is read from level 1 up, so it has no row at level 0."
+            raise ValidationError({"level": msg})
 
-class LevelTier(SharedMemoryModel):
+
+class LevelTier(TableCachedModel, SharedMemoryModel):
     """A tier of levels that starts with a jump in power (#5093).
 
     A level's strength is its CHECK baseline plus the ``bonus_points`` of every tier that
@@ -218,7 +230,7 @@ class LevelTier(SharedMemoryModel):
         return f"Tier from level {self.start_level}: +{self.bonus_points} points"
 
 
-class ModifierTaper(SharedMemoryModel):
+class ModifierTaper(TableCachedModel, SharedMemoryModel):
     """The light taper for one source kind in one lane.
 
     Within a roll, the modifiers of this kind on this lane form two piles (bonuses,

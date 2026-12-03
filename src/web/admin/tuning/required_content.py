@@ -488,6 +488,107 @@ def _probe_pool_lane_baselines() -> ProbeResult:
     )
 
 
+def _probe_perk_points_lane() -> ProbeResult:
+    """Some row of the thread perk points lane gives a thread points (#4458).
+
+    Consumer: ``world/magic/services/perks.py`` ``_earned()``. A thread earns the
+    ``baseline`` of the highest row at or below its level and nothing below the lowest row,
+    so a lane with no row, or only rows of 0, gives no thread any point and no player can
+    buy a perk. Counts exactly the rows ``_earned`` can turn into points: the lane's rows
+    with a baseline above 0.
+    """
+    from web.admin.authoring.links import admin_changelist_url  # noqa: PLC0415
+    from world.checks.constants import ModifierLane  # noqa: PLC0415
+    from world.checks.modifier_models import ModifierLevelBaseline  # noqa: PLC0415
+
+    if ModifierLevelBaseline.objects.filter(
+        lane=ModifierLane.THREAD_PERK_POINTS, baseline__gt=0
+    ).exists():
+        return ProbeResult(present=True)
+    base = admin_changelist_url("ModifierLevelBaseline")
+    link = f"{base}?lane__exact={ModifierLane.THREAD_PERK_POINTS}" if base else None
+    return ProbeResult(
+        present=False,
+        missing=("Thread perk points",),
+        detail="No row of the thread perk points lane gives a thread any points.",
+        admin_url=link,
+    )
+
+
+def _probe_perks_that_do_nothing() -> ProbeResult:
+    """A thread perk nothing in play reads: each one is listed with its edit page (#4458).
+
+    A perk does something when any of these holds, and each is counted only where the game
+    reads it:
+
+    * a vow row names it (``VowAddedEffect``, ``VowStatScaling`` or ``VowSituationalPerk``,
+      by ``focus_pick``; ``holder_has_pick`` applies them to any holder of the perk);
+    * its condition has a mechanic ``inspect_condition_template`` recognises (a modifier,
+      capability, resistance, damage, check or resonance effect, a stage, a trigger and so
+      on), which ``sync_thread_perks`` puts on the holder while the perk is active;
+    * it carries a cast payload (a non-zero intensity change, a cast line, a damage profile
+      or an applied condition), counted only for a perk that can sit on a technique thread
+      (a perk with no thread kind, or the technique kind), since a cast payload is read for
+      technique threads alone (``perk_casts._active_holdings``).
+
+    A condition with no recognised mechanic does not count. The prefetches and the vow
+    checks are a fixed number of queries however many perks there are.
+    """
+    from django.db.models import Exists, OuterRef, Q  # noqa: PLC0415
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.conditions.inspection import (  # noqa: PLC0415
+        condition_template_prefetches,
+        inspect_condition_template,
+    )
+    from world.covenants.models import (  # noqa: PLC0415
+        VowAddedEffect,
+        VowSituationalPerk,
+        VowStatScaling,
+    )
+    from world.magic.constants import TargetKind  # noqa: PLC0415
+    from world.magic.models.perks import (  # noqa: PLC0415
+        ThreadPerk,
+        ThreadPerkAppliedCondition,
+        ThreadPerkDamageProfile,
+    )
+
+    def names_it(model: type) -> Exists:
+        return Exists(model.objects.filter(focus_pick=OuterRef("pk")))
+
+    def on_perk(model: type) -> Exists:
+        return Exists(model.objects.filter(perk=OuterRef("pk")))
+
+    reaches_a_cast = Q(target_kind__isnull=True) | Q(target_kind=TargetKind.TECHNIQUE)
+    has_cast_payload = (
+        ~Q(flat_intensity_delta=0)
+        | ~Q(narrative_snippet="")
+        | Q(on_perk(ThreadPerkDamageProfile))
+        | Q(on_perk(ThreadPerkAppliedCondition))
+    )
+    candidates = (
+        ThreadPerk.objects.filter(
+            ~names_it(VowAddedEffect), ~names_it(VowStatScaling), ~names_it(VowSituationalPerk)
+        )
+        .exclude(reaches_a_cast & has_cast_payload)
+        .select_related("condition_template")
+        .prefetch_related(*condition_template_prefetches(prefix="condition_template__"))
+        .order_by("name")
+    )
+    rows = tuple(
+        FlaggedRow(text=perk.name, url=reverse("admin:arxii_threadperk_change", args=[perk.pk]))
+        for perk in candidates
+        if perk.condition_template is None
+        or not inspect_condition_template(perk.condition_template).channels
+    )
+    if not rows:
+        return ProbeResult(present=True)
+    detail = f"{len(rows)} thread perk(s) do nothing: a player who buys one gains nothing."
+    return ProbeResult(
+        present=False, missing=tuple(row.text for row in rows), detail=detail, flagged=rows
+    )
+
+
 def _technique_gap_link(gap: str) -> str | None:
     """The Technique changelist filtered to one authoring gap (#4545).
 
@@ -1351,6 +1452,60 @@ def _probe_casting_style_skills() -> ProbeResult:
     if not rows:
         return ProbeResult(present=True)
     detail = f"{len(rows)} casting style(s) in use have no skill: casts in them add none."
+    return ProbeResult(
+        present=False, missing=tuple(row.text for row in rows), detail=detail, flagged=rows
+    )
+
+
+def _path_stat_count_text(name: str, stage: int, count: int) -> str:
+    """What staff do about one Path whose stat count is not its stage number (#5394)."""
+    if count == 0:
+        return f"{name} has no stat: choose {stage}"
+    held = f"{name} has {count} {'stat' if count == 1 else 'stats'}"
+    if count < stage:
+        return f"{held}: choose {stage - count} more"
+    return f"{held}: remove {count - stage}"
+
+
+def _probe_path_stat_counts() -> ProbeResult:
+    """Every active Path holds as many stats as its stage number (#5394).
+
+    Consumer: `world/magic/services/magic_skills.py` `path_stat_terms()`. A magic check
+    adds every stat of the roller's Path in full, and the ruled count is the Path's
+    stage number: "Level 1-2 paths have 1 stat ... Level 21 paths gain one, so 6", and
+    `PathStage` runs 1 to 6. The list is saved after its row, so no database constraint
+    holds the count; the Path admin refuses more stats than the stage number and allows
+    fewer, and a fixture load checks neither. A Path with no stat rolls its magic check
+    without one, which is a legal state while staff decide the stat, so the Path stays
+    listed here until its count matches. Each row links the Path's edit page.
+    """
+    from django.db.models import Count, F  # noqa: PLC0415
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.classes.models import Path  # noqa: PLC0415
+
+    paths = (
+        Path.objects.filter(is_active=True)
+        .annotate(stat_count=Count("stats"))
+        .exclude(stat_count=F("stage"))
+        .order_by("name")
+        .values_list("pk", "name", "stage", "stat_count")
+    )
+    rows = tuple(
+        FlaggedRow(
+            text=_path_stat_count_text(name, stage, count),
+            url=reverse("admin:arxii_path_change", args=[pk]),
+        )
+        for pk, name, stage, count in paths
+    )
+    if not rows:
+        return ProbeResult(present=True)
+    detail = (
+        f"{len(rows)} active Path(s) hold a number of stats other than their stage number. "
+        "A Path holds one stat for each stage: 1 for a Prospect Path, up to 6 for a "
+        "Transcendent one. A Path with no stat rolls its magic check without one. "
+        "Set the stats under Casting on the Path's page."
+    )
     return ProbeResult(
         present=False, missing=tuple(row.text for row in rows), detail=detail, flagged=rows
     )
@@ -2873,88 +3028,6 @@ def _probe_thread_resonance_ritual_web_payable() -> ProbeResult:
     return ProbeResult(present=True)
 
 
-def _probe_reswear_ritual() -> ProbeResult:
-    """A SERVICE ritual changes a chosen vow pick: the Rite of Re-swearing (#4940).
-
-    Consumer: `world/covenants/focus_picks.py reswear_ritual()`, which finds the rite by
-    its `service_function_path` (`RESWEAR_SERVICE_PATH`). The probe reads the same function.
-    """
-    from world.covenants.focus_picks import (  # noqa: PLC0415
-        RESWEAR_SERVICE_PATH,
-        reswear_ritual,
-    )
-
-    if reswear_ritual() is None:
-        return ProbeResult(
-            present=False,
-            missing=("the Rite of Re-swearing",),
-            detail=(
-                "No ritual changes a chosen vow pick: no SERVICE ritual has the service "
-                f"path {RESWEAR_SERVICE_PATH}."
-            ),
-        )
-    return ProbeResult(present=True)
-
-
-def _probe_single_reswear_ritual() -> ProbeResult:
-    """At most one SERVICE ritual carries the Re-swearing service path (#4940).
-
-    Consumer: `reswear_ritual()` hands the sheet's dialog and `vow reswear` the lowest-pk
-    one, while `PerformRitualAction` performs whichever a player names through `ritual`,
-    so a second row is a rite with its own costs that only the `ritual` command reaches.
-    Missing: the names of every row past the first.
-    """
-    from world.covenants.focus_picks import RESWEAR_SERVICE_PATH  # noqa: PLC0415
-    from world.magic.constants import RitualExecutionKind  # noqa: PLC0415
-    from world.magic.models import Ritual  # noqa: PLC0415
-
-    names = list(
-        Ritual.objects.filter(
-            execution_kind=RitualExecutionKind.SERVICE,
-            service_function_path=RESWEAR_SERVICE_PATH,
-        )
-        .order_by("pk")
-        .values_list("name", flat=True)
-    )
-    if len(names) > 1:
-        extra = tuple(names[1:])
-        return ProbeResult(
-            present=False,
-            missing=extra,
-            detail=(
-                f"{len(names)} rituals change a chosen vow pick; the sheet and vow reswear "
-                f"perform only {names[0]}. Remove or repoint: {', '.join(extra)}."
-            ),
-        )
-    return ProbeResult(present=True)
-
-
-def _probe_reswear_ritual_web_payable() -> ProbeResult:
-    """The Rite of Re-swearing asks only for components the sheet can pay (#4940).
-
-    Consumer: `reswear_options()` (the `reswear-options` endpoint behind the sheet's
-    Change picks dialog), which pays item-template and touchstone components from what
-    the character carries. A target-resonance offering needs a resonance the rite never
-    names, so every perform of a rite that asks for one is refused, on the web and on
-    telnet. Missing: the rite's name.
-    """
-    from world.covenants.focus_picks import reswear_ritual  # noqa: PLC0415
-
-    ritual = reswear_ritual()
-    if ritual is None:
-        return ProbeResult(present=True)
-    if ritual.requirements.filter(matches_target_resonance=True).exists():
-        return ProbeResult(
-            present=False,
-            missing=(ritual.name,),
-            detail=(
-                f"{ritual.name} asks for a target-resonance offering; the rite names no "
-                "resonance, so it can never be paid."
-            ),
-        )
-    return ProbeResult(present=True)
-
-
 def _probe_standoff_cause_glosses() -> ProbeResult:
     """Every cause other than None has an authored gloss (#4354)."""
     from world.combat.constants import CauseKind  # noqa: PLC0415
@@ -4466,7 +4539,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             consequence=(
                 "Soulfray cannot be found: no cast accrues Soulfray (the first cast "
-                "below the anima threshold raises ConditionTemplate.DoesNotExist), "
+                "that takes her below 0 anima raises ConditionTemplate.DoesNotExist), "
                 "the non-lethal cap and the safety checkpoint's death warning see no "
                 "stages, Audere never sees a Soulfray stage, and the Soulfray Stage "
                 "Builder lists nothing."
@@ -4822,52 +4895,6 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="Ritual",
         ),
         ContentDependency(
-            key="reswear-ritual",
-            label="Rite of Re-swearing",
-            tier=DependencyTier.REQUIRED,
-            consumer=(
-                "world/covenants/focus_picks.py reswear_ritual(), reswear_vow_pick(); "
-                "the sheet's Change picks dialog and vow reswear"
-            ),
-            consequence=(
-                "No ritual changes a chosen vow pick: the sheet's Change picks dialog says "
-                "so and vow reswear refuses, so a vow holder keeps every pick they chose "
-                "until staff make it on the Ritual admin page, choosing the Rite of "
-                "Re-swearing service, with its anima and components."
-            ),
-            probe=CustomProbe(fn=_probe_reswear_ritual),
-            admin_model="Ritual",
-        ),
-        ContentDependency(
-            key="reswear-ritual-single",
-            label="Only one Rite of Re-swearing",
-            tier=DependencyTier.TUNING,
-            consumer="world/covenants/focus_picks.py reswear_ritual() (lowest pk wins)",
-            consequence=(
-                "The sheet and vow reswear only ever perform the first rite with the "
-                "Re-swearing service path, with that one's anima and components; a second "
-                "row is reachable by name through the ritual command only."
-            ),
-            probe=CustomProbe(fn=_probe_single_reswear_ritual),
-            admin_model="Ritual",
-        ),
-        ContentDependency(
-            key="reswear-ritual-web-payable",
-            label="Rite of Re-swearing payable",
-            tier=DependencyTier.TUNING,
-            consumer=(
-                "world/covenants/focus_picks.py reswear_options(), frontend "
-                "ReswearDialog (item-template and touchstone components)"
-            ),
-            consequence=(
-                "A Rite of Re-swearing that asks for a target-resonance offering is refused "
-                "on every perform, on the sheet and by telnet, since the rite names no "
-                "resonance to pay it toward."
-            ),
-            probe=CustomProbe(fn=_probe_reswear_ritual_web_payable),
-            admin_model="Ritual",
-        ),
-        ContentDependency(
             key="stakes-escalation-curves",
             label="Stakes escalation curves",
             tier=DependencyTier.REQUIRED,
@@ -5077,6 +5104,19 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_casting_style_skills),
             admin_model="TechniqueStyle",
+        ),
+        ContentDependency(
+            key="path-stat-counts",
+            label="Stats on each active Path",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/magic_skills.py path_stat_terms()",
+            consequence=(
+                "A character on a Path with no stat rolls the magic check with the "
+                "technique's skill alone. A Path with fewer stats than its stage number "
+                "rolls fewer than it should, and a Path with more rolls more."
+            ),
+            probe=CustomProbe(fn=_probe_path_stat_counts),
+            admin_model="Path",
         ),
         ContentDependency(
             key="schooling-magic-skill-floors",
@@ -5804,12 +5844,12 @@ def _declarations() -> tuple[ContentDependency, ...]:
         ),
         ContentDependency(
             key="claimable-titles",
-            label="Claimable titles for house founding",
+            label="Claimable titles for defining a house",
             tier=DependencyTier.REQUIRED,
             consumer="world/societies/houses/creator.py:51 claimable_titles()",
             consequence=(
-                "Character creation's house-founding step has no title to claim, so no new landed "
-                "house can be founded."
+                "Character creation's define-a-house step has no undefined house to take, so no "
+                "new landed house can be defined."
             ),
             probe=FilteredRowProbe(
                 label="Title",
@@ -7012,16 +7052,43 @@ def _declarations() -> tuple[ContentDependency, ...]:
         ),
         ContentDependency(
             key="creation-flourishes",
-            label="Signature flourishes offered in character creation",
+            label="Thread perks offered in character creation",
             tier=DependencyTier.TUNING,
             consumer="world/magic/services/creation_personalization.py "
             "creation_personalization_options()",
-            consequence="The Gift stage offers no signature flourish.",
+            consequence="The Gift stage offers no flourish.",
             probe=FilteredRowProbe(
-                label="SignatureMotifBonus",
+                label="ThreadPerk",
                 filters=(("creation_point_cost__isnull", False),),
-                absent_detail="No signature bonus carries a creation_point_cost.",
+                absent_detail="No thread perk carries a creation_point_cost.",
             ),
+        ),
+        ContentDependency(
+            key="thread-perk-points",
+            label="Thread perk points per level",
+            tier=DependencyTier.REQUIRED,
+            consumer=(
+                "world/magic/services/perks.py _earned(), perk_points() and buy_thread_perk()"
+            ),
+            consequence=("No thread earns perk points, so a player cannot buy any thread perk."),
+            probe=CustomProbe(fn=_probe_perk_points_lane),
+            admin_model="ModifierLevelBaseline",
+        ),
+        ContentDependency(
+            key="thread-perks-that-do-nothing",
+            label="Thread perks that do nothing",
+            tier=DependencyTier.TUNING,
+            consumer=(
+                "world/magic/services/perks.py sync_thread_perks(); "
+                "world/magic/services/perk_casts.py; "
+                "world/covenants/focus_picks.py holder_has_pick()"
+            ),
+            consequence=(
+                "A player can buy this perk and gains nothing from it: no condition with an "
+                "effect, vow row or cast payload reaches her."
+            ),
+            probe=CustomProbe(fn=_probe_perks_that_do_nothing),
+            admin_model="ThreadPerk",
         ),
         ContentDependency(
             key="creation-forms",

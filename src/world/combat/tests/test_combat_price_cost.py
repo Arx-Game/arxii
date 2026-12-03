@@ -9,7 +9,6 @@ production round driver.
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock
 
 from django.test import TestCase
 
@@ -17,6 +16,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -102,9 +102,7 @@ class CombatPriceCheckedAtResolutionTests(TestCase):
         return encounter, sheet, action
 
     def _resolve(self, encounter) -> None:
-        resolve_round(
-            encounter, offense_check_fn=lambda *_a, **_k: MagicMock(success_level=2, outcome=None)
-        )
+        resolve_round(encounter, offense_check_fn=lambda *_a, **_k: make_check_result(2))
 
     def _price_rows(self, action) -> list:
         action.refresh_from_db()

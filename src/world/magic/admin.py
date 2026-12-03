@@ -88,8 +88,6 @@ from world.magic.models import (
     CompromiseActType,
     CorruptionConfig,
     CovenantRoleBlendConfig,
-    CrossingChoice,
-    CrossingOption,
     DistinctionResonanceGrant,
     DistinctionResonanceRankThreshold,
     DistinctionRitualGrant,
@@ -159,9 +157,6 @@ from world.magic.models import (
     SanctumPurgingRetentionAward,
     SceneEntryEndorsement,
     SettlingRite,
-    SignatureMotifBonus,
-    SignatureMotifBonusAppliedCondition,
-    SignatureMotifBonusDamageProfile,
     SineatingOutcomeAward,
     SoulfrayConfig,
     SoulTetherConfig,
@@ -216,7 +211,17 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentType,
 )
 from world.magic.models.kindling import THREAD_KINDLING_SITUATIONS
+from world.magic.models.perks import ThreadPerk, ThreadPerkConfig
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
+from world.magic.perk_admin_shared import (
+    PERK_REQUIREMENT_INLINES,
+    PerkSituationalBonusInline,
+    ThreadPerkAdminBase,
+    ThreadPerkAppliedConditionInline,
+    ThreadPerkDamageProfileInline,
+    ThreadPerkLimitInline,
+    points_lane_link,
+)
 from world.magic.services.facets import merge_facets
 from world.magic.services.glimpse import refresh_glimpse_state
 from world.magic.services.modifier_sizing import applied_condition_size_warnings
@@ -2170,8 +2175,6 @@ class MagicActivitySkillAdmin(admin.ModelAdmin):
 class SoulfrayConfigAdmin(admin.ModelAdmin):
     list_display = [
         "condition",
-        "soulfray_threshold_ratio",
-        "severity_scale",
         "deficit_scale",
         "resilience_check_type",
         "base_check_difficulty_level",
@@ -2631,6 +2634,52 @@ class ThreadAdmin(admin.ModelAdmin):
         # Threads are created by the weave and creation services, which write their rows.
         return False
 
+    def save_related(self, request, form, formsets, change) -> None:
+        """After the thread and its resonance rows are saved, bring its perks in line (#4458).
+
+        A staff edit can retire the thread, lower its level or change its resonance rows, and
+        each of those can make a held perk inactive. The sync is the only writer of the
+        condition a perk puts on its holder.
+        """
+        from world.magic.services.perks import sync_thread_perks  # noqa: PLC0415
+
+        super().save_related(request, form, formsets, change)
+        thread = form.instance
+        thread.owner.character.threads.invalidate()
+        sync_thread_perks(thread.owner)
+
+    def delete_model(self, request, obj) -> None:
+        """Delete the thread and the conditions its perks gave (#4458)."""
+        self._drop_perk_conditions([obj])
+        super().delete_model(request, obj)
+        self._sync_owners([obj])
+
+    def delete_queryset(self, request, queryset) -> None:
+        """Delete the threads and the conditions their perks gave (#4458)."""
+        threads = list(queryset.select_related("owner"))
+        self._drop_perk_conditions(threads)
+        super().delete_queryset(request, queryset)
+        self._sync_owners(threads)
+
+    @staticmethod
+    def _drop_perk_conditions(threads: list[Thread]) -> None:
+        """Remove the conditions the threads' perks gave, before the threads are deleted.
+
+        The holdings go with their thread, so afterwards nothing names the conditions.
+        """
+        from world.magic.services.perks import drop_perk_conditions  # noqa: PLC0415
+
+        drop_perk_conditions(threads)
+
+    @staticmethod
+    def _sync_owners(threads: list[Thread]) -> None:
+        """Refresh each owner's thread list, and restore a condition another thread still gives."""
+        from world.magic.services.perks import sync_thread_perks  # noqa: PLC0415
+
+        for owner in {thread.owner_id: thread.owner for thread in threads}.values():
+            owner.character.threads.invalidate()
+            sync_thread_perks(owner)
+
 
 @admin.register(ThreadLevelUnlock)
 class ThreadLevelUnlockAdmin(admin.ModelAdmin):
@@ -3059,103 +3108,6 @@ class TechniqueGrantAdmin(admin.ModelAdmin):
     list_display = ["technique", "item_template", "ritual", "verb", "acquisition_ap_cost"]
     list_filter = ["verb"]
     autocomplete_fields = ["technique", "item_template", "ritual"]
-
-
-class SignatureMotifBonusDamageProfileInline(admin.TabularInline):
-    """Damage-profile payload rows for a SignatureMotifBonus.
-
-    NOTE: applied in COMBAT casts only. A standalone (non-combat) cast of a
-    technique carrying a signed bonus deals no damage from these rows.
-    """
-
-    model = SignatureMotifBonusDamageProfile
-    extra = 0
-    autocomplete_fields = ["damage_type"]
-    verbose_name = "Damage Profile (combat casts only)"
-    verbose_name_plural = "Damage Profiles (combat casts only)"
-
-
-class SignatureMotifBonusAppliedConditionInline(admin.TabularInline):
-    """Applied-condition payload rows for a SignatureMotifBonus.
-
-    Fully wired on both cast paths (combat + non-combat) — no caveat needed.
-    """
-
-    model = SignatureMotifBonusAppliedCondition
-    formset = OneRowPerFormSet
-    extra = 0
-    autocomplete_fields = ["condition"]
-
-
-@admin.register(SignatureMotifBonus)
-class SignatureMotifBonusAdmin(admin.ModelAdmin):
-    """Staff-authored, Motif-gated additive bonus signed onto a TECHNIQUE thread.
-
-    Payload rows below carry differing wiring status — see each inline's help text
-    before authoring: capability grants are inert (no cast seam yet); damage
-    profiles apply in combat casts only; applied conditions are fully wired.
-    """
-
-    list_display = [
-        "name",
-        "required_facet",
-        "required_resonance",
-        "flat_intensity_delta",
-        "min_crossing_level",
-        "creation_point_cost",
-    ]
-    list_filter = ["required_facet", "required_resonance", "min_crossing_level"]
-    search_fields = ["name", "narrative_snippet"]
-    autocomplete_fields = [
-        "required_facet",
-        "required_resonance",
-        "discovery_achievement",
-    ]
-    inlines = [
-        SignatureMotifBonusDamageProfileInline,
-        SignatureMotifBonusAppliedConditionInline,
-    ]
-
-
-# =============================================================================
-# Trait crossing admin (#1989)
-# =============================================================================
-
-
-@admin.register(CrossingOption)
-class CrossingOptionAdmin(admin.ModelAdmin):
-    """Admin for the authored crossing option catalog."""
-
-    list_display = (
-        "name",
-        "target_kind",
-        "resonance",
-        "crossing_level",
-        "is_default",
-    )
-    list_filter = ("target_kind", "is_default", "crossing_level")
-    search_fields = ("name", "description")
-    autocomplete_fields = (
-        "resonance",
-        "condition_template",
-        "discovery_achievement",
-        "codex_entry",
-    )
-
-
-@admin.register(CrossingChoice)
-class CrossingChoiceAdmin(admin.ModelAdmin):
-    """Read-only admin for trait crossing choice receipts (provenance audit)."""
-
-    list_display = ("thread", "crossing_level", "option", "chosen_at")
-    list_filter = ("crossing_level",)
-    readonly_fields = ("thread", "crossing_level", "option", "chosen_at")
-
-    def has_add_permission(self, request):  # noqa: ARG002
-        return False
-
-    def has_change_permission(self, request, obj=None):  # noqa: ARG002
-        return False
 
 
 # ---------------------------------------------------------------------------
@@ -4668,3 +4620,55 @@ class SettlingRiteAdmin(PlayRowAdmin):
     list_select_related = ["character_sheet", "scene", "outcome"]
     raw_id_fields = ["character_sheet", "scene"]
     date_hierarchy = "performed_at"
+
+
+@admin.register(ThreadPerk)
+class ThreadPerkAdmin(ThreadPerkAdminBase):
+    """The one catalog of thread perks, for every kind of thread (#4458).
+
+    A perk says which threads it fits, when a thread can buy it, what it costs and what it
+    does. The cost is worked out from the value and the limits and is never typed in. The
+    form refuses a target that does not match the thread kind, a second target, and a
+    perk that requires itself.
+    """
+
+    inlines = [
+        ThreadPerkLimitInline,
+        ThreadPerkDamageProfileInline,
+        ThreadPerkAppliedConditionInline,
+        PerkSituationalBonusInline,
+        *PERK_REQUIREMENT_INLINES,
+    ]
+
+
+@admin.register(ThreadPerkConfig)
+class ThreadPerkConfigAdmin(admin.ModelAdmin):
+    """Singleton perk tuning: the action points a refund takes (#4759, #4458)."""
+
+    list_display = ("pk", "refund_ap_cost", "updated_at", "updated_by")
+    autocomplete_fields = ["updated_by"]
+    fields = ("refund_ap_cost", "perk_points_note", "updated_by")
+    readonly_fields = ("perk_points_note",)
+
+    @admin.display(description="Perk points")
+    def perk_points_note(self, obj: ThreadPerkConfig | None) -> str:  # noqa: ARG002
+        """Where the points a thread earns are set: they are not a number on this page."""
+        return format_html(
+            "Perk points are set in the Thread perk points lane on the "
+            '<a href="{}#panel-scaling">Scaling settings page</a>. '
+            '<a href="{}">Open the lane rows</a>.',
+            reverse("admin_tuning"),
+            points_lane_link(),
+        )
+
+    def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
+        """Prevent adding a second row; this is a pk=1 singleton."""
+        return not ThreadPerkConfig.objects.cached_exists()
+
+    def has_delete_permission(
+        self,
+        request: object,  # noqa: ARG002
+        obj: object = None,  # noqa: ARG002
+    ) -> bool:
+        """Prevent deleting the config."""
+        return False

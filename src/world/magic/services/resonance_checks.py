@@ -9,7 +9,7 @@ is reached only through ``Affinity.skill`` (ADR-4450).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -47,20 +47,28 @@ def affinity_skill_terms(affinity: Affinity) -> tuple[ExtraTraitTerm, ...]:
     return (ExtraTraitTerm(trait=skill, weight=Decimal(1)),) if skill is not None else ()
 
 
-def act_stat(check_type: CheckType) -> Trait | None:
+def act_stat(check_type: CheckType, extra_traits: Sequence[ExtraTraitTerm] = ()) -> Trait | None:
     """The stat an act's own roll weighed most, or None when it weighed no stat.
 
-    The STAT-type trait on ``check_type`` with the highest weight; ties go to the lowest
-    trait row. The bonus check swaps this in for its own stat.
+    The STAT-type trait with the highest weight among the rows on ``check_type`` and the
+    call-time terms the roll added (``extra_traits``); ties go to the lowest trait row.
+    A magic check carries its Path's stats as terms and none on its check type (#5394), so
+    a caller with a ``CastCheck`` passes its ``extra_traits``. The bonus check swaps this
+    in for its own stat.
     """
-    rows = [
-        row
+    weighed = [
+        (row.weight, row.trait)
         for row in CheckTypeTrait.objects.filter(check_type=check_type).select_related("trait")
         if row.trait.trait_type == TraitType.STAT
     ]
-    if not rows:
+    weighed.extend(
+        (term.weight, term.trait)
+        for term in extra_traits
+        if term.trait.trait_type == TraitType.STAT
+    )
+    if not weighed:
         return None
-    return max(rows, key=lambda row: (row.weight, -row.trait_id)).trait
+    return max(weighed, key=lambda pair: (pair[0], -pair[1].pk))[1]
 
 
 def _source_stat(source: str) -> Trait | None:

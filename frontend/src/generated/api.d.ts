@@ -857,7 +857,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description GET /api/almanach/realms/{id}/charter/: the founder ladder's defaults. */
+    /** @description GET /api/almanach/realms/{id}/charter/: the definer ladder's defaults. */
     get: operations['almanach_realms_charter_retrieve'];
     put?: never;
     post?: never;
@@ -1737,11 +1737,11 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Read-only GM staging catalog of reusable unit stat blocks (#2010).
+     * @description List a page of templates, reading each one's properties from one query.
      *
-     *     JUNIOR-trust GMs (or staff) browse this catalog rather than authoring
-     *     strength/morale/property/capability values from scratch when staging a
-     *     Battle; see ``world.battles.models.BattleUnitTemplate``.
+     *     Properties are identity-mapped rows that templates share, so a ``Prefetch`` of
+     *     them would hand one row's prefetch bookkeeping to every template that lists it.
+     *     The through rows are read once for the page instead and handed to the serializer.
      */
     get: operations['battles_unit_templates_list'];
     put?: never;
@@ -4223,7 +4223,7 @@ export interface paths {
      *     Empty list until the draft has both a selected tradition and a selected path.
      *     Delegates availability resolution to ``world.magic.services.cg_catalog
      *     .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-     *     signature) techniques for this path is excluded.
+     *     grant) techniques for this path is excluded.
      */
     get: operations['character_creation_gifts_list'];
     put?: never;
@@ -4250,7 +4250,7 @@ export interface paths {
      *     Empty list until the draft has both a selected tradition and a selected path.
      *     Delegates availability resolution to ``world.magic.services.cg_catalog
      *     .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-     *     signature) techniques for this path is excluded.
+     *     grant) techniques for this path is excluded.
      */
     get: operations['character_creation_gifts_retrieve'];
     put?: never;
@@ -4599,7 +4599,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description List technique options (pool U signature) for a draft's (path, gift, tradition)
+     * @description List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
      *     pick during CG (#2426).
      *
      *     Query params:
@@ -4628,7 +4628,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description List technique options (pool U signature) for a draft's (path, gift, tradition)
+     * @description List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
      *     pick during CG (#2426).
      *
      *     Query params:
@@ -5196,8 +5196,9 @@ export interface paths {
      * @description Grant a giftless sheet its magic, as CG's magic stage would (#4224).
      *
      *     The CG stage's structural rules hold (a gift the tradition offers on the sheet's
-     *     path, available finished techniques within the pick limit, a resonance, an anima
-     *     stat and skill); its costs do not. Changing magic that exists is out of scope.
+     *     path, available finished techniques within the pick limit, a resonance); its costs
+     *     do not. Staff pick no stat or skill: the character's magic check rolls her Path's
+     *     (#5394), and no anima ritual is made. Changing magic that exists is out of scope.
      */
     post: operations['character_sheets_staff_magic_create'];
     delete?: never;
@@ -5781,6 +5782,52 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/checks/call-preview/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description A called check as each named roller will see it, for the GM's picker (#5373).
+     *
+     *     GM or staff only, as ``CallForCheckAction`` and the GM catalog are. The query serializer
+     *     ``CheckCallPreviewQuerySerializer`` then asks that the requester run the named scene, or be
+     *     staff. It writes nothing and rolls nothing.
+     */
+    get: operations['checks_call_preview_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/checks/card/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description A catalog check at a GM word, as one of the requester's own characters would roll it
+     *     (#5373).
+     *
+     *     The query is validated by ``CheckCardQuerySerializer``, which holds ``character_id`` to the
+     *     characters the requester plays. It writes nothing and rolls nothing.
+     */
+    get: operations['checks_card_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/checks/check-call-targets/': {
     parameters: {
       query?: never;
@@ -5901,17 +5948,18 @@ export interface paths {
     /**
      * @description Read-only endpoint for ConsequenceOutcome records.
      *
-     *     Returns the roulette display recomputed on every read — from the persisted
-     *     pool + selected_consequence, or, when pool is None (#865), reconstructed from
-     *     the authored approach/template consequence links.
+     *     Each row carries the check line (check, difficulty word, rank gap and result) and,
+     *     for the roller and staff, the roll's modifiers as size words.
      *
      *     Queryset scoping:
      *     - Staff users see all outcomes.
      *     - Non-staff users see outcomes for characters they own
      *       (chain: ConsequenceOutcome.character → CharacterSheet.character →
      *       ObjectDB.db_account == request.user), AND outcomes whose scene they
-     *       participate in (#866) — reached via combat_interaction.scene or
-     *       challenge_record.challenge_instance.situation_instance.scene.
+     *       participate in (#866) — reached via combat_interaction.scene,
+     *       challenge_record.challenge_instance.situation_instance.scene, or an
+     *       action_interaction in a scene they participate in that they can read in the
+     *       Interaction feed (``Interaction.objects.readable_by``).
      *
      *     Write operations are intentionally absent — outcomes are append-only and
      *     written by the resolution pipeline.
@@ -5935,22 +5983,45 @@ export interface paths {
     /**
      * @description Read-only endpoint for ConsequenceOutcome records.
      *
-     *     Returns the roulette display recomputed on every read — from the persisted
-     *     pool + selected_consequence, or, when pool is None (#865), reconstructed from
-     *     the authored approach/template consequence links.
+     *     Each row carries the check line (check, difficulty word, rank gap and result) and,
+     *     for the roller and staff, the roll's modifiers as size words.
      *
      *     Queryset scoping:
      *     - Staff users see all outcomes.
      *     - Non-staff users see outcomes for characters they own
      *       (chain: ConsequenceOutcome.character → CharacterSheet.character →
      *       ObjectDB.db_account == request.user), AND outcomes whose scene they
-     *       participate in (#866) — reached via combat_interaction.scene or
-     *       challenge_record.challenge_instance.situation_instance.scene.
+     *       participate in (#866) — reached via combat_interaction.scene,
+     *       challenge_record.challenge_instance.situation_instance.scene, or an
+     *       action_interaction in a scene they participate in that they can read in the
+     *       Interaction feed (``Interaction.objects.readable_by``).
      *
      *     Write operations are intentionally absent — outcomes are append-only and
      *     written by the resolution pipeline.
      */
     get: operations['checks_consequence_outcomes_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/checks/difficulty-words/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The six words a GM picks a difficulty from, each with the rank gap it stands for (#5373).
+     *
+     *     A fixed list of six, so it carries no filters or pagination (the shape of
+     *     ``CharacterPurseView``: an ``APIView`` for a read that is not a list of rows).
+     */
+    get: operations['checks_difficulty_words_list'];
     put?: never;
     post?: never;
     delete?: never;
@@ -8603,58 +8674,6 @@ export interface paths {
     put?: never;
     /** @description POST /api/covenants/character-roles/{id}/leave/ — voluntary self-leave. */
     post: operations['covenants_character_roles_leave_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/covenants/character-roles/reswear-options/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description GET /api/covenants/character-roles/reswear-options/?character_sheet=<id>
-     *
-     *     The Rite of Re-swearing for the sheet's Change picks dialog (#4940): the rite's
-     *     id, its action point and anima costs, the components it asks for, and the
-     *     character's carried items that pay them. Read-only and self-only, the same
-     *     ``MayPlayCatalogSheet`` rule as ``vow-picks``. Performing goes through
-     *     ``POST /api/magic/rituals/perform/`` with ``kwargs: {old_pick_id, new_pick_id,
-     *     covenant_id}`` and ``components: component_ids``.
-     */
-    get: operations['covenants_character_roles_reswear_options_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/covenants/character-roles/vow-picks/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description GET /api/covenants/character-roles/vow-picks/?character_sheet=<id>
-     *
-     *     Every focus pick each of the character's primary vows offers, by level, with
-     *     the chosen ones marked and the locked ones saying why (#4929). Read-only and
-     *     self-only: a player reads only a character they play now; staff read any.
-     *     Choosing goes through the action dispatch (``choose_vow_focus_pick``). Who may
-     *     read is ``MayPlayCatalogSheet`` (a 400 for a malformed id, a 404 for a sheet the
-     *     requester may not play).
-     */
-    get: operations['covenants_character_roles_vow_picks_list'];
-    put?: never;
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -15279,71 +15298,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/magic/crossing/pending/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description Read-only inbox of pending crossing offers (#1989).
-     *
-     *     GET /api/magic/crossing/pending/
-     *     GET /api/magic/crossing/pending/{id}/
-     */
-    get: operations['magic_crossing_pending_list'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/magic/crossing/pending/{id}/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description Read-only inbox of pending crossing offers (#1989).
-     *
-     *     GET /api/magic/crossing/pending/
-     *     GET /api/magic/crossing/pending/{id}/
-     */
-    get: operations['magic_crossing_pending_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/magic/crossing/respond/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description Pick an option for a pending crossing offer (#1989).
-     *
-     *     POST /api/magic/crossing/respond/  {offer_id, option_id}
-     */
-    post: operations['magic_crossing_respond_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/magic/dramatic-moment-tags/': {
     parameters: {
       query?: never;
@@ -16976,78 +16930,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/magic/signatures/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description List available bonuses and set/clear the signature bonus on a Thread.
-     *
-     *     ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-     *     ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-     *     ``SignatureMotifBonus`` catalog row, then dispatch
-     *     :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-     */
-    get: operations['magic_signatures_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/magic/signatures/clear/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description List available bonuses and set/clear the signature bonus on a Thread.
-     *
-     *     ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-     *     ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-     *     ``SignatureMotifBonus`` catalog row, then dispatch
-     *     :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-     */
-    post: operations['magic_signatures_clear_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/magic/signatures/set/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * @description List available bonuses and set/clear the signature bonus on a Thread.
-     *
-     *     ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-     *     ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-     *     ``SignatureMotifBonus`` catalog row, then dispatch
-     *     :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-     */
-    post: operations['magic_signatures_set_create'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/magic/sineating-options/': {
     parameters: {
       query?: never;
@@ -17642,6 +17524,146 @@ export interface paths {
     };
     /** @description Return the Thread Hub summary for the acting character. */
     get: operations['magic_thread_hub_summary_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    get: operations['magic_thread_perks_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/{id}/refund/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    post: operations['magic_thread_perks_refund_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/{id}/rename/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    post: operations['magic_thread_perks_rename_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/buy/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    post: operations['magic_thread_perks_buy_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/held/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description A thread's perk screen and the three things a player does on it (#4458).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    get: operations['magic_thread_perks_held_list'];
     put?: never;
     post?: never;
     delete?: never;
@@ -29685,7 +29707,7 @@ export interface components {
       readonly realm_id: number;
       readonly house_id: number | null;
       readonly holder_id: number | null;
-      /** @description Vacant slot set aside for the Phase D house creator. */
+      /** @description An undefined house a player may define in character creation */
       is_claimable?: boolean;
     };
     /** @description A union kind, for Add spouse. */
@@ -29890,8 +29912,7 @@ export interface components {
       approach_id: number;
       group_id: number;
       name: string;
-      grade: string;
-      grade_label: string;
+      card: components['schemas']['CheckCard'];
       check_caption: string;
       levers: components['schemas']['LeverView'][];
       hits_revealed_drive: boolean;
@@ -30119,6 +30140,35 @@ export interface components {
       readonly technique_name: string;
       readonly effective_cost: number;
       readonly soulfray_warning: components['schemas']['SoulfrayWarning'] | null;
+    };
+    /**
+     * @description One perk a thread is offered: its cost, what stands in the way and any kept text.
+     *
+     *     ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
+     *     last time this thread held the perk, so buying it again can bring the text back.
+     *     ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
+     *     or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
+     *     lines.
+     */
+    AvailableThreadPerk: {
+      readonly perk_id: number;
+      readonly staff_name: string;
+      readonly staff_description: string;
+      readonly description_guidance: string;
+      readonly resonance: components['schemas']['PerkTag'] | null;
+      readonly affinity: components['schemas']['PerkTag'] | null;
+      readonly cost: number;
+      readonly can_buy: boolean;
+      readonly blocked_reason: string;
+      readonly effects: string[];
+      readonly points_short: number;
+      readonly resonance_points_needed: number;
+      readonly resonance_points_have: number;
+      /** @description The required perk under the name its holder reads: hers when held, else staff's. */
+      readonly requires_name: string;
+      readonly requires_held: boolean;
+      readonly refunded_custom_name: string;
+      readonly refunded_custom_description: string;
     };
     /**
      * @description * `private` - Private
@@ -30480,21 +30530,15 @@ export interface components {
     /**
      * @description Read-only mirror of :class:`world.missions.types.BeatInvocation` (#4333).
      *
-     *     The acting player's own view: their call line, the outcome line, the bonus
-     *     and the check's points and ranks before and after it. Never the d100 roll.
+     *     The acting player's own view: their call line, the outcome line, the bonus's size word and the
+     *     favor roll's check line (the fields of ``CheckLineSerializer``). Never the d100 roll.
      */
     BeatInvocation: {
       call_line: string;
       outcome_line: string;
-      bonus: number;
+      bonus_size: string;
       bonus_label: string;
-      check_type_name: string;
-      points_before_bonus: number;
-      total_points: number;
-      roller_rank: string | null;
-      target_rank: string | null;
-      rank_difference: number;
-      rank_difference_without_bonus: number | null;
+      readonly check_line: components['schemas']['CheckLine'];
     };
     /**
      * @description * `situation` - Situation
@@ -30609,6 +30653,7 @@ export interface components {
       readonly reasons: string[];
       rolls_check: boolean;
       readonly feeds: components['schemas']['KindledFeed'][];
+      check_card: components['schemas']['CheckCard'] | null;
     };
     /**
      * @description * `success` - Success
@@ -31542,7 +31587,7 @@ export interface components {
       /** @description What a new player reads about their parents here. Blank shows nothing. */
       readonly parentage_note: string;
       /**
-       * @description Highest seat tier a founder raised here may define (#3983); blank = any.
+       * @description Highest seat tier a player may define on this Upbringing (#3983); blank = any.
        *
        *     * `empire` - Empire
        *     * `kingdom` - Kingdom
@@ -31559,10 +31604,10 @@ export interface components {
       readonly slots: components['schemas']['OriginTemplateSlot'][];
     };
     /**
-     * @description One flourish, form or price a CG pick can take (#4099). All text is authored.
+     * @description One perk, form or price a CG pick can take (#4099). All text is authored.
      *
      *     ``consumes`` / ``inflicts`` are a price's real cost (always empty / null for a
-     *     flourish or a form), so a player sees what a price spends before choosing it.
+     *     perk or a form), so a player sees what a price spends before choosing it.
      */
     CGPersonalizationOption: {
       id: number;
@@ -31739,6 +31784,21 @@ export interface components {
       readonly name: string;
       readonly description: string;
     };
+    /** @description One outcome inside a check card's result; read-only. */
+    CardOutcome: {
+      label: string | null;
+      hidden: boolean;
+      can_kill: boolean;
+      weight_percent: number;
+    };
+    /** @description One success level of a check card; read-only. */
+    CardResult: {
+      success_level: number;
+      name: string;
+      chance_percent: number | null;
+      can_kill: boolean;
+      outcomes: components['schemas']['CardOutcome'][];
+    };
     /**
      * @description One row of a scene's cast list (#4418): a named NPC or a crowd, and who plays it.
      *
@@ -31798,6 +31858,7 @@ export interface components {
       readonly control: number;
       readonly effective_anima_cost: number;
       readonly surroundings: components['schemas']['SurroundingsLine'][];
+      readonly soulfray_warning: components['schemas']['SoulfrayWarning'] | null;
     };
     /** @description Nested pull declaration on the cast endpoint (#854). */
     CastPullRequestRequest: {
@@ -32513,6 +32574,7 @@ export interface components {
       defer_parents?: boolean;
       readonly second_parent_species: number;
       readonly height_band: components['schemas']['HeightBand'];
+      readonly height_bands: components['schemas']['HeightBand'][];
       height_inches?: number | null;
       readonly build: components['schemas']['Build'];
       readonly selected_path: components['schemas']['Path'];
@@ -32569,6 +32631,7 @@ export interface components {
       };
       readonly age_min: number;
       readonly age_max: number;
+      readonly career_points_unspent: number;
       readonly ic_month_names: string[];
       readonly bundled_distinctions: {
         [key: string]: unknown;
@@ -32787,23 +32850,68 @@ export interface components {
       spent: number;
       locked: number;
     };
+    /** @description A called check as each named roller will see it (``gm_words.CheckCallPreview``). */
+    CheckCallPreview: {
+      story_level: number | null;
+      rollers: components['schemas']['CheckCallPreviewRoller'][];
+    };
+    /** @description One roller of a called check: their level and the word and gap they will see. */
+    CheckCallPreviewRoller: {
+      sheet_id: number;
+      name: string;
+      level: number;
+      difficulty_word: string | null;
+      rank_gap: number | null;
+    };
     /**
      * @description Read-only payload for one of the requesting player's pending check calls (#3295).
      *
      *     Mirrors ``GMSummonOfferSerializer``'s shape: answer/decline dispatch through
      *     the generic REGISTRY action-dispatch endpoint (``answer_check_call``/
-     *     ``decline_check_call``) rather than a DRF action here.
+     *     ``decline_check_call``) rather than a DRF action here. ``check_card`` is the called
+     *     check as the target's own character will roll it: the GM's word measured from the
+     *     scene's story level, or from the character's own level when the story has none.
      */
     CheckCallTarget: {
       readonly id: number;
       readonly call_id: number;
       readonly check_type_name: string;
-      readonly band: string;
-      readonly band_label: string;
+      readonly check_card: components['schemas']['CheckCard'];
       readonly caller_display_name: string;
       readonly scene_id: number;
       /** Format: date-time */
       readonly created_at: string;
+    };
+    /** @description A check described before the roll (``world.checks.display.CheckCard``); read-only. */
+    CheckCard: {
+      check_name: string;
+      difficulty_word: string | null;
+      rank_gap: number | null;
+      can_kill: boolean;
+      results: components['schemas']['CardResult'][];
+      modifiers: components['schemas']['ModifierLine'][];
+    };
+    /**
+     * @description The public part of a recorded roll: its check, word, gap and result; read-only.
+     *
+     *     Carries no modifier field and no character sheet id, so it is the same for everyone who
+     *     receives it. The roller is named by the face the roll was made under. ``roller_personas``
+     *     in the serializer context, built once per page by ``roller_personas``, holds that face;
+     *     a line serialized alone builds it for its own row.
+     */
+    CheckLine: {
+      readonly outcome_id: number;
+      readonly roller_persona_id: number | null;
+      readonly roller_name: string;
+      readonly check_name: string;
+      readonly difficulty_word: string | null;
+      /** @description The whole rank gap the roll was read on. Null for a contest or a roll with no chart. */
+      readonly rank_gap: number | null;
+      readonly success_level: number | null;
+      readonly success_level_name: string;
+      readonly outcome_label: string;
+      readonly can_kill: boolean;
+      readonly is_critical: boolean;
     };
     /** @description Frontend supplies ``submitted_by_persona``; the account is server-derived (#3295). */
     CheckProposalCreate: {
@@ -32898,7 +33006,7 @@ export interface components {
       definition: number;
       options?: number[];
     };
-    /** @description The founder's optional estate pitch (#3983 Plan B). */
+    /** @description The definer's optional estate pitch (#3983 Plan B). */
     ClaimEstateRequest: {
       /** @default  */
       name: string;
@@ -32906,7 +33014,7 @@ export interface components {
       description: string;
     };
     /**
-     * @description One founder-written kin row (#3983 Plan B); converted to a
+     * @description One definer-written kin row (#3983 Plan B); converted to a
      *     ``ClaimKinDraft`` by ``HouseClaimSubmitSerializer.validate()``.
      */
     ClaimKinDraftRequest: {
@@ -32924,7 +33032,7 @@ export interface components {
       is_household: boolean;
     };
     /**
-     * @description One founder-written land row for a rung of the claimed chain (#3983
+     * @description One definer-written land row for a rung of the claimed chain (#3983
      *     Plan B); converted to a ``ClaimLandDraft`` by
      *     ``HouseClaimSubmitSerializer.validate()``.
      */
@@ -32939,7 +33047,7 @@ export interface components {
       land_shapes?: string[];
     };
     /**
-     * @description One founder-written day of remembrance (#4206); converted to a
+     * @description One definer-written day of remembrance (#4206); converted to a
      *     ``ClaimObservanceDraft`` by ``HouseClaimSubmitSerializer.validate()``.
      *     Calendar bounds are checked by the service's shared gate.
      */
@@ -33414,8 +33522,8 @@ export interface components {
       break_free_mode: string;
       /** @description The check Break Free rolls; null when it cannot be shaken off. */
       break_free_check_name: string | null;
-      /** @description The Break Free check's difficulty in points; null when it cannot be shaken off. */
-      break_free_difficulty: number | null;
+      /** @description The Break Free check as the bearer rolls it; null when it cannot be shaken off. */
+      break_free_card: components['schemas']['CheckCard'] | null;
     };
     /** @description One action's cost under a compulsion (#4802). Schema-only. */
     CompulsionActionCost: {
@@ -33423,10 +33531,9 @@ export interface components {
       action_key: string;
       /** @description The action's display label; null when it has none. */
       label: string | null;
-      difficulty: number;
+      /** @description The resist roll for this action, at the difficulty it needs. */
+      check_card: components['schemas']['CheckCard'];
       forbidden: boolean;
-      /** @description What is added to the difficulty because the compulsion forbids the action. */
-      extra_difficulty: number;
     };
     /** @description Serializer for condition categories. */
     ConditionCategory: {
@@ -33523,12 +33630,12 @@ export interface components {
        */
       readonly source_description: string;
       /**
-       * @description For a held nudge, which part of the cast offers it: technique, signature or vow
-       *     (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
+       * @description For a held nudge, which part of the cast offers it: technique, thread perk or vow
+       *     perk (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
        */
       readonly nudge_source: string | null;
       /**
-       * @description For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+       * @description For a held nudge, the thread perk's or vow perk's name ("" for the technique itself).
        *     None for a condition that is not waiting for an answer (#5347).
        */
       readonly nudge_source_name: string | null;
@@ -33687,31 +33794,33 @@ export interface components {
       blacklist_actor: boolean;
     };
     /**
-     * @description Read serializer for ConsequenceOutcome.
+     * @description Read serializer for ConsequenceOutcome: the check line plus the roller's detail.
      *
-     *     Recomputes the roulette display on every read from the persisted pool +
-     *     selected_consequence so the frontend always receives the full weighted
-     *     roulette (outcome_display) rather than storing it.
-     *
-     *     When pool is None (challenge-based resolution), the roulette is
-     *     reconstructed from the authored consequence links on the approach and
-     *     challenge template — no pool is stored; no denormalization occurs.
-     *
-     *     Interaction sources are exposed as plain integer ids to avoid touching the
-     *     range-partitioned arxii_interaction table at serialization time.
+     *     ``modifiers`` lists the roll's modifiers as size words for the roller and staff, and is
+     *     empty for everyone else. Interaction sources are exposed as plain integer ids; the table
+     *     is read only to name the face each roll was made under (``roller_personas``).
      */
     ConsequenceOutcome: {
+      readonly outcome_id: number;
+      readonly roller_persona_id: number | null;
+      readonly roller_name: string;
+      readonly check_name: string;
+      readonly difficulty_word: string | null;
+      /** @description The whole rank gap the roll was read on. Null for a contest or a roll with no chart. */
+      readonly rank_gap: number | null;
+      readonly success_level: number | null;
+      readonly success_level_name: string;
+      readonly outcome_label: string;
+      readonly can_kill: boolean;
+      readonly is_critical: boolean;
       readonly id: number;
-      /** @description The character this sheet belongs to */
-      readonly character: number;
+      readonly character: number | null;
       readonly check_type: number;
       /** @description The ConsequencePool used for roulette selection. Null for plain (non-template) challenge resolutions whose roulette is reconstructed on read from the authored consequence links rather than persisted as a derived pool. */
       readonly pool: number | null;
       readonly selected_consequence: number | null;
-      readonly modifier_total: number;
       readonly summary: string;
-      readonly outcome_display: components['schemas']['OutcomeDisplayRow'][];
-      readonly modifiers: components['schemas']['ConsequenceOutcomeModifier'][];
+      readonly modifiers: components['schemas']['ModifierLine'][];
       readonly combat_interaction_id: number;
       readonly challenge_record_id: number;
       readonly action_interaction_id: number | null;
@@ -33721,50 +33830,6 @@ export interface components {
       /** Format: date-time */
       readonly created_at: string;
     };
-    /** @description Serializes a single snapshotted modifier contribution. */
-    ConsequenceOutcomeModifier: {
-      source_kind: components['schemas']['ConsequenceOutcomeModifierSourceKindEnum'];
-      source_label: string;
-      value: number;
-    };
-    /**
-     * @description * `condition` - Condition
-     *     * `rollmod` - Roll Modifier
-     *     * `scene` - Surroundings
-     *     * `equipment` - Equipment
-     *     * `fashion` - Fashion
-     *     * `character` - Character
-     *     * `effort` - Effort
-     *     * `fatigue` - Fatigue
-     *     * `strain` - Strain
-     *     * `affinity` - Affinity
-     *     * `pull` - Combat Pull
-     *     * `relationship` - Relationship
-     *     * `capability` - Capability
-     *     * `soulfray` - Soulfray
-     *     * `favor` - Favor
-     *     * `technique` - Technique roll
-     *     * `botch_immunity` - Cannot botch
-     * @enum {string}
-     */
-    ConsequenceOutcomeModifierSourceKindEnum:
-      | 'condition'
-      | 'rollmod'
-      | 'scene'
-      | 'equipment'
-      | 'fashion'
-      | 'character'
-      | 'effort'
-      | 'fatigue'
-      | 'strain'
-      | 'affinity'
-      | 'pull'
-      | 'relationship'
-      | 'capability'
-      | 'soulfray'
-      | 'favor'
-      | 'technique'
-      | 'botch_immunity';
     /** @description Read-only serializer for the curated technique-cast consequence-pool catalog. */
     ConsequencePoolCatalog: {
       readonly id: number;
@@ -34211,17 +34276,6 @@ export interface components {
       thread_id: number;
       unlocked_level: number;
       xp_spent: number;
-    };
-    /** @description Request shape for the player's crossing option pick. */
-    CrossingRespondRequest: {
-      offer_id: number;
-      option_id: number;
-    };
-    /** @description Read serializer for CrossingResult (crossing.py dataclass). */
-    CrossingResult: {
-      option_name: string;
-      effect_kind: string;
-      crossing_level: number;
     };
     /** @description Read serializer for CrossoverInvite records (#2002). */
     CrossoverInvite: {
@@ -37317,6 +37371,12 @@ export interface components {
      * @enum {string}
      */
     GMTableStatusEnum: 'active' | 'archived';
+    /** @description One word a GM can pick: its stored key, the chart name at its gap and the gap. */
+    GMWord: {
+      key: string;
+      word: string;
+      rank_gap: number;
+    };
     /**
      * @description One picture as a viewer's Gallery shows it.
      *
@@ -37859,8 +37919,7 @@ export interface components {
       drives: components['schemas']['DriveView'][];
       revealed_faction_rules: string[];
       read_check: string;
-      read_grade: string;
-      read_grade_label: string;
+      read_card: components['schemas']['CheckCard'] | null;
       morale_state: string;
       terms_morale_ease: number;
       emboldened: boolean;
@@ -37926,6 +37985,13 @@ export interface components {
     HeldPosition: {
       readonly position_id: number;
       readonly holder_names: string[];
+    };
+    /** @description Every held perk on one live thread, for the character sheet's read-only list. */
+    HeldThreadPerks: {
+      readonly thread_id: number;
+      readonly thread_name: string;
+      readonly target_kind: string;
+      readonly owned: components['schemas']['OwnedThreadPerk'][];
     };
     /** @description One entry with its main text, the text telnet ``help`` prints. */
     HelpEntryDetail: {
@@ -38064,7 +38130,7 @@ export interface components {
     };
     /**
      * @description A holding kind a template plants on the seat domain at finalization
-     *     (#3983 Plan B) — lets the founder Lands leaf show what a rung produces.
+     *     (#3983 Plan B) — lets the definer Lands leaf show what a rung produces.
      */
     HoldingKindOption: {
       readonly id: number;
@@ -38108,15 +38174,15 @@ export interface components {
     HouseCharterQuestion: {
       readonly id: number;
       name: string;
-      /** @description Player-facing question the founder answers by picking options. */
+      /** @description Player-facing question the definer answers by picking options. */
       prompt: string;
       min_picks?: number;
       max_picks?: number;
-      /** @description The pick on this question is the house's patron (Organization.patron), fixed at founding (#4205). Its choices are the gods of patron_tradition (#5110), not options; at most one such question per template. */
+      /** @description The pick on this question is the house's patron (Organization.patron), fixed when the house is defined (#4205). Its choices are the gods of patron_tradition (#5110), not options; at most one such question per template. */
       sets_patron?: boolean;
       readonly options: components['schemas']['HouseCharterOption'][];
     };
-    /** @description One founder-written kin row, as CG echoes it back (#3983 Plan B). */
+    /** @description One definer-written kin row, as CG echoes it back (#3983 Plan B). */
     HouseClaimKin: {
       name?: string;
       relation: components['schemas']['RelationEnum'];
@@ -38128,7 +38194,7 @@ export interface components {
       is_household?: boolean;
       sort_order?: number;
     };
-    /** @description One founder-written land row, as CG echoes it back (#3983 Plan B). */
+    /** @description One definer-written land row, as CG echoes it back (#3983 Plan B). */
     HouseClaimLand: {
       readonly title_id: number;
       land_name?: string;
@@ -38136,7 +38202,7 @@ export interface components {
       hall_name?: string;
       readonly land_shapes: string[];
     };
-    /** @description One founder-written day of remembrance, as CG echoes it back (#4206). */
+    /** @description One definer-written day of remembrance, as CG echoes it back (#4206). */
     HouseClaimObservance: {
       ic_month: number;
       ic_day: number;
@@ -38168,7 +38234,7 @@ export interface components {
       estate_description?: string;
       readonly estate_district_id: number | null;
       /**
-       * @description Where the founder's own character sits relative to the head of house (#3983).
+       * @description Where the definer's own character sits relative to the head of house (#3983).
        *
        *     * `head` - Head of house
        *     * `mother` - Mother
@@ -38430,7 +38496,7 @@ export interface components {
       name?: string;
       tier: components['schemas']['TierE4cEnum'];
       readonly holder_name: string;
-      /** @description Vacant slot set aside for the Phase D house creator. */
+      /** @description An undefined house a player may define in character creation */
       is_claimable?: boolean;
     };
     /**
@@ -38692,6 +38758,7 @@ export interface components {
       readonly dramatic_moment_tags: {
         [key: string]: unknown;
       }[];
+      readonly check_lines: components['schemas']['CheckLine'][];
       /**
        * @description The event this row narrates (#4101), e.g. "part of X's Crossing".
        *
@@ -38959,6 +39026,7 @@ export interface components {
       readonly dramatic_moment_tags: {
         [key: string]: unknown;
       }[];
+      readonly check_lines: components['schemas']['CheckLine'][];
       /**
        * @description The event this row narrates (#4101), e.g. "part of X's Crossing".
        *
@@ -39158,22 +39226,8 @@ export interface components {
     InvocationBonusRow: {
       outcome_name: string;
       success_level: number;
-      bonus: number;
-    };
-    /** @description How hard an invocation check is for the acting character, and why (#4333). */
-    InvocationDifficulty: {
-      base_points: number;
-      base_band: string;
-      readonly base_band_label: string;
-      eases: components['schemas']['InvocationEase'][];
-      points: number;
-      band: string;
-      readonly band_label: string;
-    };
-    /** @description One labelled ease on the invocation check (#4333). */
-    InvocationEase: {
-      label: string;
-      points: number;
+      has_bonus: boolean;
+      size: string;
     };
     /**
      * @description One being the acting character could call on (#4333). ``refusal`` is the
@@ -39187,7 +39241,8 @@ export interface components {
       refusal: string;
       uses_left: number;
       uses_per_week: number;
-      difficulty: components['schemas']['InvocationDifficulty'] | null;
+      check_card: components['schemas']['CheckCard'] | null;
+      eased_by: components['schemas']['ModifierLine'][];
       worn: components['schemas']['WornMeaning'] | null;
     };
     /** @description The Call on favor picker's data: the beings and the bonus by result. */
@@ -40187,7 +40242,6 @@ export interface components {
       }[];
       next_candidate_cursor: string | null;
       action: components['schemas']['PlayerAction'] | null;
-      risk: components['schemas']['MenuRisk'] | null;
     };
     MenuGroup: {
       key: components['schemas']['KeyDbaEnum'];
@@ -40218,16 +40272,6 @@ export interface components {
       option_id?: number;
       descriptor?: string;
       blend?: boolean;
-    };
-    MenuRisk: {
-      known: boolean;
-      character_loss_possible: boolean | null;
-      outcomes: components['schemas']['MenuRiskOutcome'][];
-    };
-    MenuRiskOutcome: {
-      stage: string;
-      tier: string;
-      character_loss: boolean;
     };
     MenuTarget: {
       kind: components['schemas']['MenuTargetKindEnum'];
@@ -41377,6 +41421,19 @@ export interface components {
       /** @description Order for display purposes (lower values appear first) */
       display_order?: number;
     };
+    /** @description One modifier line of a check card: its label, size word and direction; read-only. */
+    ModifierLine: {
+      label: string;
+      size: string;
+      direction: components['schemas']['ModifierLineDirectionEnum'];
+    };
+    /**
+     * @description * `bonus` - bonus
+     *     * `penalty` - penalty
+     *     * `note` - note
+     * @enum {string}
+     */
+    ModifierLineDirectionEnum: 'bonus' | 'penalty' | 'note';
     /** @description Lighter serializer for source in list views. */
     ModifierSourceList: {
       readonly id: number;
@@ -41725,16 +41782,14 @@ export interface components {
      *     sheet: the path comes from ``?path=`` instead of the sheet's own, and there is
      *     no species. ``paths`` lists every Path to pick it from. ``all_stats`` and
      *     ``all_skills`` are staff-options' full Stats and Skills catalogs (inactive skills
-     *     too), for the form's stat and skill overrides; ``stats`` and ``skills`` stay the
-     *     Grant magic lists.
+     *     too), for the form's stat and skill overrides. Grant magic lists no stats or skills
+     *     of its own: it asks for no Anima Check since #5394.
      */
     NPCPowerOptions: {
       traditions: components['schemas']['StaffOption'][];
       gifts: components['schemas']['StaffOption'][];
       techniques: components['schemas']['StaffOption'][];
       resonances: components['schemas']['StaffOption'][];
-      stats: components['schemas']['StaffOption'][];
-      skills: components['schemas']['StaffOption'][];
       technique_limit: number;
       paths: components['schemas']['StaffOption'][];
       all_stats: components['schemas']['StaffOption'][];
@@ -43166,18 +43221,6 @@ export interface components {
       progress_delta?: number | null;
     };
     /**
-     * @description Schema-only shape of get_outcome_display rows (world.checks.types.OutcomeDisplay).
-     *
-     *     Never instantiated for serialization — exists so drf-spectacular emits a
-     *     concrete component instead of {[key: string]: unknown} (#2423).
-     */
-    OutcomeDisplayRow: {
-      label: string;
-      tier_name: string;
-      weight: number;
-      is_selected: boolean;
-    };
-    /**
      * @description A check outcome tier an authored route can key on (read-only, #4558).
      *
      *     ``rolled_by_checks`` is true when a result chart names the tier, so a CHECK or
@@ -43268,6 +43311,30 @@ export interface components {
       being_name: string;
       /** @description Favor owed to the being after a weaker answer to divine intervention (#4349). While any is owed the being ignores this character's intervention rolls; base favor the character earns pays it first, before the earning rate. */
       readonly owed_favor: number;
+    };
+    /**
+     * @description One perk a thread holds: staff's text beside the player's own, and whether it works.
+     *
+     *     ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+     *     the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+     */
+    OwnedThreadPerk: {
+      readonly holding_id: number;
+      readonly perk_id: number;
+      readonly staff_name: string;
+      readonly staff_description: string;
+      readonly description_guidance: string;
+      readonly custom_name: string;
+      readonly custom_description: string;
+      readonly display_name: string;
+      readonly display_description: string;
+      readonly resonance: components['schemas']['PerkTag'] | null;
+      readonly affinity: components['schemas']['PerkTag'] | null;
+      readonly effects: string[];
+      readonly points_spent: number;
+      readonly active: boolean;
+      readonly inactive_reason: string;
+      readonly requires_name: string;
     };
     /**
      * @description * `PERSONAL` - Personal (Persona-owned home)
@@ -45613,21 +45680,6 @@ export interface components {
        */
       previous?: string | null;
       results: components['schemas']['PendingAudereOffer'][];
-    };
-    PaginatedPendingCrossingOfferList: {
-      /** @example 123 */
-      count: number;
-      /**
-       * Format: uri
-       * @example http://api.example.org/accounts/?page=4
-       */
-      next?: string | null;
-      /**
-       * Format: uri
-       * @example http://api.example.org/accounts/?page=2
-       */
-      previous?: string | null;
-      results: components['schemas']['PendingCrossingOffer'][];
     };
     PaginatedPendingEntryFlourishOfferList: {
       /** @example 123 */
@@ -49418,6 +49470,8 @@ export interface components {
        *     to invalidate when needed.
        */
       readonly aspects: string[];
+      readonly stats: components['schemas']['PathTraitRef'][];
+      readonly skill: components['schemas']['PathTraitRef'] | null;
       /**
        * @description Get codex entry IDs granted by this path.
        *
@@ -49498,6 +49552,11 @@ export interface components {
       suggested_value: number;
       /** @description Order for display in CG */
       display_order?: number;
+    };
+    /** @description A stat or a skill named on a Path card: its id and its name. */
+    PathTraitRef: {
+      id: number;
+      name: string;
     };
     /** @description One resonance that could pay for a pulled thread, with its cost and balance (#5123). */
     PayerOption: {
@@ -49651,18 +49710,6 @@ export interface components {
       /** Format: date-time */
       readonly created_at: string;
     };
-    /** @description Serializer for a pending crossing offer + nested options. */
-    PendingCrossingOffer: {
-      readonly id: number;
-      thread: number;
-      /** @description PathStage crossing level (3, 6, 11, 16, 21). */
-      crossing_level: number;
-      /** Format: date-time */
-      readonly created_at: string;
-      readonly target_kind: string;
-      readonly resonance_name: string;
-      readonly options: string;
-    };
     /** @description Player-facing view of a pending entry-flourish offer (#1140). Read-only. */
     PendingEntryFlourishOffer: {
       readonly id: number;
@@ -49751,6 +49798,17 @@ export interface components {
     PendingTreasuredSignoffs: {
       readonly beat_id: number;
       readonly treasured_subject_ids: number[];
+    };
+    /** @description A thread's perk points: earned from its level, spent on held perks, and what is free. */
+    PerkPoints: {
+      readonly earned: number;
+      readonly spent: number;
+      readonly free: number;
+    };
+    /** @description A resonance or an affinity shown as a chip: its id and its name. */
+    PerkTag: {
+      readonly id: number;
+      readonly name: string;
     };
     /**
      * @description * `open` - Open — anyone with a permit
@@ -50127,8 +50185,7 @@ export interface components {
       readonly backend: string;
       readonly display_name: string;
       readonly description: string;
-      /** @description Return the difficulty enum value string, or None. */
-      readonly difficulty: string | null;
+      readonly check_card: components['schemas']['CheckCard'] | null;
       readonly prerequisite_met: boolean;
       readonly prerequisite_reasons: string[];
       readonly check_type: components['schemas']['CheckTypeMinimal'];
@@ -51298,7 +51355,7 @@ export interface components {
       legend: components['schemas']['RankingRow'][];
     };
     /**
-     * @description The realm's charter defaults for the founder ladder (mirrors
+     * @description The realm's charter defaults for the definer ladder (mirrors
      *     ``almanach_reads.RealmCharter``, #3983 Plan B Task 3); ``succession_law``
      *     reuses ``AlmanachSuccessionLawSerializer``'s ``{name, codex_entry_id}``
      *     shape, the same one the house document already renders.
@@ -51779,6 +51836,7 @@ export interface components {
       readonly next_beat: components['schemas']['BeatView'] | null;
       epilogue: string;
       readonly invocation: components['schemas']['BeatInvocation'] | null;
+      readonly check_line: components['schemas']['CheckLine'] | null;
     };
     /** @description Wire shape for a single ResolvedPullEffect row. */
     ResolvedPullEffect: {
@@ -52002,21 +52060,6 @@ export interface components {
       readonly allowed_effect_type_ids: number[];
     };
     /**
-     * @description The Rite of Re-swearing and its costs, for the sheet's dialog (#4940). Read-only.
-     *
-     *     ``ritual_id`` is null while no rite is authored (``unavailable_reason`` says so);
-     *     ``component_ids`` are the carried items that pay the rite's components, to send with
-     *     the perform.
-     */
-    ReswearOptions: {
-      readonly ritual_id: number | null;
-      readonly ap_cost: number;
-      readonly anima_cost: number;
-      readonly components: string[];
-      readonly component_ids: number[];
-      readonly unavailable_reason: string;
-    };
-    /**
      * @description * `all_equal` - All Equal
      *     * `by_role` - By Role
      *     * `by_participation` - By Participation
@@ -52138,7 +52181,9 @@ export interface components {
     /**
      * @description Write serializer for the nested check_config on a PATCH.
      *
-     *     Only fields that players can meaningfully update are included.
+     *     Only fields that players can meaningfully update are included. ``check_type_id`` is
+     *     deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+     *     ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
      *     All are optional (partial update semantics). FK fields accept integer PKs
      *     and are resolved to model instances in validate().
      */
@@ -52146,13 +52191,14 @@ export interface components {
       stat_id?: number;
       skill_id?: number;
       specialization_id?: number | null;
-      check_type_id?: number | null;
       target_difficulty_level?: number;
     };
     /**
      * @description Write serializer for the nested check_config on a PATCH.
      *
-     *     Only fields that players can meaningfully update are included.
+     *     Only fields that players can meaningfully update are included. ``check_type_id`` is
+     *     deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+     *     ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
      *     All are optional (partial update semantics). FK fields accept integer PKs
      *     and are resolved to model instances in validate().
      */
@@ -52160,7 +52206,6 @@ export interface components {
       stat_id?: number;
       skill_id?: number;
       specialization_id?: number | null;
-      check_type_id?: number | null;
       target_difficulty_level?: number;
     };
     /**
@@ -52654,8 +52699,6 @@ export interface components {
        *     * `harrowing` - Harrowing
        */
       difficulty_choice?: components['schemas']['DifficultyChoiceEnum'];
-      /** @description Numeric difficulty used for resolution. */
-      readonly resolved_difficulty: number | null;
       /** @description The interaction recording the result of this action */
       readonly result_interaction: number | null;
       /** @description ACTION-mode Interaction for this cast (carries the power ledger). */
@@ -52698,6 +52741,7 @@ export interface components {
        *     that does nothing to the partner.
        */
       readonly ritual_partner_effect: string;
+      readonly check_card: components['schemas']['CheckCard'] | null;
       /** Format: date-time */
       readonly created_at: string;
       /**
@@ -53669,6 +53713,8 @@ export interface components {
       readonly stage_name: string;
       readonly stage_description: string;
       readonly has_death_risk: boolean;
+      readonly anima_shortfall: number;
+      readonly shortfall_line: string;
     };
     SpeakerQueue: {
       readonly id: number;
@@ -53979,19 +54025,19 @@ export interface components {
       gifts: components['schemas']['StaffOption'][];
       techniques: components['schemas']['StaffOption'][];
       resonances: components['schemas']['StaffOption'][];
-      stats: components['schemas']['StaffOption'][];
-      skills: components['schemas']['StaffOption'][];
       technique_limit: number;
     };
-    /** @description Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift. */
+    /**
+     * @description Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift.
+     *
+     *     Staff pick no stat, skill or ritual name (#5394): the character's magic check rolls
+     *     her Path's stats and skill, and Grant magic makes no anima ritual.
+     */
     StaffMagicRequest: {
       tradition: number;
       gift: number;
       techniques: number[];
       resonance: number;
-      anima_stat: number;
-      anima_skill: number;
-      ritual_name?: string;
       /** @default  */
       glimpse: string;
     };
@@ -55529,7 +55575,7 @@ export interface components {
       control_change?: number;
       /** @description Name of the condition the surge actually applied. */
       condition?: string | null;
-      /** @description The roll caption the surged player was shown, e.g. 'Composure check vs taunt potency 14 · Partial · Intensity +5'. */
+      /** @description The roll caption the surged player was shown, e.g. '[Composure · Hard (-1)] · Partial · Intensity +5'. */
       roll?: string;
       /** @description What caused the surge, e.g. 'Mira taunts Tomas.'. Only the surged player, GMs and staff get it; everyone else reads the generic narration. */
       cause?: string;
@@ -56191,8 +56237,7 @@ export interface components {
     };
     TechniqueGrade: {
       technique_id: number;
-      grade: string;
-      grade_label: string;
+      card: components['schemas']['CheckCard'];
     };
     /**
      * @description * `same` - Same position
@@ -56277,8 +56322,7 @@ export interface components {
       name: string;
       group_id: number;
       description: string;
-      grade: string;
-      grade_label: string;
+      card: components['schemas']['CheckCard'];
       critical_label: string;
       levers: components['schemas']['LeverView'][];
       refusal: string;
@@ -56402,6 +56446,38 @@ export interface components {
     ThreadPayerPreview: {
       thread_id: number;
       options: components['schemas']['PayerOption'][];
+    };
+    /**
+     * @description The body of a buy: the thread, the perk and the player's own text for it.
+     *
+     *     The thread and the perk are named by id. The action refuses a thread that is not the
+     *     character's own, and a perk the thread is not offered, with the same line.
+     */
+    ThreadPerkBuyRequest: {
+      /** @default  */
+      custom_name: string;
+      /** @default  */
+      custom_description: string;
+      thread: number;
+      perk: number;
+    };
+    /**
+     * @description One thread's perk screen: its points, the perks it holds and the perks it is offered.
+     *
+     *     ``refund_ap_cost`` is the action points one refund costs; 0 means it costs none.
+     */
+    ThreadPerkList: {
+      readonly points: components['schemas']['PerkPoints'];
+      readonly refund_ap_cost: number;
+      readonly owned: components['schemas']['OwnedThreadPerk'][];
+      readonly available: components['schemas']['AvailableThreadPerk'][];
+    };
+    /** @description The body of a rename: the player's own name and description for a held perk. */
+    ThreadPerkRenameRequest: {
+      /** @default  */
+      custom_name: string;
+      /** @default  */
+      custom_description: string;
     };
     /**
      * @description Request serializer for POST /api/magic/thread-pull-preview/.
@@ -57677,6 +57753,7 @@ export interface components {
       destroyed: boolean;
       soft_deleted: boolean;
       applied_effect_count: number;
+      readonly check_line: components['schemas']['CheckLine'] | null;
     };
     /** @description Full UserCategoryMute representation. */
     UserCategoryMute: {
@@ -57833,38 +57910,6 @@ export interface components {
       readonly name: string;
       readonly position_id: number | null;
       readonly position_name: string | null;
-    };
-    /** @description Every focus pick one primary vow offers its holder, by level (#4929). Read-only. */
-    VowPickCatalog: {
-      readonly membership_id: number;
-      readonly covenant_id: number;
-      readonly covenant: string;
-      readonly vow: string;
-      readonly vow_level: number;
-      readonly vows: string[];
-      readonly levels: components['schemas']['VowPickLevel'][];
-    };
-    /** @description One focus pick in a vow holder's catalog (#4929). Read-only. */
-    VowPickEntry: {
-      readonly id: number;
-      readonly vow: string;
-      readonly name: string;
-      readonly description: string;
-      readonly price: number;
-      readonly effects: string[];
-      readonly limits: string;
-      readonly chosen: boolean;
-      readonly locked_reason: string;
-      readonly choosable: boolean;
-    };
-    /** @description One pick level of a vow holder's catalog: budget, spend, what is left, picks. */
-    VowPickLevel: {
-      readonly level: number;
-      readonly is_open: boolean;
-      readonly budget: number;
-      readonly spent: number;
-      readonly left: number;
-      readonly picks: components['schemas']['VowPickEntry'][];
     };
     /** @description Serializer for Voyage — includes nested participants and invites. */
     Voyage: {
@@ -58271,20 +58316,18 @@ export interface components {
       is_transit_stop: boolean;
     };
     /**
-     * @description What the worn pieces do for one being: the pieces, the capped ease and the earning
-     *     bonus (#4520).
+     * @description What the worn pieces do for one being: the pieces and the earning bonus (#4520). The
+     *     ease they give the check is not sent (#5373).
      */
     WornMeaning: {
       pieces: components['schemas']['WornPiece'][];
-      ease: number;
-      raw_ease: number;
-      ease_cap: number;
       items_counted_max: number;
       earning_percent: number;
     };
     /**
      * @description A worn piece carrying a facet the being favors, as the wearer sees it in the Call on
-     *     favor picker: what it means, whether it counts and the ease it gives (#4520).
+     *     favor picker: what it means and whether it counts (#4520). It carries no ease or
+     *     difficulty points (#5373).
      */
     WornPiece: {
       source: string;
@@ -58292,8 +58335,6 @@ export interface components {
       facet_name: string;
       signals: components['schemas']['WornSignal'][];
       points: number;
-      ease_per_point: number;
-      ease: number;
       earning_percent: number;
       counted: boolean;
     };
@@ -58459,7 +58500,8 @@ export interface components {
       dev_points_to_boundary: number;
     };
     _Odds: {
-      difficulty_points: number;
+      difficulty_word: string;
+      rank_gap: number;
       reference_rank_name: string;
       lines: components['schemas']['_OddsLine'][];
     };
@@ -58527,8 +58569,6 @@ export interface components {
       facet_name: string;
       counted: boolean;
       outcome_name: string;
-      ease_points: number;
-      difficulty_points: number | null;
       odds: components['schemas']['_Odds'] | null;
     };
     _SacrificeSignal: {
@@ -65923,6 +65963,70 @@ export interface operations {
       };
     };
   };
+  checks_call_preview_retrieve: {
+    parameters: {
+      query: {
+        check_type: number;
+        /**
+         * @description * `trivial` - Trivial
+         *     * `easy` - Easy
+         *     * `normal` - Normal
+         *     * `hard` - Hard
+         *     * `daunting` - Daunting
+         *     * `harrowing` - Harrowing
+         */
+        difficulty: 'trivial' | 'easy' | 'normal' | 'hard' | 'daunting' | 'harrowing';
+        scene: number;
+        targets: number[];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CheckCallPreview'];
+        };
+      };
+    };
+  };
+  checks_card_retrieve: {
+    parameters: {
+      query: {
+        character_id: number;
+        check_type: number;
+        /**
+         * @description * `trivial` - Trivial
+         *     * `easy` - Easy
+         *     * `normal` - Normal
+         *     * `hard` - Hard
+         *     * `daunting` - Daunting
+         *     * `harrowing` - Harrowing
+         */
+        difficulty: 'trivial' | 'easy' | 'normal' | 'hard' | 'daunting' | 'harrowing';
+        scene?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CheckCard'];
+        };
+      };
+    };
+  };
   checks_check_call_targets_list: {
     parameters: {
       query?: never;
@@ -66059,6 +66163,25 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ConsequenceOutcome'];
+        };
+      };
+    };
+  };
+  checks_difficulty_words_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GMWord'][];
         };
       };
     };
@@ -69275,44 +69398,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CharacterCovenantRole'];
-        };
-      };
-    };
-  };
-  covenants_character_roles_reswear_options_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ReswearOptions'];
-        };
-      };
-    };
-  };
-  covenants_character_roles_vow_picks_list: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['VowPickCatalog'][];
         };
       };
     };
@@ -78406,74 +78491,6 @@ export interface operations {
       };
     };
   };
-  magic_crossing_pending_list: {
-    parameters: {
-      query?: {
-        /** @description A page number within the paginated result set. */
-        page?: number;
-        /** @description Number of results to return per page. */
-        page_size?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PaginatedPendingCrossingOfferList'];
-        };
-      };
-    };
-  };
-  magic_crossing_pending_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PendingCrossingOffer'];
-        };
-      };
-    };
-  };
-  magic_crossing_respond_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CrossingRespondRequest'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CrossingResult'];
-        };
-      };
-    };
-  };
   magic_dramatic_moment_tags_list: {
     parameters: {
       query?: {
@@ -80347,60 +80364,6 @@ export interface operations {
       };
     };
   };
-  magic_signatures_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No response body */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  magic_signatures_clear_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No response body */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  magic_signatures_set_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No response body */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   magic_sineating_options_list: {
     parameters: {
       query?: {
@@ -81077,6 +81040,125 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ThreadHubSummary'];
+        };
+      };
+    };
+  };
+  magic_thread_perks_list: {
+    parameters: {
+      query: {
+        thread: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ThreadPerkList'];
+        };
+      };
+    };
+  };
+  magic_thread_perks_refund_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this thread. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  magic_thread_perks_rename_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this thread. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['ThreadPerkRenameRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  magic_thread_perks_buy_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ThreadPerkBuyRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  magic_thread_perks_held_list: {
+    parameters: {
+      query: {
+        character_sheet: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HeldThreadPerks'][];
         };
       };
     };

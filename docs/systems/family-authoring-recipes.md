@@ -24,8 +24,8 @@ society, features, charter questions (the house-side "aspects" until #4532), and
 family's kind may declare it served; blank = the question is not offered). Then
 Admin > Character Creation > Upbringings > Add: beginning, name, frame text, CG cost
 (0 = free, negative refunds), trust required, the family paths it allows, the kinds it
-offers on the claim path (empty = all), **Founders may claim up to** (the highest rung
-of the realm ladder a founder from this Upbringing may define; blank = any, #3983), and,
+offers on the claim path (empty = all), **Definers may claim up to** (the highest rung
+of the realm ladder a definer from this Upbringing may define; blank = any, #3983), and,
 under **Family Templates**, tick the templates its name path offers (one auto-picks;
 more than one shows a picker, each with the template's description under it). Add
 Prompts (each: question, example, required, which path it applies to, whether a
@@ -214,7 +214,7 @@ influence, count 1, `allowed_upbringings` restricted to a schooled Upbringing).
 Vacancies: "Third daughter" (kin via a pool, 1/5, 1 + 1 per influence); "Heir
 presumptive" (kin via a named appable node, 5/5, 5 + 3 per influence, count 1, trust
 2); "Master-at-arms" (retainer, 4/3, 2 + 1 per influence, count 1); "Household guard"
-(retainer, 1/1, cost 0, standing). Founding a house behind a set-aside title is the
+(retainer, 1/1, cost 0, standing). Defining a house behind a set-aside title is the
 unchanged noble title-claim path (#1884 Phase D); Vacancies only cover joining an
 existing house.
 

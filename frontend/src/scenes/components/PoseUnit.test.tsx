@@ -3,12 +3,16 @@
  * Phase 9, Task 9.2.
  */
 
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { store } from '@/store/store';
+import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
+import { startSession } from '@/store/gameSlice';
+import type { CheckLineData, CheckWheelPayload } from '@/checks/types';
+import type { MyRosterEntry } from '@/roster/types';
 import { PoseUnit } from './PoseUnit';
 import type { Interaction } from '../types';
 
@@ -142,6 +146,7 @@ function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
     receiver_persona_ids: [],
     target_persona_ids: [],
     action_links: [],
+    check_lines: [],
     pose_kind: 'standard',
     endorsee_sheet_id: 20,
     endorsable_resonances: [{ id: 5, name: 'Courage' }],
@@ -1005,5 +1010,173 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
     expect(block).toContainElement(tag);
     expect(tag.className).toContain('uppercase');
     expect(tag.className).not.toContain('italic');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Check lines (#5373)
+// ---------------------------------------------------------------------------
+
+describe('PoseUnit check lines', () => {
+  const rolled = (overrides: Partial<CheckLineData> = {}): CheckLineData => ({
+    outcome_id: 31,
+    roller_persona_id: 7,
+    roller_name: 'Mara',
+    check_name: 'Persuasion',
+    difficulty_word: 'Hard',
+    rank_gap: -1,
+    success_level: 1,
+    success_level_name: 'Success',
+    outcome_label: 'Quiet nod',
+    can_kill: false,
+    is_critical: false,
+    ...overrides,
+  });
+
+  function renderAs(personaId: number | null, interaction: Interaction) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    if (personaId !== null) {
+      queryClient.setQueryData(
+        ['my-roster-entries'],
+        [
+          {
+            id: 1,
+            name: 'Viewer',
+            character_id: 70,
+            active_persona_id: personaId,
+          } as MyRosterEntry,
+        ]
+      );
+      queryClient.setQueryData(['character-personas', 70], [{ id: personaId }]);
+      store.dispatch(startSession('Viewer'));
+    }
+    return render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <PoseUnit interaction={interaction} sceneId="1" />
+        </QueryClientProvider>
+      </Provider>
+    );
+  }
+
+  it('draws an outcome row as one check line and not its raw text', () => {
+    renderAs(
+      null,
+      makeInteraction({
+        mode: 'outcome',
+        content: '[Check · Hard (-1)] Persuasion: Success.',
+        check_lines: [rolled()],
+      })
+    );
+
+    expect(screen.getAllByTestId('check-line')).toHaveLength(1);
+    expect(screen.getByText('Persuasion')).toBeInTheDocument();
+    expect(screen.queryByText(/\[Check/)).not.toBeInTheDocument();
+  });
+
+  it("offers the modifier control only on the viewer's own roll", () => {
+    const interaction = makeInteraction({ mode: 'outcome', check_lines: [rolled()] });
+    const { unmount } = renderAs(8, interaction);
+    expect(screen.queryByRole('button', { name: 'Modifiers' })).not.toBeInTheDocument();
+    unmount();
+
+    renderAs(7, interaction);
+    expect(screen.getByRole('button', { name: 'Modifiers' })).toBeInTheDocument();
+  });
+
+  it('names the roller on a line, not the persona who wrote the row', () => {
+    // Regression for #5373. A target rolls on a row someone else's persona wrote.
+    const interaction = makeInteraction({
+      mode: 'outcome',
+      check_lines: [rolled({ roller_persona_id: 9, roller_name: '<Target who rolled>' })],
+    });
+    renderAs(null, interaction);
+
+    const line = screen.getByTestId('check-line');
+    expect(line).toHaveTextContent('<Target who rolled>');
+    expect(line).not.toHaveTextContent(interaction.persona.name);
+  });
+
+  it('renders a pose with no lines as before', () => {
+    renderAs(null, makeInteraction({ content: 'A quiet pose.' }));
+
+    expect(screen.getByText('A quiet pose.')).toBeInTheDocument();
+    expect(screen.queryByTestId('check-lines')).not.toBeInTheDocument();
+  });
+});
+
+describe('PoseUnit narrator outcome while a wheel spins (#5373)', () => {
+  const WHEEL: CheckWheelPayload = {
+    title: '<Wheel>',
+    roller_name: '<Roller>',
+    roller_persona_id: 1,
+    check_name: '<Check>',
+    difficulty_word: null,
+    rank_gap: null,
+    levels: [
+      {
+        success_level: 1,
+        name: '<Good>',
+        weight: 1000,
+        percent: 100,
+        can_kill: false,
+        outcomes: [],
+      },
+    ],
+    landed_level: 1,
+    landed_outcome_index: null,
+    revealed_label: null,
+    discovery: null,
+  };
+
+  afterEach(() => {
+    act(() => {
+      while (store.getState().roulette.current) store.dispatch(dismissRoulette());
+    });
+  });
+
+  // Regression for #5373.
+  it('holds a fresh narrator line until the wheel lands', () => {
+    const interaction = makeInteraction({
+      mode: 'outcome',
+      persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
+      content: 'The field falls silent.',
+      timestamp: new Date().toISOString(),
+    });
+    act(() => {
+      store.dispatch(enqueueRoulette(WHEEL));
+    });
+
+    render(
+      <Wrapper>
+        <PoseUnit interaction={interaction} sceneId="1" />
+      </Wrapper>
+    );
+    expect(screen.queryByText('The field falls silent.')).toBeNull();
+
+    act(() => {
+      store.dispatch(setRouletteLanded(true));
+    });
+    expect(screen.getByText('The field falls silent.')).toBeInTheDocument();
+  });
+
+  it('leaves an old narrator line in the feed', () => {
+    const interaction = makeInteraction({
+      mode: 'outcome',
+      persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
+      content: 'The dust settled long ago.',
+      timestamp: '2026-01-01T00:00:00Z',
+    });
+    act(() => {
+      store.dispatch(enqueueRoulette(WHEEL));
+    });
+
+    render(
+      <Wrapper>
+        <PoseUnit interaction={interaction} sceneId="1" />
+      </Wrapper>
+    );
+
+    expect(screen.getByText('The dust settled long ago.')).toBeInTheDocument();
   });
 });

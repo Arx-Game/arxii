@@ -5,7 +5,7 @@ import math
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 
 from world.forms.constants import AlternateSelfRevertKind, TransformationCause
 from world.forms.models import (
@@ -1089,9 +1089,23 @@ def get_apparent_build(character: Any) -> Build | None:
     return build
 
 
-def get_cg_height_bands() -> QuerySet[HeightBand]:
-    """Get height bands available in character creation."""
-    return HeightBand.objects.filter(is_cg_selectable=True)
+def get_cg_height_bands(extra_bands: int = 0) -> QuerySet[HeightBand]:
+    """Get height bands available in character creation.
+
+    ``extra_bands`` (#5315) opens that many more bands above the tallest band players may
+    normally pick, the next ones up by height, for a character whose cards give a taller
+    height band bonus. Bands below the tallest selectable one are never opened by it.
+    """
+    selectable = HeightBand.objects.filter(is_cg_selectable=True)
+    if extra_bands <= 0:
+        return selectable
+    tallest = max((band.max_inches for band in selectable), default=0)
+    taller_ids = list(
+        HeightBand.objects.filter(is_cg_selectable=False, min_inches__gt=tallest)
+        .order_by("min_inches", "sort_order")
+        .values_list("pk", flat=True)[:extra_bands]
+    )
+    return HeightBand.objects.filter(Q(is_cg_selectable=True) | Q(pk__in=taller_ids))
 
 
 def get_cg_builds() -> QuerySet[Build]:

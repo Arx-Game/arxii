@@ -168,6 +168,23 @@ class ResolveValidationTests(TestCase):
             resolve_challenge(self.character, self.challenge, other_approach, self.source)
 
 
+def _roll_landing_on(approach: object, outcome: object) -> object:
+    """A check result for ``approach`` that landed on ``outcome``."""
+    from world.checks.types import CheckResult
+
+    return CheckResult(
+        check_type=approach.check_type,  # type: ignore[attr-defined]
+        outcome=outcome,  # type: ignore[arg-type]
+        chart=None,
+        roller_rank=None,
+        target_rank=None,
+        rank_difference=0,
+        trait_points=0,
+        aspect_bonus=0,
+        total_points=0,
+    )
+
+
 class ConsequenceSelectionTests(TestCase):
     """Tests for consequence selection logic."""
 
@@ -213,10 +230,10 @@ class ConsequenceSelectionTests(TestCase):
         """Selects consequence matching the outcome tier."""
         from world.mechanics.challenge_resolution import _select_consequence
 
-        consequence, _ = _select_consequence(
+        _, consequence, _ = _select_consequence(
             self.approach,
             self.template,
-            self.outcome_success,
+            _roll_landing_on(self.approach, self.outcome_success),
             ObjectDBFactory(db_key="SelChar1"),
         )
         assert consequence.label == "Template success"
@@ -234,10 +251,10 @@ class ConsequenceSelectionTests(TestCase):
             approach=self.approach,
             consequence=override,
         )
-        consequence, _ = _select_consequence(
+        _, consequence, _ = _select_consequence(
             self.approach,
             self.template,
-            self.outcome_success,
+            _roll_landing_on(self.approach, self.outcome_success),
             ObjectDBFactory(db_key="SelChar2"),
         )
         assert consequence.label == "Approach success override"
@@ -247,10 +264,10 @@ class ConsequenceSelectionTests(TestCase):
         from world.mechanics.challenge_resolution import _select_consequence
 
         other_outcome = CheckOutcomeFactory(name="CritSuccess_sel", success_level=2)
-        consequence, _ = _select_consequence(
+        _, consequence, _ = _select_consequence(
             self.approach,
             self.template,
-            other_outcome,
+            _roll_landing_on(self.approach, other_outcome),
             ObjectDBFactory(db_key="SelChar3"),
         )
         assert consequence.label == "CritSuccess_sel"
@@ -774,6 +791,8 @@ class ResolveFullTests(TestCase):
         self.assertEqual(outcome.check_type, self.approach.check_type)
         self.assertIsNotNone(outcome.challenge_record_id)
         self.assertIsNone(outcome.combat_interaction_id)
+        # No scene here, so no feed row: the stored roll still keeps its result (#5373).
+        self.assertEqual(outcome.outcome, self.outcome_success)
 
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_approach_consequence_override_in_full_flow(self, mock_check) -> None:
@@ -1051,21 +1070,21 @@ class TechniqueSkillTermTests(TestCase):
         self.assertEqual(tuple(recorded), ())
 
     def _previewed_terms(self, source: CapabilitySource) -> tuple:
-        """The terms the difficulty indicator was previewed with when the approach was offered."""
+        """The skill terms the card was described with when the approach was offered."""
         from world.mechanics.services import get_available_actions
+        from world.mechanics.tests.test_action_generation import fake_check_card
 
         self.template.properties.add(self.application.target_property)
         self._challenge()
-        with (
-            patch("world.mechanics.services.preview_check_difficulty", return_value=0) as preview,
-            patch("world.mechanics.services.chart_has_success_outcomes", return_value=True),
-        ):
+        with patch(
+            "world.mechanics.services.describe_check", return_value=fake_check_card(0)
+        ) as describe:
             actions = get_available_actions(
-                self.character, self.location, capability_sources=[source]
+                self.character, self.location, capability_sources=[source], with_cards=True
             )
         self.assertEqual(len(actions), 1)
-        preview.assert_called_once()
-        return tuple(preview.call_args.kwargs["extra_traits"])
+        describe.assert_called_once()
+        return tuple(describe.call_args.kwargs["extra_traits"])
 
     def test_the_difficulty_preview_carries_the_terms_the_roll_does(self) -> None:
         source = self._source(CapabilitySourceType.TECHNIQUE, self.technique.pk)

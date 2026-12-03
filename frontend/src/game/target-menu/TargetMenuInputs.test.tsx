@@ -38,7 +38,6 @@ const entry = {
     },
   ],
   action: null,
-  risk: null,
 };
 
 const refreshedMenu = {

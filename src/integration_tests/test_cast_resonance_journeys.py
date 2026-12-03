@@ -30,7 +30,7 @@ from django.utils import timezone
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from integration_tests.harness import JourneyCase
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import ActionCategory, OpponentTier, RiskLevel
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -93,7 +93,7 @@ BASE_LEDGER_LINE = "channeled intensity"
 
 def _clean_cast(*args: object, **kwargs: object) -> MagicMock:
     """An offence roll at success level 2, which lands the cast."""
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 def _corruption_template(resonance) -> None:
@@ -759,3 +759,91 @@ class ACastStoppedAtTheSoulfrayWarning(_AYsmayWithATwoResonanceGift):
         request = SceneActionRequest.objects.get(technique=self.flame)
         self.assertTrue(request.cast_openly)
         self.assertEqual(request.strain_commitment, 2)
+
+
+class ACastPastHerAnimaIsWarnedAhead(_AYsmayWithATwoResonanceGift):
+    """Ysmay has 3 of 50 anima and no Soulfray. A cast that costs more than she has says so.
+
+    Hand-worked: Quiet Flame's own cost of 1 is wiped out by its control (40 over its 20
+    intensity), so a cast costs 0 and she keeps her 3 anima. Heavy Flame has intensity 40 and
+    no control, so its cost is far above 3 and a cast takes her below zero; any shortfall
+    severity reaches Fraying (first at 1). The exact shortfall comes from the engine's cost
+    rules, which the unit tests work by hand, so this journey checks the sentence's shape and
+    that her anima is 0 afterwards. Strain cannot make the shortfall: a scene refuses strain
+    above her anima.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.flame = TechniqueFactory(
+            name="Quiet Flame",
+            gift=self.gift,
+            intensity=20,
+            control=40,
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(),
+        )
+        self.heavy = TechniqueFactory(
+            name="Heavy Flame",
+            gift=self.gift,
+            intensity=40,
+            control=0,
+            anima_cost=5,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(),
+        )
+        self.ysmay = self.caster("Ysmay", primal="80", abyssal="20")
+        sheet = self.ysmay.sheet_data
+        grant_technique(sheet.primary_persona, self.flame)
+        grant_technique(sheet.primary_persona, self.heavy)
+        anima = CharacterAnima.objects.get(character=sheet)
+        anima.current = 3
+        anima.save(update_fields=["current"])
+        template = SoulfrayTemplateFactory(has_progression=True)
+        ensure_soulfray_config()
+        ConditionStageFactory(
+            condition=template,
+            stage_order=1,
+            name="Fraying",
+            description=SOULFRAY_WARNING,
+            severity_threshold=1,
+        )
+        pending_actions._LAST_ACTED.clear()
+        self.addCleanup(pending_actions._LAST_ACTED.clear)
+
+    def type_line(self, line: str) -> str:
+        with (
+            force_check_outcome(CheckOutcome.objects.get(name="Success")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            return self.telnet(self.ysmay, line)
+
+    def anima(self) -> int:
+        return CharacterAnima.objects.get(character=self.ysmay.sheet_data).current
+
+    def test_a_cast_inside_her_anima_goes_through_unwarned(self) -> None:
+        told = self.type_line("cast Quiet Flame")
+
+        self.assertNotIn("accept soulfray", told)
+        self.assertNotIn("more anima than you have", told)
+        self.assertEqual(self.anima(), 3)
+
+    def test_a_cast_past_her_anima_names_the_stage_and_waits_for_her(self) -> None:
+        told = self.type_line("cast Heavy Flame")
+
+        self.assertRegex(
+            told,
+            r"This costs [1-9]\d* more anima than you have, so it will leave you in Fraying\.",
+        )
+        self.assertIn("accept soulfray", told)
+        # Nothing was charged and nothing was cast while the warning stands.
+        self.assertEqual(self.anima(), 3)
+        self.assertFalse(SceneActionRequest.objects.filter(technique=self.heavy).exists())
+
+        told = self.type_line("accept soulfray")
+
+        self.assertIn("Your technique resolves.", told)
+        self.assertEqual(self.anima(), 0)

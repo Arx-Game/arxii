@@ -30,8 +30,8 @@ failing validation) leaves its part empty and never raises. ``draft_data["crime"
 read: the crime note it becomes is staff-only.
 
 Also mirrored, each through the read half finalize itself calls: the Glimpse's nudge on the
-settled self (``glimpse_nudged_shares``), an early form and a flourish bought in creation
-(``creation_technique_forms``, ``creation_next_signature``), the species' gifts, drawback
+settled self (``glimpse_nudged_shares``), an early form and a perk bought in creation
+(``creation_technique_forms``, ``creation_next_perk``), the species' gifts, drawback
 cards and natural weapons with their inherent facets (``species_gift_grants``). A property
 house a Beginnings grants (``grant_property``) adds no key-holding row, so the keyring has
 nothing for it in play either. Not mirrored: a species drawback *condition*, which changes
@@ -80,7 +80,6 @@ from world.character_creation.types import (
 )
 from world.character_sheets.types import (
     ActorSheetSection,
-    AnimaRitualSection,
     AppearanceSection,
     AuraData,
     AuraShareEntry,
@@ -135,7 +134,7 @@ if TYPE_CHECKING:
     from world.checks.modifier_values import ValueTable
     from world.distinctions.models import Distinction
     from world.magic.models import Gift, GlimpseTag, Resonance, Technique
-    from world.magic.types.technique_effects import TechniqueSignaturePayload
+    from world.magic.types.technique_effects import TechniquePerkPayload
     from world.mechanics.models import ModifierTarget
     from world.mechanics.services import DerivedAmountReader
     from world.mechanics.types import HeldEffect, HeldEffectsValuation
@@ -593,8 +592,6 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
     )
     from world.magic.constants import AcquisitionOrigin  # noqa: PLC0415
     from world.magic.models import Gift, Technique  # noqa: PLC0415
-    from world.skills.models import Skill  # noqa: PLC0415
-    from world.traits.models import Trait  # noqa: PLC0415
 
     data = draft.draft_data
     gift_id = data.get("selected_gift_id")
@@ -602,19 +599,11 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
     if gift is None or draft.selected_tradition is None:
         return None
 
-    def by_id(model: Any, key: str) -> Any:
-        pk = data.get(key)
-        return model.objects.filter(pk=pk).first() if pk else None
-
-    character_name = data.get("first_name", "Character")
     return MagicPicks(
         tradition=draft.selected_tradition,
         gift=gift,
         techniques=resolve_rows(Technique, data.get("selected_technique_ids") or []),
         resonances=resolve_weighted_resonances(data),
-        anima_stat=by_id(Trait, "anima_check_stat_id"),
-        anima_skill=by_id(Skill, "anima_check_skill_id"),
-        ritual_name=data.get("anima_ritual_name") or f"{character_name}'s Anima Ritual",
         account=draft.account,
         origin=AcquisitionOrigin.CHARACTER_CREATION,
         species=draft.selected_species,
@@ -900,9 +889,7 @@ def _new_character_level(table: ValueTable | None) -> int | None:
 
 def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     """The Bonuses band through the in-game builder (``bonus_groups``), from the cards, the
-    striking features and the home's comfort. Capable Mentor's path-aspect row has no
-    effect template, and the in-game band leaves such a row out (bug #5316), so it is left
-    out here too."""
+    striking features, the home's comfort and a path aspect grant's bonus (#5316)."""
     from world.character_sheets.serializers import bonus_group_entries  # noqa: PLC0415
     from world.mechanics.bonuses import bonus_groups  # noqa: PLC0415
 
@@ -912,7 +899,7 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     for target, flat in comfort:
         targets[target.pk] = target
         flats[target.pk] = [flat]
-    for target, flat in _striking_flats(plan):
+    for target, flat in [*_striking_flats(plan), *_path_aspect_flats(plan)]:
         targets[target.pk] = target
         flats.setdefault(target.pk, []).append(flat)
     return bonus_group_entries(
@@ -925,6 +912,44 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
             derived_reader=_draft_derived_reader(),
         )
     )
+
+
+def _path_aspect_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
+    """The modifiers ``_grant_path_aspect_bonuses`` writes at approval (#4852, #5316): each
+    held card with a path aspect grant gives its value on the aspect target of the Path's
+    stronger Aspect, named like a card. Nothing without a Path or an aspect target (finalize
+    makes a missing target; reading only, the waiting sheet does not)."""
+    from world.character_creation.offers import strongest_path_aspect  # noqa: PLC0415
+    from world.classes.models import DistinctionPathAspectGrant  # noqa: PLC0415
+    from world.mechanics.bonuses import card_label  # noqa: PLC0415
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    from world.mechanics.types import BonusSource  # noqa: PLC0415
+
+    real = [h for h in plan.holdings if not h.is_cover]
+    grants = {
+        grant.distinction_id: grant
+        for grant in DistinctionPathAspectGrant.objects.filter(
+            distinction_id__in={h.distinction.pk for h in real}
+        )
+    }
+    if not grants:
+        return []
+    aspect = strongest_path_aspect(plan.draft.selected_path)
+    target = ModifierTarget.get_for_aspect(aspect.pk) if aspect is not None else None
+    if target is None:
+        return []
+    return [
+        (
+            target,
+            BonusSource(
+                label=card_label(holding.distinction.name, rank=holding.rank),
+                value=grants[holding.distinction.pk].value,
+                secret=holding.is_secret,
+            ),
+        )
+        for holding in real
+        if holding.distinction.pk in grants
+    ]
 
 
 def _striking_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
@@ -1072,15 +1097,16 @@ def _stat_sections(plan: _Plan) -> tuple[dict[str, int], dict[str, int]]:
 
 def _skill_allocation(plan: _Plan) -> dict[int, int]:
     """Skill pk to rating as ``_create_skill_values`` writes it: the skills, then the
-    Magic skills, each above 0 and still a skill."""
+    Magic skills (``magic_skill_ratings``: the Path's skill starts at 10, #5394), each
+    above 0 and still a skill."""
+    from world.character_creation.magic_training import magic_skill_ratings  # noqa: PLC0415
     from world.skills.models import Skill  # noqa: PLC0415
 
-    data = plan.draft.draft_data
+    raw = plan.draft.draft_data.get("skills") or {}
     wanted: dict[int, int] = {}
-    for key in ("skills", "magic_skills"):
-        raw = data.get(key) or {}
-        if isinstance(raw, dict):
-            wanted.update({int(pk): int(v) for pk, v in raw.items() if int(v) > 0})
+    if isinstance(raw, dict):
+        wanted.update({int(pk): int(v) for pk, v in raw.items() if int(v) > 0})
+    wanted.update(magic_skill_ratings(plan.draft))
     found = set(Skill.objects.filter(pk__in=list(wanted)).values_list("pk", flat=True))
     return {pk: value for pk, value in wanted.items() if pk in found}
 
@@ -1743,7 +1769,14 @@ def _secrets(plan: _Plan) -> list[OwnSecretEntry]:
 
 
 def _magic(plan: _Plan) -> MagicSection | None:
-    """Mirrors ``_build_magic`` for the owner, from the picks ``provision_magic`` writes."""
+    """Mirrors ``_build_magic`` for the owner, from the picks ``provision_magic`` writes.
+
+    The magic check is the draft Path's stats and skill, as the new character's sheet
+    reads them. There is no anima ritual to show: approval makes none, and the character
+    defines hers after creation (#5394, #5210).
+    """
+    from world.character_sheets.serializers import magic_check_section  # noqa: PLC0415
+
     picks = plan.picks
     if picks is None:
         return None
@@ -1752,7 +1785,8 @@ def _magic(plan: _Plan) -> MagicSection | None:
     return MagicSection(
         gifts=_gifts(plan, picks),
         motif=_motif(plan, picks),
-        anima_ritual=_anima_ritual(plan, picks),
+        magic_check=magic_check_section(plan.draft.selected_path),
+        anima_ritual=None,
         aura=_aura(plan, seeds, settled, tags),
         resonances=sorted(
             (
@@ -1923,7 +1957,7 @@ class _TechniquePicks:
     style: str
     personal: dict[int, Any]
     prices: dict[int, Any]
-    bonuses: dict[int, Any]
+    perks: dict[int, Any]
     early_forms: dict[int, Any]
     components: Any
     resonance_ids: list[int]
@@ -1955,8 +1989,8 @@ def _gifts(plan: _Plan, picks: MagicPicks) -> list[GiftEntry]:
 
 def _technique_picks(plan: _Plan, picks: MagicPicks) -> _TechniquePicks:
     """The personalization picks ``apply_creation_personalizations`` writes, and the
-    prices, flourishes and early forms they name, each read once."""
-    from world.magic.models import Restriction, SignatureMotifBonus  # noqa: PLC0415
+    prices, perks and early forms they name, each read once."""
+    from world.magic.models import Restriction, ThreadPerk  # noqa: PLC0415
     from world.magic.services.creation_personalization import (  # noqa: PLC0415
         parse_personalization_picks,
     )
@@ -1978,9 +2012,7 @@ def _technique_picks(plan: _Plan, picks: MagicPicks) -> _TechniquePicks:
         style=path.style.name if path is not None and path.style_id is not None else "",
         personal=personal,
         prices=prices,
-        bonuses=SignatureMotifBonus.objects.in_bulk(
-            [p.signature_bonus_id for p in personal.values() if p.signature_bonus_id]
-        ),
+        perks=ThreadPerk.objects.in_bulk([p.perk_id for p in personal.values() if p.perk_id]),
         early_forms=TechniqueVariant.objects.in_bulk(
             [p.early_form_id for p in personal.values() if p.early_form_id]
         ),
@@ -1997,10 +2029,10 @@ def _picked(rows: dict[int, Any], row_id: int | None) -> Any:
 
 def _technique_entry(tech: Technique, context: _TechniquePicks) -> TechniqueEntry:
     """One technique as the new character's spellbook lists it: the hold its pick
-    personalizes, the forms its gift thread reaches, and a flourish's signature."""
+    personalizes, the forms its gift thread reaches, and the perk a pick adds."""
     from world.magic.models import CharacterTechnique  # noqa: PLC0415
     from world.magic.services.technique_forms import (  # noqa: PLC0415
-        creation_next_signature,
+        creation_next_perk,
         creation_technique_forms,
         technique_price_payload,
     )
@@ -2014,8 +2046,8 @@ def _technique_entry(tech: Technique, context: _TechniquePicks) -> TechniqueEntr
         price=_picked(context.prices, pick.price_id) if pick else None,
     )
     lead = context.lead
-    # A flourish weaves its TECHNIQUE thread in the lead resonance; without one, none.
-    bonus = _picked(context.bonuses, pick.signature_bonus_id) if pick and lead else None
+    # A perk weaves its TECHNIQUE thread in the lead resonance; without one, none.
+    perk = _picked(context.perks, pick.perk_id) if pick and lead else None
     early = _picked(context.early_forms, pick.early_form_id) if pick else None
     return TechniqueEntry(
         name=hold_display_name(hold, fallback=tech.name),
@@ -2025,28 +2057,36 @@ def _technique_entry(tech: Technique, context: _TechniquePicks) -> TechniqueEntr
         description=hold.custom_description or tech.description,
         effect_summary=tech.cached_effect_summary,
         forms=creation_technique_forms(tech, context.resonance_ids, early_form=early),
-        signature=_signature_payload(bonus),
+        perks=_perk_payloads(perk),
         price=technique_price_payload(hold, components=context.components),
-        # The next flourish is read off that thread, at the flourish's own level.
-        next_signature=(
-            creation_next_signature(lead.pk, bonus.min_crossing_level)
-            if bonus is not None and lead is not None
+        # The next perk is read off that thread, at the picked perk's own level.
+        next_perk=(
+            creation_next_perk(lead.pk, perk.min_thread_level)
+            if perk is not None and lead is not None
             else None
         ),
     )
 
 
-def _signature_payload(bonus: Any) -> TechniqueSignaturePayload | None:
-    """A signed flourish as the spellbook shows it (``technique_signature_payload``)."""
-    from world.magic.types.technique_effects import TechniqueSignaturePayload  # noqa: PLC0415
+def _perk_payloads(perk: Any) -> list[TechniquePerkPayload]:
+    """The perk a creation pick writes, as the spellbook lists a held perk.
 
-    if bonus is None:
-        return None
-    return TechniqueSignaturePayload(
-        name=bonus.name,
-        narrative_snippet=bonus.narrative_snippet,
-        intensity_delta=bonus.flat_intensity_delta,
-    )
+    Creation writes the holding with no text of its own, so both custom fields are blank.
+    """
+    from world.magic.types.technique_effects import TechniquePerkPayload  # noqa: PLC0415
+
+    if perk is None:
+        return []
+    return [
+        TechniquePerkPayload(
+            name=perk.name,
+            description=perk.description,
+            custom_name="",
+            custom_description="",
+            narrative_snippet=perk.narrative_snippet,
+            intensity_delta=perk.flat_intensity_delta,
+        )
+    ]
 
 
 def _gift_entry(gift: Gift, techniques: list[TechniqueEntry]) -> GiftEntry:
@@ -2078,39 +2118,6 @@ def _motif(plan: _Plan, picks: MagicPicks) -> MotifSection | None:
                 styles=[],
             )
         ],
-    )
-
-
-def _anima_ritual(plan: _Plan, picks: MagicPicks) -> AnimaRitualSection | None:
-    """Mirrors ``_build_magic_anima_ritual``: the ritual ``provision_player_anima_ritual``
-    creates from the Anima Check picks (Willpower, else the highest skill, as it falls
-    back), the two resonance picks and its placeholder description."""
-    from world.magic.services.anima import ANIMA_RITUAL_DESCRIPTION  # noqa: PLC0415
-    from world.skills.models import Skill  # noqa: PLC0415
-    from world.traits.models import Trait, TraitType  # noqa: PLC0415
-
-    stat = (
-        picks.anima_stat
-        or Trait.objects.filter(name="willpower", trait_type=TraitType.STAT).first()
-    )
-    skill = picks.anima_skill
-    if skill is None:
-        allocation = _skill_allocation(plan)
-        if allocation:
-            best = max(allocation, key=lambda pk: allocation[pk])
-            skill = Skill.objects.filter(pk=best).first()
-        if skill is None:
-            skill = Skill.objects.filter(is_active=True).first()
-    if stat is None or skill is None:
-        return None
-    primal = picks.primal_resonance
-    outward = picks.outward_resonance
-    return AnimaRitualSection(
-        stat=stat.name,
-        skill=skill.name,
-        primal_resonance=primal.name if primal is not None else "",
-        outward_resonance=outward.name if outward is not None else "",
-        description=ANIMA_RITUAL_DESCRIPTION,
     )
 
 

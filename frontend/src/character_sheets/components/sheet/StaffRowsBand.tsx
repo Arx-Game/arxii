@@ -597,9 +597,6 @@ export function MagicEditor({ sheetId, run }: { sheetId: number; run: Run }) {
   const [gift, setGift] = useState('');
   const [techniques, setTechniques] = useState<number[]>([]);
   const [resonance, setResonance] = useState('');
-  const [stat, setStat] = useState('');
-  const [skill, setSkill] = useState('');
-  const [ritualName, setRitualName] = useState('');
   const [glimpse, setGlimpse] = useState('');
   const { data: options } = useStaffMagicOptions(sheetId, tradition, gift, true);
 
@@ -618,7 +615,7 @@ export function MagicEditor({ sheetId, run }: { sheetId: number; run: Run }) {
     setTechniques((held) => (held.includes(id) ? held.filter((t) => t !== id) : [...held, id]));
 
   const limit = options?.technique_limit ?? 1;
-  const ready = tradition && gift && techniques.length > 0 && resonance && stat && skill && options;
+  const ready = tradition && gift && techniques.length > 0 && resonance && options;
   return (
     <Section title="Magic">
       {!options ? (
@@ -667,27 +664,6 @@ export function MagicEditor({ sheetId, run }: { sheetId: number; run: Run }) {
               ))}
             </fieldset>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Select
-              label="Anima stat"
-              value={stat}
-              onChange={setStat}
-              options={asItems(options.stats)}
-            />
-            <Select
-              label="Anima skill"
-              value={skill}
-              onChange={setSkill}
-              options={asItems(options.skills)}
-            />
-            <Input
-              aria-label="Anima ritual name"
-              placeholder="Anima ritual name"
-              className="h-9 w-56"
-              value={ritualName}
-              onChange={(event) => setRitualName(event.target.value)}
-            />
-          </div>
           <Textarea
             aria-label="Glimpse"
             placeholder="Glimpse"
@@ -709,9 +685,6 @@ export function MagicEditor({ sheetId, run }: { sheetId: number; run: Run }) {
                     gift: Number(gift),
                     techniques,
                     resonance: Number(resonance),
-                    anima_stat: Number(stat),
-                    anima_skill: Number(skill),
-                    ritual_name: ritualName.trim(),
                     glimpse: glimpse.trim(),
                   },
                 })

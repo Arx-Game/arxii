@@ -275,10 +275,12 @@ class CraftAttachFacetQueryCountTests(TestCase):
             # (one constant query, never per row). Band 81-83 → 82-84.
             # #5093: the LevelTier rows are read once per level strength (the difficulty and
             # the level term), two constant queries. Band 82-84 → 84-86.
+            # #5373: the check type's rows, the class level and the ladder tables that hold
+            # rows are cached, so the roll reads them once. Band 84-86 → 82-84.
             self.assertTrue(
-                84 <= executed <= 86,
-                f"{executed} queries executed, expected 85 ±1 identity-map "
-                f"wobble (band 84-86). A jump of >=3 means a per-row N+1.",
+                82 <= executed <= 84,
+                f"{executed} queries executed, expected 83 ±1 identity-map "
+                f"wobble (band 82-84). A jump of >=3 means a per-row N+1.",
             )
 
         self.assertTrue(result.attached)

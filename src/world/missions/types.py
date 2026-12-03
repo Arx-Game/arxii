@@ -12,13 +12,14 @@ This file now only carries types specific to mission deeds / rewards.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from datetime import datetime
 
     from evennia.objects.models import ObjectDB
 
+    from world.checks.display import CheckCard
     from world.checks.models import CheckType
     from world.checks.types import CheckResult
     from world.mechanics.models import ChallengeApproach
@@ -216,6 +217,8 @@ class BeatOption:
     rolls_check: bool = False
     # #5124: the viewer's kindled resonances this option would feed; viewer-owned options only.
     feeds: tuple[KindledFeed, ...] = ()
+    # #5373: the option's check as its roller will roll it; None when nothing rolls.
+    check_card: CheckCard | None = None
 
 
 @dataclass(frozen=True)
@@ -242,28 +245,21 @@ class BeatView:
 @dataclass(frozen=True)
 class BeatInvocation:
     """An invocation of favor made on a resolved option's check (#4333), as the
-    acting player sees it: the mission log lines and the check's breakdown.
+    acting player sees it: the mission log lines and the favor roll's check line.
 
     ``call_line`` is the player's own version (with their line even for a secret
-    faith). ``points_before_bonus``/``total_points`` and the ranks show whether
-    the bonus moved the total across a rank threshold. Never the d100 roll.
+    faith). ``check_line`` is the favor roll's check line, built by
+    ``world.checks.serializers.rolled_check_line``: its check name, the difficulty word and
+    rank gap of the chart it was read on (None with no chart), and its success level with
+    that level's name and critical mark. Never the d100 roll. ``bonus_size`` is the size
+    word the favor bonus reads as for the player ("" when it gave none or has no word).
     """
 
     call_line: str
     outcome_line: str
-    bonus: int
+    bonus_size: str
     bonus_label: str
-    check_type_name: str
-    points_before_bonus: int
-    total_points: int
-    #: Ranks with their number and band position, for example "Expert (rank 3), 32%
-    #: toward Master (rank 4)" (#4601).
-    roller_rank: str | None
-    target_rank: str | None
-    rank_difference: int
-    #: The rank difference the check would have had without the bonus, so the
-    #: player sees whether the bonus moved the total across a rank threshold.
-    rank_difference_without_bonus: int | None = None
+    check_line: dict[str, Any]
 
 
 @dataclass
@@ -285,7 +281,9 @@ class ResolvedBeat:
 
     ``story_text`` is the actor-facing narrative (also delivered as a
     STORY NarrativeMessage); ``next_beat`` is None when the run completed
-    (``epilogue`` is then populated from the template bookend).
+    (``epilogue`` is then populated from the template bookend). ``check_line`` is the check
+    line of the option's own roll (None for an option that rolls nothing), the same fields
+    the feed's lines carry.
     """
 
     instance_id: int
@@ -295,6 +293,7 @@ class ResolvedBeat:
     next_beat: BeatView | None
     epilogue: str
     invocation: BeatInvocation | None = None
+    check_line: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

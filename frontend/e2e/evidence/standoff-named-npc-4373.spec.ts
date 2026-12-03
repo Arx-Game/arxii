@@ -121,7 +121,7 @@ test('part 2: each seat of the named NPC group and the language gate', async ({ 
       .getByTestId('standoff-group')
       .filter({ hasText: MAUD })
       .getByRole('button', { name: /Show steel \(test\)/ })
-      .getByTestId('standoff-grade');
+      .getByTestId('difficulty-word');
   const wrennaGrade = await steel(wrenna).innerText();
   const aubrinGrade = await steel(aubrin).innerText();
   console.log(`== Show steel on Maud: Wrenna ${wrennaGrade}, Aubrin ${aubrinGrade}`);
@@ -216,7 +216,7 @@ test('part 4: terms by gesture, adding named NPCs, and the dashboard', async ({ 
   const letUsPass = hound.getByRole('button', { name: /Let us pass \(test\)/ });
   await expect(letUsPass).toBeEnabled();
   console.log(
-    `== Aubrin Show steel on Maud, no regard: ${await steelOnMaud(aubrin).getByTestId('standoff-grade').innerText()}`
+    `== Aubrin Show steel on Maud, no regard: ${await steelOnMaud(aubrin).getByTestId('difficulty-word').innerText()}`
   );
   await steelOnMaud(aubrin).screenshot({ path: shot('11-aubrin-steel-on-maud-no-regard.png') });
   await hound.screenshot({ path: shot('12-aubrin-hound-gesture-terms.png') });
@@ -273,7 +273,7 @@ test('part 5: a favourable regard eases the grade', async ({ browser }) => {
   await expect(steelOnMaud(aubrin)).toBeVisible({ timeout: 20_000 });
   await expect(steelOnMaud(aubrin)).toContainText(`${MAUD}'s regard for you: easier`);
   console.log(
-    `== Aubrin Show steel on Maud, regard +300: ${await steelOnMaud(aubrin).getByTestId('standoff-grade').innerText()}`
+    `== Aubrin Show steel on Maud, regard +300: ${await steelOnMaud(aubrin).getByTestId('difficulty-word').innerText()}`
   );
   await steelOnMaud(aubrin).screenshot({ path: shot('17-aubrin-steel-on-maud-favoured.png') });
 });

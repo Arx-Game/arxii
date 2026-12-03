@@ -207,6 +207,10 @@ class ConditionStruggleBandInline(admin.TabularInline):
 #: The help line under a condition's Properties field (#4857, the #4843 demo's wording).
 PROPERTIES_FIELD = "properties"
 PROPERTIES_HELP = "What perk situations and filters can read on whoever carries it."
+DISCOVERY_ACHIEVEMENT_FIELD = "discovery_achievement"
+DISCOVERY_ACHIEVEMENT_HELP = (
+    "Set this to hide the condition on check cards and wheels until a player first receives it."
+)
 
 
 @admin.register(ConditionTemplate)
@@ -246,8 +250,15 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         "parent_condition",
         "corruption_resonance",
         "properties",
+        "discovery_achievement",
     ]
     readonly_fields = ["get_mechanics_diagnostic"]
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        """The discovery achievement's help line says what hiding a condition does."""
+        if db_field.name == DISCOVERY_ACHIEVEMENT_FIELD:
+            kwargs["help_text"] = DISCOVERY_ACHIEVEMENT_HELP
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def formfield_for_manytomany(self, db_field, request, **kwargs):
         """The Properties help line reads as the authoring tools mean it (#4857)."""
@@ -322,6 +333,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
                 "fields": ["parent_condition"],
             },
         ),
+        ("Discovery", {"fields": ["discovery_achievement"]}),
         (
             "Break Free",
             {

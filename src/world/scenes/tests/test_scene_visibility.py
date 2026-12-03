@@ -2,9 +2,9 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
-from world.scenes.constants import ScenePrivacyMode
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
-from world.scenes.models import Scene
+from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
+from world.scenes.factories import InteractionFactory, SceneFactory, SceneParticipationFactory
+from world.scenes.models import Interaction, Scene
 
 
 class SceneVisibilityTests(TestCase):
@@ -72,3 +72,42 @@ class SceneViewSetConvergenceTests(TestCase):
         client.force_authenticate(self.outsider)
         resp = client.get(f"/api/scenes/{self.private.id}/")
         self.assertIn(resp.status_code, (403, 404))
+
+
+class ReadableInScenesTests(TestCase):
+    """``readable_by(in_scenes=...)`` is the unnarrowed read's rows in those scenes (#5373)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.scenes = [
+            SceneFactory(privacy_mode=privacy)
+            for privacy in (ScenePrivacyMode.PUBLIC, ScenePrivacyMode.PRIVATE)
+            for _ in range(2)
+        ]
+        cls.writer = AccountFactory()
+        cls.member = AccountFactory()
+        cls.gm = AccountFactory()
+        cls.outsider = AccountFactory()
+        cls.staff = AccountFactory(is_staff=True)
+        for scene in cls.scenes[1:3]:
+            SceneParticipationFactory(scene=scene, account=cls.member)
+        for scene in cls.scenes[2:]:
+            SceneParticipationFactory(scene=scene, account=cls.gm, is_gm=True)
+        for scene in [*cls.scenes, None]:
+            for visibility in InteractionVisibility.values:
+                InteractionFactory(scene=scene, visibility=visibility)
+                InteractionFactory(scene=scene, visibility=visibility, writer_account=cls.writer)
+
+    def test_every_viewer_reads_the_same_rows_of_the_named_scenes(self):
+        for account in (self.writer, self.member, self.gm, self.outsider, self.staff, None):
+            for count in range(len(self.scenes) + 1):
+                named = [scene.pk for scene in self.scenes[:count]]
+                in_scenes = Scene.objects.filter(pk__in=named).values("pk")
+                with self.subTest(account=account, scenes=count):
+                    narrowed = Interaction.objects.readable_by(account, in_scenes=in_scenes)
+                    plain = Interaction.objects.readable_by(account).filter(scene_id__in=named)
+
+                    self.assertEqual(
+                        set(narrowed.values_list("pk", flat=True)),
+                        set(plain.values_list("pk", flat=True)),
+                    )

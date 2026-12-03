@@ -1,9 +1,8 @@
 """Trade services (#2990): the negotiated player<->player exchange state machine.
 
-``execute_trade`` mirrors ``resolve_crossing_offer``'s (``world.magic.services.crossing``)
-two-phase ``select_for_update`` shape: re-lock the session row and every staked item
-before committing to the swap, so an item that moved (given away, destroyed, vaulted)
-or a purse that emptied between staging and execute is caught atomically — the whole
+``execute_trade`` uses a two-phase ``select_for_update`` shape: re-lock the session row and
+every staked item before committing to the swap, so an item that moved (given away, destroyed,
+vaulted) or a purse that emptied between staging and execute is caught atomically — the whole
 trade aborts rather than partially completing. Item relocation mirrors
 ``flows.service_functions.inventory.give()``'s shape (unequip if worn, ``move_to``,
 reassign ``holder_character_sheet``, write an ``OwnershipEvent``); coin movement routes
@@ -391,7 +390,7 @@ def _transfer_staged_coin(locked_session: TradeSession) -> None:
 def execute_trade(session: TradeSession) -> TradeSession:
     """Atomically swap every staked item and staged coin (#2990).
 
-    Two-phase ``select_for_update`` shape mirroring ``resolve_crossing_offer``:
+    Two-phase ``select_for_update`` shape:
     re-lock the session row, re-verify ``ACTIVE`` + both confirms, then re-lock
     every staked item and re-verify it's still held by the party who staked it
     (``_lock_and_verify_stakes``, which also re-checks ``can_give``). Any

@@ -67,8 +67,8 @@ interface AppearanceFormValues {
 
 // The age range comes from the draft payload (`age_min` / `age_max`, #3663):
 // the server composes the general cap, eternal youth (#2756) and the heritage's
-// first appearance, so the folio never has to know the rule.
-const AGE_DEFAULT = 22;
+// first appearance, and `age_min` also rises with the career points spent on Lineage
+// (#5202), so the age starts at that minimum and never drops under it.
 
 // Month names come from the draft payload (`ic_month_names`, #4185); the game's
 // calendar keeps the Gregorian layout, so the day counts below still hold.
@@ -129,6 +129,16 @@ function strikingRowNames(draft: CharacterDraft, choices: StrikingFeatureChoice[
   });
 }
 
+/** Staff see every band; a player sees the bands the draft is offered, which a taller
+ *  height band card widens (#5315). */
+function bandsShown(
+  isStaff: boolean,
+  allBands: HeightBand[] | undefined,
+  draft: CharacterDraft
+): HeightBand[] {
+  return (isStaff ? allBands : draft.height_bands) ?? [];
+}
+
 export function AppearanceStage({
   draft,
   isStaff = false,
@@ -149,6 +159,7 @@ export function AppearanceStage({
     return Array.from(seen, ([key, label]) => ({ key, label }));
   }, [appearanceOffers]);
   const { data: heightBands, isLoading: heightBandsLoading } = useHeightBands();
+  const bandOptions = bandsShown(isStaff, heightBands, draft);
   const { data: builds, isLoading: buildsLoading } = useBuilds();
   const { data: formOptions, isLoading: formOptionsLoading } = useFormOptions(
     draft.selected_species?.id,
@@ -233,21 +244,21 @@ export function AppearanceStage({
     return onRegisterBeforeLeave(saveDescription) ?? undefined;
   }, [onRegisterBeforeLeave, saveDescription]);
 
-  const [localAge, setLocalAge] = useState(String(draft.age ?? AGE_DEFAULT));
   const ageMin = draft.age_min;
   const ageMax = draft.age_max;
+  const [localAge, setLocalAge] = useState(String(draft.age ?? ageMin));
   const heritage = draft.selected_beginnings?.heritage ?? null;
 
-  // Auto-save default age on first visit when unset, so backend sees age != None
+  // Auto-save the minimum age on first visit when unset, so backend sees age != None
   useEffect(() => {
     if (draft.age === null || draft.age === undefined) {
-      updateDraft.mutate({ draftId: draft.id, data: { age: AGE_DEFAULT } });
+      updateDraft.mutate({ draftId: draft.id, data: { age: ageMin } });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.id]);
 
   const commitAge = () => {
-    const clamped = clampedInt(localAge, ageMin, ageMax) ?? AGE_DEFAULT;
+    const clamped = clampedInt(localAge, ageMin, ageMax) ?? ageMin;
     setLocalAge(String(clamped));
     if (clamped !== draft.age) {
       updateDraft.mutate({
@@ -563,7 +574,7 @@ export function AppearanceStage({
               id="height-band"
               value={draft.height_band?.id ?? ''}
               onChange={(e) => {
-                const band = (heightBands ?? []).find((b) => b.id === Number(e.target.value));
+                const band = bandOptions.find((b) => b.id === Number(e.target.value));
                 if (band) handleHeightBandSelect(band);
               }}
             >
@@ -572,7 +583,7 @@ export function AppearanceStage({
                   Select
                 </option>
               )}
-              {(heightBands ?? []).map((band) => (
+              {bandOptions.map((band) => (
                 <option key={band.id} value={band.id} title={band.cg_hint || undefined}>
                   {band.display_name}
                   {staffOnly(band.is_cg_selectable)}

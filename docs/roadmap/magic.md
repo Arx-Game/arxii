@@ -26,7 +26,7 @@ the one specialization engine, fall/redemption, Covenant of the Court.
 | Logging — `SceneActionRequest` + `Interaction` + power ledger | ✅ wired | `world/scenes/action_models.py`; `cast_services.py:persist_power_ledger` |
 | Resonance / progression feedback | ✅ by design | earned from RP perception (endorsements), **not** from casting — see "By design" below |
 | Distinctions grant/shape resonance (standing + potency) | ✅ built | `#1834` — `DistinctionResonanceGrant` + `reconcile_distinction_resonance_grants`; see `magic-build-history.md` |
-| **A real character actually being able to cast** | ✅ wired | `#1306` — shared template + per-character check; see below |
+| **A real character actually being able to cast** | ✅ wired | `#1306` — shared template; `#5394` — the magic check rolls the Path's stats and skill (the per-character check is the anima ritual's only); see below |
 | **A player being able to find out what a technique does** | ✅ built | `#2898` — one derived `effect_summary` block (plain-words line + structured effects) on all four surfaces + telnet; see below. `#3682` folded in the fifth payload family (treatments — a treatment-only technique used to report no effect at all) and made capability grants read as standing possession ("Knowing it grants X", ADR-0248) rather than as something the cast does |
 | **A player being able to find out which forms of it they can work** | ✅ built | `#2901` — `available_technique_forms`: base + each unlocked variant + one step ahead, on the sheet and the cast list; see below |
 
@@ -79,12 +79,13 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
    (`TechniqueCapabilityGrant` is the floor, an applied condition carrying a
    `ConditionCapabilityEffect` is the activated tier, scaled by `compute_severity` off the
    `effective_power` a pull raises). So all 306 need a template and no staff judgement
-   picks which — that is #3713's bulk action, not a decision. Cast
-   resolution rolls the **caster's own per-character magic check**
-   (`ensure_character_magic_check_type` / `get_character_cast_check` in
-   `seeds_checks.py` / `services/anima.py`); the same check is used by the anima ritual
-   (wired via `provision_player_anima_ritual`). A graded **"Magic: Technique Cast"**
-   `ConsequencePool` routes outcomes. No schema migration required.
+   picks which — that is #3713's bulk action, not a decision. Since #5394 the
+   magic check of a character with a Path rolls the shared **"Magic Check"** check type
+   with her Path's stats and the technique skill as terms (`resolve_cast_check` in
+   `services/magic_skills.py`); #1306's per-character check
+   (`ensure_character_magic_check_type`) is now rolled by the anima ritual only, and
+   `get_character_cast_check` is gone. A graded **"Magic: Technique Cast"**
+   `ConsequencePool` routes outcomes.
    **Follow-ups from #1306:** the targeting model gaps (listed below) were closed by
    #1321; the technique-designer consequence-pool catalog was closed by #1320 (see
    below).
@@ -171,8 +172,8 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
    - **A list, not one resolved answer:** `available_technique_forms`
      (`world/magic/services/technique_forms.py`) returns the base form, each unlocked
      variant (at most one per GIFT-thread resonance, since `matching_variant` shadows lower
-     tiers), and the next locked form per resonance as a visible goal. The signature rides
-     beside it as a delta, never as a sibling row (ADR-0072).
+     tiers), and the next locked form per resonance as a visible goal. The thread perks ride
+     beside it (the signature did until #4458) as a delta, never as a sibling row (ADR-0072).
    - **One resolver, reused not reinvented:** every entry comes from calling
      `resolve_specialized_variant`; the `is_default` marker comes from the
      `preferred_resonance=None` call specifically, because that is the path carrying the
@@ -223,12 +224,16 @@ per effect-type/style, or authored staff content?
 
 **Resolved:** A single shared **Technique Cast** `ActionTemplate` is seeded by
 `seeds_cast.ensure_technique_cast_content()`. `create_technique` defaults `action_template`
-to it; the per-technique FK remains as a staff-only override. Cast resolution rolls the
-**caster's own per-character magic check** (synthesized from their stat + skill via
-`ensure_character_magic_check_type`), not a technique-level authored check. Outcomes route
-through a graded **"Magic: Technique Cast"** `ConsequencePool`. The anima ritual and
-technique casts always share the same personal check (`provision_player_anima_ritual`
-in `services/anima.py`).
+to it; the per-technique FK remains as a staff-only override. Outcomes route
+through a graded **"Magic: Technique Cast"** `ConsequencePool`.
+
+*What the roll is has changed since (#5394, ADR-5394).* #1306 had every caster roll her own
+per-character magic check, synthesized from the stat and skill she chose in creation, and the
+anima ritual shared it. The owner abandoned that design on 2026-12-01. The magic check of a
+character with a Path now rolls the shared "Magic Check" check type with her Path's stats and
+the technique skill as terms, and a character with no Path rolls the template's check. The
+per-character check type remains as the anima ritual's own roll. See "The magic check rolls
+the Path's stats and skill" below.
 
 A player can perform the anima ritual itself (#4451, reshaped by #5280): it is never done alone, so
 the web dispatch, telnet `ritual anima` and the ritual's own name all refuse and ask
@@ -333,6 +338,8 @@ staff-authored catalog content instead:
   with an explicit stat + skill pick (`provision_player_anima_ritual` gained
   parameters instead of hardcoding Willpower + highest skill) and a ritual
   name — see the glossary entry (not "Signature"; ADR-0072 owns that term).
+  **Removed by #5394 (ADR-5394):** the Gift stage has no Anima Check step, creation
+  writes no anima ritual, and the magic check rolls the Path's stats and skill.
 - **Removed:** `Cantrip` model + full stack, CG facet selection, custom gift
   name/description, and the CG Outcome Flavor pick.
 - Rationale + rejected alternative: ADR-0136. Stage/flow detail:
@@ -347,20 +354,20 @@ reaching thread level 3 in play. Built:
 - **Hold fields.** `CharacterTechnique` (the hold) gained `custom_name`,
   `custom_description`, `price` (FK `Restriction`, `kind=PRICE`), and `early_form` (FK
   `TechniqueVariant`). All four live on the hold, never on the shared catalog `Technique`.
-- **Three priced catalogs.** A signature flourish (`SignatureMotifBonus`), an early
-  specialized form (`TechniqueVariant`), and a price (`Restriction`, `kind=PRICE`) are each
+- **Three priced catalogs.** A thread perk (`ThreadPerk`, which replaced the signature flourish
+  `SignatureMotifBonus` in #4458), an early specialized form (`TechniqueVariant`), and a price (`Restriction`, `kind=PRICE`) are each
   offered in creation only when staff set that row's `creation_point_cost`; a blank cost
   means the option is not offered.
 - **The creation panel.** The Gift stage's "make it yours" panel (`PersonalizationPanel`)
   lets a player name and describe a chosen technique for free, and spend CG points on a
-  flourish, form and/or price, backed by `GET drafts/{id}/personalization-options/`.
+  perk, form and/or price, backed by `GET drafts/{id}/personalization-options/`.
 - **Price at cast.** A chosen price's `power_bonus` is added straight to every cast's power
   (`price_power_term`), and its `cast_narration` joins the cast line.
-- **Gradual flourishes.** The old hard level-3 floor on signing is gone;
-  `SignatureMotifBonus.min_crossing_level` is the only gate, and creation can weave a
-  TECHNIQUE thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` (10, a new character's level cap in stored thread
-  levels, #4585/#5091) so an early flourish is
-  reachable without skipping a crossing.
+- **Gradual perks.** The old hard level-3 floor on signing is gone; the gate is the perk's
+  `min_thread_level` (`SignatureMotifBonus.min_crossing_level` until #4458), and creation can
+  weave a TECHNIQUE thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` (10, a new character's
+  level cap in stored thread levels, #4585/#5091) so an early perk is reachable without
+  skipping a crossing.
 - **Early forms.** An `early_form` bought in creation applies before the gift thread
   reaches it, for its buyer only, when the cast's resolved resonance matches the form's
   own authored resonance (checked after ordinary variant matching, not before falling
@@ -370,22 +377,60 @@ reaching thread level 3 in play. Built:
   `docs/systems/magic.md`'s "Technique personalization" section,
   `docs/systems/character_creation.md`'s Magic API section.
 
+## Thread perks: one catalog replaces vow picks, signatures and crossing options (#4458, ADR-4458, BUILT 2026-12-02)
+
+Previously a thread gave a player a named choice in three separate ways: a vow focus pick paid
+from a budget per vow level (changed through the Rite of Re-swearing), one signature bonus on a
+technique thread (`signature set|clear|list`), and a choice offered at a crossing level
+(`threads crossing ...`). Now a thread earns perk points by level and buys a perk from one
+staff-authored catalog. Built:
+
+- **The catalog and the held row.** `ThreadPerk` (the vow pick table renamed and widened, with
+  seven target foreign keys, relationship types, a Soul Tether role, resonance and affinity,
+  `min_thread_level`, required resonance points, a required facet, a required earlier perk, a
+  condition, a cast payload and requirement rows) and `ThreadPerkHolding` (her own name and
+  description, the points paid, a refund date; a refund keeps the row so her words are never
+  deleted).
+- **Points.** `ModifierLane.THREAD_PERK_POINTS` gives one baseline row per thread level, and the
+  lane alone accepts a row at level 0 so a new character's latent threads can hold first
+  perks. Staff author the rows; the Required content row `thread-perk-points` fails until one
+  gives a thread points.
+- **One service module** (`world/magic/services/perks.py`): the open list, buying, refunding
+  (not in a scene or a fight, costs action points, blocked while an upgrade is held), renaming,
+  and `sync_thread_perks`, the one writer of perk conditions. A perk is active while its thread
+  is live, has the resonance points and holds the perk it requires; a retune no longer refuses
+  and the perk goes inactive instead.
+- **Surfaces.** Web: `ThreadPerksPanel` on the thread page (buy, refund and edit dialogs) and a
+  read-only held perks list on the sheet. Telnet: `threads perks <thread>` and
+  `threads perk buy|refund|rename`. API: `/api/magic/thread-perks/`. Admin: `ThreadPerkAdmin`.
+  Creation's technique picks write holdings. The imbue message says "New perks are open on this
+  thread." when a level opens one.
+- **Removed.** `SignatureMotifBonus` and its payload tables, `Thread.signature_bonus`, the
+  `signature` command, `SignatureViewSet`, `CrossingOption`, `CrossingChoice`,
+  `PendingCrossingOffer`, `threads crossing`, `VowFocusPick` as a table, `CharacterVowFocusPick`,
+  `budget_per_level`, the Rite of Re-swearing and the `vow` command. The crossing narrative beat
+  stays and points to `threads perks <thread>`.
+- **Authoring still owed to staff:** the points rows, the perks themselves and any codex entry or
+  achievement for a first holder. No perk content is seeded.
+- See `docs/systems/magic.md` "Thread perks".
+
 ## Choosing the imagery your magic is tied to (#5021, BUILT 2026-11-08)
 
-Every reader of a character's facets was built (facet-gated flourishes, the facet route
-for ritual offerings, the cast narration fallback, the sheet's Motif) and nothing wrote
-them, so no facet-gated flourish could ever qualify. Built:
+Every reader of a character's facets was built (facet-gated perks, which were flourishes before
+#4458, the facet route for ritual offerings, the cast narration fallback, the sheet's Motif) and
+nothing wrote them, so no facet-gated perk could ever qualify. Built:
 
 - **In play, any time, free.** `motif bindfacet <facet>=<resonance>` /
   `motif unbindfacet`, the Spellbook's Facets panel, and `bind-facet/` / `unbind-facet/`
   on `/api/magic/motif-styles/`: up to five facets on each claimed resonance, one facet
   on as many resonances as the player likes.
-- **Signed flourishes keep their facet.** Removing the last tie of a facet a signed
-  flourish needs is refused until the flourish is cleared.
+- **Held perks keep their facet.** Removing the last tie of a facet a held thread perk needs
+  is refused until the perk is refunded (`FacetNeededByFlourish`; it was a signed flourish
+  until #4458).
 - **Staff fix them** in the facet inline on the Motif Resonance admin page.
 - **In creation (optional).** The Gift stage's Motif takes up to five facets for the gift
-  resonance; a creation-costed flourish gated on a picked facet is then offered in "make
-  it yours", and finalize ties the facets before signing the flourish.
+  resonance; a creation-costed perk gated on a picked facet is then offered in "make
+  it yours", and finalize ties the facets before the perk is written.
 - Detail: `docs/systems/magic.md` "Player-facing facet binding (#5021)".
 
 ## Where you stand matters: a gift's substance (#5018, ADR-5018, BUILT 2026-11-09; reshaped by #5125)
@@ -981,12 +1026,11 @@ page, and nothing told staff a stage had nothing to draw or that no stage could 
   from &lt;stage&gt;" prefills a new stage from a neighbor's own rows. Two
   Required-content rows ("Soulfray stage consequence pools", "Some Soulfray stage can
   kill") link straight into the stage with the gap.
-- **The outcome wheel reaches Soulfray.** A dramatic stage draw (any option ticked
-  `theater` or Can-kill) now spins the same #924 roulette wheel every other dramatic
-  check outcome does, built from the drawn tier's UNFILTERED options so a row a
-  non-lethal cast's own filter removed still shows and is spun past; delivered to the
-  caster only, after the triggering action's own wheel(s) on the scene path, never to
-  telnet.
+- **The outcome wheel reaches Soulfray.** A Soulfray stage draw hands the stage pool's rows and
+  the selected row to the one check wheel (`deliver_wheel`, rewritten by #5373), and the one rule
+  `should_spin` decides whether it spins. It is delivered to the caster alone on the plain path.
+  On the scene path it is delivered to everyone who can see the action's Interaction, after the
+  action's own wheel. Telnet receives no wheel.
 - **ADR-4089-A** records that the Crossing gate's climax comes from the encounter's
   intensity, never from a Required-content row demanding authored high-tier threat
   content; **ADR-4089-B** records the wheel rules above.
@@ -1062,6 +1106,9 @@ caster's personal Anima Check.
 - Character creation no longer offers MAGIC-category skills as the Anima Check skill.
 - Admin changelists and fields for every mapping; three Required content probes (unmapped
   activities, Paths and Minor Gifts).
+
+*Changed since by #5394:* creation has no Anima Check at all, no magic check rolls the caster's
+personal check, and the terms of a magic check are the technique skill and the Path's stats.
 
 **Follow-ups, filed separately:** #4456 (fixed-value magic becomes checks that scale a cost or
 benefit by result tier), #4457 (Traditions train the magical skills; Orphans lack them, built as
@@ -1236,6 +1283,54 @@ the skill how good they are at it.
 - Admin: the skill picker is on the Technique style form; the Path and Gift forms carry only the
   style.
 
+## The magic check rolls the Path's stats and skill (#5394, ADR-5394, BUILT 2026-12-02)
+
+Previously every new character chose a stat and a skill in character creation (the Anima Check),
+and every technique she used rolled that pair. Now the magic check rolls the stats of her Path
+and the Path's magic skill. The owner retired the word "cast" for the roll ("'Casts' is really a
+bad term now and dated"), so new text says "magic check"; code names keep their spelling.
+
+**Built:**
+- `Path.stats` (M2M to `Trait`, stats only, schema-only migration `0498_path_stats`, no rows
+  written) and `Path.cached_stats`. The Path admin form refuses more stats than the Path's stage
+  number and allows fewer. Staff set each starting Path's stat in admin: Steel gets Stamina,
+  Whispers Composure, Voice Charm, Tomes Intellect and Chosen Stability (the production entry is
+  on the running list in #5341).
+- One shared check type, "Magic Check" (`seeds_cast.get_magic_check_type()`, created by code on
+  first use and ensured before a content load by `world/seeds/config_prerequisites.py`). It
+  holds no trait row and no aspect row.
+- `resolve_cast_check` reads the caster's current Path once. With a Path it returns the shared
+  check type, the technique skill term (the technique's own skill, else its casting style's, as
+  before) and one term at full weight for each Path stat. With no Path it returns the technique's
+  template check and the skill term, as before. `get_character_cast_check` is deleted, and the
+  anima ritual's check no longer feeds any magic check.
+- The check engine's stat override (a mapped weapon) replaces the roll's one stat whether it is a
+  row on the check type or a STAT-type term, so a weapon's stat replaces the Path's stat.
+- Resonance bonus checks borrow the stat a magic check rolled as a term: `act_stat` reads the
+  terms, pulls carry them on `PullActionContext.extra_traits`, and a recorded act stores the stat
+  (`RecordedAct.stat`, migration `0499_recorded_act_stat`) for the mark that comes later.
+- Character creation: the Magic stage has no Anima Check step, finalize and staff Grant magic make
+  no anima ritual, the Path card names the Path's stat and skill, and the Path's skill starts at
+  10 with the training pool raising it. The sheet and the waiting sheet name what the magic check
+  rolls (`magic.magic_check`, one "Magic check" line on the Spellbook tab).
+- Required content: `path-stat-counts` lists every active Path whose number of stats is not its
+  stage number, and says a Path with no stat rolls its magic check without one.
+
+**What changed for a player:** a magic check rolls one trait fewer than before (the Path's stat
+and the Path's skill, where it rolled the chosen stat, the chosen skill and the Path's skill),
+and the Path of Tomes loses the Arcana aspect bonus the old personal check gave it.
+
+**Left open, each in its own issue:**
+- The anima ritual is defined after creation (#5210, not built). Until then a new character has
+  no ritual, daily regen is her only anima recovery (feeding, for a character with an
+  appetite), and her waiting resonance trickles are not harvested. `provision_player_anima_ritual` stays for that work and has no production caller
+  today.
+- The magic check counts no aspect: "let's not have any of the magic skills sit under these
+  aspects yet" (owner, 2026-12-02). How aspects and magic skills meet is part of the subpath
+  design (#5384), which also adds a stat at each stage.
+- Where a technique's skill is stored (#5385), and how the magic check sits beside a weapon
+  attack, a spell or a social roll in one action (#5386).
+
 ## Changing a thread's resonance (#4735, slice 6 of #4672, BUILT 2026-10-27; reshaped by #5123)
 
 A player can move part of one of a thread's resonances to another through a rite (#5123, ruling
@@ -1259,8 +1354,8 @@ they also ignore retired threads. Journey: `integration_tests/test_thread_resona
 
 Anchor rules (ruled on the final review): a GIFT thread moves between any resonances (a Gift's
 `resonances` list limits nothing, owner ruling 2026-11-14, #5123); a SANCTUM thread has no options (the Ritual of Purging changes
-its sanctum's resonance); a TECHNIQUE thread whose signature bonus requires a resonance is held
-until the signature is cleared.
+its sanctum's resonance); a TECHNIQUE thread was held while its signature bonus required a resonance, and since #4458
+a retune goes through and a perk made for the old resonance goes inactive instead.
 
 **Built (frontend):** `ThreadResonanceDialog` on `ThreadDetailPage` ("Change resonance" button,
 not the thread card): a "Move from" pill per resonance row and a "Points to move" stepper
@@ -1578,6 +1673,20 @@ content row "Intensity tiers never lower control". Audere Majora is unchanged. S
 set the step and the anima-0 stage; both default off. Journeys in
 `integration_tests/test_audere_control_journeys.py`.
 
+**Soulfray starts below 0 anima (#5397, BUILT 2026-12-02).** Soulfray used to start once
+anima fell below 30% of her pool, so a new character at 10 of 100 anima took it on a cast
+that cost nothing. `calculate_soulfray_severity(deficit, config)` now returns
+`ceil(deficit_scale * deficit)`, and `SoulfrayConfig.soulfray_threshold_ratio` and
+`severity_scale` are removed (migration 0512). A cast that stays inside her anima adds no
+Soulfray. A non-lethal cast clamps her pool at 0 and no life force is drawn, but the anima
+she lacked still counts (`deduct_anima` returns it), with the severity bounded below the
+first death-risk stage. A cast always leaves her at 0 when it adds severity, so the anima-0
+stage's cap no longer binds on a cast's own severity. The cast card, the combat gate,
+telnet and the gift call-up now warn ahead of the cast: a cast that costs more anima than she
+has names the Soulfray stage its shortfall would leave her in and asks her to accept it
+(`get_soulfray_warning(requested_cost=, anima=)`). The blink movement list, round context,
+waiting strikes, the dodge check-in and prayer still read only the stage she is in.
+
 ## Deeper design & history
 
 - Scope-by-scope build record: [`magic-build-history.md`](magic-build-history.md)
@@ -1768,10 +1877,10 @@ can see. Built as one PR (the numbered steps of the spec were the build order; o
   `COVENANT_IN_BAD_SHAPE`; choosing an alternate self by command, technique or Audere pays its
   `assumption_act`. A Sinner needs only some Abyss in her aura or corruption on a resonance.
 - **A behaviour-changing condition waits for its bearer, and the cast never does.** A vow perk's nudge, a
-  technique's own charm and a signature's charm all land held on another player character
+  technique's own charm and a thread perk's charm (a signature's before #4458) all land held on another player character
   (`ConditionInstance.awaiting_consent`, telnet `nudge`, the web `NudgeConsentPrompt`, which names the part of
   the cast that offers it); the heal and the rest of the cast land at once. The old whole-cast consent for a
-  technique's or a signature's charm, and the refusal of an AREA or FILTERED_GROUP cast carrying one, are gone
+  technique's or a signature's (since #4458, a thread perk's) charm, and the refusal of an AREA or FILTERED_GROUP cast carrying one, are gone
   (ADR-5347-C). Condition resonance effects (`ConditionResonanceEffect`) and the
   wound's `source_affinity` give a healer's perk something to push and something to answer.
 - **Journeys:** `test_adding_the_abyss_journeys.py`, `test_the_abyss_wants_to_be_used_journeys.py`,

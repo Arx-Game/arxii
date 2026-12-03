@@ -27,6 +27,7 @@ import { useCharacterSheetQuery, useStaffRowMutation } from '@/character_sheets/
 import {
   Entries,
   Entry,
+  Glance,
   Ledger,
   Prose,
   Stack,
@@ -35,9 +36,11 @@ import {
 } from '@/character_sheets/components/sheet/primitives';
 import type {
   CharacterSheetAura,
+  CharacterSheetMagicCheck,
   CharacterSheetPayload,
   CharacterSheetTechnique,
 } from '@/character_sheets/api';
+import { capitalize } from '@/character-creation/utils';
 import { priceCostParts } from '@/magic/priceCost';
 import type { TechniqueForm } from '@/magic/types';
 import { MotifFacetPanel } from './MotifFacetPanel';
@@ -90,7 +93,7 @@ interface Props {
 function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
   const unlocked = technique.forms.filter((form) => !form.is_locked);
   const locked = technique.forms.filter((form) => form.is_locked);
-  const { signature } = technique;
+  const { perks } = technique;
   const priceCost = technique.price
     ? priceCostParts(technique.price.consumes, technique.price.inflicts)
     : [];
@@ -98,9 +101,9 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
   if (
     unlocked.length <= 1 &&
     locked.length === 0 &&
-    !signature &&
+    perks.length === 0 &&
     !technique.price &&
-    !technique.next_signature
+    !technique.next_perk
   )
     return null;
 
@@ -136,7 +139,7 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
         </div>
       )}
 
-      {(locked.length > 0 || technique.next_signature) && (
+      {(locked.length > 0 || technique.next_perk) && (
         <div className="space-y-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Not yet yours
@@ -150,26 +153,39 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
               {label(form)}, at thread level {form.unlock_thread_level}
             </p>
           ))}
-          {technique.next_signature && (
-            <p className="text-sm text-muted-foreground" data-testid="technique-next-signature">
-              {technique.next_signature.name}, at thread level {technique.next_signature.min_level}
+          {technique.next_perk && (
+            <p className="text-sm text-muted-foreground" data-testid="technique-next-perk">
+              {technique.next_perk.name}, at thread level {technique.next_perk.min_level}
             </p>
           )}
         </div>
       )}
 
-      {signature && (
-        <p className="text-sm" data-testid="technique-signature">
-          <span className="font-medium">Signature:</span> {signature.name} (
-          {signature.intensity_delta >= 0 ? '+' : ''}
-          {signature.intensity_delta} intensity)
-          {signature.narrative_snippet && (
+      {perks.map((perk) => (
+        <div key={perk.name} className="text-sm" data-testid="technique-perk">
+          <p>
+            <span className="font-medium">Perk:</span> {perk.name} (
+            {perk.intensity_delta >= 0 ? '+' : ''}
+            {perk.intensity_delta} intensity)
+          </p>
+          {perk.description && <p className="text-xs text-muted-foreground">{perk.description}</p>}
+          {perk.custom_name && (
+            <p className="text-xs" data-testid="technique-perk-custom-name">
+              <span className="font-medium">Custom name:</span> {perk.custom_name}
+            </p>
+          )}
+          {perk.custom_description && (
+            <p className="text-xs" data-testid="technique-perk-custom-description">
+              <span className="font-medium">Custom description:</span> {perk.custom_description}
+            </p>
+          )}
+          {perk.narrative_snippet && (
             <span className="block text-xs italic text-muted-foreground">
-              {signature.narrative_snippet}
+              {perk.narrative_snippet}
             </span>
           )}
-        </p>
-      )}
+        </div>
+      ))}
 
       {technique.price && (
         <p className="text-sm" data-testid="technique-price">
@@ -186,6 +202,18 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
       )}
     </div>
   );
+}
+
+/**
+ * What the character's magic check rolls, as "Stamina + Manifestation" (#5394): her
+ * Path's stats, then its skill. Blank when the Path names neither, and the row is then
+ * left out.
+ */
+function magicCheckLine(check: CharacterSheetMagicCheck | null | undefined): string {
+  if (!check) return '';
+  const terms = check.stats.map((stat) => capitalize(stat.name));
+  if (check.skill) terms.push(check.skill.name);
+  return terms.join(' + ');
 }
 
 /**
@@ -234,6 +262,7 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
   const magic = payload?.magic ?? null;
   const drawsMain = slot !== 'rail';
   const drawsRail = slot !== 'main';
+  const checkLine = magicCheckLine(magic?.magic_check);
 
   return (
     <Stack wide>
@@ -241,6 +270,14 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
         <p className="refsheet-ledger" data-testid="spellbook-empty-state">
           Nothing is known of their magic.
         </p>
+      )}
+
+      {/* What her magic check rolls (#5394): her Path's stat and skill. A technique that
+          names its own skill rolls that skill in the Path skill's place. */}
+      {drawsMain && checkLine && (
+        <div data-testid="spellbook-magic-check">
+          <Glance rows={[{ label: 'Magic check', value: checkLine }]} />
+        </div>
       )}
 
       {drawsMain && magic && magic.gifts.length > 0 && (

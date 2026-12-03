@@ -2,14 +2,20 @@
 
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.display import CheckCard
+from world.checks.factories import CheckTypeFactory
 from world.conditions.factories import CapabilityTypeFactory
-from world.mechanics.constants import CapabilitySourceType, DifficultyIndicator
+from world.mechanics.constants import CapabilitySourceType
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
+    ChallengeTemplateConsequenceFactory,
     ChallengeTemplateFactory,
     PropertyFactory,
 )
@@ -19,6 +25,18 @@ from world.mechanics.types import CapabilitySource
 from world.scenes.action_constants import DIFFICULTY_BAND_SHIFT_TENTHS
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import ensure_level_ladder
+
+
+def fake_check_card(rank_gap: int) -> CheckCard:
+    """A card with only a gap, for tests that stand a card in for the built one."""
+    return CheckCard(
+        check_name="<Test check>",
+        difficulty_word="<Test word>",
+        rank_gap=rank_gap,
+        can_kill=False,
+        results=[],
+        modifiers=[],
+    )
 
 
 def _make_source(  # noqa: PLR0913
@@ -81,8 +99,9 @@ class ActionGenerationTests(TestCase):
         )
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.MODERATE,
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
+        return_value=fake_check_card(1),
     )
     def test_matching_action(self, _mock: object) -> None:  # noqa: PT019
         """Character with matching capability sees an Action."""
@@ -91,7 +110,9 @@ class ActionGenerationTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
 
         action = actions[0]
@@ -100,8 +121,8 @@ class ActionGenerationTests(TestCase):
         assert action.display_name == "Burn it down"
         assert action.challenge_instance_id == self.challenge_instance.id
 
-    def test_difficulty_indicator_reflects_the_gm_band_shift(self) -> None:
-        """The player-facing indicator reads effective_severity, not template.severity.
+    def test_the_card_reflects_the_gm_band_shift(self) -> None:
+        """The player-facing card reads effective_severity, not template.severity.
 
         A GM's setback must be visible BEFORE the player commits (#2865) — showing
         the unshifted band and then rolling against the shifted one is a
@@ -116,18 +137,21 @@ class ActionGenerationTests(TestCase):
             value=10,
             source_type=CapabilitySourceType.TRAIT,
         )
-        (plain,) = get_available_actions(character, self.location, capability_sources=[source])
+        (plain,) = get_available_actions(
+            character, self.location, capability_sources=[source], with_cards=True
+        )
 
         self.challenge_instance.severity_adjustment_tenths = DIFFICULTY_BAND_SHIFT_TENTHS
         self.challenge_instance.adjustment_reason = "braced from the far side"
         self.challenge_instance.save()
         self.addCleanup(self._clear_adjustment)
-        (shifted,) = get_available_actions(character, self.location, capability_sources=[source])
+        (shifted,) = get_available_actions(
+            character, self.location, capability_sources=[source], with_cards=True
+        )
 
-        # The template is level 0; the shift is three levels' width, so the indicator the
+        # The template is level 0; the shift is three levels' width, so the card the
         # player reads before committing is harder than the unshifted one.
-        order = list(DifficultyIndicator)
-        assert order.index(shifted.difficulty_indicator) > order.index(plain.difficulty_indicator)
+        assert shifted.check_card.rank_gap < plain.check_card.rank_gap
 
     def _clear_adjustment(self) -> None:
         self.challenge_instance.severity_adjustment_tenths = 0
@@ -141,12 +165,15 @@ class ActionGenerationTests(TestCase):
             capability_id=9999,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 0
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.IMPOSSIBLE,
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
+        return_value=fake_check_card(-8),
     )
     def test_impossible_difficulty_listed_and_labelled(self, _mock_diff: object) -> None:  # noqa: PT019
         """Actions at IMPOSSIBLE difficulty stay listed, labelled Impossible (#4593)."""
@@ -155,13 +182,16 @@ class ActionGenerationTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
-        assert actions[0].difficulty_indicator == DifficultyIndicator.IMPOSSIBLE
+        assert actions[0].check_card.rank_gap == -8
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.MODERATE,
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
+        return_value=fake_check_card(1),
     )
     def test_unrevealed_challenge_hidden(self, _mock: object) -> None:  # noqa: PT019
         """Unrevealed challenge produces no Actions."""
@@ -177,7 +207,9 @@ class ActionGenerationTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         # Should only match the revealed instance, not the hidden one
         matching = [a for a in actions if a.challenge_instance_id == hidden_ci.id]
         assert len(matching) == 0
@@ -231,12 +263,15 @@ class EffectPropertyFilterTests(TestCase):
             value=10,
             effect_property_ids=[],
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 0
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.MODERATE,
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
+        return_value=fake_check_card(1),
     )
     def test_source_with_effect_property_included(self, _mock: object) -> None:  # noqa: PT019
         """Source with required_effect_property produces an action."""
@@ -246,13 +281,15 @@ class EffectPropertyFilterTests(TestCase):
             value=10,
             effect_property_ids=[self.prop_fire.id],
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
         assert actions[0].application_name == "Fire Blast EPF"
 
 
-class DifficultyIndicatorForCheckTests(TestCase):
-    """Tests for _get_difficulty_indicator_for_check via get_available_actions."""
+class ChallengeCheckCardTests(TestCase):
+    """Tests for the check card an available action carries."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -284,23 +321,27 @@ class DifficultyIndicatorForCheckTests(TestCase):
         )
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.HARD,
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
+        return_value=fake_check_card(-1),
     )
     def test_action_has_difficulty_from_check_pipeline(self, _mock: object) -> None:  # noqa: PT019
-        """Difficulty indicator on actions comes from the check pipeline."""
+        """The check card on actions comes from the check pipeline."""
         source = _make_source(
             capability_name="diff_check_cap",
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
-        assert actions[0].difficulty_indicator == DifficultyIndicator.HARD
+        assert actions[0].check_card.rank_gap == -1
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.IMPOSSIBLE,
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
+        return_value=fake_check_card(-8),
     )
     def test_impossible_listed(self, _mock: object) -> None:  # noqa: PT019
         """IMPOSSIBLE difficulty keeps the action in the results, labelled (#4593)."""
@@ -309,9 +350,11 @@ class DifficultyIndicatorForCheckTests(TestCase):
             capability_id=self.capability.id,
             value=10,
         )
-        actions = get_available_actions(self.character, self.location, capability_sources=[source])
+        actions = get_available_actions(
+            self.character, self.location, capability_sources=[source], with_cards=True
+        )
         assert len(actions) == 1
-        assert actions[0].difficulty_indicator == DifficultyIndicator.IMPOSSIBLE
+        assert actions[0].check_card.rank_gap == -8
 
 
 class ImpossibleApproachListedTests(TestCase):
@@ -355,14 +398,10 @@ class ImpossibleApproachListedTests(TestCase):
 
     def test_deep_gaps_are_listed_labelled_impossible(self) -> None:
         actions = get_available_actions(
-            self.character, self.location, capability_sources=self.sources
+            self.character, self.location, capability_sources=self.sources, with_cards=True
         )
-        labels = {a.challenge_name: a.difficulty_indicator for a in actions}
-        assert labels == {
-            "Gap door 2": DifficultyIndicator.VERY_HARD,
-            "Gap door 24": DifficultyIndicator.IMPOSSIBLE,
-            "Gap door 30": DifficultyIndicator.IMPOSSIBLE,
-        }
+        gaps = {a.challenge_name: a.check_card.rank_gap for a in actions}
+        assert gaps == {"Gap door 2": -1, "Gap door 24": -8, "Gap door 30": -8}
 
 
 class TechniqueMarksReachApproachTests(TestCase):
@@ -370,7 +409,6 @@ class TechniqueMarksReachApproachTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.magic.factories import (
             CharacterTechniqueFactory,
             GiftFactory,
@@ -414,12 +452,95 @@ class TechniqueMarksReachApproachTests(TestCase):
         CharacterTechniqueFactory(character=cls.sheet, technique=cls.technique)
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
-        return_value=DifficultyIndicator.MODERATE,
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
+        return_value=fake_check_card(1),
     )
     def test_resonance_mark_is_not_enough_and_own_mark_is(self, _mock: object) -> None:  # noqa: PT019
         character = self.sheet.character
-        assert get_available_actions(character, self.location) == []
+        assert get_available_actions(character, self.location, with_cards=True) == []
         self.technique.properties.add(self.prop_fire)
-        actions = get_available_actions(character, self.location)
+        actions = get_available_actions(character, self.location, with_cards=True)
         assert [a.application_name for a in actions] == ["Fire Blast Marks"]
+
+
+class ListingQueryCountTests(TestCase):
+    """What the action listing reads, with and without check cards (#5373)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        ensure_level_ladder()
+        seed_check_resolution_tables()
+        cls.character = CharacterSheetFactory().character
+        cls.location = ObjectDBFactory(db_key="CountRoom")
+        cls.capability = CapabilityTypeFactory(name="count_cap")
+        cls.check_type = CheckTypeFactory(name="Count check")
+        prop = PropertyFactory(name="count_prop")
+        cls.template = ChallengeTemplateFactory(name="Count door", severity_level=2)
+        cls.template.properties.add(prop)
+        ChallengeTemplateConsequenceFactory(challenge_template=cls.template)
+        cls.approaches = [
+            ChallengeApproachFactory(
+                challenge_template=cls.template,
+                application=ApplicationFactory(
+                    name=f"Count {index}", capability=cls.capability, target_property=prop
+                ),
+                check_type=cls.check_type,
+            )
+            for index in range(4)
+        ]
+        ChallengeInstance.objects.create(
+            template=cls.template,
+            location=cls.location,
+            target_object=cls.location,
+            is_active=True,
+            is_revealed=True,
+        )
+        cls.sources = [
+            _make_source(
+                capability_name="count_cap",
+                capability_id=cls.capability.id,
+                value=10,
+                source_type=CapabilitySourceType.TRAIT,
+            )
+        ]
+
+    def _queries(self, *, with_cards: bool) -> list[str]:
+        with CaptureQueriesContext(connection) as captured:
+            actions = get_available_actions(
+                self.character,
+                self.location,
+                capability_sources=self.sources,
+                with_cards=with_cards,
+            )
+        assert len(actions) == len(self.approaches)
+        assert all((action.check_card is not None) is with_cards for action in actions)
+        return [query["sql"] for query in captured.captured_queries]
+
+    def test_a_match_only_listing_reads_nothing_for_cards(self) -> None:
+        queries = self._queries(with_cards=False)
+
+        # At most the challenges, their properties, their approaches, the room's contents
+        # and the properties on them.
+        assert len(queries) <= MATCH_ONLY_QUERIES, "\n".join(queries)
+
+    def test_cards_read_each_consequence_table_once(self) -> None:
+        queries = self._queries(with_cards=True)
+
+        for table in (
+            "arxii_challengetemplateconsequence",
+            "arxii_approachconsequence",
+            "arxii_scenecheckmodifier",
+            "arxii_itemcheckmodifier",
+        ):
+            reads = [sql for sql in queries if f'FROM "{table}"' in sql]
+            assert len(reads) <= 1, f"{table}: {len(reads)}"
+        for table in ("arxii_challengetemplateconsequence", "arxii_approachconsequence"):
+            assert any(f'FROM "{table}"' in sql for sql in queries), table
+        assert len(queries) <= CARD_QUERIES, "\n".join(queries)
+
+
+# Ceilings measured on the SQLite tier for four approaches on one challenge. A change that
+# makes the listing read more fails here.
+MATCH_ONLY_QUERIES = 5
+CARD_QUERIES = 87

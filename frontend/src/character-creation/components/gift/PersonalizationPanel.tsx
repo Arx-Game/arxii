@@ -5,12 +5,12 @@
  * are stance rows (the CG price grammar, #3709): name, authored gloss, a mechanics
  * line, and the option's own CG-point cost. Pressing a pressed row clears it.
  *
- * Flourishes and forms are resonance-gated (the server only offers them once the
+ * Perks and forms are resonance-gated (the server only offers them once the
  * Gift Resonance step has run), so `options.needs_resonance` shows one wait line,
  * between the two sections, instead of either stance list.
  *
  * Four collapsed summary rows (demo-fidelity fix round, approved demo Screen 1):
- * each section (name/description, flourish, form, price) starts collapsed,
+ * each section (name/description, perk, form, price) starts collapsed,
  * showing only its current pick (or the `personalize_summary_none` copy key) and
  * that pick's cost; clicking the row expands it to the existing picker below.
  * "Free"/the cost figures are short interface chrome (decision-9 boundary), not
@@ -30,7 +30,7 @@ import type {
   TechniquePersonalizationPick,
 } from '../../types';
 
-type PickKey = 'signature_bonus_id' | 'early_form_id' | 'price_id';
+type PickKey = 'perk_id' | 'early_form_id' | 'price_id';
 type SectionKey = 'name' | 'flourish' | 'form' | 'price';
 
 function signed(n: number): string {
@@ -222,7 +222,7 @@ export function PersonalizationPanel({ draft, options, copy }: Props) {
   const noneChosen = copy?.personalize_summary_none ?? '';
   const pickedOption = (field: PickKey, rows: PersonalizationOption[]) =>
     rows.find((row) => row.id === pick[field]);
-  const flourishPick = pickedOption('signature_bonus_id', options.flourishes);
+  const flourishPick = pickedOption('perk_id', options.flourishes);
   const formPick = pickedOption('early_form_id', options.forms);
   const pricePick = pickedOption('price_id', options.prices);
   const trimmedName = name.trim();
@@ -291,7 +291,7 @@ export function PersonalizationPanel({ draft, options, copy }: Props) {
       >
         {sectionBody(
           'personalize_flourish_gloss',
-          options.needs_resonance ? null : stanceList('signature_bonus_id', options.flourishes)
+          options.needs_resonance ? null : stanceList('perk_id', options.flourishes)
         )}
       </SummaryRow>
       {waitLine}

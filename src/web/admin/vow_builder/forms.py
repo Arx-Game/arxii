@@ -18,10 +18,10 @@ from world.covenants.models import (
     CovenantRoleTechniqueSpecialty,
     VowAddedEffect,
     VowFocusPick,
-    VowFocusPickLimit,
     VowSituationalPerk,
     VowStatScaling,
 )
+from world.magic.models.perks import ThreadPerkLimit
 
 #: The vow's own fields the page edits; ``slug`` is shown, never edited, since code reads it.
 VOW_FIELDS: tuple[str, ...] = (
@@ -121,8 +121,8 @@ PickFormSet = inlineformset_factory(
     CovenantRole,
     VowFocusPick,
     formset=_PickBaseFormSet,
-    fk_name="covenant_role",
-    fields=("pick_level", "name", "value", "description"),
+    fk_name="target_covenant_role",
+    fields=("min_thread_level", "name", "value", "description"),
     widgets={"description": forms.Textarea(attrs={"rows": 2})},
     extra=0,
     can_delete=True,
@@ -130,7 +130,7 @@ PickFormSet = inlineformset_factory(
 
 LimitFormSet = inlineformset_factory(
     VowFocusPick,
-    VowFocusPickLimit,
+    ThreadPerkLimit,
     formset=OneRowPerFormSet,
     fields=("kind", "frequency_tenths", "reduction", "description"),
     widgets={"description": forms.TextInput()},

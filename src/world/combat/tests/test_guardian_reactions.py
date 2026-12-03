@@ -103,8 +103,7 @@ class InterposeBestOfCheckRealPathTest(TestCase):
         ensure_catch_content()
 
         # Seed the check-resolution pipeline (ResultCharts + outcomes for rank
-        # diffs). Without this, _get_difficulty_indicator_for_check finds no
-        # chart for either check's roll -> IMPOSSIBLE -> the approach is dropped.
+        # diffs). Without this, no chart is found for either check's roll.
         CheckSystemSetupFactory.create()
         ResultChart.clear_cache()
 
@@ -648,7 +647,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         self.assertEqual(accrue.call_args.kwargs["deficit"], 0)
         line.assert_not_called()
 
-    def test_consented_fire_in_non_lethal_encounter_draws_no_deficit(self) -> None:
+    def test_consented_fire_in_non_lethal_encounter_accrues_a_bounded_shortfall(self) -> None:
         from world.combat.services import apply_damage_to_participant
 
         ally_participant, _v, _anima, _cost, enc = self._build_guardian_and_ally(
@@ -667,5 +666,6 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
             patch("world.combat.services.accumulate_soulfray") as accrue,
         ):
             apply_damage_to_participant(ally_participant, 40)
-        self.assertEqual(accrue.call_args.kwargs["deficit"], 0)
+        # The anima she lacked counts (#5397); lethal=False bounds the severity it adds.
+        self.assertGreater(accrue.call_args.kwargs["deficit"], 0)
         self.assertFalse(accrue.call_args.kwargs["lethal"])

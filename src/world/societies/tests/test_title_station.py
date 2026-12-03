@@ -249,7 +249,7 @@ class ChartersClaimsAndOathsTests(TestCase):
             charter_fief(title=self.old_crown, fief=self.brittany)
         assert caught.exception.user_message == "The charter already holds that fief."
 
-    def test_force_move_of_a_held_duchy_reswears_it_and_spares_a_pledged_oath(self) -> None:
+    def test_force_move_of_a_held_duchy_swears_it_again_and_spares_a_pledged_oath(self) -> None:
         cinderus_house = OrganizationFactory(name="House Cinderus")
         cinderus = plant_rung(
             realm=self.realm, tier=TitleTier.KINGDOM, name="Cinderus", held_by=cinderus_house

@@ -34,7 +34,7 @@ realm, ordered by the Area's ancestry depth then name.
 - ``chain_top_id`` is the title_id of the chain top this row belongs to
   (itself, for a chain top). It is what a client keys chain membership on:
   ``comes_with`` carries the top's NAME, which is "" for an undefined top,
-  so name-matching silently failed for exactly the rows the founder most
+  so name-matching silently failed for exactly the rows the definer most
   needs to see grouped (#3983 review I5). ``comes_with`` stays display-only.
 - ``claimant_name`` is the first ``TitleClaim`` on the title (a character's
   name, or the house a carried contested-title claim came from), "" when
@@ -60,7 +60,7 @@ realm, ordered by the Area's ancestry depth then name.
   even though it isn't independently claimable, while a duchy/kingdom's own
   seat chain (buried two-plus hops down) does not, since that barony is
   already represented by the duchy/kingdom row's own ``demesne``.
-- ``for_founder=True`` drops any row whose own house, or any held house
+- ``for_definer=True`` drops any row whose own house, or any held house
   above it up the ``parent_title_id`` chain, has no ``published_at`` — an
   unclaimed rung stays visible as long as nothing unpublished sits above it.
 
@@ -190,7 +190,7 @@ class HouseDocument:
 
 @dataclass
 class RealmCharter:
-    """The realm-level defaults the founder ladder shows before any claim
+    """The realm-level defaults the definer ladder shows before any claim
     exists (Task 3, #3983 Plan B): mirrors ``_house_payload``'s
     ``default_succession_law`` shape for the law, and ``resolve_particle``'s
     band rule (blank-floor row) for the particle."""
@@ -347,7 +347,7 @@ class _RealmGraph(_TitleTopology):
             current = self.parent_title_by_title.get(current)
         return None
 
-    def founder_hidden(self, title_pk: int) -> bool:
+    def definer_hidden(self, title_pk: int) -> bool:
         """This row, or any held rung above it, belongs to an unpublished house."""
         current: int | None = title_pk
         while current is not None:
@@ -584,7 +584,7 @@ def claimant_label(claim: TitleClaim | None) -> str:
     return claim.house.name if claim.house_id is not None else ""
 
 
-def _build_rows(realm_id: int, *, for_founder: bool = False) -> tuple[list[LadderRow], dict]:
+def _build_rows(realm_id: int, *, for_definer: bool = False) -> tuple[list[LadderRow], dict]:
     """The shared graph pass behind both ``ladder_for_realm`` and
     ``document_for_house``: one Title query, one Area query, everything else
     walked in memory. See the module docstring for the field rules."""
@@ -595,7 +595,7 @@ def _build_rows(realm_id: int, *, for_founder: bool = False) -> tuple[list[Ladde
     rows: list[LadderRow] = []
     unclaimed_by_tier: dict[str, int] = defaultdict(int)
     for t in graph.titles_by_pk.values():
-        if for_founder and graph.founder_hidden(t.pk):
+        if for_definer and graph.definer_hidden(t.pk):
             continue
         rows.append(_row_for(t, graph))
         hit = _unclaimed_tier_hit(t, graph, top=graph.is_top(t))
@@ -606,11 +606,11 @@ def _build_rows(realm_id: int, *, for_founder: bool = False) -> tuple[list[Ladde
     return rows, dict(unclaimed_by_tier)
 
 
-def ladder_for_realm(realm: Realm, *, for_founder: bool = False) -> LadderPayload:
+def ladder_for_realm(realm: Realm, *, for_definer: bool = False) -> LadderPayload:
     """The realm's whole feudal ladder (#3983): every rung, plus per-tier
-    unclaimed counts. ``for_founder=True`` hides any rung whose own house,
+    unclaimed counts. ``for_definer=True`` hides any rung whose own house,
     or any held house above it, isn't published yet."""
-    rows, unclaimed_by_tier = _build_rows(realm.pk, for_founder=for_founder)
+    rows, unclaimed_by_tier = _build_rows(realm.pk, for_definer=for_definer)
     return LadderPayload(rows=rows, unclaimed_by_tier=unclaimed_by_tier)
 
 
@@ -670,7 +670,7 @@ def facet_payload(facet) -> dict:
 def charter_questions_for_house(house: Organization) -> list[dict]:
     """The charter questions a staff house may answer from its page (#5064): every
     question attached to a Family Template of the house's realm, with its active
-    options. A founder answers these at creation; a staff-made house answers them
+    options. A definer answers these at creation; a staff-made house answers them
     here. A house whose society has no realm, or a realm with no templates, gets
     an empty list."""
     realm = realm_for_house(house)
@@ -1063,7 +1063,7 @@ def _realm_default_template(realm_id: int) -> HouseTemplate | None:
 
 
 def charter_for_realm(realm: Realm) -> RealmCharter:
-    """The realm's charter defaults for the founder ladder (#3983 Plan B,
+    """The realm's charter defaults for the definer ladder (#3983 Plan B,
     Task 3), read before any claim exists so nothing here touches
     ``HouseClaim``: the default template's succession law, the blank-floor
     Noble particle (``resolve_particle``'s own band rule), the default

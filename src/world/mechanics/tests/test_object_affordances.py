@@ -13,7 +13,7 @@ from evennia_extensions.factories import ObjectDBFactory
 from world.conditions.factories import CapabilityTypeFactory
 from world.items.factories import ItemTemplateFactory, ItemTemplatePropertyFactory
 from world.items.services.staging import stage_prop
-from world.mechanics.constants import CapabilitySourceType, DifficultyIndicator
+from world.mechanics.constants import CapabilitySourceType
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -23,6 +23,7 @@ from world.mechanics.factories import (
 )
 from world.mechanics.models import ChallengeInstance
 from world.mechanics.services import get_available_actions
+from world.mechanics.tests.test_action_generation import fake_check_card
 from world.mechanics.types import CapabilitySource
 
 
@@ -43,8 +44,9 @@ def _make_source(
 
 
 @patch(
-    "world.mechanics.services._get_difficulty_indicator_for_check",
-    return_value=DifficultyIndicator.MODERATE,
+    "world.mechanics.services.describe_challenge_check",
+    autospec=True,
+    return_value=fake_check_card(1),
 )
 class BareObjectAffordanceTests(TestCase):
     """Torch + flammable + generation source → a synthesized Ignite action."""
@@ -157,8 +159,9 @@ class BareObjectAffordanceTests(TestCase):
 
 
 @patch(
-    "world.mechanics.services._get_difficulty_indicator_for_check",
-    return_value=DifficultyIndicator.MODERATE,
+    "world.mechanics.services.describe_challenge_check",
+    autospec=True,
+    return_value=fake_check_card(1),
 )
 class BareObjectRoomAffordanceTests(TestCase):
     """The room itself carrying a property (e.g. "dark") surfaces an action."""
@@ -198,8 +201,9 @@ class BareObjectRoomAffordanceTests(TestCase):
 
 
 @patch(
-    "world.mechanics.services._get_difficulty_indicator_for_check",
-    return_value=DifficultyIndicator.MODERATE,
+    "world.mechanics.services.describe_challenge_check",
+    autospec=True,
+    return_value=fake_check_card(1),
 )
 class GMStagedPropAffordanceTests(TestCase):
     """GM stages a torch mid-scene (#2503) -> the room's next available-actions read

@@ -95,7 +95,8 @@ from world.mechanics.services import (
     get_available_actions,
     get_capability_sources_for_character,
 )
-from world.mechanics.types import ChallengeResolutionError, DifficultyIndicator
+from world.mechanics.tests.test_action_generation import fake_check_card
+from world.mechanics.types import ChallengeResolutionError
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_services import create_action_request, respond_to_action_request
 from world.scenes.constants import InteractionMode
@@ -343,17 +344,18 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
     # --- Action discovery tests ---
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_available_actions_returns_both_approaches(
         self,
         mock_diff: object,
     ) -> None:
         """Both approaches are available when capability sources match."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         # Give character the prerequisite property so both actions are fully available
         ObjectProperty.objects.create(object=self.character, property=self.primal_property, value=1)
-        actions = get_available_actions(self.character, self.location)
+        actions = get_available_actions(self.character, self.location, with_cards=True)
         assert len(actions) == 2
 
         app_names = {a.application_name for a in actions}
@@ -361,32 +363,34 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
 
         for action in actions:
             assert action.challenge_instance_id == self.challenge.id
-            assert action.difficulty_indicator is not None
+            assert action.check_card is not None
             assert action.prerequisite_met is True
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_effect_property_filtering_on_heat_manipulation(
         self,
         mock_diff: object,
     ) -> None:
         """Heat Manipulation requires heat effect property, satisfied by resonance M2M."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         actions = get_available_actions(self.character, self.location)
         heat_actions = [a for a in actions if a.application_name == "Heat Manipulation"]
         assert len(heat_actions) == 1
         assert heat_actions[0].approach_id == self.heat_approach.id
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_missing_effect_property_excludes_approach(
         self,
         mock_diff: object,
     ) -> None:
         """A technique without the heat property cannot use Heat Manipulation."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
 
         # Create second technique with Flame only (no Heat)
         flame_only_resonance = ResonanceFactory(name="FlameOnly")
@@ -421,14 +425,15 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
     # --- Prerequisite evaluation tests ---
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_prerequisite_met_when_property_present(
         self,
         mock_diff: object,
     ) -> None:
         """Control capability prerequisite is met when character has the required property."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         ObjectProperty.objects.create(object=self.character, property=self.primal_property, value=1)
         actions = get_available_actions(self.character, self.location)
         heat_actions = [a for a in actions if a.application_name == "Heat Manipulation"]
@@ -436,14 +441,15 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
         assert all(a.prerequisite_met is True for a in heat_actions)
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_prerequisite_not_met_when_property_absent(
         self,
         mock_diff: object,
     ) -> None:
         """Control capability prerequisite fails when character lacks the required property."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         ObjectProperty.objects.filter(object=self.character, property=self.primal_property).delete()
         actions = get_available_actions(self.character, self.location)
         heat_actions = [a for a in actions if a.application_name == "Heat Manipulation"]
@@ -452,14 +458,15 @@ class ChallengePathTests(PipelineTestMixin, TestCase):
         assert "primal_attuned" in heat_actions[0].prerequisite_reasons[0]
 
     @patch(
-        "world.mechanics.services._get_difficulty_indicator_for_check",
+        "world.mechanics.services.describe_challenge_check",
+        autospec=True,
     )
     def test_no_prerequisite_means_always_met(
         self,
         mock_diff: object,
     ) -> None:
         """Generation capability with no prerequisite always shows prerequisite_met=True."""
-        mock_diff.return_value = DifficultyIndicator.MODERATE
+        mock_diff.return_value = fake_check_card(1)
         actions = get_available_actions(self.character, self.location)
         ignite_actions = [a for a in actions if a.application_name == "Ignite"]
         assert len(ignite_actions) == 1
@@ -1454,8 +1461,6 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
 
         # === 5. SoulfrayConfig ===
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=1,
@@ -1568,7 +1573,7 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
     # ------------------------------------------------------------------
 
     def test_no_soulfray_above_threshold(self) -> None:
-        """With full anima (ratio=1.0 > 0.30), no Soulfray is created."""
+        """With full anima (no deficit), no Soulfray is created."""
         result = use_technique(
             character=self.character,
             technique=self.soulfray_technique,
@@ -1619,13 +1624,14 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         assert soulfray.severity > 0
 
     # ------------------------------------------------------------------
-    # Test 3: First Soulfray is unwarned
+    # Test 3: A cast past her anima is warned ahead (#5397)
     # ------------------------------------------------------------------
 
     @tag("postgres")
-    def test_first_soulfray_is_unwarned(self) -> None:
-        """No existing Soulfray => no warning checkpoint, but Soulfray can still
-        accumulate from low anima on this cast.
+    def test_first_soulfray_is_warned_ahead(self) -> None:
+        """No existing Soulfray, but the cast costs 5 against her 1 anima: the result carries a
+        warning that she lacks 4, and the cast still goes through because confirmation is on
+        by default, accumulating Soulfray.
 
         PG-only: same DISTINCT ON path as
         ``test_soulfray_accumulation_from_low_anima``.
@@ -1639,10 +1645,11 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
             resolve_fn=lambda *, power, ledger, extra_modifiers=0: "ok",  # noqa: ARG005
         )
 
-        # No warning was raised (no pre-existing Soulfray condition)
-        assert result.soulfray_warning is None
+        # Cost 5 (anima_cost 2, control 3 below intensity) against 1 anima: 4 short.
+        assert result.soulfray_warning is not None
+        assert result.soulfray_warning.anima_shortfall == 4
         assert result.confirmed is True
-        # But Soulfray was accumulated
+        # And Soulfray was accumulated
         assert result.soulfray_result is not None
         assert result.soulfray_result.severity_added > 0
 
@@ -1776,14 +1783,13 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
             severity=10,
         )
 
-        # Set anima so post-deduction stays above stage-3 threshold.
+        # A cast adds Soulfray only for the anima it takes below 0 (#5397), at
+        # deficit_scale 5 per point.
         # soulfray_technique: anima_cost=2, intensity=10, control=7
         # effective_cost = max(2-(-3), 0) = 5
-        # current=7 => post-deduction=2, deficit=0
-        # ratio=2/10=0.20, depletion=(0.30-0.20)/0.30=0.333
-        # severity=ceil(10*0.333)=4, no deficit component
-        # total severity: 10+4=14, stays in stage 2 (threshold 10-24)
-        self.anima.current = 7
+        # current=4 => deficit 1, severity added 5
+        # total severity: 10+5=15, stays in stage 2 (threshold 10-24)
+        self.anima.current = 4
         self.anima.save(update_fields=["current"])
 
         # Simulate a botch on the main technique check

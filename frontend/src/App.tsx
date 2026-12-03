@@ -155,7 +155,7 @@ import { StaffSystemErrorDetailPage } from './staff/pages/StaffSystemErrorDetail
 import { StaffAccountHistoryPage } from './staff/pages/StaffAccountHistoryPage';
 import { StaffGMApplicationsPage } from './staff/pages/StaffGMApplicationsPage';
 import { StaffGMApplicationDetailPage } from './staff/pages/StaffGMApplicationDetailPage';
-import { RouletteModal } from './components/roulette/RouletteModal';
+import { CheckWheel } from './checks/CheckWheel';
 import { Toaster } from './components/ui/sonner';
 import { DuelChallengeNotifier } from './combat/DuelChallengeNotifier';
 import { DuelWithdrawNotifier } from './combat/DuelWithdrawNotifier';
@@ -1461,7 +1461,7 @@ function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </ErrorBoundary>
-      <RouletteModal />
+      <CheckWheel />
       <Toaster />
       <DuelChallengeNotifier />
       <DuelWithdrawNotifier />

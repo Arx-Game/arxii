@@ -26,6 +26,13 @@ Modern React application with TypeScript, Vite, and Tailwind CSS powering the Ar
   ABOVE `BrowserRouter`, the route-level one in `App.tsx` inside it. A fallback rendered
   by the root boundary may consume nothing mounted below it (no `useNavigate`, no app
   context); "Go home" there is `window.location.assign('/')` (#4195)
+- **A screen that shows a check uses the components in `frontend/src/checks/`** (`CheckCard`
+  before the roll, `CheckLine` and `CheckWheel` after it, `CheckModifiers` for the roller's own
+  list). It knows a roll is the viewer's own by its `roller_persona_id`
+  (`useViewerPersonaIds` and `isOwnRoll`), never by a character sheet id. It writes no difficulty
+  text, modifier list or wheel of its own (#5373, ADR-5373-A). Those components take their colours from the theme tokens (`bg-card`, `border-border`,
+  `text-muted-foreground`) and give every status colour a `dark:` variant, so a button placed inside
+  a card reads in the light theme too; a fixed dark surface makes it unreadable there.
 
 ### Copy
 
@@ -80,4 +87,4 @@ is a module-level constant, never an inline `[]` or `{}`. When an agent runs vit
 
 ### E2E Smoke Tests
 
-Playwright tests in `e2e/` verify the production build actually loads and works. They run against Vite's preview server, which serves the same built bundle as Django but at `/`, where Django serves it at `/static/dist/` (see "Build & Code Splitting"). Run `pnpm build` first, then `pnpm test:e2e`. These catch issues that only appear in production builds — circular chunk dependencies, broken module loading, asset serving failures. Run these after any Vite config change or dependency update.
+Playwright tests in `e2e/` verify the production build actually loads and works. They run against Vite's preview server, which serves the same built bundle as Django but at `/`, where Django serves it at `/static/dist/` (see "Build & Code Splitting"). Run `pnpm build` first, then `pnpm test:e2e:fixtures` for every fixture-backed spec (what CI's `frontend-e2e` job runs; the live-server specs are listed in `e2e/live-specs.txt` and `e2e/manual-specs.txt`, see `docs/testing/README.md` "Where the browser specs run"). These catch issues that only appear in production builds — circular chunk dependencies, broken module loading, asset serving failures. Run these after any Vite config change or dependency update.

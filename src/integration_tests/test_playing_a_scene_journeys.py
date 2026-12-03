@@ -276,10 +276,12 @@ class RollingAtTheTable(JourneyCase):
 
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "check Climbing at hard")
-        self.assertIn("Ysmay attempts Climbing (Hard) and succeeds (Success).", told)
+        self.assertIn("[Climbing", told)
+        self.assertIn("] Ysmay: ", told)
         mode, narration = feed_of(self.scene)[-1]
         self.assertEqual(mode, InteractionMode.OUTCOME)
-        self.assertIn("Ysmay attempts Climbing (Hard) and", narration)
+        self.assertTrue(narration.startswith("[Climbing"), narration)
+        self.assertIn("] Ysmay: ", narration)
 
         self.assertIn(
             "No such check -- try `check find <term>`.", self.telnet(self.ysmay, "check Flying")
@@ -296,17 +298,28 @@ class RollingAtTheTable(JourneyCase):
             self.telnet(self.ravenna, "callcheck Climbing"),
         )
 
-        told = self.telnet(self.ravenna, "callcheck Climbing=Ysmay,Hobb at easy")
-        self.assertIn("Ravenna calls for a check: Climbing (Easy) from Ysmay, Hobb.", told)
+        # A harness character has no session, and a call's prompt goes only to non-web
+        # sessions; stand one in so it has somewhere to land.
+        on_telnet = patch(
+            "world.scenes.interaction_services.non_web_sessions", return_value=[object()]
+        )
+        with on_telnet:
+            told = self.telnet(self.ravenna, "callcheck Climbing=Ysmay,Hobb at easy")
+        # The room's line names who was called and carries no difficulty word.
+        room_line = "[Climbing] Ravenna calls for a check from Ysmay, Hobb."
+        self.assertIn(room_line, told)
+        self.assertEqual(feed_of(self.scene)[-1], (InteractionMode.OUTCOME, room_line))
         call = CheckCall.objects.get(scene=self.scene)
         prompt = f"check answer {call.pk} to roll, check decline {call.pk} to refuse."
-        self.assertTold(self.ysmay, "Ravenna calls for a check: Climbing (Easy) from Ysmay, Hobb.")
-        self.assertTold(self.ysmay, prompt)
-        self.assertTold(self.hobb, prompt)
+        # Each target is told their own word.
+        self.assertTold(self.ysmay, "] Ravenna calls for a check. " + prompt)
+        self.assertTold(self.hobb, "] Ravenna calls for a check. " + prompt)
+        self.assertTold(self.ysmay, "[Climbing · ")
 
         with ROLL_WELL:
             told = self.telnet(self.ysmay, f"check answer {call.pk}")
-        self.assertIn("Ysmay attempts Climbing (Easy) and", told)
+        self.assertIn("[Climbing", told)
+        self.assertIn("] Ysmay: ", told)
         self.assertEqual(
             CheckCallTarget.objects.get(call=call, target_sheet=self.ysmay.sheet_data).status,
             CheckCallTargetStatus.ANSWERED,
@@ -336,7 +349,7 @@ class RollingAtTheTable(JourneyCase):
         with on_telnet, self.captureOnCommitCallbacks(execute=True):
             self.telnet(self.ravenna, "callcheck Climbing=Ysmay at easy")
         call = CheckCall.objects.get(scene=self.scene)
-        self.assertTold(self.hobb, "Ravenna calls for a check: Climbing (Easy) from Ysmay.")
+        self.assertTold(self.hobb, "[Climbing] Ravenna calls for a check from Ysmay.")
         self.assertNotTold(self.hobb, f"check answer {call.pk}")
         self.assertEqual(self.said(self.ysmay).count("Ravenna calls for a check"), 1)
 
@@ -353,7 +366,8 @@ class RollingAtTheTable(JourneyCase):
                 self.ysmay, "scene_self_check", check_type_ref="Climbing", difficulty="hard"
             )
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertIn("Ysmay attempts Climbing (Hard) and", result.detail.message)
+        self.assertIn("[Climbing", result.detail.message)
+        self.assertIn("] Ysmay: ", result.detail.message)
 
         # The band is a named choice, never a number, and the invention-shaped kwargs
         # a client might send (a stat, a skill, a pool) change nothing.
@@ -371,16 +385,23 @@ class RollingAtTheTable(JourneyCase):
                 consequence_pool_id=999,
             )
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertIn("Ysmay attempts Climbing (Trivial) and", result.detail.message)
+        self.assertIn("[Climbing", result.detail.message)
+        self.assertIn("] Ysmay: ", result.detail.message)
 
     def test_a_signature_working_is_hers_alone(self) -> None:
         # A check synthesized for one character resolves for her and for nobody else,
         # and a GM's call never reaches it.
-        CheckTypeFactory(name="Ysmay's Signature Working", owner_sheet=self.ysmay.sheet_data)
+        working = CheckTypeFactory(
+            name="Ysmay's Signature Working", owner_sheet=self.ysmay.sheet_data
+        )
         CheckTypeFactory(name="Hobb's Signature Working", owner_sheet=self.hobb.sheet_data)
         with ROLL_WELL:
             told = self.telnet(self.ysmay, "check Ysmay's Signature Working at normal")
-        self.assertIn("Ysmay attempts Ysmay's Signature Working (Normal) and", told)
+        # The line is the one every reader of the roll sees, so it names the working by its
+        # category (``public_name``), never by the name made for her.
+        self.assertIn(f"[{working.category.name}", told)
+        self.assertNotIn("Signature Working", told)
+        self.assertIn("] Ysmay: ", told)
         self.assertIn(
             "No such check -- try `check find <term>`.",
             self.telnet(self.ysmay, "check Hobb's Signature Working at normal"),

@@ -12,7 +12,7 @@ from world.combat.models import (
     CombatParticipant,
     EncounterAftermathRule,
 )
-from world.combat.services.declarations.social_check import _record_combat_consequence
+from world.combat.types import AftermathRoll
 from world.conditions.services import spend_contributing_conditions
 
 if TYPE_CHECKING:
@@ -23,12 +23,14 @@ def _apply_aftermath_rules(
     encounter: CombatEncounter,
     outcome: EncounterOutcome,
     interaction: Interaction | None,
-) -> None:
+) -> dict[int, AftermathRoll]:
     """Per-PC graded aftermath via the authored (outcome, risk) cell (#876 §3).
 
     Mirrors _resolve_flee's pipeline: modifiers → select_consequence (theater
-    included) → apply_resolution → record_consequence_outcome anchored to the
-    encounter OUTCOME interaction. Legend, when authored, rides LEGEND_AWARD
+    included) → apply_resolution. Each roll is returned by the fighter's sheet pk and is
+    recorded by ``deliver_aftermath_digests`` against that fighter's own digest row, which
+    does not exist yet: the roll's check line belongs with the digest, not with the room's
+    closing line. Legend, when authored, rides LEGEND_AWARD
     consequences in the pool — context.participants carries the PC's persona.
 
     context.interaction also carries the same OUTCOME interaction (#2987):
@@ -52,7 +54,7 @@ def _apply_aftermath_rules(
         .first()
     )
     if rule is None or rule.consequence_pool_id is None:
-        return
+        return {}
 
     affected_status = (
         ParticipantStatus.FLED if outcome == EncounterOutcome.FLED else ParticipantStatus.ACTIVE
@@ -63,6 +65,7 @@ def _apply_aftermath_rules(
         ).select_related("character_sheet__character")
     )
     consequences = resolve_pool_consequences(rule.consequence_pool)
+    rolls: dict[int, AftermathRoll] = {}
 
     for participant in affected:
         sheet = participant.character_sheet
@@ -74,6 +77,7 @@ def _apply_aftermath_rules(
             difficulty_points(rule.base_difficulty_level),
             consequences,
             extra_modifiers=breakdown.extra_modifiers_total,
+            interaction=interaction,
         )
         spend_contributing_conditions(breakdown)
         try:
@@ -89,15 +93,14 @@ def _apply_aftermath_rules(
                 interaction=interaction,
             ),
         )
-        _record_combat_consequence(
-            sheet,
-            rule.check_type,
-            rule.consequence_pool,
-            pending,
-            breakdown,
-            interaction=interaction,
+        rolls[sheet.pk] = AftermathRoll(
+            check_type=rule.check_type,
+            pool=rule.consequence_pool,
+            pending=pending,
+            breakdown=breakdown,
             summary=f"encounter aftermath ({outcome.label})",
         )
+    return rolls
 
 
 def _apply_opponent_aftermath_pools(encounter: CombatEncounter, outcome: EncounterOutcome) -> None:

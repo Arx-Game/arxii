@@ -1240,7 +1240,7 @@ class CharacterSheet(SharedMemoryModel):
         (the ratified shared-interface cached_property pattern)."""
         return list(self.path_history.select_related("path").order_by("-selected_at"))
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_character_class_levels(self) -> list[CharacterClassLevel]:
         """All CharacterClassLevel records for this character's ObjectDB.
 
@@ -1255,7 +1255,8 @@ class CharacterSheet(SharedMemoryModel):
         When prefetched, Django populates this directly. When accessed without
         prefetch, falls back to a fresh query.
 
-        To invalidate after mutating levels::
+        A ``CharacterClassLevel`` save or delete clears it (``related_cache_fields``). A
+        write that calls neither must call::
 
             sheet.invalidate_class_level_cache()
         """
@@ -1272,8 +1273,8 @@ class CharacterSheet(SharedMemoryModel):
         Returns 0 if the character has no class assignments (freshly created test
         characters, NPCs without classes).
 
-        Derived from ``cached_character_class_levels``; invalidate after any
-        mutation to class levels::
+        Derived from ``cached_character_class_levels``. A class level's save or delete
+        clears it; invalidate after a write that calls neither::
 
             sheet.invalidate_class_level_cache()
         """
@@ -1283,17 +1284,10 @@ class CharacterSheet(SharedMemoryModel):
     def invalidate_class_level_cache(self) -> None:
         """Clear the cached class-level data.
 
-        Call this after any code path that mutates the character's
-        CharacterClassLevel records (create, update, delete, bulk ops).
-        Progression services, admin actions, and test fixtures that set
-        levels directly must call this so subsequent reads of
-        ``current_level`` and ``cached_character_class_levels`` reflect
-        the mutation.
-
-        Example::
-
-            CharacterClassLevel.objects.create(character=sheet, ...)
-            sheet.invalidate_class_level_cache()
+        A ``CharacterClassLevel`` save or delete already clears it
+        (``related_cache_fields``). Call this after a write that calls neither (a
+        queryset or bulk write), so subsequent reads of ``current_level`` and
+        ``cached_character_class_levels`` reflect it.
         """
         self.__dict__.pop("cached_character_class_levels", None)
         self.__dict__.pop("current_level", None)

@@ -47,6 +47,8 @@ Submodules (see Scope 6 §4.4):
   (#5125)
 - primum: PlacePrimum, CreaturePrimum, PrimumCallUp, PrimumSighting (#5125)
 - place_conditions: SceneConditionStage (#3771, #5347)
+- perks: ThreadPerk, ThreadPerkLimit, ThreadPerkConfig, ThreadPerkHolding and the two cast
+  payload tables (#4458)
 - sanctum: SanctumDetails, SanctumOwnerMode, SanctumPendingPayout,
   SanctumHomecomingGainAward, SanctumPurgingRetentionAward,
   SanctumDissolutionRecoveryAward (#1207)
@@ -103,11 +105,6 @@ from world.magic.models.aura import (
 from world.magic.models.burn import PullBurnPart
 from world.magic.models.commitments import CommittingDeclaration  # noqa: F401
 from world.magic.models.corruption_config import CorruptionConfig
-from world.magic.models.crossing import (
-    CrossingChoice,
-    CrossingOption,
-    PendingCrossingOffer,
-)
 from world.magic.models.crossings import ThreadCrossingThreshold
 from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
@@ -193,6 +190,14 @@ from world.magic.models.motifs import (
     MotifResonanceAssociation,
     MotifResonanceStyle,
 )
+from world.magic.models.perks import (
+    ThreadPerk,
+    ThreadPerkAppliedCondition,
+    ThreadPerkConfig,
+    ThreadPerkDamageProfile,
+    ThreadPerkHolding,
+    ThreadPerkLimit,
+)
 
 # a scene's memory of a character's stage against a place condition (#3771)
 from world.magic.models.place_conditions import SceneConditionStage
@@ -245,11 +250,6 @@ from world.magic.models.sessions import (
     RitualSession,
     RitualSessionParticipant,
     RitualSessionReference,
-)
-from world.magic.models.signature import (
-    SignatureMotifBonus,
-    SignatureMotifBonusAppliedCondition,
-    SignatureMotifBonusDamageProfile,
 )
 from world.magic.models.soul_tether import (
     MireHolding,
@@ -398,8 +398,6 @@ __all__ = [
     # covenant-role blend power term tuning (#2529)
     "CovenantRoleBlendConfig",
     "CreaturePrimum",
-    "CrossingChoice",
-    "CrossingOption",
     # currency-knob sidecar (#1834)
     "DistinctionResonanceGrant",
     # reverse currency-knob sidecar (#2037)
@@ -477,7 +475,6 @@ __all__ = [
     # audere offer surface (#873, re-exported from world.magic.audere)
     "PendingAudereOffer",
     # crossing offer (#1990 — generalized from #1989)
-    "PendingCrossingOffer",
     # entry-flourish offer (#1140, re-exported from world.magic.entry_flourish)
     "PendingEntryFlourishOffer",
     # CEREMONY-kind ritual in-progress effect (#1342)
@@ -550,9 +547,6 @@ __all__ = [
     "SceneEntryEndorsement",
     "SettlingRite",
     # signature motif bonuses (#1582)
-    "SignatureMotifBonus",
-    "SignatureMotifBonusAppliedCondition",
-    "SignatureMotifBonusDamageProfile",
     # soul tether (Spec B §14.1, §15.1)
     "Sineating",
     "SineatingOutcomeAward",
@@ -608,6 +602,13 @@ __all__ = [
     "Thread",
     "ThreadCrossingThreshold",
     "ThreadLevelUnlock",
+    # thread perks (#4458)
+    "ThreadPerk",
+    "ThreadPerkAppliedCondition",
+    "ThreadPerkConfig",
+    "ThreadPerkDamageProfile",
+    "ThreadPerkHolding",
+    "ThreadPerkLimit",
     "ThreadPullCost",
     "ThreadPullEffect",
     "ThreadResonance",

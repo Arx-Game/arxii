@@ -20,14 +20,71 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from unittest.mock import MagicMock
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
-    from world.checks.types import ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm
     from world.traits.models import CheckOutcome
 
 
 _local = threading.local()
+
+
+def make_check_double_recordable(check_result: MagicMock) -> None:
+    """Give a hand-built check result the fields a stored roll reads.
+
+    A resolved action records every rolled step, so a double needs a real ``CheckType``,
+    no chart (no difficulty word or rank gap, no wheel bands) and no modifier breakdown.
+    """
+    from world.checks.factories import CheckTypeFactory
+
+    check_result.check_type = CheckTypeFactory()
+    check_result.chart = None
+    check_result.breakdown = None
+
+
+def recordable_check_double(**attributes: object) -> MagicMock:
+    """A ``MagicMock`` check result with ``attributes`` that a stored roll can hold.
+
+    ``make_check_double_recordable`` applied to a new double, for a patched roll that hands
+    back a result inline.
+    """
+    from unittest.mock import MagicMock
+
+    check_result = MagicMock(**attributes)
+    make_check_double_recordable(check_result)
+    return check_result
+
+
+def make_check_result(
+    success_level: int,
+    *,
+    check_type: CheckType | None = None,
+    outcome: CheckOutcome | None = None,
+) -> CheckResult:
+    """A real ``CheckResult`` landing at ``success_level``, for a patched or injected roll.
+
+    It rolled on no chart, so a stored roll of it has no difficulty word or rank gap. Its
+    outcome is ``outcome`` when given, else a saved ``CheckOutcome`` row, one per success
+    level.
+    """
+    from world.checks.factories import CheckTypeFactory
+    from world.checks.types import CheckResult
+    from world.traits.factories import CheckOutcomeFactory
+
+    return CheckResult(
+        check_type=check_type or CheckTypeFactory(),
+        outcome=outcome
+        or CheckOutcomeFactory(name=f"<result at {success_level}>", success_level=success_level),
+        chart=None,
+        roller_rank=None,
+        target_rank=None,
+        rank_difference=0,
+        trait_points=0,
+        aspect_bonus=0,
+        total_points=0,
+    )
 
 
 def make_player_character(sheet: CharacterSheet) -> CharacterSheet:
@@ -174,3 +231,31 @@ class SeededLevelLadderMixin:
 
         super().setUpTestData()  # ty: ignore[unresolved-attribute] - mixed in ahead of TestCase
         ensure_level_ladder()
+
+
+def set_size_worths() -> None:
+    """Make a modifier worth 5, 10 or 15 points read as Minor, Moderate or Large at level 1.
+
+    Replaces the check lane's baseline and size fraction rows. Two baseline rows give a
+    level width of 10 at every level, and the size fractions 0.5, 1 and 1.5 make the three
+    sizes worth 5, 10 and 15.
+    """
+    from decimal import Decimal
+
+    from world.checks.constants import ModifierLane, ModifierSize
+    from world.checks.modifier_models import ModifierLevelBaseline, ModifierSizeFraction
+
+    ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()
+    ModifierSizeFraction.objects.filter(lane=ModifierLane.CHECK).delete()
+    for level, baseline in ((1, 10), (2, 20)):
+        ModifierLevelBaseline.objects.create(
+            lane=ModifierLane.CHECK, level=level, baseline=baseline
+        )
+    for size, fraction in (
+        (ModifierSize.MINOR, "0.5"),
+        (ModifierSize.MODERATE, "1"),
+        (ModifierSize.LARGE, "1.5"),
+    ):
+        ModifierSizeFraction.objects.create(
+            lane=ModifierLane.CHECK, size=size, fraction=Decimal(fraction)
+        )

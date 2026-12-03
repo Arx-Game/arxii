@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import { deepLinkModalSlice } from '@/store/deepLinkModalSlice';
 import type { components } from '@/generated/api';
 import { combatKeys } from '../queries';
+import { checkCardFixture } from './checkCardFixture';
 
 type ConditionInstance = components['schemas']['ConditionInstance'];
 
@@ -585,7 +586,7 @@ describe('CombatantsList', () => {
       void label;
     });
 
-    it('tags the maneuvers a compulsion judges with their difficulty, and not Mark', async () => {
+    it('tags the maneuvers a compulsion judges with their difficulty word, and not Mark', async () => {
       const user = userEvent.setup();
       const encounter = makeEncounter([], [makeOpponent({ id: 10, name: 'Bog Knight' })]);
       const compulsion = {
@@ -598,21 +599,19 @@ describe('CombatantsList', () => {
         resonance_name: null,
         break_free_mode: 'none',
         break_free_check_name: null,
-        break_free_difficulty: null,
+        break_free_card: null,
         against: [
           {
             action_key: 'parley',
             label: 'parley',
-            difficulty: 36,
             forbidden: true,
-            extra_difficulty: 5,
+            check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
           },
           {
             action_key: 'taunt',
             label: 'taunt',
-            difficulty: 31,
             forbidden: false,
-            extra_difficulty: 0,
+            check_card: checkCardFixture(),
           },
         ],
       };
@@ -629,11 +628,9 @@ describe('CombatantsList', () => {
 
       await user.click(screen.getByTestId('opponent-menu-trigger-10'));
       expect(await screen.findByTestId('opponent-combat_parley-10')).toHaveTextContent(
-        'ParleyForbidden, difficulty 36'
+        'ParleyForbiddenDaunting(−3)'
       );
-      expect(screen.getByTestId('opponent-combat_taunt-10')).toHaveTextContent(
-        'TauntDifficulty 31'
-      );
+      expect(screen.getByTestId('opponent-combat_taunt-10')).toHaveTextContent('TauntHard(−1)');
       expect(screen.getByTestId('opponent-combat_mark-10')).toHaveTextContent(/^Mark$/);
       expect(screen.getByTestId('opponent-combat_demoralize-10')).toHaveTextContent(/^Demoralize$/);
     });

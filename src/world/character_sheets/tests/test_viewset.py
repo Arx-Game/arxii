@@ -1239,8 +1239,11 @@ class TestMagicSectionFull(TestCase):
 
         # Style is caster-derived (#2700): it comes from the sheet's Path, not the
         # technique, so the sheet gets a Path of Steel whose style is Manifestation.
-        cls.style = TechniqueStyleFactory(name="Manifestation")
-        cls.path = PathFactory(name="Path of Steel", style=cls.style)
+        # The Path's stat and its style's skill are what her magic check rolls (#5394).
+        cls.stat_stamina = StatTraitFactory(name="Stamina")
+        cls.manifestation_skill = SkillFactory(name="Manifestation", category=TraitCategory.MAGIC)
+        cls.style = TechniqueStyleFactory(name="Manifestation", skill=cls.manifestation_skill)
+        cls.path = PathFactory(name="Path of Steel", style=cls.style, stats=[cls.stat_stamina])
         CharacterPathHistoryFactory(character=cls.sheet, path=cls.path)
         cls.technique = TechniqueFactory(
             name="Steel Skin",
@@ -1342,10 +1345,23 @@ class TestMagicSectionFull(TestCase):
         assert magic is not None
 
     def test_magic_has_all_expected_keys(self) -> None:
-        """Magic section contains gifts, motif, anima_ritual, aura, resonances, ultimates."""
+        """Magic section contains gifts, motif, magic_check, anima_ritual, aura, resonances
+        and ultimates. The magic check names the Path's stat and its style's skill (#5394)."""
         magic = self._get_magic()
-        expected_keys = {"gifts", "motif", "anima_ritual", "aura", "resonances", "ultimates"}
+        expected_keys = {
+            "gifts",
+            "motif",
+            "magic_check",
+            "anima_ritual",
+            "aura",
+            "resonances",
+            "ultimates",
+        }
         assert set(magic.keys()) == expected_keys
+        assert magic["magic_check"] == {
+            "stats": [{"id": self.stat_stamina.pk, "name": "Stamina"}],
+            "skill": {"id": self.manifestation_skill.pk, "name": "Manifestation"},
+        }
 
     def test_ultimates_known(self) -> None:
         """Known ultimates carry the technique's name/description and the authored label.
@@ -3057,7 +3073,11 @@ class TestCharacterSheetQueryCount(TestCase):
         )
         # +1 (#5283): the Physical page's striking features, one read of the modifiers
         # whose source names a feature.
-        with self.assertNumQueries(64):
+        # +1 (#5394): the magic check line reads the current Path's stats from
+        # ``Path.cached_stats``. A Path is identity-mapped, so this is one query the first
+        # time a process reads that Path and none after, until staff save the Path. The
+        # style's skill rides the path history prefetch.
+        with self.assertNumQueries(65):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3275,7 +3295,7 @@ class TestPrefetchCompleteness(TestCase):
 
     def test_magic_zero_queries(self) -> None:
         sheet = self._get_sheet()
-        # 4 queries (the anima ritual's skill name used to cost one more, a Skill's
+        # 5 queries (the anima ritual's skill name used to cost one more, a Skill's
         # Trait; a skill is the Trait itself since #5008):
         #   1. character_scene_action_rituals(sheet.pk) (#5280) - the anima ritual is read
         #      by one plain query, not a ``to_attr`` prefetch onto the idmapper-shared
@@ -3307,11 +3327,15 @@ class TestPrefetchCompleteness(TestCase):
         #      any call once a row has been found once, is free).
         #   (#4099 — re-pinned, not raised): the hold's own name/description/price
         #      ride the existing character_techniques prefetch (added select_related
-        #      columns, no new query), and next_signatures_by_technique shares query
-        #      (3)'s cached character.threads handler — this fixture's character
-        #      holds no TECHNIQUE thread, so it returns {} before reading any
-        #      catalog table.
-        with self.assertNumQueries(4):
+        #      columns, no new query), and next_perks_by_technique and
+        #      technique_perks_by_technique share query (3)'s cached character.threads
+        #      handler — this fixture's character holds no TECHNIQUE thread, so both
+        #      return {} before reading any catalog or holding table.
+        #   5. Path.cached_stats (#5394) - the magic check line names the current Path's
+        #      stats. The list is kept on the identity-mapped Path, so it costs this one
+        #      query the first time a process reads that Path and nothing after, until
+        #      staff save the Path. It is one read for the sheet's one current Path.
+        with self.assertNumQueries(5):
             _build_magic(sheet)
 
     def test_story_zero_queries(self) -> None:

@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FeedBlockControlsContext, type FeedBlockControls } from '../feedBlockControls';
 import type { FeedNote } from '@/hooks/types';
 import { FeedNoteBlock } from './FeedNoteBlock';
+import { store } from '@/store/store';
+import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
+import type { CheckWheelPayload } from '@/checks/types';
 
 const note = (kind: FeedNote['kind'], content: string, subject?: string): FeedNote => ({
   id: 'n1',
@@ -170,5 +173,65 @@ describe('FeedNoteBlock (#3856)', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Minimize all' }));
 
     expect(minimizeMany).toHaveBeenCalledWith(['i:1', 'i:2', 'n:n1']);
+  });
+});
+
+describe('FeedNoteBlock line that names a roll result (#5373)', () => {
+  const WHEEL: CheckWheelPayload = {
+    title: '<Wheel>',
+    roller_name: '<Roller>',
+    roller_persona_id: 1,
+    check_name: '<Check>',
+    difficulty_word: null,
+    rank_gap: null,
+    levels: [
+      {
+        success_level: 1,
+        name: 'Success',
+        weight: 1000,
+        percent: 100,
+        can_kill: false,
+        outcomes: [],
+      },
+    ],
+    landed_level: 1,
+    landed_outcome_index: null,
+    revealed_label: null,
+    discovery: null,
+  };
+  const fresh = (rollResult: boolean): FeedNote => ({
+    ...note('ambience', 'The outcome: Success.'),
+    timestamp: new Date().toISOString(),
+    ...(rollResult ? { rollResult: true } : {}),
+  });
+
+  afterEach(() => {
+    act(() => {
+      while (store.getState().roulette.current) store.dispatch(dismissRoulette());
+    });
+  });
+
+  // Regression for #5373.
+  it('shows nothing while a wheel spins and the line once it lands', () => {
+    act(() => {
+      store.dispatch(enqueueRoulette(WHEEL));
+    });
+    render(<FeedNoteBlock note={fresh(true)} />);
+
+    expect(screen.queryByText('The outcome: Success.')).toBeNull();
+
+    act(() => {
+      store.dispatch(setRouletteLanded(true));
+    });
+    expect(screen.getByText('The outcome: Success.')).toBeInTheDocument();
+  });
+
+  it('shows an ordinary line while a wheel spins', () => {
+    act(() => {
+      store.dispatch(enqueueRoulette(WHEEL));
+    });
+    render(<FeedNoteBlock note={fresh(false)} />);
+
+    expect(screen.getByText('The outcome: Success.')).toBeInTheDocument();
   });
 });

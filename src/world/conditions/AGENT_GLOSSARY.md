@@ -213,7 +213,7 @@ reads this model. _Avoid_: lock, forced action, declaration lock, mind control
 (that is the condition, not the compulsion).
 
 **Nudge** (#5347, ADR-5347-C):
-A condition in an `alters_behavior` category that a cast offers its target: a healer's vow perk riding a heal, a charm technique's own condition, or the caster's signature bonus. The rest of the cast lands at once; the nudge waits for the target to accept or decline it. The offer line names which part of the cast offers it (`NudgeSource`: technique, signature or vow). _Avoid_: consent request (that is a `SceneActionRequest` waiting for its target).
+A condition in an `alters_behavior` category that a cast offers its target: a healer's vow perk riding a heal, a charm technique's own condition, or a thread perk on the caster's technique thread. The rest of the cast lands at once; the nudge waits for the target to accept or decline it. The offer line names which part of the cast offers it (`NudgeSource`: technique, thread perk or vow). _Avoid_: consent request (that is a `SceneActionRequest` waiting for its target).
 
 **Held nudge** (`ConditionInstance.awaiting_consent`, #5347):
 A **Nudge** that has been applied to another player character and is held suppressed until she answers. Accepting lifts the hold, and declining removes the row and keeps the rest of the cast, a heal included. A nudge on an NPC, or on the caster herself, is never held.

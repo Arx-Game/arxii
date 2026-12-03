@@ -16,6 +16,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import set_size_worths
 from world.checks.types import CheckResult
 from world.missions.constants import ConflictMode, JointCombine, OptionKind, OptionSource
 from world.missions.factories import (
@@ -73,6 +74,7 @@ def _result(check_type, outcome, *, total_points=0, roller_rank=None, target_ran
 
 class MissionInvocationBase(TestCase):
     def setUp(self) -> None:
+        set_size_worths()
         self.success = CheckOutcomeFactory(name="Success", success_level=1)
         self.partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
         self.invocation_type = CheckTypeFactory(name="Invocation")
@@ -136,6 +138,8 @@ class SoloMissionInvocationTests(MissionInvocationBase):
 
         CheckRankFactory(name="Competent", rank=2, min_points=25)
         expert = CheckRankFactory(name="Expert", rank=3, min_points=50)
+        # The rank factory writes level baselines of its own; the size words need these.
+        set_size_worths()
         option_results = []
 
         def _option_check(character, check_type, **kwargs):
@@ -168,15 +172,20 @@ class SoloMissionInvocationTests(MissionInvocationBase):
             invocation.call_line, f"{self.character.key} calls on Ombrin: [player line]"
         )
         self.assertEqual(invocation.outcome_line, f"{self.character.key}'s invocation: Success.")
-        self.assertEqual(invocation.bonus, 10)
+        self.assertEqual(invocation.bonus_size, "Moderate")
         self.assertEqual(invocation.bonus_label, "Ombrin's favor (invocation: Success)")
-        self.assertEqual((invocation.points_before_bonus, invocation.total_points), (48, 58))
+        line = invocation.check_line
         self.assertEqual(
-            (invocation.roller_rank, invocation.target_rank),
-            ("Expert (rank 3)", "Expert (rank 3)"),
+            (
+                line["check_name"],
+                line["difficulty_word"],
+                line["rank_gap"],
+                line["success_level"],
+                line["success_level_name"],
+                line["is_critical"],
+            ),
+            ("Invocation", None, None, 1, "Success", False),
         )
-        # 48 alone is Competent: the bonus moved the total across the Expert threshold.
-        self.assertEqual(invocation.rank_difference_without_bonus, -1)
 
         row = FavorInvocation.objects.get(character_sheet=self.sheet)
         self.assertEqual((row.mission_instance, row.bonus), (self.instance, 10))
@@ -189,9 +198,7 @@ class SoloMissionInvocationTests(MissionInvocationBase):
             ).values_list("message__body", flat=True)
         )
         self.assertIn(
-            f"{invocation.call_line}\n{invocation.outcome_line}\n"
-            "Perception + Investigation: 48 + 10 Ombrin's favor (invocation: Success) = 58, "
-            "Expert (rank 3) against Expert (rank 3) (rank difference 0, -1 without the bonus).",
+            f"{invocation.call_line}\n{invocation.outcome_line}\n[Invocation] You: Success.",
             bodies,
         )
 
@@ -341,18 +348,19 @@ class FavorInvocationApiTests(MissionInvocationBase):
             (ombrin["being_name"], ombrin["favor"], ombrin["can_invoke"], ombrin["uses_left"]),
             ("Ombrin", 44, True, 3),
         )
-        difficulty = ombrin["difficulty"]
-        self.assertEqual((difficulty["points"], difficulty["band_label"]), (30, "Easy"))
+        self.assertIsNotNone(ombrin["check_card"])
+        self.assertNotIn("difficulty", ombrin)
         self.assertEqual(
-            [(e["label"], e["points"]) for e in difficulty["eases"]],
+            [(line["label"], line["size"], line["direction"]) for line in ombrin["eased_by"]],
             [
-                ("You are Ombrin's Chosen", 30),
-                ("Favor 44 (30 or more)", 15),
-                ("Favor invocation modifiers for Ombrin", 0),
+                ("You are Ombrin's Chosen", "Large", "bonus"),
+                ("Your favor with Ombrin", "Large", "bonus"),
             ],
         )
-        bonuses = {row["outcome_name"]: row["bonus"] for row in response.json()["bonuses"]}
-        self.assertEqual(bonuses, {"Success": 10, "Partial Success": 5})
+        bonuses = {row["outcome_name"]: row["size"] for row in response.json()["bonuses"]}
+        self.assertEqual(bonuses, {"Success": "Moderate", "Partial Success": "Minor"})
+        self.assertTrue(all(row["has_bonus"] for row in response.json()["bonuses"]))
+        self.assertNotIn("bonus", response.json()["bonuses"][0])
 
     def test_resolve_endpoint_with_invocation(self) -> None:
         with (
@@ -373,7 +381,8 @@ class FavorInvocationApiTests(MissionInvocationBase):
             )
         self.assertEqual(response.status_code, 200, response.content)
         invocation = response.json()["invocation"]
-        self.assertEqual(invocation["bonus"], 10)
+        self.assertEqual(invocation["bonus_size"], "Moderate")
+        self.assertNotIn("bonus", invocation)
         self.assertEqual(invocation["bonus_label"], "Ombrin's favor (invocation: Success)")
         self.assertTrue(invocation["call_line"].endswith("calls on Ombrin: [player line]"))
         self.assertEqual(FavorInvocation.objects.get().mission_instance, self.instance)
@@ -422,16 +431,11 @@ class GroupInvokerBreakdownTests(MissionInvocationBase):
             ).values_list("message__body", flat=True)
         )
         self.assertTrue(
-            any(
-                "Perception + Investigation: 40 + 10 Ombrin's favor (invocation: Success) = 50."
-                in body
-                for body in holder_bodies
-            ),
-            holder_bodies,
+            any("[Invocation] You: Success." in body for body in holder_bodies), holder_bodies
         )
         partner_bodies = " ".join(
             NarrativeMessageDelivery.objects.filter(
                 recipient_character_sheet=partner.sheet_data
             ).values_list("message__body", flat=True)
         )
-        self.assertNotIn("+ 10", partner_bodies)
+        self.assertNotIn("You: Success", partner_bodies)

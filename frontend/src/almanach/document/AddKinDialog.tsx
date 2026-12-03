@@ -7,7 +7,7 @@
  * parent/spouse pick), while the tree's own door seeds `relation="child"`.
  * `is_household` is forced true whenever the CHOSEN relation is ward or
  * position, regardless of which door opened the dialog (final review I2c
- * — the founder's own relation list offers ward/position from the tree
+ * — the definer's own relation list offers ward/position from the tree
  * door too, and a row submitted with `is_household: false` there becomes
  * an orphan `Kinsperson`, never a household `Vacancy`).
  *
@@ -18,9 +18,9 @@
  * `child`'s own "parent" pick (`parent_kinsperson_id`, the reverse
  * direction) and `spouse`'s "spouse" pick.
  *
- * `allowEmptyName` (final review I4, the founder dialog only — the staff
+ * `allowEmptyName` (final review I4, the definer dialog only — the staff
  * dialog never passes it) lets a `child`/`sibling` row submit with a blank
- * name: a "to be defined" slot (`FounderRecord.tsx`'s `familyLine` already
+ * name: a "to be defined" slot (`DefinerRecord.tsx`'s `familyLine` already
  * renders one, "a sibling, to be defined").
  *
  * Follows `PlantRungDialog`'s shape (`Dialog`/`DialogContent`/
@@ -101,10 +101,10 @@ export interface CreateKinFields {
 }
 
 export interface AddKinDialogProps {
-  /** Omitted for the founder Almanach (#3983 Plan B Task 5), which has no
+  /** Omitted for the definer Almanach (#3983 Plan B Task 5), which has no
    * real house org yet — `submit()` sends `org_id: 0` in that case; Task 6's
    * claim submission never reads this dialog's payload directly (it maps
-   * through `FounderKin` first), so the placeholder id never reaches the
+   * through `DefinerKin` first), so the placeholder id never reaches the
    * server. */
   houseId?: number;
   /** The tree's own nodes, for the parent/spouse pick. */
@@ -114,19 +114,19 @@ export interface AddKinDialogProps {
   onClose: () => void;
   onConfirm: (fields: CreateKinFields) => void;
   /** Narrows the relation picker (default: every `RELATION_CHOICES` entry).
-   * The founder dialog passes the head-relative subset (never
-   * `grandparent`) — see `founder/familyShape.ts`. */
+   * The definer dialog passes the head-relative subset (never
+   * `grandparent`) — see `definer/familyShape.ts`. */
   relations?: KinRelation[];
   /** Lets a `child`/`sibling` row submit with a blank name — a "to be
-   * defined" slot (final review I4). The founder dialog only; omitted (the
+   * defined" slot (final review I4). The definer dialog only; omitted (the
    * staff dialog's default) keeps every relation requiring a name. */
   allowEmptyName?: boolean;
   /** Whether `mother`/`father`/`sibling`/`grandparent` need an "of whom"
    * node pick (final review I3/deferred item 8) — `AlmanachEditKinAction`
-   * requires it. Default `true` (every staff caller). The founder dialog
+   * requires it. Default `true` (every staff caller). The definer dialog
    * passes `false`: its own submit path is the local draft
-   * (`FounderKin[]` → the nested claim payload), never
-   * `almanach_edit_kin`, and every founder head-relative relation already
+   * (`DefinerKin[]` → the nested claim payload), never
+   * `almanach_edit_kin`, and every definer head-relative relation already
    * attaches unambiguously off `founder_relation`/the head. */
   requireRelativeAnchor?: boolean;
 }

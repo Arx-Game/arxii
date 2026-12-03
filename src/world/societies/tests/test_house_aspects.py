@@ -385,9 +385,9 @@ class AspectTargetTests(TestCase):
         self.assertIn("charter_questions", caught.exception.message_dict)
 
 
-class PatronFoundingTests(AspectTestData):
+class PatronDefiningTests(AspectTestData):
     """#4205: the pick on the patron question becomes the house's patron, once, at
-    founding. #5110: the pick is a god the question offers, the active and public gods
+    defining. #5110: the pick is a god the question offers, the active and public gods
     of its worship, and the house shows it by the god's own name."""
 
     @classmethod
@@ -454,7 +454,7 @@ class PatronFoundingTests(AspectTestData):
         unset = HouseCharterQuestion.objects.create(name="Totem", prompt="Which?")
         self.assertEqual(patron_choices(unset), [])
 
-    def test_founding_writes_the_patron_by_the_gods_own_name(self):
+    def test_defining_writes_the_patron_by_the_gods_own_name(self):
         from world.roster.services.kinship import OMNISCIENT
         from world.societies.houses.almanach import publish_house
         from world.societies.houses.almanach_reads import document_for_house

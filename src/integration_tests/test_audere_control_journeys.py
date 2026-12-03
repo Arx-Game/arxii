@@ -33,6 +33,7 @@ from django.urls import reverse
 
 from integration_tests.harness import JourneyCase
 from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentTier, RiskLevel
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -80,7 +81,7 @@ CONTROL_LINE_START = "Your control lets you break through"
 
 def _clean_cast(*args: object, **kwargs: object) -> MagicMock:
     """An offence roll at success level 2, which lands the cast."""
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _AFightWithAFrayedSoul(JourneyCase):
@@ -282,18 +283,19 @@ class ControlNeverAsksBelowTheFirstStage(_HighControlOpensAudere):
         self.assertIsNone(self.offer())
 
 
-class SoulfraysDangerStageNeedsAnimaAtZero(_AFightWithAFrayedSoul):
-    """Ripping is the anima-0 stage. Ember Lash costs 15 anima a cast.
+class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
+    """Ripping is the anima-0 stage. Ember Lash costs 15 anima a cast (#5397).
 
-    The game tells her nothing about her Soulfray stage here: the round sends her no
-    line about it and no telnet command reads it back. So these journeys assert the
-    stage and her anima as stored.
+    Soulfray grows only when a cast takes her below 0 anima, by `deficit_scale` for each
+    point she lacked. The game tells her nothing about her Soulfray stage here: the round
+    sends her no line about it and no telnet command reads it back. So these journeys
+    assert the stage and her anima as stored.
     """
 
     def setUp(self) -> None:
         super().setUp()
         config = SoulfrayConfig.objects.get()
-        config.severity_scale = 100
+        config.deficit_scale = 100
         config.anima_zero_stage = self.ripping
         config.full_clean()
         config.save()
@@ -303,33 +305,32 @@ class SoulfraysDangerStageNeedsAnimaAtZero(_AFightWithAFrayedSoul):
     def anima_left(self) -> int:
         return CharacterAnima.objects.get(character=self.sheet).current
 
-    def test_with_anima_left_a_big_hit_stops_in_tearing(self) -> None:
+    def test_a_cast_inside_her_anima_adds_no_soulfray(self) -> None:
         CharacterAnimaFactory(character=self.sheet, current=20, maximum=100)
 
         self.cast_in_the_round(self.lash)
 
         self.assertEqual(self.anima_left(), 5)
         soulfray = self.soulfray()
-        self.assertEqual(soulfray.current_stage, self.tearing)
-        self.assertEqual(soulfray.severity, RIPPING_SEVERITY - 1)
+        self.assertEqual(soulfray.current_stage, self.fraying)
+        self.assertEqual(soulfray.severity, FRAYING_SEVERITY)
 
-    def test_a_cast_that_empties_her_reaches_ripping(self) -> None:
+    def test_a_cast_that_spends_her_last_point_adds_no_soulfray(self) -> None:
+        CharacterAnimaFactory(character=self.sheet, current=15, maximum=100)
+
+        self.cast_in_the_round(self.lash)
+
+        self.assertEqual(self.anima_left(), 0)
+        soulfray = self.soulfray()
+        self.assertEqual(soulfray.current_stage, self.fraying)
+        self.assertEqual(soulfray.severity, FRAYING_SEVERITY)
+
+    def test_a_cast_that_takes_her_below_zero_reaches_ripping(self) -> None:
         CharacterAnimaFactory(character=self.sheet, current=10, maximum=100)
 
         self.cast_in_the_round(self.lash)
 
         self.assertEqual(self.anima_left(), 0)
-        self.assertEqual(self.soulfray().current_stage, self.ripping)
-
-    def test_with_no_anima_zero_stage_the_same_hit_reaches_ripping(self) -> None:
-        config = SoulfrayConfig.objects.get()
-        config.anima_zero_stage = None
-        config.save(update_fields=["anima_zero_stage"])
-        CharacterAnimaFactory(character=self.sheet, current=20, maximum=100)
-
-        self.cast_in_the_round(self.lash)
-
-        self.assertEqual(self.anima_left(), 5)
         self.assertEqual(self.soulfray().current_stage, self.ripping)
 
 

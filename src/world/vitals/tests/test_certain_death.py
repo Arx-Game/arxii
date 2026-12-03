@@ -8,6 +8,7 @@ from evennia.utils.idmapper import models as idmapper_models
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionStageFactory,
@@ -205,7 +206,9 @@ class SoulfrayCharacterLossTests(TestCase):
         ConsequencePoolEntryFactory(pool=pool, consequence=safe)
         template = ConditionTemplateFactory(name="Soulfray mixed (test)", has_progression=True)
         stage = ConditionStageFactory(condition=template, stage_order=5, consequence_pool=pool)
-        check_result = MagicMock(outcome=tier)
+        check_result = make_check_result(
+            tier.success_level, check_type=self.config.resilience_check_type
+        ).with_outcome(tier)
 
         with (
             patch(

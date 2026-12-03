@@ -27,13 +27,13 @@ what is past safe and a Compulsion's forced burn are in ``test_adding_the_abyss_
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.classes.factories import PathFactory
 from world.combat.constants import (
     ActionCategory,
@@ -647,7 +647,7 @@ class BurningResonanceInCombat(_BurningResonance):
 
     def resolve_watching_the_curve(self) -> list[int]:
         """Resolve the round with every roll a Success; return each curve call's units."""
-        rolled = MagicMock(success_level=2, outcome=CheckOutcome.objects.get(name="Success"))
+        rolled = make_check_result(2, outcome=CheckOutcome.objects.get(name="Success"))
         units: list[int] = []
 
         def curve(*, strain_commitment: int, config) -> int:

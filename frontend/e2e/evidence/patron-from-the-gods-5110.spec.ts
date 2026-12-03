@@ -11,7 +11,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
  * `patron_being_id`, with no option ids; the page then reads the house's patron
  * back by the god's own name, linked to its Codex page.
  *
- * The character creation side is walked in `frontend/e2e/almanach-founder.spec.ts`,
+ * The character creation side is walked in `frontend/e2e/almanach-definer.spec.ts`,
  * which carries a patron question on its template.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

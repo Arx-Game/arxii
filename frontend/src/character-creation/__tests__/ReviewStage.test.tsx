@@ -314,6 +314,44 @@ describe('ReviewStage', () => {
     });
   });
 
+  describe('unspent career points (#5202)', () => {
+    const unspentCareers = createMockDraft({ ...mockCompleteDraft, career_points_unspent: 2 });
+
+    it('names the career points the age holds but the picks leave unspent', () => {
+      renderReview(unspentCareers);
+      expect(screen.getByText(/2 career points unspent/i)).toBeInTheDocument();
+    });
+
+    it('says nothing when every career point is spent', () => {
+      renderReview(mockCompleteDraft);
+      expect(screen.queryByText(/career points? unspent/i)).toBeNull();
+    });
+
+    it('opens the submit dialog for unspent career points alone', async () => {
+      renderReview(unspentCareers, { account: mockPlayerAccount });
+      await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
+      expect(screen.getByRole('heading', { name: /unspent career points/i })).toBeInTheDocument();
+      expect(screen.getByText(/2 unspent career points/i)).toBeInTheDocument();
+      expect(screen.queryByText(/unspent CG points/i)).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: /submit anyway/i }));
+      expect(submit).toHaveBeenCalled();
+    });
+
+    it('names both when CG points and career points are unspent', async () => {
+      const both = createMockDraft({
+        ...mockCompleteDraft,
+        cg_points_remaining: 15,
+        cg_points_spent: 85,
+        career_points_unspent: 1,
+      });
+      renderReview(both, { account: mockPlayerAccount });
+      await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
+      expect(screen.getByRole('heading', { name: /unspent points/i })).toBeInTheDocument();
+      expect(screen.getByText(/15 unspent CG points/i)).toBeInTheDocument();
+      expect(screen.getByText(/1 unspent career point\b/i)).toBeInTheDocument();
+    });
+  });
+
   describe('unspent points conversion dialog (unchanged behaviour)', () => {
     it('shows the confirmation dialog when submitting with unspent points', async () => {
       const draftWithUnspent = createMockDraft({

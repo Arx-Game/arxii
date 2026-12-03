@@ -37,6 +37,7 @@ from world.combat.services.movement_budget import active_combat_participant
 from world.combat.types import PassOption, PassResult
 from world.mechanics.challenge_resolution import instantiate_challenge, resolve_challenge
 from world.mechanics.models import ChallengeApproach
+from world.mechanics.reactions import tell_roller_non_web
 from world.mechanics.services import get_capability_sources_for_character
 
 if TYPE_CHECKING:
@@ -188,6 +189,7 @@ def attempt_pass(
             resolution = resolve_challenge(
                 actor, instance, option.approach, option.capability_source
             )
+            tell_roller_non_web(actor, resolution.roll_line)
         finally:
             if instance.is_active:
                 instance.is_active = False

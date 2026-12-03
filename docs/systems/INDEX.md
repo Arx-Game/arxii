@@ -85,12 +85,18 @@
   skill; `ConditionCategory.adds_loss_of_self_skills` marks the
   conditions whose resists add the `RESISTING_LOSS_OF_SELF` skills. Services in
   `world/magic/services/magic_skills.py`: `activity_skill_terms`, `technique_skill_term`,
-  `technique_skill_term_for_path`, `cast_check_type`, `resolve_cast_check` / `CastCheck` (replaces
-  `resolve_cast_check_type`), `involved_trait_ids`, `cast_involved_trait_ids`;
-  `loss_of_self_terms` in `world/conditions/services.py`. The skills ride the check engine's
-  `extra_traits`; cast thread pulls now include the cast's stat and skills. The Anima Check
-  pick excludes MAGIC-category skills, and two Required content probes list unmapped
-  activities and casting styles in use (#5002). Since #4547 the pickers offer and accept Magic skills
+  `technique_skill_term_for_path`, `cast_check_type(path, technique)`, `path_stat_terms`,
+  `path_magic_skill`, `resolve_cast_check` / `resolve_cast_check_for_path` / `CastCheck`,
+  `involved_trait_ids`, `cast_involved_trait_ids`;
+  `loss_of_self_terms` in `world/conditions/services.py`. The terms ride the check engine's
+  `extra_traits`; cast thread pulls include the traits the magic check rolls.
+  **The magic check (#5394, ADR-5394):** a character with a Path rolls the shared "Magic Check"
+  check type (`seeds_cast.get_magic_check_type()`, no trait row, no aspect row) with the technique
+  skill and each stat on her Path (`Path.stats`) as terms; a character with no Path rolls the
+  technique's template check. The personal check type is the anima ritual's only, and
+  `get_character_cast_check` is gone. Character creation asks for no Anima Check. Three Required
+  content probes list unmapped activities, casting styles in use with no skill (#5002) and
+  active Paths whose stat count is not their stage number (`path-stat-counts`). Since #4547 the pickers offer and accept Magic skills
   only (`MAGIC_SKILL_CHOICES` in `world/magic/skill_choices.py`), no seeder names a skill for
   magic, and the `check-types-weight-no-magic-skill` probe lists check types that weight a
   Magic skill directly. Details: [magic.md](magic.md) "Magical skills".
@@ -244,7 +250,11 @@
   `Affinity.spend_worth_floor_percent`. Every earned resonance gain rolls one bonus check per affinity it pays:
   `ResonanceGainConfig.bonus_check_type` and `bonus_difficulty_level` name the check, the act's own stat
   replaces its stat and the affinity's skill is added (`services/resonance_checks.py`: `roll_gain_bonus`,
-  `roll_spend_worth`, `act_stat`, `worth_clause`; type `GainBonus`, `NO_GAIN_BONUS`). The staff table
+  `roll_spend_worth`, `act_stat`, `worth_clause`; type `GainBonus`, `NO_GAIN_BONUS`). Since #5394
+  `act_stat(check_type, extra_traits=())` also reads the roll's call-time terms, because a magic check
+  carries its Path's stats as terms: `KindlingAct.extra_traits` and `PullActionContext.extra_traits` pass them,
+  and a recorded act stores the stat on `RecordedAct.stat` (migration 0499) for the mark that comes
+  later (`marking.recorded_act_stat`). The staff table
   `ResonanceCheckAward` (an `OutcomeTierAward`: `gain_bonus_percent`, `spend_worth_percent`) says what each
   result is worth, and `ResonanceGainSourceStat` names the stat a source rolls when the act rolled none.
   `GAIN_BONUS_EXEMPT_SOURCES`, `GAIN_BONUS_CALLER_ROLLED_SOURCES` and `GAIN_BONUS_ROLLED_SOURCES`
@@ -343,7 +353,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   `maybe_create_audere_offer` take `runtime_control`, stored as
   `PendingAudereOffer.fired_control`. `SoulfrayConfig.anima_zero_stage` +
   `anima_zero_ceiling(current_anima)` keep Soulfray below that stage while anima is left
-  (`_handle_soulfray_accumulation`, lower of it and the non-lethal cap).
+  (`_handle_soulfray_accumulation`, lower of it and the non-lethal cap). Since #5397 a
+  cast adds Soulfray only below 0 anima (`calculate_soulfray_severity(deficit, config)`),
+  so a cast's own severity never meets this cap.
   `IntensityTier.control_modifier` is 0 or more; Required content row
   `intensity-tiers-never-lower-control`. See magic.md.
 - **Models:**
@@ -400,25 +412,37 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `UnbindMotifFacetAction`. Telnet: `motif bindfacet|unbindfacet <facet>=<resonance>`.
     Web: `MotifStyleViewSet` `bind-facet/` / `unbind-facet/`; admin facet inline on
     `MotifResonanceAdmin`. CG: `draft_data.selected_gift_facet_ids` opens facet-gated
-    flourishes in `creation_personalization_options(facet_ids=)`. See
+    perks in `creation_personalization_options(facet_ids=)`. See
     `docs/systems/magic.md`.
-  - **Signature Motif Bonus (ADR-0072 — #1582):** `SignatureMotifBonus` (staff-authored
-    catalog; `required_facet` FK, `required_resonance` FK, `flat_intensity_delta`,
-    `narrative_snippet`; `qualifies_for(character_sheet)` gate predicate),
-    `SignatureMotifBonusDamageProfile` /
-    `SignatureMotifBonusAppliedCondition` (payload children inheriting the abstract bases;
-    the capability-grant sibling was stripped per ADR-0248).
-    `Thread.signature_bonus` (nullable FK, TECHNIQUE-kind only). Selection service
-    (`services/signature.py`): `available_signature_bonuses`, `set_signature_bonus`,
-    `clear_signature_bonus`, `signature_bonus_for`. Cast wiring
-    (`services/signature_effects.py`): `signature_intensity_delta` + `apply_signature_bonus_conditions`
-    (uses shared `apply_technique_conditions` seam) + (#1728) `signature_damage_profiles`
-    (combat `_apply_damage` fold) + `resolve_signature_snippet` (shared non-combat/combat
-    cosmetic narration). Narration: `signature_clause` in `narration.py`. Actions:
-    `SignatureSetAction` / `SignatureClearAction` / `SignatureListAction` (REGISTRY).
-    Telnet: `CmdSignature` (`commands/signature.py`, key `"signature"`). Web (#1728):
-    `SignatureViewSet` (`views_signature.py`, routes under `/api/magic/signatures/`).
-    E2E: `test_signature_motif_e2e.py`.
+  - **Thread perks (ADR-4458, #4458) [BUILT & WIRED]:** one staff-authored catalog, `ThreadPerk`
+    (`models/perks.py`; the vow pick table renamed and widened; `name` unique, `target_kind`
+    plus seven nullable target FKs, `target_relationship_type` / `former_relationship_type`,
+    `soul_tether_role`, `trait_type`, `resonance` / `affinity`, `min_thread_level`,
+    `required_resonance_points`, `required_facet`, `value`, `requires`, `condition_template`,
+    `flat_intensity_delta`, `narrative_snippet`, `creation_point_cost`), `ThreadPerkLimit`,
+    `ThreadPerkConfig` (`refund_ap_cost`), `ThreadPerkHolding` (`held()` leaves refunded rows
+    out; `points_spent`, `custom_name`, `custom_description`), `ThreadPerkDamageProfile` /
+    `ThreadPerkAppliedCondition` (the cast payload). It replaces the vow pick budget and the
+    Rite of Re-swearing, the signature bonus (`SignatureMotifBonus`, `Thread.signature_bonus`)
+    and the crossing option offer (`CrossingOption`, `CrossingChoice`, `PendingCrossingOffer`);
+    `VowFocusPick` is a proxy over the perks made for a vow. Points:
+    `ModifierLane.THREAD_PERK_POINTS` read by `level_baseline` (the one lane with a row at
+    level 0). Service module `services/perks.py`: `perks_open_to`, `buy_thread_perk`,
+    `refund_thread_perk`, `rename_thread_perk`, `grant_creation_perk`, `sync_thread_perks`
+    (the only writer of perk conditions), `perk_points`, `resonance_points`,
+    `active_perk_holdings`, `thread_perk_listing`, `held_perks_for_sheet`. Cast wiring
+    (`services/perk_casts.py`): `perk_intensity_delta`, `apply_perk_conditions` (shared
+    `apply_technique_conditions` seam), `perk_damage_profiles`, `resolve_perk_snippet`.
+    Effect lines: `services/perk_effects.py` `perk_effect_lines`. Requirements: a fifth unlock
+    target `thread_perk`, `check_requirements_for_thread_perk`. Actions: `buy_thread_perk` /
+    `refund_thread_perk` / `rename_thread_perk` (`actions/definitions/thread_perks.py`).
+    Web: `ThreadPerkViewSet` (`/api/magic/thread-perks/`: list by thread, `held/`, `buy/`,
+    `<id>/refund/`, `<id>/rename/`); `ThreadPerksPanel` on the thread page and `HeldPerksList`
+    on the sheet. Telnet: `threads perks <thread>`, `threads perk buy|refund|rename`. Admin:
+    `ThreadPerkAdmin`, `ThreadPerkConfigAdmin` (shared form in `perk_admin_shared.py`).
+    Required content: `thread-perk-points`, `thread-perks-that-do-nothing`. Crossing beats
+    (ADR-0094) stay and point to `threads perks <thread>`. See `docs/systems/magic.md`
+    "Thread perks".
   - **Specialization engine (ADR-0055 — #1578):** `AbstractSpecializedVariant`
     (shared abstract base — the "one specialization engine"), `TechniqueVariant`
     (concrete — resonance-specialized form of a parent `Technique`, `unlock_thread_level`≥30, a stored thread level since #5091);
@@ -436,7 +460,11 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `AnimaRitualResonanceAward`, `GainSource.ANIMA_RITUAL`, `Affinity.ritual_partner_fatigue`; telnet
     `ritual anima <partner>`; `PersonaMenu.anima_ritual_available`), its two resonance picks
     (`RitualCheckConfig.primal_resonance` and `outward_resonance`; `anima_ritual_choices`,
-    `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the partner's answer
+    `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the edit of its statistic and skill
+    (`change_anima_check`, #5222: rebuilds the character's own check type so the ritual's roll follows;
+    refuses a Magic skill with `AnimaCheckChangeError`; since #5394 that check is the ritual's alone and
+    no magic check reads it, and a character has no ritual until she defines one after creation, #5210),
+    the partner's answer
     (`AnimaRitualPerformance.endorsement`, `answer_anima_ritual`, `lapse_pending_endorsements`,
     `EndorseAnimaRitualAction`; `/api/magic/anima-ritual-endorsements/`; telnet `ritual endorse` and
     `ritual withhold`), and attunement (`attune_anima_ritual`, `AttuneAnimaRitualAction`,
@@ -490,9 +518,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     tuning knobs), `SineatingOutcomeAward` (share of full resonance per outcome tier, #5177),
     `MireHolding` (corruption a Sineater carries per Sinner and resonance, #5177; the jackpot and fall counters are `CharacterRelationship.mire_purified_since_payout` / `mire_succumbed_since_fall`),
     `ImpulseShown` (an impulse a character was told of in a scene, #5177),
-    `SoulfrayReveal` (the #924 outcome wheel for a dramatic Soulfray stage draw, #4089 -
-    `title`, `stage_label`, `faces` built from the drawn tier's UNFILTERED effective
-    consequences, `selected`),
+    `SoulfrayReveal` (the outcome wheel for a Soulfray stage draw, #4089 - `title`,
+    `check_result`, `rows` (the stage pool's rows), `selected` and `hidden_ids`, handed to
+    `deliver_wheel`),
     `ThreadSurvivabilityTuning` (per-`VitalBonusTarget` tuning row for the
     universal thread survivability baseline — `vital_target` unique choice,
     `coefficient`, `cap`, `half_saturation`; one row each for DR and MAX_HEALTH;
@@ -606,8 +634,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     returns the base form, each unlocked `TechniqueVariant` (at most one per GIFT
     thread resonance — `matching_variant` shadows lower tiers), and the next
     locked form per resonance as a visible goal.
-    `technique_signature_payload` returns the signature flourish beside it, never
-    inside it (ADR-0072). Every entry is derived by **calling
+    `technique_perks_by_technique` returns the active thread perks beside it, never
+    inside it (ADR-0072; it replaced `technique_signature_payload`, #4458). Every entry is derived by **calling
     `resolve_specialized_variant`**, never by re-implementing its selection rule;
     the `is_default` marker comes from the `preferred_resonance=None` call, the
     path that folds in the active alt-self resonance override.
@@ -617,7 +645,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `invalidate_variant_payload_caches`). Serialized by
     `TechniqueFormSerializer`; embedded as `forms` on `CastableTechniqueSerializer`
     (unlocked only — the scene shows what you can work now) and on `TechniqueEntry`
-    via `_build_magic_gifts` (the full catalogue plus `signature`).
+    via `_build_magic_gifts` (the full catalogue plus `perks` and `next_perk`).
     `preferred_resonance_id` on the cast request is the web counterpart to
     telnet's `cast <tech> variant=<resonance>` (#1619); before #2901 the web had
     `use_base_form` alone and could not reach a specialized form at all.
@@ -887,7 +915,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     and `docs/systems/character_creation.md` for the CG stage/endpoint detail.
   - **Technique personalization at creation (#4099, ADR-4099) [BUILT & WIRED]:** CG's
     Gift stage offers, per chosen technique, a free name/description plus a priced
-    flourish (`SignatureMotifBonus`), early form (`TechniqueVariant`), and price
+    perk (`ThreadPerk` with a `creation_point_cost`), early form (`TechniqueVariant`), and price
     (`Restriction`, `kind=PRICE`) whenever staff set that row's `creation_point_cost`.
     A price may consume carried items (`PriceComponentRequirement`) and inflict a
     condition (`Restriction.inflicted_condition`) on each cast that pays it;
@@ -895,12 +923,12 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     once in `use_technique`, is the one decision, and a caster lacking a component casts
     without the price. Picks live on `CharacterTechnique` (the hold), never the catalog, and are written at
     finalize by `apply_creation_personalizations`
-    (`world/magic/services/creation_personalization.py`); the flourish pick also weaves a
+    (`world/magic/services/creation_personalization.py`); the perk pick (draft key `perk_id`) writes a holding at no perk points and also weaves a
     TECHNIQUE thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` (10, a new character's level cap in stored thread
     levels, #4585/#5091) via
     `weave_creation_technique_thread`, so creation never skips a crossing. The old hard
-    level-30 floor on signing is gone; `SignatureMotifBonus.min_crossing_level` is the only
-    gate, so flourishes keep unlocking in play as the thread is imbued. Endpoint: `GET
+    level-30 floor on signing is gone; `ThreadPerk.min_thread_level` is the only
+    gate, so perks keep opening in play as the thread is imbued. Endpoint: `GET
     drafts/{id}/personalization-options/`. Supersedes part of ADR-0136 ("personalization
     starts at level 3"). See `docs/systems/magic.md`'s "Technique personalization"
     section and `docs/systems/character_creation.md`'s Magic API section.
@@ -1040,18 +1068,24 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     Cast" `ConsequencePool`; called by the magic dev seed.
     `get_standalone_cast_template()` (`seeds_cast.py`) — retrieves the shared
     ActionTemplate; used as default by `create_technique`.
+    `ensure_magic_check_type()` / `get_magic_check_type()` (`seeds_cast.py`, #5394) — the
+    shared "Magic Check" `CheckType` every character with a Path rolls for a magic check; it
+    holds no trait row and no aspect row, and `world/seeds/config_prerequisites.py` ensures it
+    before a content load.
+    `resolve_cast_check(character, technique)` (`services/magic_skills.py`) — the one
+    resolver of a magic check: the shared check type plus the technique skill and the Path's
+    stats as terms, or the template check and the technique skill for a caster with no Path.
     `ensure_character_magic_check_type(character_sheet, *, stat, skill)` (`seeds_checks.py`)
     — synthesizes a per-character `CheckType` (name from `character_magic_check_type_name()`)
-    for the character's stat + skill.
-    `get_character_cast_check(character)` (`services/anima.py`) — resolves the
-    per-character CheckType for cast resolution.
+    for the stat + skill of the character's anima ritual. No magic check rolls it (#5394).
     `get_character_anima_ritual(character)` (`services/anima.py`) — retrieves the
     character's personal SCENE_ACTION `Ritual` (their anima ritual): the one her roster
     entry knows (`CharacterRitualKnowledge`), never her account's (#5280);
     `character_scene_action_rituals(character_id)` is the shared query.
-    `provision_player_anima_ritual(...)` (`services/anima.py`) — updated to point
-    `RitualCheckConfig.check_type` at the per-character check so ritual and technique
-    casts roll the same personal check.
+    `provision_player_anima_ritual(...)` (`services/anima.py`) — creates a player's anima
+    ritual and points `RitualCheckConfig.check_type` at her per-character check.
+    [BUILT, NOT WIRED] since #5394: creation and staff Grant magic no longer call it, and the
+    onboarding step that will (#5210) is not built.
   - Technique morale effect (#4619, ADR-4619-A): `TechniqueMoraleEffect` (one-to-one payload
     row, `Technique.cached_morale_effect`), `TechniqueDraftMoraleEffect` (draft copy), shared
     columns and `compute_morale` on `AbstractMoraleEffect`; `MoraleEffectSpec` /
@@ -1421,8 +1455,8 @@ allocations that convert AP to development points.
   plus `standing_tie_ap`, so neither counts a row twice.
 - **Magic skills (#4450):** staff map skills to magical rolls (`MagicActivitySkill`) and to
   casts (`TechniqueStyle.skill`, `Technique.skill`; #5002), so a trained
-  skill adds points to those rolls and develops from them. The Anima Check pick in character
-  creation excludes MAGIC-category skills. See [magic.md](magic.md) "Magical skills". Since #4457 a schooled
+  skill adds points to those rolls and develops from them. A new character starts with her Path's
+  magic skill at 10 and character creation asks for no Anima Check (#5394). See [magic.md](magic.md) "Magical skills". Since #4457 a schooled
   character starts with the Magic skills the player spent their Tradition training points on (#4659) and CG points never buy one; `train_skill` (the one
   writer for development from training, shared with weekly training) and `points_to_next_boundary`
   are in `world.skills.services`.
@@ -1495,22 +1529,44 @@ Check resolution engine — converts trait values to ranks and rolls against res
 - **Scene check invocation (#3295, ADR-restating #2118's firewall):** every check anyone rolls in a scene is an authored `CheckType` at a `DifficultyChoice` band — never a freeform stat/skill/difficulty invention. `world.checks.catalog_invocation` is the shared resolve/find/band-validation core, consumed by the SENIOR ad-hoc `InvokeCatalogCheckAction` (#2118) and three new REGISTRY actions in `actions/definitions/scene_checks.py`: `SceneSelfCheckAction` (key `scene_self_check`, any player, SELF-only, rolls through `perform_check_with_modifiers` with the room's active scene so worn items, buffs, conditions and distinctions count (#4629), broadcasts to the room via `record_interaction`/`render_challenge_outcome_narration`), `CallForCheckAction` (key `call_for_check`, JUNIOR+ GM, creates a `CheckCall` + `CheckCallTarget` rows), `AnswerCheckCallAction`/`DeclineCheckCallAction` (keys `answer_check_call`/`decline_check_call` — a target's one-tap response; answering dispatches the same self-check core bound to the call's own check/band). None of these select, compose, or fire a `ConsequenceOutcome`/consequence pool. Telnet: `check`/`callcheck` (`commands/scene_checks.py`). Web: `SelfCheckPanel`/`CheckCallPromptCard` (`frontend/src/scenes/components/`) + a `CallForCheckTab` on `GMAdjudicationPanel`. When the catalog lacks a fitting check, `ProposeCheckAction` (key `propose_check_type`) routes a structured `CheckProposal` (`world.player_submissions.models`, `SubmissionCategory.CHECK_PROPOSAL`) to the staff inbox via `submit_check_proposal` — it never creates a live `CheckType` row; adoption is a separate manual staff act.
 - **Seeded check types:** `Composure` (willpower-weighted; resistance-specific — seeded via `create_resistance_check_types()` in `checks/factories.py`; used by `compute_resist_increment`)
 - **Key Functions:** `perform_check(character, check_type, target_difficulty, extra_modifiers) -> CheckResult`, `get_rollmod(character) -> int`, `compute_check_rating(character, check_type, extra_modifiers=0) -> int` (pre-roll total points, no dice roll — the one answer for "what does this character bring to this check"), `compute_resist_increment(defender_character, resist_effort_level, *, level_override=None, award_development=False) -> int` (#2707, ADR-0166: routes through `compute_check_rating` on the Composure CheckType, so it now carries the defender's full rating — trait, specialization, aspect, and capability points, but NOT perk points, since `compute_check_rating` takes no `situation_ctx` and `_situational_perk_check_bonus` short-circuits to 0 without one — plus the effort modifier, plus every modifier the defender carries on a Composure roll (#4720, ADR-4720: `collect_check_modifiers` with no scene, `extra_modifiers_total`; a `poise` modifier raises it, a condition's Composure penalty lowers it), clamped ≥ 0; the ACTIVE half of an opposed check. `level_override` SUBSTITUTES for the defender's resolved level so a `CombatOpponent`'s authored `level` reaches the resist path. `award_development=True` (#3066, opt-in, scene call sites only) awards the defender check-based dp for a player-declared resist effort via the same chokepoint `perform_check` uses internally), `level_opposition(check_type, *, level, character=None) -> int` (#2707, ADR-0166, #5093: the PASSIVE half — an NPC's difficulty is its level's CHECK baseline plus, when `character` is given, the acting check's aspects scored against the defender's Path (each match a share of one level's width) and the defender's active condition modifiers at their derived value, so a debuff lowers it; a player character (`is_player_character`) who is the obstacle counts as her full check total instead, `compute_obstacle_rating(character, check_type, *, extra_modifiers=0, level_override=None, stat_override=None)`, which `compute_resist_increment` is on Composure plus effort, and every other obstacle, sheeted NPC or not, counts as its level's baseline; `level_points(level)` is the character's level term, `CheckScaleConfig.level_share` x the baseline; deliberately exclusive with `compute_resist_increment` — a call site uses one or the other, never both, since an active rating already contains level points; combat's clash roll is the deliberate exception that opposes neither, staying at `target_difficulty=0` since a clash grades two rolls against each other instead)
-- **Result-chart shape (#4593, slice (a) of #4551):** fifteen charts, rank difference -8 to +6; every "at least X" chance is non-decreasing across differences (data migration `0284` repaired charts -4 and -2 of production), charts -6 and -5 keep 1% and 5% Success, chart -7 ("Failure -7": no Success, small Partial Success) and chart -8 ("Impossible": failures only) are the impossible zone, and a check graded there is listed to the player labelled Impossible instead of dropped from the available-actions lists. See `docs/systems/checks.md`, "Result charts".
+- **Result-chart shape (#4593, slice (a) of #4551):** fifteen charts, rank difference -8 to +6; every "at least X" chance is non-decreasing across differences (data migration `0284` repaired charts -4 and -2 of production), charts -6 and -5 keep 1% and 5% Success, charts -7 (no Success, small Partial Success) and -8 (failures only) are the impossible zone, both named "Impossible", and a check read there is listed to the player with the difficulty word Impossible instead of dropped from the available-actions lists. See `docs/systems/checks.md`, "Result charts".
 - **Result-chart direction (ADR-0165):** `rank_difference = roller_rank - target_rank`; positive means the roller is stronger and gets the easier chart — the convention `ResultChart.rank_difference`'s own `help_text` states and the engine computes; guarded by `world/checks/tests/test_chart_direction.py`.
 - **Niche botch immunity (#4386, ADR-4386, amends ADR-0152):** a `botch_immunity` `ModifierCategory` (`world.mechanics.constants.BOTCH_IMMUNITY_CATEGORY_NAME`) whose targets name one `CheckCategory` (`target_check_category`) or one `CheckType` (`target_scope_check_type`); any modifier source can grant it. `world/checks/services.py`: `is_botch_immune(sheet, check_type)` (positive `get_modifier_total` + `get_condition_modifier_total`), `botch_immunity_sources` (the named sources), `botch_floor_level(levels)` (the level a botch rises to, for the odds previews). `_apply_outcome_guarantees(..., check_type)` floors a raw botch at Failure on every rolled check, no situation context needed, unannounced; `collect_check_modifiers` adds a value-0 `ModifierSourceKind.BOTCH_IMMUNITY` "Cannot botch: <source>" line shown to the roller and staff only. `compute_matchup(botch_immune=)` and `EvalContext.botch_immune` price it in the tuning previews. See `docs/systems/checks.md`, "Niche botch immunity".
 - **The slide (#4601, slice (b) of #4551, ADR-4601-A; pin removed by #4723, ADR-4723-A):** `world/checks/slide.py` (`band_position`, `slide_chart`, `resolve_standing` -> `CheckStanding`, `CheckRoll`). Each total has a band position; the fractional difference picks chart `lo` and slides it toward `lo + 1` over its own outcomes only; one d100 face plus a fraction. Both totals count every point, modifiers included, so enough buffs lift a check off an impossible chart (#4723). Guarantees capped at the chart's best outcome. `CheckResult.standing` / `rank_text` / `standing_text`; tuning dashboard `compute_slide_table`. See `docs/systems/checks.md`, "The slide".
 - **Key Types:** `CheckResult` (outcome, chart, roller_rank, target_rank, rank_difference, trait_points, aspect_bonus, level_points, specialization_points, capability_points, standing)
-- **Pipeline:** trait points (weighted via CheckTypeTrait) + aspect bonus (path level) + level points (`level_points(class level)` = `CheckScaleConfig.level_share` x the CHECK baseline at the level, guaranteed on EVERY check — #2707, ADR-0166, #5093) + capability points (weighted via authored `CheckTypeCapabilityModifier` as `weight x (effective value − innate_baseline)`, curated gate — #2505, deviation-scored per #2704/ADR-0164) + modifiers → CheckRank + band position (both sides) → the slid ResultChart, pinned on own standing when hopeless (#4601) → roll+rollmod plus a fraction inside the face → outcome
+- **Pipeline:** trait points (weighted via CheckTypeTrait) + aspect bonus (path level) + level points (`level_points(class level)` = `CheckScaleConfig.level_share` x the CHECK baseline at the level, guaranteed on EVERY check — #2707, ADR-0166, #5093) + capability points (weighted via authored `CheckTypeCapabilityModifier` as `weight x (effective value − innate_baseline)`, curated gate — #2505, deviation-scored per #2704/ADR-0164) + modifiers → CheckRank + band position (both sides) → the slid ResultChart (#4601) → roll+rollmod plus a fraction inside the face → outcome
 - **Integrates with:** traits (lookup tables), skills (check bonuses), progression (`get_character_path_level` — sole source of a character's class level, #2707), conditions (check modifiers + `get_effective_capability_value` agency oracle for authored capability points), goals (bonuses), scenes (active resistance via `compute_resist_increment`), combat (opposed difficulty on offense/penetration/NPC-attack defense, and `CombatOpponent.level` fed into the resist path for social verbs), mechanics (`resolve_challenge()` gathers `collect_check_modifiers` once before the roll, adds `capability_source.value` and the gathered `extra_modifiers_total` to `extra_modifiers`, and stores that same breakdown on the `ConsequenceOutcome`, #4629)
-- **Resolution theater (#924, extended #3807 Part B):** `check_outcome_faces(check_result)` /
-  `maybe_emit_resolution_theater` (`world/checks/theater.py`) push a dramatic-reveal wheel to a
-  player's client. A social check schedules one for roller + target via
-  `_schedule_check_outcome_theater` (`world/scenes/action_services.py`); action-template steps
-  with multiple effective consequences queue a weighted second-stage pool wheel immediately
-  afterward, while `ConsequenceOutcome.action_interaction` persists the selected row. Faces come
-  only from the check's own `ResultChart` bands for stage one, never rollmod or an outcome
-  guarantee (ADR-0297). See
-  "Resolution theater" in [checks.md](checks.md).
+- **One check display (#5373, ADR-5373-A):** `world/checks/display.py` `describe_check(character,
+  check_type, target_difficulty, consequences=(), *, ...) -> CheckCard` (check name, `difficulty_word`,
+  `rank_gap`, `can_kill`, one `CardResult` per success level with its `chance_percent` and `CardOutcome`
+  rows, and `ModifierLine`s as size words; nothing is rolled), with `visible_modifier_rows`,
+  `modifier_size`, `modifier_lines`, `pool_rows`, `hidden_consequence_ids`, `chance_percents` and
+  `difficulty_word`; `world/checks/text.py` (`check_head`, `card_text`, `result_text`, `call_text`: the
+  telnet form); `world/mechanics/services.py` `describe_challenge_check`. Serializers in
+  `world/checks/serializers.py`: `CheckCardSerializer`, `CheckLineSerializer` (the public part of a
+  stored roll, sent as `check_lines` on every Interaction payload), `ConsequenceOutcomeSerializer`
+  (adds the roller's `modifiers` and `roll_breakdown`; `modifier_total` and `outcome_display` are
+  gone). Endpoints: `GET /api/checks/difficulty-words/`, `/api/checks/call-preview/` (GM or staff who runs the scene) and
+  `/api/checks/card/`. New fields (migration `0497`): `ConsequenceOutcome.rank_gap` and `.outcome`,
+  `ConsequenceOutcomeModifier.size`, `DramaticSurgeRecord.rank_gap`, `ConditionTemplate.discovery_achievement`;
+  migration `0498` renames placeholder chart names. Recorders: `roll_recorder`
+  (`actions/definitions/scene_checks.py`) and `combat_roll_recorder`
+  (`world/combat/interaction_services.py`). Frontend: `frontend/src/checks/` (`CheckCard`, `CheckLine`,
+  `CheckModifiers`, `CheckWheel`, `useViewerSheetId`). See "One check display" in [checks.md](checks.md).
+- **The GM's words (#5373, ADR-5373-B):** `world/checks/gm_words.py` (`measuring_level`,
+  `gm_word_difficulty`, `gm_words`, `preview_check_call`); `GM_WORD_RANK_GAPS`
+  (`world/scenes/action_constants.py`). Each of the six stored words is a rank gap from the running
+  beat's target level, else the roller's own level.
+- **The one selection function and the wheel (#5373):** `select_consequence_from_result`
+  (`world/checks/consequence_resolution.py`) is the one draw among consequence rows by tier and
+  returns a `PendingResolution` with `rows` and `hidden_ids`. `world/checks/theater.py`
+  (`build_wheel_payload`, `should_spin`, `deliver_wheel`) builds the two-level `roulette_result`
+  payload from the chart and the authored outcomes, decides whether it spins, and delivers it on
+  commit to everyone `outcome_recipients` (`world/scenes/interaction_services.py`) gives for the
+  roll's Interaction, or the roller alone. See "The wheel" in [checks.md](checks.md).
+- **Discoverable conditions (#5373, ADR-5373-C):** `ConditionTemplate` takes `DiscoverableContent`;
+  an outcome applying an undiscovered condition is hidden on the card and the wheel;
+  `_fire_condition_discovery` (`world/conditions/services.py`) credits the first character to gain it.
 - **Call-time skill terms (#4450, ADR-4450):** `ExtraTraitTerm(trait, weight)` in
   `world/checks/types.py`; the keyword-only `extra_traits=()` on `perform_check`,
   `perform_check_with_modifiers`, `select_consequence`, `compute_check_rating`,
@@ -1951,6 +2007,13 @@ per-class, per-stage health rate authoring and the primary-class level service.
     every character is stamped with pre-class-selection (#3038); CG finalize and the
     #2121 `select_initial_path` recovery seam both call it before stamping level 1.
 - **Key Methods:** `Path.parent_paths`, `Path.child_paths` (evolution hierarchy)
+- **The Path's magic check (#5394, ADR-5394):** `Path.stats` (M2M to `Trait`, stats only,
+  migration 0498) lists the stats a magic check of a character on the Path rolls, each at
+  full weight; `Path.cached_stats` is its prefetch target, in name order. The Path's magic
+  skill is its casting style's (`Path.style.skill`, read through
+  `magic_skills.path_magic_skill`). A Path holds as many stats as its stage number:
+  `PathAdminForm` refuses more and allows fewer, and the Required content row
+  `path-stat-counts` lists every active Path whose count differs.
 - **Integrates with:** progression (level requirements), character_creation (Prospect
   selection), vitals (`derive_base_max_health` reads `ClassStageHealthRate` + `stage_for_level`)
 - **Source:** `src/world/classes/`
@@ -2511,7 +2574,7 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   answer is the house's patron, and `patron_tradition` names its worship; the choices are
   derived (`creator.patron_choices`: active gods of that tradition with a public Codex
   page), the pick travels as `patron_being_id`, and `creator._stamp_facets` writes
-  `Organization.patron` at founding. Every house read goes through
+  `Organization.patron` when the house is defined. Every house read goes through
   `almanach_reads.facet_payload` / `patron_payload`; the deity's Codex companion lists
   its sworn houses. Member effects (quiddity, totem bonuses) are a later issue.
 - **Developments (#4060 slice 2, ADR-0320):** a `DomainHolding` is the physical
@@ -2555,7 +2618,9 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   `age_pick_allowance` (#4829: career points, 19 / every 5 years / cap 59,
   `AGE_PICKS_FROM_AGE`/`AGE_PICKS_YEARS_PER_PICK`/`AGE_PICKS_CAP_AGE`),
   `youngest_age_for_points` and `age_scaled_points_spent` behind the serializer's age
-  floor), `beat_pick_conflicts(offers, age=, ranks=) -> list[BeatConflict]` in the
+  floor; #5202: `draft_max_age` (the age a beat reads), `career_minimum_age`,
+  `career_points_spent`, `career_points_unspent` and `raise_age_to_career_minimum`),
+  `beat_pick_conflicts(offers, age=, ranks=) -> list[BeatConflict]` in the
   distinctions sync (ranks summed on a career-point beat), the named parents' fates
   (`ParentFate`; kin rows retired, ADR-5102-A),
   `_finalize_beats`, the prose composed from answers and beats for the Durance testament
@@ -2627,7 +2692,7 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   (`almanach_views.py`/`almanach_urls.py`) + React console `frontend/src/almanach/` — permissioned
   per endpoint, not blanket staff-only: `AlmanachHouseViewSet` stays `IsAdminUser`, but
   `AlmanachRealmViewSet` (realms/`/charter/`/`/ladder/?for=founder`) and `LandShapeViewSet` are
-  `IsAuthenticated` (Plan B Task 3 opened the founder-facing reads). `LandShape`: authored
+  `IsAuthenticated` (Plan B Task 3 opened the definer-facing reads). `LandShape`: authored
   land-shape catalog, `CONTENT_MODELS`.
 - **Station, chartered fiefs and claims (#4983 slice 1 / #4984, ADR-4983):** `Title.station`
   (`TitleStation` seated/titular/potential; `is_claimable` only on a seated title below kingdom),
@@ -2683,7 +2748,7 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   `frontend/src/almanach/{front,person,title,family,shared}/`, routes
   `/staff/almanach` (front), `/people/:id`, `/titles/:id`, `/families/:id`. Staff pages
   show NPC tier as 0/1/2/3 and long after the name (`NPC_TIER_LABEL`); players never see it.
-- **Founder mode (#3983 Plan B, ADR-0314/ADR-0315):** the CG-facing claim journey — the whole
+- **Definer mode (#3983 Plan B, ADR-0314/ADR-0315):** the CG-facing claim journey — the whole
   draft lives client-side (ADR-0314) until one submit, `POST
   /api/character-creation/drafts/{id}/house-claim/` (`HouseClaimSubmitSerializer`), nested
   `HouseClaimKin`/`HouseClaimLand`/`HouseClaimObservance` rows and all (an observance is a
@@ -2691,11 +2756,11 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   copied onto the org as `OrganizationObservance` and shown on the org page and the Almanach
   document through `format_ic_month_day`). `claim_grants(title)` is what a claim actually
   seats the house on: the seat chain plus the loose baronies inside it, never a vassal's own held
-  seat (ADR-0315). `record_kin` is the shared kin-writing engine both the founder finalize path and
-  staff's `AlmanachEditKinAction` place nodes through. See [houses.md](houses.md)'s "Founder mode"
+  seat (ADR-0315). `record_kin` is the shared kin-writing engine both the definer finalize path and
+  staff's `AlmanachEditKinAction` place nodes through. See [houses.md](houses.md)'s "Definer mode"
   section for the gates, the payload shape, the rows finalize writes, and the admin review inlines.
 - **Seeds:** cluster `houses` (rides `kinship`); `seed_land_shapes()` (#3983, `authored_or_sample`
-  style) seeds the `LandShape` catalog independent of the demo realm's own existence. The founder
+  style) seeds the `LandShape` catalog independent of the demo realm's own existence. The definer
   demo ladder (#3983 Plan B Task 7): an unclaimed duchy chain + a loose barony + a sibling county
   under a Kingdom-tier rung the demo house holds, plus the realm's `is_capital` city — so
   `?for=founder` lists a claimable duchy under a published liege out of the box.
@@ -3325,10 +3390,11 @@ XP, kudos, development points, and unlock system. Contains the most explicit pre
   - `CodexKnowledgeRequirement` — checks `CharacterCodexKnowledge` at `KNOWN` status for a specific `CodexEntry`; gates Path selection behind codex knowledge (#2603)
   - `GiftHeldRequirement` (#4097): holds a gift; named is lineage-aware, blank means any held gift
   - `TechniqueKnownRequirement` (#4097): already knows a specific technique; the row `world.magic.services.technique_prerequisites.prerequisite_technique_ids` walks to build the thread-carry closure (see `docs/systems/magic.md`'s "Thread Carry" section)
-  - **Technique learning gate (#4097):** `AbstractUnlockRequirement` grew a fourth polymorphic target, `technique`, so any requirement type can gate learning a `Technique` directly (not just a class-level/thread-crossing/path unlock); `LegendRequirement`/`ItemRequirement` reject it. `concrete_requirement_types()` (below) replaced a hand-maintained requirement-type list with discovery over `apps.get_models()`, so a new type is picked up the moment its model is defined
+  - **Technique learning gate (#4097):** `AbstractUnlockRequirement` grew a fourth polymorphic target, `technique`, so any requirement type can gate learning a `Technique` directly (not just a class-level/thread-crossing/path unlock); `LegendRequirement`/`ItemRequirement` reject it. A fifth target, `thread_perk` (#4458), gates buying a thread perk (`check_requirements_for_thread_perk`; every kind accepts it, and `exclude_unmet_requirements(character, candidates, target_field)` is the batched filter). `concrete_requirement_types()` (below) replaced a hand-maintained requirement-type list with discovery over `apps.get_models()`, so a new type is picked up the moment its model is defined
 - **Key Functions:**
   - `check_requirements_for_unlock(character, unlock) -> tuple[bool, list[str]]`
   - `check_requirements_for_technique(character, technique) -> tuple[bool, list[str]]` (#4097): the technique-learning-gate checker; called by `world.magic.services.gift_acquisition.charge_and_learn`, which raises `TechniqueRequirementsNotMet` on failure
+  - `check_requirements_for_thread_perk(character, perk) -> tuple[bool, list[str]]` (#4458): the thread-perk-buying-gate checker; called by `world.magic.services.perks.buy_thread_perk`, which raises `PerkRequirementsUnmet` on failure
   - `concrete_requirement_types() -> list[type[AbstractUnlockRequirement]]` (#4097): every concrete requirement subclass, discovered rather than hand-listed; shared by every `_check_requirements` caller
   - `get_available_unlocks_for_character(character) -> AvailableUnlocks`
   - `ExperiencePointsData.can_spend(amount) -> bool`
@@ -3534,6 +3600,14 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **The Path's magic check in creation (#5394, ADR-5394):** creation asks for no Anima Check and
+  finalize writes no anima ritual (the character defines it after creation, #5210). The Path card
+  names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`). The
+  Path's skill starts at 10 (`PATH_SKILL_START`; `magic_training.path_skill`, `skill_start`,
+  `training_capacity`, `magic_skill_ratings`; `constants.skill_headroom`), the training pool raises it, and
+  `magic_training.skills` rows carry `base` beside `value`. The sheet and the waiting sheet carry
+  `magic.magic_check` (`character_sheets.serializers.magic_check_section`). Staff Grant magic and
+  the NPC powers form ask for no stat or skill.
 - **Technique personalization (#4099, ADR-4099):** the Gift stage's "make it yours"
   panel (`GET drafts/{id}/personalization-options/`, `draft_data["technique_personalizations"]`,
   priced via the `"magic"` breakdown category) lets a player name, describe, price and
@@ -3590,7 +3664,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   the builder both call (`whisper_lines`, `planned_introductions`, `starting_locked_xp`,
   `origin_story_state_for`, `magic_writer.creation_affinity_base` / `creation_seed_amounts`,
   and outside the app `starting_grant_for`, `item_grants_for`, `starting_languages`,
-  `species_gift_grants`, `creation_technique_forms`, `creation_next_signature`,
+  `species_gift_grants`, `creation_technique_forms`, `creation_next_perk`,
   `glimpse_nudged_shares`, `rounded_aura_shares`). `tests/test_waiting_sheet_parity.py`
   approves a full draft and compares the two sheets key by key. The page is
   `/characters/create/sheet` (`WaitingSheetPage.tsx`), linked "Review Sheet" from the Review
@@ -6126,6 +6200,16 @@ state is node position + snapshots + already-applied consequences, never a scrat
   non-staff GM's `required_mission` write is rejected (`{"required_mission": "..."}`, 400)
   unless the template is in that same scope - see `docs/systems/stakes.md`'s API table for the
   sibling GM readiness endpoint this task also added.
+- **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
+  leaving_session=)` is the one rule for a pause that follows who is present. A run is
+  `is_paused` while any participant is away and resumes once every participant is here. A
+  participant is here when the account that plays the character (`current_player_of`: the
+  borrower of a lent NPC, else the tenure holder) has a session other than the one just
+  unpuppeted, whichever of its characters that session is on; one account counts once, and a
+  character nobody plays is away. It settles every run any character that account plays is in.
+  It is called from `Character.at_post_unpuppet` (when the last session leaves) and from the
+  first-session entry step of `at_post_puppet`, so a reload does not leave a run paused. A run a scenario
+  fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
   `RunBeatAction._run_encounter_beat` uses, spawns the option's authored
@@ -8542,11 +8626,14 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     (labelled "Mitigation" since #4759) / `EVASION`/`BARRIER`, how a character
     defends (read through `CombatStyle.defense_style`). Code-defined vocabulary (Layer 4's situational perks, #2536, key on these
     labels).
-  - **Vow focus picks and combat styles (#4759 slice 1, ADR-4759) [BUILT, NOT WIRED]:**
-    `VowFocusPick` (NK `(covenant_role, name)`, `pick_level` 10/20/30 (`VOW_FOCUS_PICK_LEVELS`, #5091), `value`),
-    `VowFocusPickLimit` (NK `(pick, kind)`, `FocusPickLimitKind`, `frequency_tenths`,
-    `reduction`), `VowFocusPickConfig` (singleton, `budget_per_level`),
-    `CharacterVowFocusPick` (`character_role` x `pick`, play state) and `CombatStyle`
+  - **Vow focus picks and combat styles (#4759 slice 1, ADR-4759) [BUILT & WIRED]:**
+    `VowFocusPick` is now a proxy over `ThreadPerk` for the covenant role kind (#4458, ADR-4458;
+    NK `name`, `min_thread_level` any level, `value`; it was a table of its own with `pick_level`
+    10/20/30), with `ThreadPerkLimit` (NK `(perk, kind)`, `FocusPickLimitKind`,
+    `frequency_tenths`, `reduction`) and `ThreadPerkConfig` (singleton, `refund_ap_cost`)
+    instead of `VowFocusPickLimit` and `VowFocusPickConfig` (`budget_per_level` was
+    dropped), and a held pick is a `ThreadPerkHolding` on her vow thread instead of
+    `CharacterVowFocusPick`. `CombatStyle`
     (NK `name`, `defense_style`, `armor_share_tenths`; `CharacterSheet.combat_style`;
     since #4884 `skill`, `hit_stat`, `taught_by`, `compatible_roles` and
     `CombatStyleGear` (NK `(style, gear_archetype)`)). `world.covenants.style_fit`
@@ -8559,22 +8646,23 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     `SphinxVerdict.style` (`SphinxStyleLine`, `style_fit.style_lists_vow`) says whether it
     suits a vow [BUILT & WIRED].
     Nullable `focus_pick` on `VowAddedEffect` / `VowSituationalPerk` /
-    `VowStatScaling`. `SituationRequirementMixin.condition_property` (FK
+    `VowStatScaling`; `VowSituationalPerk.covenant_role` is nullable (#4458: a row with no role
+    belongs to its pick alone). `SituationRequirementMixin.condition_property` (FK
     `Property`) and Situations `TARGET_HAS_CONDITION_PROPERTY`,
     `ENEMIES_WITH_CONDITION_PROPERTY_NEARBY`, `TARGET_LOW_HEALTH` (evaluators stubbed
-    False until slice 3). Services in `world.covenants.focus_picks`: `pick_price`,
-    `price_for`, `vow_level`, `validate_character_focus_pick`, `vow_focus_pick_config`,
-    `focus_pick_budget`, `choosable_role_ids`. Players choose their own picks since #4929
-    [BUILT & WIRED]: `choose_vow_focus_pick`, `resolve_pick_for_choice`,
-    `vow_pick_catalogs` (`VowPickCatalog`/`VowPickLevel`/`VowPickEntry`), `pick_effect_lines`,
-    `limits_line`, `new_picks_lines`, `picks_opened_by_imbuing`, `announce_open_vow_picks`;
-    `VowFocusPickRefusedError`; `ChooseVowFocusPickAction` (`choose_vow_focus_pick`); `GET
-    /api/covenants/character-roles/vow-picks/`; telnet `vow picks` / `vow pick`. The Rite of
-    Re-swearing since #4940 [BUILT & WIRED]: `reswear_vow_pick` (SERVICE ritual,
-    `RESWEAR_SERVICE_PATH`), `check_reswear`, `reswear_ritual`, `reswear_options`
-    (`ReswearOptions`, `ReswearResult`), `VowFocusPickConfig.respec_ap_cost`; `GET
-    /api/covenants/character-roles/reswear-options/`; telnet `vow reswear`. See
-    `covenants.md` "Vow focus picks and combat styles".
+    False until slice 3). Services in `world.covenants.focus_picks` (now a thin module over
+    `world.magic.services.perks`): `pick_price`, `price_for`, `MIN_PICK_PRICE`,
+    `active_perk_ids_by_holder` (also `chosen_pick_ids_by_holder`), `holder_has_pick`,
+    `choosable_role_ids`, `pick_effect_lines`. Players buy and refund picks as thread perks
+    (see "Thread perks" above). Removed in #4458: `vow_level`, `validate_character_focus_pick`,
+    `vow_focus_pick_config`, `focus_pick_budget`, `choose_vow_focus_pick`,
+    `resolve_pick_for_choice`, `vow_pick_catalogs` (`VowPickCatalog`/`VowPickLevel`/
+    `VowPickEntry`), `limits_line`, `new_picks_lines`, `picks_opened_by_imbuing`,
+    `announce_open_vow_picks`, `VowFocusPickRefusedError`, `ChooseVowFocusPickAction`, `GET
+    /api/covenants/character-roles/vow-picks/`, the telnet `vow` command, and the Rite of
+    Re-swearing (`reswear_vow_pick`, `check_reswear`, `reswear_ritual`, `reswear_options`, `GET
+    /api/covenants/character-roles/reswear-options/`). See `covenants.md` "Vow focus picks and
+    combat styles".
   - `CovenantRoleDefenseProfile` (#2533) — **removed in #4975** (slice 3 of #4844,
     ADR-4975). A character's defense style and armor share now come from their
     `CombatStyle` only; migration 0365 carried each profile onto a placeholder style.
@@ -9425,8 +9513,11 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   `surge_roll_for_participant` (the social-check roll seam), `band_for_outcome` / `pick_band`
   (exact band, else the nearest worse), `apply_rolled_surge` (writes through
   `apply_dramatic_surge`, applies the band's condition in one transaction, and sends the
-  surged character the `roll_line` once the surrounding transaction commits), a quiet no-op
-  without an escalation curve. **Zero-amount rule:** a band whose scaled intensity is 0 and
+  surged character the `roll_line` once the surrounding transaction commits; given the
+  surged player's own `check_result` (#5373: a taunt, a dig deep, a hurt ally's bond; a Rally
+  has none) the room line is a Narrator OUTCOME row with the roll recorded against it
+  (`combat_roll_recorder`), so whoever the row reaches reads the check line on the web and
+  is told it on telnet), a quiet no-op without an escalation curve. **Zero-amount rule:** a band whose scaled intensity is 0 and
   that carries no control change and no condition writes nothing and leaves the round's slot
   free; with a control change or condition the record is written but the room gets no
   "power surges" line (`narrate=False`) and the round payload narration is "". The record
@@ -9457,7 +9548,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   GMs and staff (a bystander gets only `id` and `narration`, and no beat at all when the
   narration is empty), the round log (the cause line over the roll caption, which reads
   `Composure check vs taunt potency 60 · Failure · Intensity +2 · control -1 · Goaded`,
-  with "bond difficulty" and "(scaled by the wound)" for a hurt ally, and
+  with "bond difficulty" and "(the wound scaled it)" for a hurt ally, and
   `· surge +N` after the intensity when a rallier's surge intensity added N), an ally taunt in the
   Combatants row menu and a "Taunting <name>" badge in Your Turn. On a player character a compulsion such as Goaded is a
   debuff `ConditionTemplate` a band applies (owner call 2026-10-27), never a declaration
@@ -9519,7 +9610,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   via `world.relationships.services.bond_depths`) wins, ties to the lowest participant pk.
   `try_steady` pays `steady_anima_cost` (no reaction: the Rally is her action) and rerolls,
   returning `SteadyResult` (with the `bonus` the reroll carried and the `anima_paid` the pool
-  actually lost, which the round line names: "Tomas's rally steadies Mira (+6). <check> vs 36:
+  actually lost, which the round line names: "Tomas steadies Mira. <check> vs 36:
   Success. Tomas spends 4 anima."). A strained result tells its cost from
   the band after the roll line ("Berserk drags at Mira: -4 to this action, Control -2."); the
   action penalty is named and applied only for declarations whose roll takes it
@@ -9652,7 +9743,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `ConditionInstance.soulfray_consented` (bool, default False, #3573) - the caster
     consented at cast time to keep this condition's reactive cost/upkeep firing past zero
     anima at the price of Soulfray; stamped by `_create_instance_from_context` from both
-    `apply_technique_conditions` and `apply_signature_bonus_conditions`, never changes
+    `apply_technique_conditions` and `apply_perk_conditions`, never changes
     after creation. Read by `_try_spend_reactive` and `drain_reactive_upkeep`.
 - **Key Services (`world/combat/services/`):**
   - `resolve_round(encounter)` — full round orchestrator: passives → refresh triggers →
@@ -10822,8 +10913,8 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   `summon_ally(payload.military=True)` now reading `payload.properties`/
   `payload.capabilities`, #1711/#1794), mechanics (`Property` via `BattleUnit.properties`;
   `HasProperties`/`HasCapabilities` `Protocol`s, #1794), checks (`perform_check` sourced from
-  `resolve_cast_check` (`world/magic/services/magic_skills.py`) — the caster's provisioned personal magic check, falling back to
-  the cast technique's `action_template.check_type` only when unprovisioned, ADR-0096 — via
+  `resolve_cast_check` (`world/magic/services/magic_skills.py`) — the shared "Magic Check" with the Path's stats and the
+  technique skill as terms, falling back to the technique's `action_template.check_type` only for a caster with no Path, ADR-5394 — via
   `use_technique`; `select_consequence` for the Surrounded entry roll and resist checks,
   #1733), combat
   (`BattlePlace.combat_encounter` bridge, now wired for Champion duels, #1710, and
