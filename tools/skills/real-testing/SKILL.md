@@ -180,7 +180,12 @@ the server would use `arxiidev`.
    `PGOPTIONS` turns off parallel query for your connections. The shared
    Postgres has a small `/dev/shm`, and a parallel scan during the schema
    build ran it out of shared memory and put the whole server, every
-   session's database included, into crash recovery (#4669). The seed goes
+   session's database included, into crash recovery (#4669). The schema build
+   also needs `max_locks_per_transaction` above the default of 64; the dev
+   compose file starts Postgres with 512, as CI does. If `SHOW
+   max_locks_per_transaction` says 64, the `db` container has not been
+   restarted since that change, and the build fails with "out of shared
+   memory". The seed goes
    through `shell` with the `EVENNIA_SUPERUSER_*` variables because on a
    database that has never run a server `arx manage seed_test_account` fails
    creating the account cmdset (`'NoneType' has no attribute

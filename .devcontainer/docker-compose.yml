@@ -175,6 +175,10 @@ services:
 
   db:
     image: postgres:17
+    # A fresh database's migrations lock more tables in one transaction than the
+    # default of 64 allows ("out of shared memory"), which stopped `just shot` here.
+    # CI starts its Postgres with the same 512 (.github/workflows/ci.yml).
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
     environment:
       POSTGRES_USER: arxii
       POSTGRES_PASSWORD: arxii
