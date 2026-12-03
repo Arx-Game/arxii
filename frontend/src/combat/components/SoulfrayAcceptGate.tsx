@@ -13,6 +13,7 @@
  */
 import type { ReactNode } from 'react';
 import type { SoulfrayWarningData } from '@/scenes/actionTypes';
+import { soulfrayHeading } from '@/scenes/soulfrayHeading';
 import { cn } from '@/lib/utils';
 
 interface SoulfrayAcceptGateProps {
@@ -60,7 +61,8 @@ export function SoulfrayAcceptGate({
           isDangerous ? 'text-red-700 dark:text-red-400' : 'text-amber-800 dark:text-amber-400'
         )}
       >
-        {isDangerous ? 'DANGER: ' : ''}Soulfray Warning: {warning.stage_name}
+        {isDangerous ? 'DANGER: ' : ''}
+        {soulfrayHeading(warning, !body && !!warning.shortfall_line)}
       </h3>
       <p className="mb-1 text-xs text-gray-700 dark:text-gray-300">{warning.stage_description}</p>
       <p className="mb-2 text-xs text-gray-700 dark:text-gray-400">

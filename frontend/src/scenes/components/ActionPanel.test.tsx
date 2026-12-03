@@ -1431,6 +1431,8 @@ describe('ActionPanel', () => {
     expect(gate).toHaveTextContent(
       'This costs 5 more anima than you have, so it will leave you in <Fraying>.'
     );
+    // The sentence names the stage, so the heading does not.
+    expect(within(gate).getByRole('heading')).toHaveTextContent(/^Soulfray Warning$/);
     const castButton = screen.getByRole('button', { name: /cast aegis field/i });
     expect(castButton).toBeDisabled();
 
