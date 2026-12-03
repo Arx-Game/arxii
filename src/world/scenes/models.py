@@ -294,11 +294,7 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
             # scene OR ~2 IC days, whichever first (#1697) — clear it for participants now.
             from world.relationships.services import clear_very_attracted  # noqa: PLC0415
 
-            sheets = {
-                persona.character_sheet
-                for persona in self.persona_handler.active_participant_personas()
-            }
-            clear_very_attracted(sheets)
+            clear_very_attracted(set(self.persona_handler.took_part_sheets()))
 
             from world.relationships.services import credit_scene_depth  # noqa: PLC0415
 

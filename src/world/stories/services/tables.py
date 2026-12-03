@@ -320,22 +320,17 @@ def _seat_covenant_members(*, covenant: Covenant, table: GMTable) -> None:
 
 def _send_group_request_claimed_notification(request: GroupStoryRequest) -> None:
     """Best-effort notify the covenant officer who authored the request of the claim."""
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
     from world.narrative.services import send_narrative_message  # noqa: PLC0415
-    from world.scenes.constants import PersonaType  # noqa: PLC0415
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
 
-    character_sheet = (
-        CharacterSheet.objects.filter(
-            character__db_account=request.requested_by_account,
-            personas__persona_type=PersonaType.PRIMARY,
-        )
-        .select_related("character")
-        .first()
-    )
-    if character_sheet is None:
-        # No resolvable character sheet — skip notification gracefully.
+    # The officer's account has no designated character, so the notice goes to the one
+    # the account has selected (#5288), whether or not anyone is logged in as it.
+    character = selected_character(request.requested_by_account)
+    if character is None:
+        # No selected character — skip notification gracefully.
         return
+    character_sheet = character.sheet_data
     covenant = request.covenant
     story = request.created_story
     body = f"Your GM request for {covenant.name} has been claimed — '{story.title}' begins."

@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from world.covenants.factories import CovenantRoleFactory
+from world.roster.services.selection import set_selected_entry
 
 
 class CovenantsViewTestCase(TestCase):
@@ -323,6 +324,32 @@ class CovenantViewTests(CovenantsViewTestCase):
             covenant=cls.cov_active_member,
             covenant_role=cls.role,
         )
+        set_selected_entry(cls.player_data, cls.roster_entry)
+
+    @tag("regression")
+    def test_the_list_holds_only_the_acting_characters_covenants(self) -> None:
+        """Regression for #5288. The list held the covenants of every character the
+        account plays; it holds the acting character's only."""
+        from rest_framework.request import Request
+        from rest_framework.test import APIRequestFactory
+
+        from world.character_sheets.factories import CharacterSheetFactory
+        from world.covenants.factories import CharacterCovenantRoleFactory
+        from world.covenants.views import CovenantViewSet
+        from world.stories.tests.played_by import play_as
+
+        other_sheet = CharacterSheetFactory()
+        play_as(self.user, other_sheet, select=False)
+        CharacterCovenantRoleFactory(
+            character_sheet=other_sheet,
+            covenant=self.cov_no_membership,
+            covenant_role=CovenantRoleFactory(covenant_type=self.cov_no_membership.covenant_type),
+        )
+        request = Request(APIRequestFactory().get("/api/covenants/covenants/"))
+        request.user = self.user
+        view = CovenantViewSet(request=request)
+        ids = set(view.get_queryset().values_list("pk", flat=True))
+        self.assertEqual(ids, {self.cov_active_member.pk})
 
     @tag("postgres")  # serializes legend_total → PG materialized view (#758)
     def test_user_sees_only_active_member_covenant(self) -> None:
@@ -523,6 +550,7 @@ class CovenantSerializerLegendAndStorylinesTests(CovenantsViewTestCase):
             player_data=cls.player_data,
             end_date=None,
         )
+        set_selected_entry(cls.player_data, cls.roster_entry)
         cls.cov = CovenantFactory(name="LegendTestCov")
         cls.assignment = CharacterCovenantRoleFactory(
             character_sheet=cls.sheet,
@@ -706,6 +734,7 @@ class CharacterCovenantRoleRankFieldTests(CovenantsViewTestCase):
             player_data=cls.player_data,
             end_date=None,
         )
+        set_selected_entry(cls.player_data, cls.roster_entry)
         cls.cov = CovenantFactory(name="RankFieldTestCov")
         cls.mgr_rank = CovenantManagerRankFactory(covenant=cls.cov, tier=1)
         cls.assignment = CharacterCovenantRoleFactory(
@@ -738,6 +767,48 @@ class CharacterCovenantRoleRankFieldTests(CovenantsViewTestCase):
         self.assertTrue(caps["can_kick"])
         self.assertTrue(caps["can_manage_ranks"])
         self.assertTrue(caps["can_request_gm"])
+
+    @tag("regression")
+    def test_viewer_capabilities_are_the_acting_characters(self) -> None:
+        """Regression for #5288. The account's other character holds the manager rank in
+        this covenant; the selected character does not, so no capability is shown."""
+        from evennia_extensions.factories import AccountFactory
+        from world.character_sheets.factories import CharacterSheetFactory
+        from world.covenants.factories import (
+            CharacterCovenantRoleFactory,
+            CovenantRankFactory,
+        )
+        from world.stories.tests.played_by import play_as
+
+        account = AccountFactory(username="caps_two_chars", email="caps2@test.com")
+        manager_sheet = CharacterSheetFactory()
+        play_as(account, manager_sheet)
+        CharacterCovenantRoleFactory(
+            character_sheet=manager_sheet, covenant=self.cov, rank=self.mgr_rank
+        )
+        member_rank = CovenantRankFactory(
+            covenant=self.cov, tier=2, can_invite=False, can_kick=False, can_manage_ranks=False
+        )
+        member_sheet = CharacterSheetFactory()
+        play_as(account, member_sheet, select=True)
+        member = CharacterCovenantRoleFactory(
+            character_sheet=member_sheet, covenant=self.cov, rank=member_rank
+        )
+        client = APIClient()
+        client.force_authenticate(user=account)
+
+        response = client.get(f"/api/covenants/character-roles/{member.pk}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["viewer_capabilities"],
+            {
+                "can_invite": False,
+                "can_kick": False,
+                "can_manage_ranks": False,
+                "can_request_gm": False,
+            },
+        )
 
     def test_is_leadership_absent_from_membership_payload(self) -> None:
         """The CharacterCovenantRoleSerializer must NOT expose is_leadership."""
@@ -797,6 +868,10 @@ class CovenantRankViewSetTests(CovenantsViewTestCase):
         cls.member_rank = CovenantRankFactory(
             covenant=cls.cov, tier=2, can_invite=False, can_kick=False, can_manage_ranks=False
         )
+
+        # The manager's selected character is the manager; the non-manager's is hers.
+        set_selected_entry(cls.mgr_player_data, cls.mgr_entry)
+        set_selected_entry(cls.non_mgr_player, cls.non_mgr_entry)
 
         # Manager membership on the test covenant.
         cls.mgr_membership = CharacterCovenantRoleFactory(
@@ -889,6 +964,37 @@ class CovenantRankViewSetTests(CovenantsViewTestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(response.data["can_lead_rituals"])
+
+    @tag("regression")
+    def test_only_the_acting_character_holds_rank_authority(self) -> None:
+        """Regression for #5288. The account's other character manages ranks, but the
+        request acts as a second character in the covenant who does not."""
+        from evennia_extensions.factories import AccountFactory
+        from world.character_sheets.factories import CharacterSheetFactory
+        from world.covenants.factories import CharacterCovenantRoleFactory
+        from world.stories.tests.played_by import play_as
+
+        account = AccountFactory(username="rank_two_chars", email="rank2@test.com")
+        manager_sheet = CharacterSheetFactory()
+        play_as(account, manager_sheet)
+        CharacterCovenantRoleFactory(
+            character_sheet=manager_sheet, covenant=self.cov, rank=self.mgr_rank
+        )
+        member_sheet = CharacterSheetFactory()
+        play_as(account, member_sheet, select=True)
+        CharacterCovenantRoleFactory(
+            character_sheet=member_sheet, covenant=self.cov, rank=self.member_rank
+        )
+        client = APIClient()
+        client.force_authenticate(user=account)
+
+        response = client.post(
+            "/api/covenants/ranks/",
+            {"covenant": self.cov.pk, "name": "Infiltrator", "tier": 5},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_non_manager_cannot_create_rank(self) -> None:
         """A member without can_manage_ranks is denied with 403."""

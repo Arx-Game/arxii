@@ -4,7 +4,7 @@ that starts (or rejoins) a beat's mission scenario for a whole scene's party.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import (
     AccountFactory,
@@ -19,6 +19,7 @@ from world.missions.services.run import gm_assign_mission, start_scenario_for_sc
 from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.stories.factories import BeatFactory, ChapterFactory, EpisodeFactory, StoryFactory
+from world.stories.tests.played_by import play_as
 
 
 def _make_room(label: str = "Room") -> tuple[object, object]:
@@ -81,6 +82,22 @@ class StartScenarioForSceneTestBase(TestCase):
 
 
 class StartScenarioForSceneTests(StartScenarioForSceneTestBase):
+    @tag("regression")
+    def test_an_accounts_character_elsewhere_is_not_in_the_party(self) -> None:
+        """Regression for #5288. A scene's participation row is per account, so every
+        character the account played joined the party, even one in another room."""
+        elsewhere, _ = _make_room("Elsewhere")
+        away_sheet = CharacterSheetFactory(
+            character=CharacterFactory(db_key="scenario_actor_away", location=elsewhere)
+        )
+        play_as(self.account_a, away_sheet)
+
+        instance = start_scenario_for_scene(self.beat, self.scene)
+
+        participant_ids = set(instance.participants.values_list("character_id", flat=True))
+        self.assertEqual(participant_ids, {self.sheet_a.pk, self.sheet_b.pk})
+        self.assertNotIn(away_sheet.pk, participant_ids)
+
     def test_creates_instance_with_every_scene_participant(self) -> None:
         instance = start_scenario_for_scene(self.beat, self.scene)
 

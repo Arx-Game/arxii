@@ -19,6 +19,7 @@ from world.goals.factories import (
 from world.goals.models import CharacterGoal
 from world.goals.serializers import MAX_GOAL_POINTS
 from world.goals.views import CharacterContextMixin
+from world.stories.tests.played_by import play_as
 
 
 class CharacterContextMixinTests(TestCase):
@@ -328,8 +329,7 @@ class GoalJournalViewSetTests(TestCase):
         cls.other_user = AccountFactory()
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
-        cls.character.db_account = cls.user
-        cls.character.save()
+        play_as(cls.user, cls.sheet)
         cls.other_sheet = CharacterSheetFactory()
         cls.other_character = cls.other_sheet.character
         cls.domain = GoalDomainFactory(name="JournalDomain")

@@ -20,6 +20,7 @@ from world.mechanics.constants import INCOME_CATEGORY_NAME, INCOME_TARGET_NAME
 from world.mechanics.test_helpers import grant_lever
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.stories.tests.played_by import play_as
 from world.traits.factories import CheckOutcomeFactory
 
 
@@ -37,9 +38,7 @@ class AllowanceIncomeLeverTests(TestCase):
         account = AccountFactory()
         account.last_login = timezone.now() - timedelta(days=1)
         account.save(update_fields=["last_login"])
-        character = self.persona.character_sheet.character
-        character.db_account = account
-        character.save(update_fields=["db_account"])
+        play_as(account, self.persona.character_sheet)
         treasury = get_or_create_treasury(self.org)
         treasury.balance = 1000
         treasury.save(update_fields=["balance"])
@@ -63,9 +62,7 @@ class AllowanceIncomeLeverTests(TestCase):
         account = AccountFactory()
         account.last_login = timezone.now() - timedelta(days=1)
         account.save(update_fields=["last_login"])
-        character = heir.character_sheet.character
-        character.db_account = account
-        character.save(update_fields=["db_account"])
+        play_as(account, heir.character_sheet)
         grant_lever(self.persona.character_sheet, INCOME_CATEGORY_NAME, INCOME_TARGET_NAME, -20)
         grant_lever(heir.character_sheet, INCOME_CATEGORY_NAME, INCOME_TARGET_NAME, 50)
         result = distribute_allowance(organization=self.org, surplus=1000)  # pool 500, 2 members
@@ -114,9 +111,7 @@ class AllowancePoolCeilingTests(TestCase):
             account = AccountFactory()
             account.last_login = timezone.now() - timedelta(days=1)
             account.save(update_fields=["last_login"])
-            character = persona.character_sheet.character
-            character.db_account = account
-            character.save(update_fields=["db_account"])
+            play_as(account, persona.character_sheet)
             self.sheets.append(persona.character_sheet)
         treasury = get_or_create_treasury(self.org)
         treasury.balance = 500  # the pool is capped here: surplus 1000 -> 500

@@ -19,6 +19,7 @@ from world.covenants.factories import CharacterCovenantRoleFactory, CovenantFact
 from world.covenants.serializers import CharacterCovenantRoleSerializer, CovenantSerializer
 from world.covenants.treasury import covenant_treasury
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 
 
 class StandingFieldTests(TestCase):
@@ -55,6 +56,7 @@ class TreasuryBalanceFieldTests(TestCase):
             player_data=player_data,
             end_date=None,
         )
+        set_selected_entry(player_data, roster_entry)
         cls.membership = CharacterCovenantRoleFactory(character_sheet=sheet, covenant=cls.covenant)
         cls.non_member_account = AccountFactory()
 
@@ -110,6 +112,7 @@ class TreasuryBalanceBatchListTests(TestCase):
         roster_entry = RosterEntryFactory(character_sheet=sheet)
         player_data = PlayerDataFactory(account=cls.member_account)
         RosterTenureFactory(roster_entry=roster_entry, player_data=player_data, end_date=None)
+        set_selected_entry(player_data, roster_entry)
 
         cls.covenant_with_balance = CovenantFactory()
         cls.membership_a = CharacterCovenantRoleFactory(

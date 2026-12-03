@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from django.test import tag
 from evennia.utils.test_resources import EvenniaTestCase
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.assets.factories import NPCAssetFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.constants import GMLevel
@@ -15,6 +17,7 @@ from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import PersonaFactory
 from world.stories.factories import StoryFactory, StoryParticipationFactory
+from world.stories.tests.played_by import play_as
 
 
 class NPCAssetViewSetTests(EvenniaTestCase):
@@ -36,6 +39,25 @@ class NPCAssetViewSetTests(EvenniaTestCase):
         self.assertEqual(response.status_code, 200)
         ids = [row["id"] for row in response.data["results"]]
         self.assertEqual(ids, [mine.pk])
+
+    @tag("regression")
+    def test_list_uses_selected_character_not_first_of_account(self) -> None:
+        """Regression for #5288. An account that plays two characters sees the assets of
+        the one it has selected, even when the other holds the older tenure."""
+        account = AccountFactory()
+        first_sheet = CharacterSheetFactory()
+        selected_sheet = CharacterSheetFactory()
+        play_as(account, first_sheet)
+        play_as(account, selected_sheet, select=True)
+        NPCAssetFactory(promoter_persona=first_sheet.primary_persona)
+        mine = NPCAssetFactory(promoter_persona=selected_sheet.primary_persona)
+        client = APIClient()
+        client.force_authenticate(user=account)
+
+        response = client.get("/api/assets/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.data["results"]], [mine.pk])
 
     @patch("actions.registry.get_action")
     def test_introduce_uses_selected_character(self, get_action) -> None:

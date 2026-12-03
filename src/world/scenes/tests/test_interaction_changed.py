@@ -47,6 +47,7 @@ from world.scenes.tests.test_push_feed_fields import (
     register_binary_entrance_kind,
     sheet_with_tenure,
 )
+from world.stories.tests.played_by import play_as
 
 SEND = "world.scenes.interaction_services._send_changed_frame"
 
@@ -213,8 +214,7 @@ class InteractionChangedTests(PushScene):
         author_msg.assert_called_once_with(self.interaction.content, session=["telnet"])
 
     def test_a_first_kudos_sends_exactly_one_frame(self):
-        self.author.character.db_account = AccountFactory()
-        self.author.character.save()
+        play_as(AccountFactory(), self.author)
         reactor = sheet_with_tenure()
         SceneParticipationFactory(scene=self.scene, account=account_for_sheet(reactor))
         with patch(SEND) as send, self.captureOnCommitCallbacks(execute=True):

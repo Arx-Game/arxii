@@ -1,5 +1,6 @@
 """Tests for fatigue API views."""
 
+from django.test import tag
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -10,6 +11,8 @@ from world.fatigue.constants import REST_AP_COST
 from world.fatigue.models import FatiguePool
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
+from world.stories.tests.played_by import play_as
 
 
 class RestViewTests(APITestCase):
@@ -23,6 +26,7 @@ class RestViewTests(APITestCase):
             roster_entry__character_sheet__character=cls.sheet.character,
             player_data__account=cls.account,
         )
+        set_selected_entry(cls.tenure.player_data, cls.tenure.roster_entry)
 
     def setUp(self) -> None:
         from evennia import create_object
@@ -85,6 +89,23 @@ class RestViewTests(APITestCase):
         response = self.client.post("/api/fatigue/rest/")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("action points", response.data["detail"].lower())
+
+    @tag("regression")
+    def test_rests_as_the_selected_character_not_another_of_the_account(self) -> None:
+        """Regression for #5288. An account that plays two characters rests the selected one."""
+        other = CharacterSheetFactory()
+        other.character.location = self.room
+        other.character.home = self.room
+        other.character.save()
+        play_as(self.account, other)
+        ActionPointPool.objects.create(character=self.sheet, current=200, maximum=200)
+        ActionPointPool.objects.create(character=other, current=200, maximum=200)
+
+        response = self.client.post("/api/fatigue/rest/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertTrue(get_or_create_fatigue_pool(self.sheet).well_rested)
+        self.assertFalse(get_or_create_fatigue_pool(other).well_rested)
 
     def test_unauthenticated_returns_403(self) -> None:
         """Unauthenticated requests should be rejected."""

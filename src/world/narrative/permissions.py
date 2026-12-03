@@ -22,7 +22,11 @@ class IsDeliveryRecipientOrStaff(BasePermission):
     ) -> bool:
         if request.user.is_staff:
             return True
-        return obj.recipient_character_sheet.character.db_account == request.user
+        from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
+
+        # The roster tenure names the player, so a character nobody is logged in as
+        # still has its recipient (#5288).
+        return account_for_sheet(obj.recipient_character_sheet) == request.user
 
 
 class IsStoryLeadGMOrStaff(BasePermission):

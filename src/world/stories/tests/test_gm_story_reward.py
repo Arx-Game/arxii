@@ -6,6 +6,7 @@ complete_story, plus the shared players-served scaling + self-dealing guard
 in world.stories.services.gm_rewards.
 """
 
+from django.test import tag
 from evennia.utils.test_resources import EvenniaTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -29,6 +30,7 @@ from world.stories.factories import (
 from world.stories.services.beats import record_gm_marked_outcome, record_outcome_tier_completion
 from world.stories.services.completion import complete_story
 from world.stories.services.episodes import resolve_episode
+from world.stories.tests.played_by import play_as
 
 
 def _character_gm_marked_setup():
@@ -73,8 +75,7 @@ class BeatMarkRewardTests(EvenniaTestCase):
         """A GM running their own solo CHARACTER-scope arc gets no reward."""
         progress, beat, sheet = _character_gm_marked_setup()
         gm = GMProfileFactory()
-        sheet.character.db_account = gm.account
-        sheet.character.save()
+        play_as(gm.account, sheet)
 
         record_gm_marked_outcome(
             progress=progress, beat=beat, outcome=BeatOutcome.SUCCESS, resolved_by=gm
@@ -82,6 +83,39 @@ class BeatMarkRewardTests(EvenniaTestCase):
 
         self.assertFalse(
             XPTransaction.objects.filter(reason=ProgressionReason.GM_STORY_REWARD).exists()
+        )
+
+    @tag("regression")
+    def test_self_dealing_check_sees_the_gms_logged_out_character(self) -> None:
+        """Regression for #5288. The GM's own character, with nobody logged in as it."""
+        progress, beat, sheet = _character_gm_marked_setup()
+        gm = GMProfileFactory()
+        play_as(gm.account, sheet)
+        self.assertIsNone(sheet.character.db_account)
+
+        record_gm_marked_outcome(
+            progress=progress, beat=beat, outcome=BeatOutcome.SUCCESS, resolved_by=gm
+        )
+
+        self.assertFalse(
+            XPTransaction.objects.filter(reason=ProgressionReason.GM_STORY_REWARD).exists()
+        )
+
+    @tag("regression")
+    def test_group_count_leaves_out_the_gms_logged_out_character(self) -> None:
+        """Regression for #5288. The GM's seated persona is not a player served."""
+        from world.stories.services.gm_rewards import players_served_for_scope
+
+        gm = GMProfileFactory()
+        table = GMTableFactory(gm=gm)
+        player = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
+        GMTableMembershipFactory(table=table, persona=player)
+        gm_persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
+        play_as(gm.account, gm_persona.character_sheet)
+        GMTableMembershipFactory(table=table, persona=gm_persona)
+
+        self.assertEqual(
+            players_served_for_scope(scope=StoryScope.GROUP, gm_profile=gm, gm_table=table), 1
         )
 
     def test_group_scope_scales_by_active_members_excluding_gms_own_persona(self) -> None:
@@ -103,8 +137,7 @@ class BeatMarkRewardTests(EvenniaTestCase):
             GMTableMembershipFactory(table=table, persona=persona)
         # The GM's own persona is also seated — must not count as a player served.
         gm_persona = PersonaFactory(persona_type=PersonaType.ESTABLISHED)
-        gm_persona.character_sheet.character.db_account = gm.account
-        gm_persona.character_sheet.character.save()
+        play_as(gm.account, gm_persona.character_sheet)
         GMTableMembershipFactory(table=table, persona=gm_persona)
 
         record_gm_marked_outcome(

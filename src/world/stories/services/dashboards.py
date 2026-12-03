@@ -13,8 +13,6 @@ Public API:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from world.stories.constants import (
     ProgressStatus,
     SessionRequestStatus,
@@ -29,10 +27,6 @@ from world.stories.types import (
     MyActiveStoryEntry,
     StoryStatusSummary,
 )
-
-if TYPE_CHECKING:
-    from django.contrib.auth.base_user import AbstractBaseUser
-    from django.contrib.auth.models import AnonymousUser
 
 # Days before a story's last_advanced_at is considered stale.
 STALE_STORY_DAYS = 14
@@ -225,12 +219,10 @@ def _serialize_progress_entry(progress: AnyStoryProgress, scope: str) -> MyActiv
     }
 
 
-def _collect_character_stories(
-    account: AbstractBaseUser | AnonymousUser,
-) -> list[MyActiveStoryEntry]:
-    """Return active CHARACTER-scope progress entries owned by this account."""
+def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
+    """Return active CHARACTER-scope progress entries owned by these characters."""
     qs = StoryProgress.objects.filter(
-        story__character_sheet__character__db_account=account,
+        story__character_sheet_id__in=sheet_ids,
         is_active=True,
     ).select_related(
         "story",
@@ -240,13 +232,11 @@ def _collect_character_stories(
     return [_serialize_progress_entry(p, StoryScope.CHARACTER) for p in qs]
 
 
-def _collect_group_stories(
-    account: AbstractBaseUser | AnonymousUser,
-) -> list[MyActiveStoryEntry]:
-    """Return active GROUP-scope progress entries for tables this account belongs to."""
+def _collect_group_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
+    """Return active GROUP-scope progress entries for tables these characters belong to."""
     qs = (
         GroupStoryProgress.objects.filter(
-            gm_table__memberships__persona__character_sheet__character__db_account=account,
+            gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
             gm_table__memberships__left_at__isnull=True,
             is_active=True,
         )
@@ -260,13 +250,11 @@ def _collect_group_stories(
     return [_serialize_progress_entry(p, StoryScope.GROUP) for p in qs]
 
 
-def _collect_global_stories(
-    account: AbstractBaseUser | AnonymousUser,
-) -> list[MyActiveStoryEntry]:
-    """Return active GLOBAL-scope progress entries where the account has a StoryParticipation."""
+def _collect_global_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
+    """Return active GLOBAL-scope progress entries where these characters take part."""
     qs = (
         GlobalStoryProgress.objects.filter(
-            story__participants__character__character__db_account=account,
+            story__participants__character_id__in=sheet_ids,
             story__participants__is_active=True,
             is_active=True,
         )
@@ -280,17 +268,18 @@ def _collect_global_stories(
     return [_serialize_progress_entry(p, StoryScope.GLOBAL) for p in qs]
 
 
-def active_stories_for_account(
-    account: AbstractBaseUser | AnonymousUser,
-) -> MyActiveStoriesResult:
-    """Active stories across all three scopes (CHARACTER / GROUP / GLOBAL) for *account*.
+def active_stories_for_sheet_ids(sheet_ids: list[int]) -> MyActiveStoriesResult:
+    """Active stories across all three scopes (CHARACTER / GROUP / GLOBAL) for the characters
+    whose sheet ids are given (#5288).
 
-    The shared seam behind both ``MyActiveStoriesView`` (web) and the telnet
-    ``story list`` subverb (#1853) — one query path, not two parallel
-    implementations of "what are my active stories."
+    The shared seam behind both ``MyActiveStoriesView`` (web, the selected character) and
+    the telnet ``story list`` subverb (#1853, the caller's own character) — one query path,
+    not two parallel implementations of "what are my active stories." It takes characters,
+    never an account, so a character nobody is logged in as keeps its stories and one
+    player's characters do not merge.
     """
     return {
-        "character_stories": _collect_character_stories(account),
-        "group_stories": _collect_group_stories(account),
-        "global_stories": _collect_global_stories(account),
+        "character_stories": _collect_character_stories(sheet_ids),
+        "group_stories": _collect_group_stories(sheet_ids),
+        "global_stories": _collect_global_stories(sheet_ids),
     }

@@ -39,20 +39,15 @@ class WeatherConditionsApiTest(APITestCase):
         """The Hall's Time plate has no live session room; the durable selection
         (PlayerData.selected_entry, #3412) names whose room to read."""
         from evennia_extensions.factories import CharacterFactory
-        from evennia_extensions.models import PlayerData
         from world.character_sheets.factories import CharacterSheetFactory
-        from world.roster.factories import RosterEntryFactory
+        from world.stories.tests.played_by import play_as
 
         GameClockFactory(anchor_ic_time=datetime(1010, 7, 15, 12, 0, tzinfo=UTC), paused=True)
         storm = WeatherTypeFactory(name="Storm")
         RegionWeatherStateFactory(area=self.region, weather_type=storm)
 
         char = CharacterFactory(db_key="HallDocked", location=self.room)
-        CharacterSheetFactory(character=char)
-        entry = RosterEntryFactory(character_sheet__character=char)
-        player_data, _ = PlayerData.objects.get_or_create(account=self.user)
-        player_data.selected_entry = entry
-        player_data.save()
+        play_as(self.user, CharacterSheetFactory(character=char), select=True)
 
         self.client.force_authenticate(user=self.user)
         response = self.client.get(CONDITIONS_URL)
@@ -64,16 +59,11 @@ class WeatherConditionsApiTest(APITestCase):
         """Selection is not presence — a selected character standing nowhere
         yields no conditions rather than an error."""
         from evennia_extensions.factories import CharacterFactory
-        from evennia_extensions.models import PlayerData
         from world.character_sheets.factories import CharacterSheetFactory
-        from world.roster.factories import RosterEntryFactory
+        from world.stories.tests.played_by import play_as
 
         char = CharacterFactory(db_key="HallNowhere")
-        CharacterSheetFactory(character=char)
-        entry = RosterEntryFactory(character_sheet__character=char)
-        player_data, _ = PlayerData.objects.get_or_create(account=self.user)
-        player_data.selected_entry = entry
-        player_data.save()
+        play_as(self.user, CharacterSheetFactory(character=char), select=True)
 
         self.client.force_authenticate(user=self.user)
         assert self.client.get(CONDITIONS_URL).status_code == status.HTTP_404_NOT_FOUND

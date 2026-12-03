@@ -226,10 +226,12 @@ def log_goal_progress(
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
     from world.goals.models import GoalJournal  # noqa: PLC0415
+    from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
     from world.progression.services.awards import award_xp  # noqa: PLC0415
 
     game_week = get_current_game_week()
-    account = character.character.db_account
+    # The roster tenure names the player, so a writer nobody is logged in as still earns (#5288).
+    account = account_for_sheet(character)
 
     with transaction.atomic():
         # Serialize concurrent grants for this character so the weekly cap can't

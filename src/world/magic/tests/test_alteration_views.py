@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -21,6 +22,7 @@ from world.magic.factories import (
     PendingAlterationFactory,
     ResonanceFactory,
 )
+from world.roster.factories import RosterTenureFactory
 
 
 class PendingAlterationViewSetTests(APITestCase):
@@ -30,9 +32,12 @@ class PendingAlterationViewSetTests(APITestCase):
     def setUpTestData(cls):
         cls.account = AccountFactory()
         cls.character = CharacterFactory()
-        cls.character.db_account = cls.account
-        cls.character.save()
         cls.sheet = CharacterSheetFactory(character=cls.character)
+        # The player holds the character through a roster tenure; ``db_account`` stays
+        # None, as it does whenever nobody is logged in as the character (#5288).
+        RosterTenureFactory(
+            roster_entry__character_sheet=cls.sheet, player_data__account=cls.account
+        )
         cls.affinity = AffinityFactory(name="Abyssal")
         cls.resonance = ResonanceFactory(name="Shadow", affinity=cls.affinity)
 
@@ -49,6 +54,23 @@ class PendingAlterationViewSetTests(APITestCase):
         )
         url = reverse("magic:pending-alteration-list")
         response = self.client.get(url)
+        assert response.status_code == status.HTTP_200_OK
+        assert len(response.data["results"]) == 1
+
+    @tag("regression")
+    def test_logged_out_character_pending_alteration_is_listed(self):
+        """Regression for #5288. The list finds rows through the tenure, not ``db_account``.
+
+        The class setup leaves ``db_account`` None, as when the player is not logged in
+        as the character, so the old ``character__character__db_account`` filter hid it.
+        """
+        self.assertIsNone(self.character.db_account)
+        PendingAlterationFactory(
+            character=self.sheet,
+            origin_affinity=self.affinity,
+            origin_resonance=self.resonance,
+        )
+        response = self.client.get(reverse("magic:pending-alteration-list"))
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data["results"]) == 1
 

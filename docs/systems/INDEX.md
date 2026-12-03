@@ -8752,21 +8752,21 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     `set_member_rank(*, membership, rank)` (#4229) is `assign_rank`'s write without the
     actor check (cross-covenant and lock-out rules kept), for staff edit mode.
   - **Induction draft gate (#1231):**
-    - `can_invite_to_covenant(covenant, *, character_sheet=None, account=None) -> bool`
+    - `can_invite_to_covenant(covenant, *, character_sheet) -> bool`
       — canonical predicate: True iff the character's active rank in that covenant
-      has `can_invite=True`. Accepts either a `character_sheet` or an `account` (resolves
-      the active sheet from the account's puppeted character). Returns False when the
-      character is not a member or holds no rank.
+      has `can_invite=True`. There is no account form: authority is the acting
+      character's (#5288). Returns False when the character is not a member or holds
+      no rank.
     - `assert_initiator_can_induct(*, session: RitualSession) -> None`
       — draft-time validator dispatched via `Ritual.draft_validator_path` from
       `draft_session`. Reads the COVENANT `RitualSessionReference` from the session,
       calls `can_invite_to_covenant`, and raises `NotAuthorizedToInviteError` when
       the initiator's rank lacks `can_invite`. Wired on the Covenant Induction ritual
       factory as `draft_validator_path = "world.covenants.services.assert_initiator_can_induct"`.
-    - `can_request_gm_for_covenant(covenant, *, character_sheet=None, account=None) -> bool`
+    - `can_request_gm_for_covenant(covenant, *, character_sheet) -> bool`
       (#2119) — same shape as `can_invite_to_covenant` but filters
-      `rank__can_request_gm=True`; gates `RequestGMForCovenantAction` in
-      `world.stories.services.tables.request_gm_for_covenant`.
+      `rank__can_request_gm=True`; `RequestGMForCovenantAction` and the withdrawal pass
+      the acting character's sheet.
   - **Mentor's Vow services** (`world.covenants.mentorship`, #1165):
     - `effective_combat_level(sheet) -> int` — bond-adjusted combat level used by
       `compute_party_profile`; returns the raw primary level when no active

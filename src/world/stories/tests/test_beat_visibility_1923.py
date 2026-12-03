@@ -25,14 +25,14 @@ from world.stories.factories import (
     StoryFactory,
     StoryParticipationFactory,
 )
+from world.stories.tests.played_by import play_as
 
 
 def _character_with_account(account):
-    """Return an ObjectDB character whose ``db_account`` is ``account``."""
-    char = CharacterSheetFactory().character
-    char.db_account = account
-    char.save()
-    return char
+    """Return a character that ``account`` plays and has selected (#5288)."""
+    sheet = CharacterSheetFactory()
+    play_as(account, sheet, select=True)
+    return sheet.character
 
 
 class BeatListVisibilityTest(APITestCase):

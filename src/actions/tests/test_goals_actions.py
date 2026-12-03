@@ -11,6 +11,7 @@ from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.goals.factories import GoalDomainFactory
 from world.goals.models import CharacterGoal, GoalJournal
+from world.stories.tests.played_by import play_as
 
 
 class SetCharacterGoalsActionTests(TestCase):
@@ -40,9 +41,9 @@ class SetCharacterGoalsActionTests(TestCase):
 
 class LogGoalProgressActionTests(TestCase):
     def setUp(self) -> None:
-        self.actor = CharacterSheetFactory().character
-        self.actor.db_account = AccountFactory()
-        self.actor.save()
+        sheet = CharacterSheetFactory()
+        play_as(AccountFactory(), sheet)
+        self.actor = sheet.character
 
     def test_logs_progress(self) -> None:
         result = LogGoalProgressAction().execute(

@@ -16,6 +16,7 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import InteractionFactory, SceneFactory, SceneOwnerParticipationFactory
 from world.scenes.models import Interaction, PrecaptureConsentRequest
 from world.scenes.precapture_services import capture_prescene_interactions
@@ -31,6 +32,7 @@ def _setup_owner_with_character(account, label="Room"):
     player_data, _ = PlayerDataFactory._meta.model.objects.get_or_create(account=account)
     roster_entry = RosterEntryFactory(character_sheet=sheet)
     RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
+    set_selected_entry(player_data, roster_entry)
     return char, sheet, room
 
 

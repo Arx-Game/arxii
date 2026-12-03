@@ -8,7 +8,7 @@ seating the covenant's active members at the GM's table in one step.
 from __future__ import annotations
 
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -19,6 +19,7 @@ from world.covenants.factories import CharacterCovenantRoleFactory, CovenantFact
 from world.gm.constants import GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTableMembership
+from world.narrative.models import NarrativeMessageDelivery
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.scenes.services import set_active_persona
@@ -31,6 +32,7 @@ from world.stories.services.tables import (
     request_gm_for_covenant,
     withdraw_group_story_request,
 )
+from world.stories.tests.played_by import play_as
 
 # ---------------------------------------------------------------------------
 # Model tests
@@ -121,6 +123,40 @@ class RequestGMForCovenantServiceTest(TestCase):
             request_gm_for_covenant(covenant=covenant, requested_by_account=account)
 
 
+class RequestGMForCovenantActionAuthorityTest(TestCase):
+    @tag("regression")
+    def test_the_acting_characters_rank_decides(self):
+        """Regression for #5288. Any of the account's characters holding a rank that may
+        request a GM let every one of them post the request; only the acting
+        character's own rank counts."""
+        from actions.definitions.gm_stories import RequestGMForCovenantAction
+        from evennia_extensions.factories import CharacterFactory
+        from world.covenants.factories import CovenantManagerRankFactory, CovenantRankFactory
+
+        covenant = CovenantFactory()
+        account = AccountFactory()
+        officer = CharacterSheetFactory(character=CharacterFactory(db_key="Officer"))
+        recruit = CharacterSheetFactory(character=CharacterFactory(db_key="Recruit"))
+        play_as(account, officer)
+        play_as(account, recruit)
+        CharacterCovenantRoleFactory(
+            character_sheet=officer,
+            covenant=covenant,
+            rank=CovenantManagerRankFactory(covenant=covenant),
+        )
+        CharacterCovenantRoleFactory(
+            character_sheet=recruit,
+            covenant=covenant,
+            rank=CovenantRankFactory(covenant=covenant),
+        )
+
+        refused = RequestGMForCovenantAction().run(recruit.character, covenant_id=covenant.pk)
+        assert not refused.success
+
+        posted = RequestGMForCovenantAction().run(officer.character, covenant_id=covenant.pk)
+        assert posted.success, posted.message
+
+
 class ClaimGroupStoryRequestServiceTest(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -150,6 +186,25 @@ class ClaimGroupStoryRequestServiceTest(TestCase):
         assert story.primary_table_id == self.gm_table.pk
         assert story.title == "A Test Tale"
         assert GroupStoryProgress.objects.filter(story=story, gm_table=self.gm_table).exists()
+
+    @tag("regression")
+    def test_claim_notice_goes_to_the_officers_selected_character(self):
+        """Regression for #5288. The notice reaches the character the officer has
+        selected, though nobody is logged in as it, and not another one of hers."""
+        first_sheet = CharacterSheetFactory()
+        selected_sheet = CharacterSheetFactory()
+        play_as(self.requester_account, first_sheet)
+        play_as(self.requester_account, selected_sheet, select=True)
+        assert selected_sheet.character.db_account is None
+
+        claim_group_story_request(request=self._make_pending_request(), gm_profile=self.gm)
+
+        assert NarrativeMessageDelivery.objects.filter(
+            recipient_character_sheet=selected_sheet
+        ).exists()
+        assert not NarrativeMessageDelivery.objects.filter(
+            recipient_character_sheet=first_sheet
+        ).exists()
 
     def test_default_title_uses_covenant_name(self):
         request = self._make_pending_request()

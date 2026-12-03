@@ -18,14 +18,14 @@ from world.stories.factories import (
     GroupStoryProgressFactory,
     StoryFactory,
 )
+from world.stories.tests.played_by import play_as
 
 
 def _create_member_persona(account):
-    """Create a Persona linked to account via character_sheet -> character -> db_account."""
+    """Create a Persona for a character that account plays and has selected (#5288)."""
     char = CharacterFactory()
-    char.db_account = account
-    char.save()
     sheet = CharacterSheetFactory(character=char)
+    play_as(account, sheet, select=True)
     return PersonaFactory(character_sheet=sheet)
 
 

@@ -276,13 +276,6 @@ class PlayerData(RelatedCacheClearingMixin, SharedMemoryModel):
                 result.append(sheet.character)
         return result
 
-    def get_current_character(self):
-        """Get the character this player is currently logged in as"""
-        # This would be set when player switches characters via @ic command
-        # For now, return the first available character if any
-        characters = self.get_available_characters()
-        return characters[0] if characters else None
-
     def get_pending_applications(self):
         """Get all pending applications for this player"""
         return RosterApplication.objects.filter(

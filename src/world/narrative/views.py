@@ -38,6 +38,7 @@ from world.narrative.serializers import (
 )
 from world.narrative.services import broadcast_gemit
 from world.roster.models import RosterEntry
+from world.roster.services.selection import selected_character
 from world.stories.pagination import StandardResultsSetPagination
 
 if TYPE_CHECKING:
@@ -57,10 +58,14 @@ class MyNarrativeMessagesView(ListAPIView):
     filterset_class = NarrativeMessageDeliveryFilter
 
     def get_queryset(self) -> "QuerySet[NarrativeMessageDelivery]":
-        user = self.request.user
+        # The selected character's messages (#5288: list pages show the selected
+        # character). The selection is found through the roster tenure, so a character
+        # nobody is logged in as keeps its messages, and another character the account
+        # plays stays out.
+        character = selected_character(self.request.user)
         return (
             NarrativeMessageDelivery.objects.filter(
-                recipient_character_sheet__character__db_account=user,
+                recipient_character_sheet_id=None if character is None else character.pk,
             )
             .select_related(
                 "message",

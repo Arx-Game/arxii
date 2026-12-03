@@ -968,6 +968,20 @@ membership) and is not consulted here. A scene that formalises around people alr
 posing takes their recent room lines in through `capture_prescene_interactions`, so they
 are in at once and nobody silent is. An ephemeral scene keeps no log and has no threshold.
 
+**Who took part is read off the log, never off the accounts (#5288).** A participation row
+is per account, and one account can play several characters, so "every character of a
+participating account" counted a second character who never posed. `ScenePersonaHandler
+.took_part_sheets()` and `.took_part_personas()` (`world/scenes/persona_handlers.py`) return
+the characters who posed (`entered_sheet_ids`); an ephemeral scene, which keeps no log, falls
+back to the played characters standing in its room. Scene end's scene-scoped condition
+expiry and attraction clearing, and the combat and entrance-flourish `at <name>` lookups,
+read these. Deed witnesses are wider on purpose (#902): `scene_witness_personas`
+(`world/societies/knowledge_services.py`) lists the personas that wrote an interaction, plus
+the presented face of each participating account's character who stands in the scene's room
+without posting. A second character on the account standing elsewhere is not a witness. An
+ephemeral scene stores no interactions, so its witnesses are the faces of the played
+characters standing in its room (`took_part_personas`).
+
 ## The entrance (#904, #2183, #3867)
 
 The entrance is the first pose, not a toggle. `record_interaction` marks a writer's first

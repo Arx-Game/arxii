@@ -275,7 +275,23 @@ from world.stories.types import (
 )
 
 if TYPE_CHECKING:
+    from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
+
     from world.gm.models import GMProfile
+
+
+def _acting_sheet_ids(user: "AbstractBaseUser | AnonymousUser") -> list[int]:
+    """The sheet id of the character ``user`` is acting as, or an empty list (#5288).
+
+    A list page shows the selected character's rows. The character is found through the
+    durable selection, so a character nobody is logged in as keeps its rows and a second
+    character on the same account does not leak in. An empty list matches nothing in an
+    ``__in`` filter, which is the right answer when no character is selected.
+    """
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
+
+    character = selected_character(user)
+    return [] if character is None else [character.pk]
 
 
 class EraViewSet(viewsets.ModelViewSet):
@@ -370,8 +386,8 @@ class StoryViewSet(viewsets.ModelViewSet):
         Visibility rules (Phase 5 Task 1.3):
         - Staff: all stories.
         - GM (table owner): all stories at tables they own.
-        - CHARACTER-scope: story.character_sheet.character.db_account == user.
-        - Participant: active StoryParticipation where character.db_account == user.
+        - CHARACTER-scope: story.character_sheet is the character the user is acting as.
+        - Participant: active StoryParticipation of the character the user is acting as.
         - Story owner (M2M): user in story.owners.
         - GLOBAL scope: visible to all authenticated users (public metaplot).
 
@@ -397,16 +413,17 @@ class StoryViewSet(viewsets.ModelViewSet):
         # Stories the user owns (by account M2M).
         owned_q = models.Q(owners=user)
 
-        # CHARACTER-scope: story belongs to the user's character sheet.
-        # Chain: Story.character_sheet → CharacterSheet.character → ObjectDB.db_account
+        # CHARACTER-scope: story belongs to the character the user is acting as, found
+        # through the selection and not through db_account (#5288).
+        acting_sheet_ids = _acting_sheet_ids(user)
         character_sheet_q = models.Q(
             scope=StoryScope.CHARACTER,
-            character_sheet__character__db_account=user,
+            character_sheet_id__in=acting_sheet_ids,
         )
 
-        # Stories the user actively participates in (via ObjectDB → db_account).
+        # Stories that character actively participates in.
         participant_q = models.Q(
-            participants__character__character__db_account=user,
+            participants__character_id__in=acting_sheet_ids,
             participants__is_active=True,
         )
 
@@ -573,7 +590,7 @@ class StoryViewSet(viewsets.ModelViewSet):
         """POST /api/stories/{id}/detach-from-table/ — clear a story's primary_table.
 
         Allowed by: current Lead GM (story.primary_table.gm), the story's
-        character-scope owner (character_sheet.character.db_account == user),
+        character-scope owner (the user plays character_sheet),
         or staff. Story history and participations are preserved; the story
         enters 'seeking GM' state. Returns 200 with the updated Story.
         """
@@ -714,7 +731,7 @@ class StoryViewSet(viewsets.ModelViewSet):
         The serializer enforces:
         - story.scope == CHARACTER
         - story.primary_table is None
-        - story.character_sheet.character.db_account == request.user (or staff)
+        - the requesting user plays story.character_sheet (or is staff)
 
         Returns 201 with the StoryGMOffer on success.
         """
@@ -1099,9 +1116,11 @@ class GroupStoryProgressViewSet(viewsets.ModelViewSet):
             gm_profile = self.request.user.gm_profile
         except GMProfile.DoesNotExist:
             gm_profile = None
-        # Active members: Persona -> character_sheet -> character (ObjectDB) -> db_account.
+        # Active members: the persona's sheet is the character the user is acting as.
         member_q = models.Q(
-            gm_table__memberships__persona__character_sheet__character__db_account=self.request.user,
+            gm_table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
+                self.request.user
+            ),
             gm_table__memberships__left_at__isnull=True,
         )
         # Lead GMs can also see records for their own tables.
@@ -1153,7 +1172,7 @@ class AggregateBeatContributionViewSet(viewsets.ReadOnlyModelViewSet):
             return qs
         # Limit to contributions for characters this user owns, or stories they own
         return qs.filter(
-            models.Q(character_sheet__character__db_account=self.request.user)
+            models.Q(character_sheet_id__in=_acting_sheet_ids(self.request.user))
             | models.Q(beat__episode__chapter__story__owners=self.request.user)
         ).distinct()
 
@@ -1365,7 +1384,9 @@ class SessionRequestViewSet(viewsets.ReadOnlyModelViewSet):
         except GMProfile.DoesNotExist:
             gm_profile = None
         filters_q = models.Q(
-            episode__chapter__story__participants__character__character__db_account=self.request.user,
+            episode__chapter__story__participants__character_id__in=_acting_sheet_ids(
+                self.request.user
+            ),
             episode__chapter__story__participants__is_active=True,
         ) | models.Q(episode__chapter__story__owners=self.request.user)
         if gm_profile is not None:
@@ -1527,7 +1548,7 @@ class BeatViewSet(viewsets.ModelViewSet):
         # ... or active participants. INVITE_ONLY additionally requires
         # trusted_by_owner (mirrors _can_read_story's invite-only branch).
         participant_q = models.Q(
-            **{f"{story__}participants__character__character__db_account": user},
+            **{f"{story__}participants__character_id__in": _acting_sheet_ids(user)},
             **{f"{story__}participants__is_active": True},
         )
         trusted_participant_q = participant_q & models.Q(
@@ -2290,9 +2311,11 @@ class MyActiveStoriesView(APIView):
 
     def get(self, request: Request) -> Response:
         """Return active stories for the authenticated account."""
-        from world.stories.services.dashboards import active_stories_for_account  # noqa: PLC0415
+        from world.stories.services.dashboards import (  # noqa: PLC0415
+            active_stories_for_sheet_ids,
+        )
 
-        return Response(active_stories_for_account(request.user))
+        return Response(active_stories_for_sheet_ids(_acting_sheet_ids(request.user)))
 
 
 def _serialize_eligible_transitions(
@@ -3299,14 +3322,14 @@ class TableBulletinPostViewSet(viewsets.ModelViewSet):
 
         # Active table member — sees table-wide posts (story=None).
         active_member_table_wide_q = models.Q(
-            table__memberships__persona__character_sheet__character__db_account=user,
+            table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(user),
             table__memberships__left_at__isnull=True,
             story__isnull=True,
         )
 
         # Active story participant — sees story-scoped posts for their stories.
         active_participant_q = models.Q(
-            story__participants__character__character__db_account=user,
+            story__participants__character_id__in=_acting_sheet_ids(user),
             story__participants__is_active=True,
         )
 
@@ -3415,12 +3438,12 @@ class TableBulletinReplyViewSet(viewsets.ModelViewSet):
             pass
 
         active_member_table_wide_q = models.Q(
-            post__table__memberships__persona__character_sheet__character__db_account=user,
+            post__table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(user),
             post__table__memberships__left_at__isnull=True,
             post__story__isnull=True,
         )
         active_participant_q = models.Q(
-            post__story__participants__character__character__db_account=user,
+            post__story__participants__character_id__in=_acting_sheet_ids(user),
             post__story__participants__is_active=True,
         )
 

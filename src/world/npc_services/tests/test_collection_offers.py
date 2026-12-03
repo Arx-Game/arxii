@@ -25,17 +25,16 @@ from world.npc_services.effects import (
 from world.npc_services.factories import NPCRoleFactory, NPCServiceOfferFactory
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.stories.tests.played_by import play_as
 from world.traits.factories import CheckOutcomeFactory
 
 
 def _pilot(persona, *, days_ago: int = 1) -> None:
-    """Give ``persona``'s character an account active within the allowance lookback."""
+    """Seat ``persona``'s character on an account active within the allowance lookback."""
     account = AccountFactory()
     account.last_login = timezone.now() - timedelta(days=days_ago)
     account.save(update_fields=["last_login"])
-    character = persona.character_sheet.character
-    character.db_account = account
-    character.save(update_fields=["db_account"])
+    play_as(account, persona.character_sheet)
 
 
 class CollectionOfferTests(TestCase):

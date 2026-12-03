@@ -22,7 +22,7 @@ from world.secrets.factories import SecretFactory
 
 def _command_for(character) -> MagicMock:
     command = MagicMock()
-    command.caller.puppet = character
+    command.caller = character
     command.args = ""
     return command
 

@@ -10,7 +10,7 @@ Permission matrix:
 - allow_replies=False (non-staff): cannot reply
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
@@ -19,7 +19,6 @@ from world.gm.factories import (
     GMTableFactory,
     GMTableMembershipFactory,
 )
-from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import PersonaFactory
 from world.stories.constants import StoryScope
 from world.stories.factories import (
@@ -29,6 +28,7 @@ from world.stories.factories import (
     TableBulletinReplyFactory,
 )
 from world.stories.models import TableBulletinPost, TableBulletinReply
+from world.stories.tests.played_by import play_as
 
 
 class BulletinViewSetSetup(TestCase):
@@ -54,15 +54,11 @@ class BulletinViewSetSetup(TestCase):
 
         The bulletin author-persona ownership check (#audit2) resolves owned
         personas the canonical way — roster tenure, not character.db_account —
-        so tests must set up a real tenure for a persona to count as owned.
+        so tests must set up a real tenure for a persona to count as owned. The
+        character is also the account's selected one, which is who the list
+        pages show, and nobody is logged in as it (#5288).
         """
-        sheet = persona.character_sheet
-        sheet.character.db_account = account
-        sheet.character.save()
-        RosterTenureFactory(
-            roster_entry__character_sheet=sheet,
-            player_data__account=account,
-        )
+        play_as(account, persona.character_sheet, select=True)
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -197,6 +193,23 @@ class BulletinPostCreateTests(BulletinViewSetSetup):
         resolved = res.json()["author_persona"]
         owned = set(self.lead_gm_persona.character_sheet.personas.values_list("pk", flat=True))
         self.assertIn(resolved, owned)
+
+    @tag("regression")
+    def test_omitted_author_persona_is_the_selected_characters_persona(self) -> None:
+        """Regression for #5288. A GM with two characters authors as the selected one."""
+        second_persona = PersonaFactory()
+        self._link(self.lead_gm_user, second_persona)
+        payload = {
+            "table": self.table.pk,
+            "title": "Second character",
+            "body": "Posted as the selected character.",
+        }
+        res = self._lead_gm().post("/api/table-bulletin-posts/", payload, format="json")
+        self.assertEqual(res.status_code, 201, res.json())
+        self.assertIn(
+            res.json()["author_persona"],
+            set(second_persona.character_sheet.personas.values_list("pk", flat=True)),
+        )
 
     def test_cannot_author_as_foreign_persona(self) -> None:
         """A non-staff GM may not author as a persona they don't own (#audit2).

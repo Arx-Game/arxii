@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Model
 
 from actions.base import Action
@@ -430,20 +431,15 @@ def _actor_may_declare_stakes(account: AccountDB | None, beat: Beat, scene: Scen
 def _present_participant_sheets(scene: Scene) -> list[CharacterSheet]:
     """Sheets of scene participants whose characters are physically present.
 
-    Filters ``active_participant_personas()`` (which expands EVERY available
-    character of each participating account) down to characters standing in
-    the scene's location — an account's off-scene alts must not skew the
-    activation's ``party_average_level``. Deduped, order-preserving.
+    ``active_participant_personas()`` already keeps only the characters standing in the
+    scene's room (#5288), so an account's off-scene alts never skew the activation's
+    ``party_average_level``. A scene with no room has no one present here, unlike the
+    handler, which keeps everyone for a battle scene. Deduped, order-preserving.
     """
-    location = scene.room
-    if location is None:
+    if scene.room is None:
         return []
-    present_ids = {obj.pk for obj in location.contents}
-    personas = scene.persona_handler.active_participant_personas()
     sheets = [
-        persona.character_sheet
-        for persona in personas
-        if persona.character_sheet.character_id in present_ids
+        persona.character_sheet for persona in scene.persona_handler.active_participant_personas()
     ]
     return list(dict.fromkeys(sheets))
 
@@ -544,6 +540,18 @@ class DeclareStakesAction(Action):
 # ---------------------------------------------------------------------------
 
 
+def _acting_sheet_or_none(actor: ObjectDB) -> CharacterSheet | None:
+    """The sheet of the character taking the action, or None (#5288).
+
+    Covenant authority is the acting character's rank, never a rank another of the
+    account's characters holds.
+    """
+    try:
+        return actor.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return None
+
+
 @dataclass
 class RequestGMForCovenantAction(Action):
     """Post an open, broadcast ask for a GM to run a story for a covenant."""
@@ -569,8 +577,10 @@ class RequestGMForCovenantAction(Action):
         if error:
             return error
 
+        sheet = _acting_sheet_or_none(actor)
         allowed = account is not None and (
-            account.is_staff or can_request_gm_for_covenant(covenant, account=account)
+            account.is_staff
+            or (sheet is not None and can_request_gm_for_covenant(covenant, character_sheet=sheet))
         )
         if not allowed:
             return ActionResult(success=False, message=_NO_REQUEST_GM_PERMISSION)
@@ -677,8 +687,9 @@ class WithdrawGroupStoryRequestAction(Action):
 
         is_author = account is not None and request.requested_by_account_id == account.id
         is_staff = account is not None and account.is_staff
-        has_authority = account is not None and can_request_gm_for_covenant(
-            request.covenant, account=account
+        sheet = _acting_sheet_or_none(actor)
+        has_authority = sheet is not None and can_request_gm_for_covenant(
+            request.covenant, character_sheet=sheet
         )
         if not (is_author or is_staff or has_authority):
             return ActionResult(success=False, message=_NO_WITHDRAW_REQUEST_PERMISSION)

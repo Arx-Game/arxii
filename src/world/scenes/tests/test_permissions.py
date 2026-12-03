@@ -6,6 +6,7 @@ from core_management.test_utils import suppress_permission_errors
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import (
     PersonaFactory,
@@ -209,6 +210,7 @@ def _place_account_in_a_room(account):
     player_data, _ = PlayerDataFactory._meta.model.objects.get_or_create(account=account)
     roster_entry = RosterEntryFactory(character_sheet=sheet)
     RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
+    set_selected_entry(player_data, roster_entry)
     return room
 
 

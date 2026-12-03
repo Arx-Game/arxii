@@ -69,8 +69,6 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from evennia.accounts.models import AccountDB
-
     from world.character_sheets.models import CharacterSheet
     from world.currency.models import DistinctionPurseDrain, DistinctionStartingGrant
     from world.distinctions.models import CharacterDistinction, Distinction
@@ -79,9 +77,21 @@ if TYPE_CHECKING:
     from world.societies.models import Organization
 
 
-def _account_active_since(account: AccountDB | None, cutoff: datetime) -> bool:
-    """A piloted account counts as active when it logged in on/after ``cutoff`` (#929/#932)."""
-    return account is not None and account.last_login is not None and account.last_login >= cutoff
+def _sheets_played_since(sheet_ids: list[int], cutoff: datetime) -> set[int]:
+    """The sheets whose current tenure holder logged in on/after ``cutoff``, in one query.
+
+    The tenure holder is the character's player whether or not anyone is logged in as
+    it (#5288); a sheet with no current tenure (an NPC, a retired character) is absent.
+    """
+    from world.roster.models import RosterTenure  # noqa: PLC0415
+
+    return set(
+        RosterTenure.objects.filter(
+            roster_entry__character_sheet_id__in=sheet_ids,
+            end_date__isnull=True,
+            player_data__account__last_login__gte=cutoff,
+        ).values_list("roster_entry__character_sheet_id", flat=True)
+    )
 
 
 def _active_allowance_sheets(
@@ -91,22 +101,23 @@ def _active_allowance_sheets(
 
     Shared by ``distribute_allowance`` (coin) and ``distribute_material_allowance``
     (materials, #2540 slice 2) — same population, same activity cutoff. A member is
-    counted once even across multiple member personas; pure NPCs have no ``db_account``
-    and are excluded for free. Keyed by ``CharacterSheet.pk``.
+    counted once even across multiple member personas; pure NPCs have no tenure holder
+    and are excluded for free. The member's account is the holder of the character's
+    current roster tenure, so a character nobody is logged in as still counts (#5288).
+    Keyed by ``CharacterSheet.pk``.
     """
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
-    active_sheets: dict[int, CharacterSheet] = {}
+    member_sheets: dict[int, CharacterSheet] = {}
     memberships = OrganizationMembership.objects.filter(
         organization=organization, left_at__isnull=True, exiled_at__isnull=True
-    ).select_related("persona__character_sheet__character__db_account")
+    ).select_related("persona__character_sheet")
     for membership in memberships:
         sheet = membership.persona.character_sheet
-        if sheet is None or sheet.pk in active_sheets:
-            continue
-        if _account_active_since(sheet.character.db_account, cutoff):
-            active_sheets[sheet.pk] = sheet
-    return active_sheets
+        if sheet is not None:
+            member_sheets.setdefault(sheet.pk, sheet)
+    played = _sheets_played_since(list(member_sheets), cutoff)
+    return {pk: sheet for pk, sheet in member_sheets.items() if pk in played}
 
 
 def get_or_create_purse(character_sheet: CharacterSheet) -> CharacterPurse:
@@ -796,7 +807,7 @@ def distribute_allowance(*, organization: Organization, surplus: int) -> Allowan
     collection event (the future domain dispatch calls ``collect_org_income`` then this with the
     net as ``surplus``), so the baseline reaches players without anyone having to coerce the head.
     A PLACEHOLDER share (``ALLOWANCE_SURPLUS_PCT``) of surplus splits equally among members whose
-    account logged in within ``ACTIVE_WEEK_LOGIN_DAYS`` — pure NPCs have no ``db_account`` and are
+    account logged in within ``ACTIVE_WEEK_LOGIN_DAYS`` — pure NPCs have no tenure holder and are
     excluded for free, and a member is paid once even across multiple member personas. Paid from
     the treasury (where the collected surplus sits); the pool is capped at the treasury balance so
     it never overdraws. Whole-copper division; the remainder simply stays in the treasury.
@@ -1929,12 +1940,15 @@ def _weekly_wages() -> int:
 
     count = 0
     cutoff = dj_timezone.now() - timedelta(days=ACTIVE_WEEK_LOGIN_DAYS)
-    for employment in CharacterEmployment.objects.filter(active=True).select_related(
-        "character_sheet", "profession"
-    ):
+    employments = list(
+        CharacterEmployment.objects.filter(active=True).select_related(
+            "character_sheet", "profession"
+        )
+    )
+    played = _sheets_played_since([e.character_sheet_id for e in employments], cutoff)
+    for employment in employments:
         try:
-            account = employment.character_sheet.character.db_account
-            run_weekly_employment(employment, was_active=_account_active_since(account, cutoff))
+            run_weekly_employment(employment, was_active=employment.character_sheet_id in played)
             count += 1
         except Exception:
             logger.exception("weekly economy: wages failed for employment %s", employment.pk)

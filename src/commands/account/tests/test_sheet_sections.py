@@ -9,22 +9,26 @@ from unittest.mock import MagicMock
 from django.test import TestCase
 
 from commands.account.sheet import CmdSheet
+from evennia_extensions.factories import AccountFactory
 from world.roster.factories import RosterEntryFactory
 from world.secrets.factories import SecretFactory
 from world.secrets.services import grant_secret_knowledge
+from world.stories.tests.played_by import play_as
 
 
 class SheetSecretSectionTests(TestCase):
     def setUp(self) -> None:
         self.viewer_entry = RosterEntryFactory()
         self.viewer_sheet = self.viewer_entry.character_sheet
+        self.account = AccountFactory()
+        play_as(self.account, self.viewer_sheet, select=True)
         self.caller = MagicMock()
         self.caller.is_staff = False
-        self.caller.puppet = self.viewer_sheet.character
 
     def _run(self, args: str = "", switches: list[str] | None = None) -> str:
         cmd = CmdSheet()
         cmd.caller = self.caller
+        cmd.account = self.account
         cmd.args = args
         cmd.switches = switches if switches is not None else ["secret"]
         cmd.func()
@@ -43,7 +47,7 @@ class SheetSecretSectionTests(TestCase):
         assert "Bob is a spy." in self._run(args="Bob")
 
     def test_secret_section_without_an_active_character(self) -> None:
-        self.caller.puppet = None
+        self.account = AccountFactory()
         assert "no active character" in self._run("").lower()
 
     def test_renown_section_shows_fame_and_prestige(self) -> None:

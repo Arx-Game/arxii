@@ -7,6 +7,7 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import ObjectDBFactory
 from world.magic.factories import ResonanceFactory, with_corruption_at_stage
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 
 
 class ProtagonismLockSceneInitiationTests(APITestCase):
@@ -19,6 +20,7 @@ class ProtagonismLockSceneInitiationTests(APITestCase):
         resonance = ResonanceFactory()
         with_corruption_at_stage(sheet, resonance, stage=5)
         sheet.__dict__.pop("is_protagonism_locked", None)
+        set_selected_entry(tenure.player_data, tenure.roster_entry)
         return tenure.player_data.account
 
     def test_subsumed_account_gets_403_on_scene_create(self) -> None:
@@ -41,6 +43,7 @@ class ProtagonismLockSceneInitiationTests(APITestCase):
         room = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
         character = tenure.roster_entry.character_sheet.character
         character.location = room
+        set_selected_entry(tenure.player_data, tenure.roster_entry)
         self.client.force_authenticate(user=account)
 
         url = reverse("scene-list")

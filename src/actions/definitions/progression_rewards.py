@@ -178,7 +178,12 @@ class ClaimRandomSceneAction(Action):
         if account is None:
             return ActionResult(success=False, message=_NO_ACCOUNT)
         try:
-            target = claim_random_scene(account=account, target_id=int(kwargs["target_id"]))
+            sheet = _resolve_sheet(actor)
+            target = claim_random_scene(
+                account=account,
+                target_id=int(kwargs["target_id"]),
+                claimer_entry=None if sheet is None else sheet.roster_entry_or_none,
+            )
         except ProgressionError as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(

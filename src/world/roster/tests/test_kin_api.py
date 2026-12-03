@@ -19,16 +19,18 @@ from world.character_sheets.models import CharacterSheet
 from world.roster.constants import KIN_AT_A_REMOVE, DefinitionTier, RelationshipType
 from world.roster.factories import FamilyFactory, KinspersonFactory, RosterTenureFactory
 from world.roster.services import kinship
+from world.roster.services.selection import set_selected_entry
 
 
 def _sheet_with_account(name: str):
     """A CharacterSheet with an active tenure bound to a fresh account."""
     account = AccountFactory()
     sheet = CharacterSheetFactory(character=CharacterFactory(db_key=name))
-    RosterTenureFactory(
+    tenure = RosterTenureFactory(
         roster_entry__character_sheet=sheet,
         player_data__account=account,
     )
+    set_selected_entry(tenure.player_data, tenure.roster_entry)
     return sheet, account
 
 

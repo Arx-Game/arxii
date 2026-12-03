@@ -29,6 +29,7 @@ from actions.definitions.gm_standoff import (
     GMStandoffOverrideAction,
 )
 from actions.types import ActionResult
+from web.api.permissions import account_may_play
 from world.distinctions.models import CharacterDistinction, Distinction
 from world.gm.constants import (
     GMApplicationStatus,
@@ -108,6 +109,7 @@ from world.gm.services import (
     gm_evidence_summary,
     join_table,
     leave_table,
+    played_sheet_ids,
     promote_gm,
     set_looking_for_table,
     signoff_table_update_request,
@@ -320,7 +322,8 @@ class GMTableViewSet(viewsets.ModelViewSet):
     of their personas has an active GMTableMembership (left_at__isnull=True).
 
     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-    → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+    → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
+    clears when nobody is logged in as the character, #5288).
 
     Archive and transfer ownership are staff-only lifecycle actions.
     """
@@ -358,7 +361,7 @@ class GMTableViewSet(viewsets.ModelViewSet):
             qs.filter(
                 Q(gm__account=user)
                 | Q(
-                    memberships__persona__character_sheet__character__db_account=user,
+                    memberships__persona__character_sheet_id__in=played_sheet_ids(user),
                     memberships__left_at__isnull=True,
                 )
             ).distinct()
@@ -375,7 +378,7 @@ class GMTableViewSet(viewsets.ModelViewSet):
             return set()
         return set(
             GMTableMembership.objects.filter(
-                persona__character_sheet__character__db_account=user,
+                persona__character_sheet_id__in=played_sheet_ids(user),
                 left_at__isnull=True,
             )
             .values_list("table_id", flat=True)
@@ -395,7 +398,7 @@ class GMTableViewSet(viewsets.ModelViewSet):
         return set(
             StoryParticipation.objects.filter(
                 story__primary_table__isnull=False,
-                character__character__db_account=user,
+                character_id__in=played_sheet_ids(user),
                 is_active=True,
             )
             .values_list("story__primary_table_id", flat=True)
@@ -518,7 +521,7 @@ class GMTableMembershipViewSet(viewsets.ModelViewSet):
     for tables they belong to.
 
     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-    → CharacterSheet.character (ObjectDB) → ObjectDB.db_account.
+    → the roster tenure the account holds on that sheet (#5288).
 
     Creation uses the join_table service to apply temporary-persona validation.
     Destroy is a soft-leave — the record remains with left_at set.
@@ -542,7 +545,7 @@ class GMTableMembershipViewSet(viewsets.ModelViewSet):
         return qs.filter(
             Q(table__gm__account=user)
             | Q(
-                table__memberships__persona__character_sheet__character__db_account=user,
+                table__memberships__persona__character_sheet_id__in=played_sheet_ids(user),
                 table__memberships__left_at__isnull=True,
             )
         ).distinct()
@@ -954,7 +957,7 @@ class TableUpdateRequestViewSet(
         # The player's own requests, plus the review pool (#2631 ruling) the
         # attention count (#4188) also reads: `table_update_review_pool_q`.
         return qs.filter(
-            Q(membership__persona__character_sheet__character__db_account=user)
+            Q(membership__persona__character_sheet_id__in=played_sheet_ids(user))
             | table_update_review_pool_q(user)
         ).distinct()
 
@@ -969,8 +972,7 @@ class TableUpdateRequestViewSet(
         data = input_serializer.validated_data
 
         membership = data["membership"]
-        owner = membership.persona.character_sheet.character.db_account
-        if owner != request.user:
+        if not account_may_play(request.user, membership.persona.character_sheet_id):
             msg = "That table membership is not yours."
             raise serializers.ValidationError(msg)
 
@@ -1041,8 +1043,8 @@ class TableUpdateRequestViewSet(
     def withdraw(self, request: Request, pk: str | None = None) -> Response:
         """Withdraw the caller's own pending request."""
         update_request = self.get_object()
-        owner = update_request.membership.persona.character_sheet.character.db_account
-        if owner != request.user and not request.user.is_staff:
+        owned = account_may_play(request.user, update_request.membership.persona.character_sheet_id)
+        if not owned and not request.user.is_staff:
             msg = "You may only withdraw your own requests."
             raise serializers.ValidationError(msg)
 

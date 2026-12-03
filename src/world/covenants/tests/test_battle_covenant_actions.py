@@ -16,8 +16,7 @@ class StandDownActionTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from evennia.accounts.models import AccountDB
-
+        from evennia_extensions.factories import AccountFactory
         from world.character_sheets.factories import CharacterSheetFactory
         from world.covenants.constants import BattleBinding, CovenantType
         from world.covenants.factories import (
@@ -30,12 +29,9 @@ class StandDownActionTestCase(TestCase):
             RosterEntryFactory,
             RosterTenureFactory,
         )
+        from world.roster.services.selection import set_selected_entry
 
-        cls.user = AccountDB.objects.create_user(
-            username="cov_standdown_user",
-            email="cov_standdown@test.com",
-            password="testpass123",
-        )
+        cls.user = AccountFactory(username="cov_standdown_user", email="cov_standdown@test.com")
 
         # Sheet + active tenure for the default user.
         cls.sheet = CharacterSheetFactory()
@@ -46,6 +42,8 @@ class StandDownActionTestCase(TestCase):
             player_data=cls.player_data,
             end_date=None,
         )
+        # A web page acts as the selected character (#5288).
+        set_selected_entry(cls.player_data, cls.roster_entry)
 
         # A risen (is_dormant=False) STANDING BATTLE covenant the user is in.
         cls.battle_role = CovenantRoleFactory(covenant_type=CovenantType.BATTLE)

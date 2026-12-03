@@ -13,19 +13,21 @@ Covers:
 from __future__ import annotations
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from evennia_extensions.factories import AccountFactory, CharacterFactory
+from evennia_extensions.models import PlayerData
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
 from world.combat.factories import CombatEncounterFactory
-from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import InteractionFactory, SceneFactory, SceneParticipationFactory
+from world.stories.tests.played_by import play_as
 
 
 def _make_user(*, is_staff: bool = False):
@@ -34,17 +36,20 @@ def _make_user(*, is_staff: bool = False):
 
 
 def _character_with_account(account):
-    """Return a CharacterSheet whose character.db_account == account."""
-    char = CharacterFactory()
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    """Return a CharacterSheet that ``account`` plays and has selected.
+
+    Nobody is logged in as the character, so ``db_account`` stays None, as it does
+    for a player who has taken up a character offscreen (#5288).
+    """
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(account, sheet, select=True)
+    return sheet
 
 
 class ConsequenceOutcomeAPISetupMixin:
     """Shared setUp: one pool with two Consequence rows + one ConsequenceOutcome.
 
-    cls.owner_account is linked to cls.sheet via the ObjectDB.db_account field
+    cls.owner_account plays cls.sheet through a roster tenure and has it selected,
     so ownership-scoping tests can authenticate as the owner.
     """
 
@@ -73,14 +78,9 @@ class ConsequenceOutcomeAPISetupMixin:
 
         cls.interaction = InteractionFactory()
 
-        # Owner account — character's db_account links the sheet to this user.
+        # Owner account — it plays the sheet through a roster tenure.
         cls.owner_account = _make_user()
         cls.sheet = _character_with_account(cls.owner_account)
-        # The roll detail is the roster player's, not just the puppeting account's.
-        RosterTenureFactory(
-            roster_entry__character_sheet__character=cls.sheet.character,
-            player_data__account=cls.owner_account,
-        )
 
         # Create the outcome — consequence_b was selected
         cls.outcome = ConsequenceOutcome.objects.create(
@@ -233,6 +233,32 @@ class ConsequenceOutcomeAPIPermissionTest(ConsequenceOutcomeAPISetupMixin, TestC
         response = client.get("/api/checks/consequence-outcomes/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["count"], 1)
+
+    @tag("regression")
+    def test_selected_character_outcomes_show_while_logged_out(self) -> None:
+        """Regression for #5288. The list shows the selected character's outcomes with
+        nobody logged in as her, and not the outcomes of another character the same
+        account plays."""
+        self.assertIsNone(self.sheet.character.db_account)
+        other_sheet = _character_with_account(self.owner_account)
+        # The helper selects the newest seat, so take the first character back up.
+        player_data = PlayerData.objects.get(account=self.owner_account)
+        set_selected_entry(player_data, self.sheet.roster_entry_or_none)
+        other_interaction = InteractionFactory()
+        other_outcome = ConsequenceOutcome.objects.create(
+            character=other_sheet,
+            check_type=self.check_type,
+            pool=self.pool,
+            combat_interaction=other_interaction,
+            combat_interaction_timestamp=other_interaction.timestamp,
+        )
+        client = APIClient()
+        client.force_authenticate(user=self.owner_account)
+        response = client.get("/api/checks/consequence-outcomes/")
+        self.assertEqual(response.status_code, 200)
+        ids = [row["id"] for row in response.json()["results"]]
+        self.assertEqual(ids, [self.outcome.pk])
+        self.assertNotIn(other_outcome.pk, ids)
 
     def test_non_owner_non_staff_sees_empty_list(self) -> None:
         """A non-owner, non-staff user does NOT see another character's outcomes."""

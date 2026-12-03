@@ -60,6 +60,7 @@ from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFac
 from world.mechanics.models import ModifierTarget
 from world.mechanics.services import create_distinction_modifiers
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import InteractionFactory, SceneFactory
 from world.traits.factories import (
     CheckOutcomeFactory,
@@ -289,14 +290,13 @@ class BotchImmunityModifierLineTests(TestCase):
     def setUpTestData(cls) -> None:
         cls.owner = AccountFactory()
         character = CharacterFactory()
-        # The list is scoped by the puppet's account; the roll detail by the roster.
-        character.db_account = cls.owner
-        character.save()
         sheet = CharacterSheetFactory(character=character)
-        RosterTenureFactory(
+        # The list is scoped by the selected character; nobody is logged in as her.
+        tenure = RosterTenureFactory(
             roster_entry__character_sheet__character=character,
             player_data__account=cls.owner,
         )
+        set_selected_entry(tenure.player_data, tenure.roster_entry)
         damage_interaction = InteractionFactory(scene=SceneFactory())
         cls.damage_roll = ConsequenceOutcome.objects.create(
             character=sheet,

@@ -1,9 +1,10 @@
 """Kudos as a reaction-window kind (#911)."""
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
+from world.magic.services.gain import account_for_sheet
 from world.progression.models import KudosPointsData, KudosTransaction
 from world.progression.reaction_kinds import KUDOS_KIND, POSE_KUDOS_CATEGORY
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
@@ -19,17 +20,20 @@ from world.scenes.reaction_services import (
 )
 
 
-def make_participant(scene, *, link_account=True):
-    """Account-backed persona participating in ``scene`` (full roster chain)."""
+def make_participant(scene, *, played=True):
+    """A persona participating in ``scene``, played through a roster tenure.
+
+    Nobody is logged in as the character (``db_account`` stays None), which is how
+    Evennia leaves a character between sessions. ``played=False`` leaves the roster
+    entry with no tenure, as a story NPC has none.
+    """
     account = AccountFactory()
     character = CharacterFactory()
     roster_entry = RosterEntryFactory(character_sheet__character=character)
-    player_data = PlayerDataFactory(account=account)
-    RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
+    if played:
+        player_data = PlayerDataFactory(account=account)
+        RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
     SceneParticipationFactory(scene=scene, account=account)
-    if link_account:
-        character.db_account = account
-        character.save()
     return roster_entry.character_sheet.primary_persona
 
 
@@ -47,8 +51,12 @@ class KudosReactionKindTests(TestCase):
         assert config.lazy_open is True
         assert config.public is True
 
+    @tag("regression")
     def test_kudos_reaction_awards_to_poser_account_anonymously(self) -> None:
-        poser_account = self.writer.character_sheet.character.db_account
+        """Regression for #5288. The poser's account comes from the roster tenure, so a
+        poser nobody is logged in as (``db_account`` None) still receives the kudos."""
+        assert self.writer.character_sheet.character.db_account is None
+        poser_account = account_for_sheet(self.writer.character_sheet)
 
         reaction = react_to_interaction(
             interaction=self.interaction,
@@ -83,7 +91,7 @@ class KudosReactionKindTests(TestCase):
         )
 
         assert first.window_id == second.window_id
-        poser_account = self.writer.character_sheet.character.db_account
+        poser_account = account_for_sheet(self.writer.character_sheet)
         assert KudosPointsData.objects.get(account=poser_account).total_earned == 2
 
     def test_duplicate_kudos_from_same_reactor_rejected(self) -> None:
@@ -102,7 +110,7 @@ class KudosReactionKindTests(TestCase):
             )
 
     def test_poser_without_account_rejected_and_rolls_back(self) -> None:
-        accountless_writer = make_participant(self.scene, link_account=False)
+        accountless_writer = make_participant(self.scene, played=False)
         interaction = InteractionFactory(persona=accountless_writer, scene=self.scene)
 
         with self.assertRaises(ValidationError):

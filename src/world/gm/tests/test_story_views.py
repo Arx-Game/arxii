@@ -22,6 +22,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, StoryAreaFactory, StoryRoomGrantFactory
 from world.instances.constants import InstanceStatus
 from world.instances.factories import InstancedRoomFactory
+from world.stories.tests.played_by import play_as
 
 
 def _room_in(area, *, name="A Story Room", **profile_kwargs):
@@ -245,9 +246,9 @@ class MyStoryGrantsTests(StoryBuilderApiBase):
         room = room or _room_in(self.story_area, name=f"Room for {character_name}")
         profile = RoomProfile.objects.get(objectdb=room)
         pc_character = CharacterFactory(db_key=character_name)
-        pc_character.db_account = account
-        pc_character.save()
         sheet = CharacterSheetFactory(character=pc_character)
+        # A player's character with nobody logged in as it (#5288).
+        play_as(account, sheet)
         grant = StoryRoomGrantFactory(
             room=profile, character=sheet, granted_by=granted_by or self.gm
         )
@@ -258,6 +259,15 @@ class MyStoryGrantsTests(StoryBuilderApiBase):
         self.assertIn(
             response.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
         )
+
+    @tag("regression")
+    def test_grant_of_a_logged_out_character_is_listed(self) -> None:
+        """Regression for #5288. The grant's character has no db_account."""
+        mine, _room, sheet = self._make_grant(account=self.player_account, character_name="Out")
+        self.assertIsNone(sheet.character.db_account)
+
+        response = self._get(self._url(), self.player_account)
+        self.assertEqual({row["id"] for row in response.data["results"]}, {mine.pk})
 
     def test_own_grants_only(self) -> None:
         mine, _room, _sheet = self._make_grant(account=self.player_account, character_name="Mine")

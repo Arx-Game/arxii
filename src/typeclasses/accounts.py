@@ -310,29 +310,25 @@ class Account(DefaultAccount):
 
     @cached_property
     def cached_covenant_memberships(self) -> dict:
-        """``covenant_id -> this account's own active CharacterCovenantRole`` (#3597).
+        """``covenant_id -> the acting character's active CharacterCovenantRole`` (#3597).
 
-        First membership by pk wins when two played sheets sit in the same
-        covenant (the semantics the old per-covenant ``.first()`` had). Cleared by
-        tenure saves and by ``CharacterCovenantRole`` save/delete
+        Only the character this account has selected (``cached_selected_entry``) counts,
+        and only while the account still plays her: covenant capabilities and kick and
+        rank authority belong to the acting character, never to whichever of the
+        account's characters has them (#5288). A second character in the same covenant
+        is not read. Cleared by tenure saves, by a ``PlayerData`` save (which is how a
+        selection change lands) and by ``CharacterCovenantRole`` save/delete
         (``CharacterCovenantRole.related_cache_fields``).
         """
         from world.covenants.models import CharacterCovenantRole
 
-        sheet_ids = [entry.character_sheet_id for entry in self.cached_roster_entries]
-        if not sheet_ids:
+        entry = self.cached_selected_entry
+        if entry is None or not any(owned.pk == entry.pk for owned in self.cached_roster_entries):
             return {}
-        memberships: dict[int, CharacterCovenantRole] = {}
-        rows = (
-            CharacterCovenantRole.objects.filter(
-                character_sheet_id__in=sheet_ids, left_at__isnull=True
-            )
-            .select_related("rank")
-            .order_by("pk")
-        )
-        for row in rows:
-            memberships.setdefault(row.covenant_id, row)
-        return memberships
+        rows = CharacterCovenantRole.objects.filter(
+            character_sheet_id=entry.character_sheet_id, left_at__isnull=True
+        ).select_related("rank")
+        return {row.covenant_id: row for row in rows}
 
     def clear_cached_properties(self) -> None:
         """Drop every ``@cached_property`` entry from the instance ``__dict__``.

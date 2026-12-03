@@ -49,17 +49,24 @@ def players_served_for_scope(
     if scope == StoryScope.CHARACTER:
         if character_sheet is None:
             return 0
-        if character_sheet.character.db_account_id == gm_profile.account_id:
+        from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
+
+        # The player is found through the tenure, so the GM's own character counts as
+        # theirs while nobody is logged in as it (#5288).
+        player = account_for_sheet(character_sheet)
+        if player is not None and player.pk == gm_profile.account_id:
             return 0
         return 1
     if scope == StoryScope.GROUP:
         if gm_table is None:
             return 0
         from world.gm.models import GMTableMembership  # noqa: PLC0415
+        from world.gm.services import played_sheet_ids  # noqa: PLC0415
 
+        gm_own_sheets = played_sheet_ids(gm_profile.account)
         count = (
             GMTableMembership.objects.filter(table=gm_table, left_at__isnull=True)
-            .exclude(persona__character_sheet__character__db_account=gm_profile.account_id)
+            .exclude(persona__character_sheet_id__in=gm_own_sheets)
             .count()
         )
         return min(count, MAX_GROUP_PLAYERS_SERVED)

@@ -65,16 +65,16 @@ def _viewer_persona(request: Request) -> Persona | None:
 
     Fail-closed — mirrors ``_active_persona_for_request`` in ``world.assets.views``.
     """
-    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     if not request.user.is_authenticated:
         return None
     user = cast("AccountDB", request.user)
-    entry = RosterEntry.objects.for_account(user).first()
-    if entry is None:
+    character = selected_character(user)
+    if character is None:
         return None
-    return active_persona_for_sheet(entry.character_sheet)
+    return active_persona_for_sheet(character.sheet_data)
 
 
 class ServiceOfferViewSet(viewsets.ReadOnlyModelViewSet):

@@ -15,6 +15,7 @@ from world.stories.factories import (
     StoryParticipationFactory,
 )
 from world.stories.models import StoryParticipation
+from world.stories.tests.played_by import play_as
 from world.stories.types import ParticipationLevel, StoryPrivacy
 
 
@@ -32,12 +33,10 @@ class StoryViewActionsTestCase(APITestCase):
 
         # Create characters for story participation
         cls.owner_character = CharacterSheetFactory().character
-        cls.owner_character.db_account = cls.owner_account
-        cls.owner_character.save()
+        play_as(cls.owner_account, cls.owner_character.sheet_data, select=True)
 
         cls.participant_character = CharacterSheetFactory().character
-        cls.participant_character.db_account = cls.participant_account
-        cls.participant_character.save()
+        play_as(cls.participant_account, cls.participant_character.sheet_data, select=True)
 
         # Create stories for different test scenarios
         cls.public_story = StoryFactory(owners=[cls.owner_account])
@@ -135,8 +134,7 @@ class StoryViewActionsTestCase(APITestCase):
     def test_apply_to_participate_action(self):
         """Test applying to participate in a story"""
         non_participant_character = CharacterSheetFactory().character
-        non_participant_character.db_account = self.non_participant_account
-        non_participant_character.save()
+        play_as(self.non_participant_account, non_participant_character.sheet_data, select=True)
 
         self.client.force_authenticate(user=self.non_participant_account)
         url = reverse("story-apply-to-participate", kwargs={"pk": self.public_story.pk})
@@ -397,8 +395,7 @@ class StoryParticipationViewPermissionsTestCase(APITestCase):
 
         cls.story = StoryFactory(owners=[cls.owner_account])
         cls.participant_character = CharacterSheetFactory().character
-        cls.participant_character.db_account = cls.participant_account
-        cls.participant_character.save()
+        play_as(cls.participant_account, cls.participant_character.sheet_data, select=True)
 
         cls.participation = StoryParticipationFactory(
             story=cls.story,

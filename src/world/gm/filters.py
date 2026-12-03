@@ -17,6 +17,7 @@ from world.gm.models import (
     StoryRoomGrant,
     TableUpdateRequest,
 )
+from world.gm.services import played_sheet_ids
 from world.player_submissions.constants import SubmissionStatus
 
 
@@ -125,7 +126,9 @@ class TableUpdateRequestFilter(django_filters.FilterSet):
         if user is None or not user.is_authenticated:
             return queryset.none()
         if value == TableRequestRole.MINE:
-            return queryset.filter(membership__persona__character_sheet__character__db_account=user)
+            return queryset.filter(
+                membership__persona__character_sheet_id__in=played_sheet_ids(user)
+            )
         if value == TableRequestRole.GM:
             return queryset.filter(
                 membership__persona__gm_table_memberships__left_at__isnull=True,

@@ -38,6 +38,7 @@ from world.stories.factories import (
 from world.stories.models import CustodyClearance
 from world.stories.services.boundaries import _subject_identity
 from world.stories.services.custody import check_subject_custody
+from world.stories.tests.played_by import play_as
 
 
 def _post(client, url, data):
@@ -310,11 +311,10 @@ class CustodyClearanceCreateTests(APITestCase):
 
 
 def _gm_with_notification_sheet(gm_profile):
-    """Give gm_profile's account a character with a resolvable primary-persona sheet."""
-    char = CharacterFactory()
-    char.db_account = gm_profile.account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    """Give gm_profile's account a selected character (its notification target, #5288)."""
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(gm_profile.account, sheet, select=True)
+    return sheet
 
 
 class CustodyClearanceIdentityRequestTests(APITestCase):

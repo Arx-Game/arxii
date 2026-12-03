@@ -88,33 +88,29 @@ def knows_deed(*, persona: Persona, deed: LegendEntry) -> bool:
 def scene_witness_personas(scene: Scene) -> list[Persona]:
     """Everyone "on the scene list" as personas (generous by design, #902).
 
-    Union of: distinct personas that have interacted in the scene (the face
-    actually worn) and the primary personas of participating accounts with
-    no interactions yet (silent watchers, dropped connections). Review note:
-    a silent masked watcher resolves to their primary persona — adjust here
-    if masquerade-strictness should win over inclusion.
+    Union of: the distinct personas that wrote an interaction in the scene (the face
+    actually worn) and the active face of each participating account's character who
+    stands in the scene's room and has not posed (silent watchers, dropped connections;
+    #981 lists them under the face they present, never an alt's primary). A
+    participation row is per account and an account can play several characters, so
+    only the characters in the room count (#5288). An ephemeral scene stores no
+    interactions, so its witnesses are the faces of the played characters in its room,
+    the same fallback ``took_part_personas`` uses for scene end.
     """
-    from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.models import Interaction, Persona  # noqa: PLC0415
+    from world.scenes.participation import keeps_a_log  # noqa: PLC0415
 
+    if not keeps_a_log(scene):
+        return scene.persona_handler.took_part_personas()
     interacted = list(
         Persona.objects.filter(pk__in=Interaction.objects.filter(scene=scene).values("persona_id"))
     )
-    covered_sheet_ids = {p.character_sheet_id for p in interacted}
-
-    # #981: list each silent participant under their ACTIVE face (the persona
-    # they're presenting), never their primary — surfacing a primary for someone
-    # present as an ESTABLISHED alt would out the alt↔primary link.
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    silent: list[Persona] = []
-    for participation in scene.participations.select_related("account"):
-        for entry in RosterEntry.objects.for_account(participation.account):
-            sheet = entry.character_sheet
-            if sheet.pk in covered_sheet_ids:
-                continue
-            silent.append(active_persona_for_sheet(sheet))
-            covered_sheet_ids.add(sheet.pk)
+    covered_sheet_ids = {persona.character_sheet_id for persona in interacted}
+    silent = [
+        persona
+        for persona in scene.persona_handler.active_participant_personas()
+        if persona.character_sheet_id not in covered_sheet_ids
+    ]
     return interacted + silent
 
 

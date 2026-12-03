@@ -74,7 +74,7 @@ def _resolve_target_persona_id_in_room(caller: ObjectDB, target_name: str) -> in
     """Return the pk of the Persona named *target_name* in the caller's current room.
 
     Mirrors ``commands.combat.CmdDeclareTechnique._resolve_target_persona_id``'s
-    non-combat lookup (the active scene's cached participant personas).
+    non-combat lookup (characters who posed in the active scene).
 
     Raises:
         CommandError: If there is no active scene, or no matching persona is found.
@@ -86,7 +86,7 @@ def _resolve_target_persona_id_in_room(caller: ObjectDB, target_name: str) -> in
         msg = "There is no active scene here."
         raise CommandError(msg)
     name_lower = target_name.lower()
-    for persona in scene.persona_handler.active_participant_personas():
+    for persona in scene.persona_handler.took_part_personas():
         if persona.name.lower() == name_lower:
             return persona.pk
     msg = f"No persona named '{target_name}' is participating in this scene."

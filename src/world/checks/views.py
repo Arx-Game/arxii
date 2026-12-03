@@ -41,6 +41,7 @@ from world.checks.serializers import (
     GMWordSerializer,
 )
 from world.gm.permissions import IsGMOrStaff
+from world.roster.services.selection import selected_character
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.models import Interaction, SceneParticipation
@@ -256,9 +257,8 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
 
     Queryset scoping:
     - Staff users see all outcomes.
-    - Non-staff users see outcomes for characters they own
-      (chain: ConsequenceOutcome.character → CharacterSheet.character →
-      ObjectDB.db_account == request.user), AND outcomes whose scene they
+    - Non-staff users see outcomes for the character they have selected (#5288),
+      AND outcomes whose scene they
       participate in (#866) — reached via combat_interaction.scene,
       challenge_record.challenge_instance.situation_instance.scene, or an
       action_interaction in a scene they participate in that they can read in the
@@ -314,8 +314,8 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         """The ids of every outcome the requester may read, as one union of narrow arms.
 
         An outcome is readable when it is:
-        1. The requesting user's own character's
-           (chain: CharacterSheet.character (ObjectDB) -> db_account == user).
+        1. The character the requester has selected (#5288: read through the selection,
+           not db_account, which is empty for a character nobody is logged in as).
         2. Anchored to a combat interaction in a scene the user participated in, or a roll
            of a fight in an ephemeral scene they participated in, whose rolls are not
            linked to a line.
@@ -333,6 +333,7 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
         from world.combat.models import CombatParticipant  # noqa: PLC0415
 
         user = self.request.user
+        character = selected_character(user)
         scene_ids = SceneParticipation.objects.filter(account=user).values("scene_id")
         scene_interaction_ids = Interaction.objects.filter(scene_id__in=scene_ids).values("pk")
         readable_interaction_ids = Interaction.objects.readable_by(
@@ -341,7 +342,9 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
             in_scenes=scene_ids,
         ).values("pk")
         arms = (
-            ConsequenceOutcome.objects.filter(character__character__db_account=user),
+            ConsequenceOutcome.objects.filter(
+                character_id=None if character is None else character.pk
+            ),
             ConsequenceOutcome.objects.filter(combat_interaction_id__in=scene_interaction_ids),
             ConsequenceOutcome.objects.filter(
                 ephemeral_fight_rolls(encounter__scene__participations__account=user),

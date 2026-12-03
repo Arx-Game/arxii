@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from actions.definitions.collect_food import CollectFoodAction
+from world.roster.services.selection import selected_character
 
 
 class CollectFoodView(APIView):
@@ -22,9 +23,7 @@ class CollectFoodView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
-        if not hasattr(request.user, "player_data"):
-            return Response({"detail": "No active character."}, status=status.HTTP_404_NOT_FOUND)
-        current_character = request.user.player_data.get_current_character()
+        current_character = selected_character(request.user)
         if not current_character:
             return Response({"detail": "No active character."}, status=status.HTTP_404_NOT_FOUND)
 

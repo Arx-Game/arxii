@@ -13,6 +13,7 @@ from evennia import Command
 from commands.account.sheet_sections import SECTION_NAMES, SHEET_SECTIONS
 from commands.command import split_switches
 from commands.exceptions import CommandError
+from world.roster.services.selection import selected_character
 
 
 def _marital_status_line(target: Any) -> str:
@@ -127,24 +128,13 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         if self.args.strip():
             # Looking at another character
             return self.caller.search(self.args.strip(), global_search=True)
-        # Looking at own character: the puppet when there is one.
+        # Looking at own character: the puppet when the command runs as one, else the
+        # character the account has selected (one account plays several; none is "first").
         if isinstance(self.caller, ObjectDB):
             return self.caller
-        account = self._account()
-        try:
-            puppet = account.puppet
-        except AttributeError:
-            puppet = None
-        if puppet:
-            return puppet
-        # Try to get available characters if no current puppet
-        try:
-            get_available_characters = account.get_available_characters
-        except AttributeError:
-            get_available_characters = None
-        available_chars = get_available_characters() if get_available_characters else []
-        if available_chars:
-            return available_chars[0]  # Use first available character
+        character = selected_character(self._account())
+        if character is not None:
+            return character
         self.caller.msg(
             "You don't have any characters to display a sheet for.",
         )

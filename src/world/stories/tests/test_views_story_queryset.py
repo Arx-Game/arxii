@@ -11,6 +11,7 @@ Verifies the queryset scoping rules added in Wave 1:
 - GROUP scope + no membership: not enumerable by non-members.
 """
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -24,15 +25,15 @@ from world.stories.factories import (
     StoryFactory,
     StoryParticipationFactory,
 )
+from world.stories.tests.played_by import play_as
 from world.stories.types import StoryPrivacy
 
 
 def _sheet_for_account(account):
-    """Create a CharacterSheet whose character.db_account is account."""
-    char = CharacterSheetFactory().character
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    """Create a CharacterSheet that account plays and has selected."""
+    sheet = CharacterSheetFactory()
+    play_as(account, sheet, select=True)
+    return sheet
 
 
 def _persona_for_account(account):
@@ -57,8 +58,7 @@ class StoryQuerysetScopeTest(APITestCase):
 
         cls.participant_account = AccountFactory()
         cls.participant_char = CharacterSheetFactory().character
-        cls.participant_char.db_account = cls.participant_account
-        cls.participant_char.save()
+        play_as(cls.participant_account, cls.participant_char.sheet_data, select=True)
 
         cls.character_owner_account = AccountFactory()
         cls.character_owner_sheet = _sheet_for_account(cls.character_owner_account)
@@ -203,3 +203,42 @@ class StoryQuerysetScopeTest(APITestCase):
         )
         ids = self._ids(self.gm_account)
         assert group_table_story.pk in ids
+
+
+class StoryQuerysetCharacterScopeTest(APITestCase):
+    """The story list follows the selected character, not the account (#5288)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.account = AccountFactory()
+        cls.first_sheet = CharacterSheetFactory()
+        cls.second_sheet = CharacterSheetFactory()
+        # Nobody is puppeting the first character. The account is logged in as the second.
+        second_character = cls.second_sheet.character
+        second_character.db_account = cls.account
+        second_character.save()
+        cls.first_entry = play_as(cls.account, cls.first_sheet, select=True)
+        cls.second_entry = play_as(cls.account, cls.second_sheet)
+        cls.first_story = StoryFactory(privacy=StoryPrivacy.PRIVATE)
+        StoryParticipationFactory(story=cls.first_story, character=cls.first_sheet, is_active=True)
+        cls.second_story = StoryFactory(privacy=StoryPrivacy.PRIVATE)
+        StoryParticipationFactory(
+            story=cls.second_story, character=cls.second_sheet, is_active=True
+        )
+
+    def _ids(self):
+        self.client.force_authenticate(user=self.account)
+        response = self.client.get(reverse("story-list"))
+        assert response.status_code == status.HTTP_200_OK
+        return {item["id"] for item in response.data["results"]}
+
+    @tag("regression")
+    def test_logged_out_selected_character_keeps_its_story(self):
+        """Regression for #5288. A character nobody is puppeting still sees its story."""
+        assert self.first_sheet.character.db_account is None
+        assert self.first_story.pk in self._ids()
+
+    @tag("regression")
+    def test_other_character_on_the_account_is_not_merged(self):
+        """Regression for #5288. A second character's private story is not listed."""
+        assert self.second_story.pk not in self._ids()

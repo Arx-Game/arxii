@@ -32,6 +32,7 @@ from world.stories.factories import (
 )
 from world.stories.permissions import classify_story_log_viewer_role
 from world.stories.services.story_log import serialize_story_log
+from world.stories.tests.played_by import play_as
 from world.stories.types import (
     StoryLogBeatEntry,
     StoryLogEpisodeEntry,
@@ -44,10 +45,9 @@ def _make_character_sheet_for_account(account):
     CharacterSheetFactory.primary_persona post-generation already creates a
     PRIMARY persona; no manual PersonaFactory call is needed.
     """
-    char = CharacterFactory()
-    char.db_account = account
-    char.save()
-    return CharacterSheetFactory(character=char)
+    sheet = CharacterSheetFactory(character=CharacterFactory())
+    play_as(account, sheet, select=True)
+    return sheet
 
 
 class ClassifyStoryLogViewerRoleTests(EvenniaTestCase):

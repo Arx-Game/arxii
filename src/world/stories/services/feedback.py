@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 
 from world.gm.models import GMProfile, GMRewardConfig
-from world.gm.services import award_gm_story_reward
+from world.gm.services import award_gm_story_reward, played_sheet_ids
 from world.stories.models import StoryFeedback, StoryParticipation, TrustCategoryFeedbackRating
 
 if TYPE_CHECKING:
@@ -93,7 +93,7 @@ def _maybe_award_gm_feedback_xp(
     """
     is_served_participant = StoryParticipation.objects.filter(
         story=story,
-        character__character__db_account=reviewer,
+        character_id__in=played_sheet_ids(reviewer),
     ).exists()
     if not is_served_participant:
         return

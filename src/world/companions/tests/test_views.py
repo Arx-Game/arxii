@@ -36,6 +36,7 @@ class CompanionViewSetTests(APITestCase):
     def test_lists_only_own_active_companions(self) -> None:
         tenure = RosterTenureFactory()
         account = tenure.player_data.account
+        set_selected_entry(tenure.player_data, tenure.roster_entry)
         sheet = tenure.roster_entry.character_sheet
         mine = CompanionFactory(owner=sheet)
         CompanionFactory()  # someone else's — must not appear

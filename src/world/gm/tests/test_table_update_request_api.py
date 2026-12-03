@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
@@ -14,16 +14,17 @@ from world.gm.constants import TableRequestKind, TableRequestStatus
 from world.gm.factories import GMTableFactory, GMTableMembershipFactory
 from world.gm.services import submit_profile_text_request
 from world.scenes.factories import PersonaFactory
+from world.stories.tests.played_by import play_as
 
 BASE = "/api/gm/table-update-requests/"
 
 
 def _linked_membership(account, table=None):
-    """Create an active membership whose persona chains back to ``account``."""
+    """Create an active membership for a character ``account`` plays, with nobody logged in
+    as it (#5288)."""
     char = CharacterFactory()
-    char.db_account = account
-    char.save()
     sheet = CharacterSheetFactory(character=char)
+    play_as(account, sheet)
     persona = PersonaFactory(character_sheet=sheet)
     if table is None:
         table = GMTableFactory()
@@ -52,6 +53,16 @@ class TableUpdateRequestScopingTests(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+
+    @tag("regression")
+    def test_logged_out_member_sees_and_withdraws_their_request(self):
+        """Regression for #5288. Nobody is logged in as the member's character."""
+        assert self.membership.persona.character_sheet.character.db_account is None
+        self.client.force_authenticate(user=self.player)
+        listing = self.client.get(BASE, {"role": "mine"})
+        assert [row["id"] for row in listing.data["results"]] == [self.request.pk]
+        response = self.client.post(f"{BASE}{self.request.pk}/withdraw/")
+        assert response.status_code == 200, response.data
 
     def test_player_sees_only_own_requests(self):
         self.client.force_authenticate(user=self.player)

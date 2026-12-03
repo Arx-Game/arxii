@@ -13,6 +13,7 @@ from evennia_extensions.factories import RoomProfileFactory
 from world.boards.factories import BoardPostFactory, LocationBoardFactory, OrgBoardFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
@@ -22,6 +23,7 @@ class BoardApiTestBase(EvenniaTestCase):
         self.entry = RosterEntryFactory(character_sheet=self.sheet)
         self.tenure = RosterTenureFactory(roster_entry=self.entry, player_number=1)
         self.account = self.tenure.player_data.account
+        set_selected_entry(self.tenure.player_data, self.entry)
         self.persona = self.sheet.primary_persona
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from world.currency.services import get_or_create_purse, transfer
 from world.forms.factories import (
     CharacterFormFactory,
@@ -29,6 +31,7 @@ from world.npc_services.services import (
     complete_recorded_profile,
 )
 from world.scenes.factories import PersonaFactory
+from world.stories.tests.played_by import play_as
 
 
 def _fund(sheet, amount: int) -> None:
@@ -135,6 +138,31 @@ class ProfileRecordingOfferTests(TestCase):
         profile = RecordedProfile.objects.get(pk=result.object_pk)
         with self.assertRaises(RecordedProfileError):
             complete_recorded_profile(profile, "   ")
+
+
+class RecordedProfileListTests(TestCase):
+    @tag("regression")
+    def test_list_shows_selected_characters_profiles_while_logged_out(self) -> None:
+        """Regression for #5288. The list shows the profiles of the character the account has
+        selected with nobody logged in as her, and not those of another character the same
+        account plays."""
+        selected = PersonaFactory()
+        other = PersonaFactory()
+        account = AccountFactory()
+        play_as(account, other.character_sheet)
+        play_as(account, selected.character_sheet, select=True)
+        self.assertIsNone(selected.character_sheet.character.db_account)
+        mine = RecordedProfile.objects.create(
+            persona=selected, recorded_by_label="Scribe", price_paid=1
+        )
+        RecordedProfile.objects.create(persona=other, recorded_by_label="Scribe", price_paid=1)
+        client = APIClient()
+        client.force_authenticate(user=account)
+
+        response = client.get("/api/npc-services/recorded-profiles/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["id"] for row in response.data["results"]], [mine.pk])
 
 
 class DisplayDescriptionFallbackTests(TestCase):

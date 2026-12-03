@@ -1,9 +1,15 @@
 """Per-persona deed knowledge: vectors, union gate, echo (#902)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
-from evennia_extensions.factories import AccountFactory, CharacterFactory
+from evennia_extensions.factories import (
+    AccountFactory,
+    CharacterFactory,
+    ObjectDBFactory,
+    RoomProfileFactory,
+)
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import (
     InteractionFactory,
     PersonaFactory,
@@ -61,12 +67,45 @@ class GrantDeedKnowledgeTests(TestCase):
         row = PersonaDeedKnowledge.objects.get(persona=self.witness, deed=self.deed)
         assert row.source == DeedKnowledgeSource.WITNESSED  # first vector wins
 
-    def test_scene_witnesses_include_interactors_and_silent_participants(self) -> None:
-        InteractionFactory(persona=self.witness, scene=self.scene)
-        silent = make_participant(self.scene)
-        witnesses = scene_witness_personas(self.scene)
-        assert self.witness in witnesses
+    @tag("regression")
+    def test_an_accounts_character_elsewhere_is_not_a_witness(self) -> None:
+        """Regression for #5288. Scene participation is per account, so every character an
+        account plays became a witness. A poser and a silent watcher in the scene's room
+        are witnesses (#902); a second character on the poser's account standing
+        elsewhere is not."""
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        RoomProfileFactory(objectdb=room)
+        scene = SceneFactory(room=room)
+        poser = make_participant(scene)
+        poser.character_sheet.character.location = room
+        InteractionFactory(persona=poser, scene=scene)
+        silent = make_participant(scene)
+        silent.character_sheet.character.location = room
+        poser_data = poser.character_sheet.roster_entry.current_tenure.player_data
+        account_mate = RosterEntryFactory(character_sheet__character=CharacterFactory())
+        RosterTenureFactory(player_data=poser_data, roster_entry=account_mate)
+
+        witnesses = scene_witness_personas(scene)
+
+        assert poser in witnesses
         assert silent in witnesses
+        assert account_mate.character_sheet.primary_persona not in witnesses
+
+    @tag("regression")
+    def test_an_ephemeral_scenes_witnesses_are_the_played_characters_in_its_room(self) -> None:
+        """Regression for #5288. An ephemeral scene stores no interactions, so reading
+        witnesses off the log alone left a deed there with none."""
+        room = ObjectDBFactory(db_key="Quiet Room", db_typeclass_path="typeclasses.rooms.Room")
+        RoomProfileFactory(objectdb=room, is_public=False)
+        scene = SceneFactory(room=room, privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        present = make_participant(scene)
+        present.character_sheet.character.location = room
+        absent = make_participant(scene)
+
+        witnesses = scene_witness_personas(scene)
+
+        assert present in witnesses
+        assert absent not in witnesses
 
 
 class KnownDeedIdsTests(TestCase):

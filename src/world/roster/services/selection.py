@@ -5,12 +5,11 @@ session, or puppeting side effects. It is a plain fact the web client persists
 so "who am I browsing as" survives a page reload before any presence step
 (login, puppet) occurs. The sole mutator of ``PlayerData.selected_entry``.
 
-Telnet independence (#3479 decision 10): this module is web-only substrate.
-Telnet binds identity through Evennia session puppeting and never reads
-``PlayerData.selected_entry`` or anything here (zero references under
-``src/commands`` and ``src/server``); changing selection can never move a
-telnet session, and no telnet change is needed when web identity semantics
-change.
+Telnet: a session binds identity through Evennia puppeting, and changing the
+selection never moves a telnet session. A command typed with no puppet (the
+account is the caller, as for ``sheet`` out of character) reads the selection
+through ``selected_character``, since under multisession mode ``account.puppet``
+is a list and "the account's first character" is nobody in particular (#5288).
 """
 
 from __future__ import annotations
@@ -55,6 +54,10 @@ def selected_character(account: AbstractBaseUser | AnonymousUser) -> ObjectDB | 
         return None
     entry = account.cached_selected_entry
     if entry is None:
+        return None
+    # The selection outlives the tenure it was made under (#5288): a character the
+    # account no longer plays is never "who I am acting as".
+    if not any(owned.pk == entry.pk for owned in account.cached_roster_entries):
         return None
     return entry.character_sheet.character
 

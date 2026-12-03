@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 import logging
 import secrets
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.core.exceptions import ValidationError
@@ -114,29 +114,39 @@ def touch_gm_activity(gm_profile: GMProfile) -> None:
     gm_profile.save(update_fields=["last_active_at"])
 
 
+def played_sheet_ids(user: AbstractBaseUser | AnonymousUser) -> QuerySet[RosterEntry]:
+    """The sheet ids of the characters ``user`` plays now, as a lazy subquery (#5288).
+
+    A GM table belongs to the account, so every character the account plays through a
+    roster tenure (an active NPC loan counts) is a table member's character, whether or
+    not anyone is logged in as it. ``db_account`` is not read: Evennia clears it when a
+    character is unpuppeted. An anonymous user plays nothing. The one "which characters
+    does this account play" subquery: stories' permissions, feedback and GM rewards read it.
+    """
+    from world.roster.models import RosterEntry  # noqa: PLC0415
+
+    if not user.is_authenticated:
+        return RosterEntry.objects.none().values("character_sheet_id")
+    return RosterEntry.objects.playable_by(cast(Any, user)).values("character_sheet_id")
+
+
 def get_notification_target_for_gm(gm_profile: GMProfile) -> CharacterSheet | None:
     """Resolve the CharacterSheet to use as the notification recipient for a GM.
 
-    Walks GMProfile -> account -> primary ObjectDB character -> CharacterSheet
-    (via the sheet_data OneToOne reverse relation) -> primary_persona's character_sheet.
+    Walks GMProfile -> account -> the character that account has selected -> its
+    CharacterSheet (via the sheet_data OneToOne reverse relation).
 
-    Returns None if the GM's account has no character with a CharacterSheet, so
-    callers can skip the notification gracefully.
+    Returns None if the GM's account has no selected character, so callers can skip
+    the notification gracefully.
     """
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.scenes.constants import PersonaType as _PersonaType  # noqa: PLC0415
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
 
-    account = gm_profile.account
-    # Find a character owned by this account that has a sheet with a PRIMARY persona.
-    # We take the first match — GMs are expected to have at least one played character.
-    return (
-        CharacterSheet.objects.filter(
-            character__db_account=account,
-            personas__persona_type=_PersonaType.PRIMARY,
-        )
-        .select_related("character")
-        .first()
-    )
+    # A GM account has no designated character, so notices go to the character it has
+    # selected (#5288), whether or not anyone is logged in as it.
+    character = selected_character(gm_profile.account)
+    if character is None:
+        return None
+    return character.sheet_data
 
 
 TEMPORARY_PERSONA_REJECTION = (

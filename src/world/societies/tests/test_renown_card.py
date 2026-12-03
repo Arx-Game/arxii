@@ -9,10 +9,11 @@ memberships, reputation rows for the viewer's societies only.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.roster.services.selection import set_selected_entry
 from world.societies.constants import FameTier
 from world.societies.factories import (
     OrganizationFactory,
@@ -219,6 +220,40 @@ class RenownCardEndpointTests(TestCase):
         OrganizationMembershipFactory(persona=alice_persona, organization=org)
         deed = LegendEntry.objects.create(persona=bob_persona, title="Common deed", base_value=10)
         deed.societies_aware.add(society)
+        set_selected_entry(alice_account.player_data, alice_persona.character_sheet.roster_entry)
+        self.client.force_login(alice_account)
+
+        response = self.client.get(f"/api/personas/{bob_persona.pk}/renown-card/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["visible_deeds"]), 1)
+
+    @tag("regression")
+    def test_default_viewer_is_the_selected_character_not_the_accounts_first_persona(
+        self,
+    ) -> None:
+        """Regression for #5288. With no viewer_persona the card defaulted to the
+        alphabetically first persona across every character the account plays, so a second
+        character's lens answered for the character the player had selected."""
+        from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+
+        alice_account, alice_persona = self._build_account_with_persona("alice7")
+        _, bob_persona = self._build_account_with_persona("bob7")
+        society = SocietyFactory(name="House Shared Seven")
+        org = OrganizationFactory(society=society)
+        OrganizationMembershipFactory(persona=alice_persona, organization=org)
+        deed = LegendEntry.objects.create(persona=bob_persona, title="Common deed", base_value=10)
+        deed.societies_aware.add(society)
+        other_sheet = CharacterSheetFactory(character=CharacterFactory(db_key="alice7-other"))
+        RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=other_sheet),
+            player_data=alice_account.player_data,
+            end_date=None,
+        )
+        other_persona = other_sheet.primary_persona
+        other_persona.name = "Aaaa first alphabetically"
+        other_persona.save()
+        set_selected_entry(alice_account.player_data, alice_persona.character_sheet.roster_entry)
         self.client.force_login(alice_account)
 
         response = self.client.get(f"/api/personas/{bob_persona.pk}/renown-card/")

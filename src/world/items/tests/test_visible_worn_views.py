@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -416,6 +416,20 @@ class VisibleWornItemViewSetTests(_VisibleWornSetupMixin, TestCase):
         ids = {row["id"] for row in response.data}
         self.assertIn(self.coat.pk, ids)
         self.assertNotIn(self.shirt.pk, ids)
+
+    @tag("regression")
+    def test_observer_nobody_is_logged_in_as_still_sees_the_visible_items(self) -> None:
+        """Regression for #5288. The observer is checked through the roster tenure, so a
+        character with no puppeting session (``db_account`` None) may still look."""
+        self.character_b.db_account = None
+        self.character_b.save()
+        self.client.force_authenticate(user=self.account_b)
+        response = self.client.get(
+            f"/api/items/visible-worn/?character={self.character_a.pk}"
+            f"&observer={self.character_b.pk}"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn(self.coat.pk, {row["id"] for row in response.data})
 
     def test_different_room_observer_returns_empty(self) -> None:
         """Account C (different room) sees nothing — out of scope, empty list."""

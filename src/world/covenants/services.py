@@ -55,7 +55,6 @@ from world.magic.constants import ParticipantState, ReferenceKind
 from world.magic.exceptions import RequiredReferenceMissingError, SessionTargetMissingError
 
 if TYPE_CHECKING:
-    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from typeclasses.characters import Character
@@ -408,35 +407,25 @@ def add_member(
 def can_invite_to_covenant(
     covenant: Covenant,
     *,
-    character_sheet: CharacterSheet | None = None,
-    account: AccountDB | None = None,
+    character_sheet: CharacterSheet,
 ) -> bool:
-    """Return True if an active member with a can_invite rank grants invite authority.
+    """Return True if ``character_sheet`` holds an active membership whose rank can invite.
 
-    Character-scoped (character_sheet=) for the ritual-draft gate; account-scoped
-    (account=) for the CanInviteToCovenant DRF permission. The rank__can_invite +
-    active-membership core is shared so the can_invite flag has a single home.
+    Authority is the acting character's alone (#5288): an account's other characters
+    lend none, so there is no account-scoped form.
     """
     qs = CharacterCovenantRole.objects.filter(
         covenant=covenant,
         left_at__isnull=True,
         rank__can_invite=True,
     )
-    if character_sheet is not None:
-        qs = qs.filter(character_sheet=character_sheet)
-    if account is not None:
-        qs = qs.filter(
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-            character_sheet__roster_entry__tenures__player_data__account=account,
-        )
-    return qs.exists()
+    return qs.filter(character_sheet=character_sheet).exists()
 
 
 def can_request_gm_for_covenant(
     covenant: Covenant,
     *,
-    character_sheet: CharacterSheet | None = None,
-    account: AccountDB | None = None,
+    character_sheet: CharacterSheet,
 ) -> bool:
     """Return True if an active member with a can_request_gm rank grants that authority.
 
@@ -451,14 +440,7 @@ def can_request_gm_for_covenant(
         left_at__isnull=True,
         rank__can_request_gm=True,
     )
-    if character_sheet is not None:
-        qs = qs.filter(character_sheet=character_sheet)
-    if account is not None:
-        qs = qs.filter(
-            character_sheet__roster_entry__tenures__end_date__isnull=True,
-            character_sheet__roster_entry__tenures__player_data__account=account,
-        )
-    return qs.exists()
+    return qs.filter(character_sheet=character_sheet).exists()
 
 
 @transaction.atomic

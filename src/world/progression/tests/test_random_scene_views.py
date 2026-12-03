@@ -13,6 +13,7 @@ from world.game_clock.models import GameWeek
 from world.game_clock.week_services import advance_game_week, get_current_game_week
 from world.progression.models import RandomSceneCompletion, RandomSceneTarget
 from world.roster.factories import PlayerDataFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
 
@@ -43,15 +44,12 @@ class RandomSceneViewTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.account = AccountDB.objects.create_user(
-            username="rs_view_user",
-            email="rs_view@test.com",
-            password="testpass123",
-        )
+        cls.account = AccountFactory(username="rs_view_user", email="rs_view@test.com")
         cls.game_week = get_current_game_week()
 
         # Create own character with active tenure
-        cls.own_persona, cls.own_entry, _ = _make_active_character(cls.account)
+        cls.own_persona, cls.own_entry, own_tenure = _make_active_character(cls.account)
+        set_selected_entry(own_tenure.player_data, cls.own_entry)
 
         # Create a target character with active tenure
         cls.target_account = AccountFactory(username="rs_target_user")

@@ -145,13 +145,11 @@ def _make_bystander(scene):
     """Account-backed persona present in ``scene`` (the full roster chain), the
     same fixture shape the reaction-kind tests use."""
     account = AccountFactory()
-    character = CharacterFactory()
+    character = CharacterFactory(location=scene.room)
     roster_entry = RosterEntryFactory(character_sheet__character=character)
     player_data = PlayerDataFactory(account=account)
     RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
     SceneParticipationFactory(scene=scene, account=account)
-    character.db_account = account
-    character.save()
     return roster_entry.character_sheet.primary_persona
 
 

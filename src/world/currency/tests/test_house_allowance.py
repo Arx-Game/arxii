@@ -6,7 +6,7 @@ Only *active piloted* members share — a member whose account logged in within
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from evennia_extensions.factories import AccountFactory
@@ -17,6 +17,7 @@ from world.currency.services import (
 )
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.stories.tests.played_by import play_as
 
 
 def _pilot(persona, *, days_ago: int) -> None:
@@ -24,9 +25,7 @@ def _pilot(persona, *, days_ago: int) -> None:
     account = AccountFactory()
     account.last_login = timezone.now() - timedelta(days=days_ago)
     account.save(update_fields=["last_login"])
-    character = persona.character_sheet.character
-    character.db_account = account
-    character.save(update_fields=["db_account"])
+    play_as(account, persona.character_sheet)
 
 
 class DistributeAllowanceTests(TestCase):
@@ -61,6 +60,15 @@ class DistributeAllowanceTests(TestCase):
         self.assertEqual(self._purse(self.npc), 0)  # no account
         self.treasury.refresh_from_db()
         self.assertEqual(self.treasury.balance, 500)  # paid from the vault
+
+    @tag("regression")
+    def test_a_member_nobody_is_logged_in_as_is_paid_through_the_tenure(self) -> None:
+        """Regression for #5288. The allowance reads the member's account from the roster
+        tenure, so a character with no puppeting session (``db_account`` None) is paid."""
+        assert self.active.character_sheet.character.db_account is None
+        result = distribute_allowance(organization=self.org, surplus=1000)
+        self.assertEqual(result.member_count, 1)
+        self.assertEqual(self._purse(self.active), 500)
 
     def test_multiple_active_members_split_equally(self) -> None:
         _pilot(self.stale, days_ago=1)  # now active too

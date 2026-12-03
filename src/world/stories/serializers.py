@@ -6,6 +6,7 @@ from evennia.objects.models import ObjectDB
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
+from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
 from world.events.models import Event
 from world.gm.constants import GMTableStatus
@@ -2233,7 +2234,7 @@ class ContributeBeatInputSerializer(serializers.Serializer):
                 {"non_field_errors": "Only AGGREGATE_THRESHOLD beats accept contributions."}
             )
 
-        if not request.user.is_staff and character_sheet.character.db_account_id != request.user.pk:
+        if not request.user.is_staff and not account_may_play(request.user, character_sheet.pk):
             raise serializers.ValidationError(
                 {"character_sheet": "You may only contribute for your own character."}
             )
@@ -2681,7 +2682,7 @@ class OfferStoryToGMInputSerializer(serializers.Serializer):
             if story.scope != StoryScope.CHARACTER or story.character_sheet_id is None:
                 msg = "Only CHARACTER-scope stories with an owner can be offered to a GM."
                 raise serializers.ValidationError({"non_field_errors": msg})
-            if story.character_sheet.character.db_account_id != request.user.pk:
+            if not account_may_play(request.user, story.character_sheet_id):
                 msg = "You can only offer your own story."
                 raise serializers.ValidationError({"non_field_errors": msg})
 
@@ -2949,7 +2950,7 @@ def resolve_own_bulletin_persona(request: Any, supplied: Persona | None) -> Pers
     claimed but never enforced (a foreign persona would previously have posted
     successfully).
     """
-    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.roster.services.selection import selected_character  # noqa: PLC0415
     from world.scenes.interaction_permissions import get_account_personas  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
@@ -2968,8 +2969,8 @@ def resolve_own_bulletin_persona(request: Any, supplied: Persona | None) -> Pers
                 raise serializers.ValidationError({"author_persona": msg})
         return supplied
 
-    entry = RosterEntry.objects.for_account(request.user).first()
-    sheet = entry.character_sheet if entry is not None else None
+    character = selected_character(request.user)
+    sheet = character.sheet_data if character is not None else None
     if sheet is None:
         msg = "You have no character to author a bulletin as."
         raise serializers.ValidationError({"author_persona": msg})

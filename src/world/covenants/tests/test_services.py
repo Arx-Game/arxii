@@ -2000,49 +2000,6 @@ class CanInviteToCovenantPredicateTests(TestCase):
         cov = CovenantFactory()
         self.assertFalse(can_invite_to_covenant(cov, character_sheet=CharacterSheetFactory()))
 
-    def test_account_branch_true_for_active_tenure_with_can_invite_rank(self):
-        """account= path: resolves sheet via active RosterTenure and returns True when
-        the sheet holds an active can_invite membership (the CanInviteToCovenant DRF path)."""
-        from evennia.accounts.models import AccountDB
-
-        from world.covenants.services import can_invite_to_covenant
-        from world.roster.factories import (
-            PlayerDataFactory,
-            RosterEntryFactory,
-            RosterTenureFactory,
-        )
-
-        cov = CovenantFactory()
-        rank = CovenantManagerRankFactory(covenant=cov)  # can_invite=True
-        sheet = CharacterSheetFactory()
-        CharacterCovenantRoleFactory(character_sheet=sheet, covenant=cov, rank=rank)
-
-        account = AccountDB.objects.create_user(
-            username="invite-account-test",
-            email="invite-account-test@test.com",
-            password="testpass",
-        )
-        entry = RosterEntryFactory(character_sheet=sheet)
-        player_data = PlayerDataFactory(account=account)
-        RosterTenureFactory(roster_entry=entry, player_data=player_data, end_date=None)
-
-        self.assertTrue(can_invite_to_covenant(cov, account=account))
-
-        # Account linked to a sheet with NO can_invite rank returns False (separate account):
-        account2 = AccountDB.objects.create_user(
-            username="invite-account-test-2",
-            email="invite-account-test-2@test.com",
-            password="testpass",
-        )
-        cov2 = CovenantFactory()
-        base_rank = CovenantRankFactory(covenant=cov2)  # can_invite=False
-        sheet2 = CharacterSheetFactory()
-        CharacterCovenantRoleFactory(character_sheet=sheet2, covenant=cov2, rank=base_rank)
-        entry2 = RosterEntryFactory(character_sheet=sheet2)
-        player_data2 = PlayerDataFactory(account=account2)
-        RosterTenureFactory(roster_entry=entry2, player_data=player_data2, end_date=None)
-        self.assertFalse(can_invite_to_covenant(cov2, account=account2))
-
 
 class CanRequestGMForCovenantPredicateTests(TestCase):
     """Tests for can_request_gm_for_covenant() (#2119) — mirrors can_invite_to_covenant."""
@@ -2080,33 +2037,6 @@ class CanRequestGMForCovenantPredicateTests(TestCase):
 
         cov = CovenantFactory()
         self.assertFalse(can_request_gm_for_covenant(cov, character_sheet=CharacterSheetFactory()))
-
-    def test_account_branch_true_for_active_tenure_with_can_request_gm_rank(self):
-        """account= path: resolves sheet via active RosterTenure (the Action permission gate)."""
-        from evennia.accounts.models import AccountDB
-
-        from world.covenants.services import can_request_gm_for_covenant
-        from world.roster.factories import (
-            PlayerDataFactory,
-            RosterEntryFactory,
-            RosterTenureFactory,
-        )
-
-        cov = CovenantFactory()
-        rank = CovenantManagerRankFactory(covenant=cov)  # can_request_gm=True
-        sheet = CharacterSheetFactory()
-        CharacterCovenantRoleFactory(character_sheet=sheet, covenant=cov, rank=rank)
-
-        account = AccountDB.objects.create_user(
-            username="request-gm-account-test",
-            email="request-gm-account-test@test.com",
-            password="testpass",
-        )
-        entry = RosterEntryFactory(character_sheet=sheet)
-        player_data = PlayerDataFactory(account=account)
-        RosterTenureFactory(roster_entry=entry, player_data=player_data, end_date=None)
-
-        self.assertTrue(can_request_gm_for_covenant(cov, account=account))
 
 
 class AssertInitiatorCanInductTests(TestCase):
