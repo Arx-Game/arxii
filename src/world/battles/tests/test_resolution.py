@@ -7,7 +7,7 @@ All tests run on the SQLite fast tier (no progressive conditions).
 from __future__ import annotations
 
 import types
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
@@ -136,11 +136,11 @@ class BattleTechniqueResolverTests(TestCase):
 
         self.assertIs(check_result, fake_result)
 
-    def test_resolve_battle_technique_rolls_personal_check_when_provisioned(self) -> None:
-        """#2014: a provisioned caster's battle technique cast rolls THEIR check,
-        not the technique's action_template check_type — mirrors
-        world.combat.tests.test_clash_commit.CommitToClashTests
-        .test_commit_rolls_personal_check_when_provisioned.
+    def test_resolve_battle_technique_rolls_the_magic_check_for_a_caster_with_a_path(self) -> None:
+        """#2014, #5394: a battle technique of a caster with a Path rolls the shared
+        magic check with the Path's stat, not the technique's action_template
+        check_type. Mirrors world.combat.tests.test_clash_commit.CommitToClashTests
+        .test_commit_rolls_the_magic_check_for_a_caster_with_a_path.
 
         Patches ``world.battles.resolution.perform_check`` (not
         ``world.checks.services.perform_check``) because ``resolution.py`` imports
@@ -149,8 +149,6 @@ class BattleTechniqueResolverTests(TestCase):
         call the way ``world.combat.clash`` does — patching the services module
         would not intercept the module-level-bound name in ``resolution``.
         """
-        from evennia.accounts.models import AccountDB
-
         from world.battles.resolution import resolve_battle_technique
         from world.battles.services import (
             add_side,
@@ -160,23 +158,15 @@ class BattleTechniqueResolverTests(TestCase):
             enlist_participant,
         )
         from world.checks.test_helpers import force_check_outcome
-        from world.magic.constants import RitualExecutionKind
-        from world.magic.factories import RitualCheckConfigFactory, teach_ritual
-        from world.magic.models.rituals import Ritual
-        from world.traits.factories import CheckOutcomeFactory
+        from world.classes.factories import PathFactory
+        from world.magic.seeds_cast import get_magic_check_type
+        from world.progression.factories import CharacterPathHistoryFactory
+        from world.traits.factories import CheckOutcomeFactory, StatTraitFactory
 
-        account = AccountDB.objects.create(username=f"battle_resolution_cc_{id(self)}")
-        ritual = Ritual.objects.create(
-            name=f"battle_resolution_cc_ritual_{id(self)}",
-            author_account=account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        )
-        config = RitualCheckConfigFactory(ritual=ritual)
-        self.sheet.character.db_account = account
-        self.sheet.character.save(update_fields=["db_account"])
-        teach_ritual(ritual, self.sheet)
+        path_stat = StatTraitFactory()
+        CharacterPathHistoryFactory(character=self.sheet, path=PathFactory(stats=[path_stat]))
 
-        battle = create_battle(name="Resolver Personal Check Battle")
+        battle = create_battle(name="Resolver Magic Check Battle")
         side = add_side(battle=battle, role=BattleSideRole.ATTACKER)
         participant = enlist_participant(battle=battle, character_sheet=self.sheet, side=side)
         begin_battle_round(battle=battle)
@@ -192,7 +182,7 @@ class BattleTechniqueResolverTests(TestCase):
         from world.checks.services import perform_check as real_perform_check
 
         def recording_perform_check(objectdb, check_type, **kwargs):
-            captured.append(check_type)
+            captured.append((check_type, [term.trait for term in kwargs["extra_traits"]]))
             return real_perform_check(objectdb, check_type, **kwargs)
 
         with (
@@ -201,8 +191,8 @@ class BattleTechniqueResolverTests(TestCase):
         ):
             resolve_battle_technique(declaration=declaration)
 
-        self.assertEqual(captured, [config.check_type])
-        self.assertNotEqual(config.check_type, self.technique.action_template.check_type)
+        self.assertEqual(captured, [(get_magic_check_type(), [path_stat])])
+        self.assertNotEqual(get_magic_check_type(), self.technique.action_template.check_type)
 
     def test_battle_cast_adds_technique_term(self) -> None:
         """A battle cast rolls its cast check plus the technique skill term (#4450)."""
@@ -1999,28 +1989,20 @@ class EntryRollTests(TestCase):
             target_unit=unit,
         )
 
-        # Two DISTINCT perform_check call sites are involved and must be patched
-        # separately: (1) resolve_battle_technique's own STRIKE check (patched directly
-        # by replacing resolve_battle_technique itself, same as the existing
-        # test_resolution.py convention); (2) the entry roll's check, which runs through
-        # select_consequence -> world.checks.consequence_resolution.perform_check (a
-        # DIFFERENT imported name than world.battles.resolution.perform_check — patching
-        # the wrong one silently no-ops the entry roll). Force the entry roll's outcome
-        # tier to Failure so it lands in the pool's "surrounded" row.
+        # The STRIKE's own check is replaced by patching resolve_battle_technique, so the
+        # next real roll is the entry roll's (announced through ``roll_and_announce``); force
+        # its outcome tier to Failure so it lands in the pool's "surrounded" row.
+        from world.checks.test_helpers import force_check_outcome
         from world.traits.models import CheckOutcome
 
         failure_outcome = CheckOutcome.objects.get(name="Failure")
-        entry_check_result = MagicMock(outcome=failure_outcome, success_level=-1)
 
         with (
             patch(
                 "world.battles.resolution.resolve_battle_technique",
                 return_value=_failure_result(-10),
             ),
-            patch(
-                "world.checks.consequence_resolution.perform_check",
-                return_value=entry_check_result,
-            ),
+            force_check_outcome(failure_outcome),
         ):
             resolve_battle_round(battle_round=battle_round)
 

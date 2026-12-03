@@ -1,6 +1,6 @@
-"""Founder claim payload shapes (#3983 Plan B).
+"""Definer claim payload shapes (#3983 Plan B).
 
-The kin and land rows a CG founder writes before staff review, carried from
+The kin and land rows a CG definer writes before staff review, carried from
 the (Task 3) serializer into ``submit_house_claim`` and stored as
 ``HouseClaimKin``/``HouseClaimLand`` rows. Plain frozen dataclasses — no
 model imports needed, so this stays a cheap shape to construct from request
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ClaimKinDraft:
-    """One person the founder writes into the house before finalize."""
+    """One person the definer writes into the house before finalize."""
 
     name: str
     relation: str
@@ -34,7 +34,7 @@ class ClaimKinDraft:
 
 @dataclass(frozen=True)
 class ClaimLandDraft:
-    """The founder's writing for one rung of the claimed seat chain."""
+    """The definer's writing for one rung of the claimed seat chain."""
 
     title_id: int
     land_name: str = ""
@@ -45,7 +45,7 @@ class ClaimLandDraft:
 
 @dataclass(frozen=True)
 class ClaimObservanceDraft:
-    """One day of remembrance the founder writes for the house (#4206)."""
+    """One day of remembrance the definer writes for the house (#4206)."""
 
     ic_month: int
     ic_day: int

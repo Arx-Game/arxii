@@ -133,14 +133,15 @@ class GlutTest(TestCase):
         self.assertEqual(anima.current, 6)
 
     def test_nonlethal_spend_can_use_glut_past_current(self):
-        """Non-lethal clamps to current + glut, so the feeding high is spendable."""
+        """Non-lethal clamps the spend to current + glut, so the feeding high is spendable.
+        The 4 anima she still lacked is the shortfall Soulfray counts (#5397)."""
         from world.magic.services.anima import deduct_anima
 
         sheet = CharacterSheetFactory()
         _anima(sheet, current=2, glut=4)
         deficit = deduct_anima(sheet.character, 10, lethal=False)
         anima = CharacterAnima.objects.get(character=sheet)
-        self.assertEqual(deficit, 0)
+        self.assertEqual(deficit, 4)
         self.assertEqual(anima.glut, 0)
         self.assertEqual(anima.current, 0)
 

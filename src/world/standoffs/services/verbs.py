@@ -8,8 +8,7 @@ group, matching ``end_standoff_into_fight``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from functools import partial
+from dataclasses import dataclass, replace
 import random
 from typing import TYPE_CHECKING
 
@@ -22,7 +21,7 @@ from world.checks.services import (
     perform_check,
 )
 from world.checks.social_target import DriveHit, SocialDifficulty, social_target_difficulty
-from world.checks.theater import check_outcome_faces, maybe_emit_resolution_theater
+from world.checks.theater import deliver_wheel
 from world.combat.constants import (
     DEMORALIZE_MORALE_PER_LEVEL,
     MINDLESS_MORALE_RESISTANCE,
@@ -95,8 +94,10 @@ from world.standoffs.services.state import (
 from world.standoffs.types import DisplayCast, StandoffActionResult
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from world.character_sheets.models import CharacterSheet
-    from world.checks.types import CheckResult, ExtraTraitTerm
+    from world.checks.types import CheckResult, ExtraTraitTerm, ModifierBreakdown
     from world.classes.models import Path
     from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
     from world.magic.models import Technique
@@ -150,8 +151,8 @@ def _refusal(
     return None
 
 
-def _situation(sheet: CharacterSheet) -> SituationContext:
-    """The actor's own ``SituationContext`` for a standoff roll (#4808).
+def standoff_situation(sheet: CharacterSheet) -> SituationContext:
+    """The actor's own ``SituationContext`` for a standoff roll and its card (#4808).
 
     A standoff is round zero, not a combat round, so ``resolution`` is ``None``: that is
     what lets ``DURING_NEGOTIATION`` hold here (an active scene, no combat context) and
@@ -289,7 +290,7 @@ def standoff_read(
         config.read_check_type,
         target_difficulty=difficulty,
         extra_modifiers=breakdown.extra_modifiers_total,
-        situation_ctx=_situation(sheet),
+        situation_ctx=standoff_situation(sheet),
     )
     spend_contributing_conditions(breakdown)
     tier = result.success_level
@@ -302,6 +303,8 @@ def standoff_read(
             success_level=tier,
             fight_started=fight_started,
             cause_lines=cause_lines,
+            check_result=result,
+            check_breakdown=breakdown,
         )
     if tier >= 2:  # noqa: PLR2004 - critical: everything
         chosen = hidden
@@ -326,6 +329,8 @@ def standoff_read(
         revealed=revealed,
         fight_started=fight_started,
         cause_lines=cause_lines,
+        check_result=result,
+        check_breakdown=breakdown,
     )
 
 
@@ -567,11 +572,12 @@ def _press_check(
     technique: Technique | None,
     *,
     confirm_soulfray_risk: bool = False,
-) -> tuple[CheckResult | None, TechniqueUseResult | None]:
+) -> tuple[CheckResult | None, TechniqueUseResult | None, ModifierBreakdown | None]:
     """Roll the press. A casting approach casts ``technique`` as the check, harmless.
 
-    Returns ``(None, use)`` when the cast never resolved: the caster carries Soulfray and
-    has not accepted the risk (``use.soulfray_warning``), and nothing was spent.
+    Returns ``(None, use, None)`` when the cast never resolved: the caster carries Soulfray
+    and has not accepted the risk (``use.soulfray_warning``), and nothing was spent. The
+    third part is the modifiers the roll gathered.
     """
     if technique is None:
         plain_breakdown = collect_check_modifiers(
@@ -582,11 +588,12 @@ def _press_check(
             approach.check_type,
             target_difficulty=graded.difficulty,
             extra_modifiers=plain_breakdown.extra_modifiers_total,
-            situation_ctx=_situation(sheet),
+            situation_ctx=standoff_situation(sheet),
         )
         spend_contributing_conditions(plain_breakdown)
-        return plain_check, None
+        return plain_check, None, plain_breakdown
     captured: dict[str, CheckResult] = {}
+    breakdowns: list[ModifierBreakdown] = []
     terms = display_cast_terms(sheet, technique)
 
     def _resolve_fn(*, power: int, ledger: object, extra_modifiers: int = 0) -> DisplayCast:  # noqa: ARG001
@@ -602,10 +609,11 @@ def _press_check(
             target_difficulty=graded.difficulty,
             extra_modifiers=extra_modifiers + cast_breakdown.extra_modifiers_total,
             extra_traits=terms,
-            situation_ctx=_situation(sheet),
+            situation_ctx=standoff_situation(sheet),
         )
         # In the closure: a Soulfray gate can stop the cast before it runs (#4584).
         spend_contributing_conditions(cast_breakdown)
+        breakdowns.append(cast_breakdown)
         captured["check"] = floor_ultimate_check(check, technique)
         return DisplayCast(check_result=captured["check"])
 
@@ -618,7 +626,7 @@ def _press_check(
         # #3771: the action sends them after the room line (StandoffActionResult).
         defer_place_lines=True,
     )
-    return captured.get("check"), use
+    return captured.get("check"), use, breakdowns[0] if breakdowns else None
 
 
 def _display_morale_line(  # noqa: PLR0913 - the display's full context
@@ -735,7 +743,7 @@ def standoff_press(
     graded, hits, targeted = press_grade(
         group, sheet, approach, build_grading_context(group, sheet, members=members)
     )
-    result, use = _press_check(
+    result, use, press_breakdown = _press_check(
         sheet, approach, graded, technique, confirm_soulfray_risk=confirm_soulfray_risk
     )
     if result is None:
@@ -777,6 +785,8 @@ def standoff_press(
         morale_line=morale_line,
         cause_lines=cause_lines,
         place_resists=() if use is None else use.place_resists,
+        check_result=result,
+        check_breakdown=press_breakdown,
     )
 
 
@@ -847,9 +857,19 @@ def _apply_terms(
 @flush_cache_on_error(lambda participant, *_, **__: participant.encounter)
 @transaction.atomic
 def standoff_terms(
-    participant: CombatParticipant, group: StandoffGroup, terms: StandoffTerms
+    participant: CombatParticipant,
+    group: StandoffGroup,
+    terms: StandoffTerms,
+    *,
+    announce: Callable[[StandoffActionResult], None] | None = None,
 ) -> StandoffActionResult:
-    """Name terms to a group: a partial or better settles it; the last settle ends the standoff."""
+    """Name terms to a group: a partial or better settles it; the last settle ends the standoff.
+
+    ``announce`` tells the room what the terms were (the roll's line and its row). When the
+    terms settle the last group it is called with the result before the standoff completes,
+    so the terms' row is written ahead of the ending's rows. It is not called on any other
+    path; the caller announces those results itself.
+    """
     encounter, group = _lock(participant.encounter, group)
     refusal = _refusal(encounter, group, participant.character_sheet)
     if refusal:
@@ -875,28 +895,39 @@ def standoff_terms(
         config.terms_check_type,
         target_difficulty=graded.difficulty,
         extra_modifiers=breakdown.extra_modifiers_total,
-        situation_ctx=_situation(sheet),
+        situation_ctx=standoff_situation(sheet),
     )
     spend_contributing_conditions(breakdown)
     if result.outcome is None:
         return _refuse(_MSG_UNCONFIGURED)
     _share_shifting_angles(group, sheet, set())
-    faces, selected = check_outcome_faces(result)
-    transaction.on_commit(
-        partial(
-            maybe_emit_resolution_theater,
-            character=sheet.character,
-            title=terms.name,
-            consequences=faces,
-            selected=selected,
-            force=True,
-        )
+    deliver_wheel(
+        title=terms.name,
+        check_result=result,
+        rows=(),
+        selected=None,
+        landed_outcome=result.outcome,
+        roller=sheet.character,
+        location=encounter.room,
+        is_social_action=True,
+        # The roll's line goes to the whole room (``_announce``), so its wheel does too.
+        to_room=True,
     )
     tier = result.success_level
     if tier < 0:
-        return _terms_refused(encounter, group, config, tier)
+        refused = _terms_refused(encounter, group, config, tier)
+        return replace(refused, check_result=result, check_breakdown=breakdown)
     _apply_terms(members, terms, config, sheet, tier)
-    return _terms_accepted(encounter, group, terms, result.outcome, tier, sheet)
+    return _terms_accepted(
+        encounter,
+        group,
+        terms,
+        result.outcome,
+        tier,
+        sheet,
+        roll=(result, breakdown),
+        announce=announce,
+    )
 
 
 def _terms_refused(
@@ -930,11 +961,16 @@ def _terms_accepted(  # noqa: PLR0913 - the verb's whole context, as the other v
     outcome: CheckOutcome,
     tier: int,
     sheet: CharacterSheet,
+    *,
+    roll: tuple[CheckResult, ModifierBreakdown],
+    announce: Callable[[StandoffActionResult], None] | None,
 ) -> StandoffActionResult:
     """Terms held: the group settles; the last settle completes the standoff.
 
     The terms that settle the last group are the act that ends the standoff, and the only
-    act that pays for it (#4323): they earn before the encounter completes.
+    act that pays for it (#4323): they earn before the encounter completes. The result,
+    carrying ``roll``, is announced before the completion writes its rows, so the room reads
+    the terms' roll first.
     """
     group.state = StandoffGroupState.SETTLED
     group.settled_outcome = outcome
@@ -944,14 +980,14 @@ def _terms_accepted(  # noqa: PLR0913 - the verb's whole context, as the other v
     cause_lines: list[str] = []
     fight_started = False
     credit_line = ""
-    if not encounter.standoff_groups.exclude(state=StandoffGroupState.SETTLED).exists():
+    last = not encounter.standoff_groups.exclude(state=StandoffGroupState.SETTLED).exists()
+    if last:
         credit_line = pay_standoff_ending(
             encounter=encounter, group=group, terms=terms, sheet=sheet, outcome=outcome
         )
-        complete_standoff(encounter)
     else:
         fight_started = evaluate_causes(encounter, cause_lines, after_action=True)
-    return StandoffActionResult(
+    accepted = StandoffActionResult(
         True,
         f"{_word(tier)}. {terms.description or 'They accept.'}",
         success_level=tier,
@@ -959,7 +995,14 @@ def _terms_accepted(  # noqa: PLR0913 - the verb's whole context, as the other v
         fight_started=fight_started,
         cause_lines=cause_lines,
         credit_line=credit_line,
+        check_result=roll[0],
+        check_breakdown=roll[1],
     )
+    if last:
+        if announce is not None:
+            announce(accepted)
+        complete_standoff(encounter)
+    return accepted
 
 
 def _fight_encounter(

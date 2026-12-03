@@ -46,20 +46,17 @@ from world.magic.seeds_cast import get_standalone_cast_template
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.narrative.constants import NarrativeCategory
 from world.narrative.models import NarrativeMessageDelivery
-from world.skills.factories import SkillFactory
 from world.societies.constants import ObligationOrigin, ObligationState
 from world.societies.factories import OrganizationFactory
 from world.societies.models import OrganizationObligation
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
-from world.traits.factories import SkillTraitFactory, StatTraitFactory
-from world.traits.models import TraitCategory
 
 
 class MagicStageValidationTest(TestCase):
     """Test compute_magic_errors — Gift-stage validation (#2426).
 
     Error branches, in return-first order: tradition -> gift -> techniques ->
-    gift resonance -> anima check (stat + skill).
+    gift resonance. The stage asks for no stat and no skill (#5394).
     """
 
     @classmethod
@@ -97,11 +94,6 @@ class MagicStageValidationTest(TestCase):
         cls.unavailable_technique = TechniqueFactory(gift=cls.gift)
 
         cls.resonance = primal_resonance()
-        cls.stat_trait = StatTraitFactory(name="strength")
-        cls.other_trait = SkillTraitFactory(name="not a stat")
-        cls.skill = SkillFactory()
-        cls.inactive_skill = SkillFactory(is_active=False)
-        cls.magic_skill = SkillFactory(category=TraitCategory.MAGIC)
 
     def _draft(self, **draft_data_overrides):
         selected_species = draft_data_overrides.pop("selected_species", None)
@@ -109,8 +101,6 @@ class MagicStageValidationTest(TestCase):
             "selected_gift_id": self.gift.id,
             "selected_technique_ids": [self.pool_techniques[0].id],
             "gift_resonance_weights": single_resonance_weights(self.resonance),
-            "anima_check_stat_id": self.stat_trait.id,
-            "anima_check_skill_id": self.skill.id,
         }
         draft_data.update(draft_data_overrides)
         return CharacterDraftFactory(
@@ -149,8 +139,8 @@ class MagicStageValidationTest(TestCase):
         errors = compute_magic_errors(draft)
         assert errors == ["Selected technique is not available"]
 
-    def test_signature_technique_is_available(self):
-        """Signature techniques (tradition grant) are pickable, not just pool ones."""
+    def test_tradition_granted_technique_is_available(self):
+        """Tradition-granted techniques are pickable, not just pool ones."""
         draft = self._draft(selected_technique_ids=[self.special_technique.id])
         errors = compute_magic_errors(draft)
         assert errors == []
@@ -200,35 +190,11 @@ class MagicStageValidationTest(TestCase):
         errors = compute_magic_errors(draft)
         assert errors == ["Pick the feeling that gives you strength."]
 
-    def test_no_anima_check_stat_fails(self):
-        draft = self._draft(anima_check_stat_id=None)
-        errors = compute_magic_errors(draft)
-        assert errors == ["Choose the stat and skill your magic rolls (your Anima Check)"]
-
-    def test_anima_check_stat_wrong_trait_type_fails(self):
-        """anima_check_stat_id must reference a Trait with trait_type=STAT."""
-        draft = self._draft(anima_check_stat_id=self.other_trait.id)
-        errors = compute_magic_errors(draft)
-        assert errors == ["Choose the stat and skill your magic rolls (your Anima Check)"]
-
-    def test_no_anima_check_skill_fails(self):
-        draft = self._draft(anima_check_skill_id=None)
-        errors = compute_magic_errors(draft)
-        assert errors == ["Choose the stat and skill your magic rolls (your Anima Check)"]
-
-    def test_inactive_anima_check_skill_fails(self):
-        draft = self._draft(anima_check_skill_id=self.inactive_skill.id)
-        errors = compute_magic_errors(draft)
-        assert errors == ["Choose the stat and skill your magic rolls (your Anima Check)"]
-
-    def test_anima_check_rejects_magic_category_skill(self):
-        """A magic-category skill already feeds the roll as a term, so it is no Anima Check pick."""
-        draft = self._draft(anima_check_skill_id=self.magic_skill.id)
-        errors = compute_magic_errors(draft)
-        assert errors == ["Choose the stat and skill your magic rolls (your Anima Check)"]
-
     def test_fully_valid_draft_passes(self):
+        """The stage asks for no stat and no skill: the Anima Check left creation (#5394)."""
         draft = self._draft()
+        assert "anima_check_stat_id" not in draft.draft_data
+        assert "anima_check_skill_id" not in draft.draft_data
         errors = compute_magic_errors(draft)
         assert errors == []
 
@@ -554,7 +520,7 @@ class CGGiftOptionEndpointTest(TestCase):
         )
         TraditionGiftGrantFactory(tradition=cls.tradition, gift=cls.available_gift)
 
-        # Authored tradition grant, but neither pool nor signature techniques attached.
+        # Authored tradition grant, but neither pool nor granted techniques attached.
         cls.empty_gift = GiftFactory(name="Nothing Yet")
         TraditionGiftGrantFactory(tradition=cls.tradition, gift=cls.empty_gift)
 

@@ -322,7 +322,7 @@ export async function mockCg(page: Page, upbringing: Upbringing, options: MockCg
       });
     } else if (p === `/api/character-creation/drafts/${DRAFT_ID}/house-claim/`) {
       // No house claim on this draft: the real endpoint answers 404, which the
-      // founder panel reads as "none" (a bare `[]` reads as a claim with no name).
+      // definer panel reads as "none" (a bare `[]` reads as a claim with no name).
       await route.fulfill({ status: 404, json: { detail: 'Not found.' } });
     } else if (p === '/api/almanach/houses/' || p === '/api/worship/beings/') {
       await route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } });

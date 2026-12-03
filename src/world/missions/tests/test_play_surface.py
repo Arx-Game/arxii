@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import (
@@ -369,6 +369,21 @@ class PlayServiceTests(TestCase):
         self.assertTrue(all(body != "PLACEHOLDER something stirs." for body, _ in actor_bodies))
         self.assertEqual(bystander_bodies, [("PLACEHOLDER something stirs.", "happenstance")])
 
+    @tag("regression")
+    def test_story_frame_is_tagged_as_a_roll_result(self) -> None:
+        """Regression for #5373. The feed line named the result while the wheel was open."""
+        instance, character, entry_option, _ = self._start("story-frame-tag")
+        with (
+            mock.patch.object(character.sessions, "all", return_value=[mock.Mock()]),
+            mock.patch.object(character, "msg") as msg_mock,
+        ):
+            result = resolve_beat_option(instance, character, option_id=entry_option.pk)
+
+        frames = [call.args[0] for call in msg_mock.call_args_list if call.args]
+        story = [options for text, options in frames if result.story_text in text]
+        self.assertEqual(len(story), 1)
+        self.assertIs(story[0].get("roll_result"), True)
+
     def test_empty_ambient_pool_is_silent(self) -> None:
         instance, character, entry_option, _ = self._start("silent-pool")
         bystander = _pc(self.room)
@@ -659,34 +674,34 @@ class InstancedPlayTests(TestCase):
         assert record is None or record.status == InstanceStatus.COMPLETED
 
 
-class MaybePauseMissionForDisconnectTests(TestCase):
+class SettleMissionPauseTests(TestCase):
     def test_pauses_active_instance(self) -> None:
-        from world.missions.services.play import maybe_pause_mission_for_disconnect
+        from world.missions.services.play import settle_mission_pause
 
         instance = MissionInstanceFactory()
         sheet = CharacterSheetFactory()
         MissionParticipantFactory(instance=instance, character=sheet)
 
-        maybe_pause_mission_for_disconnect(sheet)
+        settle_mission_pause(sheet)
 
         instance.refresh_from_db()
         assert instance.is_paused is True
 
     def test_no_active_participation_is_a_noop(self) -> None:
-        from world.missions.services.play import maybe_pause_mission_for_disconnect
+        from world.missions.services.play import settle_mission_pause
 
         sheet = CharacterSheetFactory()
-        maybe_pause_mission_for_disconnect(sheet)  # No MissionParticipant row — must not raise.
+        settle_mission_pause(sheet)  # No MissionParticipant row — must not raise.
 
     def test_non_active_instance_is_not_paused(self) -> None:
         from world.missions.constants import MissionStatus
-        from world.missions.services.play import maybe_pause_mission_for_disconnect
+        from world.missions.services.play import settle_mission_pause
 
         instance = MissionInstanceFactory(status=MissionStatus.COMPLETE)
         sheet = CharacterSheetFactory()
         MissionParticipantFactory(instance=instance, character=sheet)
 
-        maybe_pause_mission_for_disconnect(sheet)
+        settle_mission_pause(sheet)
 
         instance.refresh_from_db()
         assert instance.is_paused is False
@@ -694,7 +709,7 @@ class MaybePauseMissionForDisconnectTests(TestCase):
     def test_pauses_all_concurrent_active_instances(self) -> None:
         """Regression (#1899 spec review): a naive .first() would silently
         leave a second concurrently-active mission unpaused."""
-        from world.missions.services.play import maybe_pause_mission_for_disconnect
+        from world.missions.services.play import settle_mission_pause
 
         sheet = CharacterSheetFactory()
         instance_a = MissionInstanceFactory()
@@ -702,7 +717,7 @@ class MaybePauseMissionForDisconnectTests(TestCase):
         MissionParticipantFactory(instance=instance_a, character=sheet)
         MissionParticipantFactory(instance=instance_b, character=sheet)
 
-        maybe_pause_mission_for_disconnect(sheet)
+        settle_mission_pause(sheet)
 
         instance_a.refresh_from_db()
         instance_b.refresh_from_db()

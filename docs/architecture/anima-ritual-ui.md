@@ -4,6 +4,11 @@
 > and `perform_anima_ritual` no longer exists. This design describes the first version. The built system is
 > in `docs/systems/magic.md` ("The anima ritual is never performed alone") and
 > `docs/adr/adr-5280-the-anima-ritual-is-never-alone-and-carries-two-picks.md`.
+>
+> **Superseded in part (#5394, ADR-5394):** flow A below, "Character creation: player authors anima
+> ritual", is no longer built. Character creation asks for no Anima Check and writes no anima ritual.
+> A player defines the ritual after creation, during the onboarding step of #5210, which is not built
+> yet. The ritual's stat and skill are its own roll only: a magic check rolls the Path's stats and skill.
 
 **Date:** 2026-05-07
 **Status:** Approved (design conversation)

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mockRestRoutes, pushForeignPose, reachReadySession } from './support/gameHarness';
 
 // Live /game UI with the shared REST and WebSocket fixtures; no backend data or
@@ -12,6 +12,17 @@ function text(line: string): string {
 }
 
 /** Hovering a block may scroll the document; keep all three viewport frames aligned. */
+/** A held right-click opens the sorting menu (#4128); Hide takes the block out of view. */
+async function hide(page: Page, block: Locator): Promise<void> {
+  const box = await block.boundingBox();
+  if (!box) throw new Error('the block has no box');
+  await page.mouse.move(box.x + 120, box.y + 8);
+  await page.mouse.down({ button: 'right' });
+  await page.waitForTimeout(500);
+  await page.mouse.up({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Hide', exact: true }).click();
+}
+
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
@@ -48,11 +59,9 @@ test('dismissed pose and look return in their original order without reloading; 
   await expect(page.getByRole('button', { name: 'Show hidden' })).toHaveCount(0);
   await capture(page, testInfo, 'before');
 
-  await pose.hover();
-  await pose.getByRole('button', { name: 'Dismiss' }).click();
+  await hide(page, pose);
   await expect(page.getByText(poseText)).toHaveCount(0);
-  await look.hover();
-  await look.getByRole('button', { name: 'Dismiss' }).click();
+  await hide(page, look);
   await expect(page.getByText(lookText)).toHaveCount(0);
   await expect(blocks).toHaveCount(0);
   const showHidden = page.getByRole('button', { name: 'Show hidden' });
@@ -75,8 +84,7 @@ test('dismissed pose and look return in their original order without reloading; 
   await capture(page, testInfo, 'after');
 
   // Restoring only clears dismissed keys. It must not turn an All-off feed on.
-  await look.hover();
-  await look.getByRole('button', { name: 'Dismiss' }).click();
+  await hide(page, look);
   await expect(showHidden).toBeVisible();
   await all.click();
   await expect(all).toHaveAttribute('aria-pressed', 'false');

@@ -13,13 +13,14 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.models.action_templates import ActionTemplate
+    from world.checks.display import CheckCard
     from world.checks.models import CheckType, Consequence
     from world.checks.types import CheckResult
     from world.distinctions.models import DistinctionEffect
     from world.mechanics.models import ChallengeApproach, ChallengeInstance, ChallengeTemplate
 
 from world.checks.types import OutcomeDisplay
-from world.mechanics.constants import CapabilitySourceType, DifficultyIndicator
+from world.mechanics.constants import CapabilitySourceType
 from world.mechanics.models import Prerequisite
 
 # Re-export for backwards compatibility within mechanics app
@@ -129,6 +130,9 @@ class BonusSource:
 
     label: str
     value: int
+    #: A secret card's flat source (a path aspect grant, #5316): its line is shown only to
+    #: the owner and staff, while its value still counts in the total, as for a card.
+    secret: bool = False
 
 
 @dataclass(frozen=True)
@@ -225,7 +229,7 @@ class AvailableAction:
     check_type_name: str
     display_name: str
     custom_description: str
-    difficulty_indicator: DifficultyIndicator | None = None
+    check_card: CheckCard | None = None
     prerequisite_met: bool = True
     prerequisite_reasons: list[str] = field(default_factory=list)
     # Resolved model instances (populated from already-prefetched approach data).
@@ -280,6 +284,9 @@ class ChallengeResolutionResult:
     resolution_type: str
     challenge_deactivated: bool
     display_consequences: list[OutcomeDisplay]
+    # The roll as one line ("[Athletics · Hard (-1)] <who>: <success level>. <outcome>"): the
+    # text of the roll's feed line, or what the roller alone reads when no scene is running.
+    roll_line: str = ""
 
 
 @dataclass(frozen=True)

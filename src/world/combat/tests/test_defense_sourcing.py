@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -64,10 +65,7 @@ class DefenseCheckSourcingTests(TestCase):
         action = self._make_action(entry)
 
         mock_fn = MagicMock()
-        mock_result = MagicMock()
-        mock_result.success_level = 2  # full dodge
-        mock_result.outcome = None
-        mock_fn.return_value = mock_result
+        mock_fn.return_value = make_check_result(2, check_type=self.check_type)  # full dodge
 
         _resolve_npc_action(
             self.opponent,
@@ -94,10 +92,7 @@ class DefenseCheckSourcingTests(TestCase):
         action = self._make_action(entry)
 
         mock_fn = MagicMock()
-        mock_result = MagicMock()
-        mock_result.success_level = 2
-        mock_result.outcome = None
-        mock_fn.return_value = mock_result
+        mock_fn.return_value = make_check_result(2, check_type=self.check_type)
 
         _resolve_npc_action(
             self.opponent,

@@ -15,7 +15,7 @@ test('the sidebar scrolls its last controls clear of the floating action button'
   await reachReadySession(page);
 
   const sidebar = page.getByTestId('play-sidebar-scroll');
-  const button = page.locator('div.fixed.bottom-6.right-6 button');
+  const button = page.locator('.play-action-fab button');
   await expect(button).toBeVisible();
   const overflows = await sidebar.evaluate((el) => el.scrollHeight > el.clientHeight);
   expect(overflows).toBe(true);

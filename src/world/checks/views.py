@@ -2,56 +2,57 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import TYPE_CHECKING
 
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import Prefetch, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from actions.models.consequence_pools import ConsequencePoolEntry
 from world.checks.catalog_invocation import catalog_queryset
 from world.checks.constants import CheckCallTargetStatus
-from world.checks.filters import CheckTypeFilter, ConsequenceOutcomeFilter
+from world.checks.display import describe_check
+from world.checks.filters import (
+    CheckTypeFilter,
+    ConsequenceOutcomeFilter,
+    ephemeral_fight_rolls,
+)
+from world.checks.gm_words import (
+    gm_word_difficulty,
+    gm_words,
+    measuring_level,
+    preview_check_call,
+)
 from world.checks.models import CheckCallTarget, CheckType, CheckTypeTrait
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
 from world.checks.serializers import (
+    CheckCallPreviewQuerySerializer,
+    CheckCallPreviewSerializer,
     CheckCallTargetSerializer,
+    CheckCardQuerySerializer,
+    CheckCardSerializer,
     CheckTypeSerializer,
     ConsequenceOutcomeSerializer,
+    GMWordSerializer,
 )
 from world.gm.permissions import IsGMOrStaff
-from world.mechanics.models import ApproachConsequence, ChallengeTemplateConsequence
 from world.roster.services.selection import selected_character
+from world.scenes.constants import ScenePrivacyMode
+from world.scenes.interaction_permissions import get_account_personas
+from world.scenes.models import Interaction, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
 
-# Prefetch pool entries including each consequence's outcome_tier so the
-# serializer can read entry.consequence.outcome_tier.name from the cache
-# without issuing additional queries.
-_POOL_ENTRIES_PREFETCH = Prefetch(
-    "pool__entries",
-    queryset=ConsequencePoolEntry.objects.select_related("consequence__outcome_tier"),
-)
-_PARENT_ENTRIES_PREFETCH = Prefetch(
-    "pool__parent__entries",
-    queryset=ConsequencePoolEntry.objects.select_related("consequence__outcome_tier"),
-)
 _MODIFIERS_PREFETCH = Prefetch(
     "modifiers",
     queryset=ConsequenceOutcomeModifier.objects.all(),
-)
-# Prefetches for pool=None (challenge-based) outcomes: reconstruct roulette
-# from authored ApproachConsequence and ChallengeTemplateConsequence links.
-_APPROACH_CONSEQUENCES_PREFETCH = Prefetch(
-    "challenge_record__approach__consequences",
-    queryset=ApproachConsequence.objects.select_related("consequence__outcome_tier"),
-)
-_TEMPLATE_CONSEQUENCES_PREFETCH = Prefetch(
-    "challenge_record__challenge_instance__template__challenge_consequences",
-    queryset=ChallengeTemplateConsequence.objects.select_related("consequence__outcome_tier"),
 )
 
 
@@ -160,30 +161,108 @@ class CheckCallTargetViewSet(ReadOnlyModelViewSet):
         played_ids = self.request.user.played_character_sheet_ids
         if not played_ids:
             return CheckCallTarget.objects.none()
+        # The character is never joined: a join writes the row it read onto the shared
+        # character, undoing a move made meanwhile (#3771). No to_attr: the prefetch must
+        # fill the relation itself, a forward FK with no list.
         return (
             CheckCallTarget.objects.filter(
                 target_sheet_id__in=played_ids,
                 status=CheckCallTargetStatus.PENDING,
             )
-            .select_related("call__check_type", "call__caller_persona")
+            .select_related(
+                "call__check_type",
+                "call__caller_persona",
+                "call__scene",
+                "target_sheet",
+            )
+            .prefetch_related(
+                Prefetch("target_sheet__character")  # noqa: PREFETCH_STRING
+            )
             .order_by("-call__created_at")
         )
+
+
+class GMWordsView(APIView):
+    """The six words a GM picks a difficulty from, each with the rank gap it stands for (#5373).
+
+    A fixed list of six, so it carries no filters or pagination (the shape of
+    ``CharacterPurseView``: an ``APIView`` for a read that is not a list of rows).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=GMWordSerializer(many=True))
+    def get(self, request: Request) -> Response:
+        return Response(GMWordSerializer(gm_words(), many=True).data)
+
+
+class CheckCallPreviewView(APIView):
+    """A called check as each named roller will see it, for the GM's picker (#5373).
+
+    GM or staff only, as ``CallForCheckAction`` and the GM catalog are. The query serializer
+    ``CheckCallPreviewQuerySerializer`` then asks that the requester run the named scene, or be
+    staff. It writes nothing and rolls nothing.
+    """
+
+    permission_classes = [IsGMOrStaff]
+
+    @extend_schema(
+        parameters=[CheckCallPreviewQuerySerializer],
+        responses=CheckCallPreviewSerializer,
+    )
+    def get(self, request: Request) -> Response:
+        query = CheckCallPreviewQuerySerializer(
+            data=request.query_params, context={"request": request}
+        )
+        query.is_valid(raise_exception=True)
+        data = query.validated_data
+        preview = preview_check_call(
+            data["check_type"], data["difficulty"], data["scene"], data["targets"]
+        )
+        return Response(CheckCallPreviewSerializer(preview).data)
+
+
+class CheckCardView(APIView):
+    """A catalog check at a GM word, as one of the requester's own characters would roll it
+    (#5373).
+
+    The query is validated by ``CheckCardQuerySerializer``, which holds ``character_id`` to the
+    characters the requester plays. It writes nothing and rolls nothing.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[CheckCardQuerySerializer], responses=CheckCardSerializer)
+    def get(self, request: Request) -> Response:
+        query = CheckCardQuerySerializer(data=request.query_params, context={"request": request})
+        query.is_valid(raise_exception=True)
+        data = query.validated_data
+        scene = data.get("scene")
+        character = data["sheet"].character
+        card = describe_check(
+            character,
+            data["check_type"],
+            gm_word_difficulty(data["difficulty"], measuring_level(scene, character)),
+            scene=scene,
+            viewer_is_staff=request.user.is_staff,
+        )
+        return Response(CheckCardSerializer(asdict(card)).data)
 
 
 class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
     """Read-only endpoint for ConsequenceOutcome records.
 
-    Returns the roulette display recomputed on every read — from the persisted
-    pool + selected_consequence, or, when pool is None (#865), reconstructed from
-    the authored approach/template consequence links.
+    Each row carries the check line (check, difficulty word, rank gap and result) and,
+    for the roller and staff, the roll's modifiers as size words.
 
     Queryset scoping:
     - Staff users see all outcomes.
-    - Non-staff users see outcomes for characters they own
-      (chain: ConsequenceOutcome.character → CharacterSheet.character →
-      ObjectDB.db_account == request.user), AND outcomes whose scene they
-      participate in (#866) — reached via combat_interaction.scene or
-      challenge_record.challenge_instance.situation_instance.scene.
+    - Non-staff users see outcomes for the character they have selected (#5288),
+      AND outcomes whose scene they
+      participate in (#866) — reached via combat_interaction.scene,
+      challenge_record.challenge_instance.situation_instance.scene, or an
+      action_interaction in a scene they participate in that they can read in the
+      Interaction feed (``Interaction.objects.readable_by``).
 
     Write operations are intentionally absent — outcomes are append-only and
     written by the resolution pipeline.
@@ -211,43 +290,73 @@ class ConsequenceOutcomeViewSet(ReadOnlyModelViewSet):
             return ConsequenceOutcome.objects.none()
 
         user = self.request.user
+        # The roller's character is prefetched, never joined: a join writes the row it read
+        # onto the shared character, undoing a move made meanwhile (#3771).
         qs = (
             ConsequenceOutcome.objects.select_related(
-                "pool",
-                "pool__parent",
-                "selected_consequence__outcome_tier",
                 "character",
+                "selected_consequence",
+                "outcome",
                 "check_type",
-                "challenge_record__approach",
-                "challenge_record__challenge_instance__template",
                 "action_interaction",
             )
             .prefetch_related(
                 _MODIFIERS_PREFETCH,
-                _POOL_ENTRIES_PREFETCH,
-                _PARENT_ENTRIES_PREFETCH,
-                _APPROACH_CONSEQUENCES_PREFETCH,
-                _TEMPLATE_CONSEQUENCES_PREFETCH,
+                Prefetch("character__character"),  # noqa: PREFETCH_STRING
             )
             .order_by("-created_at")
         )
         if user.is_staff:
             return qs
-        # Scope to outcomes for:
-        # 1. The character the user has selected (#5288: read through the selection, not
-        #    db_account, which is empty for a character nobody is logged in as).
-        # 2. Any outcome anchored to a combat interaction in a scene the user
-        #    participated in (combat_interaction.scene.participations.account == user).
-        # 3. Any outcome anchored to a challenge record whose situation instance
-        #    is linked to a scene the user participated in.
-        scene_scope = (
-            Q(combat_interaction__scene__participations__account=user)
-            | Q(action_interaction__scene__participations__account=user)
-            | Q(
-                challenge_record__challenge_instance__situation_instance__scene__participations__account=user
-            )
-        )
+        return qs.filter(pk__in=self._readable_outcome_ids())
+
+    def _readable_outcome_ids(self) -> QuerySet[ConsequenceOutcome]:
+        """The ids of every outcome the requester may read, as one union of narrow arms.
+
+        An outcome is readable when it is:
+        1. The character the requester has selected (#5288: read through the selection,
+           not db_account, which is empty for a character nobody is logged in as).
+        2. Anchored to a combat interaction in a scene the user participated in, or a roll
+           of a fight in an ephemeral scene they participated in, whose rolls are not
+           linked to a line.
+        3. Anchored to a challenge record whose situation instance is linked to a scene the
+           user participated in.
+        4. Anchored to an action interaction the feed shows the user
+           (``Interaction.objects.readable_by``, narrowed to the user's scenes).
+
+        Each arm selects outcome ids and joins nothing but small tables. An arm that reaches
+        the partitioned Interaction table asks it for the interactions of the user's scenes
+        and matches them to outcomes by the outcomes' own indexed columns, never by a probe
+        into every partition for each outcome row: that probe made the planner's cost
+        estimate large enough to start JIT compilation, which took seconds (#5373).
+        """
+        from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+        user = self.request.user
         character = selected_character(user)
-        if character is not None:
-            scene_scope |= Q(character_id=character.pk)
-        return qs.filter(scene_scope).distinct()
+        scene_ids = SceneParticipation.objects.filter(account=user).values("scene_id")
+        scene_interaction_ids = Interaction.objects.filter(scene_id__in=scene_ids).values("pk")
+        readable_interaction_ids = Interaction.objects.readable_by(
+            user,
+            persona_ids=get_account_personas(self.request),
+            in_scenes=scene_ids,
+        ).values("pk")
+        arms = (
+            ConsequenceOutcome.objects.filter(
+                character_id=None if character is None else character.pk
+            ),
+            ConsequenceOutcome.objects.filter(combat_interaction_id__in=scene_interaction_ids),
+            ConsequenceOutcome.objects.filter(
+                ephemeral_fight_rolls(encounter__scene__participations__account=user),
+                character_id__in=CombatParticipant.objects.filter(
+                    encounter__scene__participations__account=user,
+                    encounter__scene__privacy_mode=ScenePrivacyMode.EPHEMERAL,
+                ).values("character_sheet_id"),
+            ),
+            ConsequenceOutcome.objects.filter(
+                challenge_record__challenge_instance__situation_instance__scene__participations__account=user
+            ),
+            ConsequenceOutcome.objects.filter(action_interaction_id__in=readable_interaction_ids),
+        )
+        first, *rest = (arm.values("pk") for arm in arms)
+        return first.union(*rest)

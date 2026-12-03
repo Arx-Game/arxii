@@ -6,10 +6,12 @@ Provides utilities for managing cached properties and other common patterns.
 from contextlib import suppress
 from functools import (
     cached_property as functools_cached_property,  # noqa: CACHED_PROPERTY_IMPORT
+    partial,
 )
 from typing import ClassVar
 
 from django.core.exceptions import FieldDoesNotExist
+from django.db import transaction
 from django.utils.functional import cached_property as django_cached_property
 
 _DEFERRED_RELATED_CACHE_FIELD = object()
@@ -30,6 +32,16 @@ def clear_django_cached_properties(obj) -> None:
     ]
     for name in names:
         obj.__dict__.pop(name, None)
+
+
+def _clear_again(objects: list[object]) -> None:
+    """Drop the cached properties of *objects*, with no walk to their related objects."""
+    for obj in objects:
+        with suppress(AttributeError, ValueError, TypeError):
+            if hasattr(obj, "clear_cached_properties"):
+                obj.clear_cached_properties()
+            else:
+                clear_django_cached_properties(obj)
 
 
 class CachedPropertiesMixin:
@@ -157,12 +169,16 @@ class RelatedCacheClearingMixin(CachedPropertiesMixin):
 
         self._clear_functools_caches(obj)
 
-    def clear_related_caches(self, previous_objects: list[object] | None = None):
+    def clear_related_caches(self, previous_objects: list[object] | None = None) -> list[object]:
         """Clear cached properties on current and previously related objects.
 
         ``previous_objects`` is supplied by ``save()`` when a tracked FK was
         reassigned. Deleting a row only needs the current relation and leaves it
         unset, preserving the public no-argument behavior.
+
+        Inside a transaction the same objects are cleared again when it commits, so
+        rows another connection read before the commit are not kept. Returns the
+        objects cleared.
         """
         objects = []
         for field_path in self.related_cache_fields:
@@ -176,14 +192,14 @@ class RelatedCacheClearingMixin(CachedPropertiesMixin):
                 pass
 
         objects.extend(previous_objects or [])
-        seen = set()
-        for obj in objects:
-            identity = id(obj)
-            if identity in seen:
-                continue
-            seen.add(identity)
+        cleared = list({id(obj): obj for obj in objects}.values())
+        for obj in cleared:
             with suppress(AttributeError, ValueError, TypeError):
                 self._clear_caches_for_object(obj)
+        using = self._state.db
+        if cleared and transaction.get_connection(using).in_atomic_block:
+            transaction.on_commit(partial(_clear_again, cleared), using=using)
+        return cleared
 
     #: Opt-in only -- default False preserves the original always-clear-on-save
     #: behavior for every existing consumer. Set True on a subclass ONLY after
@@ -388,6 +404,10 @@ class RelatedCacheClearingMixin(CachedPropertiesMixin):
         return result
 
     def delete(self, *args, **kwargs):
-        """Delete and clear related object caches."""
-        self.clear_related_caches(self._get_changed_related_objects())
-        return super().delete(*args, **kwargs)
+        """Delete and clear related object caches, before the delete and after it."""
+        cleared = self.clear_related_caches(self._get_changed_related_objects())
+        result = super().delete(*args, **kwargs)
+        # Outside a transaction a read between the first clear and the delete's own
+        # commit would otherwise be kept.
+        _clear_again(cleared)
+        return result

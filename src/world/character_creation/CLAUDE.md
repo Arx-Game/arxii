@@ -22,16 +22,21 @@ Character creation is a multi-stage process that guides players through creating
    creates the nodes and pins back-inference). No spouse, child or twin is built here
    (ADR-5102-A: a player's own family comes after creation). Then the life as grids by
    stage (#4124 beats, #4395 grids: a beginning strikes stages out, an age-scaled beat
-   allows career points, one at 19 and one more every five years to 59, spent by rank
-   (#4829: pips on the card, the age cannot drop under the points held), a general
+   allows career points, one at 19 and one more every five years to 59, of the oldest age
+   the draft may reach, spent by rank (#4829: pips on the card; #5202: the points held set
+   the draft's minimum age, which `age_min` and the age validation read and the sync raises
+   a set age to), a general
    write-in prompt never shows; #4865: the beginning's suggested life, its starred
    first-look pins (`OfferFirstLook.preselected`), loads as picks through
    `offers.load_default_life` behind the draft's `load-default-life` action, once per
    beginning (`draft_data.life_loaded_for`), and `clear-life` is Start blank)
 4. **Distinctions** - Advantages and disadvantages
-5. **Path** - Class/path selection
-6. **Gift** - Tradition, Gift + Technique catalog picks, gift resonance, and Anima Check
-   stat/skill (renders the `GiftStage` funnel component; #2426 Task 10)
+5. **Path** - Class/path selection. Each Path card names the stats and the skill the Path's
+   magic check rolls (`PathSerializer.stats`, `skill`, #5394); the stat has no minimum
+6. **Gift** - Tradition, Gift + Technique catalog picks, gift resonance, then a fighting
+   style and the magical training allocation when they apply (renders the `GiftStage`
+   funnel component; #2426 Task 10). There is no Anima Check: the stage asks for no stat,
+   skill or ritual name (#5394, ADR-5394)
 7. **Attributes & Skills** - Primary stat allocation (cap-aware with distinction/species
    bonuses) plus skill point allocation (moved in from Path, #2426 Task 9). The statistics
    budget is `STAT_CREATION_BUDGET`, 350, plus net bonuses (#5223, owner ruling 2026-11-20:
@@ -252,8 +257,8 @@ for the five-branch validation gate this data must satisfy before submission.
   ledger row). `recompute_aura` then derives the starting aura, equal to the settled self, so
   a fresh character reads zero unsettled steps (two same-affinity Glimpse tags included) and
   a later gain extends the aura. The heaviest pick is the one resonance creation
-  needs where it can use only one (the anima ritual, the Motif seed, the facet ties, the
-  teaching fit); every pick's codex entry is granted. Staff's Grant magic puts all the points
+  needs where it can use only one (the Motif seed, the facet ties, the
+  teaching fit; no longer an anima ritual, which creation does not make, #5394); every pick's codex entry is granted. Staff's Grant magic puts all the points
   on its single pick. `starting_aura_shares` and its 80/20 split are gone.
 - With no preferred resonances, as of #2971, thread provisioning is no longer skipped:
   `grant_gift_to_character` always runs it through the shared grant-time resolver
@@ -261,20 +266,38 @@ for the five-branch validation gate this data must satisfy before submission.
   gift's `resonances` list as a default, never a limit → the character's own main-resonance fallbacks) and
   ALWAYS provisions the latent GIFT thread. If nothing resolves at all (a fresh CG
   character with no claimed resonance, no thread, and no anima ritual — the common
-  case here, since the gift/technique link (Step 1) runs before the anima ritual is
-  provisioned (Step 6) in `finalize_magic_data`'s ordering), it raises
+  case here, since creation makes no anima ritual at all, #5394), it raises
   `GiftResonanceUnresolvable` and `finalize_magic_data` fails loudly rather than
   minting a character holding a gift with no thread to cast from.
-- **The anima ritual now carries the CG pick too (#2971 Task 3).** The anima ritual
-  IS the character's magical identity, so the magic writer's `_anima` step takes
-  the heaviest Primal pick and the heaviest Celestial or Abyssal pick from the ordered resonance
-  picks (`MagicPicks.primal_resonance`, `outward_resonance`, #5280) and passes them to
-  `provision_player_anima_ritual(..., primal_resonance=..., outward_resonance=...)`, which writes
-  them onto the created `RitualCheckConfig`.
-  `world.magic.services.gain.anima_ritual_resonance(sheet)` (one of the grant-time
-  resolver's own fallback rungs above) now resolves for every freshly finalized
-  character instead of always returning `None` at CG time: the pick of the aura's main
-  affinity, else the Primal pick, else the outward pick.
+- **Creation makes no anima ritual and asks for no Anima Check (#5394, ADR-5394).** The
+  owner ruled "the anima check that is in CG is dated and is no longer used". The magic
+  writer's `_anima(sheet)` step makes the `CharacterAnima` row and the fatigue pool and
+  calls `recompute_max_anima`, and nothing else: no `Ritual`, `RitualCheckConfig` or ritual
+  knowledge row. `MagicPicks` has no `anima_stat`, `anima_skill` or `ritual_name`, and
+  `compute_magic_errors` has no Anima Check branch. The draft keys `anima_check_stat_id`,
+  `anima_check_skill_id` and `anima_ritual_name` are retired: do not read or write them.
+  The character defines her ritual after creation (#5210, not built), so
+  `world.magic.services.gain.anima_ritual_resonance(sheet)` returns `None` for a freshly
+  finalized character and the grant-time resolver's earlier rungs carry every creation
+  grant. `MagicPicks.primal_resonance` and `outward_resonance` still exist and nothing
+  writes them to a ritual. Staff Grant magic follows the same rules.
+- **The Path's stats and skill, and the skill's start at 10 (#5394).** A character's magic
+  check rolls her Path's stats (`Path.stats`) and the Path's magic skill
+  (`world.magic.services.magic_skills.path_magic_skill`: the active skill of the Path's
+  casting style). The CG `PathSerializer` returns both for the Path card (`stats`, `skill`),
+  with no minimum. `PATH_SKILL_START = 10` (`constants.py`) is where a new character's
+  rating in that skill starts. `draft_data["magic_skills"]` holds only the pool points
+  spent, and `magic_training.py` holds the rest: `path_skill(draft)`,
+  `skill_start(start, skill_id)` (the Path's skill and a skill id; the training payload's
+  `base` reads it), `training_capacity(draft, maximum)` (what `required_spend` reads) and
+  `magic_skill_ratings(draft)`, the ONE place the start and the spend are added.
+  `skill_headroom(maximum, start, step=1)` (`constants.py`) is the one place that works out
+  how many points a skill can take above its start: `training_capacity`, the validator and
+  `reconcile_magic_training` all call it.
+  Finalize (`_create_skill_values`) and the waiting sheet (`sheet_preview._skill_allocation`)
+  both read `magic_skill_ratings`; never add the 10 anywhere else. The validator caps the
+  spend on the Path's skill at `max_skill_value - 10`, the training payload's rows carry
+  `base` beside `value`, and a change of `selected_path` runs `reconcile_magic_training`.
 - `draft.draft_data["selected_technique_ids"]` names the chosen catalog
   `Technique`s (drawn from the Path's list for the gift, less the techniques other traditions
   keep for their own members, #4555); each
@@ -287,7 +310,8 @@ for the five-branch validation gate this data must satisfy before submission.
   (`world.magic.services.teaching_fit.teaching_fit`), the bonuses only when the base is above 0,
   rounded down to a skill step. The player spends it on `draft_data["magic_skills"]`;
   `_magic_skill_allocation_errors` (in `compute_magic_errors`) requires exactly `required_spend`;
-  `_create_skill_values` writes the allocation; `_glimpse` makes the aura row, and the
+  `_create_skill_values` writes `magic_skill_ratings(draft)` (the allocation, with the Path's
+  skill at 10 plus its spend, #5394); `_glimpse` makes the aura row, and the
   shares come from the seeded picks (#5123). `SchoolingLine.magic_skill_floor`
   is gone (migration 0299, no carry: production held no schooling lines, ADR-0237 "empty in
   production"). Any
@@ -299,15 +323,17 @@ for the five-branch validation gate this data must satisfy before submission.
   for the brand-new character, then `apply_creation_personalizations`
   (`world.magic.services.creation_personalization`) writes each pick's custom
   name/description/price/early_form onto the matching `CharacterTechnique` hold and, for
-  a flourish pick, calls `weave_creation_technique_thread` to start the TECHNIQUE thread.
-  Reads `draft.draft_data["technique_personalizations"]`
+  a perk pick (`perk_id`, a `ThreadPerk` with a `creation_point_cost`), calls
+  `weave_creation_technique_thread` to start the TECHNIQUE thread and writes a
+  `ThreadPerkHolding` on it with `points_spent` 0 (creation points paid for it), then
+  `sync_thread_perks` (#4458). Reads `draft.draft_data["technique_personalizations"]`
   (`TECHNIQUE_PERSONALIZATIONS_KEY`), parsed by `parse_personalization_picks` and
   pre-validated by `compute_magic_errors`/`_validate_technique_personalizations`. A pick
   for a since-deselected technique is silently ignored, never written. Whole call stays
   inside `finalize_magic_data`'s existing `@transaction.atomic` wrap. Between the seed and
   the picks, `tie_creation_facets` (#5021) ties `draft_data["selected_gift_facet_ids"]`
   (`GIFT_FACETS_KEY`, validated by `_validate_gift_facets`) to the gift resonance, so a
-  facet-gated flourish bought in creation qualifies when it is signed.
+  facet-gated perk bought in creation qualifies once its facet is tied.
 - **Trait/skill baseline stamp (#3055):** `_create_stat_values`/`_create_skill_values`/
   `_apply_post_cg_bonuses` (`services.py`) each also write a `traits.CharacterTraitChange`
   row (`source=CHARACTER_CREATION`, `old_value=0` for the brand-new stat/skill rows) —
@@ -345,7 +371,7 @@ it to the draft's account and staff while the application is submitted, in revie
 call (`whisper_lines`, `planned_introductions`, `starting_locked_xp`, `origin_story_state_for`,
 `magic_writer.creation_affinity_base` / `creation_seed_amounts`, and outside the app
 `starting_grant_for`, `item_grants_for`, `starting_languages`, `species_gift_grants`,
-`creation_technique_forms`, `creation_next_signature`, `glimpse_nudged_shares`,
+`creation_technique_forms`, `creation_next_perk`, `glimpse_nudged_shares`,
 `glimpse_left_to_write`, `rounded_aura_shares`). The Glimpse a waiting sheet shows is the one
 finalize writes (#5292): `asked_glimpse_tags`, `draft_glimpse_story` and
 `draft_glimpse_memory` from `glimpse.py`, with a Glimpse left for later stored as remembered. When finalize starts writing something a new character's sheet shows,

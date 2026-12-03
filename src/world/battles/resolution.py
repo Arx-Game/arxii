@@ -17,10 +17,10 @@ This module also provides ``BattleTechniqueResolver`` and
 ``resolve_battle_technique``, which cast a declaration's ``technique`` through
 the real magic envelope (``use_technique``). Routing through ``use_technique``
 (rather than a generic shared check) means the check is sourced from
-``resolve_cast_check`` — the caster's provisioned personal magic check
-when they have one, falling back to the technique's
-``action_template.check_type`` only for an unprovisioned caster (ADR-0096),
-plus the technique skill as an added term (#4450) —
+``resolve_cast_check`` — the shared "Magic Check" check type for a caster
+with a Path, falling back to the technique's ``action_template.check_type``
+only for a caster with none, plus the technique skill (#4450) and the Path's
+stats (#5394) as added terms —
 anima/Soulfray/mishap apply normally, and Audere/Audere Majora escalation
 fires automatically (it's wired inside ``use_technique`` itself, Step 8c — no
 separate call site is needed here). ``resolve_battle_round`` calls
@@ -1207,10 +1207,8 @@ def _maybe_apply_surrounded(declaration: BattleActionDeclaration) -> bool:
         SURROUNDED_ENTRY_ISOLATED_MODIFIER,
         SURROUNDED_ENTRY_MOBILITY_MODIFIER,
     )
-    from world.checks.consequence_resolution import (  # noqa: PLC0415
-        resolve_pool_consequences,
-        select_consequence,
-    )
+    from world.checks.announce import roll_and_announce  # noqa: PLC0415
+    from world.checks.consequence_resolution import resolve_pool_consequences  # noqa: PLC0415
     from world.conditions.models import ConditionStage  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         apply_condition,
@@ -1249,11 +1247,14 @@ def _maybe_apply_surrounded(declaration: BattleActionDeclaration) -> bool:
 
     character = participant.character_sheet.character
     candidates = resolve_pool_consequences(pool)
-    pending = select_consequence(
+    # Told through the shared announcer: the room the character stands in reads the roll's
+    # line and sees its wheel, like every other pool roll (#5373).
+    pending, _announced = roll_and_announce(
         character,
         entry_stage.resist_check_type,
         difficulty_points(entry_stage.resist_difficulty_level),
         candidates,
+        pool=pool,
         extra_modifiers=extra_modifiers,
         extra_traits=loss_of_self_terms(template),
     )

@@ -349,8 +349,7 @@ class AnNpcActsOnAPc(JourneyCase):
             if "roulette_result" in kwargs
         ]
         self.assertTrue(wheels)
-        selected = [face for face in wheels[0]["consequences"] if face["is_selected"]]
-        self.assertEqual([face["tier_name"] for face in selected], ["Success"])
+        self.assertEqual(wheels[0]["landed_level"], setup["outcomes"]["success"].success_level)
 
 
 CAST_LIST = "/api/scenes/{}/cast-list/"

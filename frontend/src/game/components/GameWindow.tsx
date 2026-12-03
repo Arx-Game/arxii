@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { isNearBottom, useStickToBottom } from '../hooks/useStickToBottom';
+import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { ExplorationReader } from './ExplorationReader';
 import type { GameLifecycleState, Session } from '@/store/gameSlice';
 import type { FeedNote, InteractionWsPayload } from '@/hooks/types';
@@ -30,6 +31,7 @@ import { Link } from 'react-router-dom';
 import type { MyRosterEntry } from '@/roster/types';
 import { characterAttention, chipUnread, type AttentionOptions } from '@/game/attention';
 import { visibleInteractions, visibleNotes, wakingKinds } from '../feedChips';
+import { visibleRolls } from '../feedRows';
 import { FeedFindContext, findInteractions, findNotes } from '../feedFind';
 import { FeedChipStrip } from './FeedChipStrip';
 import { FeedBlockControlsContext, type FeedBlockControls } from '../feedBlockControls';
@@ -643,6 +645,12 @@ export function GameWindow({
     () => ({ chips: chipPreferences.feedChips, all: chipPreferences.feedAll }),
     [chipPreferences.feedChips, chipPreferences.feedAll]
   );
+  const showOthersRolls = chipPreferences.showOthersRolls;
+  const viewerSheetId = useMemo(
+    () => characters.find((c) => c.name === active)?.character_id ?? null,
+    [characters, active]
+  );
+  const viewerPersonaIds = useViewerPersonaIds();
   const waking = useMemo(() => wakingKinds(chipState.chips), [chipState.chips]);
   const activeSessionForFeed = active ? sessions[active] : undefined;
   const dismissedKeys = useMemo(
@@ -664,11 +672,15 @@ export function GameWindow({
   const visibleSceneFeed = useMemo(() => {
     if (!sceneFeed || reference) return sceneFeed;
     const interactions = findInteractions(
-      visibleInteractions(sceneFeed.interactions, chipState, hiddenKeys),
+      visibleRolls(
+        visibleInteractions(sceneFeed.interactions, chipState, hiddenKeys),
+        showOthersRolls,
+        viewerPersonaIds
+      ),
       find
     );
     return interactions === sceneFeed.interactions ? sceneFeed : { ...sceneFeed, interactions };
-  }, [sceneFeed, reference, chipState, hiddenKeys, find]);
+  }, [sceneFeed, reference, chipState, hiddenKeys, find, showOthersRolls, viewerPersonaIds]);
   const visibleAmbient = useMemo(() => {
     const items = ambientInteractions ?? activeSessionForFeed?.ambientInteractions ?? [];
     const hydrated = items.map((item) => ({
@@ -676,8 +688,21 @@ export function GameWindow({
       content: item.content || getNarrativeBody(item)?.content || '',
       line: item.line || getNarrativeBody(item)?.line,
     }));
-    return findInteractions(visibleInteractions(hydrated, chipState, hiddenKeys), find);
-  }, [ambientInteractions, activeSessionForFeed?.ambientInteractions, chipState, hiddenKeys, find]);
+    const rolls = visibleRolls(
+      visibleInteractions(hydrated, chipState, hiddenKeys),
+      showOthersRolls,
+      viewerPersonaIds
+    );
+    return findInteractions(rolls, find);
+  }, [
+    ambientInteractions,
+    activeSessionForFeed?.ambientInteractions,
+    chipState,
+    hiddenKeys,
+    find,
+    showOthersRolls,
+    viewerPersonaIds,
+  ]);
   const visibleNoteList = useMemo(() => {
     const items = notes ?? activeSessionForFeed?.notes ?? [];
     return findNotes(visibleNotes(items, chipState, hiddenKeys), find);
@@ -953,7 +978,7 @@ export function GameWindow({
           ) : (
             <CommandInput
               character={active}
-              characterSheetId={characters.find((c) => c.name === active)?.character_id ?? null}
+              characterSheetId={viewerSheetId}
               sceneId={sceneFeed?.sceneId}
               personaId={personaId}
               composerMode={composerMode}

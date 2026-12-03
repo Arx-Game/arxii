@@ -36,7 +36,7 @@ from world.magic.factories import (
     TraditionGiftGrantFactory,
     ensure_canonical_affinities,
 )
-from world.magic.models import CharacterAura, CharacterGift, CharacterTechnique
+from world.magic.models import CharacterAnima, CharacterAura, CharacterGift, CharacterTechnique
 from world.magic.models.ritual_check_config import RitualCheckConfig
 from world.progression.models import CharacterPathHistory
 from world.roster.factories import FamilyFactory
@@ -114,9 +114,6 @@ class StaffBuildsACompleteSheetTests(TestCase):
                 "gift": self.gift.pk,
                 "techniques": [self.technique.pk],
                 "resonance": self.resonance.pk,
-                "anima_stat": self.stat.pk,
-                "anima_skill": self.skill.pk,
-                "ritual_name": "Completeness Vigil",
                 "glimpse": "",
             },
         )
@@ -139,6 +136,8 @@ class StaffBuildsACompleteSheetTests(TestCase):
         assert CharacterGift.objects.filter(character=sheet, gift=self.gift).exists()
         assert CharacterTechnique.objects.filter(character=sheet, technique=self.technique).exists()
         assert CharacterAura.objects.filter(character=sheet).exists()
-        assert RitualCheckConfig.objects.filter(ritual__name="Completeness Vigil").exists()
+        # Creation writes the anima pool and no anima ritual (#5394), and so does Grant magic.
+        assert CharacterAnima.objects.filter(character=sheet).exists()
+        assert not RitualCheckConfig.objects.filter(ritual__author_account=staff).exists()
         assert CharacterVitals.objects.filter(character_sheet=sheet).exists()
         assert Kinsperson.objects.filter(sheet=sheet).exists()

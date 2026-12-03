@@ -137,13 +137,13 @@ class SharedMemoryWriteGuardTests(TestCase):
 
     def test_update_requires_reason(self) -> None:
         """A raw queryset update is rejected before it can stale the identity map."""
-        config = SoulfrayConfigFactory(severity_scale=10)
+        config = SoulfrayConfigFactory(deficit_scale=10)
 
         with self.assertRaises(SharedMemoryWriteError):
-            SoulfrayConfig.objects.filter(pk=config.pk).update(severity_scale=20)
+            SoulfrayConfig.objects.filter(pk=config.pk).update(deficit_scale=20)
 
         self.assertEqual(
-            SoulfrayConfig.objects.values_list("severity_scale", flat=True).get(pk=config.pk),
+            SoulfrayConfig.objects.values_list("deficit_scale", flat=True).get(pk=config.pk),
             10,
         )
 
@@ -154,16 +154,16 @@ class SharedMemoryWriteGuardTests(TestCase):
 
     def test_update_with_reason_writes(self) -> None:
         """The named escape writes after recording a non-empty reason."""
-        config = SoulfrayConfigFactory(severity_scale=10)
+        config = SoulfrayConfigFactory(deficit_scale=10)
 
         updated = SoulfrayConfig.objects.filter(pk=config.pk).update_with_reason(
             reason="test fixture needs a direct database write",
-            severity_scale=20,
+            deficit_scale=20,
         )
 
         self.assertEqual(updated, 1)
         self.assertEqual(
-            SoulfrayConfig.objects.values_list("severity_scale", flat=True).get(pk=config.pk),
+            SoulfrayConfig.objects.values_list("deficit_scale", flat=True).get(pk=config.pk),
             20,
         )
 
@@ -173,22 +173,22 @@ class SharedMemoryWriteGuardTests(TestCase):
 
         with self.assertRaises(ValueError):
             SoulfrayConfig.objects.filter(pk=config.pk).update_with_reason(
-                reason="   ", severity_scale=20
+                reason="   ", deficit_scale=20
             )
 
     def test_bulk_update_requires_reason_and_escape_handles_batches(self) -> None:
         """Bulk updates guard each internal SQL update and support the escape."""
-        first = SoulfrayConfigFactory(severity_scale=10)
-        second = SoulfrayConfigFactory(severity_scale=20)
+        first = SoulfrayConfigFactory(deficit_scale=10)
+        second = SoulfrayConfigFactory(deficit_scale=20)
 
-        first.severity_scale = 11
-        second.severity_scale = 21
+        first.deficit_scale = 11
+        second.deficit_scale = 21
         with self.assertRaises(SharedMemoryWriteError):
-            SoulfrayConfig.objects.bulk_update([first, second], ["severity_scale"], batch_size=1)
+            SoulfrayConfig.objects.bulk_update([first, second], ["deficit_scale"], batch_size=1)
 
         updated = SoulfrayConfig.objects.bulk_update_with_reason(
             [first, second],
-            ["severity_scale"],
+            ["deficit_scale"],
             batch_size=1,
             reason="test fixture needs a direct bulk database write",
         )

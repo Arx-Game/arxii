@@ -3,7 +3,7 @@
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -63,7 +63,8 @@ class CalculateAspectBonusTests(TestCase):
         cls.check_type = CheckTypeFactory(name="TestSpyCheck")
 
     def test_aspect_bonus_with_matching_path(self):
-        """Aspect bonus = sum(check_weight * path_weight * level's width), rounded half up."""
+        """The best match (check_weight * path_weight * level's width) in full, plus the
+        average of the others, rounded half up (#4775). With two matches that is both."""
         CheckTypeAspectFactory(
             check_type=self.check_type,
             aspect=self.intrigue,
@@ -78,6 +79,33 @@ class CalculateAspectBonusTests(TestCase):
         # subterfuge = 0.5 * 1 * 8 = 4
         bonus = _calculate_aspect_bonus(self.character, self.check_type, level=3)
         assert bonus == 20
+
+    @tag("regression")
+    def test_highest_aspect_counts_in_full_and_the_others_are_averaged(self):
+        """Regression for #4775. The owner's rule: the best matching aspect counts in full,
+        plus the average of the other matching aspects. An aspect the path does not weight,
+        and a row worth nothing, are left out of the average."""
+        disguise = Aspect.objects.create(name="test_svc_disguise")
+        performance = Aspect.objects.create(name="test_svc_performance")
+        PathAspect.objects.create(character_path=self.path, aspect=disguise, weight=1)
+        check = CheckTypeFactory(name="CommandLikeCheck")
+        CheckTypeAspectFactory(check_type=check, aspect=self.intrigue, weight=Decimal("1.0"))
+        CheckTypeAspectFactory(check_type=check, aspect=self.subterfuge, weight=Decimal("0.5"))
+        CheckTypeAspectFactory(check_type=check, aspect=disguise, weight=Decimal("1.0"))
+        # The path does not weight performance, so it is not one of the character's aspects.
+        CheckTypeAspectFactory(check_type=check, aspect=performance, weight=Decimal("1.0"))
+        # Level 3 is 8 wide: intrigue 1.0 * 2 * 8 = 16 in full, then the average of
+        # subterfuge 0.5 * 1 * 8 = 4 and disguise 1.0 * 1 * 8 = 8, which is 6. The sum was 28.
+        assert _calculate_aspect_bonus(self.character, check, level=3) == 22
+
+    @tag("regression")
+    def test_a_single_matching_aspect_counts_alone(self):
+        """Regression for #4775: one match is that match, with nothing averaged in."""
+        check = CheckTypeFactory(name="OneAspectCheck")
+        CheckTypeAspectFactory(check_type=check, aspect=self.intrigue, weight=Decimal("1.0"))
+        CheckTypeAspectFactory(check_type=check, aspect=self.subterfuge, weight=Decimal(0))
+        # 1.0 * 2 * 8 = 16; the zero-weight subterfuge row is not averaged in as a 0.
+        assert _calculate_aspect_bonus(self.character, check, level=3) == 16
 
     def test_aspect_bonus_zero_with_no_path(self):
         other_char = CharacterFactory()

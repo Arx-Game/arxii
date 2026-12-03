@@ -22,7 +22,6 @@ import type {
 // ---------------------------------------------------------------------------
 
 export type ConsequenceOutcome = components['schemas']['ConsequenceOutcome'];
-export type ConsequenceOutcomeModifier = components['schemas']['ConsequenceOutcomeModifier'];
 
 /** One row in the duel-challenge inbox (GET /api/combat/duel-challenges/). */
 export type DuelChallenge = components['schemas']['DuelChallenge'];
@@ -30,13 +29,6 @@ export type RallyResonanceChoice = components['schemas']['RallyResonanceChoice']
 
 /** Direction of a duel challenge relative to the requesting player. */
 export type DuelChallengeRole = 'incoming' | 'outgoing';
-
-/**
- * A single row in the outcome_display roulette wheel.
- * The backend annotates get_outcome_display with @extend_schema_field
- * (OutcomeDisplayRowSerializer), so this is a direct re-export (#2423).
- */
-export type OutcomeDisplayRow = components['schemas']['OutcomeDisplayRow'];
 
 /** One row of the ThreatPool catalog (GET /api/combat/threat-pools/, #3067). */
 export type ThreatPool = components['schemas']['ThreatPool'];

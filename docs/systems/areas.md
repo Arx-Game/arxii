@@ -53,9 +53,9 @@ climb. See `docs/systems/houses.md`'s Almanach de Catenys section for the full l
 A realm's one designated CITY-level `Area` (`areas_one_capital_per_realm`, a
 `UniqueConstraint(fields=["realm"], condition=Q(is_capital=True))` — a realm may have
 zero, never more than one). Read by `almanach_reads.charter_for_realm`'s `capital_name`
-and gated on by the founder claim's estate pitch (`creator._validate_kin_and_lands`
+and gated on by the definer claim's estate pitch (`creator._validate_kin_and_lands`
 refuses `estate_name` with "That realm has no capital yet" when absent);
-`almanach.plan_estate` plants a founder's or staff member's estate `Area` under it (or
+`almanach.plan_estate` plants a definer's or staff member's estate `Area` under it (or
 under a named district within it — a WARD-level `Area`, `HouseClaim.estate_district`).
 Distinct from a title's own **Seat** (`docs/systems/houses.md` — a landed title's own
 barony-level demesne; see `world.societies.AGENT_GLOSSARY.md`'s Capital entry, the
@@ -857,12 +857,12 @@ crossing and it changes no hop cost or held-ground rule.
   insert; `replace=True` removes the old places and their features.
 - `attach_feature(position, feature_type, *, square=None)` runs `full_clean`, saves and
   invalidates the room's graph caches. `detach_feature(feature)` deletes and invalidates.
-- `stunt_options(character) -> list[StuntOption]` (`positioning/stunts.py`,
+- `stunt_options(character, *, with_cards=False) -> list[StuntOption]` (`positioning/stunts.py`,
   `StuntOption` in `positioning/types.py`): one option per feature in her own place and per
   destination its reach allows. The approach is the strongest one on the feature's challenge
   template that she holds a capability for (value above 0, ties by approach pk). She sees no
-  stunt when she has no capability for any approach. The difficulty is previewed against the
-  template's severity.
+  stunt when she has no capability for any approach. With `with_cards`, each option carries a
+  check card previewed against the template's severity; without it `check_card` is `None`.
 - `perform_stunt(character, feature, destination, approach=None) -> StuntOutcome`: re-checks
   the stunt (the feature is in her place, the destination is within reach, the approach is one
   she qualifies for; otherwise `PositionError("You can't do that from here.")`), mints a

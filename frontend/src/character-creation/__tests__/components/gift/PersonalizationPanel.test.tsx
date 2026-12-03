@@ -112,6 +112,41 @@ describe('PersonalizationPanel', () => {
     ).toBeNull();
   });
 
+  it('pressing a perk writes its id as perk_id, pressing again clears it', async () => {
+    const user = userEvent.setup();
+    const id = String(mockPersonalizationOptions.technique_id);
+    const perkId = mockPersonalizationOptions.flourishes[0].id;
+    const { rerender } = renderWithCharacterCreationProviders(
+      <PersonalizationPanel
+        draft={draftWith()}
+        options={mockPersonalizationOptions}
+        copy={mockCGExplanations}
+      />
+    );
+    await user.click(screen.getByTestId('personalize-summary-flourish'));
+    await user.click(
+      screen.getByRole('button', { name: /A chill rides your voice when you cast/ })
+    );
+    expect(mutate.mock.calls[0][0].data.draft_data.technique_personalizations[id].perk_id).toBe(
+      perkId
+    );
+    rerender(
+      <PersonalizationPanel
+        draft={draftWith({ perk_id: perkId })}
+        options={mockPersonalizationOptions}
+        copy={mockCGExplanations}
+      />
+    );
+    const pressed = screen
+      .getAllByRole('button', { name: /A chill rides your voice when you cast/ })
+      .find((button) => button.hasAttribute('aria-pressed'));
+    if (!pressed) throw new Error('expected a pressed perk stance button');
+    await user.click(pressed);
+    expect(
+      mutate.mock.calls[1][0].data.draft_data.technique_personalizations[id].perk_id
+    ).toBeNull();
+  });
+
   it('saves the name on blur', async () => {
     const user = userEvent.setup();
     renderWithCharacterCreationProviders(

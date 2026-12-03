@@ -353,7 +353,7 @@ def spread_into_threads(
     """Turn a trickle of each pulled thread's non-Abyssal resonance into the Abyss.
 
     ``points`` is split evenly over the threads, the remainder going to the first. A thread
-    that is a Sanctum thread or signature-locked, holds nothing but the Abyss, or has no
+    that is a Sanctum thread, holds nothing but the Abyss, or has no
     authored Fall rate moves nothing and is logged. Returns one sentence per thread moved.
     """
     from world.magic.crossing.handlers import thread_display_name  # noqa: PLC0415

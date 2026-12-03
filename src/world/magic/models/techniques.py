@@ -1238,7 +1238,7 @@ class AbstractAppliedCondition(SharedMemoryModel):
         """Return the duration in rounds, falling back to condition.default_duration_value.
 
         Shared by every concrete payload subclass (Technique / TechniqueVariant /
-        TechniqueDraft / SignatureMotifBonus) so the apply seam can read the same
+        TechniqueDraft / ThreadPerk) so the apply seam can read the same
         formula off any applied-condition row.
         """
         base = self.base_duration_rounds

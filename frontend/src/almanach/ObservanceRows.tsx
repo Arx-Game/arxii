@@ -1,7 +1,7 @@
 /**
  * ObservanceRows (#4206) — the editor for a house's days of remembrance, one
  * row per day: its name, the IC month and day, and the house's prose for it.
- * Shared by the founder's House chapter (bound to the browser draft) and the
+ * Shared by the definer's House chapter (bound to the browser draft) and the
  * Almanach document's House chapter (staged beside the other stylings and
  * saved with them). Month and day are plain number inputs, the same shape the
  * deity editor gives a feast day; the spelled date ("Masquing 18 (10/18)")

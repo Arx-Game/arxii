@@ -126,8 +126,8 @@ export const characterCreationKeys = {
     ] as const,
   // "Make it yours" options for the draft's chosen techniques (#4099). Keyed
   // by resonance + technique ids too, so a resonance change or a technique
-  // (de)selection refetches instead of serving stale flourish/form offers.
-  // The gift-resonance facet picks (#5021) open facet-gated flourishes, so they key it too.
+  // (de)selection refetches instead of serving stale perk/form offers.
+  // The gift-resonance facet picks (#5021) open facet-gated perks, so they key it too.
   personalizationOptions: (
     draftId: number,
     resonanceId: number | null,
@@ -642,7 +642,7 @@ export function useCGCombatStyles(draftId: number | undefined, traditionId: numb
 }
 
 /**
- * Technique options (pool ∪ signature ∪ species gift) for a draft pick
+ * Technique options (pool ∪ tradition grant ∪ species gift) for a draft pick
  * (GiftStage funnel, #2426).
  */
 export function useCGTechniqueOptions(

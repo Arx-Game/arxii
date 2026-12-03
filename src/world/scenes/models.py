@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 from typing import TYPE_CHECKING, ClassVar
 from uuid import uuid4
 
@@ -40,9 +41,12 @@ from world.societies.constants import FameTier
 from world.societies.houses.constants import NameDegree, TitleSuffixMode
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
+    from world.checks.outcome_models import ConsequenceOutcome
     from world.combat.models import CombatRoundAction
     from world.gm.models import GMPromptNarration
     from world.magic.models import PoseEndorsement, PoseResonanceReach, RecordedAct
@@ -1079,6 +1083,18 @@ class InteractionThread(SharedMemoryModel):
         ]
 
 
+_ephemeral_counter = itertools.count()
+
+
+def ephemeral_interaction_id(sent_at: datetime) -> int:
+    """A negative id for content that is pushed live and never stored.
+
+    Built from the send time and a counter, so no two share one and none is a row's.
+    """
+    counter = next(_ephemeral_counter) % 1000
+    return -(int(sent_at.timestamp() * 1000) * 1000 + counter)
+
+
 class Interaction(SharedMemoryModel):
     """An atomic IC interaction — one writer, one piece of content, one audience.
 
@@ -1220,6 +1236,9 @@ class Interaction(SharedMemoryModel):
 
     objects = InteractionManager()
 
+    # Who a row that is never stored is told to; a stored row's receivers are rows.
+    unstored_receivers: tuple[Persona, ...] = ()
+
     class Meta:
         # NO ordering — cursor pagination handles it. Default ordering on a
         # partitioned table forces cross-partition merge-sorts on every query.
@@ -1251,6 +1270,38 @@ class Interaction(SharedMemoryModel):
     def __str__(self) -> str:
         content_preview = str(self.content)[:50]
         return f"{self.persona.name}: {content_preview}..."
+
+    @classmethod
+    def unstored(cls, **fields: object) -> Interaction:
+        """A row of an ephemeral scene: delivered like any other row, and never written.
+
+        Its id is negative and set after construction, so the identity map never holds it.
+        Every cached row list starts empty, so reading one asks the database nothing; its
+        targets and rolls are added to those lists, its receivers to ``unstored_receivers``.
+        """
+        row = cls(**fields)
+        row.timestamp = timezone.now()
+        row.pk = ephemeral_interaction_id(row.timestamp)
+        for name, attribute in vars(cls).items():
+            if isinstance(attribute, PrunedCachedProperty):
+                setattr(row, name, [])
+        return row
+
+    @property
+    def is_unstored(self) -> bool:
+        """Whether this row exists only in memory (see ``unstored``)."""
+        return self.pk is not None and self.pk < 0
+
+    @property
+    def stored(self) -> Interaction | None:
+        """The row a foreign key may point at: None for a row that is never stored."""
+        return None if self.is_unstored else self
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        """Write the row. A row of an ephemeral scene is never written."""
+        if self.is_unstored:
+            return
+        super().save(*args, **kwargs)
 
     @PrunedCachedProperty
     def cached_receivers(self) -> list[InteractionReceiver]:
@@ -1347,6 +1398,32 @@ class Interaction(SharedMemoryModel):
 
         return list(
             DramaticMomentTag.objects.filter(interaction=self).select_related("moment_type")
+        )
+
+    @PrunedCachedProperty
+    def cached_combat_check_outcomes(self) -> list[ConsequenceOutcome]:
+        """Recorded rolls linked to this row as combat outcomes, by pk.
+
+        Fed by the interaction feed's ``Prefetch`` (``to_attr`` "cached_combat_check_outcomes");
+        a live query on first read otherwise. A recorded roll's save and delete clear it.
+        """
+        return list(
+            self.consequence_outcomes.select_related(
+                "check_type", "outcome", "selected_consequence"
+            ).order_by("pk")
+        )
+
+    @PrunedCachedProperty
+    def cached_action_check_outcomes(self) -> list[ConsequenceOutcome]:
+        """Recorded rolls linked to this row as scene action outcomes, by pk.
+
+        Fed by the interaction feed's ``Prefetch`` (``to_attr`` "cached_action_check_outcomes");
+        a live query on first read otherwise. A recorded roll's save and delete clear it.
+        """
+        return list(
+            self.action_consequence_outcomes.select_related(
+                "check_type", "outcome", "selected_consequence"
+            ).order_by("pk")
         )
 
     @PrunedCachedProperty

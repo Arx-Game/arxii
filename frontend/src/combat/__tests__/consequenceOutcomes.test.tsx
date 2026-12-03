@@ -28,23 +28,28 @@ import { combatKeys, useConsequenceOutcomes } from '../queries';
 // ---------------------------------------------------------------------------
 
 const SAMPLE_OUTCOME: ConsequenceOutcome = {
+  outcome_id: 1,
+  roller_persona_id: 42,
+  roller_name: '<Roller>',
+  check_name: '<Melee Combat>',
+  difficulty_word: 'Hard',
+  rank_gap: -1,
+  success_level: 0,
+  success_level_name: 'Partial Success',
+  outcome_label: 'Bruised',
+  can_kill: false,
+  is_critical: false,
   id: 1,
   character: 42,
   check_type: 5,
   pool: 3,
   selected_consequence: 7,
-  modifier_total: -2,
   summary: 'You suffer a minor wound.',
   roll_breakdown: null,
   combat_round: null,
-  outcome_display: [
-    { label: 'Scratch', tier_name: 'Trivial', weight: 40, is_selected: false },
-    { label: 'Bruised', tier_name: 'Minor', weight: 35, is_selected: true },
-    { label: 'Broken arm', tier_name: 'Severe', weight: 25, is_selected: false },
-  ],
   modifiers: [
-    { source_kind: 'condition', source_label: 'Exhausted', value: -3 },
-    { source_kind: 'equipment', source_label: 'Light armour', value: 1 },
+    { label: '<Exhausted>', size: 'Moderate', direction: 'penalty' },
+    { label: '<Light armour>', size: 'Minor', direction: 'bonus' },
   ],
   combat_interaction_id: 100,
   challenge_record_id: 200,
@@ -171,15 +176,15 @@ describe('fetchConsequenceOutcomes', () => {
     );
   });
 
-  it('returns typed ConsequenceOutcome objects with outcome_display and modifiers', async () => {
+  it('returns typed ConsequenceOutcome objects with the check line fields and modifiers', async () => {
     mockApiFetch(PAGINATED_RESPONSE);
 
     const results = await fetchConsequenceOutcomes({ character: 42 });
 
     const outcome = results[0];
-    expect(outcome.outcome_display).toHaveLength(3);
+    expect(outcome.difficulty_word).toBe('Hard');
+    expect(outcome.outcome_label).toBe('Bruised');
     expect(outcome.modifiers).toHaveLength(2);
-    expect(outcome.modifier_total).toBe(-2);
     expect(outcome.summary).toBe('You suffer a minor wound.');
   });
 });

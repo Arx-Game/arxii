@@ -33,10 +33,21 @@ const EXIT_ID = 302;
 const PLACE_JOIN_ID = 303;
 const PLACE_LEAVE_ID = 304;
 const WORN_ITEM_ID = 306;
-const OUTCOME = {
-  known: true,
-  character_loss_possible: true,
-  outcomes: [{ stage: 'Finale', tier: 'CRITICAL_FAILURE', character_loss: true }],
+const KILLING_CARD = {
+  check_name: 'Mysticism',
+  difficulty_word: 'Hard',
+  rank_gap: -1,
+  can_kill: true,
+  results: [
+    {
+      success_level: -2,
+      name: 'Critical Failure',
+      chance_percent: 10,
+      can_kill: true,
+      outcomes: [{ label: 'Finale', hidden: false, can_kill: true, weight_percent: 100 }],
+    },
+  ],
+  modifiers: [],
 };
 const AUTHORED_REF = {
   backend: 'world_interaction',
@@ -88,8 +99,8 @@ function authoredEntry() {
       available_fury_tiers: [],
       eligible_fury_resonances: [],
       is_ultimate: false,
+      check_card: KILLING_CARD,
     },
-    risk: OUTCOME,
   };
 }
 
@@ -106,7 +117,6 @@ function entry(key: string, label: string, group: string, options: Record<string
     candidates: [],
     next_candidate_cursor: null,
     action: null,
-    risk: null,
     ...options,
   };
 }
@@ -1026,8 +1036,8 @@ test.describe('approved target-menu states (#4032)', () => {
       fullPage: false,
     });
     await page.getByRole('menuitem', { name: 'Ignite' }).click();
-    await expect(page.getByText('Character loss is possible.')).toBeVisible();
-    await expect(page.getByText(/Finale: critical failure \(character loss\)/i)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Can kill')).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Finale')).toBeVisible();
     await page
       .getByRole('dialog')
       .screenshot({ path: 'test-results/fidelity/authored-risk-dialog.png' });

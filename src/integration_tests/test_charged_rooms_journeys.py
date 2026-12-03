@@ -2597,7 +2597,9 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
         self.assertEqual(block["line"], "You sense Resonance here: Dread (<Charge Step 4>)")
         (row,) = block["sensed"]
         self.assertEqual(row["step_name"], "<Charge Step 4>")
-        self.assertNotIn("100", str(block))
+        # The charge itself (100) is never shown. The resonance's id is a row id, which can
+        # be 100 by chance on a fresh database, so it is left out of the check.
+        self.assertNotIn("100", str({**block, "sensed": [{**row, "resonance_id": None}]}))
         self.assertIn(
             "You sense Resonance here: Dread (<Charge Step 4>)", self.telnet(self.maren, "look")
         )

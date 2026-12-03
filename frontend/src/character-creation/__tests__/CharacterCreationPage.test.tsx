@@ -70,13 +70,10 @@ vi.mock('../api', () => ({
   // GlimpseSection (#2427) calls useGlimpseTags() unconditionally as part of
   // the always-mounted Glimpse guided flow.
   getGlimpseTags: vi.fn().mockResolvedValue([]),
-  // GiftStage resolves the Anima Check step's stat + skill names from these
-  // two catalogs (#3630), for the step gloss and the record rail, whether or
-  // not that step is the one currently open.
+  // The statistic and skill catalogs the Attributes & Skills stage reads.
   getStatDefinitions: vi.fn().mockResolvedValue([]),
   getSkillsWithSpecializations: vi.fn().mockResolvedValue([]),
-  // GiftStage's CG points row calls useCGPointBudget() unconditionally, same
-  // as the two catalogs above.
+  // GiftStage's CG points row calls useCGPointBudget() unconditionally.
   getCGPointBudget: vi.fn().mockResolvedValue({
     id: 1,
     name: 'Standard',
@@ -401,17 +398,16 @@ describe('CharacterCreationPage', () => {
         account: mockPlayerAccount,
       });
 
-      // The funnel's Anima Check step label always renders, independent of
-      // any catalog data loading — a reliable signal GiftStage (not the old
-      // MagicStage cantrip UI) is what's mounted. Scoped to the funnel's own
-      // entry list — the record rail also carries "Tradition" and
-      // "Techniques" rows (#3630), so an unscoped query is ambiguous.
-      await waitFor(() => {
-        expect(screen.getByText('Anima Check')).toBeInTheDocument();
-      });
-      const funnel = screen.getByRole('list', { name: 'Gift steps' });
+      // The funnel's own entry list always renders, independent of any catalog
+      // data loading — a reliable signal GiftStage (not the old MagicStage
+      // cantrip UI) is what's mounted. The step names are read inside it — the
+      // record rail also carries "Tradition" and "Techniques" rows (#3630), so
+      // an unscoped query is ambiguous.
+      const funnel = await screen.findByRole('list', { name: 'Gift steps' });
       expect(within(funnel).getByText('Tradition')).toBeInTheDocument();
       expect(within(funnel).getByText('Techniques')).toBeInTheDocument();
+      // Creation asks for no Anima Check (#5394).
+      expect(screen.queryByText('Anima Check')).not.toBeInTheDocument();
     });
   });
 

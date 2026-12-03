@@ -537,6 +537,18 @@ def deprovision_play_time_natural_weapons(sheet: CharacterSheet | None = None) -
         deprovision_natural_weapon(row.character, row.gift)
 
 
+def drop_perk_conditions_of_wiped_threads() -> None:
+    """A wiped thread takes the conditions its perks gave with it (#4458).
+
+    The holdings go with their thread, and the perk sync reads holdings, so a condition
+    left behind could never be removed. Runs before the threads go, inside the caller's
+    transaction, over the same threads the ``Thread`` scope entry deletes.
+    """
+    from world.magic.services.perks import drop_perk_conditions  # noqa: PLC0415
+
+    drop_perk_conditions(list(_scope_queryset(scope_entry_for(Thread))))
+
+
 def preview_pristine_world_wipe() -> WipeReport:
     """Dry-run: count what ``wipe_pristine_world(execute=True)`` would delete.
 
@@ -626,6 +638,7 @@ def wipe_pristine_world(
     counts: list[ScopeCount] = []
     with transaction.atomic():
         deprovision_play_time_natural_weapons()
+        drop_perk_conditions_of_wiped_threads()
         for entry in SCOPE_TABLE:
             qs = _scope_queryset(entry)
             deleted, _ = qs.delete()

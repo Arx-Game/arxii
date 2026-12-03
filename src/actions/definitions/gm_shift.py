@@ -16,6 +16,7 @@ the authored table is refused, not squashed back to the edge — a GM asking for
 from __future__ import annotations
 
 from actions.types import ActionResult
+from world.checks.gm_words import gm_word
 from world.checks.services import (
     difficulty_level_for_points,
     difficulty_points,
@@ -25,7 +26,6 @@ from world.scenes.action_constants import (
     DIFFICULTY_BAND_SHIFT_TENTHS,
     DIFFICULTY_VALUES,
     MAX_CHALLENGE_LEVEL,
-    DifficultyChoice,
 )
 
 # Ascending TRIVIAL..HARROWING order -- DIFFICULTY_VALUES is authored in this order
@@ -33,23 +33,9 @@ from world.scenes.action_constants import (
 # "one band up/down" shifts.
 DIFFICULTY_ORDER: tuple[str, ...] = tuple(DIFFICULTY_VALUES.keys())
 
-#: Points -> band, for labelling a severity that lands exactly on an authored band.
-_POINTS_TO_BAND: dict[int, str] = {points: band for band, points in DIFFICULTY_VALUES.items()}
-
 ERR_BOTH_REASONS = "Shift with edge or setback, not both."
 ERR_ALREADY_EASIEST = "Already at the easiest band."
 ERR_ALREADY_HARDEST = "Already at the hardest band."
-
-
-def difficulty_label(points: int) -> str:
-    """Human label for a difficulty expressed in points.
-
-    Authored content sits on the band values, so this usually reads
-    ``"Hard"``; a value between bands falls back to the raw number rather than
-    rounding to a band it isn't.
-    """
-    band = _POINTS_TO_BAND.get(points)
-    return DifficultyChoice(band).label if band is not None else f"difficulty {points}"
 
 
 def shift_band(band: str, *, easier: bool) -> str | None:
@@ -92,10 +78,10 @@ def resolve_band_shift(
             success=False,
             message=ERR_ALREADY_EASIEST if direction else ERR_ALREADY_HARDEST,
         )
-    label = DifficultyChoice(shifted).label
+    label = gm_word(shifted)
     reason = edge_reason if direction else setback_reason
-    marker = "edge" if direction else "setback"
-    return shifted, f" [{marker} -> {label}: {reason}]"
+    marker = "Edge" if direction else "Setback"
+    return shifted, f" [{marker} makes it {label}: {reason}]"
 
 
 def challenge_level_label(points: int) -> str:
@@ -128,5 +114,5 @@ def resolve_severity_shift(
             message=ERR_ALREADY_EASIEST if direction else ERR_ALREADY_HARDEST,
         )
     reason = edge_reason if direction else setback_reason
-    marker = "edge" if direction else "setback"
-    return adjustment, reason, f" [{marker} -> {challenge_level_label(shifted)}: {reason}]"
+    marker = "Edge" if direction else "Setback"
+    return adjustment, reason, f" [{marker} makes it {challenge_level_label(shifted)}: {reason}]"

@@ -12,7 +12,7 @@
   success level is known; a ``from_entrance=False`` declaration fires none.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from evennia.utils.test_resources import EvenniaTestCase
@@ -21,6 +21,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -303,7 +304,7 @@ class EntranceDeclarationSuggestsOnResolutionTests(TestCase):
         encounter, sheet = self._setup_encounter(from_entrance=True)
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=3, outcome=None)
+            return make_check_result(3)
 
         resolve_round(encounter, offense_check_fn=mock_check_fn)
 
@@ -313,7 +314,7 @@ class EntranceDeclarationSuggestsOnResolutionTests(TestCase):
         encounter, sheet = self._setup_encounter(from_entrance=False)
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
-            return MagicMock(success_level=3, outcome=None)
+            return make_check_result(3)
 
         resolve_round(encounter, offense_check_fn=mock_check_fn)
 

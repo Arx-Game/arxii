@@ -282,9 +282,9 @@ class NicheBotchImmunityTests(TestCase):
         self.assertEqual(breakdown.extra_modifiers_total, plain.extra_modifiers_total)
 
 
-class BotchImmunityRollBreakdownTests(TestCase):
-    """Unit: a Strike damage roll's ``roll_breakdown`` branch, which the niche journey's
-    climb (a challenge roll, no breakdown rows) cannot reach."""
+class BotchImmunityModifierLineTests(TestCase):
+    """Unit: a Strike damage roll's ``modifiers`` list, which the niche journey's climb
+    (a challenge roll) does not reach."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -313,11 +313,13 @@ class BotchImmunityRollBreakdownTests(TestCase):
             value=0,
         )
 
-    def test_the_roll_breakdown_shows_the_line_with_no_number(self) -> None:
+    def test_the_modifier_list_shows_the_line_as_a_note(self) -> None:
         client = APIClient()
         client.force_authenticate(user=self.owner)
         response = client.get("/api/checks/consequence-outcomes/")
         self.assertEqual(response.status_code, 200)
         (row,) = [r for r in response.json()["results"] if r["id"] == self.damage_roll.pk]
-        lines = {line["label"]: line["value"] for line in row["roll_breakdown"]["lines"]}
-        self.assertEqual(lines["Cannot botch: Born in the Saddle"], "")
+        self.assertEqual(
+            row["modifiers"],
+            [{"label": "Cannot botch: Born in the Saddle", "size": "", "direction": "note"}],
+        )

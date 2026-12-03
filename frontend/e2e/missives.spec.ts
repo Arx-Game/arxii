@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
+import { recordWebSockets, type SocketLog } from './support/socketLog';
+
 /**
  * IC missives (#3289), against a live server (no mocked /api/**). Runs with
  * `--config e2e.backend.config.ts`.
@@ -131,6 +133,16 @@ async function purseBalance(page: Page): Promise<number> {
 test.describe.configure({ mode: 'serial' });
 
 test.describe('IC missives (#3289)', () => {
+  // Every websocket frame goes into the test's output, so a failure to enter the
+  // world shows which message never arrived (#5313, #5314).
+  let sockets: SocketLog;
+  test.beforeEach(({ page }) => {
+    sockets = recordWebSockets(page);
+  });
+  test.afterEach(async () => {
+    await sockets.attach(test.info());
+  });
+
   test('a waiting letter is read and its coin accepted', async ({ page }) => {
     await logIn(page);
     await page.goto('/game');

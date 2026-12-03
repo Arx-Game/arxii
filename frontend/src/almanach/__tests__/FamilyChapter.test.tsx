@@ -232,13 +232,13 @@ test('the staff dialog refuses an empty name even for sibling, with every other 
   await userEvent.click(screen.getByRole('button', { name: 'Add family member' }));
   await userEvent.selectOptions(screen.getByLabelText('relation'), 'sibling');
   // The "of whom" requirement is satisfied — name is the only thing left
-  // blank, and that alone keeps Add refused (unlike the founder dialog).
+  // blank, and that alone keeps Add refused (unlike the definer dialog).
   await userEvent.selectOptions(screen.getByLabelText('of whom'), '1');
   expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
 });
 
 // #3983 Plan B Task 5 fix round 1, Finding I1 (this component's own bug,
-// exposed first by the founder Almanach's `familyShape.ts`, which gives a
+// exposed first by the definer Almanach's `familyShape.ts`, which gives a
 // `child`-relation kin parentage edges to BOTH the head and the head's own
 // spouse — biologically ordinary, but it used to make the spouse a second
 // "blood" node purely for parenting someone, which disqualified them from

@@ -9,7 +9,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -398,6 +398,23 @@ class ConcealedCastRequestLeakTests(APITestCase, ConcealedCastJourneyTests):
         """The crux: influenced without ever knowing it."""
         request = self._cast_at_target(self._concealed_audience(full=[self.caster], vague=[]))
         self.assertNotIn(request.pk, self._request_ids_visible_to(self.target))
+
+    @tag("regression")
+    def test_undetecting_target_cannot_list_the_request_in_an_ephemeral_scene(self) -> None:
+        """Regression for #5373. An ephemeral scene stores no result row to say who
+        perceived the cast, so the target is not listed it."""
+        # An ephemeral scene can be held only in a room that is not publicly listed.
+        profile = self.scene.room.room_profile
+        profile.is_public = False
+        profile.save(update_fields=["is_public"])
+        self.scene.privacy_mode = ScenePrivacyMode.EPHEMERAL
+        self.scene.save(update_fields=["privacy_mode"])
+
+        request = self._cast_at_target(self._concealed_audience(full=[self.caster], vague=[]))
+
+        self.assertIsNone(request.result_interaction_id)
+        self.assertNotIn(request.pk, self._request_ids_visible_to(self.target))
+        self.assertIn(request.pk, self._request_ids_visible_to(self.caster))
 
     def test_detecting_target_can_list_the_request(self) -> None:
         request = self._cast_at_target(

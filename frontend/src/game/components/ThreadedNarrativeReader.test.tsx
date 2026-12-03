@@ -58,6 +58,7 @@ const interaction = (id: number, content: string, thread_id: string | null): Int
   thread_id,
   persona: { id: id + 10, name: `Writer ${id}` },
   content,
+  check_lines: [],
   mode: 'pose',
   visibility: 'default',
   timestamp: `2026-01-01T00:0${id}:00Z`,

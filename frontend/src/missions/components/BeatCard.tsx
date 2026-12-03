@@ -10,13 +10,16 @@
  *
  * A rolled option carries a Call on favor control (#4333): the chosen being's invocation
  * rolls first and its bonus joins the option's roll; the result shows the invocation's two
- * lines and the check's breakdown with the favor line.
+ * lines and the favor roll as a check line.
  */
 import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
+import { CheckCard } from '@/checks/CheckCard';
+import { CheckLine } from '@/checks/CheckLine';
+import { useResultHeld } from '@/checks/wheelHold';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
@@ -24,7 +27,33 @@ import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useBeat, useResolveBeat } from '../queries';
 import type { BeatOption, ResolvedBeat } from '../types';
 import { BeatTrack } from './BeatTrack';
-import { InvocationResult } from './InvocationResult';
+import { OptionButtonLabel } from './OptionButtonLabel';
+
+function FavorRoll({
+  invocation,
+  held,
+}: {
+  invocation: NonNullable<ResolvedBeat['invocation']>;
+  held: boolean;
+}) {
+  const line = invocation.check_line;
+  return (
+    <div className="space-y-1" data-testid="invocation-result-block">
+      <div
+        className="border-l-2 border-amber-600 pl-2 text-sm dark:border-amber-400"
+        data-testid="invocation-call-line"
+      >
+        {invocation.call_line}
+      </div>
+      {held ? null : (
+        <div className="text-sm italic text-muted-foreground" data-testid="invocation-outcome-line">
+          {invocation.outcome_line}
+        </div>
+      )}
+      <CheckLine line={line} who={line.roller_name || 'You'} isMine={false} held={held} />
+    </div>
+  );
+}
 
 function optionKey(option: BeatOption): string {
   return `${option.option_id}-${option.approach_id ?? 'authored'}`;
@@ -41,23 +70,37 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   const resolve = useResolveBeat();
   const [result, setResult] = useState<ResolvedBeat | null>(null);
   const [invocations, setInvocations] = useState<Record<string, InvocationChoice | null>>({});
+  // The result's prose names the outcome, so it waits for the wheel that decides it.
+  const held = useResultHeld();
 
   if (result) {
     return (
       <div className="space-y-2 rounded border bg-card p-3" data-testid="beat-result">
-        {result.invocation ? <InvocationResult invocation={result.invocation} /> : null}
-        {result.outcome_name ? <Badge variant="outline">{result.outcome_name}</Badge> : null}
-        <p className="whitespace-pre-wrap text-sm">{result.story_text}</p>
-        {result.is_terminal ? (
-          <p className="whitespace-pre-wrap text-sm italic text-muted-foreground">
-            {result.epilogue || 'The story concludes.'}
-          </p>
+        {result.invocation ? <FavorRoll invocation={result.invocation} held={held} /> : null}
+        {result.check_line ? (
+          <CheckLine
+            line={result.check_line}
+            who={result.check_line.roller_name || 'You'}
+            isMine={false}
+            held={held}
+          />
         ) : null}
-        <div className="flex justify-end">
-          <Button size="sm" variant="outline" onClick={() => setResult(null)}>
-            Continue
-          </Button>
-        </div>
+        {held ? null : (
+          <>
+            {result.outcome_name ? <Badge variant="outline">{result.outcome_name}</Badge> : null}
+            <p className="whitespace-pre-wrap text-sm">{result.story_text}</p>
+            {result.is_terminal ? (
+              <p className="whitespace-pre-wrap text-sm italic text-muted-foreground">
+                {result.epilogue || 'The story concludes.'}
+              </p>
+            ) : null}
+            <div className="flex justify-end">
+              <Button size="sm" variant="outline" onClick={() => setResult(null)}>
+                Continue
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     );
   }
@@ -135,34 +178,6 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   );
 }
 
-/** The option's label with its "because ..." lines (why this character qualifies). */
-export function OptionLabel({ option }: { option: BeatOption }) {
-  return (
-    <span>
-      {option.label}
-      {option.reasons.map((reason) => (
-        <span
-          key={reason}
-          className="block text-xs italic text-muted-foreground"
-          data-testid="option-reason"
-        >
-          because {reason}
-        </span>
-      ))}
-      {option.feeds.map((feed) => (
-        <span
-          key={feed.resonance_name}
-          className="block text-xs text-muted-foreground"
-          data-testid="option-feeds"
-        >
-          Pays you {feed.resonance_name} at once
-          {feed.reason ? `: ${feed.reason}` : '.'}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 function OptionButton({
   option,
   pending,
@@ -173,20 +188,17 @@ function OptionButton({
   onPick: () => void;
 }) {
   return (
-    <Button
-      size="sm"
-      variant="outline"
-      className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
-      disabled={pending}
-      onClick={onPick}
-    >
-      <OptionLabel option={option} />
-      {option.check_type_name ? (
-        <span className="ml-2 shrink-0 text-xs text-muted-foreground">
-          {option.check_type_name}
-          {option.base_risk > 0 ? ` · risk ${option.base_risk}` : ''}
-        </span>
-      ) : null}
-    </Button>
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-auto w-full justify-between whitespace-normal py-1.5 text-left"
+        disabled={pending}
+        onClick={onPick}
+      >
+        <OptionButtonLabel option={option} />
+      </Button>
+      {option.check_card ? <CheckCard card={option.check_card} /> : null}
+    </>
   );
 }

@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.types import CheckResult
     from world.mechanics.models import ChallengeApproach, ChallengeInstance
     from world.mechanics.types import ChallengeResolutionResult
 
@@ -814,7 +815,14 @@ def resolve_challenge_declarations(
 
     1. Re-validate eligibility via ``get_available_actions`` — skip+log if no match.
     2. Call ``resolve_challenge``; skip if outcome is None.
-    3. Render + broadcast the OUTCOME narration line when ``outcome.check_result`` is set.
+    3. Tell the room the OUTCOME narration when ``outcome.check_result`` is set.
+
+    The narration is the text of the one outcome Interaction ``resolve_challenge`` writes
+    for the roll (``outcome_text``), so the roll's check line and the narration are one
+    feed row. The non-web sessions of everyone else in the room are sent it by
+    ``resolve_challenge``; the roller's own non-web sessions are sent it here, since a
+    deferred declaration has no action response to carry it. When ``resolve_challenge``
+    wrote no Interaction, ``broadcast`` carries the narration instead.
 
     The caller is responsible for:
     - Ordering ``requests`` (initiative order, resolution_order, etc.).
@@ -824,10 +832,8 @@ def resolve_challenge_declarations(
     Returns the list of non-None outcomes in resolution order.
     """
     from world.mechanics.challenge_resolution import resolve_challenge  # noqa: PLC0415
+    from world.mechanics.reactions import tell_roller_non_web  # noqa: PLC0415
     from world.mechanics.services import get_available_actions  # noqa: PLC0415
-    from world.scenes.interaction_services import (  # noqa: PLC0415
-        render_challenge_outcome_narration,
-    )
 
     outcomes: list[ChallengeResolutionResult] = []
     for req in requests:
@@ -853,22 +859,52 @@ def resolve_challenge_declarations(
                 req.approach.pk,
             )
             continue
+        written: list[str] = []
         outcome = resolve_challenge(
-            req.character, req.challenge_instance, req.approach, matching.capability_source
+            req.character,
+            req.challenge_instance,
+            req.approach,
+            matching.capability_source,
+            outcome_text=_challenge_narrator(req, written),
         )
         if outcome is None:
             continue
         outcomes.append(outcome)
-        if outcome.check_result is not None:
-            narration = render_challenge_outcome_narration(
-                actor_label=req.actor_label,
-                challenge_name=outcome.challenge_name,
-                approach_name=outcome.approach_name,
-                outcome_label=outcome.check_result.outcome_name,
-                success_level=outcome.check_result.success_level,
-            )
-            broadcast(narration)
+        if written:
+            # The roller reads the roll's line, then the narration the row carries.
+            tell_roller_non_web(req.character, outcome.roll_line)
+            tell_roller_non_web(req.character, written[0])
+        elif outcome.check_result is not None:
+            broadcast(_challenge_narration(req, outcome.check_result))
     return outcomes
+
+
+def _challenge_narration(req: ChallengeResolutionRequest, check_result: CheckResult) -> str:
+    """The one-line narration of ``req``'s resolved challenge."""
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        render_challenge_outcome_narration,
+    )
+
+    return render_challenge_outcome_narration(
+        actor_label=req.actor_label,
+        challenge_name=req.challenge_instance.template.name,
+        approach_name=req.approach.display_name,
+        outcome_label=check_result.outcome_name,
+        success_level=check_result.success_level,
+    )
+
+
+def _challenge_narrator(
+    req: ChallengeResolutionRequest, written: list[str]
+) -> Callable[[CheckResult], str]:
+    """An ``outcome_text`` callback that narrates ``req`` and appends the text to ``written``."""
+
+    def narrate(check_result: CheckResult) -> str:
+        text = _challenge_narration(req, check_result)
+        written.append(text)
+        return text
+
+    return narrate
 
 
 def _resolve_scene_declarations(scene_round: SceneRound) -> None:
@@ -893,6 +929,7 @@ def _resolve_scene_declarations(scene_round: SceneRound) -> None:
     again by the current-round filter; no extra cleanup is needed.
     """
     from world.scenes.interaction_services import broadcast_scene_outcome  # noqa: PLC0415
+    from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
 
     declarations = list(
         scene_round.action_declarations.filter(
@@ -911,12 +948,20 @@ def _resolve_scene_declarations(scene_round: SceneRound) -> None:
         )
         .order_by("participant__initiative_order", "declared_at", "pk")
     )
+    # The label is the outcome row's text and the roller's telnet line, so it is the face each
+    # character is wearing, never the character's own key.
+    persona_names = persona_names_for_sheets(
+        decl.participant.character_sheet_id for decl in declarations
+    )
     requests = [
         ChallengeResolutionRequest(
             character=decl.participant.character_sheet.character,
             challenge_instance=decl.challenge_instance,
             approach=decl.challenge_approach,
-            actor_label=decl.participant.character_sheet.character.db_key,
+            actor_label=persona_names.get(
+                decl.participant.character_sheet_id,
+                decl.participant.character_sheet.character.key,
+            ),
         )
         for decl in declarations
     ]

@@ -65,8 +65,8 @@ if TYPE_CHECKING:
 
     from world.areas.positioning.models import Rampart
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import CheckType, Consequence
-    from world.checks.types import ModifierContribution
+    from world.checks.models import Consequence
+    from world.checks.types import ModifierBreakdown, ModifierContribution
     from world.combat.models import (
         Clash,
         CombatEncounter,
@@ -165,12 +165,14 @@ def _award_clash_contribution(  # noqa: PLR0913 - the clash, who, the roll's out
     participant: CombatParticipant | None,
     outcome: CheckOutcome,
     technique: Technique,
-    check_type: CheckType | None = None,
+    cast_check: CastCheck,
 ) -> None:
     """Earn what a clash contribution feeds (#5124), scaled by its roll.
 
     Contributing to a lock clash the NPC holds someone in is freeing them: an aid aimed at
-    the held PC. Any other contribution is a technique act.
+    the held PC. Any other contribution is a technique act. ``cast_check`` is what the
+    contribution rolled: its check type and the terms added to it, a Path's stats among
+    them (#5394), so the bonus resonance check borrows the stat of that roll.
     """
     from world.combat.constants import ClashFlavor, LockPcRole  # noqa: PLC0415
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
@@ -200,7 +202,8 @@ def _award_clash_contribution(  # noqa: PLR0913 - the clash, who, the roll's out
                 else act_label(technique.name)
             ),
             category=technique.action_category,
-            check_type=check_type,
+            check_type=cast_check.check_type,
+            extra_traits=cast_check.extra_traits,
         ),
         outcome=outcome,
         resolution=CombatRoundContext(participant) if participant is not None else None,
@@ -282,11 +285,11 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         character_sheet=character_sheet,
     ).first()
 
-    # 1. Resolve the check via the shared cast-check rule (ADR-0096): the
-    #    caster's personal magic check when provisioned, else the template's.
+    # 1. Resolve the check via the shared magic check rule (#5394): the shared
+    #    "Magic Check" type for a caster with a Path, else the template's.
     from world.magic.services.magic_skills import resolve_cast_check  # noqa: PLC0415
 
-    # A template-less technique is refused even for a caster with a personal check: it has
+    # A template-less technique is refused even for a caster with a Path: it has
     # not been configured for combat use.
     cast_check = (
         resolve_cast_check(objectdb, technique) if technique.action_template is not None else None
@@ -321,6 +324,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     #    ledger-display and power-driven formula work.
     captured_power: int = 0
     captured_ledger: PowerLedger | None = None
+    captured_breakdown: ModifierBreakdown | None = None
 
     # #2536 Task 5: build the check-side situational context once, shared by
     # resolve_fn's perform_check below and the use_technique threading further
@@ -341,7 +345,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     )
 
     def resolve_fn(*, power: int, ledger: PowerLedger, extra_modifiers: int = 0) -> object:
-        nonlocal captured_power, captured_ledger
+        nonlocal captured_power, captured_ledger, captured_breakdown
         # This round's committed pulls reach the contribution through the threads that
         # relate to it (#5067): their power bump on its power and ledger, their flat
         # bonus as a "Combat pull" line on its roll. extra_modifiers carries a
@@ -372,6 +376,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         )
         # Spent here: use_technique may stop before calling this closure.
         spend_contributing_conditions(breakdown)
+        captured_breakdown = breakdown
         return result
 
     # 4. Route through the full magic pipeline (anima cost, Soulfray, mishap,
@@ -433,7 +438,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         raise ValueError(msg)
     check_outcome: CheckOutcome = check_result.outcome
     _award_clash_contribution(
-        clash, character_sheet, participant, check_outcome, technique, check_result.check_type
+        clash, character_sheet, participant, check_outcome, technique, cast_check
     )
 
     # 7. Convert outcome to progress delta (power-scaled formula).
@@ -484,10 +489,25 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
             strain_power_bonus=technique_use_result.strain_power_bonus,
         )
         if clash_interaction is not None:
+            from world.checks.services import record_consequence_outcome  # noqa: PLC0415
             from world.scenes.interaction_services import (  # noqa: PLC0415
                 push_interaction,
             )
 
+            if captured_breakdown is not None:
+                # The contribution's roll is read against the contest, not a difficulty
+                # of its own: the recorded result carries its outcome and no chart, so
+                # no rank gap is stored.
+                record_consequence_outcome(
+                    character_sheet,
+                    check_type,
+                    None,
+                    None,
+                    captured_breakdown,
+                    combat_interaction=clash_interaction,
+                    summary=str(check_outcome.name)[:255],
+                    check_result=replace(check_result, chart=None),
+                )
             push_interaction(clash_interaction)
             recorded_interaction = clash_interaction
 
@@ -682,7 +702,10 @@ def aggregate_clash_round(
                 was_overburn=c.was_overburn,
                 was_audere=c.was_audere,
                 soulfray_severity_accrued=c.soulfray_severity_accrued,
-                interaction=c.clash_interaction,
+                # None for an ephemeral scene's row, which is never stored.
+                interaction=(
+                    c.clash_interaction.stored if c.clash_interaction is not None else None
+                ),
                 interaction_timestamp=(
                     c.clash_interaction.timestamp if c.clash_interaction is not None else None
                 ),

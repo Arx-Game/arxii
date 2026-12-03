@@ -69,6 +69,7 @@ from world.areas.positioning.services import (
 )
 from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     CreatureTactics,
@@ -137,12 +138,12 @@ UNANSWERED = 10  # NpcTacticsConfig.unanswered_hit_morale's starting value
 
 def _full_strength(*args: object, **kwargs: object) -> MagicMock:
     """A defence roll at success level 0, which takes the blow at full strength."""
-    return MagicMock(success_level=0, outcome=None)
+    return make_check_result(0)
 
 
 def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
     """An offence roll at success level 2, which lands a PC's strike."""
-    return MagicMock(success_level=2, outcome=None)
+    return make_check_result(2)
 
 
 class _TheField(JourneyCase):

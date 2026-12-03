@@ -30,8 +30,8 @@ if TYPE_CHECKING:
     )
     from world.magic.types.technique_effects import (
         TechniqueFormPayload,
+        TechniquePerkPayload,
         TechniquePricePayload,
-        TechniqueSignaturePayload,
     )
     from world.relationships.models import RelationshipLabel
     from world.roster.models import ParentageEdge as ParentageEdgeType
@@ -412,7 +412,7 @@ def _form_label(form: TechniqueFormPayload) -> str:
 
 
 def _render_technique_forms(technique: TechniqueEntry) -> list[str]:
-    """The caster's forms of one technique, plus any signature flourish (#2901).
+    """The caster's forms of one technique, plus every held thread perk (#2901, #4458).
 
     Silent when the caster has only the base form and nothing ahead of them:
     a character with no thread on the gift would otherwise read a one-item
@@ -421,26 +421,24 @@ def _render_technique_forms(technique: TechniqueEntry) -> list[str]:
     forms = technique["forms"]
     unlocked = [f for f in forms if not f["is_locked"]]
     locked = [f for f in forms if f["is_locked"]]
-    signature = technique["signature"]
+    perks = technique["perks"]
 
     lines: list[str] = []
     if len(unlocked) > 1 or locked:
         lines.append("      Forms you can work:")
         for form in unlocked:
             lines.extend(_render_unlocked_form(form))
-    next_signature = technique["next_signature"]
-    if locked or next_signature:
+    next_perk = technique["next_perk"]
+    if locked or next_perk:
         lines.append("      Not yet yours:")
         lines.extend(
             f"        {_form_label(form)}, at thread level {form['unlock_thread_level']}"
             for form in locked
         )
-        if next_signature:
-            lines.append(
-                f"        {next_signature['name']}, at thread level {next_signature['min_level']}"
-            )
-    if signature:
-        lines.extend(_render_signature(signature))
+        if next_perk:
+            lines.append(f"        {next_perk['name']}, at thread level {next_perk['min_level']}")
+    for perk in perks:
+        lines.extend(_render_perk(perk))
     price = technique["price"]
     if price:
         lines.extend(_render_price(price))
@@ -470,13 +468,20 @@ def _render_unlocked_form(form: TechniqueFormPayload) -> list[str]:
     return lines
 
 
-def _render_signature(signature: TechniqueSignaturePayload) -> list[str]:
-    """The caster's signature flourish on a technique, with its narrative snippet."""
-    delta = signature["intensity_delta"]
+def _render_perk(perk: TechniquePerkPayload) -> list[str]:
+    """One perk held on a technique's thread: staff name and description, the player's own
+    name and description when she wrote them, and the narrative snippet."""
+    delta = perk["intensity_delta"]
     sign = "+" if delta >= 0 else ""
-    lines = [f"      Signature: {signature['name']} ({sign}{delta} intensity)"]
-    if signature["narrative_snippet"]:
-        lines.append(f"        {signature['narrative_snippet']}")
+    lines = [f"      Perk: {perk['name']}" + (f" ({sign}{delta} intensity)" if delta else "")]
+    if perk["description"]:
+        lines.append(f"        {perk['description']}")
+    if perk["custom_name"]:
+        lines.append(f"        Custom name: {perk['custom_name']}")
+    if perk["custom_description"]:
+        lines.append(f"        Custom description: {perk['custom_description']}")
+    if perk["narrative_snippet"]:
+        lines.append(f"        {perk['narrative_snippet']}")
     return lines
 
 

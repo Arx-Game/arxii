@@ -322,7 +322,7 @@ class Title(SharedMemoryModel):
     )
     is_claimable = models.BooleanField(
         default=False,
-        help_text="Vacant slot set aside for the Phase D house creator.",
+        help_text="An undefined house a player may define in character creation",
     )
     # #3261 styled-degree personal styles ("Queen Sharlotte…"). Authorable per
     # title row; blank falls back to DEFAULT_TIER_STYLES for the tier.
@@ -496,7 +496,7 @@ class Domain(SharedMemoryModel):
     to match (the two are independent FKs; ``assign_holder`` keeps them in sync
     going forward). ``hall`` (a BUILDING-level Area, the seat's own keep — never
     named after the demesne itself) and ``land_shapes`` (the authored
-    Coast/Reefs/Hills/... catalog) are both optional flavor a founder or staff
+    Coast/Reefs/Hills/... catalog) are both optional flavor a definer or staff
     member writes via ``describe_demesne``.
 
     Abstract for now — civ stats + holdings feeding the org books; visitable
@@ -512,7 +512,7 @@ class Domain(SharedMemoryModel):
     name = models.CharField(max_length=120, blank=True)
     description = models.TextField(
         blank=True,
-        help_text="The lands, described — a founder's HouseClaimLand row materializes here "
+        help_text="The lands, described — a definer's HouseClaimLand row materializes here "
         "(#2079, #3983 Plan B).",
     )
     owner_org = models.ForeignKey(
@@ -1698,7 +1698,7 @@ class HouseClaim(SharedMemoryModel):
     """A CG application defining the house behind a claimable title (#1884 Phase D).
 
     CG-only by design (Apostate ruling): the character enters play as a
-    representative of a house that has always existed in fiction — founding
+    representative of a house that has always existed in fiction — creating
     a brand-new house in play is a separate future loop. Rides the
     ``CharacterDraft`` (dies with it, like the other Draft-scoped rows);
     staff review happens in admin; the approved claim materializes at CG
@@ -1745,7 +1745,7 @@ class HouseClaim(SharedMemoryModel):
         max_length=30,
         choices=ClaimKinRelation.choices,
         default=ClaimKinRelation.HEAD,
-        help_text="Where the founder's own character sits relative to the head of house (#3983).",
+        help_text="Where the definer's own character sits relative to the head of house (#3983).",
     )
     founder_is_heir = models.BooleanField(default=False)
     patron_being = models.ForeignKey(
@@ -1803,7 +1803,7 @@ class HouseCharterQuestion(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     name = models.CharField(max_length=120, unique=True)
     prompt = models.TextField(
-        help_text="Player-facing question the founder answers by picking options."
+        help_text="Player-facing question the definer answers by picking options."
     )
     min_picks = models.PositiveSmallIntegerField(default=1)
     max_picks = models.PositiveSmallIntegerField(default=1)
@@ -1812,7 +1812,7 @@ class HouseCharterQuestion(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=False,
         help_text=(
             "The pick on this question is the house's patron (Organization.patron), "
-            "fixed at founding (#4205). Its choices are the gods of patron_tradition "
+            "fixed when the house is defined (#4205). Its choices are the gods of patron_tradition "
             "(#5110), not options; at most one such question per template."
         ),
     )
@@ -1946,7 +1946,7 @@ class HouseCharterOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 class HouseFeature(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """A structural cultural fact about houses of a template (#2079).
 
-    No player input - features orient the founder at CG ("this is how a house
+    No player input - features orient the definer at CG ("this is how a house
     like yours conducts itself") and anchor future systems: a ledger UI checks
     the org has the feature slug ``black-ledger``, never a bespoke code path.
 
@@ -1993,7 +1993,7 @@ class HouseClaimFacet(SharedMemoryModel):
 
 
 class HouseClaimKin(SharedMemoryModel):
-    """One person the founder wrote into the house before finalize (#3983).
+    """One person the definer wrote into the house before finalize (#3983).
 
     Draft-scoped like the claim: an abandoned application leaves no Kinsperson.
     """
@@ -2023,7 +2023,7 @@ class HouseClaimKin(SharedMemoryModel):
 
 
 class HouseClaimLand(SharedMemoryModel):
-    """The founder's writing for one rung of the claimed seat chain (#3983)."""
+    """The definer's writing for one rung of the claimed seat chain (#3983)."""
 
     claim = models.ForeignKey(HouseClaim, on_delete=models.CASCADE, related_name="lands")
     title = models.ForeignKey(Title, on_delete=models.CASCADE, related_name="+")
@@ -2045,7 +2045,7 @@ class HouseClaimLand(SharedMemoryModel):
 
 
 class HouseClaimObservance(SharedMemoryModel):
-    """A day of remembrance the founder writes for the house before finalize (#4206).
+    """A day of remembrance the definer writes for the house before finalize (#4206).
 
     The same shape as ``WorshipFeastDay`` (an IC month and day that recurs every
     year, a name, the story), a house's rather than a god's. A styling, not an
@@ -2117,7 +2117,7 @@ class OrganizationObservance(SharedMemoryModel):
 
     The same shape as ``WorshipFeastDay``, a house's rather than a god's. One
     of the stylings (ADR-0101 keeps free text out of facets): written by the
-    founder beside the words and sigil, edited later with them on the Almanach
+    definer beside the words and sigil, edited later with them on the Almanach
     document, and directly authorable in admin for staff-built houses. No
     mechanic rides on the day; the calendar and tidings may read it later the
     way they read birthdays and feast days.

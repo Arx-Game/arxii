@@ -170,9 +170,9 @@ def _send_resync_error(
 
 def _request_room_state_replay(session, request_id: str, now: float) -> str | None:
     """Reserve a resync request, returning an error code when rejected."""
-    try:
-        replay_cache = session.ndb.room_state_resync_replay
-    except AttributeError:
+    # Evennia's ndb reads an unset name as None; it never raises AttributeError (#5287).
+    replay_cache = session.ndb.room_state_resync_replay
+    if replay_cache is None:
         replay_cache = {}
         session.ndb.room_state_resync_replay = replay_cache
     for key, seen_at in list(replay_cache.items()):
@@ -180,10 +180,7 @@ def _request_room_state_replay(session, request_id: str, now: float) -> str | No
             del replay_cache[key]
     if request_id in replay_cache:
         return _RESYNC_DUPLICATE_CODE
-    try:
-        last_accepted = session.ndb.room_state_resync_last_accepted
-    except AttributeError:
-        last_accepted = None
+    last_accepted = session.ndb.room_state_resync_last_accepted
     if last_accepted is not None and now - last_accepted < _RESYNC_RATE_LIMIT_SECONDS:
         retry_after_ms = int((_RESYNC_RATE_LIMIT_SECONDS - (now - last_accepted)) * 1000)
         _send_resync_error(session, request_id, _RESYNC_RATE_LIMITED_CODE, retry_after_ms)

@@ -94,7 +94,7 @@ different model entirely) repeats the same mistake outside the linter's reach.
    telnet parity is HARD, not best-effort.
 
 6. **Any roulette, wheel, or theater payload is built from the raw chart, or an
-   authored pool, never from rollmod or an outcome guarantee.** `check_outcome_faces`
+   authored pool, never from rollmod or an outcome guarantee.** `build_wheel_payload`
    (`world/checks/theater.py`) must reflect the actual chart bands a check was
    rolled against: rollmod is a secret staff lever (memory-only, never shown
    to a player), and an outcome guarantee is exactly the kind of secret

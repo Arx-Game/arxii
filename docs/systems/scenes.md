@@ -368,6 +368,16 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   the per-target row (`DefenderConsentFields.difficulty_choice`, default `NORMAL`).
   Three frontend labels map to bands: "It works" → `EASY`, "Hard but possible" → `HARD`,
   "No way" → `DAUNTING` (accept-but-daunting, distinct from deny).
+- **The initiator's check card (#5373).** `SceneActionRequestSerializer.check_card` is the action's
+  check as its initiator will roll it (`_initiator_check_card` builds it with `describe_check`
+  from the template's check type and consequence pool, the fatigue penalty, the effort and the
+  modifiers the roll gathers). Only the initiator's own account receives it, and a request an NPC
+  makes of a PC who resists has none. While the target has not answered, `resolved_difficulty` is
+  empty and the card shows the check and its outcomes with no word and no chances; once it is set
+  the card reads at it. `resolved_difficulty` is not a field of the request payload. Before any
+  request exists, `GET /api/actions/characters/<id>/available/` gives each social template action
+  the same card with no difficulty (`attach_template_cards` in `world/checks/display.py`), which the
+  action panel's target picker draws above the list of targets.
 - **Active resistance (optional).** When the defender selects "Dig in (costs stamina)",
   `resist_effort_level` (`EffortLevel`) is also stored at consent. On resolution,
   `compute_resist_increment(defender, resist_effort)` in `world.checks.services` resolves
@@ -429,7 +439,8 @@ unheld NPC.
   NPC's own rating in the template's `check_type` (`_resisted_difficulty`, shifted by
   `difficulty_tier_modifier`), at the effort the PC picked, which costs social fatigue.
   The PC's outcome is mirrored (`checks.services.mirrored_outcome`) only to choose the
-  template's consequences; the wheel the PC sees spins their own roll.
+  template's consequences; the one wheel for the request names the PC as its roller and lands
+  on their own roll.
 - `request_is_resist_only` is true for such a request unless the template's
   `consent_category`, or an ancestor, has `refusable_from_npcs` (romantic and children;
   `SocialConsentCategory.is_refusable_from_npcs`). A resist-only request stays PENDING
@@ -546,9 +557,24 @@ reached (telnet parity). That text half is its own function,
 synchronously instead: every combat OUTCOME line (`broadcast_action_outcome`) pushes via
 `_broadcast_to_location` and then sends the text at once, because `complete_encounter` pushes
 the aftermath digest immediately after the encounter line and a deferred push would land
-behind the digest (#4091; every per-action line too since #4640). A social-check result additionally schedules the resolution-theater
-success-level wheel to the roller and target; see "Resolution theater" in
-`docs/systems/checks.md`.
+behind the digest (#4091; every per-action line too since #4640).
+
+A resolved scene action records each rolled step as a `ConsequenceOutcome` against the result
+row (`_record_template_consequence_outcomes`, under the sheet that rolled it: the initiator's,
+or the resister's for a resisted step), so the row's `check_lines` describe it. Previously a
+social-check result scheduled one success-level wheel for the roller and target and a second
+staged wheel for the pool. Now `_schedule_check_outcome_theater` delivers one two-level wheel per
+rolled step through `deliver_wheel`, on commit, to everyone the result row reaches
+(`outcome_recipients`), and a Soulfray stage wheel held back by the cast plays after the action's
+own wheel to the same audience. Whether a wheel spins is the one rule `should_spin`; see "One
+check display" in `docs/systems/checks.md`.
+
+**Check lines on every Interaction payload (#5373).** `InteractionListSerializer.check_lines` and the
+live `interaction` frame both carry `check_lines`, the public part of each roll recorded against the
+row (`CheckLineSerializer`: check, difficulty word, rank gap, success level, the selected outcome's
+label, a can-kill mark and a critical mark). They hold no modifiers, so they are the same for every
+reader. The roller reads their own modifier list through
+`GET /api/checks/consequence-outcomes/`.
 
 `push_interaction` gained an optional `location` kwarg (#3807): when omitted it still
 resolves from the writer persona's own character location, byte-identical to before; a
@@ -558,7 +584,7 @@ never physically placed anywhere.
 The live `interaction` frame carries the same room-wide feed fields the REST feed does
 (`_feed_fields_payload`): `visibility`, `pose_kind`, `endorsee_sheet_id`,
 `endorsable_resonances`, `conversation`, `availability`, `pose_endorsers`, `entry_endorsers`,
-`reactions`, `reaction_windows` and `dramatic_moment_tags`
+`reactions`, `reaction_windows`, `dramatic_moment_tags` and `check_lines`
 (`test_push_payload_parity.py` keeps the two in step). Viewer-specific fields stay out.
 An endorser badge in `pose_endorsers` and `entry_endorsers` shows the face the endorser wore
 when endorsing (`endorser_persona` on the endorsement, #5290), so a masked endorser reads as the
@@ -570,6 +596,46 @@ audience. Endorsing and retracting a pose endorsement, a scene-entry endorsement
 pose of the endorsee), a dramatic-moment tag, and reactions and reaction windows all send it.
 Each page refetches the row through `GET /api/interactions/{id}/` (which fills entry endorsers
 without `?scene=`) and patches it into the scene feed cache. (#4508)
+
+### An ephemeral scene writes no line (#5373)
+
+An `EPHEMERAL` scene (`Scene.is_ephemeral`) stores no content. `record_interaction` and the
+whisper and room-line recorders push and return `None`. Every other writer goes through
+`create_interaction` or `create_action_interaction_core`, and both return a row that exists
+only in memory (`Interaction.unstored`): it has a negative id, it holds its receivers
+(`unstored_receivers`), targets and recorded rolls, and its `save()` writes nothing.
+
+- **Delivery is the same.** `push_interaction`, `deliver_outcome_interaction`, the telnet
+  senders and the roll's wheel read an unstored row's receivers from memory, so a concealed
+  line reaches only those who perceived it. The live frame says `availability: temporary` and
+  carries the row's check lines. `reply_to` raises `InteractionThreadError`.
+- **A foreign key never points at it.** A writer that links to a row assigns
+  `Interaction.stored`, which is `None` for an unstored row: the Durance receipt's and the
+  Audere Majora crossing's declaration row, the crossing result's `declaration_interaction_id`
+  and the cast response's `outcome_interaction` all hold the stored row's id or none, never the
+  negative stand-in. `add_interaction_receivers`,
+  `write_target_personas`, the power ledger writers and the witness reaction window write no
+  row for one.
+- **A fight keeps its numbers.** `record_consequence_outcome` stores the roll with its
+  timestamp, no interaction link and an empty `summary`. `CombatRoundAction` keeps
+  `interaction_timestamp`, which the Strike breakdowns group rolls by.
+  `checks.filters.ephemeral_fight_rolls` finds a fight's unlinked rolls for the turn panel
+  and for readers who took part in the scene.
+- **Other fight text is left out.** A dramatic surge stores no `cause`, and a consider
+  reading stores no `prose` (it is told again from the reported band).
+- **A resolved cast is listed to its initiator alone.** With no result row there is no
+  record of who perceived a cast, so the action request list shows another player a resolved,
+  undeclared technique cast from an ephemeral scene to nobody but its initiator.
+- **What a stored row would also have held is gone.** Such a line has no scene log entry,
+  reactions, power ledger, action-outcome details or witness window.
+
+Rows a fight still writes with text on them: the roll's snapshot labels on
+`ConsequenceOutcome` (`weapon_label`, `weapon_kind`, `stat_label`, `style_name`,
+`style_lapse_note`, `against_label`), `ConsequenceOutcomeModifier.source_label`,
+`DramaticSurgeRecord.reason` and `StandoffMoraleRuling.reason` (typed by a GM),
+`StandoffGroup.proposal_reason`, `SceneActionRequest.pose_text` and `invoke_line` (typed by a
+player), `CombatPullResolvedEffect.narrative_snippet` and legend deeds (authored text), and a
+`GMPrompt`'s prepared `room_text` and `private_text`.
 
 ### Good-Sport Kudos Accrual
 
@@ -1559,8 +1625,12 @@ owning `ObjectDB`'s pk) and sends that id directly as `target`.
 
 **Tabs:**
 - **Call Check** — searches `checks.CheckTypeViewSet` (new, `GET
-  /api/checks/check-types/`, `IsGMOrStaff`), picks a `DifficultyChoice` band, and an
-  optional mutually-exclusive edge/setback reason; dispatches `gm_invoke_check`.
+  /api/checks/check-types/`, `IsGMOrStaff`), picks a GM word (`GET /api/checks/difficulty-words/`
+  lists the six, each with the rank gap it stands for), and an
+  optional mutually-exclusive edge/setback reason; dispatches `gm_invoke_check`. A called
+  check shows the GM, per named roller, the word and gap that roller will see
+  (`CheckCallPicker`, `GET /api/checks/call-preview/`; see "The GM's words" in
+  `docs/systems/checks.md`).
 - **Award** — a kind picker (xp/development/favor_token/stat/technique) plus per-kind
   fields; `trait_ref`/`org_ref`/`technique_ref` are plain text inputs resolved
   server-side pk-or-name (mirroring telnet's own `gm award` grammar) rather than

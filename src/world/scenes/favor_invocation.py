@@ -44,14 +44,34 @@ def broadcast_invocation(
     scene: Scene | None,
     location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the room the lines are heard in
 ) -> None:
-    """Write the invocation's two room lines and deliver them on commit."""
-    for line in (outcome.call_line, outcome.outcome_line):
+    """Write the invocation's two room lines and deliver them on commit.
+
+    The invocation's roll is recorded against the second line, the one that names the result,
+    so the row's check line travels with it; telnet is told the roll's line just before it.
+    A being's own invocation check is named by staff and could name the being, so for a
+    secret faith (a call line that names no being) the roll is recorded under the Devotion
+    config's default invocation check, and not recorded when that has no default.
+    """
+    from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
+    from world.worship.invocation_services import get_devotion_config  # noqa: PLC0415
+
+    secret = outcome.call_line != outcome.private_call_line
+    recorded_check = outcome.check_result.check_type
+    if secret:
+        recorded_check = get_devotion_config().invocation_check_type
+    for line, rolled in ((outcome.call_line, False), (outcome.outcome_line, True)):
         interaction = create_interaction(
             persona=persona,
             content=line,
             mode=InteractionMode.OUTCOME,
             scene=scene,
         )
+        if rolled and recorded_check is not None:
+            roll_recorder(persona.character_sheet, outcome.check_result, check_type=recorded_check)(
+                interaction
+            )
+            tell_recorded_rolls_to_non_web(interaction, location=location)
         deliver_outcome_interaction(interaction, location=location)
 
 
@@ -112,10 +132,14 @@ def declared_invocation_contribution(
 
 def invocation_private_lines(outcome: InvocationOutcome) -> list[str]:
     """What only the invoker sees: their own line when the room heard "calls on
-    something." (a secret faith), and the bonus the invocation added."""
+    something." (a secret faith), and the bonus the invocation added as a size word."""
+    from world.worship.invocation_services import favor_bonus_word  # noqa: PLC0415
+
     lines: list[str] = []
     if outcome.private_call_line != outcome.call_line:
         lines.append(outcome.private_call_line)
     if outcome.contribution is not None:
-        lines.append(f"{outcome.contribution.source_label}: +{outcome.contribution.value}")
+        label = outcome.contribution.source_label
+        size = favor_bonus_word(outcome.invocation.character_sheet, outcome.contribution.value)
+        lines.append(f"{label}: {size}" if size else label)
     return lines

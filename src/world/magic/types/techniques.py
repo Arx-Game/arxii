@@ -46,6 +46,13 @@ class AnimaCostResult:
     control_delta: int
     current_anima: int
     deficit: int  # 0 if no overburn
+    # The cost before a non-lethal clamp to her anima. Equal to ``effective_cost`` unless set.
+    requested_cost: int | None = None
+
+    @property
+    def cost_before_clamp(self) -> int:
+        """What the cast asks of her pool, before a non-lethal fight caps it at her anima."""
+        return self.effective_cost if self.requested_cost is None else self.requested_cost
 
     @property
     def is_overburn(self) -> bool:
@@ -54,11 +61,29 @@ class AnimaCostResult:
 
 @dataclass
 class SoulfrayWarning:
-    """Warning information for the safety checkpoint based on current Soulfray stage."""
+    """Warning information for the safety checkpoint: the Soulfray stage a cast leaves her in.
+
+    ``anima_shortfall`` is the anima the cast costs beyond what she has (#5397); 0 means the
+    warning only names the stage she is already in.
+    """
 
     stage_name: str
     stage_description: str
     has_death_risk: bool
+    anima_shortfall: int = 0
+
+    @property
+    def shortfall_line(self) -> str:
+        """The one sentence every surface shows when the cast costs more anima than she has.
+
+        Empty when the warning only names the stage she is already in.
+        """
+        if self.anima_shortfall <= 0:
+            return ""
+        return (
+            f"This costs {self.anima_shortfall} more anima than you have, "
+            f"so it will leave you in {self.stage_name}."
+        )
 
 
 @dataclass(frozen=True)
@@ -88,18 +113,18 @@ class SoulfrayStageSummary:
 
 @dataclass(frozen=True)
 class SoulfrayReveal:
-    """The #924 outcome wheel for one Soulfray stage draw (#4089).
+    """The outcome wheel for one Soulfray stage draw (#4089).
 
-    ``faces`` is the drawn tier as authored, UNFILTERED: a row a modifier removed
-    from the draw (a Can kill row on a non-lethal cast) is still a face, so the
-    wheel spins past it and the player never learns it was removed. ``selected``
-    is always a face the filtered draw actually picked.
+    ``check_result`` is the resilience roll with its resolved success level. ``rows`` is
+    the stage pool's rows and ``selected`` is the row the draw selected. ``hidden_ids``
+    holds the ids of the rows whose condition has not been discovered yet.
     """
 
     title: str
-    stage_label: str
-    faces: tuple[Consequence, ...]
-    selected: Consequence
+    check_result: CheckResult
+    rows: tuple[WeightedConsequence, ...]
+    selected: WeightedConsequence | Consequence
+    hidden_ids: frozenset[int]
 
 
 @dataclass

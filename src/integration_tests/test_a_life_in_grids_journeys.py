@@ -1,5 +1,5 @@
 """Journeys for a life in grids (#4395): a beginning strikes stages out of the life and
-brings its own family route, an age-scaled beat allows one more pick per decade, and a life
+brings its own family route, careers set the minimum age, and a life
 picked straight from the grids reaches the sheet. (The twin and spouse it once seated left
 creation, ADR-5102-A.)"""
 
@@ -137,27 +137,22 @@ class ALifeInGrids(FinalizationTestMixin, JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertIn(tree.name, [b["name"] for b in self._beats(draft)])
 
-    def test_the_years_lived_set_the_known_for_allowance(self) -> None:
+    def test_the_oldest_age_the_draft_may_reach_sets_the_known_for_allowance(self) -> None:
+        """The allowance is the oldest age's nine points whatever age is entered (#5202),
+        and two careers raise the age entered from nineteen to twenty-four."""
         draft = self._create_base_draft()
         draft.age = 19
         draft.save(update_fields=["age"])
         allowances = {b["name"]: b["allowance"] for b in self._beats(draft)}
-        self.assertEqual(allowances["What you were known for"], 1)
+        self.assertEqual(allowances["What you were known for"], 9)
         self.assertEqual(allowances["How you were raised"], 1)
         self.assertIsNone(allowances["What you carry"])
 
         response = self._sync(draft, [self.spied, self.killed])
-        self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn("1 career point on What you were known for", response.json()["detail"])
-
-        response = self.client.patch(self._draft_url(draft), {"age": 50}, format="json")
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(
-            {b["name"]: b["allowance"] for b in self._beats(draft)}["What you were known for"], 7
-        )
-        response = self._sync(draft, [self.spied, self.killed])
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(len(response.json()["distinctions"]), 2)
+        draft.refresh_from_db()
+        self.assertEqual(draft.age, 24)
 
     def test_a_life_from_the_grids_reaches_the_sheet(self) -> None:
         draft = self._create_base_draft(line_parent_name="Mother", other_parent_name="Father")

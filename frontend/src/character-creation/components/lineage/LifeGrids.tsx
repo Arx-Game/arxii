@@ -509,7 +509,10 @@ export function LifeGrids({ draft, copy }: Props) {
             cost: pick.cost,
           }))
         );
-    return { stage, label, rows };
+    // A stage with a career-point beat names the minimum age its careers set (#5202).
+    const minimumAge =
+      !stageUnknown(pool) && pool.some((beat) => beat.allowance_is_points && !beat.unknown);
+    return { stage, label, rows, minimumAge };
   });
 
   // The life's choices, by life stage, each with its signed price. They stand in the
@@ -519,11 +522,11 @@ export function LifeGrids({ draft, copy }: Props) {
   const ledger = (
     <section className="ledger" aria-label={life}>
       <h2 className="rail-label">{life}</h2>
-      {ledgerRows.every((s) => s.rows.length === 0) ? (
+      {ledgerRows.every((s) => s.rows.length === 0 && !s.minimumAge) ? (
         <p className="empty">{copy?.life_ledger_empty ?? 'Nothing chosen yet.'}</p>
       ) : (
         ledgerRows
-          .filter((s) => s.rows.length > 0)
+          .filter((s) => s.rows.length > 0 || s.minimumAge)
           .map((s) => (
             <div key={s.stage}>
               <div className="st">{s.label}</div>
@@ -535,6 +538,11 @@ export function LifeGrids({ draft, copy }: Props) {
                   </span>
                 </div>
               ))}
+              {s.minimumAge && (
+                <div className="row min-age">
+                  <span>{`Minimum age ${draft.age_min}`}</span>
+                </div>
+              )}
             </div>
           ))
       )}

@@ -37,11 +37,11 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 
+from world.checks.announce import AnnouncedRoll, roll_and_announce, unread_roll_line
 from world.checks.consequence_resolution import (
     apply_pool_deterministically,
     apply_resolution,
     resolve_pool_consequences,
-    select_consequence,
 )
 from world.checks.services import difficulty_points
 from world.checks.types import ResolutionContext
@@ -135,7 +135,7 @@ def resolve_trap_on_character(trap: Trap, character: Character) -> None:
     if not trap.is_hidden:
         trap.detected_by.add(sheet)
         return
-    pending = _resolve_trap_pool(
+    pending, announced = _resolve_trap_pool(
         trap, character, trap.detect_check_type, difficulty_points(trap.detect_difficulty_level)
     )
     trap.detected_by.add(sheet)
@@ -146,10 +146,13 @@ def resolve_trap_on_character(trap: Trap, character: Character) -> None:
     # acted on, not a fresh success_level sign check (a pool's "avoided" tier
     # need not be the outcome catalog's most-positive one).
     triggered = pending.selected_consequence.pk is not None
-    if triggered:
-        character.msg(f"You trigger {trap.name}!")
-    else:
-        character.msg(f"You spot {trap.name} and step carefully around it.")
+    told = (
+        f"You trigger {trap.name}!"
+        if triggered
+        else f"You spot {trap.name} and step carefully around it."
+    )
+    # Everyone in the room reads the roll in its row; outside a scene the roller is told the line.
+    character.msg("\n".join(filter(None, (unread_roll_line(announced), told))))
 
 
 def _resolve_trap_pool(
@@ -157,17 +160,19 @@ def _resolve_trap_pool(
     character: Character,
     check_type: CheckType,
     difficulty: int,
-) -> PendingResolution:
-    """Roll ``check_type`` and apply the selected consequence from the pool.
+) -> tuple[PendingResolution, AnnouncedRoll | None]:
+    """Roll ``check_type``, tell the room, and apply the selected consequence from the pool.
 
-    Returns the ``PendingResolution`` so callers (disarm) can branch on the
-    outcome tier without rolling twice.
+    Returns the ``PendingResolution`` so callers can branch on the outcome tier without
+    rolling twice, and the announcement of the roll (None for a character with no sheet).
     """
     consequences = resolve_pool_consequences(trap.consequence_pool)
-    pending = select_consequence(character, check_type, difficulty, consequences)
+    pending, announced = roll_and_announce(
+        character, check_type, difficulty, consequences, pool=trap.consequence_pool
+    )
     context = ResolutionContext(character=character, target=character)
     apply_resolution(pending, context)
-    return pending
+    return pending, announced
 
 
 def search_room_traps(character: Character, room_profile: RoomProfile) -> list[Trap]:

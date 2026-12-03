@@ -40,6 +40,10 @@ from decimal import Decimal
 TECHNIQUE_CAST_TEMPLATE_NAME = "Technique Cast"
 TECHNIQUE_CAST_CHECK_TYPE_NAME = "Technique Cast"
 TECHNIQUE_CAST_POOL_NAME = "Magic: Technique Cast"
+# The one check type every character with a Path rolls for a magic check (#5394). It holds no
+# trait row and no aspect row: the Path's stats and the technique's skill join the roll as
+# call-time terms (``world.magic.services.magic_skills.resolve_cast_check``).
+MAGIC_CHECK_TYPE_NAME = "Magic Check"
 
 # (outcome_tier_name, label, weight)
 _CAST_CONSEQUENCES = [
@@ -191,6 +195,48 @@ def get_standalone_cast_template():
 
     template = ActionTemplate.objects.filter(name=TECHNIQUE_CAST_TEMPLATE_NAME).first()
     return template or ensure_technique_cast_content()
+
+
+def ensure_magic_check_type():
+    """Get or create the shared "Magic Check" CheckType, with no trait and no aspect (#5394).
+
+    Unconditional, like the fallback check above (see the module docstring): a character
+    with a Path cannot roll a magic check without it, so it is never gated on authored
+    content. It weights nothing itself: the stats come from the roller's Path and the skill
+    from the technique, both at roll time.
+    """
+    from world.checks.models import CheckType  # noqa: PLC0415
+
+    check_type, _ = CheckType.objects.get_or_create(
+        name=MAGIC_CHECK_TYPE_NAME,
+        category=_ensure_prerequisite_magic_category(),
+        defaults={
+            "description": (
+                "The magic check of a character with a Path. The Path's stats and the "
+                "technique's skill are added when it is rolled."
+            ),
+            "is_active": True,
+        },
+    )
+    return check_type
+
+
+def get_magic_check_type():
+    """Return the shared "Magic Check" CheckType, creating it on first use (#5394).
+
+    Read through the natural-key index, so a repeat read in one process runs no query.
+    """
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    from world.checks.models import CheckType  # noqa: PLC0415
+    from world.magic.seeds_checks import MAGIC_CHECK_CATEGORY_NAME  # noqa: PLC0415
+
+    try:
+        return CheckType.objects.get_by_natural_key(
+            MAGIC_CHECK_TYPE_NAME, MAGIC_CHECK_CATEGORY_NAME
+        )
+    except ObjectDoesNotExist:
+        return ensure_magic_check_type()
 
 
 def get_standalone_cast_pool():

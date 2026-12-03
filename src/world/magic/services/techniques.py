@@ -52,6 +52,7 @@ from world.magic.types import (
     AnimaCostResult,
     ResonanceInvolvement,
     RuntimeTechniqueStats,
+    SoulfrayWarning,
     TechniqueUseResult,
 )
 from world.magic.types.burn import SurplusDraw
@@ -891,8 +892,10 @@ def calculate_effective_anima_cost(  # noqa: PLR0913
 
     ``lethal`` defaults to ``True`` so existing callers are unaffected. In a NON-LETHAL
     encounter (``lethal=False``) the effective cost is clamped to the caster's available
-    anima, so the deficit is always ``0`` (no overburn / life-force draw). This mirrors
-    the clamp in ``deduct_anima`` so the surfaced cost and the actual deduction agree.
+    anima, so the deficit here is always ``0`` (no overburn / life-force draw): it is the
+    life-force draw, not Soulfray's shortfall. The charge takes the cost before this clamp
+    (``AnimaCostResult.requested_cost``), and ``deduct_anima`` clamps the spend itself and
+    reports the shortfall (#5397).
     """
     control_delta = runtime_control - runtime_intensity
     effective_cost = max(base_cost - control_delta, 0) + max(strain_commitment, 0)
@@ -1224,7 +1227,8 @@ def cast_pull_context(
     The one builder the charge, the cast's applicable threads and the pull picker all use.
     The traits the cast rolls (#4450) are in it: a TRAIT thread on the caster's stat or
     skills, or on the technique skill, is in this action. So is the caster's room
-    (``location_id``), which a SANCTUM thread anchors to.
+    (``location_id``), which a SANCTUM thread anchors to. The roll's terms go with it, so
+    a pull's worth check can borrow the Path's stat (#5394).
     """
     from world.magic.services.magic_skills import cast_involved_trait_ids  # noqa: PLC0415
     from world.magic.types.pull import PullActionContext, involved_rooms  # noqa: PLC0415
@@ -1236,6 +1240,7 @@ def cast_pull_context(
         involved_traits=cast_involved_trait_ids(cast_check),
         target=target,
         check_type=cast_check.check_type if cast_check is not None else None,
+        extra_traits=cast_check.extra_traits if cast_check is not None else (),
     )
 
 
@@ -1736,6 +1741,7 @@ def _calculate_technique_cost(  # noqa: PLR0913
         control_delta=runtime_cost.control_delta,
         current_anima=anima_current,
         deficit=max(actual_cost - anima_current, 0),
+        requested_cost=requested_cost,
     )
     effective_strain = min(strain_commitment, actual_cost) if not lethal else strain_commitment
     return stats, anima, cost, effective_strain, plan
@@ -1762,6 +1768,36 @@ def preview_technique_anima_cost(
         preferred_resonance=None,
     )
     return cost
+
+
+def soulfray_warning_for_cast(  # noqa: PLR0913
+    character: ObjectDB,
+    technique: Technique,
+    *,
+    strain_commitment: int = 0,
+    lethal: bool = True,
+    apply_variant: bool = True,
+    preferred_resonance: Resonance | None = None,
+) -> SoulfrayWarning | None:
+    """The Soulfray warning ``use_technique`` would raise for this cast, with no side effects.
+
+    Prices the cast the way the charge does, so a pre-flight gate (the scene cast, the combat
+    declaration) and the gate inside ``use_technique`` agree: a cast that costs more anima
+    than she has names the stage its shortfall would leave her in (#5397).
+    """
+    from world.magic.services import soulfray as soulfray_services  # noqa: PLC0415
+
+    _stats, anima, cost, _strain, _plan = _calculate_technique_cost(
+        character=character,
+        technique=technique,
+        strain_commitment=strain_commitment,
+        lethal=lethal,
+        apply_variant=apply_variant,
+        preferred_resonance=preferred_resonance,
+    )
+    return soulfray_services.get_soulfray_warning(
+        character, requested_cost=cost.cost_before_clamp, anima=anima, lethal=lethal
+    )
 
 
 def _strain_power_bonus(effective_strain: int, strain_config, strain_power_enabled: bool) -> int:
@@ -2071,7 +2107,9 @@ def _cast_resonance_worth(  # noqa: PLR0913 - one roll's inputs, all keyword
         return rolled_worth[cast_resonance.affinity_id]
     if cast_check is None:
         cast_check = resolve_cast_check(character, technique)
-    stat = act_stat(cast_check.check_type) if cast_check is not None else None
+    stat = (
+        act_stat(cast_check.check_type, cast_check.extra_traits) if cast_check is not None else None
+    )
     return roll_spend_worth(sheet, cast_resonance.affinity, stat=stat)
 
 
@@ -2124,7 +2162,11 @@ def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
     resolved_check = (
         cast_check if cast_check is not None else resolve_cast_check(character, technique)
     )
-    stat = act_stat(resolved_check.check_type) if resolved_check is not None else None
+    stat = (
+        act_stat(resolved_check.check_type, resolved_check.extra_traits)
+        if resolved_check is not None
+        else None
+    )
     worth = roll_edge_worths(
         sheet=sheet, parts=parts, target_affinity=target_affinity, known=known, stat=stat
     )
@@ -2425,7 +2467,9 @@ def _complete_technique_cast(  # noqa: PLR0913
     defer_place_lines: bool = False,
 ) -> TechniqueUseResult:
     """Deduct anima, resolve the cast, and emit all post-cast effects."""
-    deficit = deduct_anima(character, cost.effective_cost, lethal=lethal)
+    # The cost before a non-lethal clamp: deduct_anima clamps the spend itself and reports the
+    # shortfall, which Soulfray counts (#5397).
+    deficit = deduct_anima(character, cost.cost_before_clamp, lethal=lethal)
     # #5125: the call-up's anima rode the one deduct above; now its call-up row and the
     # room's line, before the cast resolves.
     substance_call_up = None
@@ -2748,7 +2792,11 @@ def use_technique(  # noqa: PLR0913
         preferred_resonance=preferred_resonance,
     )
     strain_power_bonus = _strain_power_bonus(effective_strain, strain_config, strain_power_enabled)
-    soulfray_warning = get_soulfray_warning(character)
+    # The cost before a non-lethal clamp: a cast that costs more than she has starts Soulfray,
+    # and the warning names the stage that shortfall would leave her in (#5397).
+    soulfray_warning = get_soulfray_warning(
+        character, requested_cost=cost.cost_before_clamp, anima=anima, lethal=lethal
+    )
     if soulfray_warning and not confirm_soulfray_risk:
         # A pull this action already paid for was rolled, and no cast follows it now.
         finish_place_resists(character, prior_place_resists)

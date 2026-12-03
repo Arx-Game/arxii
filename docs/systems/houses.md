@@ -234,8 +234,8 @@ MOST_POWERFUL_GIFTED plug. `HousesServiceError.user_message` on refusals.
   peer: org, recognition rules, succession law, crown fealty, ducal title,
   domain + farmland holding; plus `seed_nobiliary_particles()` upserting the
   canon particle table onto every authored realm by theme (#3261 — Arx
-  deliberately gets none). **Founder demo ladder** (#3983 Plan B Task 7,
-  `_seed_demo_founder_ladder`): a Kingdom-tier rung the demo house holds
+  deliberately gets none). **Definer demo ladder** (#3983 Plan B Task 7,
+  `_seed_demo_definer_ladder`): a Kingdom-tier rung the demo house holds
   (`plant_rung(tier=KINGDOM, held_by=house)` — the pre-existing ducal title
   above predates `plant_rung` and has no Area chain of its own to hang a
   vassal duchy off), then one unclaimed duchy chain under it, one undefined
@@ -244,7 +244,7 @@ MOST_POWERFUL_GIFTED plug. `HousesServiceError.user_message` on refusals.
   — so `GET .../ladder/?for=founder` lists a claimable duchy under a
   published liege (see ADR-0315 for what `claim_grants` on it swallows).
   `_ensure_demo_capital` marks (or plants) a CITY-level `Area` as the realm's
-  `is_capital` row, since the founder Estate leaf gates on one existing.
+  `is_capital` row, since the definer Estate leaf gates on one existing.
 - **Persona/web (#3261):** `PersonaSerializer.display_name` renders the
   particled name at the persona's preferred degree (non-primary faces stay
   bare — a mask never leaks the née segment); `POST
@@ -255,8 +255,15 @@ MOST_POWERFUL_GIFTED plug. `HousesServiceError.user_message` on refusals.
 ## House creator (Phase D)
 
 CG-only (Apostate ruling): a claim defines the house *retroactively* — the
-character has always been its representative. Founding a brand-new house in
+character has always been its representative. Creating a brand-new house in
 play (ennoblement, new lands) is a separate future loop.
+
+Vocabulary (#4982, owner ruling 2026-11-03): a player in CG never founds a house. They
+take an **undefined house**, one with centuries of history, and **define** it by writing its lore;
+the player character doing so is the **definer**. The old word survives only in wire, storage and
+database names: `HouseClaim.founder_relation` and `founder_is_heir`, the ladder's `?for=founder`
+query value and the browser draft's `almanach-founder-<id>` localStorage key. See the societies
+glossary's Undefined House, Define (a house) and Definer entries.
 
 `SuccessionLaw`, `HoldingKind`, `HouseTemplate` and `HouseFeature` all joined
 `CONTENT_MODELS` in #2875 (same shape as `HouseCharterQuestion`/
@@ -276,7 +283,7 @@ describes.
 
 - **`HouseTemplate`**: realm recipe, name-pattern regex (the realm's naming
   conventions as an automated gate), `kind` (FK `roster.FamilyKind`, #3617; the
-  kind the founded family gets), per-axis principle ranges, society, liege,
+  kind the new family gets), per-axis principle ranges, society, liege,
   succession law, holdings package, `starting_kin_slots`. **Authored content
   (#2875):** carries `NaturalKeyMixin` (`name`) + `CreditedContent` and is
   registered in `CONTENT_MODELS`; a realm's charter recipe is the lore repo's
@@ -293,9 +300,9 @@ describes.
   `HouseTemplate.liege` is the fallback only when no ancestor is held or the
   title is landless — the Liege rule, #3983) + the whole
   claimed seat chain (plus any loose baronies it swallows, `claim_grants` —
-  #3983 Plan B, see "Founder claims" below) seated via `assign_holder` + the
-  founder-written kin tree placed relative to the head of house + the
-  founder's own node placed by `HouseClaim.founder_relation` + the holdings
+  #3983 Plan B, see "Definer claims" below) seated via `assign_holder` + the
+  definer-written kin tree placed relative to the head of house + the
+  definer's own node placed by `HouseClaim.founder_relation` + the holdings
   package materialized on the seat domain + a `KinSlotPool` for future kin
   app-ins + an optional estate (`plan_estate`, under the realm's capital
   Area) + the house's ORG player channel (#3299). Approval alone creates nothing — an abandoned
@@ -327,11 +334,11 @@ generalized past nobles) plus the four catalogs it draws on.
   principle ranges, `starting_kin_slots`, required `org_type`), its
   `default_succession_law` (a `SuccessionLaw` row, now nullable: only a title-path
   template needs one), its `holdings` (a set of `HoldingKind` rows materialized on
-  the seat domain at founding, title path only), its `features` (a set of
+  the seat domain when the house is defined, title path only), its `features` (a set of
   `HouseFeature` rows stamping structural cultural facts on every house of this
   template, no player input), and its `charter_questions` (a set of
   `HouseCharterQuestion` rows, each with its own `HouseCharterOption` catalog,
-  the required choices a founder answers at CG).
+  the required choices a definer answers at CG).
 - **`org_type`** (FK `OrganizationType`, required, #3648): the organization type a
   family of this template gets. Exports by the type's natural key and resolves on
   load against the prerequisite anchors, which now include `commoner_family`
@@ -362,14 +369,14 @@ generalized past nobles) plus the four catalogs it draws on.
   `CROWN_ORG_NAME`/`SOCIETY_NAME` in `world/seeds/houses.py`. A charter
   author picks the realm's existing Crown organization and Society by name;
   they do not author new ones as part of the charter.
-- **Founding copies the charter, it does not reference it live:** CG
+- **Defining a house copies the charter, it does not reference it live:** CG
   finalization's `materialize_house_claim` reads the approved `HouseClaim`'s
   template and stamps a one-time copy into play state: a `Family`, an
   `Organization` sworn to the template's `liege`, `OrganizationFeature` rows
-  for each template feature, `OrganizationFacet` rows for the founder's
+  for each template feature, `OrganizationFacet` rows for the definer's
   picks, and the template's `holdings` package materialized on the title's
-  seat `Domain`. Editing the `HouseTemplate` after a house has founded off it
-  never changes that house; it only changes what the next founder sees.
+  seat `Domain`. Editing the `HouseTemplate` after a house has been defined from it
+  never changes that house; it only changes what the next definer sees.
 - **Vacancies (#3648, ADR-0273):** `societies.Vacancy` is an opening on an already-
   materialized family's org, not part of the charter itself: it belongs to one
   staff-minted family, not to the Family Template every family of that type shares.
@@ -399,7 +406,7 @@ two shapes; see Recipe 7 in `docs/systems/family-authoring-recipes.md`.
   "House Vice" while only the Cinderi template carries a diaspora choice);
   `HouseCharterOption` rows are its catalog. **Catalog-only by
   design** — no free-text answer path (ADR-0101). `HouseClaimFacet` records
-  the founder's picks; `_validate_facet_picks` refuses submission unless
+  the definer's picks; `_validate_facet_picks` refuses submission unless
   every attached definition is answered within [min, max] with active options
   of that definition.
   - **The catalog is lore-repo content (#2868).** Both models carry
@@ -415,7 +422,7 @@ two shapes; see Recipe 7 in `docs/systems/family-authoring-recipes.md`.
     card can link its lore. This is a *property of the catalog row*, NOT a
     grant: picking a Quiddity does not award the entry to a character, which is
     what the `*CodexGrant` models do. `HouseCharterQuestion` has no such FK —
-    the definition is the question the founder answers, not a lore subject.
+    the definition is the question the definer answers, not a lore subject.
   - **An option is a typed thing (#4205, ADR-4205).** Beside `codex_entry` (the
     lore target: a founding battle, a tradition), `HouseCharterOption.being`
     (`WorshippedBeing`, PROTECT) says the option IS a god or a totem. `clean()`
@@ -438,7 +445,7 @@ two shapes; see Recipe 7 in `docs/systems/family-authoring-recipes.md`.
     `patron_being_id` on `almanach_edit_house` (`_apply_patron`, `None` clears).
     `build_family_org(patron=...)` writes `Organization.patron` in the same
     transaction as the facets, on the title path and the name path alike.
-    Fixed at founding; afterwards only staff change it. The worship is not set by
+    Fixed when the house is defined; afterwards only staff change it. The worship is not set by
     a migration (it is content): staff set it in the question's admin page, and
     a patron question without one offers no gods.
   - **Reads.** Every house surface emits a pick through one reader,
@@ -458,7 +465,7 @@ two shapes; see Recipe 7 in `docs/systems/family-authoring-recipes.md`.
 - **Feature** — a structural cultural FACT, no player input.
   `HouseFeature` (name, unique `slug` as the stable code anchor, player-facing
   description) attaches via `HouseTemplate.features`; at CG it orients the
-  founder ("a house of this charter keeps a Black Ledger"), in play it is the
+  definer ("a house of this charter keeps a Black Ledger"), in play it is the
   anchor future systems key off (`org.features` has slug `black-ledger` — data
   row + slug, never a bespoke code path). **Authored content (#2875):**
   carries `NaturalKeyMixin` (`name`) + `CreditedContent` and is registered in
@@ -466,7 +473,7 @@ two shapes; see Recipe 7 in `docs/systems/family-authoring-recipes.md`.
   `HouseCharterOption` below.
 - **Shared stylings** — `Organization.words/colors/sigil_description`
   (org-level: gangs and guilds get them free), collected as required claim
-  inputs. Land writing is a separate, structured surface: see "Founder
+  inputs. Land writing is a separate, structured surface: see "Definer
   claims" below (`HouseClaimLand`, #3983 Plan B — supersedes the old
   free-text `HouseClaim.lands_writeup` field, dropped in migration 0157).
 - **Days of remembrance** (`OrganizationObservance`, #4206) — a house's own
@@ -474,7 +481,7 @@ two shapes; see Recipe 7 in `docs/systems/family-authoring-recipes.md`.
   `display_order`; unique per org on date + name), the same shape as a god's
   `WorshipFeastDay`. A styling, not an aspect: free prose with no catalog
   behind it, which is exactly where ADR-0101 confines free text. Zero or more
-  per house. The founder writes them on the House chapter beside the words and
+  per house. The definer writes them on the House chapter beside the words and
   sigil (`HouseClaimObservance` rows on the claim, `ClaimObservanceDraft` in
   `types.py`, `observances` on the nested submit body; the claim gate
   `validate_observances` requires a name, a month 1..12, a day 1..31 and no
@@ -646,7 +653,7 @@ actions telnet would.
   primary `FealtyEdge` (and its tithe) is not this rung's to delete. Returns the count moved.
   An oath to a `pledged_liege` is never re-homed by land (#4983).
 - **`move_rung(title, new_parent, *, force=False) -> Title`** — reparents a rung's `Area`; a held
-  subtree moves only with `force=True`, after which `_reswear_after_move` re-swears the moved
+  subtree moves only with `force=True`, after which `_swear_again_after_move` re-swears the moved
   chains by containment, pledged oaths excepted (#4983).
 
 The region map's border tools (#4988, `docs/systems/areas.md`: Adjust and the seat drag) are
@@ -779,7 +786,7 @@ kingdom | potential
   household member as a filled retainer `Vacancy` at the house's `Household` rank (minted
   lazily,
   one tier below the org's current lowest rank, the first time a household member needs it). Never
-  a `kin_node`/`kin_pool` Vacancy — that link is what marks an appable kin slot a founder can claim
+  a `kin_node`/`kin_pool` Vacancy — that link is what marks an appable kin slot a definer can claim
   at CG, and a household member is staff/service-placed, never appable (ADR-0311). A sheeted
   kinsperson with a primary persona additionally gets a real `OrganizationMembership` at the
   Household rank. `position` titles a named place (a Steward); left blank it falls back to the
@@ -800,15 +807,15 @@ kingdom | potential
 
 ### Reads
 
-- **`ladder_for_realm(realm, *, for_founder=False) -> LadderPayload`** — one `LadderRow` per
+- **`ladder_for_realm(realm, *, for_definer=False) -> LadderPayload`** — one `LadderRow` per
   `Title` in the realm (state, seat, demesne, vassals, sworn-to, per-tier unclaimed counts).
   `chain_top_id` is the title_id of the chain top a row belongs to (itself, for a top; a title
   with no `seat_domain` is always its own top, #4237): that is what a client keys chain
   membership on, because `comes_with` carries the top's NAME and is
-  therefore `""` for an undefined top — exactly the rows a founder claiming an undefined slot most
+  therefore `""` for an undefined top — exactly the rows a definer claiming an undefined slot most
   needs grouped. `claimant_name` is the first `TitleClaim` on the rung, the character's key or
   the house's name (`""` when nothing contests it); `station` rides on every row (#4983).
-  `for_founder=True` hides any rung whose own house, or any held house above it, isn't published
+  `for_definer=True` hides any rung whose own house, or any held house above it, isn't published
   yet — an unclaimed rung stays visible as long as nothing unpublished sits above it.
 - **`document_for_house(house, *, viewer, staff) -> HouseDocument`** — the whole Almanach house
   page in one read: `house` (the charter block), `family` (viewer-gated kinship tree, same
@@ -902,7 +909,7 @@ from individual members' `OrganizationMembership.exiled_at` rows (ADR-0313). A s
 claim on a title another house holds is a `TitleClaim` row with `house` set (#4983 moved it off
 `Title.claimant_org`); no service presses a claim into a holder change yet. `Organization.published_at`
 (null = draft) is the Almanach's own visibility flag, set/cleared by `publish_house`/
-`unpublish_house` — see "Ladder rules" above for how a `for_founder` read hides unpublished rungs.
+`unpublish_house` — see "Ladder rules" above for how a `for_definer` read hides unpublished rungs.
 
 **Dormancy (#5069 slice 3, ADR-5069-A).** `Organization.dormant_since` (null = awake) marks a
 house nobody plays. `houses.dormancy.mark_dormant_houses` runs first in `run_weekly_economy`:
@@ -918,9 +925,9 @@ event-driven: `wake_houses_for(account)` from `Account.at_post_login` and from
 never dormant: nobody can app into it and hoard. `dormant_since` is admin and staff API only.
 Every phase of the weekly run logs rows touched and wall time (the tick budget).
 
-### Founder claims: kin placement + claim grants (Plan B, #3983)
+### Definer claims: kin placement + claim grants (Plan B, #3983)
 
-A founder's claim writes more than a title now — a whole kin tree and land
+A definer's claim writes more than a title now — a whole kin tree and land
 writeup, nested under the `HouseClaim` row (`world/societies/houses/types.py`
 carries the plain, model-free draft shapes a serializer builds):
 
@@ -957,8 +964,8 @@ carries the plain, model-free draft shapes a serializer builds):
   last step of character creation.
 - **`record_kin(*, house, name, relation, ..., node=None) -> tuple[Kinsperson, Vacancy | None]`**
   (`almanach.py`) — the shared kin-writing engine both `AlmanachEditKinAction`
-  (below) and founder finalize place a node through. Creates a fresh
-  `Kinsperson` unless `node` is given (letting the founder's own already-
+  (below) and definer finalize place a node through. Creates a fresh
+  `Kinsperson` unless `node` is given (letting the definer's own already-
   existing node be placed by whatever `founder_relation` names); a blank
   `name` on a freshly created node marks a future app-in slot
   (`is_appable=True`, no sheet — the exact shape `open_slots_for` surfaces).
@@ -975,31 +982,31 @@ carries the plain, model-free draft shapes a serializer builds):
   once, `assign_holder` on the chain top (which seats every chain member at
   once) and on each loose-barony extra individually (`assign_holder` refuses
   a title that isn't its own chain's top); land rows then `name_rung` an
-  undefined title and `describe_demesne` whichever rungs the founder wrote
+  undefined title and `describe_demesne` whichever rungs the definer wrote
   land for. Kin place in order — head, then parents, then grandparents, then
   spouse, then siblings, then children, then wards — each via `record_kin`,
   while each POSITION row becomes an open post
-  (`open_household_position`); the founder's own node places last, by
-  `HouseClaim.founder_relation` (HEAD places the founder directly; anything
-  else places the already-written HEAD row first and the founder relative to
+  (`open_household_position`); the definer's own node places last, by
+  `HouseClaim.founder_relation` (HEAD places the definer directly; anything
+  else places the already-written HEAD row first and the definer relative to
   it, always on `MembershipBasis.BORN` for a CHILD/SIBLING/parent placement —
-  a legitimized basis would style the founder's own name with the taken-in
+  a legitimized basis would style the definer's own name with the taken-in
   particle). `HouseClaim.founder_is_heir` stays a claim fact only — `Title` has no
   heir field of its own (`SuccessionLaw.chosen_heir` is a different, law-level
   concept), so nothing writes it anywhere yet. An optional estate
   (`plan_estate`) plants under the draft's (or the sheet's) starting realm's
   capital `Area`.
 
-### Founder mode (#3983 Plan B Task 7)
+### Definer mode (#3983 Plan B Task 7)
 
-The CG-facing surface built on top of "Founder claims" above: a founder picks a seat off the
+The CG-facing surface built on top of "Definer claims" above: a definer picks a seat off the
 realm's own feudal ladder, writes the house's charter/kin/lands/estate in the browser, and submits
 once. Nothing server-side exists before that submit — see ADR-0314 (the browser-draft rule): the
-whole journey lives in `localStorage` (`frontend/src/almanach/founder/founderDraft.ts`), and a
-founder who abandons the Lineage stage leaves no `HouseClaim` row behind, only the `CharacterDraft`
+whole journey lives in `localStorage` (`frontend/src/almanach/definer/definerDraft.ts`), and a
+definer who abandons the Lineage stage leaves no `HouseClaim` row behind, only the `CharacterDraft`
 itself.
 
-- **Reads, and their permissions** — every founder read sits under `/api/almanach/` or
+- **Reads, and their permissions** — every definer read sits under `/api/almanach/` or
   `/api/character-creation/`, gated per endpoint (not a blanket staff-only surface — see the API
   section below for the full split): `AlmanachRealmViewSet` (`/api/almanach/realms/`,
   `/ladder/?for=founder`, `/charter/`) is open to any authenticated account, same for
@@ -1010,13 +1017,13 @@ itself.
   options, minus the two the ladder also hides: a title whose containment liege is unpublished, and
   a title that is only an internal member of its own chain (`_validate_seat_gates` would refuse
   either on submit, so neither is a real target here).
-- **The charter** (`charter_for_realm(realm) -> RealmCharter`, `almanach_reads.py`) — the founder's
+- **The charter** (`charter_for_realm(realm) -> RealmCharter`, `almanach_reads.py`) — the definer's
   defaults BEFORE any claim exists, read straight off the realm's tier-less fallback
   `HouseTemplate` (or its first by name): `succession_law` (`{name, codex_entry_id}`),
   `particle` (the realm's blank-floor Noble particle, `{born, taken_in}`), `quiddity_prompt` (the
   template's first charter question's prompt), and `capital_name` (`Area.objects.filter(realm=
-  realm, is_capital=True).first()`, `""` when the realm has none yet — the founder Estate leaf
-  reads this to show where an estate will sit before the founder writes anything).
+  realm, is_capital=True).first()`, `""` when the realm has none yet — the definer Estate leaf
+  reads this to show where an estate will sit before the definer writes anything).
 - **The nested submit payload** — `POST /api/character-creation/drafts/{id}/house-claim/`
   (`HouseClaimSubmitSerializer`), one call carrying the whole claim:
 
@@ -1056,17 +1063,17 @@ itself.
   |-----|------|
   | `Family` + `Organization` (+ rank ladder + fealty) | via `build_family_org`, same seam the name-path family builder uses |
   | `Organization.words`/`colors`/`sigil_description`/`*_override` | the six stylings/principles |
-  | `CharacterSheet.family` | the founder's own sheet joins the new family |
+  | `CharacterSheet.family` | the definer's own sheet joins the new family |
   | `Title.house`/`is_claimable` on the whole `claim_grants(title)` list | `assign_holder` on the chain top, again per loose-barony extra |
   | `Area.name`/`Domain.name` on an undefined land row | `name_rung` |
-  | `Domain.description`/`hall`/`land_shapes` | `describe_demesne`, only where the founder wrote something |
+  | `Domain.description`/`hall`/`land_shapes` | `describe_demesne`, only where the definer wrote something |
   | `HoldingKind` rows on the seat `Domain` | `add_holding` per `template.holdings` |
-  | `Kinsperson`/`FamilyMembership`/parentage/union edges | `record_kin`, head first, then parents, grandparents, spouse, siblings, children, household — then the founder's own node, by `founder_relation` |
+  | `Kinsperson`/`FamilyMembership`/parentage/union edges | `record_kin`, head first, then parents, grandparents, spouse, siblings, children, household — then the definer's own node, by `founder_relation` |
   | `Title.holder` | the placed head-of-house node |
   | `Area` (+ `LocationOwnership`) for an optional estate | `plan_estate`, under the draft's (or sheet's) realm capital |
   | House ORG channel | `provision_org_channel` (#3299) |
 - **Admin review** (`HouseClaimAdmin`, `world/societies/admin.py`) — `HouseClaimFacetInline`/
-  `HouseClaimKinInline`/`HouseClaimLandInline` render the founder's whole write-up read-only on the
+  `HouseClaimKinInline`/`HouseClaimLandInline` render the definer's whole write-up read-only on the
   review queue (`can_delete=False`, no add permission); `approve_claims`/`reject_claims` actions run
   `approve_house_claim`/`reject_house_claim`. Approval is the human greenlight only — materialization
   still waits for CG finalization, so approving a claim never creates rows by itself.
@@ -1121,7 +1128,7 @@ In the staff UI, `almanach_name_rung` is called from the rung's domain page
 (`/staff/almanach/titles/<id>`, `TitlePage`): an unnamed rung gets a Name field, a named one
 Rename (#4612). The realm ladder links every rung's name, and the `Undefined` chip of an unnamed
 one, to that page (`LadderTable`'s `rowHref`); selecting a row for the plant/batch savebar is the
-tier label's job there. The Founder Almanach passes no `rowHref`, so its names stay selection
+tier label's job there. The Definer Almanach passes no `rowHref`, so its names stay selection
 buttons.
 
 The same page seats an existing house: a "house" select and Seat button, offered only on a
@@ -1137,7 +1144,7 @@ under (a select of the realm's rungs) and, while unheld, Delete rung (second pre
 realm ladder after) (#4617).
 
 `AlmanachEditKinAction` mints a new family-tree/household node on create (`kinsperson_id`
-absent, via `almanach.record_kin` — see "Founder claims" above, the same engine founder finalize
+absent, via `almanach.record_kin` — see "Definer claims" above, the same engine definer finalize
 uses), or edits an existing one (`kinsperson_id` given). An update touches ONLY a plain field
 (name/gender_id/age/is_deceased/believed_deceased) whose kwarg was actually passed — an absent
 kwarg leaves the value untouched, and a `gender_id` passed as falsy still clears the gender, since
@@ -1161,7 +1168,7 @@ since it titles its own row.
 ### API (`almanach_views.py`, `almanach_urls.py`)
 
 DRF viewsets under `/api/almanach/`, permissioned per endpoint rather than a blanket staff-only
-surface — Plan B Task 3 opened the reads a founder mid-draft needs (fixed here per "Docs Are
+surface — Plan B Task 3 opened the reads a definer mid-draft needs (fixed here per "Docs Are
 Directives": this section previously read staff-only across the board):
 
 - `AlmanachRealmViewSet` — `IsAuthenticated` (any logged-in account): `GET /api/almanach/realms/`,
@@ -1181,7 +1188,7 @@ Directives": this section previously read staff-only across the board):
   opening and closing go through the two actions above, or the admin (its add form and
   Close action call the same service).
 
-Founder-facing house-claim endpoints live under `/api/character-creation/` instead (see "Founder
+Definer-facing house-claim endpoints live under `/api/character-creation/` instead (see "Definer
 mode" above): `GET`/`POST /api/character-creation/drafts/{id}/house-claim/` and `GET
 /api/character-creation/house-titles/` (`ClaimableTitleViewSet`).
 

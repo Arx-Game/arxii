@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import contextmanager
 import contextvars
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -18,13 +19,14 @@ from django.db.models import Prefetch, Q, Sum
 
 from typeclasses.characters import Character
 from world.checks.constants import ModifierLane
-from world.checks.modifier_values import ValueTable, load_baselines, load_value_table
-from world.checks.services import (
-    chart_has_success_outcomes,
-    difficulty_points,
-    load_difficulty_tables,
-    preview_check_difficulty,
+from world.checks.display import (
+    CheckCard,
+    describe_check,
+    hidden_consequence_ids,
+    pool_rows,
 )
+from world.checks.modifier_values import ValueTable, load_baselines, load_value_table
+from world.checks.services import difficulty_points, load_difficulty_tables
 from world.conditions.services import (
     condition_capability_contributions,
     thread_passive_capability_grants,
@@ -53,7 +55,6 @@ from world.mechanics.constants import (
     SOURCE_TYPE_UNKNOWN,
     STAT_CATEGORY_NAME,
     CapabilitySourceType,
-    DifficultyIndicator,
 )
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.models import (
@@ -62,6 +63,7 @@ from world.mechanics.models import (
     ChallengeApproach,
     ChallengeInstance,
     ChallengeTemplate,
+    ChallengeTemplateProperty,
     CharacterModifier,
     ModifierCategory,
     ModifierSource,
@@ -87,14 +89,19 @@ from world.traits.models import CharacterTraitValue, Trait
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from actions.types import WeightedConsequence
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
-    from world.checks.services import DifficultyTables
+    from world.checks.types import (
+        ExtraTraitTerm,
+        ModifierBreakdown as CheckModifierBreakdown,
+    )
     from world.classes.models import Aspect
     from world.conditions.models import DamageType
     from world.covenants.models import CovenantRole
     from world.covenants.style_fit import StyleGearReach
     from world.items.models import EquippedItem, ItemInstance
+    from world.mechanics.challenge_resolution import BreakdownKey
     from world.mechanics.engagement import CharacterEngagement
 
 
@@ -336,6 +343,7 @@ def get_modifier_breakdown(
         )
         .select_related(
             "source__distinction_effect__distinction",
+            "source__character_distinction__distinction__path_aspect_grant",
             "source__feature_marking",
             "source__feature_trait",
         )
@@ -349,12 +357,15 @@ def get_modifier_breakdown(
     # ``distinction_effect``); *recognized* non-distinction sources — residence comfort,
     # achievement rewards, future equipment — contribute a flat value. Rows that are neither
     # (an UNKNOWN source: an orphaned distinction whose effect was SET_NULL, or a bare marker-less
-    # source) still contribute nothing, preserving #909 — they're in neither list.
+    # source) still contribute nothing, preserving #909 — they're in neither list. A path
+    # aspect grant's row (Capable Mentor, #5316) names its pick and no effect, like an
+    # orphan, and is a flat addend because its card carries the grant.
     distinction_mods = [mod for mod in modifiers if mod.source.distinction_effect is not None]
     other_mods = [
         mod
         for mod in modifiers
         if mod.source.source_type not in (SOURCE_TYPE_DISTINCTION, SOURCE_TYPE_UNKNOWN)
+        or mod.source.is_path_aspect_grant
     ]
 
     if not distinction_mods and not other_mods:
@@ -580,9 +591,7 @@ def equipment_walk_parts(
     return EquipmentWalkParts(
         item_part=(
             passive_facet_bonuses(character, target)
-            + passive_facet_crossing_bonuses(character, target)
             + passive_mantle_bonuses(character, target)
-            + passive_mantle_crossing_bonuses(character, target)
             + passive_motif_style_bonuses(character, target)
         ),
         vow_part=(
@@ -603,21 +612,17 @@ def equipment_walk_target_ids(sheet: CharacterSheet) -> set[int]:
     * worn facets' and mantles' tier-0 pulls, and the motif's style coherence, reach only a
       target whose ``target_resonance`` is one of those threads' or the motif's resonances;
     * a worn facet's ``FacetEffectBonus`` rows name their own targets;
-    * a facet or mantle thread's crossing choices reach the targets of their conditions'
-      ``ConditionModifierEffect`` rows;
     * engaged primary covenant roles reach the targets of their ``CovenantRoleBonus`` and
       ``VowStatScaling`` rows (the anchor role's too) and of any ``CovenantLevelBonus`` row.
 
     The cached thread, equipment and covenant handlers decide which of these reads run, so a
     character with no thread, worn style or engaged role runs none.
     """
-    from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
     from world.covenants.models import (  # noqa: PLC0415
         CovenantLevelBonus,
         CovenantRoleBonus,
         VowStatScaling,
     )
-    from world.magic.models.crossing import CrossingChoice  # noqa: PLC0415
 
     char = sheet.character
     if not isinstance(char, Character):  # threads/equipped_items are Character-only
@@ -641,14 +646,6 @@ def equipment_walk_target_ids(sheet: CharacterSheet) -> set[int]:
             FacetEffectBonus.objects.filter(
                 facet_id__in={thread.target_facet_id for thread in facet_threads}
             ).values_list("target_id", flat=True)
-        )
-    if threads:
-        target_ids.update(
-            ConditionModifierEffect.objects.filter(
-                condition_id__in=CrossingChoice.objects.filter(thread__in=threads).values(
-                    "option__condition_template"
-                )
-            ).values_list("modifier_target_id", flat=True)
         )
     roles = char.covenant_roles.currently_engaged_primary_roles()
     if roles:
@@ -771,43 +768,6 @@ def _facet_effect_bonus_total(
     return total
 
 
-def passive_facet_crossing_bonuses(sheet: object, target: ModifierTarget) -> int:
-    """Sum ConditionModifierEffect from FACET thread crossing choices (wear-gated).
-
-    For each FACET-kind thread with crossing choices, checks if the character
-    is wearing an item with the anchor facet. If so, reads the choice's
-    option.condition_template's ConditionModifierEffect rows for ``target``
-    and sums them.
-
-    Composes with ``passive_facet_bonuses`` in ``equipment_walk_total`` —
-    the crossing buff is a personal layer on top of the global tier-0 passive.
-    """
-    from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
-    from world.magic.constants import TargetKind  # noqa: PLC0415
-    from world.magic.models.crossing import CrossingChoice  # noqa: PLC0415
-
-    char = sheet.character
-    if not isinstance(char, Character):  # threads/equipped_items are Character-only
-        return 0
-    total = 0
-    for thread in char.threads.threads_of_kind(TargetKind.FACET):
-        matching = char.equipped_items.item_facets_for(thread.target_facet)
-        if not matching:
-            continue
-        choices = CrossingChoice.objects.filter(thread=thread).select_related(
-            "option__condition_template"
-        )
-        for choice in choices:
-            template = choice.option.condition_template
-            effects = ConditionModifierEffect.objects.filter(
-                condition=template,
-                modifier_target=target,
-            )
-            for effect in effects:
-                total += effect.value
-    return total
-
-
 def passive_mantle_bonuses(sheet: object, target: ModifierTarget) -> int:
     """Sum tier-0 FLAT_BONUS contributions from attuned mantle threads (Spec D §5.2).
 
@@ -841,40 +801,6 @@ def passive_mantle_bonuses(sheet: object, target: ModifierTarget) -> int:
         for effect in effects:
             base = effect.flat_bonus_amount or 0
             total += base * max(1, thread.level)
-    return total
-
-
-def passive_mantle_crossing_bonuses(sheet: object, target: ModifierTarget) -> int:
-    """Sum ConditionModifierEffect from MANTLE thread crossing choices (always-on).
-
-    For each MANTLE-kind thread with crossing choices, reads the choice's
-    option.condition_template's ConditionModifierEffect rows for ``target``
-    and sums them. Always-on -- the thread IS the attunement bond, so the
-    crossing buff is active regardless of whether the mantle item is equipped.
-
-    Composes with ``passive_mantle_bonuses`` in ``equipment_walk_total`` --
-    the crossing buff is a personal layer on top of the global tier-0 passive.
-    """
-    from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
-    from world.magic.constants import TargetKind  # noqa: PLC0415
-    from world.magic.models.crossing import CrossingChoice  # noqa: PLC0415
-
-    char = sheet.character
-    if not isinstance(char, Character):  # threads/equipped_items are Character-only
-        return 0
-    total = 0
-    for thread in char.threads.threads_of_kind(TargetKind.MANTLE):
-        choices = CrossingChoice.objects.filter(thread=thread).select_related(
-            "option__condition_template"
-        )
-        for choice in choices:
-            template = choice.option.condition_template
-            effects = ConditionModifierEffect.objects.filter(
-                condition=template,
-                modifier_target=target,
-            )
-            for effect in effects:
-                total += effect.value
     return total
 
 
@@ -1296,7 +1222,6 @@ def equipment_walk_total_unblended(sheet: object, target: ModifierTarget) -> int
         + covenant_level_bonus(sheet, target)
         + vow_stat_scaling_bonus(sheet, target)
         + passive_mantle_bonuses(sheet, target)
-        + passive_mantle_crossing_bonuses(sheet, target)
         + passive_motif_style_bonuses(sheet, target)
     )
 
@@ -1883,8 +1808,17 @@ def get_available_actions(
     character: ObjectDB,
     location: ObjectDB,
     capability_sources: list[CapabilitySource] | None = None,
+    *,
+    extra_modifiers: int = 0,
+    with_cards: bool = False,
 ) -> list[AvailableAction]:
-    """Generate available Actions for a character at a location."""
+    """Generate available Actions for a character at a location.
+
+    ``with_cards`` fills each listed action's ``check_card`` (:func:`attach_check_cards`);
+    a caller that only matches an action leaves it off and reads nothing for cards.
+    ``extra_modifiers`` is the points the caller will pass ``resolve_challenge`` as its own
+    ``extra_modifiers``, so every card in the list reads the chart that roll will use.
+    """
     if capability_sources is None:
         capability_sources = get_capability_sources_for_character(character)
 
@@ -1904,10 +1838,12 @@ def get_available_actions(
         )
         .select_related("template", "target_object")
         .prefetch_related(
-            Prefetch(
-                "template__properties",
-                queryset=Property.objects.all(),
-                to_attr="cached_properties",
+            # The through rows, not the Property rows: Property is identity-mapped, so
+            # prefetching the M2M puts one shared Property under every template that has
+            # it and only the last template keeps it (#5373).
+            Prefetch(  # noqa: PREFETCH_STRING - read back as .all(); no to_attr on a template
+                "template__challenge_template_properties",
+                queryset=ChallengeTemplateProperty.objects.all(),
             ),
             Prefetch(
                 "template__approaches",
@@ -1929,19 +1865,17 @@ def get_available_actions(
 
     actions: list[AvailableAction] = []
 
-    instances = list(challenge_instances)
-    # One read of the baseline and tier rows for every instance's difficulty indicator.
-    tables = load_difficulty_tables() if instances else None
-    for ci in instances:
-        template = ci.template
-        challenge_property_ids = {p.id for p in template.cached_properties}
-        _match_approaches(
-            character, ci, template, challenge_property_ids, cap_id_to_sources, actions, tables
-        )
+    for ci in challenge_instances:
+        property_ids = {row.property_id for row in ci.template.challenge_template_properties.all()}
+        _match_approaches(character, ci, ci.template, property_ids, cap_id_to_sources, actions)
 
     actions.extend(_bare_object_actions(character, location, cap_id_to_sources))
 
-    return _strongest_source_per_action(actions)
+    listed = _strongest_source_per_action(actions)
+    if with_cards:
+        # After the dedupe: only the entries the caller will show get a card.
+        attach_check_cards(character, listed, location, extra_modifiers=extra_modifiers)
+    return listed
 
 
 def _strongest_source_per_action(actions: list[AvailableAction]) -> list[AvailableAction]:
@@ -1980,7 +1914,6 @@ def _build_action_for_source(  # noqa: PLR0913
     app: Application,
     source: CapabilitySource,
     cap_prereq_cache: dict[int, PrerequisiteEvaluation | None],
-    tables: DifficultyTables | None = None,
 ) -> AvailableAction | None:
     """Build the AvailableAction for one (approach, source) pair, or None if it is skipped."""
     if not _source_meets_effect_requirements(app, approach, source):
@@ -1996,21 +1929,6 @@ def _build_action_for_source(  # noqa: PLR0913
         cap_prereq_cache,
         reasons,
     )
-
-    difficulty = None
-    if prereq_met:
-        # ci.effective_severity, not template.severity (#2865): a GM who placed this
-        # instance may have shifted it one band. The indicator is what the player
-        # reads BEFORE committing, so it must be the number resolution will roll
-        # against — showing the unshifted band would be a risk-transparency lie.
-        difficulty = _get_difficulty_indicator_for_check(
-            character,
-            approach.check_type,
-            ci.severity_points(tables),
-            source,
-        )
-        # An IMPOSSIBLE grade stays in the list, labelled, rather than being dropped
-        # (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
 
     # Resolve check_type and action_template from the already-loaded approach.
     # If the approach has an action_template override, that template's check_type
@@ -2033,7 +1951,6 @@ def _build_action_for_source(  # noqa: PLR0913
         check_type_name=approach.check_type.name,
         display_name=approach.display_name or app.name,
         custom_description=approach.custom_description,
-        difficulty_indicator=difficulty,
         prerequisite_met=prereq_met,
         prerequisite_reasons=reasons,
         resolved_check_type=resolved_check_type,
@@ -2052,25 +1969,17 @@ def _match_approaches(  # noqa: PLR0913
     challenge_property_ids: set[int],
     cap_id_to_sources: dict[int, list[CapabilitySource]],
     actions: list[AvailableAction],
-    tables: DifficultyTables | None = None,
 ) -> None:
-    """Match approaches on a challenge to capability sources and append actions.
-
-    ``tables`` is the one loaded read of the baseline and tier rows every approach's
-    difficulty indicator shares (#5093).
-    """
+    """Match approaches on a challenge to capability sources and append actions."""
     cap_prereq_cache: dict[int, PrerequisiteEvaluation | None] = {}
 
     for approach in template.cached_approaches:
         app = approach.application
         if app.target_property_id not in challenge_property_ids:
             continue
-
-        matching_sources = cap_id_to_sources.get(app.capability_id, [])
-
-        for source in matching_sources:
+        for source in cap_id_to_sources.get(app.capability_id, []):
             action = _build_action_for_source(
-                character, ci, template, approach, app, source, cap_prereq_cache, tables
+                character, ci, template, approach, app, source, cap_prereq_cache
             )
             if action is not None:
                 actions.append(action)
@@ -2116,7 +2025,6 @@ def _bare_object_actions(
     )
 
     actions: list[AvailableAction] = []
-    tables = load_difficulty_tables()
     for obj_id, prop_ids in property_ids_by_object.items():
         actions.extend(
             _bare_object_actions_for_object(
@@ -2127,7 +2035,6 @@ def _bare_object_actions(
                 applications,
                 active_pairs,
                 cap_id_to_sources,
-                tables,
             )
         )
 
@@ -2196,7 +2103,6 @@ def _bare_object_actions_for_object(  # noqa: PLR0913
     applications: list[Application],
     active_pairs: set[tuple[int, int]],
     cap_id_to_sources: dict[int, list[CapabilitySource]],
-    tables: DifficultyTables | None = None,
 ) -> list[AvailableAction]:
     """Match one candidate object's properties against candidate Applications."""
     # Fresh per-object cache: capability-level prerequisites evaluate against the
@@ -2229,7 +2135,6 @@ def _bare_object_actions_for_object(  # noqa: PLR0913
                 app,
                 source,
                 cap_prereq_cache,
-                tables,
             )
             if action is not None:
                 actions.append(action)
@@ -2246,7 +2151,6 @@ def _build_bare_object_action(  # noqa: PLR0913
     app: Application,
     source: CapabilitySource,
     cap_prereq_cache: dict[int, PrerequisiteEvaluation | None],
-    tables: DifficultyTables | None = None,
 ) -> AvailableAction | None:
     """Build the synthesized AvailableAction for one (object, approach, source), or None.
 
@@ -2268,17 +2172,6 @@ def _build_bare_object_action(  # noqa: PLR0913
         reasons,
     )
 
-    difficulty = None
-    if prereq_met:
-        difficulty = _get_difficulty_indicator_for_check(
-            character,
-            approach.check_type,
-            difficulty_points(template.severity_level, tables),
-            source,
-        )
-        # An IMPOSSIBLE grade stays in the list, labelled, rather than being dropped
-        # (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
-
     override_template = approach.action_template  # may be None (null FK)
     if override_template is not None:
         resolved_check_type = override_template.check_type
@@ -2297,7 +2190,6 @@ def _build_bare_object_action(  # noqa: PLR0913
         check_type_name=approach.check_type.name,
         display_name=approach.display_name or app.name,
         custom_description=approach.custom_description,
-        difficulty_indicator=difficulty,
         prerequisite_met=prereq_met,
         prerequisite_reasons=reasons,
         resolved_check_type=resolved_check_type,
@@ -2409,50 +2301,213 @@ def _source_meets_effect_requirements(
     return True
 
 
-# Rank difference thresholds for difficulty indicator.
-# These use the actual check pipeline's rank system.
-_RANK_DIFF_EASY = 3
-_RANK_DIFF_MODERATE = 1
-_RANK_DIFF_HARD = -1
+@dataclass(frozen=True)
+class ChallengeCardLoads:
+    """The lookups the cards of one listing share (:func:`load_challenge_cards`).
 
-
-def difficulty_indicator_for_rank_difference(rank_diff: int) -> DifficultyIndicator:
-    """Classify a check's rank difference.
-
-    IMPOSSIBLE means the chart has no Success (1) outcome (charts -7 and -8). The
-    approach is still listed to the player, labelled Impossible (#4593).
+    ``rows`` holds each approach's consequence rows by approach id, ``hidden_ids`` is
+    ``hidden_consequence_ids`` over all of them, ``gate_rows`` the consequences of a gated
+    action template's gates by approach id, and ``value_table`` is what each modifier
+    size is worth. ``extra_modifiers`` is the points the listing's caller will add to the
+    roll, so each card reads them too. ``skill_terms`` (by capability source) and
+    ``base_breakdowns`` (the gathered modifiers by check type, scene and skill terms) are
+    filled as the cards are built; both live and die with the listing.
     """
-    if not chart_has_success_outcomes(rank_diff):
-        return DifficultyIndicator.IMPOSSIBLE
-    if rank_diff >= _RANK_DIFF_EASY:
-        return DifficultyIndicator.EASY
-    if rank_diff >= _RANK_DIFF_MODERATE:
-        return DifficultyIndicator.MODERATE
-    if rank_diff >= _RANK_DIFF_HARD:
-        return DifficultyIndicator.HARD
-    return DifficultyIndicator.VERY_HARD
+
+    value_table: ValueTable
+    hidden_ids: frozenset[int]
+    rows: dict[int, list[WeightedConsequence]]
+    gate_rows: dict[int, list[WeightedConsequence]] = field(default_factory=dict)
+    extra_modifiers: int = 0
+    skill_terms: dict[tuple[str, int], tuple[ExtraTraitTerm, ...]] = field(default_factory=dict)
+    base_breakdowns: dict[BreakdownKey, CheckModifierBreakdown] = field(default_factory=dict)
 
 
-def _get_difficulty_indicator_for_check(
+def load_challenge_cards(
+    pairs: Sequence[tuple[ChallengeApproach, ChallengeTemplate]],
+    *,
+    extra_modifiers: int = 0,
+) -> ChallengeCardLoads:
+    """The shared loads for the cards of ``pairs`` (each approach with its template).
+
+    One read of the value table, one of each kind of consequence row however many
+    approaches share a template, one of each consequence pool and one hidden-outcome read
+    over every row.
+    """
+    from actions.services import gate_consequences  # noqa: PLC0415
+    from world.mechanics.challenge_resolution import challenge_rows_by_approach  # noqa: PLC0415
+
+    unique = {approach.pk: (approach, template) for approach, template in pairs}
+    rows = challenge_rows_by_approach(
+        [pair for pair in unique.values() if pair[0].action_template is None]
+    )
+    pools: dict[int | None, list[WeightedConsequence]] = {}
+    gates: dict[int, list[WeightedConsequence]] = {}
+    gate_rows: dict[int, list[WeightedConsequence]] = {}
+    for approach, _template in unique.values():
+        action_template = approach.action_template
+        if action_template is None:
+            continue
+        pool_id = action_template.consequence_pool_id
+        if pool_id not in pools:
+            pools[pool_id] = pool_rows(action_template.consequence_pool)
+        rows[approach.pk] = pools[pool_id]
+        if action_template.pk not in gates:
+            gates[action_template.pk] = gate_consequences(action_template)
+        gate_rows[approach.pk] = gates[action_template.pk]
+    return ChallengeCardLoads(
+        value_table=load_value_table(),
+        hidden_ids=hidden_consequence_ids([row for rows_ in rows.values() for row in rows_]),
+        rows=rows,
+        gate_rows=gate_rows,
+        extra_modifiers=extra_modifiers,
+    )
+
+
+def attach_check_cards(
     character: ObjectDB,
-    check_type: CheckType,
-    target_difficulty: int,
-    capability_source: CapabilitySource,
-) -> DifficultyIndicator:
-    """Determine difficulty indicator using the real check pipeline.
+    actions: Sequence[AvailableAction],
+    location: ObjectDB,
+    *,
+    extra_modifiers: int = 0,
+) -> None:
+    """Fill ``check_card`` on each of ``actions`` whose prerequisite is met.
 
-    Previews with the skill terms the resolving roll will carry for ``capability_source``
-    (#4450), so a technique approach's label is graded the way its roll is.
+    ``location`` is the place the actions were listed at: a bare-object action has no
+    challenge instance yet, so its card reads that place. An action whose prerequisite is
+    not met gets no card and nothing is read for it. An IMPOSSIBLE grade stays listed with
+    its card (#4593, #4551 decision 6): the player sees the approach and why it is hopeless.
     """
-    from world.mechanics.challenge_resolution import capability_skill_terms  # noqa: PLC0415
-
-    return difficulty_indicator_for_rank_difference(
-        preview_check_difficulty(
-            character,
-            check_type,
-            target_difficulty,
-            extra_traits=capability_skill_terms(character, capability_source),
+    carded: list[tuple[AvailableAction, ChallengeApproach, ChallengeTemplate]] = []
+    for action in actions:
+        approach = action.resolved_challenge_approach
+        if not action.prerequisite_met or approach is None:
+            continue
+        instance = action.resolved_challenge_instance
+        template = instance.template if instance is not None else action.resolved_default_template
+        if template is not None:
+            carded.append((action, approach, template))
+    if not carded:
+        return
+    # One read of the baseline and tier rows for every card's difficulty (#5093).
+    tables = load_difficulty_tables()
+    loads = load_challenge_cards(
+        [(approach, template) for _action, approach, template in carded],
+        extra_modifiers=extra_modifiers,
+    )
+    for action, approach, template in carded:
+        instance = action.resolved_challenge_instance
+        # severity_points, not template.severity_level (#2865): a GM who placed this
+        # instance may have shifted it one band, and the card is read before committing.
+        points = (
+            instance.severity_points(tables)
+            if instance is not None
+            else difficulty_points(template.severity_level, tables)
         )
+        action.check_card = describe_challenge_check(
+            character,
+            approach,
+            template,
+            points,
+            action.capability_source,
+            instance,
+            location=location,
+            loads=loads,
+        )
+
+
+def _roll_check_type(approach: ChallengeApproach) -> CheckType:
+    """The check an approach is rolled on: its action template's, else its own."""
+    action_template = approach.action_template
+    return action_template.check_type if action_template is not None else approach.check_type
+
+
+def _approach_rows(
+    approach: ChallengeApproach, template: ChallengeTemplate
+) -> list[WeightedConsequence]:
+    """The consequence rows an approach's roll can land on.
+
+    An approach with an action template draws from its consequence pool; any other reads
+    ``challenge_rows(approach, template)``.
+    """
+    from world.mechanics.challenge_resolution import challenge_rows  # noqa: PLC0415
+
+    action_template = approach.action_template
+    if action_template is not None:
+        return pool_rows(action_template.consequence_pool)
+    return challenge_rows(approach, template)
+
+
+def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll takes them
+    character: ObjectDB,
+    approach: ChallengeApproach,
+    template: ChallengeTemplate,
+    points: int,
+    capability_source: CapabilitySource,
+    instance: ChallengeInstance | None = None,
+    *,
+    location: ObjectDB | None = None,
+    extra_modifiers: int = 0,
+    loads: ChallengeCardLoads | None = None,
+) -> CheckCard:
+    """The check card for a challenge approach, read on the chart its roll will be read on.
+
+    Takes the inputs ``resolve_challenge`` takes: the modifiers gathered by
+    ``_gather_challenge_modifiers`` (read at the active scene of ``instance``'s location,
+    else of ``location``, else of the character's own), the capability source's value added
+    once as ``_roll_modifiers`` adds it, the caller's own ``extra_modifiers`` (the points a
+    reaction passes ``resolve_challenge``), and the source's skill terms. An approach with an
+    action template is rolled on that template's check type, drawing from its consequence
+    pool, so the card reads those; any other approach reads its own check type and
+    ``challenge_rows(approach, template)``. Gathering reads only; no condition is spent and
+    nothing is announced.
+
+    A caller listing several cards passes one ``loads`` (:func:`load_challenge_cards` over
+    every approach it lists), whose ``extra_modifiers`` replace this call's; without it the
+    lookups are read here.
+    """
+    from actions.services import gate_consequences  # noqa: PLC0415
+    from world.mechanics.challenge_resolution import (  # noqa: PLC0415
+        _gather_challenge_modifiers,
+        capability_skill_terms,
+    )
+
+    check_type = _roll_check_type(approach)
+    if loads is None:
+        rows = _approach_rows(approach, template)
+        action_template = approach.action_template
+        earlier_rows = gate_consequences(action_template) if action_template is not None else []
+        extra_traits = capability_skill_terms(character, capability_source)
+    else:
+        rows = loads.rows[approach.pk]
+        earlier_rows = loads.gate_rows.get(approach.pk, [])
+        extra_modifiers = loads.extra_modifiers
+        source_key = (capability_source.source_type, capability_source.source_id)
+        if source_key not in loads.skill_terms:
+            loads.skill_terms[source_key] = capability_skill_terms(character, capability_source)
+        extra_traits = loads.skill_terms[source_key]
+    if instance is None:
+        # Unsaved: the gather reads only the location a minted instance would hold.
+        instance = ChallengeInstance(location=location or character.location)
+    breakdown = _gather_challenge_modifiers(
+        character,
+        check_type,
+        instance,
+        capability_source,
+        extra_traits=extra_traits,
+        bases=loads.base_breakdowns if loads is not None else None,
+    )
+    return describe_check(
+        character,
+        check_type,
+        points,
+        rows,
+        extra_modifiers=capability_source.value + extra_modifiers,
+        breakdown=breakdown,
+        extra_traits=extra_traits,
+        value_table=loads.value_table if loads is not None else None,
+        hidden_ids=loads.hidden_ids if loads is not None else None,
+        earlier_rows=earlier_rows,
     )
 
 

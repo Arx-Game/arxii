@@ -172,7 +172,7 @@ class AnnounceAccessChangeDiscoveryIdempotencyTest(TestCase):
             "Second earner should receive a personal 'You have manifested' message.",
         )
         self.assertNotIn(
-            "first time in recorded history",
+            "for the first time",
             personal_msg.body,
             "Second earner must NOT receive the gamewide first-ever message body.",
         )

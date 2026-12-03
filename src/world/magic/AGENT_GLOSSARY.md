@@ -118,8 +118,21 @@ A distinction only the Glimpse gives (#5292): the one card an answer of Trigger,
 A character's pool of magical energy (current / maximum). It governs the *safety* of casting, not access — magic can always be attempted, and a shortfall is paid from life force rather than blocking the cast.
 _Avoid_: mana, magic points.
 
-**Anima Check**:
-The stat + skill pair every one of a character's casts rolls, chosen explicitly during the CG Gift stage (closing the Tradition → Gift → Technique funnel alongside a ritual name) instead of the old silent Willpower + highest-skill default. Embodied as the personal `RitualCheckConfig` on the character's anima ritual (a `Ritual` row), provisioned by `provision_player_anima_ritual`. The skill pick never offers a MAGIC-category skill, because a cast also adds the technique skill and the staff-mapped skills (see **Technique skill**) and would count it twice (#4450). Deliberately **not** called "Signature" — ADR-0072 already owns that term for the Motif-flourish mechanic. (#2426, ADR-0136.)
+**Anima Check** (#2426; narrowed by #5394, ADR-5394):
+The stat and skill pair a character's anima ritual rolls, and nothing else. It is the `stat` and `skill` on the `RitualCheckConfig` of her anima ritual (a `Ritual` row), and the per-character check type built from them (`ensure_character_magic_check_type`). A player changes it with `change_anima_check` (#5222). The skill is never a MAGIC-category skill, because the ritual's roll adds the Magic skills staff mapped to the anima ritual activity as terms of its own. Until #5394 the pair was chosen in character creation and every technique a character used rolled it; neither is true now. Creation asks for no Anima Check and writes no ritual, and the **Magic check** rolls the Path's stats and skill. A character has an Anima Check only once she has defined her ritual after creation (#5210). Deliberately **not** called "Signature": ADR-0072 already owns that term for the Motif-flourish mechanic.
+_Avoid_: magic check (that is the roll of a technique, below), personal check or cast check for what a technique rolls.
+
+**Magic check** (#5394, ADR-5394):
+The roll a character makes when she uses a technique. A character with a current Path rolls the shared "Magic Check" check type, which weights nothing itself, plus her **Path stats** at full weight and the **Technique skill**, all added as terms when the roll is made. A character with no Path rolls the technique's action template check and the technique skill. It counts no aspect for now (#5384). `resolve_cast_check(character, technique)` is the one resolver, and it returns a `CastCheck` (the check type and the terms). This is the canonical word in docs, ADRs and player-facing copy: the owner retired "cast" for the roll on 2026-12-02 ("'Casts' is really a bad term now and dated"). Code names written before then keep their spelling (`resolve_cast_check`, `CastCheck`, `cast_check_type`), and new names use `magic_check`. A magic check is not a **Magic Activity**: an activity is a ritual, a resist or another magical roll that keeps its own check type.
+_Avoid_: cast, cast check, casting roll (for the roll; "cast" also survives in older headings and in code), personal check, Anima Check (that is the anima ritual's own roll).
+
+**Path stat** (#5394, ADR-5394):
+A stat a Path adds to the magic check of every character on it, at full weight. `Path.stats` holds them (a many-to-many to `Trait`, stats only; read through `Path.cached_stats`, in name order). A Path holds as many as its stage number: one for a starting Path (Steel has Stamina, Whispers Composure, Voice Charm, Tomes Intellect, Chosen Stability) and six for a Transcendent one. Staff set them in the Path admin, which refuses more than the stage number and allows fewer. A Path with none yet rolls its magic check without a stat, and the Required content row `path-stat-counts` lists it. A mapped weapon's stat override replaces a lone Path stat. It is not an entry minimum for the Path: that is a trait requirement, a different fact.
+_Avoid_: anima stat, casting stat, Path requirement.
+
+**Path's magic skill** (#5394; the rule is #5002's):
+The magic skill of a Path: the active skill of the Path's casting style (`Path.style.skill`), read through `path_magic_skill(path)`. It is what the Path card and the sheet's "Magic check" line show, and the skill a new character starts with at 10. It is the Path's own skill and takes no technique. What one technique adds is its **Technique skill**, which is this skill unless the technique names its own or its Gift sets its own style.
+_Avoid_: `Path.technique_skill` (the removed field), anima skill.
 
 **Gift**:
 The kind of magic a character works: a thematic collection of Techniques (e.g. Pyromancy, Shadow Majesty), associated with a set of Resonances. A character acquires a Gift to gain access to its Techniques. The Gift says what the magic is; it does not say how it is wielded (see **Technique** for the other half of that pairing).
@@ -178,20 +191,16 @@ The one Thread a character holds on a Gift: its level sets the Gift's strength (
 **Thread level** (#4585, ADR-5091):
 The stored `Thread.level`, which is also the number a player sees (a thread at 30 reads 30),
 like stats and skills. Every authored thread threshold (crossings 30/60/110/160/210, variant
-and sub-role unlocks, signature minimums, pull-effect minimums) is a stored level compared
+and sub-role unlocks, thread perk minimums, pull-effect minimums) is a stored level compared
 directly; `is_thread_crossing_level` names the crossings. A thread is capped at ten times its
 owner's character level (the **level cap**, `compute_level_cap`). Formulas tuned "per 10
 thread levels" count the **thread rung** (`thread_rung(level)`, `level // 10`), an internal
 step that is never shown. _Avoid_: "shown thread level" (removed by #5091); dividing a thread
 level by 10 for display; "path cap" (threads are no longer capped by Path stage).
 
-**Signature**:
-A Thread woven into a single Technique, deepening just that technique above its Gift baseline. The character applies their Motif to the signed technique via a `SignatureMotifBonus` — an ADDITIVE flourish (intensity delta, conditions, cosmetic prose) that fires alongside the technique at cast time. The bonus is NOT a `TechniqueVariant` and does NOT change the technique's identity. No longer a level-3+ mechanic: `SignatureMotifBonus.min_crossing_level` (a thread level, default 30, authorable lower or higher) is the only gate on when a given bonus unlocks, and creation can weave a starting thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` so an early flourish is reachable at CG (#4099, ADR-4099). (ADR-0072, supersedes ADR-0056.)
-_Avoid_: technique thread (use "signature"); discordant signature (the resonance-divergence model was closed by ADR-0072).
-
-**Signature Motif Bonus**:
-The staff-authored catalog row (`SignatureMotifBonus`) that a player attaches to a TECHNIQUE-kind Thread to sign that technique. Gated on the character's Motif (facet and/or resonance). Carries `flat_intensity_delta`, `narrative_snippet`, and payload child rows (capability grants, damage profiles, applied conditions) sharing the `Abstract*` bases from `models/techniques.py`. (ADR-0072, #1582.)
-_Avoid_: signature variant, signature specialization (it is additive, not a variant form).
+**Technique thread**:
+A Thread woven into a single Technique, deepening just that technique above its Gift baseline. The thread holds thread perks (`ThreadPerkHolding` rows of a staff-authored `ThreadPerk`), and the active ones fire alongside the technique at cast time: an intensity delta, applied conditions, damage profiles and cosmetic prose. A perk is NOT a `TechniqueVariant` and does NOT change the technique's identity. `ThreadPerk.min_thread_level` (a thread level) is the only gate on when a perk opens, and creation can weave a starting thread up to `CREATION_PERSONALIZATION_MAX_LEVEL` so an early perk is reachable at CG (#4099, ADR-4099, #4458). The signature bonus these perks replaced was removed in #4458. (ADR-0072, supersedes ADR-0056.)
+_Avoid_: signature, signature bonus, signed technique (the perk is held, not signed); discordant signature (the resonance-divergence model was closed by ADR-0072).
 
 **Hold**:
 `CharacterTechnique`, a character's hold of a Technique. Distinct from the shared catalog `Technique` it points at: a character's own name, description, price and early form all live on the hold, never on the catalog row, so two characters holding the same Technique can personalize it differently. (#4099, ADR-4099.)
@@ -247,7 +256,7 @@ An additional consequence drawn when runtime intensity exceeds control (the `con
 _Avoid_: fumble, miscast.
 
 **Soulfray**:
-The magical strain a character accrues by casting while anima is depleted below the configured threshold ratio; severity scales with depletion and is tested against a resilience check. Tuned by the `SoulfrayConfig` singleton, whose `condition` field names the condition template that is Soulfray (the game never finds it by name).
+The magical strain a character accrues by casting past the end of her anima: it starts only below 0 anima, and severity is the points she went below zero times `SoulfrayConfig.deficit_scale` (#5397). It is tested against a resilience check. Tuned by the `SoulfrayConfig` singleton, whose `condition` field names the condition template that is Soulfray (the game never finds it by name).
 
 **Overburn**:
 The condition where a cast's effective anima cost exceeds the available pool and the deficit is drawn from the caster's life force. Non-lethal encounters clamp cost to available anima instead.
@@ -301,6 +310,15 @@ The adverse consequence resolved when a cast is worked in an environment whose A
 
 **Resonance Environment**:
 The directed pairing between a caster's Affinity and the place's Affinity that conditions a cast — an ALIGNED pairing amplifies (and may grant a boon), an OPPOSED pairing backfires or defiles. Since #3771 a pairing may instead name a **Place condition** that tests casts, and a charged place that kindles the caster's own affinity gives no aligned power or boon. Modeled as nine `AffinityInteraction` rows plus a tuning singleton.
+
+**Thread perk** (#4458, ADR-4458):
+A staff-authored perk (`ThreadPerk`) that a Thread buys with its perk points. One catalog holds every kind: a vow's focus pick, what a technique thread adds to a cast, and what a crossing used to offer. A perk says which threads are offered it (a thread kind, a target, a resonance or affinity, a minimum thread level, resonance points needed, a required Motif facet, an earlier perk it upgrades) and what it does (a condition on the holder, a cast payload, vow rows that point at it). The player gives a held perk her own name and description; staff's name and description stay beside hers. _Avoid_: signature, signature bonus, flourish (for a perk; "Entry Flourish" is a different thing), crossing option, vow pick (say "focus pick" for a thread perk made for a vow), talent, feat.
+
+**Perk points** (#4458):
+The points a Thread has earned at its level to spend on thread perks, one baseline per thread level (`ModifierLane.THREAD_PERK_POINTS`). Spent points are the sum of what its held perks cost when she bought them; free points are what is left. A thread's points in one resonance are its earned points times that resonance's share of its amounts. _Avoid_: perk budget, pick budget, perk slots.
+
+**Held perk** (#4458):
+A thread perk a Thread holds (`ThreadPerkHolding`): the perk, her own name and description, the points paid and when it was acquired. A refunded perk keeps its row with a refund date, so what she wrote is never deleted, but it is no longer held: it spends no points, applies nothing and does not satisfy another perk's requirement. A held perk is active while its thread is live, has the resonance points the perk needs and holds the perk it requires; activity is worked out when read and never stored. _Avoid_: chosen pick, signed bonus, owned perk.
 
 **PowerLedger**:
 The transient, never-persisted record of how a cast's Power was derived — an ordered list of entries each carrying a stage, source label, operation, amount, and running total. It is recomputed on every cast and surfaced for transparency.
@@ -712,8 +730,8 @@ A kind of magical roll that adds staff-chosen skills, one `MagicActivity` member
 _Avoid_: magic check type, roll category, skill bundle.
 
 **Technique skill** (#4450, ADR-4450; #5002, ADR-5002):
-The one skill a technique cast adds to its roll, on top of the caster's Anima Check. Resolved in order: the technique's own `skill` override; otherwise the `skill` of the **casting style** the cast is worked in (`TechniqueStyle.skill`): the technique's Gift's own `style` when it sets one (ADR-0199), else the caster's current Path style. That is the same style that sets the cast's concealment (`casting_style`), so a cast's manner and its skill never disagree; a technique cast after a Crossing adds the new Path's style skill (#5002 retired #4555's own-Path rule). It enters the roll at weight 1.00 as an `ExtraTraitTerm`. With none set, or an inactive skill, the cast adds nothing. Resolved by `technique_skill_term` / `resolve_cast_check`.
-_Avoid_: path skill (a Path sets a style, and the style carries the skill), spell skill.
+The one skill a technique adds to its **Magic check**, beside the caster's **Path stats** (#5394; before that it was added on top of the caster's Anima Check, which no magic check reads any more). Resolved in order: the technique's own `skill` override; otherwise the `skill` of the **casting style** the cast is worked in (`TechniqueStyle.skill`): the technique's Gift's own `style` when it sets one (ADR-0199), else the caster's current Path style. That is the same style that sets the cast's concealment (`casting_style`), so a cast's manner and its skill never disagree; a technique cast after a Crossing adds the new Path's style skill (#5002 retired #4555's own-Path rule). It enters the roll at weight 1.00 as an `ExtraTraitTerm`. With none set, or an inactive skill, the cast adds nothing. Resolved by `technique_skill_term` / `resolve_cast_check`; in a `CastCheck` it is the first term when there is one, and a reader finds it by its trait type (the SKILL-type term), never by position, because the Path's stats follow it.
+_Avoid_: path skill as a name for this (the **Path's magic skill** is the Path's own skill; a technique's override or its Gift's style can make the technique skill a different one), spell skill.
 
 **Drift** (#4672, slice 4 #4733; reread by #5123):
 The code's name for resonance of a non-main affinity that has grown past who the character is: `drift_for`, `drift_holdings` (rows of such an affinity with lifetime earned, not balance, so a spent streak still counts), `DriftConfig`, `DriftReading`. It is what a character is **Unsettled** by, and what atoning may convert. Players never see the word drift.

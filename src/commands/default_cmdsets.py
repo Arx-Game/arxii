@@ -177,7 +177,6 @@ from commands.setstage import CmdSetStage
 from commands.sheet_request import CmdSheetRequest  # #2628 — sheet-update requests.
 from commands.ships import CmdShip
 from commands.showcase import CmdCover, CmdReveal, CmdShowcase  # #2907/#2965/#2985
-from commands.signature import CmdSignature
 from commands.social.accusations import CmdAccuse, CmdFrame
 from commands.social.blocking import (
     CmdBlock,
@@ -209,7 +208,6 @@ from commands.traps import CmdDisarm  # #3011
 from commands.travel import CmdTravel  # #2163
 from commands.turf import CmdTurf  # #2862 gap close
 from commands.vault import CmdVault
-from commands.vow import CmdVow  # #4929
 from commands.voyages import CmdVoyage  # #1855
 from commands.wake import CmdWake  # #2287
 from commands.weather import CmdTime
@@ -328,8 +326,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdSanctum,
             # #1918 — companion lifecycle telnet namespace (bind/fight/deploy/release).
             CmdCompanion,
-            # #1582 — signature-bonus selection namespace (set/clear/list).
-            CmdSignature,
             # #4341 - the technique picker: what a manifesting technique brings.
             CmdManifest,
             # #2030 — motif style-binding namespace (bindstyle/unbindstyle/list).
@@ -630,8 +626,6 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdReflect,
             # #2640 — the Sphinx of Black Quartz's vow-suitability verdict.
             CmdSphinx,
-            # #4929 - a vow holder's focus picks: list them, choose one.
-            CmdVow,
         )
         # One batched add, not one add() per command: Evennia's CmdSet.add()
         # runs commands.count() (an __eq__ set-intersection against every

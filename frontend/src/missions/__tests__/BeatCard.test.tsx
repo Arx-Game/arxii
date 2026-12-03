@@ -23,6 +23,7 @@ function beatWith(reasons: string[], feeds: BeatView['options'][number]['feeds']
         reasons,
         rolls_check: false,
         feeds,
+        check_card: null,
       },
     ],
     is_paused: false,

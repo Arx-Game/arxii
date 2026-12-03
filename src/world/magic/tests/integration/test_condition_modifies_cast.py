@@ -39,7 +39,7 @@ class CategoryConditionModifiesCastTest(CastScenarioMixin):
         grant_technique(self.caster, technique)
 
         # The cast will roll the technique's action_template.check_type (the
-        # caster has no provisioned per-character magic check in this test).
+        # caster has no Path in this test, so she does not roll the shared Magic Check).
         # Author a condition that targets that check's CATEGORY — not the
         # specific check_type — so the category-matching path is exercised.
         template_check = technique.action_template.check_type

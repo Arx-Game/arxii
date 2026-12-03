@@ -5,6 +5,7 @@ from __future__ import annotations
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from world.checks.serializers import CheckLineSerializer
 from world.items.models import (
     EquippedItem,
     FashionPresentation,
@@ -96,6 +97,12 @@ class UseItemResultSerializer(serializers.Serializer):
     destroyed = serializers.BooleanField()
     soft_deleted = serializers.BooleanField()
     applied_effect_count = serializers.IntegerField()
+    check_line = serializers.SerializerMethodField()
+
+    @extend_schema_field(CheckLineSerializer(allow_null=True))
+    def get_check_line(self, obj: dict) -> dict | None:
+        """The on-use roll's check line, or None when a row holds it or nothing rolled."""
+        return obj["check_line"]
 
 
 class TemplateSlotSerializer(serializers.ModelSerializer):

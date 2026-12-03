@@ -462,60 +462,6 @@ class SphinxVerdictSerializer(serializers.Serializer):
     style = SphinxStyleLineSerializer(read_only=True, allow_null=True)
 
 
-class VowPickEntrySerializer(serializers.Serializer):
-    """One focus pick in a vow holder's catalog (#4929). Read-only."""
-
-    id = serializers.IntegerField(read_only=True)
-    vow = serializers.CharField(read_only=True)
-    name = serializers.CharField(read_only=True)
-    description = serializers.CharField(read_only=True)
-    price = serializers.IntegerField(read_only=True)
-    effects = serializers.ListField(child=serializers.CharField(), read_only=True)
-    limits = serializers.CharField(read_only=True)
-    chosen = serializers.BooleanField(read_only=True)
-    locked_reason = serializers.CharField(read_only=True)
-    choosable = serializers.BooleanField(read_only=True)
-
-
-class VowPickLevelSerializer(serializers.Serializer):
-    """One pick level of a vow holder's catalog: budget, spend, what is left, picks."""
-
-    level = serializers.IntegerField(read_only=True)
-    is_open = serializers.BooleanField(read_only=True)
-    budget = serializers.IntegerField(read_only=True)
-    spent = serializers.IntegerField(read_only=True)
-    left = serializers.IntegerField(read_only=True)
-    picks = VowPickEntrySerializer(many=True, read_only=True)
-
-
-class VowPickCatalogSerializer(serializers.Serializer):
-    """Every focus pick one primary vow offers its holder, by level (#4929). Read-only."""
-
-    membership_id = serializers.IntegerField(read_only=True)
-    covenant_id = serializers.IntegerField(read_only=True)
-    covenant = serializers.CharField(read_only=True)
-    vow = serializers.CharField(read_only=True)
-    vow_level = serializers.IntegerField(read_only=True)
-    vows = serializers.ListField(child=serializers.CharField(), read_only=True)
-    levels = VowPickLevelSerializer(many=True, read_only=True)
-
-
-class ReswearOptionsSerializer(serializers.Serializer):
-    """The Rite of Re-swearing and its costs, for the sheet's dialog (#4940). Read-only.
-
-    ``ritual_id`` is null while no rite is authored (``unavailable_reason`` says so);
-    ``component_ids`` are the carried items that pay the rite's components, to send with
-    the perform.
-    """
-
-    ritual_id = serializers.IntegerField(read_only=True, allow_null=True)
-    ap_cost = serializers.IntegerField(read_only=True)
-    anima_cost = serializers.IntegerField(read_only=True)
-    components = serializers.ListField(child=serializers.CharField(), read_only=True)
-    component_ids = serializers.ListField(child=serializers.IntegerField(), read_only=True)
-    unavailable_reason = serializers.CharField(read_only=True, allow_blank=True)
-
-
 # ---------------------------------------------------------------------------
 # Action input serializers — used for @extend_schema request bodies only.
 # These are explicit lightweight serializers so drf-spectacular generates

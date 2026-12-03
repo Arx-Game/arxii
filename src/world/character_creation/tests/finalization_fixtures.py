@@ -138,7 +138,8 @@ class FinalizationTestMixin:
         target.tradition = TraditionFactory()
 
         # Gift-stage validator fixtures (#2426): a gift available for (tradition, path)
-        # with a pool technique, plus a Skill for the anima check.
+        # with a pool technique. The skill and the stat are for the tests that spend
+        # skill points or read a stat; the stage itself asks for neither (#5394).
         target.gift = GiftFactory(name=f"{prefix} Gift")
         path_grant = PathGiftGrantFactory(path=target.path, gift=target.gift)
         target.technique = TechniqueFactory(
@@ -160,8 +161,6 @@ class FinalizationTestMixin:
         draft.draft_data["selected_gift_id"] = self.gift.id
         draft.draft_data["selected_technique_ids"] = [self.technique.id]
         draft.draft_data["gift_resonance_weights"] = single_resonance_weights(self.resonance)
-        draft.draft_data["anima_check_stat_id"] = self.stat_trait.id
-        draft.draft_data["anima_check_skill_id"] = self.skill.id
         draft.save(update_fields=["draft_data"])
 
     def _create_base_draft(

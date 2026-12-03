@@ -22,7 +22,6 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.mechanics.constants import DifficultyIndicator
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -31,12 +30,14 @@ from world.mechanics.factories import (
     PropertyFactory,
 )
 from world.mechanics.models import ChallengeInstance, CharacterChallengeRecord
+from world.mechanics.tests.test_action_generation import fake_check_card
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.traits.factories import CheckOutcomeFactory
 
 _MODERATE_DIFFICULTY_PATCH = patch(
-    "world.mechanics.services._get_difficulty_indicator_for_check",
-    return_value=DifficultyIndicator.MODERATE,
+    "world.mechanics.services.describe_challenge_check",
+    autospec=True,
+    return_value=fake_check_card(0),
 )
 
 
@@ -475,11 +476,10 @@ class DispatchActionViewChallengeTests(TestCase):
         self.challenge_instance.refresh_from_db()
         from unittest.mock import patch as _patch
 
-        from world.mechanics.constants import DifficultyIndicator
-
         self._difficulty_patch = _patch(
-            "world.mechanics.services._get_difficulty_indicator_for_check",
-            return_value=DifficultyIndicator.MODERATE,
+            "world.mechanics.services.describe_challenge_check",
+            autospec=True,
+            return_value=fake_check_card(0),
         )
         self._difficulty_patch.start()
 

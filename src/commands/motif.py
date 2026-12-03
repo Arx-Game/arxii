@@ -10,9 +10,9 @@ duplicates it. A facet name resolves through ``find_facet``, so aliases and
 plurals ("Wolves") reach their facet.
 
 The verbs live under the ``motif`` namespace to avoid broad one-word key
-collisions with exits/channels/aliases (same reasoning as ``CmdSignature`` /
-``CmdSanctum``). Style/resonance lookup uses exact-name matching (case
-insensitive) because Evennia's partial/fuzzy search is broken on PostgreSQL.
+collisions with exits/channels/aliases (same reasoning as ``CmdSanctum``). Style/resonance
+lookup uses exact-name matching (case insensitive) because Evennia's partial/fuzzy search
+is broken on PostgreSQL.
 """
 
 from __future__ import annotations

@@ -14,6 +14,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentStatus, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -921,7 +922,7 @@ class BuildCombatResultTests(TestCase):
         )
         damage_results = [MagicMock(damage_dealt=5)]
         resolution = CombatTechniqueResolution(
-            check_result=MagicMock(success_level=2, outcome=None),
+            check_result=make_check_result(2),
             damage_results=damage_results,
             applied_conditions=[],
             pull_flat_bonus=0,
@@ -957,8 +958,8 @@ class NonAttackPCActionRoutingTests(TestCase):
         # Build encounter / participant / technique (no base_power => non-attack)
         # action_template with check_type is required — _resolve_pc_action derives
         # offense_check_type via resolve_cast_check, which falls back to
-        # technique.action_template.check_type for this unprovisioned caster
-        # (ADR-0096).
+        # technique.action_template.check_type because this caster has no Path
+        # (#5394).
         check_type = CheckTypeFactory()
         encounter = CombatEncounterFactory(round_number=1)
         sheet = CharacterSheetFactory()
@@ -978,7 +979,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         )
 
         fake_resolution = CombatTechniqueResolution(
-            check_result=MagicMock(success_level=2, outcome=None),
+            check_result=make_check_result(2),
             damage_results=[],
             applied_conditions=[],
             pull_flat_bonus=0,
@@ -1040,7 +1041,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         )
 
         fake_resolution = CombatTechniqueResolution(
-            check_result=MagicMock(success_level=2, outcome=None),
+            check_result=make_check_result(2),
             damage_results=[],
             applied_conditions=[],
             pull_flat_bonus=0,

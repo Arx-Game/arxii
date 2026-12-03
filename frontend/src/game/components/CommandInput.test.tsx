@@ -2122,6 +2122,7 @@ function makeReplyTarget(overrides: Partial<Interaction> = {}): Interaction {
     id: 5,
     persona: { id: 1, name: 'Narrator' },
     content: "Kira's Frost Bolt strikes Corvin for 24 damage, leaving them Staggered.",
+    check_lines: [],
     mode: 'outcome',
     visibility: 'default',
     timestamp: '2026-01-01T00:00:05Z',

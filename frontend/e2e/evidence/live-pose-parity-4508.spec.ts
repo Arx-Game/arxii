@@ -68,6 +68,7 @@ function retrieveRow(overrides: Record<string, unknown>): Record<string, unknown
     my_pose_endorsement: null,
     entry_endorsers: [],
     entry_endorsed_by_me: false,
+    check_lines: [],
     ...overrides,
   };
 }

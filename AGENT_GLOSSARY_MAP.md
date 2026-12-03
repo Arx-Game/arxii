@@ -10,17 +10,17 @@ term is chosen and the rest are listed under `_Avoid_`.
 
 - [character_sheets](src/world/character_sheets/AGENT_GLOSSARY.md) - also holds Bonuses band (#5206)
 - [character_creation](src/world/character_creation/AGENT_GLOSSARY.md) - beat, life stage, unknown beat, frame, strike, route, the Final Touches terms, suggested life, clear the life, and Waiting sheet (#5206: the sheet a submitted character's player reads before approval, built from the draft)
-- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
+- [magic](src/world/magic/AGENT_GLOSSARY.md) - also holds Thread perk, Perk points and Held perk (#4458, ADR-4458), Substance, Primum, Primum step, Sighting, Calling up and Present (#5018, #5125), Charge step, Place condition, Fortified and Kind of source (#3771), technique marks (#5066), Acting aura (#4731), Glimpse Memory and Glimpse Card (#5292), and the Ultimates terms (#4098):
   Ultimate, Known ultimate, Readied ultimate, Reveal, Owned ultimate, Bond ultimate, Gift
   ultimate (#4118); the manifestation terms (#4118): Manifestation option, Character
   manifestation; the creation-personalization terms (#4099): Hold, Price, Early form,
   Personalized name; and Prepared Text (#4101); and Cosmetic Mage Scar (#4501); and Magical training points and Teaching fit (#4659,
   ADR-4659-B; replaced the #4457 Magic skill floor); and Thread level / level cap (#4585; one scale since #5091); and Drift, Drift correction, Conversion offer,
   Rite of settling (#4733, #5124); and Thread retune (#4735, slice 6 of #4672, reshaped by #5123); and the several-resonances terms (#5123,
-  ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the earning terms (#5181, ADR-5181, partly superseded by ADR-5327): Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the attested-gain terms (#5327, ADR-5327): Recorded act, Mark (replaces the Claim of #5181, which is gone), Proposal (a witness's pick that waits for the poser); and the Abyss terms (#5347, ADR-5347-A and B): Safe amount, Surplus, Containment roll, Infection, Forced burn (players read and type "stoke" for every burn, ruling 2026-11-30; code keeps "burn"), Affinity edge, Thread-share kindling, Crowded aura; and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model); and the resonance-in-casting terms (#5231, ADR-5231): Worked in (the one resonance a cast is made in; _Avoid_: cast in), Own-side range (a Primal character's range on the side she leans to; _Avoid_: room, headroom), and Earn rate now read by the resonance earned; and the affinity-skill terms (#5308, ADR-5308): Affinity skill (Villainy, Heroism, Reflection; the Primal skill Reflection is not the Reflection pose or the creation step), Bonus resonance check, Resonance worth, Trickle, Trickle harvest, Reach (since #5327 a pose that names a resonance and no act; one that points at an act is a Mark); and the teaching terms (#5326, ADR-5326): Taught skill (_Avoid_: favored skill; not `favored_affinities`), Teacher, Governed skill, Self-study (of a magical skill)
+  ADR-5123-A and B): Unsettled, Range before Unsettled (_Avoid_: room, headroom; #4751), Settled share, Leading resonance, Paying resonance; and the kindled-resonance terms (#5124, ADR-5124): Kindled (_Avoid_: stirred), Kindling situation, Kindled strength, Reflection, Embrace, Disown; and the earning terms (#5181, ADR-5181, partly superseded by ADR-5327): Drawing strength ("feed" is for Abyssal only), Earn rate, Learn rate; and the attested-gain terms (#5327, ADR-5327): Recorded act, Mark (replaces the Claim of #5181, which is gone), Proposal (a witness's pick that waits for the poser); and the Abyss terms (#5347, ADR-5347-A and B): Safe amount, Surplus, Containment roll, Infection, Forced burn (players read and type "stoke" for every burn, ruling 2026-11-30; code keeps "burn"), Affinity edge, Thread-share kindling, Crowded aura; and the Sineating terms (#5177, ADR-5177): Mire (the corruption a Sineater carries for their Sinners, held per Sinner in `MireHolding`; _Avoid_: Mire share, burden share; replaces the Mire share of #5123), Sineating, Sinner, Sineater, Burden reflection, Absolve, Condemn, Succumb, Jackpot, Fall of a Sineater, Intrusive Thoughts, and the corruption Compulsion (not the conditions app's `Compulsion` model); and the resonance-in-casting terms (#5231, ADR-5231): Worked in (the one resonance a cast is made in; _Avoid_: cast in), Own-side range (a Primal character's range on the side she leans to; _Avoid_: room, headroom), and Earn rate now read by the resonance earned; and the affinity-skill terms (#5308, ADR-5308): Affinity skill (Villainy, Heroism, Reflection; the Primal skill Reflection is not the Reflection pose or the creation step), Bonus resonance check, Resonance worth, Trickle, Trickle harvest, Reach (since #5327 a pose that names a resonance and no act; one that points at an act is a Mark); and the teaching terms (#5326, ADR-5326): Taught skill (_Avoid_: favored skill; not `favored_affinities`), Teacher, Governed skill, Self-study (of a magical skill); and the magic check terms (#5394, ADR-5394): Magic check (the roll of a technique: the Path's stats and the technique skill; _Avoid_: cast, cast check, personal check), Path stat, Path's magic skill, and Anima Check (now only the anima ritual's own stat and skill)
 - [covenants](src/world/covenants/AGENT_GLOSSARY.md) - also holds the #4581 vow added effect terms
   (ADR-4581-A): Vow added effect, Upgrade (of a vow added effect), Added-effect firing
-  (_Avoid_: vow rider, vow switch); and Focus pick and Combat style (#4759, ADR-4759)
+  (_Avoid_: vow rider, vow switch); and Focus pick (a thread perk made for a vow, #4458) and Combat style (#4759, ADR-4759)
 - [help](src/world/help/AGENT_GLOSSARY.md) - Help entry, Mouse-over text, Alias (of a help entry), Earlier version, Edit switch (#5346, ADR-5346)
 - [scenes](src/world/scenes/AGENT_GLOSSARY.md), also holds the #4418 playing-the-cast terms (ADR-4418):
   Cast list, Crowd voice, Resist card, Flipped roll (_Avoid_: "cast" alone for the list, which is a technique cast);
@@ -53,7 +53,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   Backfire, Lesser answer, Intervention pool, Owed favor, Minimum wait
 - [ceremonies](src/world/ceremonies/AGENT_GLOSSARY.md)
 - [estates](src/world/estates/AGENT_GLOSSARY.md)
-- [checks](src/world/checks/AGENT_GLOSSARY.md) - also holds Favor as a modifier source (#4333); band position, the slide and own standing (#4601; the hopeless pin was removed by #4723); and modifier level, size, value table, level baseline, taper and lane (#4594), and size fraction, level width, level tier and tier bonus (#5093), with worn items' level from quality (#4628) and distinctions' from their holder (#4638); the stat lane (#4726); niche and botch immunity (#4386)
+- [checks](src/world/checks/AGENT_GLOSSARY.md) - also holds Favor as a modifier source (#4333); band position, the slide and own standing (#4601; the hopeless pin was removed by #4723); and modifier level, size, value table, level baseline, taper and lane (#4594), and size fraction, level width, level tier and tier bonus (#5093), with worn items' level from quality (#4628) and distinctions' from their holder (#4638); the stat lane (#4726); niche and botch immunity (#4386); and check card, difficulty word and rank gap (#5373)
 - [mechanics](src/world/mechanics/AGENT_GLOSSARY.md) - also holds the favor categories and
   `ModifierTarget.target_being` (#4333), and maneuver effects and effect kinds (#4783), and
   Application (way of moving, dodges), movement source, strength and reach band (#5066), and the botch_immunity
@@ -63,9 +63,11 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [societies](src/world/societies/AGENT_GLOSSARY.md) - also holds the Almanach de Catenys, and title station, chartered fief, claim and pledged liege (#4983), layout and place-name bank (#4986), and Domain (land at barony and county only), hinterland, rural pool, Capacity, Dormant and Regional event (#5069)
   feudal-ladder builder terms (#3983): Almanach de Catenys, Rung (stub, canonical in areas),
   Seat, Hall, Land Shape, Demesne, House State, Household, Contested Title, and (#3983 Plan B
-  Task 7) Claim Grants, Founder Place, Capital (canonical; areas holds a stub), Claim Tier
-  (though `OriginTemplate.max_claim_tier` itself is a `character_creation` field —
-  `character_creation` now has `src/world/character_creation/AGENT_GLOSSARY.md` (#4124: beat, life stage, unknown beat, kept beat, told background, maturation floor; #5178: Background, the one free text a player writes at Final Touches); see houses.md's Founder mode
+  Task 7) Claim Grants, Definer Place, Capital (canonical; areas holds a stub), Claim Tier, and (#4982)
+  Undefined House, Define (a house) and Definer, with founder / founding / found a house as `_Avoid_`
+  (the glossary notes the old wire and column names that stay: `founder_relation`, `founder_is_heir`,
+  `?for=founder`) (though `OriginTemplate.max_claim_tier` itself is a `character_creation` field —
+  `character_creation` now has `src/world/character_creation/AGENT_GLOSSARY.md` (#4124: beat, life stage, unknown beat, kept beat, told background, maturation floor; #5178: Background, the one free text a player writes at Final Touches); see houses.md's Definer mode
   section)
 - [realms](src/world/realms/AGENT_GLOSSARY.md)
 - [relationships](src/world/relationships/AGENT_GLOSSARY.md), including Bond depth, the one bond measure every kind of help reads (#5354)
@@ -297,6 +299,14 @@ AGENT_GLOSSARY](src/world/combat/AGENT_GLOSSARY.md). `rank_difference = roller_r
 target_rank`, positive favors the roller (ADR-0165). _Avoid_: difficulty class, DC,
 pass/fail.
 
+**Check card / Difficulty word / Rank gap** (#5373, ADR-5373-A):
+A **check card** is what a screen shows about a check before it is rolled; its **difficulty word**
+is the name of the result chart the check is read on (Trivial to Impossible), shown with the
+**rank gap**, the whole number of ranks between the roller and the difficulty (`Hard (-1)`). A
+difficulty is never shown as a number of points. See [checks
+AGENT_GLOSSARY](src/world/checks/AGENT_GLOSSARY.md). _Avoid_: difficulty number, DC, grade,
+difficulty indicator.
+
 **Extra trait term** (#4450, ADR-4450):
 A trait and weight a caller adds to one roll on top of its **CheckType**, scored like an extra
 trait row. See [checks AGENT_GLOSSARY](src/world/checks/AGENT_GLOSSARY.md). _Avoid_:
@@ -373,10 +383,11 @@ Regard Modulation", "Relationship Bond Pull Modulation", "Pull Target Modulation
 framing in [covenants AGENT_GLOSSARY](src/world/covenants/AGENT_GLOSSARY.md).
 
 **Focus pick** (#4759):
-An option in a vow's catalog a holder chooses at pick level 10, 20 or 30 (`VowFocusPick`,
-#5091); the vow rows
-pointing at it through `focus_pick` reach only holders who chose it. Priced from its value and
-limits, within a per-level budget. _Avoid_: talent, feat, perk.
+A thread perk made for a vow (`VowFocusPick`, a proxy of `ThreadPerk`; #4458): a holder buys it
+with the perk points her vow thread earns, and the vow rows pointing at it through `focus_pick`
+reach only holders whose thread holds it while it is active. Priced from its value and limits.
+The pick levels 10, 20 and 30, the per-level budget and the Rite of Re-swearing are gone.
+_Avoid_: talent, feat, perk.
 Full entry: [covenants AGENT_GLOSSARY](src/world/covenants/AGENT_GLOSSARY.md).
 
 **Combat style** (#4759, ADR-4759):
@@ -521,6 +532,18 @@ AGENT_GLOSSARY](src/world/magic/AGENT_GLOSSARY.md) ("Magic Activity", "Technique
 [checks AGENT_GLOSSARY](src/world/checks/AGENT_GLOSSARY.md) ("Extra trait term"). _Avoid_:
 magic check type, casting skill.
 
+**Magic check / Path stat** (#5394, ADR-5394):
+The **Magic check** is the roll a character makes when she uses a technique. With a current
+Path she rolls the shared "Magic Check" check type, which weights nothing itself, plus each
+**Path stat** (`Path.stats`, as many as the Path's stage number) at full weight and the
+**Technique skill**, all as **Extra trait terms**. With no Path she rolls the technique's
+template check. The **Anima Check** is now only the stat and skill of the anima ritual's own
+roll, defined after character creation. See [magic
+AGENT_GLOSSARY](src/world/magic/AGENT_GLOSSARY.md) ("Magic check", "Path stat", "Path's magic
+skill", "Anima Check") and [classes AGENT_GLOSSARY](src/world/classes/AGENT_GLOSSARY.md)
+("Path stat"). _Avoid_: cast or cast check for the roll (the owner retired "cast" on
+2026-12-02; code names keep it), personal check, anima stat.
+
 **Thread**:
 The magic currency/anchor (`world.magic.Thread`) that ties a character to a typed target
 (trait, technique, facet, relationship side, capstone, covenant role, or sanctum) and is
@@ -575,13 +598,23 @@ reported rather than guessed around. _Avoid_: re-wording the sentence client-sid
 **Intensity** is the authored tier/magnitude band of a technique's effect; **Power** is the
 realized force a particular casting brings to bear. Keep them distinct — they are not synonyms. _Avoid_: using "power" for "intensity".
 
-**Signature Motif Bonus**:
-A staff-authored catalog row (`world.magic.SignatureMotifBonus`) that a player attaches to a
-TECHNIQUE-kind Thread to *sign* that technique — applying their Motif above the Gift baseline.
-It is an **additive flourish** (intensity delta + conditions + cosmetic prose), NOT a
-`TechniqueVariant` and NOT a resonance-divergence. Gate: character's Motif must satisfy the
-bonus's `required_facet` / `required_resonance` (AND semantics). (ADR-0065, #1582.)
-_Avoid_: signature variant, signature specialization.
+**Technique thread**:
+A Thread woven into a single Technique. The perks it holds (`ThreadPerkHolding` rows of a
+staff-authored `world.magic.ThreadPerk`) are an **additive payload** (intensity delta,
+conditions, damage profiles, cosmetic prose), NOT a `TechniqueVariant` and NOT a
+resonance-divergence. A perk opens at its `min_thread_level` and is active while the thread
+fits it. The signature bonus these perks replaced was removed in #4458. (ADR-0065, #1582,
+#4458.)
+_Avoid_: signature, signature bonus, signature variant, signature specialization.
+
+**Thread perk** (#4458, ADR-4458):
+A staff-authored perk a Thread buys with the **perk points** its level earns, held as a
+`ThreadPerkHolding` (the **held perk**, with the player's own name and description beside
+staff's). One catalog replaced the vow pick budget, the signature bonus and the crossing
+option. _Avoid_: signature, signature bonus, crossing option, flourish (for a perk; Entry
+Flourish is a different thing), vow pick budget.
+Full entry: [magic AGENT_GLOSSARY](src/world/magic/AGENT_GLOSSARY.md) ("Thread perk", "Perk
+points", "Held perk").
 
 ## Progression & legend
 

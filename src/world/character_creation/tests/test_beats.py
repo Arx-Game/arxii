@@ -6,7 +6,7 @@ it is in the pool; a one-of beat refuses a second answer and an age-scaled beat 
 one more per decade; a Sleeper-style Beginning keeps one beat.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.accounts.models import AccountDB
 from rest_framework import serializers
 from rest_framework.test import APIClient
@@ -182,10 +182,20 @@ class BeatPoolTests(TestCase):
             selection=BeatSelection.ANY,
             picks_scale_with_age=True,
         )
+        # The beat allows the points of the oldest age the draft may reach, so the age
+        # entered on Appearance changes nothing (#5202); an eternal-youth species tops
+        # out at twenty-nine, three points.
+        from world.species.factories import SpeciesFactory
+
         young = CharacterDraftFactory(selected_beginnings=self.beginning, age=19)
         old = CharacterDraftFactory(selected_beginnings=self.beginning, age=50)
-        self.assertEqual({e.name: e.allowance for e in beats_for(young)}["Known for"], 1)
-        self.assertEqual({e.name: e.allowance for e in beats_for(old)}["Known for"], 7)
+        elf = CharacterDraftFactory(
+            selected_beginnings=self.beginning,
+            selected_species=SpeciesFactory(name="Elf", eternal_youth=True),
+        )
+        self.assertEqual({e.name: e.allowance for e in beats_for(young)}["Known for"], 9)
+        self.assertEqual({e.name: e.allowance for e in beats_for(old)}["Known for"], 9)
+        self.assertEqual({e.name: e.allowance for e in beats_for(elf)}["Known for"], 3)
         self.assertTrue({e.name: e.allowance_is_points for e in beats_for(old)}["Known for"])
         spied = _answer(known_for, "Spied for a house", 3)
         killed = _answer(known_for, "Killed for coin", 3)
@@ -389,32 +399,44 @@ class BeatsEndpointTests(TestCase):
         ]
         self.assertEqual(lines, [{"category": "distinction", "item": "Patient", "cost": 10}])
 
-    def test_the_sync_holds_an_age_scaled_beat_to_the_years_lived(self):
+    def test_the_sync_holds_an_age_scaled_beat_to_the_oldest_age_the_draft_may_reach(self):
+        """Two careers at rank one fit at nineteen (#5202: the age is no cap); ten points
+        are over the nine the oldest age holds and are refused."""
         known_for = LifeBeatFactory(
             name="Known for",
             life_stage=LifeStage.ADULTHOOD,
             selection=BeatSelection.ANY,
             picks_scale_with_age=True,
         )
-        spied = _answer(known_for, "Spied for a house", 3)
+        spied = DistinctionOfferFactory(
+            chapter=OfferChapter.BACKGROUNDS,
+            beat=known_for,
+            appearance_section=None,
+            prompt="",
+            distinction=DistinctionFactory(name="Spied for a house", cost_per_rank=3, max_rank=10),
+        )
         killed = _answer(known_for, "Killed for coin", 3)
+        url = f"/api/distinctions/drafts/{self.draft.id}/distinctions/sync/"
+        self.draft.age = 19
+        self.draft.save(update_fields=["age"])
         both = {
             "distinctions": [
                 {"id": spied.distinction_id, "rank": 1, "offer_id": spied.pk},
                 {"id": killed.distinction_id, "rank": 1, "offer_id": killed.pk},
             ]
         }
-        url = f"/api/distinctions/drafts/{self.draft.id}/distinctions/sync/"
-        self.draft.age = 19
-        self.draft.save(update_fields=["age"])
-        resp = self.client.put(url, both, format="json")
-        self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("1 career point on Known for", resp.json()["detail"])
-        self.draft.age = 50
-        self.draft.save(update_fields=["age"])
         resp = self.client.put(url, both, format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(len(resp.json()["distinctions"]), 2)
+        too_many = {
+            "distinctions": [
+                {"id": spied.distinction_id, "rank": 9, "offer_id": spied.pk},
+                {"id": killed.distinction_id, "rank": 1, "offer_id": killed.pk},
+            ]
+        }
+        resp = self.client.put(url, too_many, format="json")
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertIn("9 career points on Known for", resp.json()["detail"])
 
     def test_a_save_costs_the_same_however_many_cards_are_held(self):
         """One read of the draft's offers and one of the species' innate list per save
@@ -486,9 +508,10 @@ class BeatsEndpointTests(TestCase):
             self.assertEqual(resp.status_code, 400, (retired, resp.content))
 
     def test_ranks_spend_career_points_and_the_age_cannot_drop_under_them(self):
-        """At fifty (seven points) Sailor at four and Soldier at three fit and a fourth
-        rank on Soldier is refused by the beat's points; the age then refuses to drop to
-        thirty-three and names forty-nine, the youngest age with seven points (#4829)."""
+        """Sailor at four and Soldier at three spend seven points at any age (#5202), a
+        fourth rank on Soldier makes eight and is accepted too (nine is the most); the age
+        set at fifty-five refuses to drop to thirty-three and names forty-nine, the youngest
+        age with seven points (#4829)."""
         careers = LifeBeatFactory(
             name="Past Careers",
             life_stage=LifeStage.ADULTHOOD,
@@ -500,16 +523,16 @@ class BeatsEndpointTests(TestCase):
             beat=careers,
             appearance_section=None,
             prompt="",
-            distinction=DistinctionFactory(name="Sailor", cost_per_rank=0, max_rank=4),
+            distinction=DistinctionFactory(name="Sailor", cost_per_rank=0, max_rank=6),
         )
         soldier = DistinctionOfferFactory(
             chapter=OfferChapter.BACKGROUNDS,
             beat=careers,
             appearance_section=None,
             prompt="",
-            distinction=DistinctionFactory(name="Soldier", cost_per_rank=0, max_rank=4),
+            distinction=DistinctionFactory(name="Soldier", cost_per_rank=0, max_rank=6),
         )
-        self.draft.age = 50
+        self.draft.age = 55
         self.draft.save(update_fields=["age"])
         url = f"/api/distinctions/drafts/{self.draft.id}/distinctions/sync/"
         seven = {
@@ -524,12 +547,12 @@ class BeatsEndpointTests(TestCase):
             sorted((e["distinction_name"], e["rank"]) for e in resp.json()["distinctions"]),
             [("Sailor", 4), ("Soldier", 3)],
         )
-        eight = {
-            "distinctions": [seven["distinctions"][0], {**seven["distinctions"][1], "rank": 4}]
-        }
-        resp = self.client.put(url, eight, format="json")
+        ten = {"distinctions": [seven["distinctions"][0], {**seven["distinctions"][1], "rank": 6}]}
+        resp = self.client.put(url, ten, format="json")
         self.assertEqual(resp.status_code, 400, resp.content)
-        self.assertIn("7 career points on Past Careers", resp.json()["detail"])
+        self.assertIn("9 career points on Past Careers", resp.json()["detail"])
+        resp = self.client.put(url, seven, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
 
         draft_url = f"/api/character-creation/drafts/{self.draft.id}/"
         resp = self.client.patch(draft_url, {"age": 33}, format="json")
@@ -547,6 +570,136 @@ class BeatsEndpointTests(TestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, 400)
+
+
+class CareerMinimumAgeTests(TestCase):
+    """Careers set the minimum age; the age no longer caps the picks (#5202)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from world.species.factories import SpeciesFactory
+
+        cls.account = AccountFactory()
+        cls.beginning = BeginningsFactory(name="Nobility")
+        cls.elf = SpeciesFactory(name="Elf", eternal_youth=True)
+        cls.careers = LifeBeatFactory(
+            name="Past Careers",
+            life_stage=LifeStage.ADULTHOOD,
+            selection=BeatSelection.ANY,
+            picks_scale_with_age=True,
+        )
+        cls.sailor = cls._career("Sailor")
+        cls.soldier = cls._career("Soldier")
+
+    @classmethod
+    def _career(cls, name):
+        return DistinctionOfferFactory(
+            chapter=OfferChapter.BACKGROUNDS,
+            beat=cls.careers,
+            appearance_section=None,
+            prompt="",
+            distinction=DistinctionFactory(name=name, cost_per_rank=0, max_rank=9),
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.account)
+        self.draft = CharacterDraftFactory(account=self.account, selected_beginnings=self.beginning)
+        self.draft_url = f"/api/character-creation/drafts/{self.draft.id}/"
+        self.sync_url = f"/api/distinctions/drafts/{self.draft.id}/distinctions/sync/"
+
+    def _sync(self, sailor=0, soldier=0):
+        picks = [
+            {"id": offer.distinction_id, "rank": rank, "offer_id": offer.pk}
+            for offer, rank in ((self.sailor, sailor), (self.soldier, soldier))
+            if rank
+        ]
+        return self.client.put(self.sync_url, {"distinctions": picks}, format="json")
+
+    def _draft(self):
+        resp = self.client.get(self.draft_url)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        return resp.json()
+
+    @tag("regression")
+    def test_the_age_does_not_cap_the_career_points(self):
+        """Regression for #5202. A nineteen-year-old draft may take two ranks: the beat
+        allows the points of the oldest age the draft may reach, and the career raises the
+        age rather than the age refusing the career."""
+        self.draft.age = 19
+        self.draft.save(update_fields=["age"])
+        resp = self._sync(sailor=1, soldier=1)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        draft = self._draft()
+        self.assertEqual(draft["age_min"], 24)
+        self.assertEqual(draft["age"], 24)
+
+    @tag("regression")
+    def test_seven_points_make_the_minimum_age_forty_nine_and_raise_a_set_age(self):
+        """Regression for #5202. Seven points set the minimum to 49, the age already set
+        rises to it, an age under it is refused naming the careers, and 49 is accepted."""
+        self.draft.age = 22
+        self.draft.save(update_fields=["age"])
+        resp = self._sync(sailor=4, soldier=3)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        draft = self._draft()
+        self.assertEqual((draft["age_min"], draft["age"]), (49, 49))
+        resp = self.client.patch(self.draft_url, {"age": 33}, format="json")
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertIn("the youngest age with 7 is 49", str(resp.json()))
+        self.assertIn("Sailor at rank 4 and Soldier at rank 3", str(resp.json()))
+        resp = self.client.patch(self.draft_url, {"age": 60}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["age"], 60)
+
+    @tag("regression")
+    def test_one_point_leaves_the_minimum_at_eighteen(self):
+        """Regression for #5202. One career point leaves the minimum at 18 and refuses
+        no age; two make it 24."""
+        resp = self._sync(sailor=1)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(self._draft()["age_min"], 18)
+        resp = self.client.patch(self.draft_url, {"age": 18}, format="json")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(self._sync(sailor=2).status_code, 200)
+        self.assertEqual(self._draft()["age_min"], 24)
+
+    @tag("regression")
+    def test_an_eternal_youth_heritage_allows_three_points(self):
+        """Regression for #5202. The oldest age an eternal-youth species may reach is 29,
+        which holds three points; a fourth is refused naming three."""
+        self.draft.selected_species = self.elf
+        self.draft.save(update_fields=["selected_species"])
+        self.assertEqual(self._sync(sailor=2, soldier=1).status_code, 200)
+        resp = self._sync(sailor=2, soldier=2)
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.assertIn("3 career points on Past Careers", resp.json()["detail"])
+
+    @tag("regression")
+    def test_the_draft_reports_the_career_points_the_age_holds_but_unspent(self):
+        """Regression for #5202. At 34 (four points) with none spent, four are unspent;
+        one spent leaves three, four leaves none; a draft with no age reports none."""
+        self.assertEqual(self._draft()["career_points_unspent"], 0)
+        self.draft.age = 34
+        self.draft.save(update_fields=["age"])
+        self.assertEqual(self._draft()["career_points_unspent"], 4)
+        self.assertEqual(self._sync(sailor=1).status_code, 200)
+        self.assertEqual(self._draft()["career_points_unspent"], 3)
+        self.assertEqual(self._sync(sailor=4).status_code, 200)
+        self.assertEqual(self._draft()["career_points_unspent"], 0)
+
+    def test_the_suggested_life_takes_one_career_whatever_the_age(self):
+        """A draft of 34 loads one career point from the suggested life, as an unset age
+        does: the allowance is the oldest age's, so age is not what limits the load."""
+        from world.character_creation.models import OfferFirstLook
+        from world.character_creation.offers import load_default_life
+
+        for offer in (self.sailor, self.soldier):
+            OfferFirstLook.objects.create(offer=offer, beginning=self.beginning, preselected=True)
+        self.draft.age = 34
+        self.draft.save(update_fields=["age"])
+        entries = load_default_life(self.draft)
+        self.assertEqual([e["distinction_name"] for e in entries], ["Sailor"])
 
 
 class FinalizeBeatsTest(FinalizationTestMixin, TestCase):

@@ -8,12 +8,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from commands.command import ArxCommand
+from world.items.constants import MeaningSignalKind
 from world.worship.constants import InvocationPieceSource
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.pacts.types import PactOfferSummary
-    from world.worship.types import InvocationOption
+    from world.worship.types import InvocationBonusRow, InvocationOption
 
 _SWITCH_REVEAL = "reveal"
 _SWITCH_PRAYER = "prayer"
@@ -167,6 +168,7 @@ class CmdInvoke(ArxCommand):
     action = None
 
     def func(self) -> None:
+        from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
         from world.worship.invocation_services import (  # noqa: PLC0415
             find_being_to_invoke,
             invocation_bonus_table,
@@ -177,7 +179,7 @@ class CmdInvoke(ArxCommand):
         if sheet is None:
             self.msg("You have no character sheet.")
             return
-        options = invocation_options(sheet)
+        options = invocation_options(sheet, scene=get_active_scene(self.caller.location))
         name = (self.args or "").strip()
         if name:
             being = find_being_to_invoke(sheet, name)
@@ -191,39 +193,43 @@ class CmdInvoke(ArxCommand):
         lines = ["|wCall on favor|n"]
         for option in options:
             lines.extend(_render_invocation_option(option, detailed=bool(name)))
-        bonuses = " · ".join(
-            f"{row.outcome_name} +{row.bonus}" if row.bonus else f"{row.outcome_name}: none"
-            for row in invocation_bonus_table()
-        )
-        lines.append(f"Bonus to the next check, by result: {bonuses}")
+        bonuses = " · ".join(_bonus_text(row) for row in invocation_bonus_table(sheet))
+        lines.append(f"Bonus to the next check for each result: {bonuses}")
         lines.append("Add '/invoke <being>[=<line>]' to a check to call on one.")
         self.msg("\n".join(lines))
 
 
+def _bonus_text(row: InvocationBonusRow) -> str:
+    """One result's bonus for ``invoke``: "Success: Large", or "Failure: none"."""
+    if not row.has_bonus:
+        return f"{row.outcome_name}: none"
+    return f"{row.outcome_name}: {row.size or 'a bonus'}"
+
+
 def _render_invocation_option(option: InvocationOption, *, detailed: bool) -> list[str]:
-    """One being's line for ``invoke``: difficulty, uses left, or why it is refused."""
-    from world.worship.invocation_services import difficulty_label  # noqa: PLC0415
+    """One being's line for ``invoke``: the check's head, uses left, or why it is refused."""
+    from world.checks.text import check_head  # noqa: PLC0415
 
     head = f"  {option.being.name} (favor {option.favor})"
-    if option.difficulty is None or not option.can_invoke:
+    card = option.check_card
+    if card is None or not option.can_invoke:
         return [f"{head}: {option.refusal}"]
     lines = [
-        f"{head}: {difficulty_label(option.difficulty.points)}; "
+        f"{head}: {check_head(card.check_name, card.difficulty_word, card.rank_gap)}; "
         f"{option.uses_left} of {option.uses_per_week} left this week"
     ]
     if detailed:
-        lines.append(f"    Base: {difficulty_label(option.difficulty.base_points)}")
-        lines.extend(
-            f"    {ease.label}: -{ease.points}" for ease in option.difficulty.eases if ease.points
-        )
+        if option.eased_by:
+            eases = " · ".join(ease.label for ease in option.eased_by)
+            lines.append(f"    What eases this roll: {eases}.")
         lines.extend(_render_worn(option))
-        lines.append("    Eases add; 15 points is one band; never below Trivial.")
     return lines
 
 
 def _render_worn(option: InvocationOption) -> list[str]:
     """The worn pieces carrying a facet the being favors, for ``invoke <being>`` (#4520):
-    what each means, whether it counts and the ease it gives."""
+    each by name, what it means and whether it counts. It prints no ease or difficulty
+    points (#5373)."""
     worn = option.worn
     if worn is None or not worn.pieces:
         return []
@@ -236,13 +242,15 @@ def _render_worn(option: InvocationOption) -> list[str]:
         else:
             head = f"    Worn: {piece.item_name} ({piece.facet_name}, favored)"
         if piece.counted:
-            reasons = ", ".join(
-                f"{signal.kind.replace('_', ' ')} {signal.points}"
+            reasons = "; ".join(
+                MeaningSignalKind(signal.kind).label.lower()
+                + (f" · {signal.detail}" if signal.detail else "")
                 for signal in piece.meaning.signals
             )
             lines.append(
-                f"{head}: {piece.points} points x {piece.ease_per_point} = eased {piece.ease}"
-                f"; {reasons}"
+                f"{head}: counts toward the ease; {reasons}"
+                if reasons
+                else f"{head}: counts toward the ease"
             )
         elif piece.points == 0 and piece.source != InvocationPieceSource.WORN:
             lines.append(f"{head}: not counting yet; a keepsake counts once its wait has passed")
@@ -252,11 +260,6 @@ def _render_worn(option: InvocationOption) -> list[str]:
             lines.append(
                 f"{head}: only the {worn.items_counted_max} pieces with the most meaning count"
             )
-    if worn.raw_ease > worn.ease:
-        lines.append(
-            f"    What you wear and carry eases at most {worn.ease_cap} "
-            f"(it would ease {worn.raw_ease})."
-        )
     if worn.earning_percent:
         lines.append(
             f"    Wearing these adds {worn.earning_percent}% to your earning rate with "

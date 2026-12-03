@@ -8,8 +8,11 @@
  * per the server's `show_rank`), a "Fits:" line for each teaching-fit bonus, the
  * total, then a ledger that must reach exactly 0 (under- and overspending are both
  * flagged) and one `StatRow` per Magic skill, stepping by the server's `step` (the
- * active budget's points per tier). Each step writes the whole
- * `draft_data.magic_skills` map (the draft PATCH merges `draft_data` at the top level).
+ * active budget's points per tier). A row reads the skill's rating, `base + value`: the
+ * Path's skill starts at 10 (#5394), so it reads 10 before anything is spent, cannot be
+ * lowered below that, and takes `max - base` points. Each step writes the whole
+ * `draft_data.magic_skills` map of points spent (the draft PATCH merges `draft_data` at
+ * the top level).
  * Renders nothing for a draft with no training and nothing allocated.
  */
 
@@ -121,15 +124,19 @@ export function MagicTrainingBlock({ draft }: MagicTrainingBlockProps) {
         }}
       >
         {training.skills.map((skill) => {
-          const atCap = skill.value >= skill.max;
+          // The row reads the rating the character starts with: where the skill starts
+          // (10 for the Path's skill, #5394) plus the points spent on it. Only the
+          // points spent are saved.
+          const rating = skill.base + skill.value;
+          const atCap = rating >= skill.max;
           return (
             <StatRow
               key={skill.id}
               id={`lbl-magic-skill-${skill.id}`}
               name={skill.name}
-              value={skill.value}
+              value={rating}
               step={step}
-              onChange={(value) => handleChange(skill, value)}
+              onChange={(next) => handleChange(skill, next - skill.base)}
               canDecrease={skill.value > 0 && !updateDraft.isPending}
               canIncrease={
                 !atCap && training.allocated + step <= training.total && !updateDraft.isPending

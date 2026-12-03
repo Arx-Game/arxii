@@ -289,10 +289,14 @@ def _viewer_can_gm(actor: ObjectDB, scene: Scene) -> bool:
 
 
 def _targeted_scene_actions(actor: ObjectDB) -> list:
-    """The viewer's own targeted actions (the list the scene menu has always shown)."""
+    """The viewer's own targeted actions (the list the scene menu has always shown).
+
+    The menu draws no check card, so none is built.
+    """
     from actions.player_interface import get_player_actions  # noqa: PLC0415
 
-    return [a for a in get_player_actions(actor) if a.target_spec is not None]
+    actions = get_player_actions(actor, with_cards=False)
+    return [a for a in actions if a.target_spec is not None]
 
 
 def _viewer_persona(actor: ObjectDB) -> Persona | None:

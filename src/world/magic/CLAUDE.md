@@ -64,8 +64,8 @@ The magic system for Arx II. Power flows from identity and connection.
   (`entity_affinity`, `beaten_affinity`) is the one read of an entity's affinity; `services/edges.py` carries
   the additive affinity edge on a cast and the defence edge (`AuraPowerConfig.affinity_edge_percent`,
   ADR-5347-B); `services/earn_scaling.py` slows gain in a crowded aura; `world/conditions/consent.py` holds every
-  behaviour-changing condition a cast lands on another player character (the technique's own, the
-  signature's, a vow perk's) for her answer, and the cast never waits (ADR-5347-C). See `docs/systems/magic.md` "Affinity edges,
+  behaviour-changing condition a cast lands on another player character (the technique's own, a
+  thread perk's, a vow perk's) for her answer, and the cast never waits (ADR-5347-C). See `docs/systems/magic.md` "Affinity edges,
   one affinity read, a crowded aura and held nudges".
 - **ThreadWeaving**: Acquisition layer. `ThreadWeavingUnlock` is the authored
   catalog (per anchor scope); `CharacterThreadWeavingUnlock` is the per-character
@@ -277,14 +277,26 @@ technique-design step or a magical-research unlock — never on-demand) is a def
 - `Ritual` (execution_kind=SCENE_ACTION) + `RitualCheckConfig` sidecar - Personalized recovery ritual (stat + skill + check_type + two resonance picks, `primal_resonance` and `outward_resonance`)
 - `AnimaRitualPerformance` - Historical record of ritual performances
 
-**Note:** During character creation, the magic stage uses the starter Gift/Technique
-catalog pick (see below). CG finalization also provisions the anima ritual itself —
-the magic writer's `_anima` step (`world.character_creation.magic_writer`) calls
-`provision_player_anima_ritual` at finalize, not post-CG. The player-authored `Ritual` row
-(SCENE_ACTION) carries check configuration via its `RitualCheckConfig` sidecar (stat, skill,
-primal_resonance, outward_resonance, check_type); as of #5280 the two picks are populated at CG
-time from the heaviest Primal and the heaviest Celestial or Abyssal pick (`MagicPicks`), since the
-anima ritual IS the character's magical identity.
+**A character has no anima ritual until she defines one after creation (#5394, ADR-5394).**
+Character creation and staff Grant magic make no ritual. The magic writer's `_anima` step
+(`world.character_creation.magic_writer`) makes the `CharacterAnima` row and the fatigue pool
+and recomputes maximum anima, and nothing else. The onboarding step where a player defines her
+ritual is #5210 and is `[ABSENT]` today. `provision_player_anima_ritual` (`services/anima.py`)
+is the writer that step will call: it creates the `Ritual` row (SCENE_ACTION), its
+`RitualCheckConfig` sidecar (stat, skill, primal_resonance, outward_resonance, check_type) and
+the `CharacterRitualKnowledge` row. It is `[BUILT, NOT WIRED]`: only tests and journeys call it.
+Rules for code in this area:
+
+- Never assume a character has an anima ritual. `get_character_anima_ritual` returns None for
+  a new character, and every door refuses or shows nothing (`check_partner_ritual` refuses, the
+  picks endpoint answers 404, the persona menu hides the item, the sheet's `anima_ritual` is
+  null).
+- The ritual's stat and skill (the **Anima Check**) are the ritual's own roll. No magic check
+  reads them. Do not route a technique's roll through `RitualCheckConfig`.
+- Her anima pool exists without a ritual, so `deduct_anima` works. Daily regen
+  (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only
+  anima recovery until she has a ritual, and her waiting resonance trickles (`TrickleAccrual`)
+  are not harvested.
 
 **The ritual is never performed alone (#5280, ADR-5280).** `perform_anima_ritual` is gone. Every door
 (persona menu, Rituals page, the ritual's own name, web dispatch, bare `ritual anima`) is refused with
@@ -307,7 +319,7 @@ anima ritual IS the character's magical identity.
   resonance, which happens when a pick has left her held list.
 - **The ritual is the character's.** `get_character_anima_ritual` and `anima_ritual_open_in_scene`
   read `character_scene_action_rituals(character_id)`: the SCENE_ACTION ritual her roster entry has a
-  `CharacterRitualKnowledge` row for (creation writes it beside the ritual), never one her player's
+  `CharacterRitualKnowledge` row for (`provision_player_anima_ritual` writes it beside the ritual), never one her player's
   account authored, so two characters one player plays each have their own, and a character nobody
   is logged in as still has hers (#5280). The telnet name lookup, the sheet's magic section and the
   edit permission (`IsRitualAuthorOrStaff`: a player acting as the character who knows it, `known_ritual_ids_for_request`; the Rituals list
@@ -330,7 +342,12 @@ _partial/_failure` fields. Every success tier (Partial Success and above) must h
 missing one raises rather than silently granting 0 anima. A failed roll recovers nothing (#5280), so
 the Failure and Critical Failure rows are never read.
 
-### Standalone Casting (#1306)
+### Standalone Casting and the magic check (#1306, #5394)
+
+**Say "magic check", not "cast", in new text (owner ruling 2026-12-02: "'Casts' is really a bad
+term now and dated").** The roll a character makes when she uses a technique is the magic
+check. Code names written before the ruling keep their spelling (`resolve_cast_check`,
+`CastCheck`, `cast_check_type`); new names use `magic_check`. Do not mass-rename.
 
 Every technique now carries an `action_template` FK (defaulted by `create_technique`) so
 casting never hard-fails with "no template." The resolution chain:
@@ -340,29 +357,64 @@ casting never hard-fails with "no template." The resolution chain:
   Retrieved at runtime via `get_standalone_cast_template()`. Staff may override
   on a per-technique basis via the `action_template` FK; `None` (omit the kwarg)
   always resolves to this shared template.
-- **Per-character magic check** — every caster rolls *their own* magic check, not a
-  technique-level authored check. `ensure_character_magic_check_type(character_sheet, *, stat, skill)`
-  (`seeds_checks.py`) synthesizes a `CheckType` named after the character (pattern
-  `character_magic_check_type_name(character_sheet)`) that weights the character's
-  personal stat + skill. `get_character_cast_check(character)` (`services/anima.py`)
-  resolves this check type for use by the cast pipeline. `resolve_cast_check(character,
-  technique)` (`services/magic_skills.py`) is the single resolver every cast path calls: it
-  returns a `CastCheck` whose `check_type` is the personal check when the caster is
-  provisioned, else falls back to `template.check_type` (ADR-0096), and whose
-  `extra_traits` carries the technique skill term (#4450) — standalone casts, combat round casts, clash
-  contributions, and battle technique resolution (`world/battles/resolution.py`)
-  all go through it, so none of them can silently roll the shared template check
-  for a provisioned caster.
+- **The magic check rolls the Path's stats and skill (#5394, ADR-5394)** — a character with
+  a current Path rolls the shared "Magic Check" `CheckType`
+  (`seeds_cast.get_magic_check_type()`; `MAGIC_CHECK_TYPE_NAME`, Magic category, no trait row
+  and no aspect row; created on first use and ensured before a content load by
+  `world/seeds/config_prerequisites.py`). The roll adds its traits as `extra_traits` terms:
+  the technique skill (the technique's own, else its casting style's, #5002) and one term at
+  `PATH_STAT_WEIGHT` (1.00) for each stat in `Path.cached_stats`. A character with no Path
+  rolls `template.check_type` and the technique skill term. A Path with no stat yet rolls
+  without one. The magic check counts no aspect for now (#5384).
+  `resolve_cast_check(character, technique)` (`services/magic_skills.py`) is the single
+  resolver every path calls (scene, combat round, clash, interception, ward penetration,
+  battle technique resolution in `world/battles/resolution.py`). It reads the Path once and
+  returns a `CastCheck(check_type, extra_traits)`, or None when the caster has no Path and
+  the technique has no template. Callers that hold the Path already (the combat action
+  picker, `pull_alone_context`) use `resolve_cast_check_for_path(technique, path)` or
+  `cast_check_type(path, technique)`.
+  **Term order and how to read it.** `extra_traits` is the technique skill term first, when
+  one resolves, then the Path's stats by name. Find the skill by its trait type (the
+  SKILL-type term), never as `extra_traits[0]`: with no skill the first term is
+  a stat. Read the stat of the roll with `act_stat(check_type, extra_traits)`, never off the
+  check type alone, which holds no stat.
+  **A caller that awards or prices something from a magic check passes the terms on.** A
+  check type does not keep a term, so the bonus resonance check (#5308) borrows the Path's
+  stat only when the terms travel with the act: `KindlingAct.extra_traits` (through
+  `award_scene_act(..., extra_traits=)`, `award_rolled`, `award_for_technique_cast(...,
+  cast_check)` and `_award_clash_contribution(..., cast_check)`),
+  `PullActionContext.extra_traits` (set by `cast_pull_context` and `pull_action_context`;
+  building the context reads no stat, the worth check calls `act_stat` when it rolls), and
+  `RecordedAct.stat`, which
+  `_record_act` stores for the mark that comes later (`marking.recorded_act_stat`).
+  **A mapped weapon** replaces a lone Path stat through the check engine's `stat_override`,
+  which covers a STAT-type term as well as a row (`world/checks/CLAUDE.md`).
   The same `CastCheck` feeds thread pulls (#4450): `cast_involved_trait_ids(cast_check)`
   (`services/magic_skills.py`) gives the cast's `PullActionContext.involved_traits`, so a TRAIT
-  thread on the caster's stat, a personal skill or the technique skill is in the cast's action,
+  thread on a Path stat or the technique skill is in the cast's action,
   both as a passive tier-0 thread (`build_cast_applicable_threads(cast_check=)`) and as a declared
   pull (`_charge_cast_pull`, `commit_combat_pull(cast_check=)`). A technique-enhanced social action
   passes the template check plus the technique term, since that is what it rolls.
-- **Anima ritual alignment** — `provision_player_anima_ritual` (`services/anima.py`)
-  points the anima ritual's `RitualCheckConfig.check_type` at the same per-character
-  check type, so the anima ritual and technique casts always roll the same personal check.
-  Use `get_character_anima_ritual(character)` to retrieve the anima ritual row.
+- **The per-character check type is the anima ritual's only** —
+  `ensure_character_magic_check_type(character_sheet, *, stat, skill)` (`seeds_checks.py`)
+  synthesizes a `CheckType` named after the character (pattern
+  `character_magic_check_type_name(character_sheet)`) that weights the stat and skill of her
+  anima ritual, and `provision_player_anima_ritual` points the ritual's
+  `RitualCheckConfig.check_type` at it. Until #5394 every technique rolled it too (ADR-0096,
+  superseded); `get_character_cast_check` is deleted. Use
+  `get_character_anima_ritual(character)` to retrieve the anima ritual row.
+- **Editing the anima check (#5222)** — `change_anima_check(config, *, stat=None, skill=None)`
+  (`services/anima.py`) is the only way to change a ritual's statistic or skill. The
+  ritual rolls the per-character check type, not the config's `stat`/`skill` columns, so the
+  service sets the columns and then rebuilds that check type through
+  `ensure_character_magic_check_type` and deletes its old STAT and SKILL `CheckTypeTrait` rows
+  (exactly one of each remains, the Arcana aspect and any other check type untouched). A config
+  whose check type has no `owner_sheet` (a staff-made ritual) gets its columns updated and
+  nothing else. It raises `AnimaCheckChangeError(user_message, field=)` for a Magic skill
+  (`magic_category_skills()`, as creation) or a non-STAT trait; `RitualPatchSerializer` turns it
+  into a 400 under `check_config`. `RitualCheckConfigPatchSerializer` takes no `check_type_id`:
+  staff change check types in admin. Never write `config.stat`/`config.skill` directly for a
+  character's ritual.
 - **Graded consequence pool** — a single "Magic: Technique Cast" `ConsequencePool`
   (seeded by `seeds_cast.py`) routes graded outcomes (failure / partial success / success)
   through the shared consequence machinery. No per-technique pool is required.
@@ -376,11 +428,11 @@ casting never hard-fails with "no template." The resolution chain:
   `target_type` as the shared template — only `consequence_pool` differs) so
   the flavor pick cannot affect the rolled check: **every** cast path (standalone,
   combat, clash, battle technique resolution in `world/battles/resolution.py`)
-  resolves the check via `resolve_cast_check` (personal check first, template
-  fallback — ADR-0096). The combat availability descriptor
-  (`actions/player_interface.py`) reads the personal check once per caster and
-  calls `cast_check_type(personal_check, technique)`, the same precedence
-  helper `resolve_cast_check` uses, so the action-picker UI shows the same check
+  resolves the check via `resolve_cast_check` (the shared "Magic Check" for a caster
+  with a Path, template fallback for one with none — ADR-5394). The combat
+  availability descriptor (`actions/player_interface.py`) reads the caster's Path once
+  and calls `cast_check_type(path, technique)`, the same rule
+  `resolve_cast_check` uses, so the action-picker UI shows the same check
   the resolver rolls — and none of them read
   `technique.action_template.check_type` directly anymore. Resolution:
   `technique_builder.resolve_cast_action_template()`.
@@ -461,7 +513,11 @@ Every magical roll adds skills staff chose in admin; no skill is named in code. 
   `ConditionCategory.adds_loss_of_self_skills`.
 - **Services (`services/magic_skills.py`):** `activity_skill_terms(activity)`,
   `technique_skill_term(character, technique)` / `technique_skill_term_for_path(technique, path)`,
-  `cast_check_type(personal_check, technique)` (ADR-0096 precedence, once), `resolve_cast_check`, `involved_trait_ids`, `cast_involved_trait_ids`. `loss_of_self_terms(template)`
+  `cast_check_type(path, technique)` (the shared "Magic Check" with a Path, else the template's;
+  the rule in one place, #5394), `path_stat_terms(path)`, `path_magic_skill(path)` (the one home
+  for "the magic skill of a Path": the active skill of its casting style),
+  `resolve_cast_check` / `resolve_cast_check_for_path`,
+  `involved_trait_ids`, `cast_involved_trait_ids`. `loss_of_self_terms(template)`
   is in `world/conditions/services.py`. Terms ride the check engine's `extra_traits`.
 - **Technique skill order:** technique override, else the `skill` of the style the cast is
   worked in: `services/casting_style.py`'s `casting_style` (the Gift's own `style`, else the
@@ -472,9 +528,19 @@ Every magical roll adds skills staff chose in admin; no skill is named in code. 
   function when the caller is `world.conditions` or `world.species` (they sit below magic). A
   member with no `MagicActivitySkill` row adds nothing, and the Required content dashboard lists
   it until staff map one.
-- **A new cast path** calls `resolve_cast_check(character, technique)` and passes both the
-  `check_type` and `extra_traits` to the roll, and the `CastCheck` to its thread pull context.
-- **Anima Check:** the character-creation pick excludes MAGIC-category skills.
+- **A new path that rolls a technique** calls `resolve_cast_check(character, technique)` and
+  passes both the `check_type` and `extra_traits` to the roll, and the `CastCheck` to its thread
+  pull context. If it awards a kindled deed, it passes `extra_traits` to the award too, so the
+  bonus resonance check borrows the Path's stat (#5394).
+- **Path stats (#5394):** `Path.stats` are set by staff in the Path admin, one per stage
+  number, never by a migration or a seeder. The Required content row `path-stat-counts` lists
+  an active Path whose count differs from its stage number.
+- **The Path's skill in creation (#5394):** a new character starts with `path_magic_skill` of
+  her Path at 10 (`PATH_SKILL_START`, `world/character_creation/magic_training.py`), and the
+  training pool raises it. Creation has no Anima Check.
+- **Anima Check:** now only the anima ritual's own stat and skill. `validate_anima_check_picks`
+  refuses a MAGIC-category skill, because the ritual's roll adds the skills mapped to
+  `MagicActivity.ANIMA_RITUAL` itself.
 - **Magic skills only (#4547):** the four pickers (activity, casting style, technique, harvest
   roll) share `limit_choices_to=MAGIC_PICKER_SKILL_CHOICES` (`skill_choices.py`), so admin and `full_clean()`
   take Magic-category skills only, and never a combat style's own skill (#4921): that one is
@@ -693,91 +759,69 @@ for the enriched fixture-backed alternative). A fresh dev database now requires
 `CONTENT_REPO_PATH` — `seed_dev_database()` raises `ContentError` if it's unset or
 missing, before seeding anything (ADR-0142).
 
-### Signature Motif Bonus (#1582 — ADR-0072)
+### Thread perks' cast payload (#4458, was the signature bonus #1582, ADR-0072)
 
-A character may *sign* one of their TECHNIQUE-kind Threads by attaching a
-`SignatureMotifBonus` (`models/signature.py`) — a staff-authored, Motif-gated ADDITIVE
-bonus. It is NOT a `TechniqueVariant`, does NOT inherit `AbstractSpecializedVariant`, and
-does NOT participate in `execute_crossing_ceremonies` (the crossing ceremony). Invariant: this
-boundary must be preserved.
+A TECHNIQUE-kind Thread can hold thread perks (`ThreadPerkHolding` rows of a staff-authored
+`ThreadPerk`, `models/perks.py`). A perk is not a `TechniqueVariant`, does NOT inherit
+`AbstractSpecializedVariant`, and does NOT participate in `execute_crossing_ceremonies`.
+Invariant: this boundary must be preserved. The signature bonus, its two payload tables, the
+the thread's signature column, the crossing options and the pending crossing offers were
+removed in #4458; their data was empty in production. A perk's `min_thread_level` is the only
+gate on which perks open at which thread depth.
 
-**Gradual unlock (#4099):** the old hard `thread.level >= 3` floor on `set_signature_bonus`
-is gone — `SignatureMotifBonus.min_crossing_level` (a stored thread level, default 30,
-authorable lower; restated x10 by #5091) is the only gate on which bonuses unlock at which
-thread depth. Staff author higher-value bonuses with `min_crossing_level=60` (or 110, 160,
-210), and may author one below 30 for an earlier flourish. `available_signature_bonuses` accepts an optional `thread=`
-to filter by crossing level + resonance match; `next_signature_bonus(thread, catalog)`
-(`services/signature.py`) returns the nearest not-yet-reached flourish for a "keep imbuing"
-progress display. When a bonus with a `discovery_achievement` is selected,
-`set_signature_bonus` fires `execute_ceremony_beat` (gamewide first-ever or personal
-narrative). The `TechniqueCrossingHandler` still fires a narrative-only depth-milestone beat
-at level 3 (the first PathStage crossing) — but, since signing may already have happened
-below that level now, the beat no longer claims level 3 is the first time signing becomes
-possible; higher crossings produce no beat.
-
-**Creation can weave the thread too (#4099).** `SignatureMotifBonus.creation_point_cost`
-(nullable; blank = not offered in creation) is a separate authored decision from
-`min_crossing_level`: a flourish is only offered as a CG pick when staff set its creation
-cost, and creation weaves the TECHNIQUE thread no higher than
-`CREATION_PERSONALIZATION_MAX_LEVEL` (10, a new character's level cap in stored thread
-levels, #4585/#5091) via `weave_creation_technique_thread`
-(`services/threads.py`), so a creation pick never skips the first crossing. A flourish with
-no `creation_point_cost` is still reachable later in play, once a thread reaches its
-`min_crossing_level` the ordinary way.
-
-- **Catalog model:** `SignatureMotifBonus` (inherits `DiscoverableContent`) — `name`,
-  `narrative_snippet`, `required_facet` FK (Facet, nullable), `required_resonance` FK
-  (Resonance, nullable), `flat_intensity_delta`, `min_crossing_level` (a thread level, default 30),
-  `creation_point_cost` (nullable, #4099), `discovery_achievement` (nullable FK →
-  `Achievement`, from `DiscoverableContent`). At least one of `required_facet`/
-  `required_resonance` required (`clean()`). AND semantics.
-- **Payload child rows:** `SignatureMotifBonusDamageProfile` /
-  `SignatureMotifBonusAppliedCondition` — inherit the shared `Abstract*` bases from
-  `models/techniques.py`. (The capability-grant sibling was stripped per ADR-0248 —
-  capability-flavored signature effects are authored as applied conditions.)
-- **Thread FK:** `Thread.signature_bonus` (nullable FK, TECHNIQUE-kind only — enforced by
-  `clean()` + DB `CheckConstraint("thread_signature_bonus_technique_only")`). Migrations
-  0066 + 0067.
-- **Selection service** (`services/signature.py`): `available_signature_bonuses`,
-  `set_signature_bonus`, `clear_signature_bonus`, `signature_bonus_for`.
-- **Cast wiring** (`services/signature_effects.py`): `signature_intensity_delta` (folds
-  into `use_technique(power_intensity_bonus=…)`) + `apply_signature_bonus_conditions`
-  (uses shared `apply_technique_conditions` seam via `applied_condition_rows=` param added
-  in #1582). Both cast paths (non-combat + combat) wired.
-- **Consent (ADR-0024, ADR-5347-C):** a signature bonus lands its conditions on the resolved
-  target through the shared seam, so a behavior-altering one is held on another player
-  character until she answers, exactly as if the technique itself carried it, and the
-  cast resolves at once. `apply_signature_bonus_conditions` passes
-  `offer=NudgeOffer(source=NudgeSource.SIGNATURE, name=bonus.name)`, so the offer line
-  reads "Their signature {name} also offers ...". A non-behavior-altering signature
-  condition (e.g. Entangled) lands at once.
-- **Combat damage seam (#1728)** (`services/signature_effects.py`):
-  `signature_damage_profiles(character, technique)` returns the signed bonus's
-  `cached_damage_profiles` (or `[]` if unsigned); `CombatTechniqueResolver._apply_damage`
-  (`world/combat/services.py`) appends these to the technique's own profiles before
-  resolving damage — the bonus's authored damage now lands in combat.
-- **Non-combat narration** (`narration.py`): `signature_clause(snippet)` builds the
-  em-dash cosmetic line; folded into `render_cast_outcome_narration`.
-- **Combat narration (#1728)**: `resolve_signature_snippet(character, technique)`
-  (`services/signature_effects.py`) resolves the cosmetic clause (preferring
-  `bonus.narrative_snippet`, falling back to the first Motif facet name), shared by the
-  non-combat cast pose and the combat path — `render_action_outcome_narration` +
-  `_record_and_broadcast_pc_action` (`world/combat/services.py`) now surface it.
-- **Actions** (`actions/definitions/signature.py`): `SignatureSetAction` (key
-  `"signature_set"`), `SignatureClearAction` (key `"signature_clear"`),
-  `SignatureListAction` (key `"signature_list"`).
-- **Telnet:** `CmdSignature` (`commands/signature.py`, key `"signature"`) — namespaced
-  subverbs (`set`/`clear`/`list`) to avoid bare-key collisions.
-- **Web (#1728):** `SignatureViewSet` (`views_signature.py`) dispatches the same
-  Actions via the shared `PuppetActorMixin` (`views_actor.py`, also used by
-  `SanctumViewSet`). Routes (`urls.py`, basename `signature`): `GET
-  /api/magic/signatures/`, `POST /api/magic/signatures/set/`, `POST
-  /api/magic/signatures/clear/`.
-- **Admin:** `SignatureMotifBonusAdmin` with inlines for the two payload child models.
-- **Resolved (ADR-0248, #3449):** no capability-grant cast seam will be built — grants
-  mean standing possession; cast-time capability boosts are authored as applied
-  conditions (`ConditionCapabilityEffect`, outcome-scaled). The formerly-inert
-  `SignatureMotifBonusCapabilityGrant` payload family was stripped.
+- **Which perks a thread is offered and which it holds:** `services/perks.py`
+  (`perks_open_to`, `buy_thread_perk`, `active_perk_holdings`, `sync_thread_perks`). A perk is
+  ACTIVE under the rule in that module; a refunded, inactive or retired-thread perk adds
+  nothing to a cast.
+- **The list payload (#4458).** `thread_perk_listing` and `held_perks_for_sheet` carry, per perk,
+  `effects`: plain-words lines from `services/perk_effects.perk_effect_lines(perk_ids)`, one call
+  for every perk a read lists, a fixed number of queries. In order per perk: the perk's condition
+  template rows (flat check modifiers as "<check> checks +N", resistance as "<damage type>
+  resistance +N", a capability by name, modifier effects through `world.mechanics.terms.term_label`;
+  a row whose amount derives from an input or scales with severity prints its label with no number;
+  stage rows are left out), then the situational bonuses, added effects and stat scalings that
+  name the perk, written by `world.covenants.focus_picks.pick_effect_lines` (the one writer of
+  those lines; import it inside the function, `covenants` imports `perks` at module level). A
+  TECHNIQUE perk's cast payload (intensity delta, damage profiles, applied conditions) has no
+  chip line yet. The list also carries `refund_ap_cost` (from `thread_perk_config`), each held
+  perk's `display_name` and `display_description`, and each offered perk's `blocked_reason`
+  (empty unless her Motif lacks the perk's facet or the thread is not her primary vow, then the
+  `user_message` of the exception `buy_thread_perk` raises for it). An offered upgrade's
+  `requires_name` is her own name for the required perk when she holds it. The web imbue
+  response carries `new_perks_open` beside `result`, and the imbue message gets its perk
+  sentences from one helper, `perk_lines_after_imbue` ("10 perk points earned. New perks are
+  open on this thread."). `ThreadPerkConfig.refund_ap_cost` may be 0, which makes a refund
+  free.
+- **Creation can hold a perk too (#4099).** `ThreadPerk.creation_point_cost` (nullable; blank =
+  not offered in creation) is a separate authored decision from `min_thread_level`: creation
+  weaves the TECHNIQUE thread no higher than `CREATION_PERSONALIZATION_MAX_LEVEL` (10) via
+  `weave_creation_technique_thread` (`services/threads.py`), and writes each pick as a holding
+  with `points_spent=0` (`services/creation_personalization.py`). The draft payload key stays
+  `signature_bonus_id`.
+- **Cast wiring** (`services/perk_casts.py`): `perk_intensity_delta` (folds into
+  `use_technique(power_intensity_bonus=...)`) + `apply_perk_conditions` (uses the shared
+  `apply_technique_conditions` seam through its `applied_condition_rows=` parameter). Both cast
+  paths (non-combat and combat) are wired.
+- **Consent (ADR-0024, ADR-5347-C):** a perk lands its conditions on the resolved target
+  through the shared seam, so a behavior-altering one is held on another player character until
+  she answers, and the cast resolves at once. `apply_perk_conditions` passes
+  `offer=NudgeOffer(source=NudgeSource.THREAD_PERK, name=perk.name)`, so the offer line reads
+  "Their perk {name} also offers ...". A non-behavior-altering condition lands at once.
+- **Combat damage seam (#1728):** `perk_damage_profiles(character, technique)` returns the
+  active perks' `ThreadPerkDamageProfile` rows; `CombatTechniqueResolver._apply_damage`
+  (`world/combat/services.py`) appends them to the technique's own profiles before resolving.
+- **Narration:** `resolve_perk_snippet(character, technique)` is the cosmetic clause of the
+  costliest active perk with a snippet, shared by the non-combat cast pose
+  (`render_cast_outcome_narration`, `narration.py`) and the combat OUTCOME narration.
+  `costliest_active_perk` names that perk beside the technique on the spellbook and the sheet
+  (`technique_signature_payload`, `services/technique_forms.py`; the payload keys keep the
+  word signature).
+- **The crossing beat stays.** `crossing/handlers.py` fires a narrative beat at the highest
+  crossing a thread passed and points the player to `threads perks <thread>`. The choice offers
+  that crossings used to open are gone: their options are thread perks.
+- **Resolved (ADR-0248, #3449):** no capability-grant cast seam will be built. Cast-time
+  capability boosts are authored as applied conditions (`ConditionCapabilityEffect`,
+  outcome-scaled).
 
 ### Motif System
 
@@ -858,7 +902,7 @@ admin all converge on the same service layer.
   (`"list_motif_styles"`).
 - **Telnet** (`commands/motif.py`, `CmdMotif`, key `"motif"`): namespaced subverbs —
   bare `motif` / `motif list` shows bindings, `motif bindstyle <style>=<resonance>`,
-  `motif unbindstyle <style>` — mirroring `CmdSignature`/`CmdSanctum`'s namespacing to
+  `motif unbindstyle <style>` — mirroring `CmdSanctum`'s namespacing to
   avoid bare-key collisions.
 - **Web:** `MotifStyleViewSet` (`views_motif_style.py`, routes under
   `/api/magic/motif-styles/`) — `list`/`bind`/`unbind` dispatch the three Actions above.
@@ -880,11 +924,11 @@ admin all converge on the same service layer.
   `UnbindMotifFacetAction` (`actions/definitions/motif_facet.py`), `motif bindfacet|
   unbindfacet <facet>=<resonance>`, `MotifStyleViewSet` `bind-facet/` / `unbind-facet/`,
   `MotifFacetPanel`, and `MotifResonanceAssociationInline` in admin. Unlike styles a
-  facet may sit on several resonances; the last tie of a facet a signed flourish needs
-  cannot be removed (`FacetNeededByFlourish`) until the flourish is cleared. Creation
+  facet may sit on several resonances; the last tie of a facet a held perk needs
+  cannot be removed (`FacetNeededByFlourish`) until the perk is refunded. Creation
   picks facets for the gift resonance (`draft_data.selected_gift_facet_ids`), which opens
-  flourishes gated on them in `creation_personalization_options(facet_ids=)`; finalize
-  ties them before signing. See `docs/systems/magic.md`.
+  perks gated on them in `creation_personalization_options(facet_ids=)`; finalize
+  ties them before it writes the picks. See `docs/systems/magic.md`.
 
 ### Thread System (Resonance Pivot Spec A)
 
@@ -1016,10 +1060,8 @@ admin all converge on the same service layer.
   (FK Resonance: the LEADING resonance, a denormalized copy of the first `ThreadResonance` row,
   never written directly), `name`, `description`, `developed_points`, `level`, timestamps,
   `retired_at` (soft-retire), `slot_kind` (required for SANCTUM threads —
-  `SanctumSlotKind`: PERSONAL_OWN / COVENANT / HELPER),
-  `signature_bonus` (nullable FK → `SignatureMotifBonus`, PROTECT — only settable on
-  TECHNIQUE-kind threads; enforced by `clean()` + DB CheckConstraint
-  `"thread_signature_bonus_technique_only"`; #1582 ADR-0072).
+  `SanctumSlotKind`: PERSONAL_OWN / COVENANT / HELPER). The perks a thread holds are
+  `ThreadPerkHolding` rows (see "Thread perks' cast payload").
   All typed FKs use `on_delete=PROTECT`. Three layers of integrity: `clean()`, per-kind
   CheckConstraints, per-kind partial UniqueConstraints (one live thread per `(owner, anchor)`:
   resonance is not part of the key since #5123; weaving on a taken anchor raises
@@ -1179,7 +1221,7 @@ regeneration step.
 NOT replace a technique — it makes an alternate version available — so the character sheet
 and the in-scene cast list carry a **list** (base form + each unlocked variant + the next
 locked one per resonance), never one collapsed answer. `technique_signature_payload`
-returns the signature beside it, never inside it (ADR-0072).
+returns the costliest held perk beside it, never inside it (ADR-0072).
 **Invariant: every entry is produced by calling `resolve_specialized_variant`** once per
 candidate resonance — never by re-implementing `matching_variant`'s predicate. The
 `is_default` marker must come from the `preferred_resonance=None` call, since that is the
@@ -1212,8 +1254,8 @@ registry so every `TargetKind` gets a ceremony at PathStage crossings (thread
 levels 30, 60, 110, 160, 210, `is_thread_crossing_level`).
 GIFT/COVENANT_ROLE handlers wrap the existing variant-discovery logic
 (`AbstractSpecializedVariant.newly_crossed_variants` → achievement + codex + narrative). The
-other kinds use the `_CrossingChoiceHandler` base (player-choice buffs from the
-`CrossingOption` catalog) or the `TechniqueCrossingHandler` (narrative-only beat). A shared
+other kinds use the `_CrossingBeatHandler` base (a narrative beat at the highest crossing
+passed, which points the player to `threads perks <thread>`). A shared
 `execute_ceremony_beat` helper lets non-variant kinds fire the same beat without an
 `AbstractSpecializedVariant`. Called from `spend_resonance_for_imbuing` on every thread advance;
 also standalone-callable. (`world/covenants/discovery.py` re-exports it as
@@ -1571,15 +1613,20 @@ declaring a residence, tagging a room's aura, and reaching both without a manual
   (`services/resonance_checks.py`) for a source in `GAIN_BONUS_ROLLED_SOURCES`; a source in
   `GAIN_BONUS_CALLER_ROLLED_SOURCES` (`KINDLED_DEED`, `ANIMA_RITUAL`, `TRICKLE_HARVEST`) must be given a
   `gain_bonus=` its caller rolled once per affinity; a source in `GAIN_BONUS_EXEMPT_SOURCES` refuses one. A
-  new `GainSource` goes in exactly one set (`test_deed_classification.py`). Pass `act_stat=act_stat(check_type)`
-  when the act rolled; otherwise the stat comes from `ResonanceGainSourceStat`. Never roll a second time to
+  new `GainSource` goes in exactly one set (`test_deed_classification.py`). Pass `act_stat=act_stat(check_type, extra_traits)`
+  when the act rolled; otherwise the stat comes from `ResonanceGainSourceStat`. Pass the roll's terms: a magic
+  check carries its Path's stats as terms and none on its check type (#5394), so `act_stat(check_type)` alone
+  finds no stat for it. A recorded act stores the stat (`RecordedAct.stat`) and a mark reads it with
+  `recorded_act_stat(act)`. Never roll a second time to
   grow something an earlier roll already grew: a stored ritual amount and a harvest take the
   result already rolled. A mark (`MARKED_ACT`) is in `GAIN_BONUS_ROLLED_SOURCES`: `grant_resonance` rolls it
   once, with the stat of the act it points at.
 - **Spending rolls `roll_spend_worth`.** A pull scales its resolved effects by the worth of each paying
   affinity (`spend_resonance_for_pull(worth_by_affinity=)` takes a worth already rolled, so one cast never
   rolls an affinity twice); `kindled_cast_power_term` scales by `PowerTermContext.resonance_worth_percent`.
-  Previews never roll. Set `PullActionContext.check_type` where the action rolls a check. A combat cast with a
+  Previews never roll. Set `PullActionContext.check_type` where the action rolls a check, and
+  `PullActionContext.extra_traits` (`cast_check.extra_traits`) where the roll adds its stat as a term, as a
+  magic check does (#5394). A combat cast with a
   pull rolls twice for one affinity (declaration and resolution), a recorded deviation.
 - **Trickles wait.** The residence and worn-piece ticks write `TrickleAccrual`, never a grant; a ritual's
   `harvest_trickles` is the only writer of `TRICKLE_HARVEST` and of `harvested_at`. Do not add a counter:
@@ -2621,9 +2668,9 @@ and `_spend_restored_on_raise` puts the cached items, their game objects, the ho
 and the anima row back to match, for every ritual; `perform_fall` does the same for the resonance,
 thread and thread-row state a half-done Fall moved (`conversion_restored_on_raise`). Both sit OUTSIDE the
 `transaction.atomic()` they guard, so they run after the rollback. Telnet
-`from=<id> amount=<n> resonance=<id>`, REST `GET /api/magic/threads/{id}/resonance-options/`. A SANCTUM thread or a
-TECHNIQUE thread whose signature bonus requires a resonance cannot move
-(`thread_resonance_refusal`); a GIFT thread stays within a non-empty `gift.cached_resonances`.
+`from=<id> amount=<n> resonance=<id>`, REST `GET /api/magic/threads/{id}/resonance-options/`. A SANCTUM thread cannot move
+(`thread_resonance_refusal`); a TECHNIQUE thread can, and a perk made for the resonance it left
+goes inactive on the next `sync_thread_perks`; a GIFT thread stays within a non-empty `gift.cached_resonances`.
 Required content rows `thread-resonance-ritual`, `thread-resonance-ritual-single`,
 `thread-resonance-ritual-web-payable`. Details: `docs/systems/magic.md` "Thread retune".
 

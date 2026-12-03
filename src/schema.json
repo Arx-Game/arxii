@@ -1315,7 +1315,7 @@ paths:
   /api/almanach/realms/{id}/charter/:
     get:
       operationId: almanach_realms_charter_retrieve
-      description: 'GET /api/almanach/realms/{id}/charter/: the founder ladder''s
+      description: 'GET /api/almanach/realms/{id}/charter/: the definer ladder''s
         defaults.'
       parameters:
       - in: path
@@ -2518,11 +2518,11 @@ paths:
     get:
       operationId: battles_unit_templates_list
       description: |-
-        Read-only GM staging catalog of reusable unit stat blocks (#2010).
+        List a page of templates, reading each one's properties from one query.
 
-        JUNIOR-trust GMs (or staff) browse this catalog rather than authoring
-        strength/morale/property/capability values from scratch when staging a
-        Battle; see ``world.battles.models.BattleUnitTemplate``.
+        Properties are identity-mapped rows that templates share, so a ``Prefetch`` of
+        them would hand one row's prefetch bookkeeping to every template that lists it.
+        The through rows are read once for the page instead and handed to the serializer.
       parameters:
       - in: query
         name: is_active
@@ -6579,7 +6579,7 @@ paths:
         Empty list until the draft has both a selected tradition and a selected path.
         Delegates availability resolution to ``world.magic.services.cg_catalog
         .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-        signature) techniques for this path is excluded.
+        grant) techniques for this path is excluded.
       parameters:
       - in: query
         name: draft_id
@@ -6610,7 +6610,7 @@ paths:
         Empty list until the draft has both a selected tradition and a selected path.
         Delegates availability resolution to ``world.magic.services.cg_catalog
         .get_gift_options`` — a gift with zero combined (path pool ∪ tradition
-        signature) techniques for this path is excluded.
+        grant) techniques for this path is excluded.
       parameters:
       - in: path
         name: id
@@ -7043,7 +7043,7 @@ paths:
     get:
       operationId: character_creation_technique_options_list
       description: |-
-        List technique options (pool U signature) for a draft's (path, gift, tradition)
+        List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
         pick during CG (#2426).
 
         Query params:
@@ -7080,7 +7080,7 @@ paths:
     get:
       operationId: character_creation_technique_options_retrieve
       description: |-
-        List technique options (pool U signature) for a draft's (path, gift, tradition)
+        List technique options (pool U tradition grant) for a draft's (path, gift, tradition)
         pick during CG (#2426).
 
         Query params:
@@ -7808,8 +7808,9 @@ paths:
         Grant a giftless sheet its magic, as CG's magic stage would (#4224).
 
         The CG stage's structural rules hold (a gift the tradition offers on the sheet's
-        path, available finished techniques within the pick limit, a resonance, an anima
-        stat and skill); its costs do not. Changing magic that exists is out of scope.
+        path, available finished techniques within the pick limit, a resonance); its costs
+        do not. Staff pick no stat or skill: the character's magic check rolls her Path's
+        (#5394), and no anima ritual is made. Changing magic that exists is out of scope.
       parameters:
       - in: path
         name: id
@@ -8593,6 +8594,120 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/checks/call-preview/:
+    get:
+      operationId: checks_call_preview_retrieve
+      description: |-
+        A called check as each named roller will see it, for the GM's picker (#5373).
+
+        GM or staff only, as ``CallForCheckAction`` and the GM catalog are. The query serializer
+        ``CheckCallPreviewQuerySerializer`` then asks that the requester run the named scene, or be
+        staff. It writes nothing and rolls nothing.
+      parameters:
+      - in: query
+        name: check_type
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: difficulty
+        schema:
+          enum:
+          - trivial
+          - easy
+          - normal
+          - hard
+          - daunting
+          - harrowing
+          type: string
+          minLength: 1
+        description: |-
+          * `trivial` - Trivial
+          * `easy` - Easy
+          * `normal` - Normal
+          * `hard` - Hard
+          * `daunting` - Daunting
+          * `harrowing` - Harrowing
+        required: true
+      - in: query
+        name: scene
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: targets
+        schema:
+          type: array
+          items:
+            type: integer
+          maxItems: 30
+        required: true
+      tags:
+      - checks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckCallPreview'
+          description: ''
+  /api/checks/card/:
+    get:
+      operationId: checks_card_retrieve
+      description: |-
+        A catalog check at a GM word, as one of the requester's own characters would roll it
+        (#5373).
+
+        The query is validated by ``CheckCardQuerySerializer``, which holds ``character_id`` to the
+        characters the requester plays. It writes nothing and rolls nothing.
+      parameters:
+      - in: query
+        name: character_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: check_type
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: difficulty
+        schema:
+          enum:
+          - trivial
+          - easy
+          - normal
+          - hard
+          - daunting
+          - harrowing
+          type: string
+          minLength: 1
+        description: |-
+          * `trivial` - Trivial
+          * `easy` - Easy
+          * `normal` - Normal
+          * `hard` - Hard
+          * `daunting` - Daunting
+          * `harrowing` - Harrowing
+        required: true
+      - in: query
+        name: scene
+        schema:
+          type: integer
+      tags:
+      - checks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckCard'
+          description: ''
   /api/checks/check-call-targets/:
     get:
       operationId: checks_check_call_targets_list
@@ -8734,17 +8849,17 @@ paths:
       description: |-
         Read-only endpoint for ConsequenceOutcome records.
 
-        Returns the roulette display recomputed on every read — from the persisted
-        pool + selected_consequence, or, when pool is None (#865), reconstructed from
-        the authored approach/template consequence links.
+        Each row carries the check line (check, difficulty word, rank gap and result) and,
+        for the roller and staff, the roll's modifiers as size words.
 
         Queryset scoping:
         - Staff users see all outcomes.
-        - Non-staff users see outcomes for characters they own
-          (chain: ConsequenceOutcome.character → CharacterSheet.character →
-          ObjectDB.db_account == request.user), AND outcomes whose scene they
-          participate in (#866) — reached via combat_interaction.scene or
-          challenge_record.challenge_instance.situation_instance.scene.
+        - Non-staff users see outcomes for the character they have selected (#5288),
+          AND outcomes whose scene they
+          participate in (#866) — reached via combat_interaction.scene,
+          challenge_record.challenge_instance.situation_instance.scene, or an
+          action_interaction in a scene they participate in that they can read in the
+          Interaction feed (``Interaction.objects.readable_by``).
 
         Write operations are intentionally absent — outcomes are append-only and
         written by the resolution pipeline.
@@ -8752,7 +8867,7 @@ paths:
       - in: query
         name: character
         schema:
-          type: number
+          type: integer
       - in: query
         name: created_after
         schema:
@@ -8800,17 +8915,17 @@ paths:
       description: |-
         Read-only endpoint for ConsequenceOutcome records.
 
-        Returns the roulette display recomputed on every read — from the persisted
-        pool + selected_consequence, or, when pool is None (#865), reconstructed from
-        the authored approach/template consequence links.
+        Each row carries the check line (check, difficulty word, rank gap and result) and,
+        for the roller and staff, the roll's modifiers as size words.
 
         Queryset scoping:
         - Staff users see all outcomes.
-        - Non-staff users see outcomes for characters they own
-          (chain: ConsequenceOutcome.character → CharacterSheet.character →
-          ObjectDB.db_account == request.user), AND outcomes whose scene they
-          participate in (#866) — reached via combat_interaction.scene or
-          challenge_record.challenge_instance.situation_instance.scene.
+        - Non-staff users see outcomes for the character they have selected (#5288),
+          AND outcomes whose scene they
+          participate in (#866) — reached via combat_interaction.scene,
+          challenge_record.challenge_instance.situation_instance.scene, or an
+          action_interaction in a scene they participate in that they can read in the
+          Interaction feed (``Interaction.objects.readable_by``).
 
         Write operations are intentionally absent — outcomes are append-only and
         written by the resolution pipeline.
@@ -8831,6 +8946,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConsequenceOutcome'
+          description: ''
+  /api/checks/difficulty-words/:
+    get:
+      operationId: checks_difficulty_words_list
+      description: |-
+        The six words a GM picks a difficulty from, each with the rank gap it stands for (#5373).
+
+        A fixed list of six, so it carries no filters or pagination (the shape of
+        ``CharacterPurseView``: an ``APIView`` for a read that is not a list of rows).
+      tags:
+      - checks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GMWord'
           description: ''
   /api/checks/player-check-types/:
     get:
@@ -12710,54 +12846,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CharacterCovenantRole'
-          description: ''
-  /api/covenants/character-roles/reswear-options/:
-    get:
-      operationId: covenants_character_roles_reswear_options_retrieve
-      description: |-
-        GET /api/covenants/character-roles/reswear-options/?character_sheet=<id>
-
-        The Rite of Re-swearing for the sheet's Change picks dialog (#4940): the rite's
-        id, its action point and anima costs, the components it asks for, and the
-        character's carried items that pay them. Read-only and self-only, the same
-        ``MayPlayCatalogSheet`` rule as ``vow-picks``. Performing goes through
-        ``POST /api/magic/rituals/perform/`` with ``kwargs: {old_pick_id, new_pick_id,
-        covenant_id}`` and ``components: component_ids``.
-      tags:
-      - covenants
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReswearOptions'
-          description: ''
-  /api/covenants/character-roles/vow-picks/:
-    get:
-      operationId: covenants_character_roles_vow_picks_list
-      description: |-
-        GET /api/covenants/character-roles/vow-picks/?character_sheet=<id>
-
-        Every focus pick each of the character's primary vows offers, by level, with
-        the chosen ones marked and the locked ones saying why (#4929). Read-only and
-        self-only: a player reads only a character they play now; staff read any.
-        Choosing goes through the action dispatch (``choose_vow_focus_pick``). Who may
-        read is ``MayPlayCatalogSheet`` (a 400 for a malformed id, a 404 for a sheet the
-        requester may not play).
-      tags:
-      - covenants
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/VowPickCatalog'
           description: ''
   /api/covenants/covenants/:
     get:
@@ -23593,87 +23681,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ConsequencePoolDetail'
           description: ''
-  /api/magic/crossing/pending/:
-    get:
-      operationId: magic_crossing_pending_list
-      description: |-
-        Read-only inbox of pending crossing offers (#1989).
-
-        GET /api/magic/crossing/pending/
-        GET /api/magic/crossing/pending/{id}/
-      parameters:
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedPendingCrossingOfferList'
-          description: ''
-  /api/magic/crossing/pending/{id}/:
-    get:
-      operationId: magic_crossing_pending_retrieve
-      description: |-
-        Read-only inbox of pending crossing offers (#1989).
-
-        GET /api/magic/crossing/pending/
-        GET /api/magic/crossing/pending/{id}/
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        required: true
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PendingCrossingOffer'
-          description: ''
-  /api/magic/crossing/respond/:
-    post:
-      operationId: magic_crossing_respond_create
-      description: |-
-        Pick an option for a pending crossing offer (#1989).
-
-        POST /api/magic/crossing/respond/  {offer_id, option_id}
-      tags:
-      - magic
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CrossingRespondRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CrossingResult'
-          description: ''
   /api/magic/dramatic-moment-tags/:
     get:
       operationId: magic_dramatic_moment_tags_list
@@ -26014,57 +26021,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/SettlingRiteResult'
           description: ''
-  /api/magic/signatures/:
-    get:
-      operationId: magic_signatures_retrieve
-      description: |-
-        List available bonuses and set/clear the signature bonus on a Thread.
-
-        ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-        ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-        ``SignatureMotifBonus`` catalog row, then dispatch
-        :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          description: No response body
-  /api/magic/signatures/clear/:
-    post:
-      operationId: magic_signatures_clear_create
-      description: |-
-        List available bonuses and set/clear the signature bonus on a Thread.
-
-        ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-        ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-        ``SignatureMotifBonus`` catalog row, then dispatch
-        :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          description: No response body
-  /api/magic/signatures/set/:
-    post:
-      operationId: magic_signatures_set_create
-      description: |-
-        List available bonuses and set/clear the signature bonus on a Thread.
-
-        ``list`` runs :class:`SignatureListAction`. ``set``/``clear`` resolve the
-        ``Thread`` (scoped to the actor's own threads) and, for ``set``, the
-        ``SignatureMotifBonus`` catalog row, then dispatch
-        :class:`SignatureSetAction` / :class:`SignatureClearAction`.
-      tags:
-      - magic
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          description: No response body
   /api/magic/sineating-options/:
     get:
       operationId: magic_sineating_options_list
@@ -26879,6 +26835,173 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ThreadHubSummary'
+          description: ''
+  /api/magic/thread-perks/:
+    get:
+      operationId: magic_thread_perks_list
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: query
+        name: thread
+        schema:
+          type: number
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ThreadPerkList'
+          description: ''
+  /api/magic/thread-perks/{id}/refund/:
+    post:
+      operationId: magic_thread_perks_refund_create
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this thread.
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/magic/thread-perks/{id}/rename/:
+    post:
+      operationId: magic_thread_perks_rename_create
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this thread.
+        required: true
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThreadPerkRenameRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/magic/thread-perks/buy/:
+    post:
+      operationId: magic_thread_perks_buy_create
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThreadPerkBuyRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/magic/thread-perks/held/:
+    get:
+      operationId: magic_thread_perks_held_list
+      description: |-
+        A thread's perk screen and the three things a player does on it (#4458).
+
+        ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+        character's own thread). ``held`` reads every held perk across one character's live threads
+        (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+        thread perk actions, and a refusal is a 400 carrying the error's own line.
+
+        Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+        the whole sheet at once in a constant number of queries. The acting character is the
+        ``X-Character-ID`` header's character, else the account's puppet.
+      parameters:
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
+      tags:
+      - magic
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HeldThreadPerks'
           description: ''
   /api/magic/thread-pull-preview/:
     post:
@@ -48323,7 +48446,7 @@ components:
           nullable: true
         is_claimable:
           type: boolean
-          description: Vacant slot set aside for the Phase D house creator.
+          description: An undefined house a player may define in character creation
       required:
       - holder_id
       - house_id
@@ -48763,10 +48886,8 @@ components:
           type: integer
         name:
           type: string
-        grade:
-          type: string
-        grade_label:
-          type: string
+        card:
+          $ref: '#/components/schemas/CheckCard'
         check_caption:
           type: string
         levers:
@@ -48785,10 +48906,9 @@ components:
             $ref: '#/components/schemas/TechniqueGrade'
       required:
       - approach_id
+      - card
       - casts_technique
       - check_caption
-      - grade
-      - grade_label
       - group_id
       - hits_revealed_drive
       - levers
@@ -49277,6 +49397,94 @@ components:
       - soulfray_warning
       - technique_id
       - technique_name
+    AvailableThreadPerk:
+      type: object
+      description: |-
+        One perk a thread is offered: its cost, what stands in the way and any kept text.
+
+        ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
+        last time this thread held the perk, so buying it again can bring the text back.
+        ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
+        or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
+        lines.
+      properties:
+        perk_id:
+          type: integer
+          readOnly: true
+        staff_name:
+          type: string
+          readOnly: true
+        staff_description:
+          type: string
+          readOnly: true
+        description_guidance:
+          type: string
+          readOnly: true
+        resonance:
+          allOf:
+          - $ref: '#/components/schemas/PerkTag'
+          nullable: true
+          readOnly: true
+        affinity:
+          allOf:
+          - $ref: '#/components/schemas/PerkTag'
+          nullable: true
+          readOnly: true
+        cost:
+          type: integer
+          readOnly: true
+        can_buy:
+          type: boolean
+          readOnly: true
+        blocked_reason:
+          type: string
+          readOnly: true
+        effects:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        points_short:
+          type: integer
+          readOnly: true
+        resonance_points_needed:
+          type: integer
+          readOnly: true
+        resonance_points_have:
+          type: integer
+          readOnly: true
+        requires_name:
+          type: string
+          description: 'The required perk under the name its holder reads: hers when
+            held, else staff''s.'
+          readOnly: true
+        requires_held:
+          type: boolean
+          readOnly: true
+        refunded_custom_name:
+          type: string
+          readOnly: true
+        refunded_custom_description:
+          type: string
+          readOnly: true
+      required:
+      - affinity
+      - blocked_reason
+      - can_buy
+      - cost
+      - description_guidance
+      - effects
+      - perk_id
+      - points_short
+      - refunded_custom_description
+      - refunded_custom_name
+      - requires_held
+      - requires_name
+      - resonance
+      - resonance_points_have
+      - resonance_points_needed
+      - staff_description
+      - staff_name
     AwarenessEnum:
       enum:
       - private
@@ -50035,46 +50243,27 @@ components:
       description: |-
         Read-only mirror of :class:`world.missions.types.BeatInvocation` (#4333).
 
-        The acting player's own view: their call line, the outcome line, the bonus
-        and the check's points and ranks before and after it. Never the d100 roll.
+        The acting player's own view: their call line, the outcome line, the bonus's size word and the
+        favor roll's check line (the fields of ``CheckLineSerializer``). Never the d100 roll.
       properties:
         call_line:
           type: string
         outcome_line:
           type: string
-        bonus:
-          type: integer
+        bonus_size:
+          type: string
         bonus_label:
           type: string
-        check_type_name:
-          type: string
-        points_before_bonus:
-          type: integer
-        total_points:
-          type: integer
-        roller_rank:
-          type: string
-          nullable: true
-        target_rank:
-          type: string
-          nullable: true
-        rank_difference:
-          type: integer
-        rank_difference_without_bonus:
-          type: integer
-          nullable: true
+        check_line:
+          allOf:
+          - $ref: '#/components/schemas/CheckLine'
+          readOnly: true
       required:
-      - bonus
       - bonus_label
+      - bonus_size
       - call_line
-      - check_type_name
+      - check_line
       - outcome_line
-      - points_before_bonus
-      - rank_difference
-      - rank_difference_without_bonus
-      - roller_rank
-      - target_rank
-      - total_points
     BeatKindEnum:
       enum:
       - situation
@@ -50285,9 +50474,14 @@ components:
           items:
             $ref: '#/components/schemas/KindledFeed'
           readOnly: true
+        check_card:
+          allOf:
+          - $ref: '#/components/schemas/CheckCard'
+          nullable: true
       required:
       - approach_id
       - base_risk
+      - check_card
       - check_type_name
       - feeds
       - kind
@@ -52142,7 +52336,7 @@ components:
           - $ref: '#/components/schemas/MaxClaimTierEnum'
           readOnly: true
           description: |-
-            Highest seat tier a founder raised here may define (#3983); blank = any.
+            Highest seat tier a player may define on this Upbringing (#3983); blank = any.
 
             * `empire` - Empire
             * `kingdom` - Kingdom
@@ -52185,10 +52379,10 @@ components:
     CGPersonalizationOption:
       type: object
       description: |-
-        One flourish, form or price a CG pick can take (#4099). All text is authored.
+        One perk, form or price a CG pick can take (#4099). All text is authored.
 
         ``consumes`` / ``inflicts`` are a price's real cost (always empty / null for a
-        flourish or a form), so a player sees what a price spends before choosing it.
+        perk or a form), so a player sees what a price spends before choosing it.
       properties:
         id:
           type: integer
@@ -52611,6 +52805,47 @@ components:
       - description
       - id
       - name
+    CardOutcome:
+      type: object
+      description: One outcome inside a check card's result; read-only.
+      properties:
+        label:
+          type: string
+          nullable: true
+        hidden:
+          type: boolean
+        can_kill:
+          type: boolean
+        weight_percent:
+          type: integer
+      required:
+      - can_kill
+      - hidden
+      - label
+      - weight_percent
+    CardResult:
+      type: object
+      description: One success level of a check card; read-only.
+      properties:
+        success_level:
+          type: integer
+        name:
+          type: string
+        chance_percent:
+          type: integer
+          nullable: true
+        can_kill:
+          type: boolean
+        outcomes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardOutcome'
+      required:
+      - can_kill
+      - chance_percent
+      - name
+      - outcomes
+      - success_level
     CastListEntry:
       type: object
       description: |-
@@ -52750,10 +52985,16 @@ components:
           items:
             $ref: '#/components/schemas/SurroundingsLine'
           readOnly: true
+        soulfray_warning:
+          allOf:
+          - $ref: '#/components/schemas/SoulfrayWarning'
+          readOnly: true
+          nullable: true
       required:
       - control
       - effective_anima_cost
       - intensity
+      - soulfray_warning
       - surroundings
     CastPullRequestRequest:
       type: object
@@ -54379,6 +54620,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/HeightBand'
           readOnly: true
+        height_bands:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeightBand'
+          readOnly: true
         height_inches:
           type: integer
           nullable: true
@@ -54501,6 +54747,9 @@ components:
         age_max:
           type: integer
           readOnly: true
+        career_points_unspent:
+          type: integer
+          readOnly: true
         ic_month_names:
           type: array
           items:
@@ -54572,6 +54821,7 @@ components:
       - age_min
       - build
       - bundled_distinctions
+      - career_points_unspent
       - cg_points_remaining
       - cg_points_spent
       - claimed_kin_pool
@@ -54587,6 +54837,7 @@ components:
       - final_touches_prompts
       - has_existing_characters
       - height_band
+      - height_bands
       - ic_month_names
       - id
       - introductions_offered
@@ -55053,6 +55304,43 @@ components:
       - earned
       - locked
       - spent
+    CheckCallPreview:
+      type: object
+      description: A called check as each named roller will see it (``gm_words.CheckCallPreview``).
+      properties:
+        story_level:
+          type: integer
+          nullable: true
+        rollers:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckCallPreviewRoller'
+      required:
+      - rollers
+      - story_level
+    CheckCallPreviewRoller:
+      type: object
+      description: 'One roller of a called check: their level and the word and gap
+        they will see.'
+      properties:
+        sheet_id:
+          type: integer
+        name:
+          type: string
+        level:
+          type: integer
+        difficulty_word:
+          type: string
+          nullable: true
+        rank_gap:
+          type: integer
+          nullable: true
+      required:
+      - difficulty_word
+      - level
+      - name
+      - rank_gap
+      - sheet_id
     CheckCallTarget:
       type: object
       description: |-
@@ -55060,7 +55348,9 @@ components:
 
         Mirrors ``GMSummonOfferSerializer``'s shape: answer/decline dispatch through
         the generic REGISTRY action-dispatch endpoint (``answer_check_call``/
-        ``decline_check_call``) rather than a DRF action here.
+        ``decline_check_call``) rather than a DRF action here. ``check_card`` is the called
+        check as the target's own character will roll it: the GM's word measured from the
+        scene's story level, or from the character's own level when the story has none.
       properties:
         id:
           type: integer
@@ -55071,11 +55361,9 @@ components:
         check_type_name:
           type: string
           readOnly: true
-        band:
-          type: string
-          readOnly: true
-        band_label:
-          type: string
+        check_card:
+          allOf:
+          - $ref: '#/components/schemas/CheckCard'
           readOnly: true
         caller_display_name:
           type: string
@@ -55088,14 +55376,104 @@ components:
           format: date-time
           readOnly: true
       required:
-      - band
-      - band_label
       - call_id
       - caller_display_name
+      - check_card
       - check_type_name
       - created_at
       - id
       - scene_id
+    CheckCard:
+      type: object
+      description: A check described before the roll (``world.checks.display.CheckCard``);
+        read-only.
+      properties:
+        check_name:
+          type: string
+        difficulty_word:
+          type: string
+          nullable: true
+        rank_gap:
+          type: integer
+          nullable: true
+        can_kill:
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CardResult'
+        modifiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModifierLine'
+      required:
+      - can_kill
+      - check_name
+      - difficulty_word
+      - modifiers
+      - rank_gap
+      - results
+    CheckLine:
+      type: object
+      description: |-
+        The public part of a recorded roll: its check, word, gap and result; read-only.
+
+        Carries no modifier field and no character sheet id, so it is the same for everyone who
+        receives it. The roller is named by the face the roll was made under. ``roller_personas``
+        in the serializer context, built once per page by ``roller_personas``, holds that face;
+        a line serialized alone builds it for its own row.
+      properties:
+        outcome_id:
+          type: integer
+          readOnly: true
+        roller_persona_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        roller_name:
+          type: string
+          readOnly: true
+        check_name:
+          type: string
+          readOnly: true
+        difficulty_word:
+          type: string
+          nullable: true
+          readOnly: true
+        rank_gap:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The whole rank gap the roll was read on. Null for a contest
+            or a roll with no chart.
+        success_level:
+          type: integer
+          nullable: true
+          readOnly: true
+        success_level_name:
+          type: string
+          readOnly: true
+        outcome_label:
+          type: string
+          readOnly: true
+        can_kill:
+          type: boolean
+          readOnly: true
+        is_critical:
+          type: boolean
+          readOnly: true
+      required:
+      - can_kill
+      - check_name
+      - difficulty_word
+      - is_critical
+      - outcome_id
+      - outcome_label
+      - rank_gap
+      - roller_name
+      - roller_persona_id
+      - success_level
+      - success_level_name
     CheckProposalCreate:
       type: object
       description: Frontend supplies ``submitted_by_persona``; the account is server-derived
@@ -55327,7 +55705,7 @@ components:
       - definition
     ClaimEstateRequest:
       type: object
-      description: The founder's optional estate pitch (#3983 Plan B).
+      description: The definer's optional estate pitch (#3983 Plan B).
       properties:
         name:
           type: string
@@ -55338,7 +55716,7 @@ components:
     ClaimKinDraftRequest:
       type: object
       description: |-
-        One founder-written kin row (#3983 Plan B); converted to a
+        One definer-written kin row (#3983 Plan B); converted to a
         ``ClaimKinDraft`` by ``HouseClaimSubmitSerializer.validate()``.
       properties:
         name:
@@ -55372,7 +55750,7 @@ components:
     ClaimLandDraftRequest:
       type: object
       description: |-
-        One founder-written land row for a rung of the claimed chain (#3983
+        One definer-written land row for a rung of the claimed chain (#3983
         Plan B); converted to a ``ClaimLandDraft`` by
         ``HouseClaimSubmitSerializer.validate()``.
       properties:
@@ -55397,7 +55775,7 @@ components:
     ClaimObservanceDraftRequest:
       type: object
       description: |-
-        One founder-written day of remembrance (#4206); converted to a
+        One definer-written day of remembrance (#4206); converted to a
         ``ClaimObservanceDraft`` by ``HouseClaimSubmitSerializer.validate()``.
         Calendar bounds are checked by the service's shared gate.
       properties:
@@ -56404,16 +56782,17 @@ components:
           type: string
           nullable: true
           description: The check Break Free rolls; null when it cannot be shaken off.
-        break_free_difficulty:
-          type: integer
+        break_free_card:
+          allOf:
+          - $ref: '#/components/schemas/CheckCard'
           nullable: true
-          description: The Break Free check's difficulty in points; null when it cannot
+          description: The Break Free check as the bearer rolls it; null when it cannot
             be shaken off.
       required:
       - against
       - attack_target_name
+      - break_free_card
       - break_free_check_name
-      - break_free_difficulty
       - break_free_mode
       - check_name
       - condition_name
@@ -56432,18 +56811,15 @@ components:
           type: string
           nullable: true
           description: The action's display label; null when it has none.
-        difficulty:
-          type: integer
+        check_card:
+          allOf:
+          - $ref: '#/components/schemas/CheckCard'
+          description: The resist roll for this action, at the difficulty it needs.
         forbidden:
           type: boolean
-        extra_difficulty:
-          type: integer
-          description: What is added to the difficulty because the compulsion forbids
-            the action.
       required:
       - action_key
-      - difficulty
-      - extra_difficulty
+      - check_card
       - forbidden
       - label
     ConditionCategory:
@@ -56645,14 +57021,14 @@ components:
           type: string
           nullable: true
           description: |-
-            For a held nudge, which part of the cast offers it: technique, signature or vow
-            (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
+            For a held nudge, which part of the cast offers it: technique, thread perk or vow
+            perk (``NudgeSource``, #5347). None for a condition that is not waiting for an answer.
           readOnly: true
         nudge_source_name:
           type: string
           nullable: true
           description: |-
-            For a held nudge, the signature's or vow perk's name ("" for the technique itself).
+            For a held nudge, the thread perk's or vow perk's name ("" for the technique itself).
             None for a condition that is not waiting for an answer (#5347).
           readOnly: true
         can_break_free:
@@ -57039,25 +57415,57 @@ components:
     ConsequenceOutcome:
       type: object
       description: |-
-        Read serializer for ConsequenceOutcome.
+        Read serializer for ConsequenceOutcome: the check line plus the roller's detail.
 
-        Recomputes the roulette display on every read from the persisted pool +
-        selected_consequence so the frontend always receives the full weighted
-        roulette (outcome_display) rather than storing it.
-
-        When pool is None (challenge-based resolution), the roulette is
-        reconstructed from the authored consequence links on the approach and
-        challenge template — no pool is stored; no denormalization occurs.
-
-        Interaction sources are exposed as plain integer ids to avoid touching the
-        range-partitioned arxii_interaction table at serialization time.
+        ``modifiers`` lists the roll's modifiers as size words for the roller and staff, and is
+        empty for everyone else. Interaction sources are exposed as plain integer ids; the table
+        is read only to name the face each roll was made under (``roller_personas``).
       properties:
+        outcome_id:
+          type: integer
+          readOnly: true
+        roller_persona_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        roller_name:
+          type: string
+          readOnly: true
+        check_name:
+          type: string
+          readOnly: true
+        difficulty_word:
+          type: string
+          nullable: true
+          readOnly: true
+        rank_gap:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The whole rank gap the roll was read on. Null for a contest
+            or a roll with no chart.
+        success_level:
+          type: integer
+          nullable: true
+          readOnly: true
+        success_level_name:
+          type: string
+          readOnly: true
+        outcome_label:
+          type: string
+          readOnly: true
+        can_kill:
+          type: boolean
+          readOnly: true
+        is_critical:
+          type: boolean
+          readOnly: true
         id:
           type: integer
           readOnly: true
         character:
           type: integer
-          description: The character this sheet belongs to
+          nullable: true
           readOnly: true
         check_type:
           type: integer
@@ -57074,21 +57482,13 @@ components:
           type: integer
           readOnly: true
           nullable: true
-        modifier_total:
-          type: integer
-          readOnly: true
         summary:
           type: string
-          readOnly: true
-        outcome_display:
-          type: array
-          items:
-            $ref: '#/components/schemas/OutcomeDisplayRow'
           readOnly: true
         modifiers:
           type: array
           items:
-            $ref: '#/components/schemas/ConsequenceOutcomeModifier'
+            $ref: '#/components/schemas/ModifierLine'
           readOnly: true
         combat_interaction_id:
           type: integer
@@ -57117,75 +57517,29 @@ components:
           readOnly: true
       required:
       - action_interaction_id
+      - can_kill
       - challenge_record_id
       - character
+      - check_name
       - check_type
       - combat_interaction_id
       - combat_round
       - created_at
+      - difficulty_word
       - id
-      - modifier_total
+      - is_critical
       - modifiers
-      - outcome_display
+      - outcome_id
+      - outcome_label
       - pool
+      - rank_gap
       - roll_breakdown
+      - roller_name
+      - roller_persona_id
       - selected_consequence
+      - success_level
+      - success_level_name
       - summary
-    ConsequenceOutcomeModifier:
-      type: object
-      description: Serializes a single snapshotted modifier contribution.
-      properties:
-        source_kind:
-          $ref: '#/components/schemas/ConsequenceOutcomeModifierSourceKindEnum'
-        source_label:
-          type: string
-          maxLength: 120
-        value:
-          type: integer
-          maximum: 2147483647
-          minimum: -2147483648
-      required:
-      - source_kind
-      - source_label
-      - value
-    ConsequenceOutcomeModifierSourceKindEnum:
-      enum:
-      - condition
-      - rollmod
-      - scene
-      - equipment
-      - fashion
-      - character
-      - effort
-      - fatigue
-      - strain
-      - affinity
-      - pull
-      - relationship
-      - capability
-      - soulfray
-      - favor
-      - technique
-      - botch_immunity
-      type: string
-      description: |-
-        * `condition` - Condition
-        * `rollmod` - Roll Modifier
-        * `scene` - Surroundings
-        * `equipment` - Equipment
-        * `fashion` - Fashion
-        * `character` - Character
-        * `effort` - Effort
-        * `fatigue` - Fatigue
-        * `strain` - Strain
-        * `affinity` - Affinity
-        * `pull` - Combat Pull
-        * `relationship` - Relationship
-        * `capability` - Capability
-        * `soulfray` - Soulfray
-        * `favor` - Favor
-        * `technique` - Technique roll
-        * `botch_immunity` - Cannot botch
     ConsequencePoolCatalog:
       type: object
       description: Read-only serializer for the curated technique-cast consequence-pool
@@ -58146,31 +58500,6 @@ components:
       - thread_id
       - unlocked_level
       - xp_spent
-    CrossingRespondRequest:
-      type: object
-      description: Request shape for the player's crossing option pick.
-      properties:
-        offer_id:
-          type: integer
-        option_id:
-          type: integer
-      required:
-      - offer_id
-      - option_id
-    CrossingResult:
-      type: object
-      description: Read serializer for CrossingResult (crossing.py dataclass).
-      properties:
-        option_name:
-          type: string
-        effect_kind:
-          type: string
-        crossing_level:
-          type: integer
-      required:
-      - crossing_level
-      - effect_kind
-      - option_name
     CrossoverInvite:
       type: object
       description: Read serializer for CrossoverInvite records (#2002).
@@ -64786,6 +65115,21 @@ components:
       description: |-
         * `active` - Active
         * `archived` - Archived
+    GMWord:
+      type: object
+      description: 'One word a GM can pick: its stored key, the chart name at its
+        gap and the gap.'
+      properties:
+        key:
+          type: string
+        word:
+          type: string
+        rank_gap:
+          type: integer
+      required:
+      - key
+      - rank_gap
+      - word
     GalleryPicture:
       type: object
       description: |-
@@ -65995,10 +66339,10 @@ components:
             type: string
         read_check:
           type: string
-        read_grade:
-          type: string
-        read_grade_label:
-          type: string
+        read_card:
+          allOf:
+          - $ref: '#/components/schemas/CheckCard'
+          nullable: true
         morale_state:
           type: string
         terms_morale_ease:
@@ -66015,9 +66359,8 @@ components:
       - member_count
       - morale_state
       - name
+      - read_card
       - read_check
-      - read_grade
-      - read_grade_label
       - revealed_faction_rules
       - state
       - terms_ease
@@ -66177,6 +66520,30 @@ components:
       required:
       - holder_names
       - position_id
+    HeldThreadPerks:
+      type: object
+      description: Every held perk on one live thread, for the character sheet's read-only
+        list.
+      properties:
+        thread_id:
+          type: integer
+          readOnly: true
+        thread_name:
+          type: string
+          readOnly: true
+        target_kind:
+          type: string
+          readOnly: true
+        owned:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnedThreadPerk'
+          readOnly: true
+      required:
+      - owned
+      - target_kind
+      - thread_id
+      - thread_name
     HelpEntryDetail:
       type: object
       description: One entry with its main text, the text telnet ``help`` prints.
@@ -66444,7 +66811,7 @@ components:
       type: object
       description: |-
         A holding kind a template plants on the seat domain at finalization
-        (#3983 Plan B) — lets the founder Lands leaf show what a rung produces.
+        (#3983 Plan B) — lets the definer Lands leaf show what a rung produces.
       properties:
         id:
           type: integer
@@ -66540,7 +66907,7 @@ components:
           maxLength: 120
         prompt:
           type: string
-          description: Player-facing question the founder answers by picking options.
+          description: Player-facing question the definer answers by picking options.
         min_picks:
           type: integer
           maximum: 32767
@@ -66552,7 +66919,7 @@ components:
         sets_patron:
           type: boolean
           description: The pick on this question is the house's patron (Organization.patron),
-            fixed at founding (#4205). Its choices are the gods of patron_tradition
+            fixed when the house is defined (#4205). Its choices are the gods of patron_tradition
             (#5110), not options; at most one such question per template.
         options:
           type: array
@@ -66566,7 +66933,7 @@ components:
       - prompt
     HouseClaimKin:
       type: object
-      description: One founder-written kin row, as CG echoes it back (#3983 Plan B).
+      description: One definer-written kin row, as CG echoes it back (#3983 Plan B).
       properties:
         name:
           type: string
@@ -66602,7 +66969,7 @@ components:
       - relation
     HouseClaimLand:
       type: object
-      description: One founder-written land row, as CG echoes it back (#3983 Plan
+      description: One definer-written land row, as CG echoes it back (#3983 Plan
         B).
       properties:
         title_id:
@@ -66626,7 +66993,7 @@ components:
       - title_id
     HouseClaimObservance:
       type: object
-      description: One founder-written day of remembrance, as CG echoes it back (#4206).
+      description: One definer-written day of remembrance, as CG echoes it back (#4206).
       properties:
         ic_month:
           type: integer
@@ -66713,7 +67080,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/FounderRelationEnum'
           description: |-
-            Where the founder's own character sits relative to the head of house (#3983).
+            Where the definer's own character sits relative to the head of house (#3983).
 
             * `head` - Head of house
             * `mother` - Mother
@@ -67333,7 +67700,7 @@ components:
           readOnly: true
         is_claimable:
           type: boolean
-          description: Vacant slot set aside for the Phase D house creator.
+          description: An undefined house a player may define in character creation
       required:
       - holder_name
       - id
@@ -67739,6 +68106,11 @@ components:
             otherwise ``character_sheet_id`` is ``None`` and the row (moment_type_label + tag)
             still renders, since the moment itself is public.
           readOnly: true
+        check_lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckLine'
+          readOnly: true
         narrates:
           type: object
           description: |-
@@ -67913,6 +68285,7 @@ components:
       - action_links
       - attributed_companion
       - availability
+      - check_lines
       - content
       - conversation
       - dramatic_moment_tags
@@ -68220,6 +68593,11 @@ components:
             otherwise ``character_sheet_id`` is ``None`` and the row (moment_type_label + tag)
             still renders, since the moment itself is public.
           readOnly: true
+        check_lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckLine'
+          readOnly: true
         narrates:
           type: object
           description: |-
@@ -68389,6 +68767,7 @@ components:
       - action_links
       - attributed_companion
       - availability
+      - check_lines
       - content
       - conversation
       - dramatic_moment_tags
@@ -68650,54 +69029,15 @@ components:
           type: string
         success_level:
           type: integer
-        bonus:
-          type: integer
+        has_bonus:
+          type: boolean
+        size:
+          type: string
       required:
-      - bonus
+      - has_bonus
       - outcome_name
+      - size
       - success_level
-    InvocationDifficulty:
-      type: object
-      description: How hard an invocation check is for the acting character, and why
-        (#4333).
-      properties:
-        base_points:
-          type: integer
-        base_band:
-          type: string
-        base_band_label:
-          type: string
-          readOnly: true
-        eases:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvocationEase'
-        points:
-          type: integer
-        band:
-          type: string
-        band_label:
-          type: string
-          readOnly: true
-      required:
-      - band
-      - band_label
-      - base_band
-      - base_band_label
-      - base_points
-      - eases
-      - points
-    InvocationEase:
-      type: object
-      description: One labelled ease on the invocation check (#4333).
-      properties:
-        label:
-          type: string
-        points:
-          type: integer
-      required:
-      - label
-      - points
     InvocationOption:
       type: object
       description: |-
@@ -68718,10 +69058,14 @@ components:
           type: integer
         uses_per_week:
           type: integer
-        difficulty:
+        check_card:
           allOf:
-          - $ref: '#/components/schemas/InvocationDifficulty'
+          - $ref: '#/components/schemas/CheckCard'
           nullable: true
+        eased_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModifierLine'
         worn:
           allOf:
           - $ref: '#/components/schemas/WornMeaning'
@@ -68730,7 +69074,8 @@ components:
       - being_id
       - being_name
       - can_invoke
-      - difficulty
+      - check_card
+      - eased_by
       - favor
       - refusal
       - uses_left
@@ -71012,10 +71357,6 @@ components:
           allOf:
           - $ref: '#/components/schemas/PlayerAction'
           nullable: true
-        risk:
-          allOf:
-          - $ref: '#/components/schemas/MenuRisk'
-          nullable: true
       required:
       - action
       - available
@@ -71028,7 +71369,6 @@ components:
       - next_candidate_cursor
       - reasons
       - ref
-      - risk
     MenuGroup:
       type: object
       properties:
@@ -71094,35 +71434,6 @@ components:
           type: string
         blend:
           type: boolean
-    MenuRisk:
-      type: object
-      properties:
-        known:
-          type: boolean
-        character_loss_possible:
-          type: boolean
-          nullable: true
-        outcomes:
-          type: array
-          items:
-            $ref: '#/components/schemas/MenuRiskOutcome'
-      required:
-      - character_loss_possible
-      - known
-      - outcomes
-    MenuRiskOutcome:
-      type: object
-      properties:
-        stage:
-          type: string
-        tier:
-          type: string
-        character_loss:
-          type: boolean
-      required:
-      - character_loss
-      - stage
-      - tier
     MenuTarget:
       type: object
       properties:
@@ -73249,6 +73560,31 @@ components:
       required:
       - id
       - name
+    ModifierLine:
+      type: object
+      description: 'One modifier line of a check card: its label, size word and direction;
+        read-only.'
+      properties:
+        label:
+          type: string
+        size:
+          type: string
+        direction:
+          $ref: '#/components/schemas/ModifierLineDirectionEnum'
+      required:
+      - direction
+      - label
+      - size
+    ModifierLineDirectionEnum:
+      enum:
+      - bonus
+      - penalty
+      - note
+      type: string
+      description: |-
+        * `bonus` - bonus
+        * `penalty` - penalty
+        * `note` - note
     ModifierSourceList:
       type: object
       description: Lighter serializer for source in list views.
@@ -73976,8 +74312,8 @@ components:
         sheet: the path comes from ``?path=`` instead of the sheet's own, and there is
         no species. ``paths`` lists every Path to pick it from. ``all_stats`` and
         ``all_skills`` are staff-options' full Stats and Skills catalogs (inactive skills
-        too), for the form's stat and skill overrides; ``stats`` and ``skills`` stay the
-        Grant magic lists.
+        too), for the form's stat and skill overrides. Grant magic lists no stats or skills
+        of its own: it asks for no Anima Check since #5394.
       properties:
         traditions:
           type: array
@@ -73992,14 +74328,6 @@ components:
           items:
             $ref: '#/components/schemas/StaffOption'
         resonances:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
-        stats:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
-        skills:
           type: array
           items:
             $ref: '#/components/schemas/StaffOption'
@@ -74023,8 +74351,6 @@ components:
       - gifts
       - paths
       - resonances
-      - skills
-      - stats
       - technique_limit
       - techniques
       - traditions
@@ -76940,27 +77266,6 @@ components:
       - action_interaction_id
       - effects
       - power_parts
-    OutcomeDisplayRow:
-      type: object
-      description: |-
-        Schema-only shape of get_outcome_display rows (world.checks.types.OutcomeDisplay).
-
-        Never instantiated for serialization — exists so drf-spectacular emits a
-        concrete component instead of {[key: string]: unknown} (#2423).
-      properties:
-        label:
-          type: string
-        tier_name:
-          type: string
-        weight:
-          type: integer
-        is_selected:
-          type: boolean
-      required:
-      - is_selected
-      - label
-      - tier_name
-      - weight
     OutcomeTier:
       type: object
       description: |-
@@ -77153,6 +77458,85 @@ components:
       - being_name
       - id
       - owed_favor
+    OwnedThreadPerk:
+      type: object
+      description: |-
+        One perk a thread holds: staff's text beside the player's own, and whether it works.
+
+        ``display_name`` and ``display_description`` are her own text, else the text she wrote for
+        the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+      properties:
+        holding_id:
+          type: integer
+          readOnly: true
+        perk_id:
+          type: integer
+          readOnly: true
+        staff_name:
+          type: string
+          readOnly: true
+        staff_description:
+          type: string
+          readOnly: true
+        description_guidance:
+          type: string
+          readOnly: true
+        custom_name:
+          type: string
+          readOnly: true
+        custom_description:
+          type: string
+          readOnly: true
+        display_name:
+          type: string
+          readOnly: true
+        display_description:
+          type: string
+          readOnly: true
+        resonance:
+          allOf:
+          - $ref: '#/components/schemas/PerkTag'
+          nullable: true
+          readOnly: true
+        affinity:
+          allOf:
+          - $ref: '#/components/schemas/PerkTag'
+          nullable: true
+          readOnly: true
+        effects:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        points_spent:
+          type: integer
+          readOnly: true
+        active:
+          type: boolean
+          readOnly: true
+        inactive_reason:
+          type: string
+          readOnly: true
+        requires_name:
+          type: string
+          readOnly: true
+      required:
+      - active
+      - affinity
+      - custom_description
+      - custom_name
+      - description_guidance
+      - display_description
+      - display_name
+      - effects
+      - holding_id
+      - inactive_reason
+      - perk_id
+      - points_spent
+      - requires_name
+      - resonance
+      - staff_description
+      - staff_name
     OwnerModeEnum:
       enum:
       - PERSONAL
@@ -80888,29 +81272,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PendingAudereOffer'
-    PaginatedPendingCrossingOfferList:
-      type: object
-      required:
-      - count
-      - results
-      properties:
-        count:
-          type: integer
-          example: 123
-        next:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=4
-        previous:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=2
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/PendingCrossingOffer'
     PaginatedPendingEntryFlourishOfferList:
       type: object
       required:
@@ -87095,6 +87456,16 @@ components:
             avoids SharedMemoryModel cache pollution and provides a single cache
             to invalidate when needed.
           readOnly: true
+        stats:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathTraitRef'
+          readOnly: true
+        skill:
+          allOf:
+          - $ref: '#/components/schemas/PathTraitRef'
+          nullable: true
+          readOnly: true
         codex_entry_ids:
           type: array
           items:
@@ -87117,7 +87488,9 @@ components:
       - minimum_level
       - name
       - not_yet_implemented
+      - skill
       - stage
+      - stats
     PathList:
       type: object
       description: Lighter serializer for path lists without nested aspects.
@@ -87288,6 +87661,17 @@ components:
       - skill_id
       - skill_name
       - suggested_value
+    PathTraitRef:
+      type: object
+      description: 'A stat or a skill named on a Path card: its id and its name.'
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     PayerOption:
       type: object
       description: One resonance that could pay for a pulled thread, with its cost
@@ -87644,41 +88028,6 @@ components:
       - reveal_framing_text
       - soulfray_stage_order
       - stages_lowered_by_control
-    PendingCrossingOffer:
-      type: object
-      description: Serializer for a pending crossing offer + nested options.
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        thread:
-          type: integer
-        crossing_level:
-          type: integer
-          maximum: 32767
-          minimum: 0
-          description: PathStage crossing level (3, 6, 11, 16, 21).
-        created_at:
-          type: string
-          format: date-time
-          readOnly: true
-        target_kind:
-          type: string
-          readOnly: true
-        resonance_name:
-          type: string
-          readOnly: true
-        options:
-          type: string
-          readOnly: true
-      required:
-      - created_at
-      - crossing_level
-      - id
-      - options
-      - resonance_name
-      - target_kind
-      - thread
     PendingEntryFlourishOffer:
       type: object
       description: Player-facing view of a pending entry-flourish offer (#1140). Read-only.
@@ -87880,6 +88229,37 @@ components:
       required:
       - beat_id
       - treasured_subject_ids
+    PerkPoints:
+      type: object
+      description: 'A thread''s perk points: earned from its level, spent on held
+        perks, and what is free.'
+      properties:
+        earned:
+          type: integer
+          readOnly: true
+        spent:
+          type: integer
+          readOnly: true
+        free:
+          type: integer
+          readOnly: true
+      required:
+      - earned
+      - free
+      - spent
+    PerkTag:
+      type: object
+      description: 'A resonance or an affinity shown as a chip: its id and its name.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
     PermitEligibilityEnum:
       enum:
       - open
@@ -88706,11 +89086,11 @@ components:
         description:
           type: string
           readOnly: true
-        difficulty:
-          type: string
-          nullable: true
-          description: Return the difficulty enum value string, or None.
+        check_card:
+          allOf:
+          - $ref: '#/components/schemas/CheckCard'
           readOnly: true
+          nullable: true
         prerequisite_met:
           type: boolean
           readOnly: true
@@ -88813,9 +89193,9 @@ components:
       - backend
       - cast_preview
       - cast_resonance_options
+      - check_card
       - check_type
       - description
-      - difficulty
       - display_name
       - eligible_fury_resonances
       - enchant_damage_types
@@ -91164,7 +91544,7 @@ components:
     RealmCharter:
       type: object
       description: |-
-        The realm's charter defaults for the founder ladder (mirrors
+        The realm's charter defaults for the definer ladder (mirrors
         ``almanach_reads.RealmCharter``, #3983 Plan B Task 3); ``succession_law``
         reuses ``AlmanachSuccessionLawSerializer``'s ``{name, codex_entry_id}``
         shape, the same one the house document already renders.
@@ -92266,7 +92646,13 @@ components:
           - $ref: '#/components/schemas/BeatInvocation'
           nullable: true
           readOnly: true
+        check_line:
+          allOf:
+          - $ref: '#/components/schemas/CheckLine'
+          nullable: true
+          readOnly: true
       required:
+      - check_line
       - epilogue
       - instance_id
       - invocation
@@ -92659,45 +93045,6 @@ components:
       - id
       - name
       - power_bonus
-    ReswearOptions:
-      type: object
-      description: |-
-        The Rite of Re-swearing and its costs, for the sheet's dialog (#4940). Read-only.
-
-        ``ritual_id`` is null while no rite is authored (``unavailable_reason`` says so);
-        ``component_ids`` are the carried items that pay the rite's components, to send with
-        the perform.
-      properties:
-        ritual_id:
-          type: integer
-          readOnly: true
-          nullable: true
-        ap_cost:
-          type: integer
-          readOnly: true
-        anima_cost:
-          type: integer
-          readOnly: true
-        components:
-          type: array
-          items:
-            type: string
-          readOnly: true
-        component_ids:
-          type: array
-          items:
-            type: integer
-          readOnly: true
-        unavailable_reason:
-          type: string
-          readOnly: true
-      required:
-      - anima_cost
-      - ap_cost
-      - component_ids
-      - components
-      - ritual_id
-      - unavailable_reason
     RewardGroupRuleEnum:
       enum:
       - all_equal
@@ -92967,7 +93314,9 @@ components:
       description: |-
         Write serializer for the nested check_config on a PATCH.
 
-        Only fields that players can meaningfully update are included.
+        Only fields that players can meaningfully update are included. ``check_type_id`` is
+        deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+        ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
         All are optional (partial update semantics). FK fields accept integer PKs
         and are resolved to model instances in validate().
       properties:
@@ -92976,9 +93325,6 @@ components:
         skill_id:
           type: integer
         specialization_id:
-          type: integer
-          nullable: true
-        check_type_id:
           type: integer
           nullable: true
         target_difficulty_level:
@@ -92989,7 +93335,9 @@ components:
       description: |-
         Write serializer for the nested check_config on a PATCH.
 
-        Only fields that players can meaningfully update are included.
+        Only fields that players can meaningfully update are included. ``check_type_id`` is
+        deliberately absent (#5222): the roll's check type is built from ``stat_id`` and
+        ``skill_id`` by ``change_anima_check``, and a client that sends it has it dropped.
         All are optional (partial update semantics). FK fields accept integer PKs
         and are resolved to model instances in validate().
       properties:
@@ -92998,9 +93346,6 @@ components:
         skill_id:
           type: integer
         specialization_id:
-          type: integer
-          nullable: true
-        check_type_id:
           type: integer
           nullable: true
         target_difficulty_level:
@@ -94008,11 +94353,6 @@ components:
             * `hard` - Hard
             * `daunting` - Daunting
             * `harrowing` - Harrowing
-        resolved_difficulty:
-          type: integer
-          readOnly: true
-          nullable: true
-          description: Numeric difficulty used for resolution.
         result_interaction:
           type: integer
           readOnly: true
@@ -94077,6 +94417,11 @@ components:
             prompt shows before they agree (#5181); blank for any other request, and for a ritual
             that does nothing to the partner.
           readOnly: true
+        check_card:
+          allOf:
+          - $ref: '#/components/schemas/CheckCard'
+          nullable: true
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -94091,6 +94436,7 @@ components:
       - action_interaction
       - action_name
       - boon
+      - check_card
       - combat_risk_level
       - combat_stakes
       - created_at
@@ -94100,7 +94446,6 @@ components:
       - resist_check_name
       - resist_only
       - resolved_at
-      - resolved_difficulty
       - result_interaction
       - ritual_partner_effect
       - scene
@@ -96233,8 +96578,16 @@ components:
         has_death_risk:
           type: boolean
           readOnly: true
+        anima_shortfall:
+          type: integer
+          readOnly: true
+        shortfall_line:
+          type: string
+          readOnly: true
       required:
+      - anima_shortfall
       - has_death_risk
+      - shortfall_line
       - stage_description
       - stage_name
     SpeakerQueue:
@@ -97015,28 +97368,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffOption'
-        stats:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
-        skills:
-          type: array
-          items:
-            $ref: '#/components/schemas/StaffOption'
         technique_limit:
           type: integer
       required:
       - gifts
       - resonances
-      - skills
-      - stats
       - technique_limit
       - techniques
       - traditions
     StaffMagicRequest:
       type: object
-      description: 'Grant magic (#4224): the CG magic stage''s picks, for a sheet
-        with no gift.'
+      description: |-
+        Grant magic (#4224): the CG magic stage's picks, for a sheet with no gift.
+
+        Staff pick no stat, skill or ritual name (#5394): the character's magic check rolls
+        her Path's stats and skill, and Grant magic makes no anima ritual.
       properties:
         tradition:
           type: integer
@@ -97048,19 +97394,10 @@ components:
             type: integer
         resonance:
           type: integer
-        anima_stat:
-          type: integer
-        anima_skill:
-          type: integer
-        ritual_name:
-          type: string
-          maxLength: 200
         glimpse:
           type: string
           default: ''
       required:
-      - anima_skill
-      - anima_stat
       - gift
       - resonance
       - techniques
@@ -100297,8 +100634,8 @@ components:
           description: Name of the condition the surge actually applied.
         roll:
           type: string
-          description: The roll caption the surged player was shown, e.g. 'Composure
-            check vs taunt potency 14 · Partial · Intensity +5'.
+          description: The roll caption the surged player was shown, e.g. '[Composure
+            · Hard (-1)] · Partial · Intensity +5'.
         cause:
           type: string
           description: What caused the surge, e.g. 'Mira taunts Tomas.'. Only the
@@ -101732,13 +102069,10 @@ components:
       properties:
         technique_id:
           type: integer
-        grade:
-          type: string
-        grade_label:
-          type: string
+        card:
+          $ref: '#/components/schemas/CheckCard'
       required:
-      - grade
-      - grade_label
+      - card
       - technique_id
     TechniqueReachEnum:
       enum:
@@ -101914,10 +102248,8 @@ components:
           type: integer
         description:
           type: string
-        grade:
-          type: string
-        grade_label:
-          type: string
+        card:
+          $ref: '#/components/schemas/CheckCard'
         critical_label:
           type: string
         levers:
@@ -101927,10 +102259,9 @@ components:
         refusal:
           type: string
       required:
+      - card
       - critical_label
       - description
-      - grade
-      - grade_label
       - group_id
       - levers
       - name
@@ -102176,6 +102507,73 @@ components:
       required:
       - options
       - thread_id
+    ThreadPerkBuyRequest:
+      type: object
+      description: |-
+        The body of a buy: the thread, the perk and the player's own text for it.
+
+        The thread and the perk are named by id. The action refuses a thread that is not the
+        character's own, and a perk the thread is not offered, with the same line.
+      properties:
+        custom_name:
+          type: string
+          default: ''
+          maxLength: 80
+        custom_description:
+          type: string
+          default: ''
+          maxLength: 2000
+        thread:
+          type: integer
+          minimum: 1
+        perk:
+          type: integer
+          minimum: 1
+      required:
+      - perk
+      - thread
+    ThreadPerkList:
+      type: object
+      description: |-
+        One thread's perk screen: its points, the perks it holds and the perks it is offered.
+
+        ``refund_ap_cost`` is the action points one refund costs; 0 means it costs none.
+      properties:
+        points:
+          allOf:
+          - $ref: '#/components/schemas/PerkPoints'
+          readOnly: true
+        refund_ap_cost:
+          type: integer
+          readOnly: true
+        owned:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnedThreadPerk'
+          readOnly: true
+        available:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailableThreadPerk'
+          readOnly: true
+      required:
+      - available
+      - owned
+      - points
+      - refund_ap_cost
+    ThreadPerkRenameRequest:
+      type: object
+      description: 'The body of a rename: the player''s own name and description for
+        a held perk.'
+      properties:
+        custom_name:
+          type: string
+          default: ''
+          maxLength: 80
+        custom_description:
+          type: string
+          default: ''
+          maxLength: 2000
     ThreadPullPreviewRequestRequest:
       type: object
       description: |-
@@ -104494,9 +104892,15 @@ components:
           type: boolean
         applied_effect_count:
           type: integer
+        check_line:
+          allOf:
+          - $ref: '#/components/schemas/CheckLine'
+          nullable: true
+          readOnly: true
       required:
       - applied_effect_count
       - charges_remaining
+      - check_line
       - destroyed
       - soft_deleted
     UserCategoryMute:
@@ -104884,123 +105288,6 @@ components:
       - name
       - position_id
       - position_name
-    VowPickCatalog:
-      type: object
-      description: Every focus pick one primary vow offers its holder, by level (#4929).
-        Read-only.
-      properties:
-        membership_id:
-          type: integer
-          readOnly: true
-        covenant_id:
-          type: integer
-          readOnly: true
-        covenant:
-          type: string
-          readOnly: true
-        vow:
-          type: string
-          readOnly: true
-        vow_level:
-          type: integer
-          readOnly: true
-        vows:
-          type: array
-          items:
-            type: string
-          readOnly: true
-        levels:
-          type: array
-          items:
-            $ref: '#/components/schemas/VowPickLevel'
-          readOnly: true
-      required:
-      - covenant
-      - covenant_id
-      - levels
-      - membership_id
-      - vow
-      - vow_level
-      - vows
-    VowPickEntry:
-      type: object
-      description: One focus pick in a vow holder's catalog (#4929). Read-only.
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        vow:
-          type: string
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        description:
-          type: string
-          readOnly: true
-        price:
-          type: integer
-          readOnly: true
-        effects:
-          type: array
-          items:
-            type: string
-          readOnly: true
-        limits:
-          type: string
-          readOnly: true
-        chosen:
-          type: boolean
-          readOnly: true
-        locked_reason:
-          type: string
-          readOnly: true
-        choosable:
-          type: boolean
-          readOnly: true
-      required:
-      - choosable
-      - chosen
-      - description
-      - effects
-      - id
-      - limits
-      - locked_reason
-      - name
-      - price
-      - vow
-    VowPickLevel:
-      type: object
-      description: 'One pick level of a vow holder''s catalog: budget, spend, what
-        is left, picks.'
-      properties:
-        level:
-          type: integer
-          readOnly: true
-        is_open:
-          type: boolean
-          readOnly: true
-        budget:
-          type: integer
-          readOnly: true
-        spent:
-          type: integer
-          readOnly: true
-        left:
-          type: integer
-          readOnly: true
-        picks:
-          type: array
-          items:
-            $ref: '#/components/schemas/VowPickEntry'
-          readOnly: true
-      required:
-      - budget
-      - is_open
-      - left
-      - level
-      - picks
-      - spent
     Voyage:
       type: object
       description: Serializer for Voyage — includes nested participants and invites.
@@ -106155,35 +106442,27 @@ components:
     WornMeaning:
       type: object
       description: |-
-        What the worn pieces do for one being: the pieces, the capped ease and the earning
-        bonus (#4520).
+        What the worn pieces do for one being: the pieces and the earning bonus (#4520). The
+        ease they give the check is not sent (#5373).
       properties:
         pieces:
           type: array
           items:
             $ref: '#/components/schemas/WornPiece'
-        ease:
-          type: integer
-        raw_ease:
-          type: integer
-        ease_cap:
-          type: integer
         items_counted_max:
           type: integer
         earning_percent:
           type: integer
       required:
       - earning_percent
-      - ease
-      - ease_cap
       - items_counted_max
       - pieces
-      - raw_ease
     WornPiece:
       type: object
       description: |-
         A worn piece carrying a facet the being favors, as the wearer sees it in the Call on
-        favor picker: what it means, whether it counts and the ease it gives (#4520).
+        favor picker: what it means and whether it counts (#4520). It carries no ease or
+        difficulty points (#5373).
       properties:
         source:
           type: string
@@ -106197,10 +106476,6 @@ components:
             $ref: '#/components/schemas/WornSignal'
         points:
           type: integer
-        ease_per_point:
-          type: integer
-        ease:
-          type: integer
         earning_percent:
           type: integer
         counted:
@@ -106208,8 +106483,6 @@ components:
       required:
       - counted
       - earning_percent
-      - ease
-      - ease_per_point
       - facet_name
       - item_name
       - points
@@ -106610,7 +106883,9 @@ components:
     _Odds:
       type: object
       properties:
-        difficulty_points:
+        difficulty_word:
+          type: string
+        rank_gap:
           type: integer
         reference_rank_name:
           type: string
@@ -106619,8 +106894,9 @@ components:
           items:
             $ref: '#/components/schemas/_OddsLine'
       required:
-      - difficulty_points
+      - difficulty_word
       - lines
+      - rank_gap
       - reference_rank_name
     _OddsLine:
       type: object
@@ -106753,19 +107029,12 @@ components:
           type: boolean
         outcome_name:
           type: string
-        ease_points:
-          type: integer
-        difficulty_points:
-          type: integer
-          nullable: true
         odds:
           allOf:
           - $ref: '#/components/schemas/_Odds'
           nullable: true
       required:
       - counted
-      - difficulty_points
-      - ease_points
       - effective_points
       - facet_name
       - item_name

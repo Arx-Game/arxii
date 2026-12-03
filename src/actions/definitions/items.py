@@ -1141,6 +1141,7 @@ class UseItemAction(Action):
         )
         return ActionResult(
             success=True,
+            message=result.check_line,
             data={
                 "charges_remaining": result.charges_remaining,
                 "destroyed": result.destroyed,

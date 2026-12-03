@@ -18,6 +18,7 @@ from actions.constants import ActionCategory
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
+from world.traits.constants import TraitType
 
 
 class RecordedAct(RelatedCacheClearingMixin, SharedMemoryModel):
@@ -25,6 +26,8 @@ class RecordedAct(RelatedCacheClearingMixin, SharedMemoryModel):
 
     Unmarked means ``marked_grant`` is null. The result tier and check type are references,
     not copied numbers, so a retune of the kindled deed award table reaches acts that wait.
+    ``stat`` is set only for an act whose roll added its stat as a term (a magic check and
+    its Path's stat, #5394), because the check type does not keep a term.
     Marking one saves it, which clears the marked pose's ``cached_act_marks``.
     """
 
@@ -71,7 +74,21 @@ class RecordedAct(RelatedCacheClearingMixin, SharedMemoryModel):
         related_name="+",
         help_text=(
             "The check the act rolled; its heaviest stat is the one the bonus check "
-            "borrows. Blank when it rolled none."
+            "borrows, unless the act stored a stat of its own below. Blank when it rolled none."
+        ),
+    )
+    stat = models.ForeignKey(
+        "arxii.Trait",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        limit_choices_to={"trait_type": TraitType.STAT},
+        help_text=(
+            "The stat of the act's own roll, stored when the roll added its stat at the time "
+            "of the roll and not as a row on the check type. A magic check adds its Path's "
+            "stat this way. The bonus check borrows this stat when she marks the act. Blank "
+            "for every other act: the check type's heaviest stat is read."
         ),
     )
     target_sheet = models.ForeignKey(

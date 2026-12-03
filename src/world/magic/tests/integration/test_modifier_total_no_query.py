@@ -46,11 +46,9 @@ Query budget analysis (as of Spec D PR1):
              role_base_bonus_for_target (#985) fires once per engaged role's modifier-total
              call; returns None here (no authored row for this target) → contributes 0.
              Parallel to Query 5's CovenantLevelBonus lookup.
-    Query 8: CrossingChoice.filter(thread=...) — passive_facet_crossing_bonuses (#1990)
-             fires once per FACET-kind thread; returns no rows (no crossing choices
-             authored) so it contributes 0 to the result.
 
-  BASELINE = 10 queries (the test below lists the VowStatScaling query this header predates).
+  BASELINE = 9 queries (the test below lists the VowStatScaling query this header predates;
+  a thread's crossing choice once added a tenth, and thread perks replaced it, #4458).
 
   Note: after the first call, query 3 is cached via @cached_property, so repeated
   calls to get_modifier_total on the same sheet instance would yield one fewer.
@@ -84,7 +82,7 @@ class ModifierTotalQueryBudgetTests(TestCase):
     - covenant_role_bonus (§5.6): CharacterCovenantRole + a combat style that fits it
 
     After calling iter_item_facets / threads_of_kind / currently_engaged_roles to warm the
-    character-side handlers, exactly 10 queries remain (see module docstring).
+    character-side handlers, exactly 9 queries remain (see module docstring).
     """
 
     @classmethod
@@ -201,7 +199,7 @@ class ModifierTotalQueryBudgetTests(TestCase):
     def test_query_budget_after_handler_warm(self) -> None:
         """Pin get_modifier_total to BASELINE_QUERIES after character-side handlers are warm.
 
-        Documented query budget (10 total on first call):
+        Documented query budget (9 total on first call):
           Query 1: CharacterModifier.exists() — always fires in get_modifier_breakdown,
                    returns early because no CharacterModifier rows exist for this sheet.
           Query 2: ThreadPullEffect.filter(target_kind=FACET, resonance=..., tier=0, ...) —
@@ -228,10 +226,7 @@ class ModifierTotalQueryBudgetTests(TestCase):
                    modifier-total call; returns None here (no authored row for this
                    target) so it contributes 0. Parallel to Query 5's CovenantLevelBonus
                    lookup.
-          Query 8: CrossingChoice.filter(thread=...) — passive_facet_crossing_bonuses
-                   (#1990) fires once per FACET-kind thread; returns no rows (no crossing
-                   choices authored) so it contributes 0 to the result.
-          Query 9: VowStatScaling.filter(covenant_role__in=..., modifier_target=...) —
+          Query 8: VowStatScaling.filter(covenant_role__in=..., modifier_target=...) —
                    vow_stat_scaling_bonus (#2022) fires once per engaged role's
                    modifier-total call; returns no rows (no authored scaling) so it
                    contributes 0.
@@ -264,17 +259,16 @@ class ModifierTotalQueryBudgetTests(TestCase):
         list(self.character_obj.covenant_roles.currently_engaged_roles())
 
         # --- Assert documented query count ---
-        # BASELINE = 10: CharacterModifier.exists + ThreadPullEffect.filter
+        # BASELINE = 9: CharacterModifier.exists + ThreadPullEffect.filter
         #               + CharacterClassLevel (current_level) + style_gear_reach (two queries)
         #               + CovenantLevelBonus.first() (covenant_level_bonus, #762)
         #               + CharacterSheet.motif fetch (passive_motif_style_bonuses, #1150)
         #               + CovenantRoleBonus.first() (role_base_bonus_for_target, #985)
-        #               + CrossingChoice.filter (passive_facet_crossing_bonuses, #1990)
         #               + VowStatScaling.filter (vow_stat_scaling_bonus, #2022)
         # (the "gear scaling" query, #2022, was removed by the #2529 short-circuit and
         # the underlying model + consumer were fully removed by #2533 — see the
         # docstring note above.)
-        baseline_queries = 10
+        baseline_queries = 9
         with self.assertNumQueries(baseline_queries):
             result = get_modifier_total(self.sheet, self.target)
 
@@ -286,10 +280,10 @@ class ModifierTotalQueryBudgetTests(TestCase):
         self.assertEqual(result, 5)
 
     def test_no_handler_warm_query_count_is_higher(self) -> None:
-        """Without warming, handler queries fire on top of the baseline 10.
+        """Without warming, handler queries fire on top of the baseline 9.
 
         This is the control test: demonstrate that warmup matters. After
-        invalidating the handler caches, we expect MORE than 10 queries because
+        invalidating the handler caches, we expect MORE than 9 queries because
         the handler walks (equipped_items, threads, covenant_roles) must fetch
         from the DB on first access.
 
@@ -306,7 +300,7 @@ class ModifierTotalQueryBudgetTests(TestCase):
         self.character_obj.threads.invalidate()
         self.character_obj.covenant_roles.invalidate()
 
-        baseline_queries = 10
+        baseline_queries = 9
 
         # Capture actual count by running without constraint
         from django.db import connection

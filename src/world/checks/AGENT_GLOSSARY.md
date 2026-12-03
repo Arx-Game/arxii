@@ -155,22 +155,35 @@ to any player, not just GMs).
 _Avoid_: check request (confusable with "check call" above), catalog suggestion
 (that name is already `CatalogSuggestion`, a different model)
 
-**Resolution wheel** (#924, extended #3807 Part B, Part C):
-The dramatic-reveal roulette-style wheel pushed to a player's client when a resolved
-check warrants theater, built by `check_outcome_faces`/`maybe_emit_resolution_theater`
-(`world/checks/theater.py`) and rendered on the frontend as a flat proportional disc.
-For a social check its faces are read only from the check's own `ResultChart` bands,
-weighted by roll-range width, never from `rollmod` or an outcome guarantee (ADR-0297);
-the wheel always lands on the outcome that actually resolved. A consequence-pool draw
-(a weighted pool, not a chart) spins by the same shared gate, `should_emit_theater`: the
-drawn tier spins when any candidate is ticked `theater` or carries `character_loss`. A
-Soulfray stage draw (#4089) reuses this gate and `consequence_pool_faces` with
-`min_faces=1` (a lone candidate still spins), builds its faces from the drawn tier's
-UNFILTERED effective consequences so a row a non-lethal cast's own filter removed still
-shows and is spun past, delivers to the caster only, and on the scene action path is held
-and replayed after that action's own wheel(s) (ADR-4089-B).
+**Resolution wheel** (#924, #3807, rewritten by #5373):
+The two-level wheel a client draws for a resolved check (`world/checks/theater.py`). The upper
+wheel is one slice per success level of the roll's chart, sized by the chart's bands; the lower
+wheel is the outcomes authored at the level it landed on. It lands on the resolved success level
+and the selected outcome, and it is drawn as a flat proportional disc. Whether it spins is one
+rule (`should_spin`), and it reaches everyone who can see the roll's Interaction, or the roller
+alone when the roll has none.
 _Avoid_: prism, roulette prism (the pre-Part-C frontend shape, since replaced),
 roulette wheel alone (ambiguous with the older equal-weighted consequence-pool spin)
+
+**Check card** (#5373):
+What a screen shows about a check before it is rolled: the check's name, its difficulty word and
+rank gap, one row per success level with its chance and the outcomes that can follow, a "can
+kill" mark where a result can end a character, and the modifier lines as size words. It is the
+`CheckCard` that `describe_check` returns and `CheckCardSerializer` sends.
+_Avoid_: difficulty indicator (the retired grade of a check), check preview, odds panel
+
+**Difficulty word** (#5373):
+The name of the result chart a check is read on: Trivial, Easy, Normal, Hard, Daunting,
+Harrowing or Impossible with the seeded charts. It is shown with the rank gap, never as a number
+of points. A GM's six words are the same names, each standing for one rank gap.
+_Avoid_: difficulty number, DC, difficulty class, grade, band (a band is one outcome's range inside a chart)
+
+**Rank gap** (#5373):
+The whole number of ranks between the roller's standing and the check's difficulty, positive in
+the roller's favour (`chart_difference` of the check's standing, the `rank_difference` of the chart
+the roll is read on). It is stored on a recorded roll as `ConsequenceOutcome.rank_gap` and shown
+beside the difficulty word, as `Hard (-1)`.
+_Avoid_: difficulty number, rank difference (the engine's name for the same quantity before the slide), delta
 
 **Favor (modifier source)**:
 `ModifierSourceKind.FAVOR` (#4333): the labelled line an invocation of a being's favor adds
@@ -181,7 +194,7 @@ breakdown, never in a room line.
 _Avoid_: "pull" (a thread pull's flat bonus), "boon"
 
 **Extra trait term** (#4450, ADR-4450):
-An `ExtraTraitTerm(trait, weight)` a caller adds to one roll through `extra_traits=`, on top of the check type's own `CheckTypeTrait` rows. It scores like one more row (value times weight, through the skill conversion table), earns check-based development once per roll, and counts as involved for capability and thread matching. A system uses it to put a skill into a roll without authoring a check type per character and skill.
+An `ExtraTraitTerm(trait, weight)` a caller adds to one roll through `extra_traits=`, on top of the check type's own `CheckTypeTrait` rows. It scores like one more row (value times weight, through the conversion table for the trait's type), earns check-based development once per roll, and counts as involved for capability and thread matching. A system uses it to put a skill into a roll without authoring a check type per character and skill. A term may also carry a stat (#5394, ADR-5394): the magic check adds each stat of the roller's Path this way, and a stat override replaces a roll's one stat whether that stat is a row or a term.
 _Avoid_: bonus skill, injected trait, synthetic check type (the rejected alternative)
 
 **Modifier level** (#4594, ADR-4594-A):

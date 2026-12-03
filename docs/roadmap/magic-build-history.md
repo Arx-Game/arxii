@@ -243,10 +243,11 @@ What was built:
   conditions that progress by accumulated severity (not just time). New
   `advance_condition_severity()` service function increments severity and advances
   stage when thresholds are crossed, supporting stage-skipping on large jumps.
-- **Soulfray severity accumulation** — `SoulfrayConfig` model holds anima ratio threshold
-  and severity scaling. `calculate_soulfray_severity()` converts post-deduction anima
-  state to Soulfray severity. Below the threshold ratio, severity ramps with depletion;
-  deficit casting adds additional severity.
+- **Soulfray severity accumulation** — `SoulfrayConfig` model holds the severity scale.
+  `calculate_soulfray_severity()` converts the post-deduction anima deficit to Soulfray
+  severity. (Built with an anima ratio threshold that ramped severity with depletion;
+  #5397 removed it, so Soulfray starts only below 0 anima and severity is the deficit
+  times `deficit_scale`.)
 - **Soulfray-stage-driven safety checkpoint** — Step 3 of `use_technique()` now warns
   based on the character's current Soulfray stage (not anima deficit). First entry into
   Soulfray is unwarned — the "oh no" moment comes on the next cast.
@@ -1258,7 +1259,8 @@ What was built:
 - **CG integration + placeholder grants** — `finalize_character()` in
   `world/character_creation/services/finalization.py` now calls
   `provision_player_anima_ritual()` for newly finalized characters (Path → Skill → Ritual
-  lookup chain). Beginnings are handled with a manual walk (Option A) rather than a separate
+  lookup chain). (Removed by #5394, ADR-5394: finalize makes no anima ritual, and the
+  player defines it after creation, #5210.) Beginnings are handled with a manual walk (Option A) rather than a separate
   reconciliation pass. Placeholder grants: `accept_soul_tether` still awards a flat Kudos
   grant (stub) — this is a content/lore decision deferred to staff, not a technical gap.
 

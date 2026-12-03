@@ -123,7 +123,7 @@ class LadderReadTests(TestCase):
     def test_an_undefined_chain_top_still_groups_its_own_chain(self) -> None:
         """#3983 review I5: ``comes_with`` is the top's name, so it is "" for
         an undefined duchy and name-matching silently lost the whole chain —
-        exactly the rows a founder claiming an undefined slot must see."""
+        exactly the rows a definer claiming an undefined slot must see."""
         undefined_duchy = plant_rung(
             realm=self.realm, tier=TitleTier.DUCHY, name="", parent_title=self.kingdom
         )
@@ -228,13 +228,13 @@ class LadderReadTests(TestCase):
         gone.delete()
         for payload in (
             ladder_for_realm(self.realm),
-            ladder_for_realm(self.realm, for_founder=True),
+            ladder_for_realm(self.realm, for_definer=True),
         ):
             row = next(r for r in payload.rows if r.title_id == ceniza.pk)
             assert row.state == "Unclaimed"
             assert row.house_id is None
 
-    def test_founder_ladder_hides_unpublished_houses(self) -> None:
+    def test_definer_ladder_hides_unpublished_houses(self) -> None:
         other = OrganizationFactory(name="Solano")
         ardor = plant_rung(
             realm=self.realm,
@@ -243,12 +243,12 @@ class LadderReadTests(TestCase):
             parent_title=self.kingdom,
             held_by=other,
         )
-        founder = ladder_for_realm(self.realm, for_founder=True)
-        assert all(r.house_name != "Solano" for r in founder.rows)
+        definer = ladder_for_realm(self.realm, for_definer=True)
+        assert all(r.house_name != "Solano" for r in definer.rows)
         assign_holder(ardor, other)
         publish_house(other)
-        founder = ladder_for_realm(self.realm, for_founder=True)
-        assert any(r.house_name == "Solano" for r in founder.rows)
+        definer = ladder_for_realm(self.realm, for_definer=True)
+        assert any(r.house_name == "Solano" for r in definer.rows)
 
 
 class DocumentReadTests(TestCase):
@@ -401,7 +401,7 @@ class DocumentReadTests(TestCase):
 
 
 class CharterReadTests(TestCase):
-    """#3983 Plan B Task 3: the founder ladder's realm-level defaults."""
+    """#3983 Plan B Task 3: the definer ladder's realm-level defaults."""
 
     def test_charter_reads_the_tierless_templates_law_and_blank_floor_particle(self) -> None:
         realm = RealmFactory(name="Inferna")

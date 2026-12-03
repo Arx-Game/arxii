@@ -927,13 +927,16 @@ treatments and damage riding the cast, authored in plain Django admin. What was 
   wired, pending #4565 (the workbench, vow board, vow page and spellbook vow section).
 - See `docs/systems/covenants.md` "Vow added effects" and ADR-4581-A.
 
-### Vow focus picks and combat styles (#4805, slice 1 of #4759) - SHIPPED (authoring only)
+### Vow focus picks and combat styles (#4805, slice 1 of #4759) - SHIPPED (authoring only); picks replaced by thread perks in #4458
 
-Staff can author, in the admin, everything #4759's combat roles need; play reads none of it
-until slices 2 to 7. What was built:
+Staff could author, in the admin, everything #4759's combat roles need; play read none of it
+until slices 2 to 7. The pick tables here were replaced by thread perks in #4458 (see "Thread
+perks" below): `VowFocusPick` is now a proxy over `ThreadPerk`, `VowFocusPickLimit` and
+`VowFocusPickConfig` became `ThreadPerkLimit` and `ThreadPerkConfig` (the per-level budget was
+dropped), and `CharacterVowFocusPick` was removed. The combat style work stays. What was built:
 
 - **Models**: `VowFocusPick`, `VowFocusPickLimit`, `VowFocusPickConfig` (per-level budget),
-  `CharacterVowFocusPick` and `CombatStyle`; a nullable `focus_pick` on added effects,
+  `CharacterVowFocusPick` (all four replaced by thread perks in #4458) and `CombatStyle`; a nullable `focus_pick` on added effects,
   situational perks and action scaling (action scaling was later removed by #4783, and vow stat
   scaling carries the `focus_pick` instead); `CharacterSheet.combat_style`;
   `SituationRequirementMixin.condition_property`; `StandoffApproach.target_condition` /
@@ -942,10 +945,10 @@ until slices 2 to 7. What was built:
   `0328_vow_focus_picks_and_combat_styles` (schema-only).
 - **Situations**: `TARGET_HAS_CONDITION_PROPERTY`, `ENEMIES_WITH_CONDITION_PROPERTY_NEARBY`,
   `TARGET_LOW_HEALTH` with their param specs; evaluators never hold until slice 3.
-- **Service**: `world.covenants.focus_picks` (`pick_price`, the choice rules
-  `CharacterVowFocusPick.clean()` runs).
+- **Service**: `world.covenants.focus_picks` (`pick_price`, and the choice rules
+  `CharacterVowFocusPick.clean()` ran; those rules were replaced by the perk service in #4458).
 - **Admin**: pick inline with a computed price on CovenantRole; limits inline on the pick;
-  admins for combat styles, the budget config and character picks.
+  admins for combat styles, the config and, until #4458, character picks.
 - See `docs/systems/covenants.md` "Vow focus picks and combat styles" and ADR-4759.
 
 ### Styles complete (#4884, slice 2 of #4844) - SHIPPED
@@ -981,9 +984,14 @@ until slices 2 to 7. What was built:
 - Not built: a cap on how much mitigation worn sources give per style (additive-source
   tuning).
 
-### Players choose vow picks (#4929, slice 6 of #4844) - SHIPPED
+### Players choose vow picks (#4929, slice 6 of #4844) - SHIPPED; replaced by thread perks in #4458
 
-- A vow holder sees every pick each primary vow offers by level (the anchor's and the
+Previously the choosing described below spent a budget per vow level. Now a vow pick is a thread
+perk bought with the perk points the vow thread earns, on the thread page, with
+`threads perk buy` on telnet; the vow-picks endpoint, `choose_vow_focus_pick`, the `vow` command and
+the "Vow level 20: 4 pts of new picks." line were removed. What #4929 built:
+
+- A vow holder saw every pick each primary vow offers by level (the anchor's and the
   sub-role's together), chosen ones marked and locked ones with why, and each level's spend
   against its budget: the sheet's Covenant block (owner only), `GET
   /api/covenants/character-roles/vow-picks/`, and telnet `vow picks`.
@@ -996,9 +1004,14 @@ until slices 2 to 7. What was built:
   a level is told the same. No migration. Journeys:
   `src/integration_tests/test_choosing_vow_picks_journeys.py`.
 
-### Rite of Re-swearing (#4940, slice 7 of #4844) - SHIPPED
+### Rite of Re-swearing (#4940, slice 7 of #4844) - SHIPPED; replaced by refunding a thread perk in #4458
 
-- A vow holder gives up one chosen pick for another of the same level through a
+Previously changing a chosen pick took a staff-authored rite. Now a player refunds the perk
+(refused in a scene or a fight, costs `ThreadPerkConfig.refund_ap_cost` action points) and buys
+another, the same way on every thread; the rite, its service function, its endpoint and its
+Required content rows were removed. What #4940 built:
+
+- A vow holder gave up one chosen pick for another of the same level through a
   staff-authored SERVICE ritual (`reswear_vow_pick`, found by `RESWEAR_SERVICE_PATH`). It costs
   `VowFocusPickConfig.respec_ap_cost` action points from the weekly pool (a placeholder 3,
   edited on the config's admin page) plus the rite's own anima and components, and has no
@@ -1015,6 +1028,28 @@ until slices 2 to 7. What was built:
 - Required content: a missing rite (REQUIRED), a second one, and a target-resonance offering it
   can never pay (TUNING). Migration `0364_vow_pick_respec_ap_cost`. Journeys:
   `src/integration_tests/test_reswearing_vow_picks_journeys.py`.
+
+### Thread perks (#4458, ADR-4458) - SHIPPED
+
+One catalog of staff-authored perks, `ThreadPerk`, replaced three separate ways a thread gave a
+player a named choice: the vow focus pick budget and the Rite of Re-swearing, the signature
+bonus on a technique thread, and the choice offered at a crossing level. A thread earns perk
+points by level (`ModifierLane.THREAD_PERK_POINTS`) and buys a perk with them; `VowFocusPick`
+stays as a proxy over the perks made for a vow, and the vow payload rows (`VowAddedEffect`,
+`VowSituationalPerk`, `VowStatScaling`) keep pointing at the same perk rows, so a vow pick fires
+only while its perk is active. What was built for covenants:
+
+- **Vow perks at any thread level.** A vow perk opens at the `min_thread_level` staff set (any
+  level, no longer 10, 20 or 30) and is bought on her primary vow's thread. A perk can grant a
+  condition outright, carry situational bonuses of its own (`VowSituationalPerk.covenant_role` is
+  nullable, so a row with no role belongs to its perk alone) and require another perk.
+- **Shared screens.** The thread page, `threads perks <thread>` on telnet and the sheet's held
+  perks list replaced the sheet's vow picks panel and the `vow` command (removed whole).
+- **Vow Builder and flags.** The Vow Builder authors perks at any level, warns that points
+  already paid stay spent, and refuses deleting a perk a thread holds or has held. The holder
+  over budget and Rite of Re-swearing flags and Required content rows are gone.
+- See `docs/systems/magic.md` "Thread perks", `docs/systems/covenants.md` "Vow focus picks and
+  combat styles" and ADR-4458.
 
 ### Vow scaling of maneuver effects (#4783, ADR-4783-A) - SHIPPED
 

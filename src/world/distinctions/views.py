@@ -22,7 +22,9 @@ from world.character_creation.constants import OfferArrival
 from world.character_creation.models import CharacterDraft, DistinctionOffer
 from world.character_creation.offers import (
     beat_pick_conflicts,
+    draft_max_age,
     opener_label,
+    raise_age_to_career_minimum,
     reconcile_offer_picks,
     visible_offers,
 )
@@ -590,13 +592,16 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
         draft.draft_data["distinctions"] = new_distinctions
         draft.save(update_fields=["draft_data", "updated_at"])
         reconcile_offer_picks(draft)
+        # Careers set the minimum age (#5202): an age already set rises to meet it.
+        raise_age_to_career_minimum(draft)
 
         return Response({"distinctions": _entries(draft)})
 
     def _validate_beat_allowances(self, entries: list[dict], draft) -> None:
         """A beat takes no more answers than it allows (#4124, #4395): one on a one-of
-        beat, ``age_pick_allowance`` career points on a beat that scales with the draft's
-        age, a point per rank (#4829); more of its offers in one payload is refused.
+        beat, ``age_pick_allowance`` career points of the oldest age the draft may reach
+        (``draft_max_age``, #5202) on a beat that scales with age, a point per rank
+        (#4829); more of its offers in one payload is refused.
 
         Called by ``sync`` after the entries resolve. Reads the offers the entries
         name, so an unbounded any-that-apply beat and every other chapter pass untouched.
@@ -618,7 +623,7 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
             for entry in entries
             if isinstance(entry.get("rank"), int)
         }
-        conflicts = beat_pick_conflicts(offers, age=draft.age, ranks=ranks)
+        conflicts = beat_pick_conflicts(offers, age=draft_max_age(draft), ranks=ranks)
         if conflicts:
             lines = []
             for conflict in conflicts:

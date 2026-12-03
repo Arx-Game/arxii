@@ -14,17 +14,15 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.types import ExtraTraitTerm
 from world.classes.factories import PathFactory
-from world.magic.constants import GiftKind, MagicActivity, RitualExecutionKind
+from world.magic.constants import GiftKind, MagicActivity
 from world.magic.factories import (
     GiftFactory,
     MagicActivitySkillFactory,
-    RitualCheckConfigFactory,
     TechniqueFactory,
     TechniqueStyleFactory,
-    teach_ritual,
 )
 from world.magic.models import Technique
-from world.magic.models.rituals import Ritual
+from world.magic.seeds_cast import get_magic_check_type
 from world.magic.services.magic_skills import (
     activity_skill_terms,
     involved_trait_ids,
@@ -243,49 +241,48 @@ class CastingStyleSkillEditTests(TestCase):
 
 
 class ResolveCastCheckTests(TestCase):
+    """A caster with a Path rolls the shared magic check; one with none, the template's."""
+
     @classmethod
     def setUpTestData(cls):
         cls.sheet = CharacterSheetFactory()
+        cls.pathless = CharacterSheetFactory()
         cls.template = ActionTemplateFactory()
         cls.skill = SkillFactory()
-        cls.path = PathFactory(style=TechniqueStyleFactory(skill=cls.skill))
+        cls.stat = StatTraitFactory()
+        cls.path = PathFactory(style=TechniqueStyleFactory(skill=cls.skill), stats=[cls.stat])
         CharacterPathHistoryFactory(character=cls.sheet, path=cls.path)
         cls.gift = GiftFactory(kind=GiftKind.MAJOR)
 
-    def test_resolve_cast_check_personal_wins_and_adds_term(self):
-        account = AccountDB.objects.create(username="magic_skills_personal")
-        ritual = Ritual.objects.create(
-            name="magic_skills_personal_ritual",
-            author_account=account,
-            execution_kind=RitualExecutionKind.SCENE_ACTION,
-        )
-        config = RitualCheckConfigFactory(ritual=ritual)
-        self.sheet.character.db_account = account
-        self.sheet.character.save(update_fields=["db_account"])
-        teach_ritual(ritual, self.sheet)
+    def test_resolve_cast_check_with_a_path_rolls_the_magic_check_and_adds_terms(self):
         technique = TechniqueFactory(gift=self.gift, action_template=self.template)
 
         cast = resolve_cast_check(self.sheet.character, technique)
 
+        # The technique skill term comes first, then the Path's stat (#5394).
         self.assertEqual(
             cast,
             CastCheck(
-                check_type=config.check_type,
-                extra_traits=(ExtraTraitTerm(self.skill, Decimal("1.00")),),
+                check_type=get_magic_check_type(),
+                extra_traits=(
+                    ExtraTraitTerm(self.skill, Decimal("1.00")),
+                    ExtraTraitTerm(self.stat, Decimal("1.00")),
+                ),
             ),
         )
+        self.assertNotEqual(cast.check_type, self.template.check_type)
 
-    def test_resolve_cast_check_falls_back_to_template_check(self):
+    def test_resolve_cast_check_with_no_path_falls_back_to_template_check(self):
         technique = TechniqueFactory(gift=self.gift, action_template=self.template)
 
-        cast = resolve_cast_check(self.sheet.character, technique)
+        cast = resolve_cast_check(self.pathless.character, technique)
 
         self.assertEqual(cast.check_type, self.template.check_type)
 
-    def test_resolve_cast_check_none_when_unprovisioned_and_no_template(self):
+    def test_resolve_cast_check_none_with_no_path_and_no_template(self):
         technique = TechniqueFactory(gift=self.gift, action_template=None)
 
-        self.assertIsNone(resolve_cast_check(self.sheet.character, technique))
+        self.assertIsNone(resolve_cast_check(self.pathless.character, technique))
 
 
 class InvolvedTraitIdsTests(TestCase):

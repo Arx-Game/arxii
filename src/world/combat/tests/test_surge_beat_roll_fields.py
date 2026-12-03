@@ -134,7 +134,7 @@ class SurgeBeatRollFieldTests(TestCase):
         (beat,) = self._beats_seen_by(self.owner_account)
         self.assertIsNone(beat["condition"])
         self.assertIsNone(beat["potency"])
-        self.assertEqual(beat["roll"], "Rally check · Partial · Intensity +4")
+        self.assertEqual(beat["roll"], "[Rally] · Partial · Intensity +4")
 
     def test_a_condition_that_did_not_take_hold_is_not_named(self) -> None:
         """Kept: a refused condition needs a patched ``apply_condition``."""
@@ -146,7 +146,7 @@ class SurgeBeatRollFieldTests(TestCase):
         self.assertIsNone(beat["condition"])
         self.assertEqual(
             beat["roll"],
-            "Composure check vs taunt potency 14 · Partial · Intensity +5 · control -1",
+            "[Composure] · Partial · Intensity +5 · control -1",
         )
 
     def test_the_condition_that_applied_is_shown_after_the_band_is_retuned(self) -> None:
@@ -164,7 +164,7 @@ class SurgeBeatRollFieldTests(TestCase):
 
         (beat,) = self._beats_seen_by(self.owner_account)
         self.assertEqual(beat["condition"], "Goaded")
-        self.assertEqual(beat["roll"], "Rally check · Partial · Intensity +4 · Goaded")
+        self.assertEqual(beat["roll"], "[Rally] · Partial · Intensity +4 · Goaded")
 
     def test_a_control_only_surge_beat_has_no_power_surges_narration(self) -> None:
         """Kept: a zero-intensity band is a hand-authored shape no played round reaches."""
@@ -182,7 +182,7 @@ class SurgeBeatRollFieldTests(TestCase):
             self.assertEqual(beat["narration"], "")
             self.assertEqual(beat["cause"], "Mira rallies Surgeowner.")
             self.assertEqual(beat["amount"], 0)
-            self.assertEqual(beat["roll"], "Rally check · Partial · Intensity +0 · control -2")
+            self.assertEqual(beat["roll"], "[Rally] · Partial · Intensity +0 · control -2")
 
     def test_cause_is_read_by_the_owner_gm_and_staff_never_a_bystander(self) -> None:
         self._rolled_surge_with_cause("Bandit Captain taunts Surgeowner.")

@@ -4,9 +4,11 @@
  * The Gift funnel (Tradition, Gift, Techniques, Resonance, fighting style (#4921, only
  * for a Tradition that teaches one), magical training (#4659, only for a draft with
  * training; after the Resonance, whose affinity its bonus reads, and the style, whose
- * skill it lists), Anima Check) as nested index entries: each step is an `Entry` in an `EntryList`,
+ * skill it lists)) as nested index entries: each step is an `Entry` in an `EntryList`,
  * closed and unreadable (`gated`) until the step before it is done, and its
- * own body holds that step's picker. Motif is a field below the funnel;
+ * own body holds that step's picker. The funnel asks for no stat, skill or ritual name
+ * (#5394): the magic check rolls the Path's, and the anima ritual is defined after
+ * creation. Motif is a field below the funnel;
  * the Glimpse is mounted via `GlimpseSection` (#2427; folio-grammar
  * `GlimpseAxes` layout, #3675 fix round 1); GiftStage's own `section-h`
  * above it carries the chapter heading, `GlimpseSection` renders no
@@ -41,8 +43,6 @@ import {
   useGlimpseTags,
   useAffinities,
   useResonances,
-  useSkills,
-  useStatDefinitions,
   useUpdateDraft,
 } from '../queries';
 import { useShownPicks } from '../useShownPicks';
@@ -55,10 +55,9 @@ import type {
   ResonanceWeightPick,
   Tradition,
 } from '../types';
-import { capitalize, countNoun } from '../utils';
+import { countNoun } from '../utils';
 import type { BeforeLeave } from '../types';
 import { Stage } from '../types';
-import { AnimaCheckStep } from './gift/AnimaCheckStep';
 import { GiftFacetsField } from './gift/GiftFacetsField';
 import { GiftSelector } from './gift/GiftSelector';
 import { AXIS_STEPS } from '@/magic/components/glimpse/GlimpseFlow';
@@ -80,7 +79,6 @@ interface GiftStageProps {
 }
 
 export interface GiftFormValues {
-  anima_ritual_name: string;
   motif_description: string;
   glimpse_story: string;
 }
@@ -210,8 +208,9 @@ interface LaterStepsInput {
 
 /**
  * The steps after the Resonance (#4921): the style step (only for a Tradition that
- * teaches one), the training (only with training) and the Anima Check, numbered in that
- * order, and whether the training is open yet and what it waits on if not.
+ * teaches one) and the training (only with training), numbered in that order, and
+ * whether the training is open yet and what it waits on if not. The Resonance is the
+ * fourth step and the last one every draft has.
  */
 function laterSteps({
   showStyle,
@@ -223,7 +222,6 @@ function laterSteps({
 }: LaterStepsInput) {
   const styleNumber = 5;
   const trainingNumber = styleNumber + (showStyle ? 1 : 0);
-  const animaNumber = trainingNumber + (showTraining ? 1 : 0);
   const trainingReady = giftDone && resonanceDone && (!showStyle || styleChosen);
   let trainingGate = 'Choose a style first';
   if (!giftDone) trainingGate = 'Choose a gift first';
@@ -231,8 +229,7 @@ function laterSteps({
   return {
     styleNumber,
     trainingNumber,
-    animaNumber,
-    stepCount: animaNumber,
+    stepCount: 4 + (showStyle ? 1 : 0) + (showTraining ? 1 : 0),
     trainingReady,
     trainingGate,
   };
@@ -259,7 +256,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
     // The step is done only when the picks obey the rule: one feeling, at most one second
     // pick, every creation point placed (#5231). A draft saved under the old rule is not.
     resonance: strengthPicksComplete(resonanceWeights, resonances, creationPoints),
-    anima: draftData.anima_check_stat_id != null && draftData.anima_check_skill_id != null,
   };
 
   // The Gift step's rail/gloss value needs the gift's name, which the draft
@@ -298,15 +294,14 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   const { data: styles = [] } = useCGCombatStyles(draft.id, draft.selected_tradition?.id ?? null);
   const showStyle = styles.length > 0;
   const chosenStyle = styles.find((style) => style.id === draft.selected_combat_style);
-  const { styleNumber, trainingNumber, animaNumber, stepCount, trainingReady, trainingGate } =
-    laterSteps({
-      showStyle,
-      showTraining,
-      styleChosen: chosenStyle != null,
-      giftDone: completion.gift,
-      resonanceDone: completion.resonance,
-      resonanceGate,
-    });
+  const { styleNumber, trainingNumber, stepCount, trainingReady, trainingGate } = laterSteps({
+    showStyle,
+    showTraining,
+    styleChosen: chosenStyle != null,
+    giftDone: completion.gift,
+    resonanceDone: completion.resonance,
+    resonanceGate,
+  });
   const trainingValue = showTraining ? `${training.allocated} of ${training.total}` : undefined;
 
   // The Tradition row names the schooling stance under it, when one is
@@ -337,28 +332,10 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   const shownPoints = useShownPicks(draft);
   const record = cgRecord(draft, { tradition: traditionValue, points: shownPoints });
 
-  // The Anima Check step's gloss and rail row need the names behind the two
-  // ids the draft stores, so read the same two catalogs AnimaCheckStep picks
-  // from. The step itself only mounts once unlocked; these lines have to read
-  // as a chosen value while it is closed.
-  const { data: statDefinitions } = useStatDefinitions();
-  const { data: skills } = useSkills();
-  const animaStatName = statDefinitions?.find(
-    (stat) => stat.id === draftData.anima_check_stat_id
-  )?.name;
-  const animaSkillName = skills?.find((skill) => skill.id === draftData.anima_check_skill_id)?.name;
-  const animaCheckLine =
-    animaStatName && animaSkillName
-      ? `${capitalize(animaStatName)} + ${animaSkillName}`
-      : undefined;
-
   // The step stays open once the player has picked in it this visit, even though one feeling
   // alone completes it: its second question, slider and aura are still in front of her. A draft
   // that arrives complete shows it folded, like every finished step.
   const [resonancePicked, setResonancePicked] = useState(false);
-  // The Anima Check does the same (#5369): its two lists complete it, and it folded
-  // on the second pick with the ritual name still to type under them.
-  const [animaPicked, setAnimaPicked] = useState(false);
 
   const handleResonanceWeights = (weights: ResonanceWeightPick[]) => {
     setResonancePicked(true);
@@ -370,7 +347,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
 
   const form = useForm<GiftFormValues>({
     defaultValues: {
-      anima_ritual_name: draftData.anima_ritual_name ?? '',
       motif_description: draftData.motif_description ?? '',
       glimpse_story: draftData.glimpse_story ?? '',
     },
@@ -387,7 +363,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
           { label: 'Techniques', value: completion.gift ? techniqueCountLine : undefined },
           { label: 'Resonance', value: resonanceName },
           ...(showStyle ? [{ label: 'Style', value: chosenStyle?.name }] : []),
-          { label: 'Anima check', value: animaCheckLine },
           ...glimpseRows,
           record.points,
         ]}
@@ -507,19 +482,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
             <MagicTrainingBlock draft={draft} />
           </FunnelStep>
         )}
-
-        <FunnelStep
-          n={animaNumber}
-          total={stepCount}
-          name={copy?.anima_check_heading ?? 'Anima Check'}
-          value={animaCheckLine}
-          done={completion.anima}
-          gated={!completion.resonance}
-          gateReason={resonanceGate}
-          open={completion.resonance && (!completion.anima || animaPicked)}
-        >
-          <AnimaCheckStep draft={draft} register={register} onPick={() => setAnimaPicked(true)} />
-        </FunnelStep>
       </EntryList>
 
       <h2 className="section-h" id="motif-heading">

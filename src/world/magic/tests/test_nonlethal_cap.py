@@ -9,7 +9,6 @@ setup in a LETHAL encounter (``lethal=True``, the default) keeps everything live
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -39,7 +38,8 @@ from world.mechanics.factories import CharacterEngagementFactory
 
 
 class DeductAnimaNonLethalTests(TestCase):
-    """``deduct_anima`` clamps cost to available anima when ``lethal`` is False."""
+    """``deduct_anima`` clamps the spend to available anima when ``lethal`` is False, and
+    still reports the shortfall, which Soulfray counts (#5397)."""
 
     def setUp(self) -> None:
         self.anima = CharacterAnimaFactory(current=3, maximum=10)
@@ -51,9 +51,9 @@ class DeductAnimaNonLethalTests(TestCase):
         self.anima.refresh_from_db()
         self.assertEqual(self.anima.current, 0)
 
-    def test_non_lethal_clamps_cost_no_deficit(self) -> None:
+    def test_non_lethal_clamps_the_spend_and_reports_the_shortfall(self) -> None:
         deficit = deduct_anima(self.character, 10, lethal=False)
-        self.assertEqual(deficit, 0)
+        self.assertEqual(deficit, 7)
         self.anima.refresh_from_db()
         # Only the available anima is spent — no life-force draw past zero.
         self.assertEqual(self.anima.current, 0)
@@ -67,8 +67,6 @@ class _SoulfrayCapTestBase(TestCase):
     def setUpTestData(cls) -> None:
         cls.resilience_check_type = CheckTypeFactory(name="Resilience (nonlethal cap test)")
         cls.soulfray_config = SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
             resilience_check_type=cls.resilience_check_type,
             base_check_difficulty_level=1,
@@ -212,8 +210,27 @@ class SoulfrayNonLethalTests(_SoulfrayCapTestBase):
             self.assertIsNone(result.soulfray_result.stage_consequence)
 
 
+class SoulfraySeverityCeilingTests(_SoulfrayCapTestBase):
+    """Severity from a deficit is bounded below the death-risk stage only when non-lethal."""
+
+    def test_non_lethal_severity_stops_below_the_death_risk_stage(self) -> None:
+        from world.magic.services import calculate_soulfray_severity
+        from world.magic.services.soulfray import nonlethal_severity_ceiling
+
+        ceiling = nonlethal_severity_ceiling()
+        self.assertEqual(ceiling, 1)  # the death-risk stage starts at severity 2
+
+        bounded = calculate_soulfray_severity(deficit=50, config=self.soulfray_config, lethal=False)
+        unbounded = calculate_soulfray_severity(
+            deficit=50, config=self.soulfray_config, lethal=True
+        )
+
+        self.assertEqual(bounded, ceiling)
+        self.assertEqual(unbounded, 250)  # 50 x deficit_scale 5
+
+
 class SoulfrayRevealCastTests(_SoulfrayCapTestBase):
-    """A real cast's Soulfray stage draw spins the #924 wheel once, on commit (#4089).
+    """A real cast's Soulfray stage draw spins one wheel, on commit (#4089).
 
     The death-risk pool also holds a ticked (``theater``) row in the drawn tier, so the
     botched resilience roll lands on a tier that warrants a wheel either way.
@@ -230,12 +247,12 @@ class SoulfrayRevealCastTests(_SoulfrayCapTestBase):
         ConsequencePoolEntryFactory(pool=cls.death_pool, consequence=ticked)
 
     def _soulfray_wheels(self, msg) -> list[str]:
-        labels = []
+        titles = []
         for call in msg.call_args_list:
             payload = call.kwargs.get("roulette_result")
             if payload is not None:
-                labels.append(payload[1].get("stage_label") or "")
-        return labels
+                titles.append(payload[1]["title"])
+        return titles
 
     def test_a_cast_spins_one_soulfray_wheel_on_commit(self) -> None:
         with (
@@ -244,9 +261,7 @@ class SoulfrayRevealCastTests(_SoulfrayCapTestBase):
         ):
             result = self._run(lethal=True)
         self.assertIsNotNone(result.soulfray_result.reveal)
-        wheels = self._soulfray_wheels(msg)
-        self.assertEqual(len(wheels), 1)
-        self.assertTrue(wheels[0].startswith("Soulfray · "))
+        self.assertEqual(self._soulfray_wheels(msg), [self.resilience_check_type.name])
 
     def test_a_deferred_cast_holds_the_reveal_and_sends_nothing(self) -> None:
         with (

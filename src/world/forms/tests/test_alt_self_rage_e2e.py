@@ -21,7 +21,7 @@ from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_double_recordable
 from world.conditions.constants import CompulsionResult
 from world.conditions.factories import CompulsionFactory, CompulsionResistBandFactory
 from world.conditions.services import apply_condition, has_condition
@@ -48,6 +48,7 @@ def _make_pending_resolution(*, success: bool = True) -> PendingActionResolution
     check_result.success_level = 1 if success else -1
     check_result.outcome_name = "Success" if success else "Failure"
     check_result.outcome = None
+    make_check_double_recordable(check_result)
     main_result = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
         template_id=1,

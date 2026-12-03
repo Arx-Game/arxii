@@ -161,7 +161,7 @@ class ActiveCourtPactForTests(TestCase):
         result = active_court_pact_for(covenant=covenant, servant_sheet=servant)
         self.assertIsNone(result)
 
-    def test_returns_new_pact_after_reswear(self):
+    def test_returns_new_pact_after_swearing_again(self):
         covenant = CovenantFactory(covenant_type=CovenantType.COURT)
         servant = CharacterSheetFactory()
         pact1 = swear_court_pact(covenant=covenant, servant_sheet=servant, granted_pull_cap=0)
@@ -187,7 +187,7 @@ class CourtPactLifecycleReleaseTests(TestCase):
         )
         return sheet, membership
 
-    def test_leave_releases_servant_pact_and_allows_reswear(self):
+    def test_leave_releases_servant_pact_and_allows_swearing_again(self):
         covenant = CovenantFactory(covenant_type=CovenantType.COURT)
         servant, membership = self._court_member(covenant)
         # Two more members (covenants never dissolve from attrition regardless — #2992).

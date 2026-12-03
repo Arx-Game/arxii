@@ -57,6 +57,7 @@ def _record_combat_consequence(  # noqa: PLR0913 - mirrors record_consequence_ou
         breakdown,
         combat_interaction=interaction,
         summary=summary,
+        check_result=pending.check_result,
     )
 
 

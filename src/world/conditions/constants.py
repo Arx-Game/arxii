@@ -259,10 +259,10 @@ class NudgeSource(models.TextChoices):
 
     Every behaviour-changing condition a cast lands on another player character is held for
     her answer, whichever part of the cast carried it: the technique's own applied
-    conditions, the caster's signature bonus, or a vow perk's added effect. The offer line
+    conditions, the caster's thread perk, or a vow perk's added effect. The offer line
     names which one, so a charm from a technique does not read as a vow perk's offer.
     """
 
     TECHNIQUE = "technique", "The technique itself"
-    SIGNATURE = "signature", "The caster's signature"
+    THREAD_PERK = "thread_perk", "A thread perk"
     VOW = "vow", "A vow perk"

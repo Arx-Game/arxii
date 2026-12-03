@@ -13,7 +13,6 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.covenants.exceptions import (
     CannotTransferToDepartedMemberError,
@@ -57,10 +56,8 @@ from world.covenants.serializers import (
     CovenantRoleSerializer,
     CovenantSerializer,
     ReorderRanksRequestSerializer,
-    ReswearOptionsSerializer,
     SphinxVerdictSerializer,
     TransferTopRequestSerializer,
-    VowPickCatalogSerializer,
 )
 from world.covenants.services import (
     assign_rank,
@@ -134,54 +131,6 @@ class CharacterCovenantRoleViewSet(viewsets.ReadOnlyModelViewSet):
             character_sheet__roster_entry__tenures__end_date__isnull=True,
             character_sheet__roster_entry__tenures__player_data__account=self.request.user,
         ).distinct()
-
-    @extend_schema(responses=VowPickCatalogSerializer(many=True))
-    @action(
-        detail=False,
-        methods=["GET"],
-        url_path="vow-picks",
-        pagination_class=None,
-        permission_classes=[IsAuthenticated, MayPlayCatalogSheet],
-    )
-    def vow_picks(self, request: Request) -> Response:
-        """GET /api/covenants/character-roles/vow-picks/?character_sheet=<id>
-
-        Every focus pick each of the character's primary vows offers, by level, with
-        the chosen ones marked and the locked ones saying why (#4929). Read-only and
-        self-only: a player reads only a character they play now; staff read any.
-        Choosing goes through the action dispatch (``choose_vow_focus_pick``). Who may
-        read is ``MayPlayCatalogSheet`` (a 400 for a malformed id, a 404 for a sheet the
-        requester may not play).
-        """
-        from world.covenants.focus_picks import vow_pick_catalogs  # noqa: PLC0415
-
-        # One sheet's catalog, not a filtered list of rows: not a FilterSet fit.
-        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
-        return Response(VowPickCatalogSerializer(vow_pick_catalogs(sheet), many=True).data)
-
-    @extend_schema(responses=ReswearOptionsSerializer)
-    @action(
-        detail=False,
-        methods=["GET"],
-        url_path="reswear-options",
-        pagination_class=None,
-        permission_classes=[IsAuthenticated, MayPlayCatalogSheet],
-    )
-    def reswear_options(self, request: Request) -> Response:
-        """GET /api/covenants/character-roles/reswear-options/?character_sheet=<id>
-
-        The Rite of Re-swearing for the sheet's Change picks dialog (#4940): the rite's
-        id, its action point and anima costs, the components it asks for, and the
-        character's carried items that pay them. Read-only and self-only, the same
-        ``MayPlayCatalogSheet`` rule as ``vow-picks``. Performing goes through
-        ``POST /api/magic/rituals/perform/`` with ``kwargs: {old_pick_id, new_pick_id,
-        covenant_id}`` and ``components: component_ids``.
-        """
-        from world.covenants.focus_picks import reswear_options  # noqa: PLC0415
-
-        # One sheet's rite costs, not a filtered list of rows: not a FilterSet fit.
-        sheet = get_object_or_404(CharacterSheet, pk=query_character_sheet_id(request))
-        return Response(ReswearOptionsSerializer(reswear_options(sheet)).data)
 
     @action(
         detail=True,

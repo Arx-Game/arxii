@@ -4813,6 +4813,11 @@ class DramaticSurgeRecord(SharedMemoryModel):
             "Written by the surge service so the roll line can be reproduced."
         ),
     )
+    rank_gap = models.SmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="The whole rank gap of the surge's roll. Null when it had no chart.",
+    )
     control_change = models.SmallIntegerField(
         default=0,
         db_default=0,

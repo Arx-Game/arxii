@@ -46,6 +46,7 @@ from world.areas.positioning.constants import CreatureTraversal
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import connect_positions, place_in_position, position_of
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import (
     OpponentTier,
@@ -491,13 +492,13 @@ class TheCloakBlinks(_TheCellar):
 
         def defence(*_args: object, **kwargs: Any) -> MagicMock:
             extras.append(kwargs["extra_modifiers"])
-            return MagicMock(success_level=1, outcome=None)
+            return make_check_result(1)
 
         with patch("world.combat.services.movement_use.roll_technique"):
             resolve_round(
                 self.encounter,
                 defense_check_fn=defence,
-                offense_check_fn=lambda *_a, **_k: MagicMock(success_level=2, outcome=None),
+                offense_check_fn=lambda *_a, **_k: make_check_result(2),
             )
 
         self.assertEqual(extras, [BLINK_VALUE])

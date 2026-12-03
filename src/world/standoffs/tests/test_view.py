@@ -1,6 +1,7 @@
 """The per-viewer standoff payload: what each participant may see, and nothing more."""
 
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.db import connection
@@ -12,7 +13,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane, ModifierSourceKind
 from world.checks.factories import CheckTypeFactory
 from world.checks.modifier_models import ModifierTaper
-from world.checks.services import collect_check_modifiers, preview_check_difficulty
+from world.checks.services import _compute_check_breakdown, collect_check_modifiers
 from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.combat.constants import CauseKind, OpponentTier
 from world.combat.factories import (
@@ -27,7 +28,6 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
-from world.mechanics.constants import DifficultyIndicator
 from world.mechanics.factories import ApplicationFactory, ModifierTargetFactory
 from world.species.factories import SpeciesFactory
 from world.standoffs.constants import DriveStrength, RevealKind
@@ -53,8 +53,17 @@ from world.standoffs.services.state import open_standoff
 from world.standoffs.services.view import build_standoff_view
 from world.standoffs.tests.test_verbs import VerbBase
 
-CHART = "world.mechanics.services.chart_has_success_outcomes"
-PREVIEW = "world.standoffs.services.view.preview_check_difficulty"
+PREVIEW = "world.checks.display._compute_check_breakdown"
+
+
+def points_at(rank_gap: int, word: str = "Normal") -> SimpleNamespace:
+    """What the card's roll math returns for a check the chart ``word`` reads at ``rank_gap``."""
+    standing = SimpleNamespace(
+        chart=SimpleNamespace(name=word),
+        chart_difference=rank_gap,
+        slid=SimpleNamespace(bands=[]),
+    )
+    return SimpleNamespace(standing=standing)
 
 
 class ViewBase(VerbBase):
@@ -157,13 +166,13 @@ class HiddenInformationTests(ViewBase):
     def test_hidden_drive_is_never_named_in_levers_but_still_counts_in_the_grade(self) -> None:
         approach = StandoffApproachFactory()
         ApplicationFactory(capability=approach.capability, target_property=self.drive.property)
-        with patch(PREVIEW, return_value=0) as preview:
+        with patch(PREVIEW, return_value=points_at(0)) as preview:
             hidden = self.view_for(self.sheet_b).approaches[0]
             self.assertEqual(hidden.levers, [])
             self.assertFalse(hidden.hits_revealed_drive)
             self.assertTrue(preview.called)
         StandoffRevealFactory(group=self.group, kind=RevealKind.DRIVE, drive=self.drive.property)
-        with patch(PREVIEW, return_value=0):
+        with patch(PREVIEW, return_value=points_at(0)):
             revealed = self.view_for(self.sheet_b).approaches[0]
         self.assertEqual(
             [(lever.text, lever.is_angle) for lever in revealed.levers],
@@ -181,13 +190,13 @@ class LeverLeakTests(ViewBase):
         StandoffAngleShare.objects.create(
             group=self.group, character_sheet=self.sheet_a, faction_rule=self.rule
         )
-        with patch(PREVIEW, return_value=0):
+        with patch(PREVIEW, return_value=points_at(0)):
             before = self.view_for(self.sheet_a).approaches[0].levers
         self.assertNotIn("PLACEHOLDER detail A", [lever.text for lever in before])
         StandoffRevealFactory(
             group=self.group, kind=RevealKind.FACTION_RULE, faction_rule=self.rule
         )
-        with patch(PREVIEW, return_value=0):
+        with patch(PREVIEW, return_value=points_at(0)):
             after = self.view_for(self.sheet_a).approaches[0].levers
         self.assertEqual(
             [(lever.text, lever.is_angle) for lever in after],
@@ -198,41 +207,39 @@ class LeverLeakTests(ViewBase):
 class PresentationTests(ViewBase):
     """The labels, captions and glosses the card draws from the payload (#4145 demo)."""
 
-    def test_grade_carries_a_human_label_beside_the_value(self) -> None:
+    def test_approaches_and_terms_carry_the_check_card(self) -> None:
         StandoffApproachFactory()
         StandoffTermsFactory()
-        with patch(PREVIEW, return_value=-4), patch(CHART, return_value=True):
+        with patch(PREVIEW, return_value=points_at(-4, "Daunting")):
             view = self.view_for(self.sheet_b)
-        self.assertEqual(view.approaches[0].grade, DifficultyIndicator.VERY_HARD.value)
-        self.assertEqual(view.approaches[0].grade_label, "Very Hard")
-        self.assertEqual(view.terms[0].grade_label, "Very Hard")
+        for card in (view.approaches[0].card, view.terms[0].card):
+            self.assertEqual((card.difficulty_word, card.rank_gap), ("Daunting", -4))
 
     def test_approach_caption_names_the_check_and_the_sway_modifier(self) -> None:
         plain = StandoffApproachFactory(sway_target=None)
         swayed = StandoffApproachFactory(sway_target=ModifierTargetFactory(name="Menace"))
-        with patch(PREVIEW, return_value=0):
+        with patch(PREVIEW, return_value=points_at(0)):
             by_id = {a.approach_id: a for a in self.view_for(self.sheet_b).approaches}
         self.assertEqual(by_id[plain.pk].check_caption, plain.check_type.name)
         self.assertEqual(by_id[swayed.pk].check_caption, f"{swayed.check_type.name} + Menace")
 
     def test_unmatched_approach_hits_no_revealed_drive(self) -> None:
         StandoffApproachFactory()
-        with patch(PREVIEW, return_value=0):
+        with patch(PREVIEW, return_value=points_at(0)):
             approach = self.view_for(self.sheet_b).approaches[0]
         self.assertFalse(approach.hits_revealed_drive)
         self.assertEqual(approach.levers, [])
 
     def test_read_grade_previews_the_read_check_against_the_group_level(self) -> None:
         with (
-            patch(PREVIEW, return_value=4) as preview,
-            patch(CHART, return_value=True),
+            patch(PREVIEW, return_value=points_at(4, "Easy")) as preview,
             patch("world.standoffs.services.view.level_opposition", return_value=9) as opposition,
         ):
             group = self.view_for(self.sheet_b).groups[0]
-        self.assertEqual((group.read_grade, group.read_grade_label), ("easy", "Easy"))
+        self.assertEqual((group.read_card.difficulty_word, group.read_card.rank_gap), ("Easy", 4))
         self.assertEqual(group.read_check, self.config.read_check_type.name)
         self.assertEqual(opposition.call_args.kwargs["level"], 2)
-        self.assertEqual(preview.call_args.args[2], 9)
+        self.assertEqual(preview.call_args.kwargs["target_difficulty"], 9)
 
     def test_cause_gloss_only_once_the_cause_is_revealed(self) -> None:
         self.template.cause = CauseKind.PREDATION
@@ -256,7 +263,7 @@ class PresentationTests(ViewBase):
 
     def test_terms_carry_their_authored_description(self) -> None:
         StandoffTermsFactory(description="PLACEHOLDER what happens")
-        with patch(PREVIEW, return_value=0):
+        with patch(PREVIEW, return_value=points_at(0)):
             terms = self.view_for(self.sheet_b).terms[0]
         self.assertEqual(terms.description, "PLACEHOLDER what happens")
 
@@ -299,8 +306,7 @@ class GradeAndTermsTests(ViewBase):
     def test_grade_uses_the_roll_modifiers_and_the_shared_banding(self) -> None:
         approach = StandoffApproachFactory()
         with (
-            patch(PREVIEW, return_value=4) as preview,
-            patch(CHART, return_value=True),
+            patch(PREVIEW, return_value=points_at(4, "Easy")) as preview,
             patch(
                 "world.standoffs.services.view.collect_check_modifiers",
                 return_value=ModifierBreakdown(
@@ -315,8 +321,8 @@ class GradeAndTermsTests(ViewBase):
             ),
         ):
             view = self.view_for(self.sheet_b)
-        self.assertEqual(view.approaches[0].grade, DifficultyIndicator.EASY.value)
-        self.assertEqual(preview.call_args.args[3], 7)  # the roll's own modifier total
+        self.assertEqual(view.approaches[0].card.difficulty_word, "Easy")
+        self.assertEqual(preview.call_args.kwargs["extra_modifiers"], 7)  # the roll's own total
         self.assertEqual(view.approaches[0].approach_id, approach.pk)
 
     def test_the_preview_tapers_a_buff_pile_like_the_roll(self) -> None:
@@ -336,18 +342,18 @@ class GradeAndTermsTests(ViewBase):
             ConditionInstanceFactory(target=self.sheet_b.character, condition=condition)
         rolled = collect_check_modifiers(self.sheet_b, approach.check_type)
 
-        with patch(PREVIEW, wraps=preview_check_difficulty) as preview:
+        with patch(PREVIEW, wraps=_compute_check_breakdown) as preview:
             self.view_for(self.sheet_b)
 
         self.assertEqual(rolled.extra_modifiers_total, 73)
-        self.assertEqual(preview.call_args.args[3], 73)
+        self.assertEqual(preview.call_args.kwargs["extra_modifiers"], 73)
 
     def test_terms_listed_only_when_their_required_drive_is_revealed(self) -> None:
         drive = CreatureDriveFactory(creature_template=self.template)
         restamp_from_templates(self.encounter)
         open_terms = StandoffTermsFactory()
         gated = StandoffTermsFactory(required_drive=drive.property)
-        with patch(PREVIEW, return_value=0):
+        with patch(PREVIEW, return_value=points_at(0)):
             names = [t.name for t in self.view_for(self.sheet_b).terms]
             self.assertEqual(names, [open_terms.name])
             StandoffRevealFactory(group=self.group, kind=RevealKind.DRIVE, drive=drive.property)

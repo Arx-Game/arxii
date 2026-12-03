@@ -36,13 +36,10 @@ from world.magic.constants import GainSource, RitualExecutionKind, SanctumSlotKi
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterAuraFactory,
-    CharacterTechniqueFactory,
     GiftFactory,
     ResonanceFactory,
     ResonanceTierFactory,
     RitualFactory,
-    SignatureMotifBonusFactory,
-    TechniqueFactory,
     ThreadFactory,
     ThreadRetuneRiteFactory,
     ensure_conversion_pairs,
@@ -61,7 +58,6 @@ from world.magic.services.resonance import grant_resonance
 from world.magic.services.thread_resonance import (
     NO_RITE_MESSAGE,
     SANCTUM_THREAD_MESSAGE,
-    SIGNATURE_THREAD_MESSAGE,
 )
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 
@@ -603,27 +599,6 @@ class AnchorsThatHoldAResonance(ThreadRetuneCase):
         self.assertIn(SANCTUM_THREAD_MESSAGE, self.retune(woven))
         self.assertFalse(consumed(candle))
         self.assertEqual(stored(woven)["resonance_id"], self.bene.pk)
-
-    def test_a_signed_technique_thread_moves_once_the_signature_is_cleared(self) -> None:
-        technique = TechniqueFactory(name="Dawnstrike")
-        CharacterTechniqueFactory(character=self.sheet, technique=technique)
-        woven = ThreadFactory(
-            owner=self.sheet,
-            resonance=self.bene,
-            target_kind=TargetKind.TECHNIQUE,
-            target_trait=None,
-            target_technique=technique,
-            signature_bonus=SignatureMotifBonusFactory(required_resonance=self.bene),
-            developed_points=20,
-        )
-        self.assertEqual(self.options(woven)["unavailable_reason"], SIGNATURE_THREAD_MESSAGE)
-        candle = self.carry(self.ysmay, self.lumen, "Lumen Candle")
-        self.assertIn(SIGNATURE_THREAD_MESSAGE, self.retune(woven, self.lumen))
-        self.assertFalse(consumed(candle))
-
-        self.telnet(self.ysmay, "signature clear technique=Dawnstrike")
-        self.assertIn(f"You perform {RITE}.", self.retune(woven, self.lumen))
-        self.assertEqual(stored(woven)["resonance_id"], self.lumen.pk)
 
 
 class TheDashboardFlagsASecondRetuneRite(ThreadRetuneCase):

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -170,7 +170,7 @@ function makeAction(
     backend: 'registry',
     display_name: 'Test Action',
     description: '',
-    difficulty: null,
+    check_card: null,
     prerequisite_met: true,
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Standard' },
@@ -678,6 +678,50 @@ describe('ActionPanel', () => {
     expect(screen.getByText('Intimidate')).toBeInTheDocument();
   });
 
+  it('keeps the panel inside the viewport and scrolls inside itself (#5373)', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await screen.findByText('Perform');
+
+    // jsdom does no layout, so the box check lives in the live e2e spec
+    // (e2e/evidence/action-panel-fits-5373.spec.ts); here the panel must carry the rules
+    // that bound it: Radix's own available-height variable and a scroll of its own.
+    const content = document.querySelector('[data-radix-popper-content-wrapper] > *');
+    expect(content).not.toBeNull();
+    expect(content?.className).toContain('max-h-[var(--radix-popover-content-available-height)]');
+    expect(content?.className).toContain('overflow-y-auto');
+    expect(content?.className).toContain('max-w-[calc(100vw-1rem)]');
+  });
+
+  it("shows an action's difficulty as the word pill and no bracketed text", async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      results: [
+        makeAction({
+          display_name: 'Persuade',
+          check_card: {
+            check_name: 'Persuasion',
+            difficulty_word: 'Hard',
+            rank_gap: -1,
+            can_kill: false,
+            results: [],
+            modifiers: [],
+          },
+        }),
+      ],
+    } as PlayerActionsResponse);
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+
+    expect(await screen.findByTestId('difficulty-word')).toHaveTextContent('Hard');
+    expect(screen.getByRole('button', { name: /Persuade/ })).not.toHaveTextContent('(hard)');
+    expect(screen.queryByText('(hard)')).not.toBeInTheDocument();
+  });
+
   it('leaves out moves, stunts and the GM Add feature entry (#4675)', async () => {
     const ref = (registry_key: string, extra: Record<string, number> = {}) => ({
       backend: 'registry' as const,
@@ -844,6 +888,111 @@ describe('ActionPanel', () => {
     await waitFor(() => {
       expect(postDispatchAction).toHaveBeenCalledWith(42, { ref: climbRef, kwargs: {} });
     });
+    expect(createActionRequest).not.toHaveBeenCalled();
+  });
+
+  const LETHAL_CARD = {
+    check_name: '<Climbing>',
+    difficulty_word: 'Hard',
+    rank_gap: -1,
+    can_kill: true,
+    results: [
+      {
+        success_level: 1,
+        name: 'Success',
+        chance_percent: 60,
+        can_kill: false,
+        outcomes: [{ label: '<Clean climb>', hidden: false, can_kill: false, weight_percent: 100 }],
+      },
+      {
+        success_level: -2,
+        name: 'Critical Failure',
+        chance_percent: 40,
+        can_kill: true,
+        outcomes: [{ label: '<Fall>', hidden: false, can_kill: true, weight_percent: 100 }],
+      },
+    ],
+    modifiers: [],
+  };
+
+  it('shows the check card before a challenge rolls, and rolls only on the click after it', async () => {
+    const { postDispatchAction } = await import('@/combat/api');
+    const climbRef = {
+      backend: 'challenge',
+      challenge_instance_id: 9,
+      approach_id: 3,
+      technique_id: null,
+      registry_key: null,
+    };
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        makeAction({
+          backend: 'challenge',
+          display_name: 'Climb Over',
+          ref: climbRef,
+          check_card: LETHAL_CARD,
+        }),
+      ],
+    });
+    vi.mocked(postDispatchAction).mockResolvedValue({
+      backend: 'challenge',
+      deferred: false,
+      message: 'done',
+      success: null,
+      data: {},
+    });
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByRole('button', { name: /Climb Over/ }));
+
+    expect(postDispatchAction).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Can kill', { selector: 'span.whitespace-nowrap' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('<Fall>')).toBeInTheDocument();
+
+    const card = screen.getByTestId('action-confirm-card');
+    expect(within(card).getByText('Climb Over', { selector: 'div' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Roll' })).toBeNull();
+    expect(within(card).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Climb Over' }));
+
+    await waitFor(() => {
+      expect(postDispatchAction).toHaveBeenCalledWith(42, { ref: climbRef, kwargs: {} });
+    });
+  });
+
+  it('puts the check card in the target picker of a social action', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        makeAction({
+          display_name: 'Persuade',
+          check_card: { ...LETHAL_CARD, difficulty_word: null, rank_gap: null },
+          target_spec: {
+            kind: 'persona',
+            cardinality: 'single',
+            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
+          },
+        }),
+      ],
+    });
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByRole('button', { name: /Persuade/ }));
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument();
+    expect(screen.getByText('<Fall>')).toBeInTheDocument();
+    expect(screen.getByText('Persuade', { selector: 'div.font-serif' })).toBeInTheDocument();
     expect(createActionRequest).not.toHaveBeenCalled();
   });
 
@@ -1228,6 +1377,77 @@ describe('ActionPanel', () => {
     });
   });
 
+  // #5397: a cast that costs more anima than she has names the stage it would leave her in
+  // and waits for her to accept it before the cast goes out.
+  it('asks her to accept the Soulfray stage a cast past her anima would leave her in', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    vi.mocked(useCastableTechniques).mockReturnValue({
+      data: [
+        {
+          id: 10,
+          name: 'Aegis Field',
+          anima_cost: 8,
+          tier: 1,
+          intensity: 2,
+          control: 1,
+          hostile: false,
+          description: 'A test warding technique.',
+          effect_summary: CASTABLE_EFFECT_SUMMARY,
+          forms: [CASTABLE_BASE_FORM],
+          cast_preview: {
+            intensity: 2,
+            control: 1,
+            effective_anima_cost: 3,
+            surroundings: [],
+            soulfray_warning: {
+              stage_name: '<Fraying>',
+              stage_description: 'Your soul thins at the edges.',
+              has_death_risk: false,
+              anima_shortfall: 5,
+              shortfall_line:
+                'This costs 5 more anima than you have, so it will leave you in <Fraying>.',
+            },
+          },
+        },
+      ],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useCastableTechniques>);
+    await mockRosterWithPersona();
+    vi.mocked(castTechnique).mockResolvedValue({ id: 99, status: 'pending' });
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await waitFor(() => {
+      expect(screen.getByText('Cast')).toBeInTheDocument();
+    });
+    await user.click(screen.getByText('Cast'));
+    await waitFor(() => {
+      expect(screen.getByText('Aegis Field')).toBeInTheDocument();
+    });
+    await user.click(screen.getByText('Aegis Field'));
+
+    const gate = await screen.findByTestId('cast-shortfall-gate');
+    expect(gate).toHaveTextContent(
+      'This costs 5 more anima than you have, so it will leave you in <Fraying>.'
+    );
+    // The sentence names the stage, so the heading does not.
+    expect(within(gate).getByRole('heading')).toHaveTextContent(/^Soulfray Warning$/);
+    const castButton = screen.getByRole('button', { name: /cast aegis field/i });
+    expect(castButton).toBeDisabled();
+
+    await user.click(screen.getByTestId('cast-shortfall-checkbox'));
+    expect(castButton).toBeEnabled();
+    await user.click(castButton);
+
+    await waitFor(() => {
+      expect(castTechnique).toHaveBeenCalledWith(
+        '42',
+        expect.objectContaining({ technique_id: 10 })
+      );
+    });
+  });
+
   // -------------------------------------------------------------------------
   const ledgerWith = (...terms: { label: string; amount: number }[]) => ({
     entries: [
@@ -1252,6 +1472,26 @@ describe('ActionPanel', () => {
       technique_result: null,
     },
     action_interaction: 42,
+  });
+
+  // Regression for #5373.
+  it('shows the soulfray stage and the mishap on the cast result', async () => {
+    const cast = resolvedCast(ledgerWith());
+    cast.result.technique_result = {
+      confirmed: true,
+      anima_spent: 5,
+      soulfray_stage: '<Fraying>',
+      mishap_label: '<Backlash>',
+    } as unknown as typeof cast.result.technique_result;
+    vi.mocked(castTechnique).mockResolvedValue(cast);
+    const user = userEvent.setup();
+    await openCastDialogWithResonanceOptions(user);
+    await user.click(await screen.findByTestId('cast-resonance-9'));
+    await user.click(screen.getByRole('button', { name: /^cast ember touch$/i }));
+
+    const result = await screen.findByTestId('cast-ledger-result');
+    expect(within(result).getByText('Soulfray: <Fraying>')).toBeInTheDocument();
+    expect(within(result).getByText('Mishap: <Backlash>')).toBeInTheDocument();
   });
 
   it('says the kindled resonance strengthened the cast above its power rows (#5231)', async () => {

@@ -262,6 +262,31 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
+  it('starts the age at the minimum the careers set and saves it when none is set (#5202)', () => {
+    const careered = createMockDraft({ ...draft, age: null, age_min: 24, age_max: 65 });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={careered} />);
+    const age = screen.getByLabelText('Age');
+    expect(age).toHaveValue(24);
+    expect(age).toHaveAttribute('min', '24');
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ age: 24 }) })
+    );
+  });
+
+  it('clamps a typed age up to the minimum the careers set (#5202)', async () => {
+    const user = userEvent.setup();
+    const careered = createMockDraft({ ...draft, age: 24, age_min: 24, age_max: 65 });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={careered} />);
+    const age = screen.getByLabelText('Age');
+    await user.clear(age);
+    await user.type(age, '20');
+    await user.tab();
+    expect(age).toHaveValue(24);
+    expect(mutate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ age: 20 }) })
+    );
+  });
+
   it("offers this chapter's distinctions between the height line and the features (#3675 Task 15)", () => {
     renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
     const heading = screen.getByRole('heading', { name: /What people notice first/ });
@@ -281,7 +306,11 @@ describe('AppearanceStage (folio)', () => {
 
   it("reads the chosen band's own authored cg_hint under the height (#3675 fix round 1)", () => {
     heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
-    const towering = createMockDraft({ ...draft, height_band: mockHeightBandTowering });
+    const towering = createMockDraft({
+      ...draft,
+      height_band: mockHeightBandTowering,
+      height_bands: [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering],
+    });
     renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={towering} />);
     expect(screen.getByText(mockHeightBandTowering.cg_hint)).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Towering' })).toHaveAttribute(
@@ -290,11 +319,22 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
+  it('lists the bands the draft is offered, and a taller one only once a card opens it (#5315)', () => {
+    heightBands = [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering];
+    const { unmount } = renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    expect(screen.getByRole('option', { name: 'Tall' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Towering/ })).toBeNull();
+    unmount();
+    const opened = createMockDraft({
+      ...draft,
+      height_bands: [mockHeightBandAverage, mockHeightBandTall, mockHeightBandTowering],
+    });
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} draft={opened} />);
+    expect(screen.getByRole('option', { name: 'Towering' })).toBeInTheDocument();
+  });
+
   it('marks a band players are not normally offered, for staff only', () => {
     heightBands = [mockHeightBandAverage, mockHeightBandTowering];
-    const { unmount } = renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
-    expect(screen.getByRole('option', { name: 'Towering' })).toBeInTheDocument();
-    unmount();
     renderWithCharacterCreationProviders(<AppearanceStage {...props} isStaff />);
     expect(
       screen.getByRole('option', { name: 'Towering (not normally offered)' })

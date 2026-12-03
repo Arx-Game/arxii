@@ -313,7 +313,7 @@ class HouseClaimApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_post_observances_persist_and_get_echoes_them(self):
-        """#4206: the founder's days of remembrance ride the nested submit body
+        """#4206: the definer's days of remembrance ride the nested submit body
         and come back on the status GET; a bad row is refused with the gate's
         own user message."""
         bad = self.client.post(
@@ -353,7 +353,7 @@ class HouseClaimApiTests(TestCase):
         self.assertEqual(get_response.data["observances"], expected)
 
     def test_post_nested_claim_persists_kin_and_lands_and_get_echoes_them(self):
-        """#3983 Plan B: the founder's whole kin tree + per-rung land writing
+        """#3983 Plan B: the definer's whole kin tree + per-rung land writing
         round-trip through the nested submit body and the status GET."""
         payload = self._payload(
             title=self.duchy.pk,
@@ -401,6 +401,21 @@ class HouseClaimApiTests(TestCase):
             row for row in get_response.data["kin"] if row["relation"] == ClaimKinRelation.SPOUSE
         )
         self.assertEqual(spouse["born_into_id"], self.solano_family.pk)
+
+    def test_post_a_second_head_when_you_are_the_head_is_refused_in_your_words(self):
+        """#4982: the refusal speaks to the player who defines the house, never of a
+        'founder'."""
+        response = self.client.post(
+            f"/api/character-creation/drafts/{self.draft.pk}/house-claim/",
+            self._payload(
+                title=self.duchy.pk,
+                founder_relation=ClaimKinRelation.HEAD,
+                kin=[{"name": "Estuosa", "relation": ClaimKinRelation.HEAD}],
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["detail"], "You are the head of house.")
 
     def test_post_land_outside_the_grant_is_refused(self):
         elsewhere = Title.objects.create(

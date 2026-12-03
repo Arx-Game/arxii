@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any
 
 from django.core import signing
 
-from actions.constants import ActionBackend, Pipeline
+from actions.constants import ActionBackend
 from actions.player_interface import _avail_to_player_action
 from actions.registry import get_action
-from actions.services import get_effective_consequences
 from actions.target_menu_serializers import MenuEntrySerializer
 from actions.target_menu_types import (
     AUTHOR_ENTRY_CONTEXT,
@@ -20,8 +18,7 @@ from actions.target_menu_types import (
 )
 from actions.target_resolution import resolve_menu_target
 from actions.types import ActionRef
-from world.mechanics.models import ApproachConsequence, ChallengeTemplateConsequence
-from world.mechanics.services import get_available_actions
+from world.mechanics.services import attach_check_cards, get_available_actions
 
 ACTION_GIVE = "give"
 ACTION_PUT_IN = "put_in"
@@ -223,98 +220,6 @@ def _ordinary_entry(  # noqa: PLR0913
         "candidates": candidates,
         "next_candidate_cursor": next_offset,
         "action": None,
-        "risk": None,
-    }
-
-
-@dataclass
-class _RiskProjectionCache:
-    """Share authored risk reads across the actions in one target-menu build."""
-
-    action_pools: dict[int, tuple[tuple[str, Any], ...]] = field(default_factory=dict)
-    effective_pools: dict[int, tuple[Any, ...]] = field(default_factory=dict)
-    fallback_consequences: dict[tuple[int, int], tuple[Any, ...]] = field(default_factory=dict)
-
-    def pools_for_action(self, action_template: Any) -> tuple[tuple[str, Any], ...]:
-        template_id = action_template.pk
-        if template_id not in self.action_pools:
-            pools = []
-            if action_template.pipeline == Pipeline.GATED:
-                pools.extend(
-                    (f"gate:{gate.gate_role}", gate.consequence_pool)
-                    for gate in action_template.gates.select_related("consequence_pool").order_by(
-                        "step_order", "pk"
-                    )
-                    if gate.consequence_pool is not None
-                )
-            if action_template.consequence_pool_id is not None:
-                pools.append(("main", action_template.consequence_pool))
-            self.action_pools[template_id] = tuple(pools)
-        return self.action_pools[template_id]
-
-    def effective_consequences(self, pool: Any) -> tuple[Any, ...]:
-        if pool.pk not in self.effective_pools:
-            self.effective_pools[pool.pk] = tuple(get_effective_consequences(pool))
-        return self.effective_pools[pool.pk]
-
-    def fallback_for(self, approach: Any, template: Any) -> tuple[Any, ...]:
-        key = (approach.pk, template.pk)
-        if key not in self.fallback_consequences:
-            overrides = list(
-                ApproachConsequence.objects.filter(approach=approach)
-                .select_related("consequence__outcome_tier")
-                .order_by("pk")
-            )
-            overridden = {link.consequence.outcome_tier_id for link in overrides}
-            links = list(
-                ChallengeTemplateConsequence.objects.filter(challenge_template=template)
-                .select_related("consequence__outcome_tier")
-                .order_by("pk")
-            )
-            consequences = [link.consequence for link in overrides]
-            consequences.extend(
-                link.consequence
-                for link in links
-                if link.consequence.outcome_tier_id not in overridden
-            )
-            self.fallback_consequences[key] = tuple(consequences)
-        return self.fallback_consequences[key]
-
-
-def _risk_row(stage: str, consequence: Any) -> dict[str, Any]:
-    return {
-        "stage": stage,
-        "tier": str(consequence.outcome_tier.name),
-        "character_loss": consequence.character_loss,
-    }
-
-
-def _risk(avail: Any, cache: _RiskProjectionCache | None = None) -> dict[str, Any]:
-    """Project authored candidates, never select effects or infer safety from missing metadata."""
-    cache = cache or _RiskProjectionCache()
-    approach = avail.resolved_challenge_approach
-    instance = avail.resolved_challenge_instance
-    template = instance.template if instance is not None else avail.resolved_default_template
-    if approach is None or template is None:
-        return {"known": False, "character_loss_possible": None, "outcomes": []}
-    rows = []
-    if approach.action_template is not None:
-        for stage, pool in cache.pools_for_action(approach.action_template):
-            rows.extend(
-                _risk_row(stage, weighted.consequence)
-                for weighted in cache.effective_consequences(pool)
-                if weighted.weight > 0
-            )
-    else:
-        consequences = cache.fallback_for(approach, template)
-        rows = [
-            _risk_row("main", consequence) for consequence in consequences if consequence.weight > 0
-        ]
-    # Empty authored outcomes are not a positive claim of safety.
-    return {
-        "known": bool(rows),
-        "character_loss_possible": any(row["character_loss"] for row in rows) if rows else None,
-        "outcomes": rows,
     }
 
 
@@ -325,8 +230,7 @@ def _authored_entries(actor: Any, resolved: Any) -> list[dict[str, Any]]:
         or actor.location is None
     ):
         return []
-    result = []
-    risk_cache = _RiskProjectionCache()
+    matched = []
     for index, avail in enumerate(get_available_actions(actor, actor.location)):
         instance = avail.resolved_challenge_instance
         if instance is None:
@@ -341,6 +245,11 @@ def _authored_entries(actor: Any, resolved: Any) -> list[dict[str, Any]]:
             target = instance.target_object
         if target is None or target != resolved.game_object or avail.resolved_check_type is None:
             continue
+        matched.append((index, avail))
+    # Cards for the entries on this target only; the rest of the room is never shown.
+    attach_check_cards(actor, [avail for _index, avail in matched], actor.location)
+    result = []
+    for index, avail in matched:
         # Selection must precede conversion: CHALLENGE refs do not carry ObjectDB targets.
         action = _avail_to_player_action(avail)
         result.append(
@@ -356,7 +265,6 @@ def _authored_entries(actor: Any, resolved: Any) -> list[dict[str, Any]]:
                 "inputs": [],
                 "candidates": [],
                 "action": action,
-                "risk": _risk(avail, risk_cache),
             }
         )
     return result

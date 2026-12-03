@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { Button } from '@/components/ui/button';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
@@ -42,7 +43,8 @@ export function GiftCallUpRow({ characterId, initiatorPersonaId }: GiftCallUpRow
     if (isDispatchFailure(result)) {
       toast.error(result.message ?? 'That did not work.');
     } else if (result.message) {
-      toast.success(result.message);
+      const { message } = result;
+      toastAfterWheel(() => toast.success(message));
     }
     void queryClient.invalidateQueries({ queryKey: ['call-up-offers'] });
     void queryClient.invalidateQueries({ queryKey: ['castable-techniques'] });

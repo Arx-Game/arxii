@@ -157,14 +157,19 @@ class TechniqueFormPayload(TypedDict):
     effect_summary: TechniqueEffectPayload
 
 
-class TechniqueSignaturePayload(TypedDict):
-    """The signature flourish riding whichever form the caster works (#2901).
+class TechniquePerkPayload(TypedDict):
+    """One active thread perk riding the technique's thread (#4458).
 
-    A signature is an ADDITIVE modifier, never a sibling form (ADR-0072), so it
-    is a single field beside the form list rather than an entry inside it.
+    A perk is an ADDITIVE modifier, never a sibling form (ADR-0072), so the perks sit in a
+    list beside the form list rather than as entries inside it. The staff name and
+    description always travel with the player's own; a blank custom field means she has not
+    written one.
     """
 
     name: str
+    description: str
+    custom_name: str
+    custom_description: str
     narrative_snippet: str
     intensity_delta: int
 
@@ -189,8 +194,8 @@ class TechniquePricePayload(TypedDict):
     inflicts: str | None
 
 
-class TechniqueNextSignaturePayload(TypedDict):
-    """The next flourish weaving this technique's thread will unlock (#4099)."""
+class TechniqueNextPerkPayload(TypedDict):
+    """The next perk this technique's thread will reach (#4099, #4458)."""
 
     name: str
     #: Both thread levels, as players see them (#5091).

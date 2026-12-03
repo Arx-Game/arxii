@@ -14,7 +14,11 @@ from world.classes.factories import (
     PathAspectFactory,
     PathFactory,
 )
-from world.distinctions.factories import DistinctionFactory
+from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
+from world.mechanics.bonuses import bonus_groups_for_sheet
+from world.mechanics.models import CharacterModifier, ModifierSource
+from world.mechanics.services import ensure_aspect_target, get_modifier_breakdown
+from world.secrets.factories import SecretFactory
 from world.societies.factories import (
     DistinctionOrganizationGrantFactory,
     DistinctionPrestigeGrantFactory,
@@ -50,6 +54,65 @@ class GrantSidecarRulesTest(TestCase):
         DistinctionOrganizationGrantFactory.build(
             distinction=self.card, organization=self.other, rank=rank
         ).full_clean()
+
+
+class PathAspectGrantCountsTest(TestCase):
+    """The row finalize writes for a path aspect grant counts (#5316); an orphan does not.
+
+    Finalize writes Capable Mentor's bonus with a source that names the pick and no effect
+    template, the same shape a card row has after its effect is deleted (#909). Only the
+    card that carries a path aspect grant makes that shape count.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.warfare = AspectFactory(name="Counts Warfare")
+        cls.target = ensure_aspect_target(cls.warfare)
+        cls.mentor = DistinctionFactory(name="Counts Mentor")
+        DistinctionPathAspectGrantFactory(distinction=cls.mentor, value=5)
+        cls.other_card = DistinctionFactory(name="Counts Orphan")
+
+    def _row_from(self, card) -> CharacterModifier:
+        pick = CharacterDistinctionFactory(distinction=card)
+        return CharacterModifier.objects.create(
+            character=pick.character,
+            target=self.target,
+            value=5,
+            source=ModifierSource.objects.create(character_distinction=pick),
+        )
+
+    def test_a_path_aspect_grant_row_counts_with_its_card_named(self) -> None:
+        row = self._row_from(self.mentor)
+        breakdown = get_modifier_breakdown(row.character, self.target)
+        self.assertEqual(breakdown.total, 5)
+        self.assertEqual(
+            [(source.source_name, source.final_value) for source in breakdown.sources],
+            [("Distinction: Counts Mentor", 5)],
+        )
+        band = [
+            (source.label, source.value)
+            for group in bonus_groups_for_sheet(row.character, privileged=True)
+            for band_row in group.rows
+            for source in band_row.sources
+        ]
+        self.assertIn(("Counts Mentor", 5), band)
+
+    def test_a_secret_cards_line_reaches_only_the_owner_and_staff(self) -> None:
+        row = self._row_from(self.mentor)
+        pick = row.source.character_distinction
+        pick.secret = SecretFactory(subject_sheet=row.character)
+        pick.save()
+        (stranger_row,) = [
+            band_row
+            for group in bonus_groups_for_sheet(row.character, privileged=False)
+            for band_row in group.rows
+        ]
+        self.assertEqual(stranger_row.total, 5)
+        self.assertEqual(stranger_row.sources, ())
+
+    def test_an_orphaned_card_row_still_counts_for_nothing(self) -> None:
+        row = self._row_from(self.other_card)
+        self.assertEqual(get_modifier_breakdown(row.character, self.target).total, 0)
 
 
 class StrongestPathAspectTest(TestCase):

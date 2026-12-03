@@ -84,9 +84,9 @@ describe('MotifFacetPanel', () => {
   });
 
   it("shows the server's refusal", () => {
-    setup({ error: 'Your Howl of the Pack flourish needs that facet.' });
+    setup({ error: 'The perk Howl of the Pack needs that facet. Refund the perk first.' });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Your Howl of the Pack flourish needs that facet.'
+      'The perk Howl of the Pack needs that facet. Refund the perk first.'
     );
   });
 

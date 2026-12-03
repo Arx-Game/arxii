@@ -27,10 +27,11 @@ from world.progression.types import (
 )
 
 if TYPE_CHECKING:
+    from django.db.models import Model
     from evennia.accounts.models import AccountDB
 
     from world.classes.models import CharacterClass, Path
-    from world.magic.models import Technique, ThreadCrossingThreshold
+    from world.magic.models import Technique, ThreadCrossingThreshold, ThreadPerk
 
 
 def spend_xp_on_unlock(
@@ -142,15 +143,17 @@ def _check_requirements(
     (thread crossing gate, FK ``thread_crossing_threshold``),
     ``check_requirements_for_path`` (hybrid path entry gate, FK ``path``), and
     ``check_requirements_for_technique`` (technique learning gate, FK
-    ``technique``). Evaluates every concrete requirement type returned by
+    ``technique``), and ``check_requirements_for_thread_perk`` (thread perk buying
+    gate, FK ``thread_perk``). Evaluates every concrete requirement type returned by
     ``concrete_requirement_types()`` rather than a fixed list.
 
     Args:
         character: Character to check.
-        unlock_target: The unlock/threshold/path/technique object requirements
+        unlock_target: The unlock/threshold/path/technique/perk object requirements
             point to.
         fk_name: The FK field name to filter on (``"class_level_unlock"``,
-            ``"thread_crossing_threshold"``, ``"path"``, or ``"technique"``).
+            ``"thread_crossing_threshold"``, ``"path"``, ``"technique"``, or
+            ``"thread_perk"``).
 
     Returns:
         tuple: (all_met: bool, failed_messages: list)
@@ -253,6 +256,59 @@ def check_requirements_for_technique(
     return _check_requirements(character, technique, "technique")
 
 
+def check_requirements_for_thread_perk(
+    character: ObjectDB,
+    perk: ThreadPerk,
+) -> tuple[bool, list[str]]:
+    """Check if a character meets all requirements for buying a thread perk (#4458).
+
+    Mirrors ``check_requirements_for_technique`` but filters on the ``thread_perk`` FK.
+    Returns ``(True, [])`` when no requirements are authored on the perk (fail-open).
+
+    Args:
+        character: Character to check.
+        perk: The ``ThreadPerk`` to check requirements for.
+
+    Returns:
+        tuple: (all_met: bool, failed_messages: list)
+    """
+    return _check_requirements(character, perk, "thread_perk")
+
+
+def exclude_unmet_requirements[TModel: Model](
+    character: ObjectDB,
+    candidates: list[TModel],
+    fk_name: str,
+) -> list[TModel]:
+    """Drop a candidate whose authored requirements ``character`` fails to meet.
+
+    ``fk_name`` names the requirement target field the candidates are (``"technique"``,
+    ``"thread_perk"``, ...). Bounded, not a per-candidate query explosion: one batched query
+    per concrete requirement type (a small constant) finds which of THIS CALL's candidates
+    carry any active requirement at all, typically none, and ``_check_requirements`` runs
+    only for that (usually empty) gated subset, never for every candidate.
+    """
+    candidate_ids = [candidate.pk for candidate in candidates]
+    gated_ids: set[int] = set()
+    for req_type in concrete_requirement_types():
+        gated_ids.update(
+            req_type.objects.filter(
+                **{f"{fk_name}_id__in": candidate_ids, "is_active": True}
+            ).values_list(f"{fk_name}_id", flat=True)
+        )
+    if not gated_ids:
+        return candidates
+
+    unmet_ids = {
+        candidate.pk
+        for candidate in candidates
+        if candidate.pk in gated_ids and not _check_requirements(character, candidate, fk_name)[0]
+    }
+    if not unmet_ids:
+        return candidates
+    return [candidate for candidate in candidates if candidate.pk not in unmet_ids]
+
+
 def exclude_unmet_technique_requirements(
     character: ObjectDB,
     candidates: list[Technique],
@@ -262,11 +318,7 @@ def exclude_unmet_technique_requirements(
     "Learnable" means ``learn_technique`` would actually mint it — gift ownership
     (checked by the caller) is necessary but no longer sufficient since #4097: a
     ``TechniqueKnownRequirement``/``GiftHeldRequirement``/etc. row targeting the
-    technique can still refuse it. Bounded, not a per-candidate query explosion:
-    one batched query per concrete requirement type (a small constant) to find
-    which of THIS CALL's candidates carry any active requirement at all —
-    typically none — and ``check_requirements_for_technique`` only for that
-    (usually empty) gated subset, never for every candidate.
+    technique can still refuse it. The batching is ``exclude_unmet_requirements``'s.
 
     Two callers: the Sphinx's ``_shopping_list`` (``world.covenants.sphinx``, one
     call per ``judge_vow`` invocation over the union of every uncovered function's
@@ -277,26 +329,7 @@ def exclude_unmet_technique_requirements(
     filters undiscovered ultimates down to the ones a character could actually
     choose.
     """
-    candidate_ids = [technique.pk for technique in candidates]
-    gated_ids: set[int] = set()
-    for req_type in concrete_requirement_types():
-        gated_ids.update(
-            req_type.objects.filter(technique_id__in=candidate_ids, is_active=True).values_list(
-                "technique_id", flat=True
-            )
-        )
-    if not gated_ids:
-        return candidates
-
-    unmet_ids = {
-        technique.pk
-        for technique in candidates
-        if technique.pk in gated_ids
-        and not check_requirements_for_technique(character, technique)[0]
-    }
-    if not unmet_ids:
-        return candidates
-    return [technique for technique in candidates if technique.pk not in unmet_ids]
+    return exclude_unmet_requirements(character, candidates, "technique")
 
 
 def get_available_unlocks_for_character(

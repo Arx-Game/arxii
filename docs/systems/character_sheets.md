@@ -306,11 +306,13 @@ payload block carries the stored rows by id (`StaffEditRows`).
 **Piece C, magic (#4224).** A giftless sheet gets a Grant magic stepper in the rows band:
 `staff-magic-options?tradition=&gift=` narrows tradition, gift (offered on the sheet's path),
 techniques (pool, tradition signatures and species gifts, finished only, up to the sheet's
-pick limit), resonance, and the anima stat and skill; `POST staff-magic` validates with
+pick limit) and resonance; `POST staff-magic` validates with
 `validate_staff_magic` and writes through `provision_magic`, the same writer CG's finalize
 uses. The stage's rules hold and its costs do not; a sheet that already holds a gift is
-refused (changing magic is not edit mode). The anima ritual belongs to the current tenure's
-player, or the staff member for a character nobody plays. The Glimpse is a versioned
+refused (changing magic is not edit mode). Since #5394 the stepper asks for no stat, skill or
+ritual name and the options payload lists no `stats` or `skills`: the character's magic check
+rolls her Path's stats and skill, and Grant magic makes no anima ritual (ADR-5394). Grant
+magic writes no skills, so the Path skill's start at 10 applies to creation only. The Glimpse is a versioned
 prose field (`ProfileTextField.GLIMPSE`, routed to `CharacterAura.glimpse_story`) edited in
 the Spellbook's aura rail; a sheet with no aura refuses it. `StaffEditRows` adds `has_gift`
 and `has_aura`.
@@ -390,6 +392,20 @@ section's `resonances` (claimed-resonance balances, already serialized by `_buil
 alongside Gifts/Motif/Aura. Per-trait development-point progress is NOT part of this payload
 (deferred to #3039's landing) — the skill entry's `at_boundary` flag is the only progress signal (its `value` is the stored rating plus `modifier`, the number a roll uses, #4820)
 shown today.
+
+**What the magic check rolls (#5394).** The magic section carries `magic_check`
+(`MagicCheckSection` in `types.py`): `stats`, a list of `{id, name}` for the stats of the
+character's current Path in name order, and `skill`, `{id, name}` for the active skill of the
+Path's casting style, or null. `magic_check_section(path)` builds it and `_build_magic_check`
+reads the Path from the prefetched path history (`_SHARED_PATH_HISTORY_PREFETCH` joins
+`path__style__skill`). It is null for a character with no Path, lists no stat while staff have
+not set the Path's, and never opens the magic section by itself, because a character with no
+magic holds a Path too. `SpellbookTab.tsx` shows it as one "Magic check" line, "Stamina +
+Manifestation". A technique that names its own skill, or a Gift with its own style, rolls that
+skill in its place, so the line states the Path's rule and not every technique's roll.
+`anima_ritual` in the same section is null until the character defines her ritual, which
+happens after creation (#5210); the waiting sheet builds the same `magic_check` from the
+draft's Path.
 
 ## The Bonuses band (#5206)
 

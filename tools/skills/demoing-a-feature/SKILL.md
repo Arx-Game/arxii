@@ -104,7 +104,12 @@ recommendation first, and in the spec's Decisions section as pending.
    on it anyway; no em or en dashes anywhere on the page (grep for both before
    publishing). Never let placeholder names become content rows. Then dispatch the
    `plain-prose-reviewer` agent (Haiku) on the page's text and fix every finding
-   before the owner sees it. Skip it in a Fable-family session.
+   before the owner sees it. Run it in every session, a Fable-family one
+   included: the #4458 demo came from a Fable session and reached the owner with
+   38 such lines (2026-12-02). A heading or label drawn on a screen never
+   addresses the player ("Yours", "Your name for it") when the player's character is the
+   only one acting on that screen; it names the state or the thing ("Owned",
+   "Custom name").
 5. **Publish** with no capabilities; the page is read-only.
 6. **Post the spec with the demo link at the top**, its working assumptions on
    open forks listed as pending in Decisions, and each user story naming a

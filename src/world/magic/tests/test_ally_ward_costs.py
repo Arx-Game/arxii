@@ -156,9 +156,10 @@ class AllyWardReactiveCostTests(TestCase):
         here, so ``active_combat_engagement_for`` finds nothing and
         ``_try_spend_reactive`` falls through to ``lethal=False`` -
         ``deduct_anima`` then clamps the spend to the caster's available anima
-        (0), so ``deficit`` is 0, not ``reactive_anima_cost``. Soulfray still
-        accrues (consent means the ward fires regardless), just with nothing to
-        draw past zero - severity stays below the death-risk stages."""
+        (0), so her pool stays at 0 and no life force is drawn. The anima she
+        lacked (``reactive_anima_cost``, 1) is still the deficit, so Soulfray
+        accrues (consent means the ward fires regardless), and ``lethal=False``
+        keeps the severity below the death-risk stages (#5397)."""
         ensure_force_field_content()
         template = ConditionTemplate.objects.get(name=FORCE_FIELD_CONDITION_NAME)
         caster = CharacterSheetFactory().character
@@ -183,7 +184,8 @@ class AllyWardReactiveCostTests(TestCase):
         caster_anima.refresh_from_db()
         self.assertEqual(caster_anima.current, 0)
         accrue.assert_called_once()
-        self.assertEqual(accrue.call_args.kwargs["deficit"], 0)
+        self.assertEqual(accrue.call_args.kwargs["deficit"], 1)
+        self.assertFalse(accrue.call_args.kwargs["lethal"])
         self.assertEqual(accrue.call_args.kwargs["character"], caster)
 
     def test_unconsented_ward_at_zero_still_fizzles(self) -> None:

@@ -62,12 +62,13 @@ from world.magic.factories import (
     FacetFactory,
     GiftFactory,
     GlimpseTagFactory,
-    SignatureMotifBonusFactory,
     TechniqueVariantFactory,
+    ThreadPerkFactory,
 )
 from world.magic.models import Affinity
 from world.mechanics.constants import STAT_CATEGORY_NAME
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+from world.mechanics.services import ensure_aspect_target
 from world.societies.factories import OrganizationFactory, VacancyFactory
 from world.species.factories import SpeciesGiftGrantFactory
 from world.traits.models import Trait
@@ -200,9 +201,11 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         # A card that lands on the Path's stronger Aspect.
         mentor = self._card("Parity Mentor")
         DistinctionPathAspectGrantFactory(distinction=mentor, value=5)
-        PathAspectFactory(
-            character_path=self.path, aspect=AspectFactory(name="Parity Martial"), weight=2
-        )
+        martial = AspectFactory(name="Parity Martial")
+        PathAspectFactory(character_path=self.path, aspect=martial, weight=2)
+        # Production makes an Aspect's target when staff save the Aspect (#4827), so it
+        # exists before any draft is submitted; the waiting sheet only reads it (#5316).
+        ensure_aspect_target(martial)
         # A card that is secret by default, and one that pays a starting purse.
         secret = self._card("Parity Hidden Shame", secret_by_default=True)
         wealthy = self._card("Parity Savings")
@@ -239,7 +242,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         BuildingSizeTier.objects.get_or_create(tier=1, defaults={"name": "Hut", "space_budget": 50})
         self.beginnings.property_grant_profile = PropertyGrantProfileFactory()
         self.beginnings.save()
-        # An early form and a flourish bought in creation, and the flourish after it.
+        # An early form and a perk bought in creation, and the perk after it.
         early = TechniqueVariantFactory(
             parent_technique=self.technique,
             resonance=self.resonance,
@@ -247,15 +250,13 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             name_override="Parity Early Flame",
             creation_point_cost=1,
         )
-        flourish = SignatureMotifBonusFactory(
-            name="Parity Flourish",
-            required_resonance=self.resonance,
-            min_crossing_level=10,
+        perk = ThreadPerkFactory(
+            name="<perk parity>",
+            resonance=self.resonance,
+            min_thread_level=10,
             creation_point_cost=1,
         )
-        SignatureMotifBonusFactory(
-            name="Parity Next Flourish", required_resonance=self.resonance, min_crossing_level=30
-        )
+        ThreadPerkFactory(name="<perk parity next>", resonance=self.resonance, min_thread_level=30)
         # A Glimpse tag that nudges who the character is toward the Celestial.
         tone = GlimpseTagFactory(
             axis=GlimpseTagAxis.TONE,
@@ -318,7 +319,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         draft.draft_data[TECHNIQUE_PERSONALIZATIONS_KEY] = {
             str(self.technique.pk): {
                 "early_form_id": early.pk,
-                "signature_bonus_id": flourish.pk,
+                "perk_id": perk.pk,
             }
         }
         draft.save()
@@ -365,8 +366,8 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             [form["name"] for form in technique["forms"]],
             [self.technique.name, "Parity Early Flame"],
         )
-        self.assertEqual(technique["signature"]["name"], "Parity Flourish")
-        self.assertEqual(technique["next_signature"]["name"], "Parity Next Flourish")
+        self.assertEqual([perk["name"] for perk in technique["perks"]], ["<perk parity>"])
+        self.assertEqual(technique["next_perk"]["name"], "<perk parity next>")
         self.assertEqual(
             [share["affinity_name"] for share in in_game["magic"]["aura"]["shares"]],
             ["Primal", "Celestial"],
@@ -394,10 +395,14 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         picked = waiting_in_pick_order(draft)
         self.assertNotEqual(picked, sorted(picked, key=str.casefold))
         self.assertEqual(held, sorted(held, key=str.casefold))
-        self.assertEqual(
-            [s["label"] for s in in_game["bonuses"][0]["rows"][0]["sources"]],
-            ["Parity Charming (Rank 2)"],
-        )
+        band = {
+            row["target"]: [s["label"] for s in row["sources"]]
+            for group in in_game["bonuses"]
+            for row in group["rows"]
+        }
+        self.assertIn(["Parity Charming (Rank 2)"], band.values())
+        # Capable Mentor's bonus on the Path's stronger Aspect shows, named like a card.
+        self.assertIn(["Parity Mentor"], band.values())
         # The striking features (#5283): the described trait keeps its value, the block
         # lists each feature once, and each quality's bonus names the feature.
         self.assertEqual(

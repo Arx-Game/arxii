@@ -117,6 +117,7 @@ class FeedFieldsPayload(TypedDict):
     reactions: list[dict[str, Any]]
     reaction_windows: list[dict[str, Any]]
     dramatic_moment_tags: list[dict[str, Any]]
+    check_lines: list[dict[str, Any]]
     act_marks: list[ActMarkPayload]
     pending_picks: list[PendingPickPayload]
 

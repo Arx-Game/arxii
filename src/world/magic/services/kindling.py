@@ -64,19 +64,21 @@ from world.magic.models.kindling import THREAD_KINDLING_SITUATIONS
 from world.magic.services.resonance_checks import act_stat, gain_bonus_clause, roll_gain_bonus
 from world.magic.services.threads import relationship_side_from_row
 from world.magic.types.kindling import KindledResonance, KindlingAct, KindlingEvidence
+from world.traits.constants import TraitType
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
+    from world.checks.types import ExtraTraitTerm
     from world.combat.models import CombatEncounter
     from world.conditions.models import ConditionInstance
     from world.magic.models import Technique
     from world.magic.types.resonance_checks import GainBonus
     from world.missions.models import MissionInstance
     from world.scenes.models import Scene
-    from world.traits.models import CheckOutcome
+    from world.traits.models import CheckOutcome, Trait
 
 #: The act kinds that feed a thread anchor: an act aimed at the person.
 _ANCHOR_FEEDING_ACTS = frozenset(
@@ -1382,6 +1384,7 @@ def award_scene_act(  # noqa: PLR0913 - the act, its roll's outcome and check ty
     *,
     action_name: str = "",
     check_type: CheckType | None = None,
+    extra_traits: tuple[ExtraTraitTerm, ...] = (),
 ) -> list[ResonanceGrant]:
     """Earn what a scene act feeds (#5124), scaled by its roll: the one place a scene act's
     kind is decided.
@@ -1389,7 +1392,9 @@ def award_scene_act(  # noqa: PLR0913 - the act, its roll's outcome and check ty
     An act made with a ``technique`` is a TECHNIQUE act and any other is a SOCIAL act. A
     beneficial technique on someone else aids them. The deed is labelled by the technique's
     name, else by ``action_name`` (the scene action's own name). ``check_type`` is the
-    act's own roll, whose stat the bonus resonance check borrows (#5308).
+    act's own roll, whose stat the bonus resonance check borrows (#5308), and
+    ``extra_traits`` the terms that roll added to it: a magic check carries its Path's
+    stats there (#5394), so a caller whose roll added terms passes them.
     """
     from world.magic.services.hostility import is_technique_hostile  # noqa: PLC0415
 
@@ -1406,6 +1411,7 @@ def award_scene_act(  # noqa: PLR0913 - the act, its roll's outcome and check ty
             label=act_label(what, sheet_name(initiator, target), " on " if technique else " "),
             category=technique.action_category if technique is not None else "",
             check_type=check_type,
+            extra_traits=extra_traits,
         ),
         outcome=outcome,
         act_check_type=check_type,
@@ -1468,12 +1474,14 @@ def award_kindled_deeds(  # noqa: PLR0913 - keyword-only: the act, its roll and 
     When no chosen deed paid, the act is written down as one ``RecordedAct`` with a
     ``RecordedActSuggestion`` for each resonance a situation reached (its strength and first
     reason), for her player to point a mark at, and her unmarked acts older than
-    ``KindlingConfig.recorded_act_days`` are pruned.
+    ``KindlingConfig.recorded_act_days`` are pruned. The recorded act keeps the stat of a roll
+    that added its stat as a term (``RecordedAct.stat``), so a later mark borrows it.
 
     The bonus resonance check (#5308) rolls once per affinity the act pays, with the stat of
     the act's own roll (``act_check_type``, else ``act.check_type``, passed by the callers that
     hold one) or, when none is passed, the stat staff set for kindled deeds; its percent grows
-    the grant.
+    the grant. That stat is the heaviest across the check type's rows and the terms the roll
+    added (``act.extra_traits``): a magic check carries its Path's stats as terms (#5394).
 
     With neither ``resolution`` nor ``mission`` given the sheet's own live fight and mission
     are read. A caller that knows its surroundings and has no round (a standoff is a
@@ -1509,7 +1517,7 @@ def award_kindled_deeds(  # noqa: PLR0913 - keyword-only: the act, its roll and 
         and entry.chosen_situation is not None
         and award.amount * entry.chosen_tier.earn_percent // 100 > 0
     ]
-    stat = act_stat(check_type) if check_type is not None and chosen else None
+    stat = act_stat(check_type, act.extra_traits) if check_type is not None and chosen else None
     bonuses: dict[int, GainBonus] = {}
     grants: list[ResonanceGrant] = []
     for entry in chosen:
@@ -1542,6 +1550,22 @@ def _act_phrase(
     return label[: -len(name)].strip() or fallback
 
 
+def _term_stat(check_type: CheckType | None, act: KindlingAct) -> Trait | None:
+    """The stat of the act's own roll when that roll added a stat as a term, else None (#5394).
+
+    A magic check adds its Path's stats as terms, and a term is not kept by the check type,
+    so a recorded act stores this stat for the mark that comes later. None for an act with
+    no check type or no stat term: its check type's own rows say the stat, and marking reads
+    them then. With a stat term this is ``act_stat`` over the check type and the terms, which
+    costs one query; otherwise none.
+    """
+    if check_type is None:
+        return None
+    if not any(term.trait.trait_type == TraitType.STAT for term in act.extra_traits):
+        return None
+    return act_stat(check_type, act.extra_traits)
+
+
 def _record_act(
     sheet: CharacterSheet,
     act: KindlingAct,
@@ -1553,7 +1577,8 @@ def _record_act(
 
     One ``RecordedAct`` and one suggestion per resonance a situation reached (``fed_tier``),
     written strongest first so the oldest suggestion row is the strongest. The act's label is
-    the one a deed grant records. Her unmarked acts older than ``recorded_act_days`` go in one
+    the one a deed grant records. The act's stat is stored only when its roll added the stat
+    as a term (``_term_stat``). Her unmarked acts older than ``recorded_act_days`` go in one
     delete; a marked act is never pruned, because its grant keeps it.
     """
     from datetime import timedelta  # noqa: PLC0415
@@ -1574,6 +1599,7 @@ def _record_act(
             act_phrase=_act_phrase(sheet, act.target, label, kind_label)[:200],
             outcome=outcome,
             check_type=check_type,
+            stat=_term_stat(check_type, act),
             target_sheet=act.target,
             fatigue_category=act_fatigue_category(act),
         )

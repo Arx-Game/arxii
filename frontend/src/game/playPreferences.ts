@@ -31,6 +31,10 @@ export interface PlayPreferences {
    * OOC chip. On: the sidebar gets a Channels mode and the column drops them.
    */
   channelsInSidebar: boolean;
+  /** Whether other people's rolls show in the feed (#5373). On by default. */
+  showOthersRolls: boolean;
+  /** Whether the check wheel animates when a roll lands (#5373). On by default. */
+  wheelAnimation: boolean;
 }
 
 export const DEFAULT_PLAY_PREFERENCES: PlayPreferences = {
@@ -47,6 +51,8 @@ export const DEFAULT_PLAY_PREFERENCES: PlayPreferences = {
   feedChips: DEFAULT_FEED_CHIPS.map((chip) => ({ ...chip })),
   feedAll: true,
   channelsInSidebar: false,
+  showOthersRolls: true,
+  wheelAnimation: true,
 };
 
 const STORAGE_PREFIX = 'arx:play-preferences:v2:account:';
@@ -95,6 +101,8 @@ export function loadPlayPreferences(accountId?: number | null): PlayPreferences 
       feedChips: normalizeFeedChips(value.feedChips),
       feedAll: value.feedAll !== false,
       channelsInSidebar: value.channelsInSidebar === true,
+      showOthersRolls: value.showOthersRolls !== false,
+      wheelAnimation: value.wheelAnimation !== false,
     };
     if (accountId != null && !window.localStorage.getItem(playPreferencesKey(accountId))) {
       window.localStorage.setItem(playPreferencesKey(accountId), JSON.stringify(normalized));

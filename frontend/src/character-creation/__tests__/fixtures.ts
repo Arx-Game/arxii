@@ -762,6 +762,7 @@ export const mockEmptyDraft: CharacterDraft = {
   served_house: null,
   defer_parents: false,
   height_band: null,
+  height_bands: [mockHeightBandAverage, mockHeightBandTall],
   height_inches: null,
   build: null,
   selected_path: null,
@@ -814,6 +815,7 @@ export const mockEmptyDraft: CharacterDraft = {
   },
   age_min: 18,
   age_max: 65,
+  career_points_unspent: 0,
   ic_month_names: [
     'Dreaming',
     'Choosing',
@@ -941,6 +943,7 @@ export const mockCompleteDraft: CharacterDraft = {
   id: 5,
   current_stage: 11 as Stage, // Stage.REVIEW
   height_band: mockHeightBandAverage,
+  height_bands: [mockHeightBandAverage, mockHeightBandTall],
   height_inches: 68,
   build: mockBuildAverage,
   draft_data: mockCompleteDraftData,
@@ -1161,6 +1164,9 @@ export const mockPath: Path = {
   icon_url: null,
   icon_name: 'compass',
   aspects: ['Wanderlust'],
+  // What a magic check on the Path rolls (#5394); the server sends a stat's name in lower case.
+  stats: [{ id: 11, name: 'stamina' }],
+  skill: { id: 31, name: 'Manifestation' },
   codex_entry_ids: [],
 };
 
@@ -1294,10 +1300,10 @@ export const mockCGTechniqueOptionPool: CGTechniqueOption = {
   effect_summary: mockTechniqueEffectSummary,
 };
 
-export const mockCGTechniqueOptionSignature: CGTechniqueOption = {
+export const mockCGTechniqueOptionTradition: CGTechniqueOption = {
   id: 11,
   name: 'Veil of Whispers',
-  description: 'A signature technique of the tradition.',
+  description: 'A technique the tradition grants.',
   category: 'utility',
   codex_entry_id: 20,
   is_tradition_technique: true,
@@ -1307,7 +1313,7 @@ export const mockCGTechniqueOptionSignature: CGTechniqueOption = {
 
 export const mockCGTechniqueOptions: CGTechniqueOption[] = [
   mockCGTechniqueOptionPool,
-  mockCGTechniqueOptionSignature,
+  mockCGTechniqueOptionTradition,
   {
     id: 12,
     name: 'Umbral Wall',
@@ -1391,8 +1397,6 @@ export const mockCGExplanations: Record<string, string> = {
   magic_intro: 'Configure your magical abilities.',
   magic_gift_heading: 'Gift',
   magic_gift_desc: 'Select your magical gift.',
-  magic_anima_heading: 'Anima Ritual',
-  magic_anima_desc: 'Define your anima recovery ritual.',
   magic_motif_heading: 'Motif',
   magic_motif_desc: 'Choose your magical motif.',
   magic_glimpse_heading: 'Glimpse',
@@ -1416,8 +1420,8 @@ export const mockCGExplanations: Record<string, string> = {
   personalize_heading: 'Make it yours (test)',
   personalize_name_title: 'Name & description (test)',
   personalize_name_gloss: 'Call it something your own (test)',
-  personalize_flourish_title: 'Signature flourish (test)',
-  personalize_flourish_gloss: 'A small, early mark on how you cast (test)',
+  personalize_flourish_title: 'A perk on the technique (test)',
+  personalize_flourish_gloss: 'A small, early perk for how it is cast (test)',
   personalize_form_title: 'Specialized form (test)',
   personalize_form_gloss: 'An early lean toward a resonance (test)',
   personalize_price_title: 'A price (test)',

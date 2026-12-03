@@ -1,8 +1,9 @@
 """Flag sentences whose structure costs a reader a second read.
 
 This is a pointer, not a gate. It counts the structures that make a sentence
-expensive (clauses joined by commas, a trailing ", which" clause, a "both" or
-"either" pointing back at the clause before, a long list run together) and
+expensive (clauses joined by commas, a trailing ", which" clause, a clause hung
+on a comma by a participle, a "both" or "either" pointing back at the clause
+before, a long list run together) and
 prints the sentences over budget, with the reasons. The writer or the
 plain-prose reviewer then decides whether a plainer version exists. A low score
 is not a goal: clipped fragments are just as hard to read.
@@ -44,6 +45,32 @@ PREPOSITIONS = (
 )
 SET_PHRASES = "example|instance|short|turn|fact|particular|general|addition|contrast|case"
 COMMA_PREPOSITION = re.compile(rf",\s+({PREPOSITIONS})\b(?!\s+(?:{SET_PHRASES})\b)", re.IGNORECASE)
+# ", bought with points a thread earns", ", made by the implementer": a comma, a past
+# participle and a preposition hang a clause on the noun before it and leave out who
+# does the thing. The owner called this shape the most noticeable agent habit of all
+# (the title of #4458, 2026-12-02).
+IRREGULAR_PARTICIPLES = (
+    "bought|paid|built|made|kept|held|written|shown|given|taken|set|read|sold|told|found|"
+    "drawn|run|sent|spent|worn|known|seen|done|left|put|cut|fed|led|won|hung|brought|"
+    "taught|caught|chosen|driven|hidden"
+)
+COMMA_PARTICIPLE = re.compile(
+    rf",\s+(\w+ed|{IRREGULAR_PARTICIPLES})\s+({PREPOSITIONS}|as)\b", re.IGNORECASE
+)
+# ", each naming its demo screen", ", replacing the old commands": the same habit with
+# an -ing word. Nouns and prepositions that end in -ing are common, so this one only
+# adds to a score and never puts a sentence over budget alone.
+NOT_PARTICIPLES = (
+    "during|including|according|regarding|nothing|something|anything|everything|string|"
+    "spring|evening|morning|building|meeting|setting|warning|ceiling|sibling|surprising|"
+    "existing|missing|remaining|pending|ongoing|outstanding|working|interesting"
+)
+COMMA_ING = re.compile(
+    rf",\s+(?:each\s+|all\s+)?(?!(?:{NOT_PARTICIPLES})\b)(\w{{3,}}ing)\b", re.IGNORECASE
+)
+# "three points, yours to spend": an agent addressing a user where nobody else is in
+# the picture. The owner called the "yours to <verb>" address glaring (2026-12-02).
+YOURS_TO = re.compile(r"\byours\s+to\s+\w+", re.IGNORECASE)
 CLAUSE_JOIN = re.compile(r",\s+(and|but|so|while|though|although|because)\b", re.IGNORECASE)
 CODE_SPAN = re.compile(r"`[^`]*`")
 QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”")
@@ -56,6 +83,40 @@ class Finding:
     text: str
     score: int
     reasons: list[str] = field(default_factory=list)
+
+
+def _hung_clauses(unquoted: str, finding: Finding, over_budget: int) -> None:
+    """Score a clause hung on a comma, and a "yours to" address to the reader."""
+    preposition = COMMA_PREPOSITION.search(unquoted)
+    if preposition:
+        word = preposition.group(1).lower()
+        finding.score += over_budget
+        finding.reasons.append(
+            f"', {word} ...' leaves the reader to guess how it relates to the sentence: "
+            "can a verb say it (using, containing, shown in, caused by)"
+        )
+    participle = COMMA_PARTICIPLE.search(unquoted)
+    if participle:
+        words = f"{participle.group(1).lower()} {participle.group(2).lower()}"
+        finding.score += over_budget
+        finding.reasons.append(
+            f"', {words} ...' hangs a clause on the comma and leaves out who does it: "
+            "write a sentence in which a person or thing does something"
+        )
+    address = YOURS_TO.search(unquoted)
+    if address:
+        finding.score += over_budget
+        finding.reasons.append(
+            f"'{address.group(0).lower()}' addresses the reader with nobody to contrast them "
+            "with: name the state or the thing"
+        )
+    hanging = COMMA_ING.search(unquoted)
+    if hanging:
+        finding.score += 2
+        finding.reasons.append(
+            f"', {hanging.group(1).lower()} ...' hangs a clause on the comma: "
+            "can it be a sentence of its own"
+        )
 
 
 def _clean(text: str) -> str:
@@ -137,14 +198,7 @@ def score_sentence(sentence: str) -> Finding:
     elif back:
         finding.score += 1
         finding.reasons.append(f"'{back[0].lower()}' points back instead of naming its things")
-    preposition = COMMA_PREPOSITION.search(unquoted)
-    if preposition:
-        word = preposition.group(1).lower()
-        finding.score += SENTENCE_BUDGET + 1
-        finding.reasons.append(
-            f"', {word} ...' leaves the reader to guess how it relates to the sentence: "
-            "can a verb say it (using, containing, shown in, caused by)"
-        )
+    _hung_clauses(unquoted, finding, SENTENCE_BUDGET + 1)
     joins = CLAUSE_JOIN.findall(unquoted)
     if joins:
         finding.score += len(joins)
@@ -173,6 +227,7 @@ def score_title(title: str) -> Finding:
         finding.reasons.append(
             f"lists {len(items)} things: say what kind of change it is, list them in the body"
         )
+    _hung_clauses(unquoted, finding, TITLE_BUDGET + 1)
     if len(title) > LONG_TITLE_CHARS:
         finding.score += 1
         finding.reasons.append(f"{len(title)} characters")

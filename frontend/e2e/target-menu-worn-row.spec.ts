@@ -41,7 +41,6 @@ const MENU = {
       candidates: [],
       next_candidate_cursor: null,
       action: null,
-      risk: null,
     },
   ],
 };
@@ -128,7 +127,6 @@ const INVENTORY_ITEM_MENU = {
       candidates: itemActionCandidates(key),
       action: null,
       next_candidate_cursor: null,
-      risk: null,
     })),
   ],
 };
@@ -159,7 +157,6 @@ const WARDROBE_WORN_MENU = {
       candidates: itemActionCandidates(key),
       action: null,
       next_candidate_cursor: null,
-      risk: null,
     })),
   ],
 };
@@ -212,6 +209,14 @@ async function readyWithVisibleWornItem(page: import('@playwright/test').Page) {
         crafted_provenance: null,
         accents: [],
         silhouette: null,
+        custom_name: '',
+        custom_description: '',
+        dedicated_to_name: null,
+        designer_is_holder: false,
+        crafter_name: null,
+        designer_name: null,
+        facet_workers: [],
+        carries: [],
       },
     });
   });
@@ -240,7 +245,6 @@ const ROOM_TARGET_MENU = (kind: 'objects' | 'exits', id: number, label: string) 
       candidates: [],
       next_candidate_cursor: null,
       action: null,
-      risk: null,
     },
   ],
 });
@@ -320,7 +324,6 @@ async function readyWithRoomTargets(page: import('@playwright/test').Page) {
               inputs: [],
               candidates: [],
               action: null,
-              risk: null,
             },
           ],
         },
@@ -603,6 +606,15 @@ test.describe('target menus in the room (#4032)', () => {
       crafted_provenance: null,
       accents: [],
       silhouette: null,
+      // The serializer's other fields (#5125 carries, the credits and dedication).
+      custom_name: '',
+      custom_description: '',
+      dedicated_to_name: null,
+      designer_is_holder: false,
+      crafter_name: null,
+      designer_name: null,
+      facet_workers: [],
+      carries: [],
     };
     const wornItem = {
       ...item,
@@ -614,6 +626,20 @@ test.describe('target menus in the room (#4032)', () => {
     };
     const inventoryResponse = { count: 2, next: null, previous: null, results: [item, wornItem] };
     await page.route('**/api/items/inventory/**', async (route) => {
+      // An item's keepsake form reads its own path under inventory (#5125's panel).
+      if (new URL(route.request().url()).pathname.endsWith('/keepsake/')) {
+        await route.fulfill({
+          json: {
+            keepsake: null,
+            counts_now: false,
+            status: { used: 0, limit: 3, wait_days: 7 },
+            subjects: {},
+            trophy_of: [],
+            carried_days: 0,
+          },
+        });
+        return;
+      }
       await route.fulfill({ json: inventoryResponse });
     });
     await page.route('**/api/items/equipped-items/**', async (route) => {

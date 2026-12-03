@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
+import { recordWebSockets, type SocketLog } from './support/socketLog';
+
 /**
  * The site name opens the home page from inside the world, and the character
  * stays in the world (#5137), against a live server (no mocked /api/**).
@@ -48,6 +50,16 @@ async function shot(page: Page, step: string) {
 }
 
 test.describe('home page while connected (#5137), live server', () => {
+  // Every websocket frame goes into the test's output, so a failure to enter the
+  // world shows which message never arrived (#5313, #5314).
+  let sockets: SocketLog;
+  test.beforeEach(({ page }) => {
+    sockets = recordWebSockets(page);
+  });
+  test.afterEach(async () => {
+    await sockets.attach(test.info());
+  });
+
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test('the site name opens the home page, the character stays in the world, and the chip leads back', async ({
