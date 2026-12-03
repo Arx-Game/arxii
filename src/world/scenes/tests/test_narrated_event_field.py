@@ -71,7 +71,7 @@ class NarratedEventFieldTest(APITestCase):
         # character, Account.cached_selected_entry, paid once on a cold account.
         # 26 (#5308): the feed prefetches each pose's resonance reach in one more query.
         # 27 (#5327): and each pose's marked acts in one more.
-        with self.assertNumQueries(27):
+        with self.assertNumQueries(29):  # 27->29 by #5373: one Prefetch for each roll relation
             resp = self.client.get(url, {"scene": self.scene.pk})
         self.assertEqual(resp.status_code, 200, resp.data)
         rows = {row["id"]: row for row in resp.data["results"]}

@@ -573,7 +573,7 @@ class SacrificeTests(PledgeTestBase):
             (2, "Silk", True, "Success"),
         )
 
-    def test_the_gm_detail_carries_the_ease_difficulty_and_odds_from_the_charts(self) -> None:
+    def test_the_gm_detail_carries_the_odds_from_the_charts(self) -> None:
         from world.traits.factories import CheckRankFactory, ResultChartFactory
         from world.traits.models import ResultChart, ResultChartOutcome
         from world.worship.answer_services import sacrifice_detail
@@ -593,12 +593,9 @@ class SacrificeTests(PledgeTestBase):
         config.odds_reference_roller_points = 48
         config.save(update_fields=["odds_reference_roller_points"])
 
-        _, capture = self._sacrifice("Success", self._carried_item(facet=self.silk))
+        self._sacrifice("Success", self._carried_item(facet=self.silk))
         detail = sacrifice_detail(CeremonyOffering.objects.get())
 
-        # 2 points doubled for Silk = 4, 10 an eased point: 40 off the invocation difficulty.
-        self.assertEqual(detail.ease_points, 40)
-        self.assertEqual(detail.difficulty_points, capture.target_difficulty)
         self.assertEqual(detail.odds.reference_rank_name, "Competent")
         self.assertEqual(
             [(line.outcome_name, line.percent) for line in detail.odds.lines],

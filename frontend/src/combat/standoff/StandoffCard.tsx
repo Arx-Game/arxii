@@ -19,6 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { CheckCard } from '@/checks/CheckCard';
+import { DifficultyWord } from '@/checks/DifficultyWord';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { combatKeys, useDispatchPlayerAction } from '@/combat/queries';
 import { registryRef } from '@/combat/duels/DuelChallengeControls';
 import { isDispatchFailure } from '@/combat/types';
@@ -59,27 +62,6 @@ const FOCUS_CAUSE = 'cause';
 const FOCUS_DRIVE = 'drive';
 const ANGLE_PREFIX = 'angle:';
 
-const GRADE_TONES: Record<string, string> = {
-  easy: 'text-emerald-700 dark:text-emerald-300',
-  moderate: 'text-amber-700 dark:text-amber-400',
-  hard: 'text-red-700 dark:text-red-400',
-  very_hard: 'text-red-700 dark:text-red-400',
-  impossible: 'text-red-700 dark:text-red-400',
-};
-const GRADE_FALLBACK_TONE = 'text-muted-foreground';
-
-function Grade({ value, label }: { value: string; label: string }) {
-  if (!label) return null;
-  return (
-    <span
-      data-testid="standoff-grade"
-      className={cn('shrink-0 font-mono text-xs', GRADE_TONES[value] ?? GRADE_FALLBACK_TONE)}
-    >
-      {label}
-    </span>
-  );
-}
-
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
@@ -112,9 +94,12 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
       // A Soulfray refusal is shown by the display picker, with its accept control.
       const warned = soulfrayWarningOf(result) !== null;
       if (isDispatchFailure(result)) {
-        if (!warned) toast.error(message || 'That did not work.', TOAST_OPTIONS);
+        // A roll that went badly reads as a failure too, so its toast waits for the wheel.
+        if (!warned) {
+          toastAfterWheel(() => toast.error(message || 'That did not work.', TOAST_OPTIONS));
+        }
       } else if (message) {
-        toast.success(message, TOAST_OPTIONS);
+        toastAfterWheel(() => toast.success(message, TOAST_OPTIONS));
       }
       return result;
     } catch (err) {
@@ -370,7 +355,12 @@ function GroupSection({
                 </span>
               ) : null}
             </span>
-            <Grade value={group.read_grade} label={group.read_grade_label} />
+            {group.read_card && group.read_card.difficulty_word !== null ? (
+              <DifficultyWord
+                word={group.read_card.difficulty_word}
+                gap={group.read_card.rank_gap}
+              />
+            ) : null}
           </Button>
         </div>
 
@@ -429,17 +419,14 @@ function ApproachButton({
   const needsTechnique = approach.casts_technique;
   const noTechnique = needsTechnique && techniques.length === 0;
   const refused = approach.refusal !== '';
-  // A picked technique's skill joins the roll, so its own grade replaces the approach's.
+  // A picked technique's skill joins the roll, so its own card replaces the approach's.
   const pickedGrade = approach.technique_grades.find((g) => String(g.technique_id) === techniqueId);
-  const shownGrade = pickedGrade ?? approach;
+  const shownCard = pickedGrade ? pickedGrade.card : approach.card;
   const pressKwargs = { group_id: groupId, approach_id: approach.approach_id };
 
+  // A press shows its result card first and rolls on the click after it (#5373).
   function onPress() {
-    if (needsTechnique) {
-      setPicking((open) => !open);
-      return;
-    }
-    fire('standoff_press', pressKwargs);
+    setPicking((open) => !open);
   }
 
   return (
@@ -475,11 +462,29 @@ function ApproachButton({
             ))
           )}
         </span>
-        <Grade value={shownGrade.grade} label={shownGrade.grade_label} />
+        {shownCard && shownCard.difficulty_word !== null ? (
+          <DifficultyWord word={shownCard.difficulty_word} gap={shownCard.rank_gap} />
+        ) : null}
       </Button>
       {refused && <Refusal text={approach.refusal} />}
       {noTechnique && (
         <span className="text-xs text-muted-foreground">No technique to display</span>
+      )}
+      {picking && !needsTechnique && (
+        <div data-testid="standoff-approach-card">
+          <CheckCard card={shownCard}>
+            <Button
+              size="sm"
+              disabled={disabled}
+              onClick={() => {
+                fire('standoff_press', pressKwargs);
+                setPicking(false);
+              }}
+            >
+              Roll
+            </Button>
+          </CheckCard>
+        </div>
       )}
       {picking && needsTechnique && !noTechnique && (
         <div
@@ -498,6 +503,7 @@ function ApproachButton({
               ))}
             </SelectContent>
           </Select>
+          <CheckCard card={shownCard} />
           {soulfray ? (
             <div
               data-testid="standoff-soulfray-gate"
@@ -633,7 +639,9 @@ function TermsSection({
                 </span>
               ))}
             </span>
-            <Grade value={term.grade} label={term.grade_label} />
+            {term.card && term.card.difficulty_word !== null ? (
+              <DifficultyWord word={term.card.difficulty_word} gap={term.card.rank_gap} />
+            ) : null}
           </Button>
           {term.refusal !== '' && <Refusal text={term.refusal} />}
         </div>
@@ -644,6 +652,7 @@ function TermsSection({
           data-testid="standoff-terms-confirm"
         >
           {chosen.description ? <p className="text-sm">{chosen.description}</p> : null}
+          <CheckCard card={chosen.card} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={disabled} onClick={() => onSpin(chosen)}>
               Spin for &quot;{chosen.name}&quot;

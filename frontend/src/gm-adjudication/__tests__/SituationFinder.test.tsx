@@ -26,6 +26,11 @@ vi.mock('../queries', () => ({
   useDiscovery: vi.fn(),
 }));
 
+// Staff renamed the chart a GM's "hard" stands for.
+vi.mock('@/checks/queries', () => ({
+  useDifficultyWords: () => ({ data: [{ key: 'hard', word: 'Tough', rank_gap: -1 }] }),
+}));
+
 import { SituationFinder } from '../SituationFinder';
 import { useDiscovery } from '../queries';
 
@@ -85,7 +90,8 @@ describe('SituationFinder', () => {
 
     expect(screen.getByTestId('finder-kind')).toHaveTextContent('Chase');
     expect(screen.getByTestId('finder-check-fit')).toHaveTextContent('Sprint');
-    expect(screen.getByTestId('finder-guide')).toHaveTextContent(/hard/i);
+    expect(screen.getByTestId('finder-guide')).toHaveTextContent('Tough');
+    expect(screen.getByTestId('finder-guide')).not.toHaveTextContent(/hard/i);
     expect(screen.getByTestId('finder-pool-guide')).toHaveTextContent('Chase pool');
   });
 

@@ -1,7 +1,7 @@
 from datetime import timedelta
 from unittest.mock import Mock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
@@ -107,22 +107,26 @@ class TestCreateInteraction(TestCase):
         assert interaction is not None
         assert interaction.scene == scene
 
-    def test_ephemeral_scene_still_persists_if_called_directly(self) -> None:
-        """create_interaction does not guard against ephemeral scenes.
-
-        Callers (record_interaction, record_whisper_interaction) are responsible
-        for routing ephemeral scenes to push_ephemeral_interaction instead.
+    @tag("regression")
+    def test_an_ephemeral_scene_row_is_held_and_not_stored(self) -> None:
+        """Regression for #5373. create_interaction writes nothing for an ephemeral scene;
+        the returned row holds who it is told to, and saving it writes nothing either.
         """
         scene = SceneFactory(privacy_mode=ScenePrivacyMode.EPHEMERAL)
         interaction = create_interaction(
             persona=self.writer_persona,
-            content="should persist if caller forgot ephemeral check",
+            content="a line that is not kept",
             mode=InteractionMode.WHISPER,
             scene=scene,
             receivers=[self.receiver_persona_1],
         )
-        assert interaction is not None
-        assert Interaction.objects.count() == 1
+
+        assert interaction.is_unstored
+        assert interaction.stored is None
+        assert list(interaction.unstored_receivers) == [self.receiver_persona_1]
+        interaction.save()
+        assert Interaction.objects.count() == 0
+        assert InteractionReceiver.objects.count() == 0
 
     def test_creation_with_target_personas(self) -> None:
         """A room-heard target must be reachable (#3787 Task 4): co-locate writer
@@ -813,6 +817,7 @@ class TestPushInteraction(TestCase):
             "reactions": [],
             "reaction_windows": [],
             "dramatic_moment_tags": [],
+            "check_lines": [],
             "act_marks": [],
             "pending_picks": [],
         }

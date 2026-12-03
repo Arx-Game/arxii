@@ -122,6 +122,7 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase
 
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import OpponentStatus, OpponentTier
 from world.combat.factories import BossFightScenarioFactory
 from world.combat.models import CombatOpponentAction, CombatRoundAction
@@ -134,12 +135,12 @@ from world.vitals.models import CharacterVitals
 
 def _offense_check_fn(*args: object, **kwargs: object) -> MagicMock:
     """Fixed success_level=1 -> DamageSuccessLevelMultiplier's 1.00 row."""
-    return MagicMock(success_level=1, outcome=None)
+    return make_check_result(1)
 
 
 def _defense_check_fn(*args: object, **kwargs: object) -> MagicMock:
     """Fixed success_level=0 -> DEFENSE_FULL_MULTIPLIER (1.0), isolating enrage."""
-    return MagicMock(success_level=0, outcome=None)
+    return make_check_result(0)
 
 
 class BossFightJourneyTest(TestCase):

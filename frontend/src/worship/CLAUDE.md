@@ -14,8 +14,10 @@ Prayers and visions (#3779) on the character sheet.
   option (`missions/components/BeatCard.tsx`, `GroupBeatCard.tsx`), the scene self-check
   (`scenes/components/SelfCheckPanel.tsx`) and the scene Actions panel (`inline`, since that
   host is a popover). The picker reads `useInvocationOptions` (`GET /api/worship/beings/
-invocation-options/`): per being the difficulty with each ease, uses left, the bonus by
-  result, or the reason it is refused. The choice rides the check's request; nothing rolls in
+invocation-options/`): per being the shared difficulty word pill and check card (#5373), a
+  "What eases this roll" list of each ease and its size word ("Large bonus", no point values, no
+  word when the value table gives none), uses left, the bonus by result, or the
+  reason it is refused. The choice rides the check's request; nothing rolls in
   the picker. `invocationText.ts` builds the bonus line.
 - Pledges (#4333 slice 2). `components/PledgeDialog.tsx` (Pledge yourself: the pledge type's
   staff-authored text, its favor target, the system-generated `ServiceTermsList` of what earns

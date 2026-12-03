@@ -54,7 +54,7 @@ from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from world.areas.positioning.plummet_content import ensure_catch_content
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
-from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
+from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome, make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
@@ -147,7 +147,7 @@ CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 
 def _full_swing(*args: object, **kwargs: object) -> MagicMock:
     """A defence roll fixed at success level 0, which takes the swing at full strength."""
-    return MagicMock(success_level=0, outcome=None)
+    return make_check_result(0)
 
 
 class _TheYard(JourneyCase):
@@ -209,7 +209,7 @@ class _TheYard(JourneyCase):
         self, character: ObjectDB, _check_type: CheckType, *_args: object, **_kwargs: object
     ) -> MagicMock:
         self.offense_rolls.append(character)
-        return MagicMock(success_level=2, outcome=None)
+        return make_check_result(2)
 
     def run_round(self, encounter: CombatEncounter | None = None) -> None:
         resolve_round(

@@ -480,7 +480,7 @@ class NotHiddenTrapBypassTest(_TrapSceneMixin, TestCase):
         self.trap.save(update_fields=["is_hidden"])
 
     def test_entry_skips_the_roll_and_avoids_damage(self) -> None:
-        with patch("world.checks.consequence_resolution.perform_check") as mock_perform_check:
+        with patch("world.checks.announce.perform_check") as mock_perform_check:
             check_room_traps_on_entry(self.character, self.room)
 
         mock_perform_check.assert_not_called()
@@ -495,7 +495,7 @@ class NotHiddenTrapBypassTest(_TrapSceneMixin, TestCase):
         self.trap.save(update_fields=["position"])
         place_in_position(self.character, position)
 
-        with patch("world.checks.consequence_resolution.perform_check") as mock_perform_check:
+        with patch("world.checks.announce.perform_check") as mock_perform_check:
             check_traps_at_position(self.character, position)
 
         mock_perform_check.assert_not_called()

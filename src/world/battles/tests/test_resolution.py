@@ -7,7 +7,7 @@ All tests run on the SQLite fast tier (no progressive conditions).
 from __future__ import annotations
 
 import types
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
@@ -1989,28 +1989,20 @@ class EntryRollTests(TestCase):
             target_unit=unit,
         )
 
-        # Two DISTINCT perform_check call sites are involved and must be patched
-        # separately: (1) resolve_battle_technique's own STRIKE check (patched directly
-        # by replacing resolve_battle_technique itself, same as the existing
-        # test_resolution.py convention); (2) the entry roll's check, which runs through
-        # select_consequence -> world.checks.consequence_resolution.perform_check (a
-        # DIFFERENT imported name than world.battles.resolution.perform_check — patching
-        # the wrong one silently no-ops the entry roll). Force the entry roll's outcome
-        # tier to Failure so it lands in the pool's "surrounded" row.
+        # The STRIKE's own check is replaced by patching resolve_battle_technique, so the
+        # next real roll is the entry roll's (announced through ``roll_and_announce``); force
+        # its outcome tier to Failure so it lands in the pool's "surrounded" row.
+        from world.checks.test_helpers import force_check_outcome
         from world.traits.models import CheckOutcome
 
         failure_outcome = CheckOutcome.objects.get(name="Failure")
-        entry_check_result = MagicMock(outcome=failure_outcome, success_level=-1)
 
         with (
             patch(
                 "world.battles.resolution.resolve_battle_technique",
                 return_value=_failure_result(-10),
             ),
-            patch(
-                "world.checks.consequence_resolution.perform_check",
-                return_value=entry_check_result,
-            ),
+            force_check_outcome(failure_outcome),
         ):
             resolve_battle_round(battle_round=battle_round)
 

@@ -403,6 +403,35 @@ class AdvanceViaSessionTests(TestCase):
                 advance_class_level_via_session(session=session)
 
 
+@tag("regression")
+class AdvanceViaSessionEphemeralSceneTests(TestCase):
+    """An ephemeral scene stores no testament row, so the receipt names none."""
+
+    def test_the_receipt_names_no_declaration_row(self) -> None:
+        """Regression for #5373."""
+        from evennia_extensions.factories import RoomProfileFactory
+        from world.progression.models import ClassLevelUnlock
+        from world.scenes.constants import ScenePrivacyMode
+        from world.scenes.factories import SceneFactory
+        from world.scenes.models import Interaction
+
+        session, _officiant, inductee, character_class = _build_durance_session(
+            officiant_level=10, inductee_level=2, testament="I have earned this."
+        )
+        unlock = ClassLevelUnlock.objects.create(character_class=character_class, target_level=3)
+        _purchase_unlock(inductee, unlock)
+        room_profile = RoomProfileFactory(is_public=False)
+        inductee.character.location = room_profile.objectdb
+        SceneFactory(location=room_profile, is_active=True, privacy_mode=ScenePrivacyMode.EPHEMERAL)
+
+        with mock.patch(_CHECK_PATH, return_value=(True, [])):
+            (receipt,) = advance_class_level_via_session(session=session)
+
+        assert receipt.scene is not None
+        assert receipt.declaration_interaction is None
+        assert not Interaction.objects.filter(content__startswith="I have earned this.").exists()
+
+
 class AdvanceViaSessionUnlockNotPurchasedTests(TestCase):
     """The XP-unlock purchase gate (#2116) — requirements met is not sufficient.
 

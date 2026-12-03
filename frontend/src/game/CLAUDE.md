@@ -167,6 +167,10 @@ kinds, on, wake, custom}`; a kind belongs to at most one chip; `DEFAULT_FEED_CHI
   lack milliseconds; note timestamps are the client clock at receipt), stable, items
   first on a tie. Both readers use it; the scene reader feeds it thread groups at
   their root pose's time in Threads view and the flat pose list in Chronological.
+  `visibleRolls(items, showOthersRolls, viewerSheetId)` (#5373) drops a row whose check
+  lines were all rolled by someone else when the "Other people's rolls" switch is off; a
+  row with no check lines, or with a line the viewer rolled, stays. `GameWindow` applies it
+  to the live scene feed and the ambient feed, never to a reference view.
 - **`attention.ts`**: `sessionAttention(session, personaId, sinceId?, options?)` (#2166,
   extended #3774): pure, selector-side two-tier attention derivation for one
   character's session, no new Redux write path. Reuses `getThreadKey`/
@@ -394,6 +398,9 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   `max-w-[var(--play-reading-measure,none)]`. The cap used to be always on at
   90ch, which on a wide window left hundreds of pixels empty on both sides of
   the text.
+  A "Rolls" group holds two switches, "Other people's rolls" (`showOthersRolls`) and
+  "Wheel animation" (`wheelAnimation`), kept in the same per-account, per-browser play
+  preferences (#5373).
 - **`FeedChipStrip.tsx`**: The strip above the column (#3856 PR 2): one plain label
   per chip (`aria-pressed` = All and on; a "new" pill from `chipUnread`), `+`
   while a custom chip can still be added, All at the right end. Left click

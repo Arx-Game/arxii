@@ -23,6 +23,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -181,7 +182,10 @@ function WonOverRowItem({
             toast.error(result.message ?? genericFailureMessage(actionLabel));
             return;
           }
-          if (result.message) toast.success(result.message);
+          if (result.message) {
+            const { message } = result;
+            toastAfterWheel(() => toast.success(message));
+          }
           invalidateAfterAction();
         },
         onError: (err) => toast.error(errorMessage(err, actionLabel)),

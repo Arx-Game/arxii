@@ -11,10 +11,15 @@
  * See: docs/superpowers/specs/2026-05-23-unified-combat-ui-design.md §2
  */
 
+import { CheckLine } from '@/checks/CheckLine';
+import { useResultHeld } from '@/checks/wheelHold';
+import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { CompulsionMark } from '@/combat/components/CompulsionBanner';
 import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
+import { usePlayPreferences } from '@/game/playPreferences';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { useAccount } from '@/store/hooks';
 import { AudereOfferGate } from '@/magic/components/AudereOfferGate';
 import { AudereMajoraOfferGate } from '@/magic/components/AudereMajoraOfferGate';
 import { UltimateRevealGate } from '@/magic/components/UltimateRevealGate';
@@ -40,8 +45,6 @@ import type { AftermathDigest } from './components/AftermathDigest';
 import { ForcedEscapeBanner } from './components/ForcedEscapeBanner';
 import { SpecialistChoicePanel } from './components/SpecialistChoicePanel';
 import { CommitmentPanel } from './components/CommitmentPanel';
-import { OutcomeRoulette } from './OutcomeRoulette';
-import { RollBreakdownCard } from './components/RollBreakdownCard';
 import { StandoffCard } from './standoff/StandoffCard';
 import { StandoffSummaryCard } from './standoff/StandoffSummaryCard';
 import type { EncounterDetail } from './types';
@@ -186,8 +189,13 @@ export function CombatTurnPanel({
     encounter: encounterId,
     page_size: LAST_ROUND_PAGE_SIZE,
   });
-  const latestOutcome = consequenceOutcomes?.[0] ?? null;
-  const latestOutcomes = lastRoundOutcomes(consequenceOutcomes);
+  const viewerPersonaIds = useViewerPersonaIds();
+  // The viewer's "Other people's rolls" switch hides other people's lines here as in the feed.
+  const account = useAccount();
+  const { preferences } = usePlayPreferences(account?.id);
+  const latestOutcomes = lastRoundOutcomes(consequenceOutcomes).filter(
+    (row) => preferences.showOthersRolls || isOwnRoll(row.roller_persona_id, viewerPersonaIds)
+  );
 
   // Collapse state — all sections start expanded.
   const [collapsed, setCollapsed] = useState<Record<SectionName, boolean>>(DEFAULT_COLLAPSE_STATE);
@@ -476,8 +484,8 @@ export function CombatTurnPanel({
         </>
       )}
 
-      {/* 7. OutcomeRoulette — most recent consequence outcome for this character */}
-      {latestOutcome !== null && (
+      {/* 8. Last Outcome: every roll this character made in the most recent round */}
+      {latestOutcomes.length > 0 && (
         <div
           className="rounded-md border border-border bg-card"
           data-testid="outcome-roulette-section"
@@ -504,23 +512,14 @@ export function CombatTurnPanel({
           </button>
           {!collapsed.outcomeRoulette && (
             <div className="space-y-3 border-t border-border px-3 py-2">
-              {latestOutcomes.map((row) =>
-                row.roll_breakdown ? (
-                  <RollBreakdownCard key={row.id} breakdown={row.roll_breakdown} />
-                ) : (
-                  <OutcomeRoulette
-                    key={row.id}
-                    // A roll with no pool and no challenge has no roulette: never show
-                    // the server's placeholder row as if it were a result.
-                    outcomeDisplay={
-                      !row.pool && !row.challenge_record_id ? [] : row.outcome_display
-                    }
-                    modifiers={row.modifiers}
-                    modifierTotal={row.modifier_total}
-                    summary={row.summary}
-                  />
-                )
-              )}
+              {latestOutcomes.map((row) => (
+                <CheckLine
+                  key={row.id}
+                  line={row}
+                  who={row.roller_name}
+                  isMine={isOwnRoll(row.roller_persona_id, viewerPersonaIds)}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -538,6 +537,8 @@ function CompletedEncounter({
   characterId: number;
   onDismissOutcome?: () => void;
 }) {
+  // The panel states that the fight ended and how, so it waits for the wheel that decides it.
+  const held = useResultHeld();
   // Pre-#876 rows completed without a recorded outcome send a blank string.
   const outcome = encounter.outcome || 'abandoned';
   // The server only sends aftermath data to its owner or a GM.
@@ -548,6 +549,7 @@ function CompletedEncounter({
       characterName: participant.character_name,
       digest: participant.aftermath as AftermathDigest,
     }));
+  if (held) return null;
   return (
     <div
       className={cn('flex flex-col gap-3 rounded-lg border border-border bg-card p-3 shadow-sm')}

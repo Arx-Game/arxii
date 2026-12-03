@@ -1829,7 +1829,7 @@ class SurgeBeatSerializer(serializers.Serializer):
     roll = serializers.CharField(
         required=False,
         help_text="The roll caption the surged player was shown, e.g. "
-        "'Composure check vs taunt potency 14 · Partial · Intensity +5'.",
+        "'[Composure · Hard (-1)] · Partial · Intensity +5'.",
     )
     cause = serializers.CharField(
         required=False,
@@ -1874,12 +1874,12 @@ def _surge_roll_fields(records: Sequence[DramaticSurgeRecord]) -> dict[int, dict
             entry["roll"] = roll_line(
                 check_type=tuning.check_type,
                 trigger_kind=record.trigger_kind,
-                potency=record.potency,
                 outcome=outcome,
                 amount=record.amount,
                 control_change=record.control_change,
                 condition_name=condition_name or "",
                 vow_scaling=record.vow_scaling,
+                rank_gap=record.rank_gap,
             )
         fields[record.pk] = entry
     return fields

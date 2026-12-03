@@ -536,6 +536,48 @@ def seed_gift_substance_spec(*, username: str) -> SubstanceSpecSeed:  # noqa: PL
     )
 
 
+#: The first stage the shortfall seed's ladder shows a caster who would leave herself in Soulfray.
+SOULFRAY_SHORTFALL_STAGE = "Fraying"
+
+
+def seed_soulfray_shortfall_spec(*, username: str) -> SubstanceSpecSeed:
+    """The shadow caster of :func:`seed_gift_substance_spec`, 3 anima short of her cast (#5397).
+
+    The substance seed's technique costs nothing, because her control covers its cost. This seed
+    gives the technique intensity 20 and no control, so its cost is well above her 3 anima and
+    casting it takes her below zero. It adds a one-stage Soulfray ladder, so the card can name the
+    stage that shortfall reaches, and sets her anima to 3. Idempotent: a second run puts her back
+    at 3 anima and adds no second ladder.
+    """
+    from world.conditions.factories import (  # noqa: PLC0415
+        ConditionStageFactory,
+        SoulfrayTemplateFactory,
+    )
+    from world.conditions.models import ConditionStage  # noqa: PLC0415
+    from world.magic.factories import ensure_soulfray_config  # noqa: PLC0415
+    from world.magic.models import CharacterAnima, Technique  # noqa: PLC0415
+
+    seed = seed_gift_substance_spec(username=username)
+    ensure_soulfray_config()
+    if not ConditionStage.objects.filter(name=SOULFRAY_SHORTFALL_STAGE).exists():
+        template = SoulfrayTemplateFactory(has_progression=True)
+        ConditionStageFactory(
+            condition=template,
+            stage_order=1,
+            name=SOULFRAY_SHORTFALL_STAGE,
+            description="Your soul frays at the edges.",
+            severity_threshold=1,
+        )
+    technique = Technique.objects.get(name=SUBSTANCE_SPEC_TECHNIQUE)
+    technique.intensity = 20
+    technique.control = 0
+    technique.save()
+    anima = CharacterAnima.objects.get(character_id=seed.character_id)
+    anima.current = 3
+    anima.save(update_fields=["current"])
+    return seed
+
+
 @dataclass(frozen=True)
 class ChargedRoomsSeed:
     """What `frontend/e2e/charged-rooms.spec.ts` reads back (#3771)."""

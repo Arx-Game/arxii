@@ -5,9 +5,9 @@ one-of childhood beat, one on the any youth beat, two careers on the age-scaled 
 beat. The life opens and loads: the first childhood card by the grid's order, the youth
 card, and the one career her one point at nineteen buys; the beats read taken, the picks
 are priced, and the draft is stamped for that beginning. Loading again changes nothing,
-Start blank empties the life and keeps her Actor's Sheet pick, and at twenty-four both
-careers load. The expected shapes come from the rulings of 2026-10-19 (the suggested life, the
-star, Start blank) and the parent's item 13.
+Start blank empties the life and keeps her Actor's Sheet pick, and at twenty-four still
+only one career loads (#5202). The expected shapes come from the rulings of 2026-10-19
+(the suggested life, the star, Start blank) and the parent's item 13.
 """
 
 from __future__ import annotations
@@ -159,17 +159,17 @@ class TheSuggestedLife(FinalizationTestMixin, JourneyCase):
         response = self.client.post(self._url(draft, "load-default-life/"))
         self.assertEqual(self._picks(response.json()), {"Jailbird": -5})
 
-    def test_an_age_scaled_beat_loads_as_many_careers_as_the_age_allows(self) -> None:
-        """Two careers starred; one point at nineteen takes the first, two at twenty-four
-        take both (#4829's rule: one point at or under nineteen, one more every five years)."""
+    def test_an_age_scaled_beat_loads_one_career_whatever_the_age(self) -> None:
+        """Two careers starred; the suggested life takes the first only, at twenty-four as
+        at nineteen or with no age set: careers set the minimum age and the age does not
+        set the careers (#5202)."""
         draft = self._create_base_draft(first_name="Maud")
         draft.age = 24
         draft.save(update_fields=["age"])
         response = self.client.post(self._url(draft, "load-default-life/"))
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(
-            set(self._picks(response.json())),
-            {"Spoiled", "Extensively Tutored", "Socialite", "Sailor"},
+            set(self._picks(response.json())), {"Spoiled", "Extensively Tutored", "Socialite"}
         )
 
     def test_a_card_held_elsewhere_and_an_excluded_partner_stay_out(self) -> None:

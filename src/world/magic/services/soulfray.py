@@ -8,8 +8,6 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from django.db import transaction
-
 from world.magic.models import SoulfrayConfig
 from world.magic.types import (
     MishapResult,
@@ -28,12 +26,14 @@ if TYPE_CHECKING:
     from actions.models.action_templates import ConsequencePool
     from actions.models.consequence_pools import ConsequencePoolEntry
     from actions.types import WeightedConsequence
+    from world.checks.models import Consequence
     from world.checks.types import CheckResult, ResolutionContext
     from world.conditions.models import ConditionStage, ConditionTemplate
     from world.magic.models import CharacterAnima
     from world.magic.models.affinity import Affinity
     from world.magic.types.burn import SurplusDraw
     from world.mechanics.types import AppliedEffect
+    from world.scenes.models import Interaction
 
 
 def nonlethal_ceiling_for(summaries: Sequence[SoulfrayStageSummary]) -> int | None:
@@ -105,37 +105,28 @@ def _bounded_advance(
 
 
 def calculate_soulfray_severity(
-    current_anima: int,
-    max_anima: int,
     deficit: int,
     config: SoulfrayConfig,
     *,
     lethal: bool = True,
 ) -> int:
-    """Compute Soulfray severity contribution from post-deduction anima state.
+    """Compute the Soulfray severity a cast adds from how far below 0 anima it left her.
+
+    Soulfray starts only below 0 anima (#5397): each point of ``deficit`` (the anima she
+    lacked) adds ``config.deficit_scale``, and a cast that costs nothing, or spends exactly
+    her last point, adds none. The size of her pool and what she has left play no part.
 
     ``lethal`` defaults to ``True`` so existing callers are unaffected. In a
     NON-LETHAL encounter (``lethal=False``) the returned severity is bounded below
     the first death-risk Soulfray stage (see ``nonlethal_severity_ceiling``), so a
     cast can never accumulate into stages that can kill.
     """
-    from decimal import Decimal  # noqa: PLC0415
     from math import ceil  # noqa: PLC0415
 
-    if max_anima <= 0:
+    if deficit <= 0:
         return 0
 
-    ratio = Decimal(current_anima) / Decimal(max_anima)
-    threshold = config.soulfray_threshold_ratio
-
-    if ratio >= threshold:
-        return 0
-
-    depletion = float((threshold - ratio) / threshold)
-    severity = ceil(config.severity_scale * depletion)
-
-    if deficit > 0:
-        severity += ceil(config.deficit_scale * deficit)
+    severity = ceil(config.deficit_scale * deficit)
 
     if not lethal:
         ceiling = nonlethal_severity_ceiling()
@@ -145,8 +136,21 @@ def calculate_soulfray_severity(
     return severity
 
 
-def get_soulfray_warning(character: ObjectDB) -> SoulfrayWarning | None:
-    """Return the current Soulfray stage warning for the safety checkpoint."""
+def get_soulfray_warning(
+    character: ObjectDB,
+    *,
+    requested_cost: int | None = None,
+    anima: CharacterAnima | None = None,
+    lethal: bool = True,
+) -> SoulfrayWarning | None:
+    """Return the Soulfray stage warning for the safety checkpoint.
+
+    With no ``requested_cost`` this names the stage she is in now. With the cost a cast
+    asks for (before any non-lethal clamp) and her ``anima``, a cast that costs more than
+    she has names the stage that shortfall would leave her in, and ``anima_shortfall``
+    carries the anima she lacks (#5397). A cast inside her anima falls back to the stage
+    she is in now, as before.
+    """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
     soulfray_instance = (
@@ -157,6 +161,16 @@ def get_soulfray_warning(character: ObjectDB) -> SoulfrayWarning | None:
         .select_related("current_stage", "current_stage__consequence_pool")
         .first()
     )
+
+    if requested_cost is not None and anima is not None:
+        projected = _projected_stage_warning(
+            soulfray_instance=soulfray_instance,
+            requested_cost=requested_cost,
+            anima=anima,
+            lethal=lethal,
+        )
+        if projected is not None:
+            return projected
 
     if soulfray_instance is None or soulfray_instance.current_stage is None:
         return None
@@ -174,6 +188,53 @@ def get_soulfray_warning(character: ObjectDB) -> SoulfrayWarning | None:
         stage_name=stage.name,
         stage_description=stage.description,
         has_death_risk=has_death_risk,
+    )
+
+
+def _projected_stage_warning(
+    *,
+    soulfray_instance: object | None,
+    requested_cost: int,
+    anima: CharacterAnima,
+    lethal: bool,
+) -> SoulfrayWarning | None:
+    """The stage a cast's anima shortfall would leave her in, or ``None`` when it adds none.
+
+    Reads what the cast itself will do: the shortfall past her anima and glut, the severity
+    that earns at ``deficit_scale`` per point (bounded below the first death-risk stage when
+    ``lethal`` is False), added to the severity she already carries. The stage is the one
+    ``advance_condition_severity`` would resolve: the highest threshold at or below the new
+    total, else the first stage a new condition starts in.
+    """
+    shortfall = max(requested_cost - anima.current - anima.glut, 0)
+    if shortfall == 0:
+        return None
+    config = SoulfrayConfig.objects.cached_singleton()
+    if config is None:
+        return None
+    severity = calculate_soulfray_severity(shortfall, config, lethal=lethal)
+    ceiling = None if lethal else nonlethal_severity_ceiling()
+    added, _short_circuit = _bounded_advance(severity, soulfray_instance, ceiling)
+    if added <= 0:
+        return None
+    carried = soulfray_instance.severity if soulfray_instance is not None else 0
+    summaries = soulfray_ladder_summary()
+    if not summaries:
+        return None
+    reached = [
+        summary
+        for summary in summaries
+        if summary.stage.severity_threshold is not None
+        and summary.stage.severity_threshold <= carried + added
+    ]
+    summary = (
+        max(reached, key=lambda item: item.stage.severity_threshold) if reached else summaries[0]
+    )
+    return SoulfrayWarning(
+        stage_name=summary.stage.name,
+        stage_description=summary.stage.description,
+        has_death_risk=summary.can_kill,
+        anima_shortfall=shortfall,
     )
 
 
@@ -409,8 +470,6 @@ def accumulate_soulfray(  # noqa: PLR0913
         return None
     anima.refresh_from_db()
     soulfray_severity = calculate_soulfray_severity(
-        current_anima=anima.current,
-        max_anima=anima.maximum,
         deficit=deficit,
         config=soulfray_config,
         lethal=lethal,
@@ -427,9 +486,8 @@ def accumulate_soulfray(  # noqa: PLR0913
         surplus=surplus,
     )
     if result.reveal is not None and not defer_reveal:
-        reveal = result.reveal
-        # On commit, as the scene path does: a rolled-back cast never spins a wheel.
-        transaction.on_commit(lambda: deliver_soulfray_reveal(character, reveal))
+        # The wheel is delivered on commit: a rolled-back cast never spins a wheel.
+        deliver_soulfray_reveal(character, result.reveal)
     return result
 
 
@@ -624,8 +682,8 @@ def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the 
     that spreads an infection is dropped the same way when the cast has no surplus (#5347).
     With a surplus the draw uses the cast's one containment roll and not its own resilience
     roll (#5347).
-    ``reveal`` is the draw's outcome wheel (#4089), built from the UNFILTERED tier,
-    or ``None`` when the drawn tier is routine or nothing was drawn.
+    ``reveal`` is the draw's outcome wheel (#4089): the stage pool's rows and the row the
+    draw selected, or ``None`` when the draw selected no saved row.
     """
     from world.checks.consequence_resolution import (  # noqa: PLC0415
         apply_resolution,
@@ -641,9 +699,8 @@ def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the 
     all_consequences = get_effective_consequences(current_stage.consequence_pool)
     consequences = without_infection_rows(all_consequences, surplus.surplus if surplus else 0)
     if not lethal:
-        # Non-lethal: a cast can never roll a character_loss consequence. The wheel
-        # still shows those rows (built from all_consequences below) and spins past
-        # them: a player never learns a modifier removed an option (#4089 ruling).
+        # The reveal carries every row of the stage pool (all_consequences below) and the
+        # row the draw selected from the rows without character_loss.
         consequences = [wc for wc in consequences if not wc.character_loss]
     if not consequences:
         return None, None, None
@@ -665,68 +722,64 @@ def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the 
     if lethal and pending.selected_consequence.character_loss:
         _resolve_soulfray_character_loss(character)
     reveal = _soulfray_reveal(
-        stage=current_stage,
         soulfray_config=soulfray_config,
-        check_result=resilience_check,
+        check_result=pending.check_result,
         consequences=all_consequences,
-        selected_consequence_id=pending.selected_consequence.pk,
+        selected=pending.selected_consequence,
     )
-    return resilience_check, (applied[0] if applied else None), reveal
+    return pending.check_result, (applied[0] if applied else None), reveal
 
 
 def _soulfray_reveal(
     *,
-    stage: ConditionStage,
     soulfray_config: SoulfrayConfig,
     check_result: CheckResult,
     consequences: list[WeightedConsequence],
-    selected_consequence_id: int | None,
+    selected: WeightedConsequence | Consequence,
 ) -> SoulfrayReveal | None:
-    """The #924 wheel for this draw, or None when the drawn tier carries no drama.
+    """The wheel for this draw, or None when the draw selected no saved row.
 
-    Faces come from the UNFILTERED tier (``consequences`` is the full effective
-    pool), so an option a modifier removed still shows; the landed face is the one
-    the filtered draw picked, matched by pk (an unsaved fallback has none, so an
-    empty draw sends no wheel). ``should_emit_theater`` is the existing #924 rule:
-    the tier holds a ticked or a Can kill row.
+    ``consequences`` is the stage pool's rows and ``selected`` the row the draw selected.
+    ``check_result`` carries the resolved success level. Whether the wheel spins is
+    ``deliver_wheel``'s rule.
     """
-    from world.checks.theater import consequence_pool_faces, should_emit_theater  # noqa: PLC0415
+    from world.checks.display import hidden_consequence_ids  # noqa: PLC0415
 
-    if selected_consequence_id is None:
+    if selected.pk is None:
         return None
-    faces, selected = consequence_pool_faces(
-        consequences=consequences,
-        outcome=check_result.outcome,
-        selected_consequence_id=selected_consequence_id,
-        min_faces=1,
-    )
-    if selected is None or not should_emit_theater(faces):
-        return None
+    rows = tuple(consequences)
     return SoulfrayReveal(
-        title=soulfray_config.resilience_check_type.name,
-        stage_label=f"Soulfray · {stage.name}",
-        faces=tuple(faces),
+        title=soulfray_config.resilience_check_type.public_name,
+        check_result=check_result,
+        rows=rows,
         selected=selected,
+        hidden_ids=hidden_consequence_ids(rows),
     )
 
 
 def deliver_soulfray_reveal(
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller, any puppet, as #924 theater
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller, any puppet
     reveal: SoulfrayReveal,
-) -> bool:
-    """Send one Soulfray reveal to the roller through the existing #924 emitter.
+    *,
+    interaction: Interaction | None = None,
+) -> None:
+    """Send one Soulfray reveal through the one wheel delivery function.
 
-    Web-only by construction: telnet has no ``roulette_result`` output, and the
-    outcome itself was already applied identically for both clients.
+    With an ``interaction`` the wheel reaches whoever that Interaction reaches; without one
+    it reaches the caster alone. Delivery runs on commit.
     """
-    from world.checks.theater import maybe_emit_resolution_theater  # noqa: PLC0415
+    from world.checks.theater import deliver_wheel  # noqa: PLC0415
 
-    return maybe_emit_resolution_theater(
-        character=character,
+    deliver_wheel(
         title=reveal.title,
-        consequences=list(reveal.faces),
+        check_result=reveal.check_result,
+        rows=reveal.rows,
         selected=reveal.selected,
-        stage_label=reveal.stage_label,
+        landed_outcome=reveal.check_result.outcome,
+        hidden_ids=reveal.hidden_ids,
+        roller=character,
+        interaction=interaction,
+        location=character.location,
     )
 
 

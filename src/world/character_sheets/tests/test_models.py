@@ -255,12 +255,12 @@ class CurrentLevelTests(TestCase):
         first = sheet.current_level
         self.assertEqual(first, 5)
 
-        # Now add a higher level; without invalidation, cached value persists.
-        CharacterClassLevelFactory(character=sheet, level=7)
-        self.assertEqual(sheet.current_level, 5, "Cached value should persist")
+        # A second read is served from the cache.
+        with self.assertNumQueries(0):
+            self.assertEqual(sheet.current_level, 5)
 
-        # Invalidate and confirm the cache re-derives the new higher value.
-        sheet.invalidate_class_level_cache()
+        # Saving a class level clears it, so the new higher value is read.
+        CharacterClassLevelFactory(character=sheet, level=7)
         self.assertEqual(sheet.current_level, 7)
 
 

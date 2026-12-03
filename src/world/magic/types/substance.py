@@ -147,6 +147,14 @@ class CallUpOffer:
     effective_cost: int
     #: Her anima now, for the row's "Anima: 18 · after: 15" line.
     current_anima: int = 0
+    #: The cost before a non-lethal fight caps it at her anima. The charge takes this, so the
+    #: anima she lacked reaches Soulfray as a cast's does (#5397). None means the same as
+    #: ``effective_cost``.
+    uncapped_cost: int | None = None
+
+    @property
+    def cost_before_cap(self) -> int:
+        return self.effective_cost if self.uncapped_cost is None else self.uncapped_cost
 
     @property
     def anima_after(self) -> int:

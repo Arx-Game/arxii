@@ -7,7 +7,8 @@ Success 6 (taunt and rally), and a Success on a hurt ally's roll is worth 15 at 
 
 - The captain's taunt entry (an authored opponent action) deals no damage; Mira rolls
   Composure against its potency, and a better result surges her more. The roll line reaches
-  Mira and nobody else; the room is told only the curve's generic surge line.
+  Mira and nobody else; the room reads the curve's generic surge line as a row of the
+  fight, with the roll's check line recorded against it.
 - Mira taunts Tomas by name. His Composure roll is against Mira's own taunt rating (no dice
   for her), and a band's condition and control change land on him.
 - A band that applies a debuff condition carrying a real check penalty leaves the surged
@@ -98,6 +99,11 @@ TAUNT_RATING = PRESENCE
 GENERIC_BEAT_KEYS = {"id", "narration"}
 OWNER_BEAT_KEYS = {"trigger_kind", "amount", "participant", "cause"}
 ROLL_BEAT_KEYS = {"outcome", "potency", "control_change", "condition", "roll"}
+
+
+def _pushed_rows(box) -> list[dict]:
+    """The interaction frames pushed to a watched object, oldest first."""
+    return [kwargs["interaction"][1] for _args, kwargs in box.calls if "interaction" in kwargs]
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the curve factory and trigger wiring gate on #2698
@@ -218,8 +224,12 @@ class _SurgeField(JourneyCase):
         self.assertEqual(other["narration"], f"{surged.key} surges.")
 
     def told_roll_line(self, character) -> str:
-        """The one roll line the game told ``character`` (a line naming a check)."""
-        lines = [line for line in self.mailbox(character).lines if " check vs " in line]
+        """The one roll line told to ``character``: a check head, then its intensity."""
+        lines = [
+            line
+            for line in self.mailbox(character).lines
+            if line.startswith("[") and "Intensity +" in line
+        ]
         self.assertEqual(len(lines), 1, lines)
         return lines[0]
 
@@ -286,11 +296,8 @@ class BeingTauntedByAnNpc(_SurgeField):
         self.resolve(self.partial)
 
         self.assertEqual(self.intensity(self.mira), PARTIAL_INTENSITY)
-        self.assertTold(
-            self.mira,
-            f"Composure check vs taunt potency {TAUNT_POTENCY} · Partial "
-            f"· Intensity +{PARTIAL_INTENSITY}",
-        )
+        self.assertTold(self.mira, "[Composure")
+        self.assertTold(self.mira, f"· Partial · Intensity +{PARTIAL_INTENSITY}")
         record = self.records(SurgeTriggerKind.TAUNT_RECEIVED).get()
         self.assertEqual(record.participant, self.mira_seat)
         self.assertEqual(record.potency, TAUNT_POTENCY)
@@ -327,17 +334,31 @@ class BeingTauntedByAnNpc(_SurgeField):
         self.resolve(self.partial)
         self.assertShownRow(self.tomas, "Bandit Captain taunts Mira")
 
-    def test_the_room_is_told_only_the_generic_line(self) -> None:
+    def test_the_room_reads_the_generic_line_and_the_roll_s_check_line(self) -> None:
+        self.connect_telnet(self.tomas)
         self._captain_jibes_at_mira()
 
         self.resolve(self.partial)
 
-        # The curve's own wording, the same line for every roll: no check, potency or degree.
+        # The curve's own wording, the same line for every roll, now a row of the fight that
+        # the roll is recorded against: Tomas reads the roll's check line with it.
+        self.assertShownRow(self.tomas, "Mira surges.")
+        self.assertShownRow(self.mira, "Mira surges.")
+        (frame,) = [
+            payload
+            for payload in _pushed_rows(self.mailbox(self.tomas))
+            if payload["content"] == "Mira surges."
+        ]
+        (line,) = frame["check_lines"]
+        self.assertEqual(line["check_name"], "Composure")
+        self.assertEqual(line["success_level_name"], "Partial")
+        self.assertTold(self.tomas, "[Composure")
         self.assertTold(self.tomas, "Mira surges.")
-        for secret in ("potency", "check", "Partial", "Composure"):
+        # What the roll did stays Mira's own: no potency, intensity, control or condition.
+        for secret in ("potency", "Intensity", "control", "Goaded"):
             self.assertNotTold(self.tomas, secret)
-        self.assertTold(self.mira, "Mira surges.")
-        self.assertTold(self.mira, "Composure check vs taunt potency")
+            self.assertNotIn(secret, str(frame))
+        self.assertTold(self.mira, "[Composure")
 
     def test_mira_reads_who_taunted_her_and_tomas_does_not(self) -> None:
         self._captain_jibes_at_mira()
@@ -358,11 +379,8 @@ class BeingTauntedByAnNpc(_SurgeField):
 
         self.assertEqual(after_partial, PARTIAL_INTENSITY)
         self.assertEqual(gained_on_success, SUCCESS_INTENSITY)
-        self.assertTold(
-            self.mira,
-            f"Composure check vs taunt potency {TAUNT_POTENCY} · Success "
-            f"· Intensity +{SUCCESS_INTENSITY}",
-        )
+        self.assertTold(self.mira, "[Composure")
+        self.assertTold(self.mira, f"· Success · Intensity +{SUCCESS_INTENSITY}")
         self.assertEqual(self.records(SurgeTriggerKind.TAUNT_RECEIVED).count(), 2)
 
     def test_an_encounter_without_a_curve_does_not_surge(self) -> None:
@@ -397,19 +415,24 @@ class BeingTauntedByAnotherPlayer(_SurgeField):
         self.resolve(self.partial)
 
         self.assertEqual(self.intensity(self.tomas), PARTIAL_INTENSITY)
-        self.assertTold(
-            self.tomas,
-            f"Composure check vs taunt potency {TAUNT_RATING} · Partial "
-            f"· Intensity +{PARTIAL_INTENSITY}",
-        )
+        self.assertTold(self.tomas, "[Composure")
+        self.assertTold(self.tomas, f"· Partial · Intensity +{PARTIAL_INTENSITY}")
         record = self.records(SurgeTriggerKind.TAUNT_RECEIVED).get()
         self.assertEqual(record.participant, self.tomas_seat)
         self.assertEqual(record.subject_sheet, self.mira.sheet_data)
         self.assertEqual(record.potency, TAUNT_RATING)
         self.assertEqual(record.outcome, self.partial)
         self.assertCauseReadOnlyBy(self.tomas, self.mira, "Mira taunts Tomas.")
-        # Mira rolled nothing and is not shown his roll.
-        self.assertNotTold(self.mira, "Composure check")
+        # Mira rolled nothing. She reads his roll's check line on the row the room reads,
+        # not what it did to him.
+        (frame,) = [
+            payload
+            for payload in _pushed_rows(self.mailbox(self.mira))
+            if payload["content"] == "Tomas surges."
+        ]
+        (line,) = frame["check_lines"]
+        self.assertEqual(line["success_level_name"], "Partial")
+        self.assertNotTold(self.mira, "Intensity")
         self.assertEqual(self.intensity_or_zero(self.mira), 0)
 
     def test_a_better_composure_result_surges_him_more(self) -> None:
@@ -483,10 +506,9 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
         self.assertEqual(
             CharacterEngagement.objects.get(character=self.mira.sheet_data).control_modifier, -1
         )
+        self.assertTold(self.mira, "[Composure")
         self.assertTold(
-            self.mira,
-            f"Composure check vs taunt potency {TAUNT_POTENCY} · Partial "
-            f"· Intensity +{PARTIAL_INTENSITY} · control -1 · Goaded",
+            self.mira, f"· Partial · Intensity +{PARTIAL_INTENSITY} · control -1 · Goaded"
         )
 
     def test_a_failed_roll_to_a_player_s_taunt_leaves_his_next_composure_check_lower(self) -> None:
@@ -503,10 +525,9 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
         self.assertEqual(
             CharacterEngagement.objects.get(character=self.tomas.sheet_data).control_modifier, -1
         )
+        self.assertTold(self.tomas, "[Composure")
         self.assertTold(
-            self.tomas,
-            f"Composure check vs taunt potency {TAUNT_RATING} · Partial "
-            f"· Intensity +{PARTIAL_INTENSITY} · control -1 · Goaded",
+            self.tomas, f"· Partial · Intensity +{PARTIAL_INTENSITY} · control -1 · Goaded"
         )
         # Mira, who taunted, carries no penalty.
         self.assertEqual(self.composure_penalty(self.mira, self.composure), 0)
@@ -603,8 +624,9 @@ class AMaskedFighterSurgesUnderTheMask(_SurgeField):
         self.resolve(self.partial)
 
     def test_tomas_hears_and_reads_the_surge_under_her_mask(self) -> None:
-        self.assertTold(self.tomas, "a hooded woman surges.")
+        self.assertShownRow(self.tomas, "a hooded woman surges.")
         self.assertNotTold(self.tomas, "Mira surges.")
+        self.assertFalse(any("Mira surges." in row for row in self.mailbox(self.tomas).rows))
         (beat,) = self.beats_seen_by(self.account_of(self.tomas))
         self.assertEqual(beat["narration"], "a hooded woman surges.", self.masked)
 
@@ -637,11 +659,7 @@ class BeingRallied(_SurgeField):
         self.assertTrue(
             ConditionInstance.objects.filter(target=self.tomas, condition=self.inspired).exists()
         )
-        self.assertTold(
-            self.tomas,
-            f"vs rally difficulty {RALLY_BASE_DIFFICULTY} · Success "
-            f"· Intensity +{SUCCESS_INTENSITY}",
-        )
+        self.assertTold(self.tomas, f"· Success · Intensity +{SUCCESS_INTENSITY}")
         record = self.records(SurgeTriggerKind.RALLIED).get()
         self.assertEqual(record.participant, self.tomas_seat)
         self.assertEqual(record.subject_sheet, self.mira.sheet_data)
@@ -726,12 +744,8 @@ class AnAllyBeingWounded(_SurgeField):
         self.assertEqual(self._tomas_health(), 40)
         # Sixty of a hundred health is 60 percent of the Success band's 15.
         self.assertEqual(self.intensity(self.mira), 9)
-        self.assertTold(
-            self.mira,
-            f"Composure check vs bond difficulty "
-            f"{HURT_POTENCY_BASE + HURT_POTENCY_PER_DEPTH * BOND_DEPTH} · Success "
-            "· Intensity +9 (scaled by the wound)",
-        )
+        self.assertTold(self.mira, "[Composure")
+        self.assertTold(self.mira, "· Success · Intensity +9 (the wound scaled it)")
         record = self.records(SurgeTriggerKind.ALLY_HURT).get()
         self.assertEqual(record.participant, self.mira_seat)
         self.assertEqual(record.subject_sheet, self.tomas.sheet_data)

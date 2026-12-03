@@ -226,6 +226,8 @@ describe('DodgePlanPanel dodge settings', () => {
         stage_name: 'Fraying',
         stage_description: 'Your soul thins at the edges.',
         has_death_risk: true,
+        anima_shortfall: 0,
+        shortfall_line: '',
       },
     });
     const gate = screen.getByTestId('dodge-soulfray-check-in');

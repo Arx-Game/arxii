@@ -2,6 +2,7 @@
 // Legacy scene action types (now slimmed — fetchSceneActions has been removed)
 // ---------------------------------------------------------------------------
 
+import type { CheckCardData } from '@/checks/types';
 import type {
   CastResonanceOption,
   PowerLedger,
@@ -80,6 +81,10 @@ export interface SoulfrayWarningData {
   stage_name: string;
   stage_description: string;
   has_death_risk: boolean;
+  /** Anima the cast costs beyond what she has (#5397); 0 when it only names her current stage. */
+  anima_shortfall?: number;
+  /** The server's one sentence for that shortfall; empty when there is none. */
+  shortfall_line?: string;
 }
 
 export interface AvailableEnhancement {
@@ -136,7 +141,7 @@ export interface PlayerAction {
   backend: string;
   display_name: string;
   description: string;
-  difficulty: string | null;
+  check_card: CheckCardData | null;
   prerequisite_met: boolean;
   prerequisite_reasons: string[];
   check_type: ActionCheckType;
@@ -230,6 +235,8 @@ export interface CastPreview {
   intensity: number;
   control: number;
   effective_anima_cost: number;
+  /** The Soulfray stage this cast's anima shortfall would leave her in (#5397); null with none. */
+  soulfray_warning?: SoulfrayWarningData | null;
   /**
    * Where she stands (#5018): the call-up of her gift's substance this cast makes, its
    * power line, and any surroundings restriction the room fails. Shown under the cost.

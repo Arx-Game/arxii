@@ -506,7 +506,7 @@ class TreatmentCostInsideACastTests(TestCase):
         self.assertEqual(len(treated), 1)
         anima.refresh_from_db()
         self.assertEqual(anima.current, 0)
-        # One accrual of an empty pool and a shortfall of 3: 10 + ceil(5 * 3). A second
-        # accrual would add another 10.
+        # One accrual for a shortfall of 3: ceil(5 * 3). A second accrual would add
+        # another 15.
         instance = ConditionInstance.objects.get(target=caster, condition=soulfray)
-        self.assertEqual(instance.severity, 25)
+        self.assertEqual(instance.severity, 15)

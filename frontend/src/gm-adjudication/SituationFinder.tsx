@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useDifficultyWords } from '@/checks/queries';
 import { useDiscovery } from './queries';
 import type {
   DiscoveryChallenge,
@@ -60,10 +61,13 @@ interface DifficultyGuideBlockProps {
 }
 
 function DifficultyGuideBlock({ risk, guide, allGuides }: DifficultyGuideBlockProps) {
+  const { data: words = [] } = useDifficultyWords();
+  // The GM's word for a stored difficulty key is the chart name the service gives it.
+  const wordFor = (key: string) => words.find((entry) => entry.key === key)?.word ?? '';
   if (guide) {
     return (
       <p>
-        At {risk} risk: {guide.recommended_difficulty}. {guide.guidance_text}
+        At {risk} risk: {wordFor(guide.recommended_difficulty)}. {guide.guidance_text}
       </p>
     );
   }
@@ -72,7 +76,7 @@ function DifficultyGuideBlock({ risk, guide, allGuides }: DifficultyGuideBlockPr
       <ul className="space-y-0.5">
         {allGuides.map((g) => (
           <li key={g.risk}>
-            {g.risk}: {g.recommended_difficulty}
+            {g.risk}: {wordFor(g.recommended_difficulty)}
           </li>
         ))}
       </ul>

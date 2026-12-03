@@ -810,7 +810,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         power_ledger=power_ledger,
         technique_name=resolved_name,
     )
-    request.result_interaction = pose
+    request.result_interaction = pose.stored
     request.save(update_fields=["result_interaction"])
     # #3771: after the pose, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
@@ -832,7 +832,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         ledger=power_ledger,
         parts=result.technique_result.power_parts if result.technique_result else (),
     )
-    request.action_interaction = action_interaction
+    request.action_interaction = action_interaction.stored
     request.save(update_fields=["action_interaction"])
 
     # #2646: an out-of-combat PERCEPTION-tagged cast by a ground-preparing role
@@ -1434,13 +1434,20 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
     ``True`` on that path (the telnet-only soulfray halt/accept flow must not block web
     casts, so web always confirms - that confirmation is not the caster's ward consent).
     """
-    from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
+    from world.magic.services.techniques import soulfray_warning_for_cast  # noqa: PLC0415
 
     # Pre-flight soulfray check: avoid creating a SceneActionRequest when the cast
     # will be halted by the soulfray gate (use_technique returns confirmed=False).
     if not confirm_soulfray_risk:
         character = initiator_persona.character_sheet.character
-        warning = get_soulfray_warning(character)
+        warning = soulfray_warning_for_cast(
+            character,
+            technique,
+            strain_commitment=strain_commitment,
+            lethal=False,  # a standalone scene cast is never lethal (the charge below)
+            apply_variant=not use_base_form,
+            preferred_resonance=preferred_resonance,
+        )
         if warning is not None:
             return CastResult(soulfray_warning=warning)
 

@@ -31,6 +31,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from core.table_cache import TableCachedModel
 from world.checks.constants import (
     LANES_READ_FROM_LEVEL_ZERO,
     SIZED_MODIFIER_LANES,
@@ -50,7 +51,7 @@ def _require_sized_lane(lane: str, row_noun: str) -> None:
         raise ValidationError({"lane": msg})
 
 
-class ModifierSizeFraction(SharedMemoryModel):
+class ModifierSizeFraction(TableCachedModel, SharedMemoryModel):
     """How much of one level's width a modifier of ``size`` is worth in a lane (#5093).
 
     A modifier's value is ``fraction`` times the lane's level width at the modifier's
@@ -99,7 +100,7 @@ class ModifierSizeFraction(SharedMemoryModel):
         _require_sized_lane(self.lane, "size fractions")
 
 
-class ModifierValue(SharedMemoryModel):
+class ModifierValue(TableCachedModel, SharedMemoryModel):
     """An override of a derived modifier value: a modifier of ``size`` at exactly
     ``level`` is worth ``value`` in the lane's units, whatever its size fraction says.
 
@@ -150,7 +151,7 @@ class ModifierValue(SharedMemoryModel):
         _require_sized_lane(self.lane, "value overrides")
 
 
-class ModifierLevelBaseline(SharedMemoryModel):
+class ModifierLevelBaseline(TableCachedModel, SharedMemoryModel):
     """The typical total a character of ``level`` reaches in a lane.
 
     For the check lane, the check total of a character of that level on a check in
@@ -199,7 +200,7 @@ class ModifierLevelBaseline(SharedMemoryModel):
             raise ValidationError({"level": msg})
 
 
-class LevelTier(SharedMemoryModel):
+class LevelTier(TableCachedModel, SharedMemoryModel):
     """A tier of levels that starts with a jump in power (#5093).
 
     A level's strength is its CHECK baseline plus the ``bonus_points`` of every tier that
@@ -229,7 +230,7 @@ class LevelTier(SharedMemoryModel):
         return f"Tier from level {self.start_level}: +{self.bonus_points} points"
 
 
-class ModifierTaper(SharedMemoryModel):
+class ModifierTaper(TableCachedModel, SharedMemoryModel):
     """The light taper for one source kind in one lane.
 
     Within a roll, the modifiers of this kind on this lane form two piles (bonuses,

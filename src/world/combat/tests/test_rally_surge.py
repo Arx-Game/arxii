@@ -94,9 +94,7 @@ class RallySurgeTests(TestCase):
         self.assertEqual(capture.check_type, self.tuning.check_type)
         self.assertEqual(capture.target_difficulty, RALLY_BASE_DIFFICULTY)
         line = ally_msg.call_args.args[0]
-        self.assertIn(
-            f"Rally Surge check vs rally difficulty {RALLY_BASE_DIFFICULTY} · Rally Success", line
-        )
+        self.assertIn("[Rally Surge] · Rally Success", line)
 
     def test_rally_without_a_tuning_rolls_nothing_even_with_a_rally_check(self) -> None:
         """A CheckType named Rally exists (the seed made it); no tuning, no roll (#4739)."""

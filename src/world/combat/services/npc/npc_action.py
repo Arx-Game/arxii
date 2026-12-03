@@ -125,6 +125,8 @@ def _resolve_npc_taunt_on_target(
         source_character=opponent.objectdb,
         tuning=tuning,
         cause=cause,
+        rank_gap=result.rank_difference if result.chart is not None else None,
+        check_result=result,
     )
 
 
@@ -457,8 +459,8 @@ def _resolve_npc_action(
     npc_target_personas = personas_for_participants(targets)
 
     # Lazy factory: mint the ACTION-mode Interaction the first time something records
-    # on it, a target's defense roll (#4884) or a survivability tier (#864), and push it
-    # live when it is minted (``create_npc_action_interaction``), the way a PC's action
+    # on it, a target's defense roll (#4884) or a survivability tier (#864). The row is
+    # pushed live once every target has recorded on it, below, the way a PC's action
     # row is. Memoised so all targets of this NPC action share one row.
     npc_action_label = _npc_action_target_label(label_targets)
     _npc_interaction_cache: list[Interaction] = []
@@ -470,6 +472,7 @@ def _resolve_npc_action(
                     opponent_action=npc_action,
                     target_label=npc_action_label,
                     target_personas=npc_target_personas,
+                    push=False,
                 )
             )
         return _npc_interaction_cache[0]
@@ -487,6 +490,16 @@ def _resolve_npc_action(
             outcome=outcome,
             condition_applications=condition_applications,
             get_npc_action_interaction=_get_npc_action_interaction,
+        )
+
+    if _npc_interaction_cache:
+        from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
+        from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
+
+        push_interaction(_npc_interaction_cache[0], location=opponent.encounter.room)
+        # Telnet reads each target's defence roll now, ahead of the round's narration.
+        tell_recorded_rolls_to_non_web(
+            _npc_interaction_cache[0], location=opponent.encounter.room, immediate=True
         )
 
     # Opponent-target path (#1584, #4091): an ALLY summon or a charmed/turned NPC

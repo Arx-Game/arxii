@@ -24,6 +24,7 @@ from django.test.utils import CaptureQueriesContext
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
+from core.table_cache import forget_all_table_reads
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
@@ -117,10 +118,14 @@ class HeldReadQueryCountTests(HypothesisTestCase):
             ThreadPerkHoldingFactory(thread=thread, perk=perk, points_spent=1)
 
         add_thread()
+        # The table reads are served from memory once read, so the first read would cost
+        # the fill and the second would not; both start cold to compare the per-thread cost.
+        forget_all_table_reads()
         with CaptureQueriesContext(connection) as one:
             held_perks_for_sheet(sheet)
         for _ in range(extra_threads):
             add_thread()
+        forget_all_table_reads()
         with CaptureQueriesContext(connection) as many:
             groups = HeldThreadPerksSerializer(held_perks_for_sheet(sheet), many=True).data
 

@@ -405,12 +405,13 @@ def _apply_risk_pool(
     fulfillment: TaskFulfillment,
     agent_character,
     check_result: CheckResult,
-) -> None:
+) -> CheckResult:
     """Grade the template's consequence pool with the agent's roll (ADR-0092).
 
     The pool's ASSET_STATUS effects are the only path by which tasking ever
     compromises or loses an agent; the dispatched asset rides the context so
-    the effect scopes to it alone.
+    the effect scopes to it alone. Returns the roll with its resolved success level, or
+    ``check_result`` itself when the template has no pool.
     """
     from world.checks.consequence_resolution import (  # noqa: PLC0415
         apply_resolution,
@@ -420,7 +421,7 @@ def _apply_risk_pool(
 
     pool = task.template.consequence_pool
     if pool is None:
-        return
+        return check_result
     pending = select_consequence_from_result(
         agent_character,
         check_result,
@@ -430,6 +431,7 @@ def _apply_risk_pool(
         pending,
         ResolutionContext(character=agent_character, npc_asset=fulfillment.npc_asset),
     )
+    return pending.check_result
 
 
 @transaction.atomic
@@ -459,7 +461,7 @@ def resolve_task(task: OrgTask) -> TaskFulfillment:
     spy_lines: list[str] = []
     if route is not None:
         spy_lines = _apply_route_payouts(route, task, fulfillment)
-    _apply_risk_pool(task, fulfillment, agent_character, check_result)
+    check_result = _apply_risk_pool(task, fulfillment, agent_character, check_result)
 
     now = timezone.now()
     fulfillment.resolved_outcome = check_result.outcome

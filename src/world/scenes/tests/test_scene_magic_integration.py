@@ -329,9 +329,9 @@ class TestEnhancedActionEdgeCases(SceneMagicTestMixin, TestCase):
             technique=costly_technique,
         )
 
-        # Set anima very low so post-deduction ratio falls below soulfray threshold
-        # Current=1, effective_cost=9: after deduction current=0 (deficit=8)
-        # ratio = 0 / 30 = 0.0, below threshold 0.30 -> Soulfray accumulates
+        # Set anima very low so the cast takes her below zero.
+        # Current=1, effective_cost=9: after deduction current=0 (deficit=8), so Soulfray
+        # accumulates 8 x deficit_scale.
         anima = CharacterAnima.objects.get(character=self.initiator.character_sheet)
         anima.current = 1
         anima.save(update_fields=["current"])
@@ -343,8 +343,6 @@ class TestEnhancedActionEdgeCases(SceneMagicTestMixin, TestCase):
 
         # SoulfrayConfig drives severity calculation
         SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
         )
 

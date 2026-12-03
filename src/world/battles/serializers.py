@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.db.models.manager import BaseManager
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.battles.models import (
@@ -508,14 +509,22 @@ class BattleUnitTemplateCapabilitySerializer(serializers.ModelSerializer):
 class BattleUnitTemplateSerializer(serializers.ModelSerializer):
     """Admin-authored, reusable unit stat block a GM stages a Battle from (#2010)."""
 
-    # Sourced from the "cached_properties"/"cached_capability_values" to_attr
-    # the view's Prefetch populates (world/battles/views.py).
-    properties = BattleUnitTemplatePropertySerializer(
-        many=True, read_only=True, source="cached_properties"
-    )
+    # ``properties`` comes from the ``properties_by_template`` context mapping the view
+    # builds for a listed page (world/battles/views.py); a single row reads its own.
+    # ``capability_values`` is sourced from the view's "cached_capability_values" Prefetch.
+    properties = serializers.SerializerMethodField()
     capability_values = BattleUnitTemplateCapabilitySerializer(
         many=True, read_only=True, source="cached_capability_values"
     )
+
+    @extend_schema_field(BattleUnitTemplatePropertySerializer(many=True))
+    def get_properties(self, template: BattleUnitTemplate) -> list[dict[str, Any]]:
+        by_template = self.context.get("properties_by_template")
+        if by_template is not None:
+            rows = by_template.get(template.pk, [])
+        else:
+            rows = template.properties.order_by("name")
+        return BattleUnitTemplatePropertySerializer(rows, many=True).data
 
     class Meta:
         model = BattleUnitTemplate

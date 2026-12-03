@@ -41,7 +41,6 @@ const MENU = {
       candidates: [],
       next_candidate_cursor: null,
       action: null,
-      risk: null,
     },
   ],
 };
@@ -128,7 +127,6 @@ const INVENTORY_ITEM_MENU = {
       candidates: itemActionCandidates(key),
       action: null,
       next_candidate_cursor: null,
-      risk: null,
     })),
   ],
 };
@@ -159,7 +157,6 @@ const WARDROBE_WORN_MENU = {
       candidates: itemActionCandidates(key),
       action: null,
       next_candidate_cursor: null,
-      risk: null,
     })),
   ],
 };
@@ -248,7 +245,6 @@ const ROOM_TARGET_MENU = (kind: 'objects' | 'exits', id: number, label: string) 
       candidates: [],
       next_candidate_cursor: null,
       action: null,
-      risk: null,
     },
   ],
 });
@@ -328,7 +324,6 @@ async function readyWithRoomTargets(page: import('@playwright/test').Page) {
               inputs: [],
               candidates: [],
               action: null,
-              risk: null,
             },
           ],
         },

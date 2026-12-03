@@ -1,3 +1,4 @@
+import type { CheckLineData } from '@/checks/types';
 import type { FeedKind } from '@/game/feedKinds';
 import type { Interaction, NarratedEvent } from '@/scenes/types';
 import type { components } from '@/generated/api';
@@ -131,6 +132,8 @@ export interface FeedNote {
   from?: { personaId: number; name: string };
   /** True on the sender's own echo of a page, which never counts as unread. */
   outgoing?: boolean;
+  /** The line names a roll's result, so it waits for the wheel that decides the roll (#5373). */
+  rollResult?: boolean;
   /**
    * The note carries the "Settle your aura" button (#5124): the writer's own confirmation
    * that a reflection is recorded. Local to this client; nobody else is told.
@@ -450,6 +453,8 @@ export interface InteractionWsPayload {
   content: string;
   /** The whole sentence for this viewer (#3858), the actor in the line; see `Interaction.line`. */
   line?: string;
+  /** The check lines of a roll this row carries, one per roller (#5373). */
+  check_lines?: CheckLineData[];
   mode: string;
   timestamp: string;
   scene_id: number | null;

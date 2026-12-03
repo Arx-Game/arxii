@@ -110,6 +110,7 @@ def _apply_condition(
         effect.condition_template,
         severity=severity,
         source_character=context.source_character,
+        discovery_fallback=context.character,
     )
     condition_name = effect.condition_template.name
     return AppliedEffect(

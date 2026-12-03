@@ -1583,8 +1583,6 @@ class SoulfrayConfigFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = SoulfrayConfig
 
-    soulfray_threshold_ratio = Decimal("0.30")
-    severity_scale = 10
     deficit_scale = 5
     resilience_check_type = factory.SubFactory("world.checks.factories.CheckTypeFactory")
     base_check_difficulty_level = 1

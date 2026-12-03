@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, cast
 from django.db import IntegrityError, models as db_models, transaction
 from django.db.models import F
 
+from world.character_sheets.models import CharacterSheet
 from world.classes.models import CharacterClassLevel
 from world.game_clock.models import GameWeek
 from world.game_clock.week_services import get_current_game_week
@@ -41,7 +42,6 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
-    from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.types import ExtraTraitTerm
     from world.traits.models import Trait
@@ -50,18 +50,21 @@ logger = logging.getLogger("world.progression.skill_development")
 
 
 def get_character_path_level(character: ObjectDB) -> int:
-    """Return the character's primary class level (or highest, or 1)."""
-    primary = CharacterClassLevel.objects.filter(character_id=character.pk, is_primary=True).first()
-    if primary:
-        return cast(int, primary.level)
+    """Return the character's primary class level (or highest, or 1).
 
-    highest = (
-        CharacterClassLevel.objects.filter(character_id=character.pk).order_by("-level").first()
-    )
-    if highest:
-        return cast(int, highest.level)
-
-    return 1
+    Reads the sheet's ``cached_character_class_levels``, which a class level's save or
+    delete clears. The sheet is the identity map's own, the one a level write clears;
+    after a memory flush the character may still hold an older instance. 1 for an object
+    with no sheet.
+    """
+    try:
+        # A sheet shares its character's primary key.
+        sheet = CharacterSheet.objects.get(pk=character.pk)
+    except CharacterSheet.DoesNotExist:
+        return 1
+    rows = sheet.cached_character_class_levels
+    primary = [row for row in rows if row.is_primary]
+    return max((row.level for row in primary or rows), default=1)
 
 
 def calculate_check_dev_points(effort_level: str, path_level: int) -> int:

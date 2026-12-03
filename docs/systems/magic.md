@@ -4477,7 +4477,35 @@ cast's deduction, `_handle_soulfray_accumulation` keeps the cumulative severity 
 first-creation and the advance branch, through the same bound the non-lethal cap uses
 (`_bounded_advance`); when both caps apply, the lower wins. At anima 0, or with the field
 unset, there is no anima cap. `accumulate_soulfray` passes the refreshed `anima.current`;
-a direct caller that passes none gets no anima cap.
+a direct caller that passes none gets no anima cap. Since #5397 a cast adds severity only
+when it takes her below 0 anima, and a cast that does always leaves her at 0, so the cap
+cannot bind on a cast's own severity. It still bounds severity that arrives by another
+route while she has anima left.
+
+**Soulfray starts below 0 anima (#5397).** `calculate_soulfray_severity(deficit, config, *,
+lethal)` returns `ceil(SoulfrayConfig.deficit_scale * deficit)`, and 0 for no deficit: the
+size of her pool and what she has left play no part. Until #5397 severity also ramped with
+depletion once her anima fell below `soulfray_threshold_ratio` (0.30 in production) of her
+pool, which gave a new character at 10 of 100 anima Soulfray on a cast that cost nothing.
+Both `soulfray_threshold_ratio` and `severity_scale` were removed (migration 0512; the two
+production numbers were discarded on purpose, the maintainer's ruling of 2026-12-02). A
+non-lethal cast clamps her pool at 0 and draws no life force, but the anima she lacked
+still counts: `deduct_anima` returns that shortfall for `lethal=False` too (`use_technique`
+passes it the cast's cost before the clamp, `AnimaCostResult.requested_cost`), and
+`calculate_soulfray_severity(lethal=False)` bounds the severity below the first death-risk
+stage.
+
+**The warning names the stage a shortfall would reach (#5397) [BUILT & WIRED].**
+`get_soulfray_warning(character, requested_cost=, anima=, lethal=)` projects the severity
+the cast would add (the shortfall `requested_cost - current - glut`, through the same
+severity and non-lethal bounds as the charge, on top of the severity she carries) and
+returns the stage that total reaches, with `SoulfrayWarning.anima_shortfall` and
+`shortfall_line`. `CastPreview.soulfray_warning` carries it on the scene cast card and the
+combat descriptor; the combat gate, the scene pre-flight, telnet and the gift call-up read
+the same function (`soulfray_warning_for_cast` prices a technique first). The web scene card
+adds an accept checkbox the Cast button waits on; the combat card reuses `SoulfrayAcceptGate`.
+Not yet covered: the blink movement list, round context, waiting strikes, the dodge check-in
+and prayer still read only the stage she is in.
 
 **A surplus of the Abyss changes the draw (#5347, ADR-5347-A) [BUILT & WIRED].** When a cast burns Abyss past
 its safe amount, `use_technique` rolls one containment roll (`roll_containment`: the Soulfray resilience check,
@@ -4503,24 +4531,20 @@ rows ("Soulfray stage consequence pools", "Some Soulfray stage can kill") flag a
 with nothing to draw or a ladder with no lethal stage, linking straight into the builder.
 Full detail: `src/web/admin/CLAUDE.md`'s "Soulfray Stage Builder" section.
 
-**A dramatic stage draw spins the #924 outcome wheel (#4089 Task 7).** Stage-consequence
-resolution now produces `SoulfrayReveal` (`title`, `stage_label`, `faces`, `selected`)
-whenever the drawn tier is dramatic (`should_emit_theater`: any face is ticked
-`theater` or can kill) - the same per-result rule every other check-outcome wheel in the
-game uses (ADR-4089-B). `_soulfray_reveal` builds its `faces` from the drawn tier's
-UNFILTERED effective consequences (`consequence_pool_faces(..., min_faces=1)`, a lone
-candidate still spins): a `character_loss` row a non-lethal cast's own filter removed from
-the actual draw still shows as a face the wheel spins past, and neither the screen nor the
-payload reveals that it was filtered - the draw's `selected` face is always one the
-filtered draw actually picked. `accumulate_soulfray(..., defer_reveal=False)` sends the
-reveal to the caster on commit (`transaction.on_commit`, so a rolled-back cast never
-spins a wheel) via `deliver_soulfray_reveal` (the existing `maybe_emit_resolution_theater`
-emitter, web-only: telnet has no `roulette_result` output). The scene-action path
-(`world.scenes.action_services`) instead calls `use_technique(..., defer_soulfray_reveal=
-True)` and plays the held reveal itself, through `_schedule_check_outcome_theater`'s
-`soulfray_reveal` kwarg, AFTER the action's own wheel(s) and to the caster only - a
-Soulfray stage draw is the caster's own backlash, not something the rest of the scene's
-audience watches. See `world/checks/CLAUDE.md`'s "#924 theater" section and ADR-4089-B.
+**A Soulfray stage draw goes to the one wheel (#4089 Task 7, rewritten by #5373).** Stage-consequence
+resolution produces a `SoulfrayReveal` (`title`, `check_result`, `rows`, `selected`, `hidden_ids`):
+`rows` is the stage pool's rows, `selected` is the row the draw selected, and `check_result` is the
+resilience roll carrying its resolved success level. `_soulfray_reveal` builds it whenever the draw
+selected a saved row. `deliver_soulfray_reveal` hands it to `deliver_wheel` (`world/checks/theater.py`),
+which builds the two-level wheel from the roll's chart and the stage pool's rows. The one rule
+`should_spin` decides whether it spins (a row can kill, a row at the landed outcome is ticked
+`theater`, or a social action by someone not in a fight); see "One check display" in
+[checks.md](checks.md). `accumulate_soulfray(..., defer_reveal=False)` delivers it on commit to the
+caster alone, since the cast has no Interaction. The scene-action path
+(`world.scenes.action_services`) calls `use_technique(..., defer_soulfray_reveal=True)` and delivers
+the held reveal itself through `_schedule_check_outcome_theater`'s `soulfray_reveal` argument, after
+the action's own wheel, to everyone who can see the action's Interaction. Telnet receives no wheel:
+it has no `roulette_result` output. See `world/checks/CLAUDE.md` and ADR-4089-B.
 
 ---
 

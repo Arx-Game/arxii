@@ -25,3 +25,5 @@ alternative: showing the effective odds (after rollmod and guarantees), which
 would leak a secret staff lever to the player it was used on.
 
 > Status: accepted · Source: #3807
+>
+> Superseded in part by ADR-5373-A: decision 2's audience (the roller and the target) and its single level are replaced by the audience of the roll's Interaction and a two-level wheel.

@@ -14,6 +14,7 @@ from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory
 from world.combat.services import resolve_combat_technique
 from world.combat.tests.test_combat_magic_integration import _setup_pc_attacking_mook
@@ -142,7 +143,7 @@ class PerkCombatNarrationE2ETests(TestCase):
         sheet.character.threads.invalidate()
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             _resolve_pc_action(participant=participant, action=action, offense_check_fn=None)
 
         opponent.refresh_from_db()

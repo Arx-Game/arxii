@@ -293,27 +293,24 @@ class HerDefenceCarriesHerEdge(_TheCellar):
 
     @staticmethod
     def card_labels(row: dict) -> list[str]:
-        return [line["label"] for line in row["roll_breakdown"]["lines"]]
+        return [line["label"] for line in row["modifiers"]]
 
     def test_an_abyssal_attacker_meets_her_edge(self) -> None:
         extras, row = self.defence_when_shot_by(self.abyssal)
 
         self.assertEqual(extras, [self.edge])
-        self.assertEqual(row["modifier_total"], self.edge)
         self.assertEqual(self.card_labels(row), ["Affinity edge"])
 
     def test_a_primal_attacker_has_its_edge_over_her(self) -> None:
         extras, row = self.defence_when_shot_by(self.primal)
 
         self.assertEqual(extras, [-self.edge])
-        self.assertEqual(row["modifier_total"], -self.edge)
         self.assertEqual(self.card_labels(row), ["Affinity edge"])
 
     def test_an_attacker_with_no_affinity_leaves_her_roll_alone(self) -> None:
         extras, row = self.defence_when_shot_by(None)
 
         self.assertEqual(extras, [0])
-        self.assertEqual(row["modifier_total"], 0)
         self.assertEqual(self.card_labels(row), [])
 
 

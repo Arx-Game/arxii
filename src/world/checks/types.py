@@ -11,7 +11,7 @@ from world.checks.constants import ROLL_COUNTED_SOURCE_KINDS
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from actions.types import ActionContext
+    from actions.types import ActionContext, WeightedConsequence
     from world.assets.models import NPCAsset
     from world.checks.models import CheckType, Consequence
     from world.checks.slide import CheckStanding, RankStep
@@ -79,6 +79,8 @@ class CheckResult:
     level_points: int = 0
     effective_roll: int = 0  # #2886 — the clamped d100; 0 = no roll (forced/duck-typed)
     standing: CheckStanding | None = None  # #4601: band positions and the slide
+    # The modifier breakdown the caller gathered for this roll; nothing in the roll reads it.
+    breakdown: ModifierBreakdown | None = None
 
     def with_outcome(self, outcome: CheckOutcome | None) -> CheckResult:
         """Copy the result while replacing only its outcome tier."""
@@ -328,7 +330,11 @@ class PendingResolution:
     """Intermediate result for the two-step consequence pipeline."""
 
     check_result: CheckResult
-    selected_consequence: Consequence
+    selected_consequence: Consequence | WeightedConsequence
+    # Every row the selection was given, as passed in, wrapped as weighted rows.
+    rows: tuple[WeightedConsequence, ...] = ()
+    # The ids of the rows whose consequence applies a condition nobody has discovered yet.
+    hidden_ids: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)

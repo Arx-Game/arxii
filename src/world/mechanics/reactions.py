@@ -13,6 +13,14 @@ catch and interpose resolution paths share one spine.  Converging
 Public surface:
 
 - :func:`dispatch_capability_reaction` — the shared spine.
+- :func:`tell_roller_non_web` — a caller that rolls a challenge outside an action
+  response hands the roller's telnet sessions the roll's text.
+- :func:`tell_roll_lines_to_non_web` — a roll's text lines, sent on commit to the telnet
+  sessions of everyone an Interaction reaches.
+- :func:`tell_recorded_rolls_to_non_web` — the same for every roll recorded on an Interaction,
+  each read back as its line.
+- :func:`ephemeral_scene_in` and :func:`tell_room_non_web` — a roll made in an ephemeral
+  scene keeps no row, so its text goes straight to the telnet sessions in the room.
 """
 
 from __future__ import annotations
@@ -20,11 +28,158 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from django.db import transaction
+
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
 
     from world.mechanics.models import ChallengeInstance
     from world.mechanics.types import AvailableAction, ChallengeResolutionResult
+    from world.scenes.models import Interaction, Scene
+
+
+def tell_roller_non_web(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the rolling character, any typeclass
+    text: str,
+) -> None:
+    """Send ``text`` to the non-web sessions of ``character`` on commit.
+
+    The web roller reads a roll in the feed, and everyone else who is not on the web is
+    sent the feed line on commit with the roller left out, so this is how a telnet roller
+    of a challenge that no action response carries reads the roll's line. Nothing is sent
+    for an empty ``text``.
+    """
+    if not text:
+        return
+
+    def _send() -> None:
+        from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
+
+        non_web = non_web_sessions(character)
+        if non_web:
+            character.msg(text, session=non_web)
+
+    transaction.on_commit(_send)
+
+
+def tell_roll_lines_to_non_web(
+    interaction: Interaction,
+    *,
+    location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host the delivery
+    lines: list[str],
+    exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - characters told in their own words
+    immediate: bool = False,
+) -> None:
+    """On commit, send each of ``lines`` as text to the telnet sessions ``interaction`` reaches.
+
+    The web shows the same rolls as the row's ``check_lines``, so web sessions are skipped.
+    Call it before the row's own text is delivered and the lines arrive ahead of it.
+    ``exclude`` leaves out characters who are sent the lines another way. ``immediate`` sends
+    them now instead of on commit, for a caller whose own text is sent now (a fight's round
+    narration is), so the lines still arrive first.
+    """
+    if not lines:
+        return
+    excluded = {obj.pk for obj in exclude}
+
+    def _send() -> None:
+        from world.scenes.interaction_services import (  # noqa: PLC0415
+            non_web_sessions,
+            outcome_recipients,
+        )
+
+        for obj in outcome_recipients(interaction, location=location):
+            sessions = [] if obj.pk in excluded else non_web_sessions(obj)
+            for line in lines if sessions else ():
+                obj.msg(line, session=sessions)
+
+    if immediate:
+        _send()
+    else:
+        transaction.on_commit(_send)
+
+
+def tell_recorded_rolls_to_non_web(
+    interaction: Interaction,
+    *,
+    location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host the delivery
+    exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - characters told in their own words
+    immediate: bool = False,
+) -> None:
+    """Send the line of every roll recorded on ``interaction`` to the telnet sessions it reaches.
+
+    The text form of the row's ``check_lines``: each roll is read back as the line it was
+    rolled with (``recorded_roll_text``), named by the face it was rolled under, and sent
+    through ``tell_roll_lines_to_non_web``. A caller records the rolls on the row first. A
+    roll with no stored outcome has no line.
+    """
+    from world.checks.serializers import roller_personas  # noqa: PLC0415
+    from world.checks.text import recorded_roll_text  # noqa: PLC0415
+
+    rows = sorted(
+        [*interaction.cached_combat_check_outcomes, *interaction.cached_action_check_outcomes],
+        key=lambda row: row.pk,
+    )
+    if not rows:
+        return
+    faces = roller_personas(rows, interaction)
+    lines = []
+    for row in rows:
+        face = faces.get(row.pk)
+        line = recorded_roll_text(row, who="" if face is None else str(face.name))
+        if line:
+            lines.append(line)
+    tell_roll_lines_to_non_web(
+        interaction, location=location, lines=lines, exclude=exclude, immediate=immediate
+    )
+
+
+def ephemeral_scene_in(
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host a scene
+) -> Scene | None:
+    """The room's active scene when it is ephemeral, else None.
+
+    An ephemeral scene persists nothing, so ``record_interaction`` returns no row for a
+    roll made there and the roll's text and wheel have to reach the room another way.
+    """
+    if room is None:
+        return None
+    from world.scenes.constants import ScenePrivacyMode  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+
+    scene = get_active_scene(room)
+    if scene is not None and scene.privacy_mode == ScenePrivacyMode.EPHEMERAL:
+        return scene
+    return None
+
+
+def tell_room_non_web(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - any room may host the delivery
+    lines: list[str],
+    *,
+    exclude: Iterable[ObjectDB] = (),  # noqa: OBJECTDB_PARAM - characters told another way
+) -> None:
+    """On commit, send each of ``lines`` as text to the telnet sessions in ``room``.
+
+    The roll's text for an ephemeral scene, which has no Interaction to name its audience.
+    Web sessions read the room's ephemeral frame instead. ``exclude`` leaves out characters
+    who are sent the lines another way.
+    """
+    if not lines:
+        return
+    excluded = {obj.pk for obj in exclude}
+
+    def _send() -> None:
+        from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
+
+        for obj in room.contents:
+            sessions = [] if obj.pk in excluded else non_web_sessions(obj)
+            for line in lines if sessions else ():
+                obj.msg(line, session=sessions)
+
+    transaction.on_commit(_send)
 
 
 def _select_reaction_action(
@@ -151,6 +306,8 @@ def dispatch_capability_reaction(  # noqa: PLR0913
     from world.mechanics.services import get_available_actions  # noqa: PLC0415
 
     location = actor.location
+    # Only the listed actions are matched here. No card is built (nothing shows a reaction's
+    # card), so the points the roll adds go to ``resolve_challenge`` alone.
     available = get_available_actions(actor, location)
 
     reaction_actions = [
@@ -183,6 +340,7 @@ def dispatch_capability_reaction(  # noqa: PLR0913
         chosen.capability_source,
         extra_modifiers=extra_modifiers,
     )
+    tell_roller_non_web(actor, result.roll_line)
     outcome_fn(result)
     _award_reaction_deed(actor, target_object, result, challenge_name)
     return result

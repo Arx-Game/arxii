@@ -14,7 +14,6 @@ scaling formula; it does not infer Soulfray likelihood.
 
 from __future__ import annotations
 
-from decimal import Decimal
 import random
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -25,6 +24,7 @@ from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import LifecycleState
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.constants import (
     BreakContributionKind,
@@ -655,8 +655,8 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         with patch(
             "world.combat.services.perform_check",
             # perform_check's result always names the check it rolled
-            side_effect=lambda _character, check_type, *_args, **_kwargs: SimpleNamespace(
-                success_level=2, outcome=None, check_type=check_type
+            side_effect=lambda _character, check_type, *_args, **_kwargs: make_check_result(
+                2, check_type=check_type
             ),
         ):
             resolve_round(encounter)
@@ -726,12 +726,10 @@ class BridgeEvacuationAcceptanceTests(TestCase):
 
     @tag("postgres")  # Soulfray's progressive condition path uses DISTINCT ON.
     def test_real_strain_anima_and_soulfray_trajectory(self) -> None:
-        """Live casts record declining anima and increasing Soulfray pressure."""
+        """Live casts record declining anima, and Soulfray starts once a cast goes below zero."""
         soulfray = SoulfrayTemplateFactory(has_progression=True)
         ConditionStageFactory(condition=soulfray, stage_order=1, severity_threshold=10)
         SoulfrayConfigFactory(
-            soulfray_threshold_ratio=Decimal("0.30"),
-            severity_scale=10,
             deficit_scale=5,
         )
         strain_config = SimpleNamespace(
@@ -774,11 +772,11 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         # Cast 1: max(2 - (0 - 0), 0) + 3 = 5. Cast 2 runs at intensity 4:
         # max(2 - (0 - 4), 0) + 3 = 9, so pushing drives her deeper into Soulfray.
         self.assertEqual([cast.anima_cost.effective_cost for cast in casts], [5, 9])
-        self.assertTrue(all(cast.soulfray_result is not None for cast in casts))
-        self.assertGreater(
-            casts[1].soulfray_result.severity_added,
-            casts[0].soulfray_result.severity_added,
-        )
+        # Cast 1 costs 5 of her 6 anima, so it adds no Soulfray (#5397). Cast 2 costs 9 of
+        # her 1 left, so it takes her 8 below zero: 8 x deficit_scale 5 = 40 severity.
+        self.assertIsNone(casts[0].soulfray_result)
+        self.assertEqual(casts[1].anima_cost.deficit, 8)
+        self.assertEqual(casts[1].soulfray_result.severity_added, 40)
 
     def test_engine_balance_sample_records_failure_and_duration_metrics(self) -> None:
         """Run small deterministic engine samples for coordinated and spam tactics."""

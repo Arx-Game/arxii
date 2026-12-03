@@ -30,22 +30,25 @@ logger = logging.getLogger(__name__)
 
 
 def deduct_anima(character: ObjectDB, effective_cost: int, *, lethal: bool = True) -> int:
-    """Deduct anima from character, returning the overburn deficit.
+    """Deduct anima from character, returning the shortfall: the anima the cost took below 0.
 
     Uses select_for_update inside transaction.atomic for race-condition
     safety, following the ActionPointPool.spend() pattern.
-    Returns 0 if no overburn, positive int if life force is drawn.
+    Returns 0 when she had the anima, else how many points she lacked.
 
     ``lethal`` defaults to ``True`` so existing callers are unaffected. In a
-    NON-LETHAL encounter (``lethal=False``) the effective cost is clamped to the
-    caster's currently available anima, so the deduction never draws life force
-    past zero and the returned deficit is always ``0`` (no overburn).
+    NON-LETHAL encounter (``lethal=False``) the spend is clamped to the caster's
+    available anima, so her pool never goes below 0 and no life force is drawn. The
+    shortfall is still returned, since Soulfray counts it (#5397); a caller that turns it
+    into Soulfray passes ``lethal=False`` on, which bounds the severity below the first
+    death-risk stage.
     """
     if effective_cost <= 0:
         return 0
 
     with transaction.atomic():
         anima = CharacterAnima.objects.select_for_update().get(character_id=character.pk)
+        shortfall = max(effective_cost - anima.current - anima.glut, 0)
         if not lethal:
             # Non-lethal: never spend past available anima — no life-force draw.
             effective_cost = min(effective_cost, anima.current + anima.glut)
@@ -53,11 +56,10 @@ def deduct_anima(character: ObjectDB, effective_cost: int, *, lethal: bool = Tru
         # real pool); implemented here in #3001 — it was documented but inert.
         from_glut = min(effective_cost, anima.glut)
         remainder = effective_cost - from_glut
-        deficit = max(remainder - anima.current, 0)
         anima.glut -= from_glut
         anima.current = max(anima.current - remainder, 0)
         anima.save(update_fields=["current", "glut"])
-    return deficit
+    return shortfall
 
 
 def recompute_max_anima(character_sheet: CharacterSheet) -> int:

@@ -243,10 +243,11 @@ What was built:
   conditions that progress by accumulated severity (not just time). New
   `advance_condition_severity()` service function increments severity and advances
   stage when thresholds are crossed, supporting stage-skipping on large jumps.
-- **Soulfray severity accumulation** — `SoulfrayConfig` model holds anima ratio threshold
-  and severity scaling. `calculate_soulfray_severity()` converts post-deduction anima
-  state to Soulfray severity. Below the threshold ratio, severity ramps with depletion;
-  deficit casting adds additional severity.
+- **Soulfray severity accumulation** — `SoulfrayConfig` model holds the severity scale.
+  `calculate_soulfray_severity()` converts the post-deduction anima deficit to Soulfray
+  severity. (Built with an anima ratio threshold that ramped severity with depletion;
+  #5397 removed it, so Soulfray starts only below 0 anima and severity is the deficit
+  times `deficit_scale`.)
 - **Soulfray-stage-driven safety checkpoint** — Step 3 of `use_technique()` now warns
   based on the character's current Soulfray stage (not anima deficit). First entry into
   Soulfray is unwarned — the "oh no" moment comes on the next cast.

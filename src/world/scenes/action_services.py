@@ -18,11 +18,13 @@ from actions.services import (
     start_action_resolution,
     start_resisted_action_resolution,
 )
+from world.checks.display import pool_rows
 from world.checks.services import difficulty_points
-from world.checks.theater import check_outcome_faces, maybe_emit_resolution_theater
+from world.checks.theater import deliver_wheel
 from world.checks.types import ResolutionContext
 from world.fatigue.constants import EffortLevel
 from world.magic.services.place_conditions import tell_deferred_place_resists
+from world.mechanics.reactions import tell_recorded_rolls_to_non_web
 from world.progression.models import KudosSourceCategory
 from world.progression.models.kudos import KudosDifficultyWeight
 from world.progression.services.engagement import accrue
@@ -255,7 +257,7 @@ def _resolve_treatment_request(
     action_request.status = ActionRequestStatus.RESOLVED
     action_request.resolved_at = timezone.now()
     action_request.resolved_difficulty = 0
-    action_request.result_interaction = interaction
+    action_request.result_interaction = interaction.stored
     action_request.save(
         update_fields=[
             "status",
@@ -273,9 +275,9 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.models.action_templates import ActionTemplate
-    from actions.types import PendingActionResolution, StepResult
+    from actions.types import PendingActionResolution, StepResult, WeightedConsequence
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import CheckType, Consequence
+    from world.checks.models import CheckType
     from world.checks.types import (
         CheckResult,
         ExtraTraitTerm,
@@ -1379,6 +1381,7 @@ def _resolve_pc_resisting(
         context=context,
         effort_level=resist_effort or None,
         extra_modifiers=resist_breakdown.extra_modifiers_total,
+        breakdown=resist_breakdown,
     )
     # The resister's roll happened at once above, so their once-only terms are used (#4584).
     spend_contributing_conditions(resist_breakdown)
@@ -1656,6 +1659,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             context=context,
             extra_modifiers=fatigue_penalty + breakdown.extra_modifiers_total + pull_flat_bonus,
             effort_level=effort_level,
+            breakdown=breakdown,
         )
         # Same rule as the technique branch.
         spend_or_defer_condition_uses(action_resolution, breakdown)
@@ -1760,7 +1764,7 @@ def _resolve_standard_action(
         action_request.resolved_difficulty = difficulty
         action_request.save(update_fields=["status", "resolved_at", "resolved_difficulty"])
         if result_interaction is not None:
-            action_request.result_interaction = result_interaction
+            action_request.result_interaction = result_interaction.stored
             action_request.save(update_fields=["result_interaction"])
     if fizzle_note is not None:
         result.fizzle_note = fizzle_note
@@ -1977,7 +1981,9 @@ def respond_to_action_target(
             action_target.status = ActionRequestStatus.RESOLVED
             action_target.resolved_at = timezone.now()
             action_target.resolved_difficulty = resolved_difficulty
-            action_target.result_interaction = result_interaction
+            action_target.result_interaction = (
+                result_interaction.stored if result_interaction is not None else None
+            )
             _accrue_engagement_for_persona(
                 action_request, action_target.target_persona, band=action_target.difficulty_choice
             )
@@ -2151,6 +2157,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
             extra_modifiers=effort_modifier + collected + extra_modifiers,
             effort_level=effort_level,
             extra_traits=extra_traits,
+            breakdown=breakdown,
         )
         # Spend when the main check rolled; a resolution that paused before it carries
         # the ids and its resume spends them, one a failed gate aborted spends nothing (#4584).
@@ -2223,7 +2230,10 @@ def _route_delivery(
             return InteractionMode.ACTION, place, None
         # Place gone between create and resolution → stay a public pose.
         # Never silently narrows a whisper; only widens a missing table.
-    return InteractionMode.ACTION, None, receivers
+    # A row the room heard names its target as a target persona, never as a receiver: a
+    # receiver row makes the feed treat the row as directed, so a bystander the live push
+    # reached would find it gone on a refetch (and be refused marking it read).
+    return InteractionMode.ACTION, None, []
 
 
 def _area_outcome_content(
@@ -2302,61 +2312,34 @@ def _resolution_steps(
             rolled_check_result=None,
             consequence_pool_id=None,
             consequence_id=None,
+            hidden_consequence_ids=frozenset(),
         )
     ]
 
 
-def _pool_faces_for_step(step: StepResult) -> tuple[list[Consequence], Consequence | None]:
-    """Build a second-stage wheel for a step when its tier has choices."""
+def _step_wheel_inputs(
+    step: StepResult,
+) -> tuple[CheckResult, list[WeightedConsequence], WeightedConsequence | None]:
+    """The roll, pool rows and selected row the wheel shows for one step.
+
+    A resisted step shows the resister's own roll and no pool rows: the pool's outcomes are
+    on the acting side, not on the resister's chart.
+    """
+    if step.rolled_check_result is not None:
+        return step.rolled_check_result, [], None
     from actions.models import ConsequencePool  # noqa: PLC0415
-    from actions.services import get_effective_consequences  # noqa: PLC0415
-    from world.checks.theater import consequence_pool_faces  # noqa: PLC0415
 
-    pool_id = step.consequence_pool_id
-    if pool_id is None:
-        return [], None
-    pool = ConsequencePool.objects.filter(pk=pool_id).first()
-    if pool is None:
-        return [], None
-    return consequence_pool_faces(
-        consequences=get_effective_consequences(pool),
-        outcome=step.check_result.outcome,
-        selected_consequence_id=step.consequence_id,
+    pool = (
+        ConsequencePool.objects.filter(pk=step.consequence_pool_id).first()
+        if step.consequence_pool_id is not None
+        else None
     )
-
-
-def _emit_theater_to_audience(  # noqa: PLR0913 - one payload per audience stage
-    *,
-    characters: tuple[ObjectDB, ObjectDB | None],
-    title: str,
-    chart_faces: list[Consequence],
-    chart_selected: Consequence,
-    pool_faces: list[Consequence],
-    pool_selected: Consequence | None,
-) -> None:
-    """Queue one or two wheel stages for the roller and effective target."""
-    has_consequence_stage = bool(pool_faces and pool_selected is not None)
-    stage_label = "Stage 1 of 2 · Success level" if has_consequence_stage else None
-    for character in characters:
-        if character is None:
-            continue
-        maybe_emit_resolution_theater(
-            character=character,
-            title=title,
-            consequences=chart_faces,
-            selected=chart_selected,
-            force=True,
-            stage_label=stage_label,
-        )
-        if has_consequence_stage:
-            maybe_emit_resolution_theater(
-                character=character,
-                title=title,
-                consequences=pool_faces,
-                selected=pool_selected,
-                force=True,
-                stage_label="Stage 2 of 2 · Consequence",
-            )
+    rows = pool_rows(pool)
+    selected = next(
+        (row for row in rows if step.consequence_id is not None and row.pk == step.consequence_id),
+        None,
+    )
+    return step.check_result, rows, selected
 
 
 def _schedule_check_outcome_theater(  # noqa: PLR0913 - one keyword per wheel source
@@ -2365,53 +2348,55 @@ def _schedule_check_outcome_theater(  # noqa: PLR0913 - one keyword per wheel so
     check_result: CheckResult | None,
     initiator_character: ObjectDB,
     target_character: ObjectDB | None,
+    interaction: Interaction,
     resolution: PendingActionResolution | None = None,
     soulfray_reveal: SoulfrayReveal | None = None,
 ) -> None:
-    """Schedule ordered success and consequence reveals for an action resolution.
+    """Deliver one wheel per rolled step of an action resolution, on commit.
 
-    Each gate and the main step is a separate check. When its landed tier has
-    multiple pool candidates, its chart reveal is followed immediately by a
-    weighted consequence reveal. Both payloads are queued in one commit callback,
-    preserving order and ensuring rolled-back resolutions never reach a client.
+    Each gate and the main step is a separate check with its own wheel. A wheel reaches
+    everyone ``interaction`` reaches. A resisted step is rolled by its target, who is the
+    roller on that wheel.
 
     ``soulfray_reveal`` is the caster's held Soulfray stage wheel (#4089): it plays
-    last, to the roller only, and is sent even when the action itself has no wheel.
+    last, through ``interaction``, and is sent even when the action itself has no wheel.
     """
     steps = _resolution_steps(resolution=resolution, check_result=check_result)
     if not steps and soulfray_reveal is None:
         return
 
-    title = (
-        action_request.action_template.name
-        if action_request.action_template_id is not None
-        else action_request.action_key
+    is_social_action = (
+        action_request.action_template_id is not None
+        and action_request.action_template.category == ActionCategory.SOCIAL
     )
 
-    def _emit() -> None:
-        for step in steps:
-            # #4418: a resisted step spins the resister's own roll, not its mirror;
-            # the pool wheel below still reads the mirrored ``check_result``.
-            current_check = step.rolled_check_result or step.check_result
-            chart_faces, chart_selected = check_outcome_faces(current_check)
-            if not chart_faces or chart_selected is None:
-                continue
-            pool_faces, pool_selected = _pool_faces_for_step(step)
-            _emit_theater_to_audience(
-                characters=(initiator_character, target_character),
-                title=title,
-                chart_faces=chart_faces,
-                chart_selected=chart_selected,
-                pool_faces=pool_faces,
-                pool_selected=pool_selected,
-            )
-        if soulfray_reveal is not None:
-            # The caster's own backlash, after the action's wheels and to the roller only.
-            from world.magic.services.soulfray import deliver_soulfray_reveal  # noqa: PLC0415
+    for step in steps:
+        resisted = step.rolled_check_result is not None
+        roller = (target_character or initiator_character) if resisted else initiator_character
+        rolled, rows, selected = _step_wheel_inputs(step)
+        deliver_wheel(
+            # An action with no template is titled by its check, never by its action key.
+            title=(
+                action_request.action_template.name
+                if action_request.action_template_id is not None
+                else rolled.check_type.public_name
+            ),
+            check_result=rolled,
+            rows=rows,
+            selected=selected,
+            landed_outcome=rolled.outcome if resisted else step.check_result.outcome,
+            hidden_ids=step.hidden_consequence_ids,
+            roller=roller,
+            interaction=interaction,
+            location=initiator_character.location,
+            is_social_action=is_social_action,
+        )
 
-            deliver_soulfray_reveal(initiator_character, soulfray_reveal)
+    if soulfray_reveal is not None:
+        # The caster's own backlash, after the action's wheels, through the same Interaction.
+        from world.magic.services.soulfray import deliver_soulfray_reveal  # noqa: PLC0415
 
-    transaction.on_commit(_emit)
+        deliver_soulfray_reveal(initiator_character, soulfray_reveal, interaction=interaction)
 
 
 def _soulfray_reveal_of(result: EnhancedSceneActionResult) -> SoulfrayReveal | None:
@@ -2428,12 +2413,18 @@ def _record_template_consequence_outcomes(
     resolution: PendingActionResolution,
     interaction: Interaction,
 ) -> None:
-    """Persist selected pool consequences against the resolved action row."""
+    """Persist each rolled step of the resolved action against its row.
+
+    A step is recorded under the sheet that rolled it: the initiator's, or for a resisted
+    step the resister's (``StepResult.roller_sheet_id``). The caller sends the telnet
+    readers of the row each roll's line afterwards (``tell_recorded_rolls_to_non_web``).
+    """
     if action_request.action_template_id is None:
         return
 
     from actions.models import ConsequencePool  # noqa: PLC0415
-    from world.checks.models import CheckType, Consequence  # noqa: PLC0415
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.checks.models import Consequence  # noqa: PLC0415
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
     from world.checks.types import ModifierBreakdown  # noqa: PLC0415
 
@@ -2441,24 +2432,31 @@ def _record_template_consequence_outcomes(
     if resolution.main_result is not None:
         steps.append(resolution.main_result)
     for step in steps:
-        if step.consequence_pool_id is None or step.consequence_id is None:
-            continue
-        check_type = step.check_result.check_type
-        if not isinstance(check_type, CheckType):
-            # Mocked/test-only resolutions do not have a persistable FK.
-            continue
-        pool = ConsequencePool.objects.filter(pk=step.consequence_pool_id).first()
-        consequence = Consequence.objects.filter(pk=step.consequence_id).first()
-        if pool is None or consequence is None:
-            continue
+        check_result = step.rolled_check_result or step.check_result
+        pool = (
+            ConsequencePool.objects.filter(pk=step.consequence_pool_id).first()
+            if step.consequence_pool_id is not None
+            else None
+        )
+        consequence = (
+            Consequence.objects.filter(pk=step.consequence_id).first()
+            if step.consequence_id is not None
+            else None
+        )
+        roller_sheet = (
+            CharacterSheet.objects.get(pk=step.roller_sheet_id)
+            if step.roller_sheet_id is not None
+            else action_request.initiator_persona.character_sheet
+        )
         record_consequence_outcome(
-            character_sheet=action_request.initiator_persona.character_sheet,
-            check_type=check_type,
+            character_sheet=roller_sheet,
+            check_type=check_result.check_type,
             pool=pool,
             selected_consequence=consequence,
-            breakdown=ModifierBreakdown(),
+            breakdown=step.check_result.breakdown or ModifierBreakdown(),
             action_interaction=interaction,
             summary=interaction.content,
+            check_result=check_result,
         )
 
 
@@ -2541,6 +2539,9 @@ def _create_result_interaction(
     # #3807: this row was persisted and delivered to nobody live. Deliver on commit,
     # after the target rows above so the involvement mark has target_persona_ids.
     initiator_location = action_request.initiator_persona.character_sheet.character.location
+    # #5373: telnet reads each recorded roll's line ahead of the narration; the web gets
+    # the same rolls as check_lines.
+    tell_recorded_rolls_to_non_web(interaction, location=initiator_location)
     deliver_outcome_interaction(interaction, location=initiator_location)
 
     # #3807 Part B: the roulette wheel for the roller (and the effective target,
@@ -2552,6 +2553,7 @@ def _create_result_interaction(
         target_character=(
             effective_target.character_sheet.character if effective_target is not None else None
         ),
+        interaction=interaction,
         resolution=result.action_resolution,
         soulfray_reveal=_soulfray_reveal_of(result),
     )
@@ -2660,7 +2662,7 @@ def create_and_resolve_area_action(  # noqa: PLR0913
 
         result_interaction = _create_result_interaction(action_request=request, result=result)
         if result_interaction is not None:
-            request.result_interaction = result_interaction
+            request.result_interaction = result_interaction.stored
             request.save(update_fields=["result_interaction"])
 
         resolver = get_resolver(action_key)

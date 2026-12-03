@@ -42,7 +42,7 @@ from django.test import TestCase, tag
 from evennia import create_object
 
 from evennia_extensions.factories import ObjectDBFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_double_recordable
 from world.combat.models import ClashContributionDeclaration
 from world.conditions.models import ConditionInstance
 from world.conditions.services import (
@@ -184,6 +184,7 @@ class RealCastFuryBerserkIntegrationTests(TestCase):
         check_result.success_level = -1
         check_result.outcome = None
         check_result.outcome_name = "Failure"
+        make_check_double_recordable(check_result)
         step = StepResult(step_label="main", check_result=check_result, consequence_id=None)
         pending = PendingActionResolution(
             template_id=1,

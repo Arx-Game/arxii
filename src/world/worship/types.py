@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 
     from world.ceremonies.models import CeremonyOffering
     from world.character_sheets.models import CharacterSheet
+    from world.checks.display import CheckCard, ModifierLine
     from world.checks.models import Consequence
     from world.checks.types import CheckResult, ModifierContribution
     from world.items.models import ItemInstance
@@ -83,6 +84,7 @@ class InterventionResult:
     target: CharacterSheet
     being: WorshippedBeing | None = None
     difficulty: InvocationDifficulty | None = None
+    check_result: CheckResult | None = None
     outcome: CheckOutcome | None = None
     performance: MiraclePerformance | None = None
     drawn: Consequence | None = None
@@ -165,11 +167,17 @@ class InvocationDifficulty:
 
 @dataclass(frozen=True)
 class InvocationBonusRow:
-    """The bonus one outcome tier gives, for the picker's bonus line."""
+    """The bonus one outcome tier gives, for the picker's bonus line.
+
+    ``size`` is the size word the bonus reads as for the asking character (the word a
+    modifier line gives it), or "" when the tier gives no bonus or the value table gives
+    no size a worth; ``has_bonus`` says which. The amount is never sent.
+    """
 
     outcome_name: str
     success_level: int
-    bonus: int
+    has_bonus: bool
+    size: str
 
 
 @dataclass(frozen=True)
@@ -177,12 +185,15 @@ class InvocationOption:
     """One being a character could call on, for the Call on favor picker.
 
     ``refusal`` is the player-facing reason invoking is refused, or "" when the
-    character can invoke this being now.
+    character can invoke this being now. ``check_card`` is the invocation check as the
+    character will roll it; ``eased_by`` is each ease that applied to it, as a label and the
+    size word its points read as (the line a modifier gets, direction bonus).
     """
 
     being: WorshippedBeing
     favor: int
-    difficulty: InvocationDifficulty | None
+    check_card: CheckCard | None
+    eased_by: tuple[ModifierLine, ...]
     uses_left: int
     uses_per_week: int
     refusal: str
@@ -515,6 +526,8 @@ class SacrificeOdds:
     charts: the rank gap picks the chart, each outcome's band width is its chance."""
 
     difficulty_points: int
+    difficulty_word: str  # the name of the chart the odds were read from
+    rank_gap: int  # that chart's own rank difference
     reference_rank_name: str
     lines: list[SacrificeOddsLine]
 
@@ -569,8 +582,6 @@ class SacrificeDetail:
     facet_name: str
     counted: bool
     outcome_name: str
-    ease_points: int
-    difficulty_points: int | None
     odds: SacrificeOdds | None
 
 

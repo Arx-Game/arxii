@@ -23,6 +23,7 @@ from commands.worship import CmdInvoke
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import set_size_worths
 from world.checks.types import CheckResult
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
@@ -82,6 +83,7 @@ def _result(check_type, outcome, total_points=0):
 
 class FavorInvocationTelnetTests(TestCase):
     def setUp(self) -> None:
+        set_size_worths()
         self.crit = CheckOutcomeFactory(name="Critical Success", success_level=2)
         self.success = CheckOutcomeFactory(name="Success", success_level=1)
         self.partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
@@ -117,15 +119,16 @@ class FavorInvocationTelnetTests(TestCase):
     def test_invoke_lists_difficulty_uses_and_bonuses(self) -> None:
         _run(CmdInvoke, self.ysmay, "")
         out = _said(self.ysmay)
-        self.assertIn("Ombrin (favor 44): 30, Easy; 3 of 3 left this week", out)
-        self.assertIn("Critical Success +15", out)
+        self.assertRegex(out, r"Ombrin \(favor 44\): \[[^\]]+\]; 3 of 3 left this week")
+        self.assertIn("Critical Success: Large", out)
+        self.assertNotIn("+15", out)
         self.assertIn("Failure: none", out)
 
         _run(CmdInvoke, self.ysmay, "omb")
         out = _said(self.ysmay)
-        self.assertIn("Base: 75, Daunting", out)
-        self.assertIn("You are Ombrin's Chosen: -30", out)
-        self.assertIn("Favor 44 (30 or more): -15", out)
+        self.assertIn(
+            "What eases this roll: You are Ombrin's Chosen · Your favor with Ombrin.", out
+        )
 
     def test_invoke_with_no_favor(self) -> None:
         _run(CmdInvoke, self.hobb, "")
@@ -167,7 +170,7 @@ class FavorInvocationTelnetTests(TestCase):
             _run(CmdMission, self.ysmay, f"resolve {instance.pk} 1/invoke Ombrin=[player line]")
 
         out = _said(self.ysmay)
-        self.assertIn("Investigation: 48 + 10 Ombrin's favor (invocation: Success) = 58.", out)
+        self.assertIn("[Invocation] You: Success.", out)
         row = FavorInvocation.objects.get()
         self.assertEqual((row.mission_instance, row.player_line), (instance, "[player line]"))
 
@@ -214,8 +217,8 @@ class FavorInvocationTelnetTests(TestCase):
         self.assertIn(f"{name} calls on Ombrin: [player line]", heard)
         self.assertIn(f"{name}'s invocation: Success.", heard)
         self.assertTrue(any("Perception" in line for line in heard))
-        self.assertFalse(any("favor (invocation" in line or "+10" in line for line in heard))
-        self.assertIn("Ombrin's favor (invocation: Success): +10", _said(self.ysmay))
+        self.assertFalse(any("favor (invocation" in line or "Moderate" in line for line in heard))
+        self.assertIn("Ombrin's favor (invocation: Success): Moderate", _said(self.ysmay))
 
     def test_persuade_declares_the_invocation(self) -> None:
         ActionTemplateFactory(name="Persuade", check_type=CheckTypeFactory(name="Persuasion"))

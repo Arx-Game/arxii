@@ -42,7 +42,7 @@ function moveAction(positionId: number): PlayerAction {
     backend: 'registry',
     display_name: 'Move',
     description: '',
-    difficulty: null,
+    check_card: null,
     prerequisite_met: true,
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Standard' },

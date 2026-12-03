@@ -41,12 +41,16 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     """Record the ACTION-mode Interaction and broadcast the outcome narration."""
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
+        combat_roll_recorder,
         create_action_interaction,
+        link_round_action,
         render_action_declaration_label,
         render_action_outcome_narration,
         render_unattributed_action_narration,
         target_persona_for_round_action,
     )
+    from world.combat.services.techniques.kindled_deed import _technique_check  # noqa: PLC0415
+    from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
     from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
 
     audience = _resolve_combat_cast_audience(participant, technique)
@@ -85,9 +89,12 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         target_personas=target_personas,
     )
     if interaction is not None:
-        action.interaction = interaction
-        action.interaction_timestamp = interaction.timestamp
-        action.save(update_fields=["interaction", "interaction_timestamp"])
+        link_round_action(action, interaction)
+        # The cast's roll is recorded against the row it printed, so the row's check line
+        # travels with it (live, on a refetch, and as telnet text below).
+        cast_roll = _technique_check(combat_result) if combat_result is not None else None
+        if cast_roll is not None:
+            combat_roll_recorder(participant.character_sheet, cast_roll)(interaction)
         if audience.concealed:
             # Before push_interaction, which reads .visibility to decide whether to
             # broadcast room-wide. Concealing after the push would leak the technique
@@ -98,6 +105,9 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
 
             conceal_action_interaction(interaction, audience)
         push_interaction(interaction)
+        tell_recorded_rolls_to_non_web(
+            interaction, location=participant.encounter.room, immediate=True
+        )
         if combat_result is not None:
             from world.scenes.power_ledger_services import persist_cast_power  # noqa: PLC0415
 

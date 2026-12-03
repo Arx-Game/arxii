@@ -173,6 +173,7 @@ class StrikeEnchantment:
             self.skill_rating,
             snapshot,
             CombatRollKind.TECHNIQUE,
+            self.roll,
         )
 
     def result_line(self) -> str:

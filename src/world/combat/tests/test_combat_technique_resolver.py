@@ -14,6 +14,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentStatus, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -921,7 +922,7 @@ class BuildCombatResultTests(TestCase):
         )
         damage_results = [MagicMock(damage_dealt=5)]
         resolution = CombatTechniqueResolution(
-            check_result=MagicMock(success_level=2, outcome=None),
+            check_result=make_check_result(2),
             damage_results=damage_results,
             applied_conditions=[],
             pull_flat_bonus=0,
@@ -978,7 +979,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         )
 
         fake_resolution = CombatTechniqueResolution(
-            check_result=MagicMock(success_level=2, outcome=None),
+            check_result=make_check_result(2),
             damage_results=[],
             applied_conditions=[],
             pull_flat_bonus=0,
@@ -1040,7 +1041,7 @@ class NonAttackPCActionRoutingTests(TestCase):
         )
 
         fake_resolution = CombatTechniqueResolution(
-            check_result=MagicMock(success_level=2, outcome=None),
+            check_result=make_check_result(2),
             damage_results=[],
             applied_conditions=[],
             pull_flat_bonus=0,

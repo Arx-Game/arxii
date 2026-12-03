@@ -11,6 +11,7 @@ from django.db import models
 from evennia.utils.idmapper.manager import SharedMemoryManager
 
 from core.deletion import IdentityMapCollector
+from core.table_cache import forget_table_reads
 
 
 class SharedMemoryWriteError(RuntimeError):
@@ -88,6 +89,7 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
         collector = IdentityMapCollector(using=del_query.db, origin=self)
         collector.collect(del_query)
         result = collector.delete()
+        forget_table_reads(self.model)
         self._result_cache = None
         return result
 
@@ -99,7 +101,9 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
     def update_with_reason(self, *, reason: str, **kwargs: Any) -> int:
         """Perform an intentional raw UPDATE after requiring its reason."""
         with _allow_shared_memory_write(reason):
-            return super().update(**kwargs)
+            updated = super().update(**kwargs)
+        forget_table_reads(self.model)
+        return updated
 
     def bulk_update_with_reason(
         self,
@@ -111,7 +115,15 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
     ) -> int:
         """Perform an intentional bulk UPDATE after requiring its reason."""
         with _allow_shared_memory_write(reason):
-            return super().bulk_update(objs, fields, batch_size=batch_size)
+            updated = super().bulk_update(objs, fields, batch_size=batch_size)
+        forget_table_reads(self.model)
+        return updated
+
+    def bulk_create(self, objs: Iterable[Any], *args: Any, **kwargs: Any) -> list[Any]:
+        """Django's ``bulk_create``, which calls no ``save()``: drop the table's reads."""
+        created = super().bulk_create(objs, *args, **kwargs)
+        forget_table_reads(self.model)
+        return created
 
 
 def _require_write_reason(reason: str) -> None:

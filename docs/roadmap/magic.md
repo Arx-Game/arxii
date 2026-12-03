@@ -1026,12 +1026,11 @@ page, and nothing told staff a stage had nothing to draw or that no stage could 
   from &lt;stage&gt;" prefills a new stage from a neighbor's own rows. Two
   Required-content rows ("Soulfray stage consequence pools", "Some Soulfray stage can
   kill") link straight into the stage with the gap.
-- **The outcome wheel reaches Soulfray.** A dramatic stage draw (any option ticked
-  `theater` or Can-kill) now spins the same #924 roulette wheel every other dramatic
-  check outcome does, built from the drawn tier's UNFILTERED options so a row a
-  non-lethal cast's own filter removed still shows and is spun past; delivered to the
-  caster only, after the triggering action's own wheel(s) on the scene path, never to
-  telnet.
+- **The outcome wheel reaches Soulfray.** A Soulfray stage draw hands the stage pool's rows and
+  the selected row to the one check wheel (`deliver_wheel`, rewritten by #5373), and the one rule
+  `should_spin` decides whether it spins. It is delivered to the caster alone on the plain path.
+  On the scene path it is delivered to everyone who can see the action's Interaction, after the
+  action's own wheel. Telnet receives no wheel.
 - **ADR-4089-A** records that the Crossing gate's climax comes from the encounter's
   intensity, never from a Required-content row demanding authored high-tier threat
   content; **ADR-4089-B** records the wheel rules above.
@@ -1673,6 +1672,20 @@ accept re-check; `SoulfrayConfig.anima_zero_stage` and its cap in
 content row "Intensity tiers never lower control". Audere Majora is unchanged. Staff still
 set the step and the anima-0 stage; both default off. Journeys in
 `integration_tests/test_audere_control_journeys.py`.
+
+**Soulfray starts below 0 anima (#5397, BUILT 2026-12-02).** Soulfray used to start once
+anima fell below 30% of her pool, so a new character at 10 of 100 anima took it on a cast
+that cost nothing. `calculate_soulfray_severity(deficit, config)` now returns
+`ceil(deficit_scale * deficit)`, and `SoulfrayConfig.soulfray_threshold_ratio` and
+`severity_scale` are removed (migration 0512). A cast that stays inside her anima adds no
+Soulfray. A non-lethal cast clamps her pool at 0 and no life force is drawn, but the anima
+she lacked still counts (`deduct_anima` returns it), with the severity bounded below the
+first death-risk stage. A cast always leaves her at 0 when it adds severity, so the anima-0
+stage's cap no longer binds on a cast's own severity. The cast card, the combat gate,
+telnet and the gift call-up now warn ahead of the cast: a cast that costs more anima than she
+has names the Soulfray stage its shortfall would leave her in and asks her to accept it
+(`get_soulfray_warning(requested_cost=, anima=)`). The blink movement list, round context,
+waiting strikes, the dodge check-in and prayer still read only the stage she is in.
 
 ## Deeper design & history
 

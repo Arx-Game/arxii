@@ -227,9 +227,9 @@ class CastTechniqueAction(Action):
             return ActionResult(
                 success=False,
                 message=(
-                    f"{warning.stage_description} "
+                    f"{warning.shortfall_line} {warning.stage_description} "
                     "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
-                ),
+                ).lstrip(),
             )
 
         message = _resolved_message(cast)
@@ -399,10 +399,23 @@ class CastTechniqueAction(Action):
         if kwargs.get("confirm_soulfray_risk"):
             return None
 
+        from world.magic.models import Technique  # noqa: PLC0415
         from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
+        from world.magic.services.techniques import soulfray_warning_for_cast  # noqa: PLC0415
 
         character = ctx.participant.character_sheet.character
-        warning = get_soulfray_warning(character)
+        technique = Technique.objects.filter(pk=technique_id).first()
+        if technique is None:
+            warning = get_soulfray_warning(character)
+        else:
+            # Priced as the charge will price it, so a cast that costs more anima than she has
+            # names the stage its shortfall would leave her in (#5397).
+            warning = soulfray_warning_for_cast(
+                character,
+                technique,
+                strain_commitment=int(kwargs.get("strain_commitment") or 0),
+                lethal=ctx.participant.encounter.is_lethal,
+            )
         if warning is None:
             return None
 
@@ -427,9 +440,9 @@ class CastTechniqueAction(Action):
         return ActionResult(
             success=False,
             message=(
-                f"{warning.stage_description} "
+                f"{warning.shortfall_line} {warning.stage_description} "
                 "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
-            ),
+            ).lstrip(),
         )
 
     @staticmethod

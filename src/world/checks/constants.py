@@ -226,6 +226,14 @@ class ModifierSize(models.IntegerChoices):
     PARAMOUNT = 5, "Paramount"
 
 
+class ModifierDirection(models.TextChoices):
+    """Which way a modifier line moves a roll, or a note that moves nothing."""
+
+    BONUS = "bonus", "bonus"
+    PENALTY = "penalty", "penalty"
+    NOTE = "note", "note"
+
+
 class CheckCallTargetStatus(models.TextChoices):
     """A ``CheckCallTarget`` row's state (#3295).
 

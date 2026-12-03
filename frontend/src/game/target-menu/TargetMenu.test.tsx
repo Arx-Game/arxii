@@ -7,6 +7,7 @@ import { useDispatchPlayerAction } from '@/combat/queries';
 import { store } from '@/store/store';
 import { startSession, setActiveSession } from '@/store/gameSlice';
 import { setAccount } from '@/store/authSlice';
+import type { CheckCardData } from '@/checks/types';
 import { fetchTargetMenu } from './targetMenuApi';
 import { TargetMenu } from './TargetMenu';
 
@@ -28,11 +29,34 @@ const authoredRef = {
   application_id: 99,
   target_object_id: 100,
 };
+const checkCard: CheckCardData = {
+  check_name: 'Mysticism',
+  difficulty_word: 'Hard',
+  rank_gap: -1,
+  can_kill: true,
+  results: [
+    {
+      success_level: 1,
+      name: 'Success',
+      chance_percent: 40,
+      can_kill: false,
+      outcomes: [{ label: 'It catches', hidden: false, can_kill: false, weight_percent: 100 }],
+    },
+    {
+      success_level: -2,
+      name: 'Critical Failure',
+      chance_percent: 5,
+      can_kill: true,
+      outcomes: [{ label: 'The blaze', hidden: false, can_kill: true, weight_percent: 100 }],
+    },
+  ],
+  modifiers: [],
+};
 const authoredAction = {
   backend: 'world_interaction',
   display_name: 'Ignite',
   description: 'An authored action.',
-  difficulty: 'moderate',
+  check_card: checkCard,
   prerequisite_met: true,
   prerequisite_reasons: [],
   check_type: { id: 1, name: 'Mysticism' },
@@ -63,7 +87,6 @@ const menu = {
       inputs: [],
       candidates: [],
       action: null,
-      risk: null,
     },
     {
       key: 'get',
@@ -76,7 +99,6 @@ const menu = {
       inputs: [],
       candidates: [],
       action: null,
-      risk: null,
     },
   ],
 };
@@ -195,7 +217,7 @@ describe('TargetMenu', () => {
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
-  it('shows authored outcome risk before dispatch and allows cancellation without a write', async () => {
+  it('shows the check card with its can-kill mark before dispatch and allows cancellation without a write', async () => {
     const user = userEvent.setup();
     const mutateAsync = vi.fn().mockResolvedValue({ success: true, deferred: false });
     mockDispatch.mockReturnValue({ mutateAsync, isPending: false } as unknown as ReturnType<
@@ -213,11 +235,6 @@ describe('TargetMenu', () => {
           ref: authoredRef,
           kwargs: {},
           action: authoredAction,
-          risk: {
-            known: true,
-            character_loss_possible: true,
-            outcomes: [{ stage: 'main', tier: 'DEADLY', character_loss: true }],
-          },
         },
       ],
     });
@@ -237,14 +254,15 @@ describe('TargetMenu', () => {
     expect(screen.queryByText('Perception')).not.toBeInTheDocument();
     expect(screen.queryByText('Item handling')).not.toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: 'Ignite' }));
-    expect(await screen.findByText('Character loss is possible.')).toBeInTheDocument();
-    expect(screen.getByText('main: deadly (character loss)')).toBeInTheDocument();
+    expect(await screen.findByTestId('difficulty-word')).toHaveTextContent('Hard');
+    expect(screen.getByText('Can kill')).toBeInTheDocument();
+    expect(screen.getByText('The blaze')).toBeInTheDocument();
     expect(mutateAsync).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
-  it('requires risk review before selecting inputs for an authored action', async () => {
+  it('shows the card before selecting inputs for an authored action', async () => {
     const user = userEvent.setup();
     const mutateAsync = vi.fn().mockResolvedValue({ success: true, deferred: false });
     mockDispatch.mockReturnValue({ mutateAsync, isPending: false } as unknown as ReturnType<
@@ -261,11 +279,6 @@ describe('TargetMenu', () => {
       inputs: [
         { name: 'option_id', kind: 'option', required: true, target_kind: null, default: null },
       ],
-      risk: {
-        known: true,
-        character_loss_possible: false,
-        outcomes: [{ stage: 'main', tier: 'MINOR', character_loss: false }],
-      },
     };
     mockFetch.mockResolvedValue({
       ...menu,
@@ -285,9 +298,7 @@ describe('TargetMenu', () => {
     });
     await user.click(await screen.findByRole('menuitem', { name: 'Use the charm…' }));
     expect(await screen.findByText('An authored action.')).toBeInTheDocument();
-    expect(screen.getByText('Difficulty:')).toBeInTheDocument();
-    expect(screen.getByText('moderate')).toBeInTheDocument();
-    expect(await screen.findByText('No character-loss outcome is listed.')).toBeInTheDocument();
+    expect(screen.getByTestId('difficulty-word')).toHaveTextContent('Hard');
     expect(screen.getByRole('button', { name: 'Confirm action' })).toBeEnabled();
     expect(mutateAsync).not.toHaveBeenCalled();
 
@@ -335,7 +346,6 @@ describe('TargetMenu', () => {
           ref: authoredRef,
           kwargs: {},
           action: authoredAction,
-          risk: { known: false, character_loss_possible: null, outcomes: [] },
         },
       ],
     });

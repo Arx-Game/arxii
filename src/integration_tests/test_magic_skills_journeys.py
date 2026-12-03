@@ -90,11 +90,18 @@ from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Scene
 from world.scenes.tests.cast_test_helpers import grant_technique
+from world.seeds.checks import seed_check_resolution_tables
 from world.skills.factories import SkillFactory
 from world.standoffs.factories import StandoffApproachFactory
 from world.standoffs.services.state import open_standoff
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
-from world.traits.models import CharacterTraitValue, CheckOutcome, PointConversionRange, TraitType
+from world.traits.models import (
+    CharacterTraitValue,
+    CheckOutcome,
+    PointConversionRange,
+    ResultChart,
+    TraitType,
+)
 from world.vitals.factories import create_dream_peril_pool
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import seed_survivability_content
@@ -591,6 +598,10 @@ class SizingUpAStandoffWithTechniques(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A line names its difficulty word from the result charts staff authored.
+        seed_check_resolution_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
         road = self.make_room("The Old Road")
         self.ysmay = self.make_player("Ysmay", room=road)
         encounter = CombatEncounterFactory(room=road)
@@ -610,10 +621,11 @@ class SizingUpAStandoffWithTechniques(JourneyCase):
         told = self.telnet(self.ysmay, "standoff")
 
         self.assertIn("Road Bandits", told)
-        self.assertRegex(told, r"press Show of Power with Thunderclap: \w+")
-        self.assertRegex(told, r"press Show of Power with Gale: \w+")
+        head = r"\[\S+ · \w+ \((?:[+-]\d+|0)\)\]"
+        self.assertRegex(told, rf"press Show of Power with Thunderclap: {head}")
+        self.assertRegex(told, rf"press Show of Power with Gale: {head}")
         self.assertNotRegex(told, r"press Show of Power: ")
-        self.assertRegex(told, r"press Hard Stare: \w+")
+        self.assertRegex(told, rf"press Hard Stare: {head}")
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)

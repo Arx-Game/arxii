@@ -30,6 +30,7 @@ const TRACK_BEAT: GroupBeatResult = {
         reasons: [],
         rolls_check: false,
         feeds: [],
+        check_card: null,
       },
     ],
     ballots: [],

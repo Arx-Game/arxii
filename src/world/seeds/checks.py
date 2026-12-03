@@ -100,9 +100,8 @@ _OUTCOMES: tuple[tuple[str, int], ...] = tuple(CANONICAL_OUTCOME_LEVELS.items())
 #
 # The -6 chart keeps a 1/100 success and -5 keeps 5/100, preserving the "chip,
 # don't whiff" design (#2707). Charts -7 and -8 go below that: -7 has no Success
-# (1) but keeps Partial Success (0); -8 has only varieties of failure. They carry
-# placeholder names ("Failure -7", "Impossible") for the owner to author, and their
-# odds are example rows. A check on either is listed to the player labelled
+# (1) but keeps Partial Success (0); -8 has only varieties of failure. Their odds
+# are example rows. A check on either is listed to the player labelled
 # Impossible (chart_has_success_outcomes is False), not dropped. Enough modifiers
 # lift a check off them like any other chart (#4723).
 #
@@ -190,8 +189,23 @@ _INEVITABLE_BANDS: tuple[tuple[str, int, int], ...] = (
     ("Success", 1, 50),
     (_CRITICAL_SUCCESS, 51, 100),
 )
-# Placeholder names for the two deepest charts, for the owner to author (#4593).
-_CHART_NAMES: dict[int, str] = {-7: "Failure -7", -8: "Impossible"}
+_CHART_NAMES: dict[int, str] = {
+    6: "Trivial",
+    5: "Trivial",
+    4: "Easy",
+    3: "Easy",
+    2: "Normal",
+    1: "Normal",
+    0: "Hard",
+    -1: "Hard",
+    -2: "Daunting",
+    -3: "Daunting",
+    -4: "Daunting",
+    -5: "Harrowing",
+    -6: "Harrowing",
+    -7: "Impossible",
+    -8: "Impossible",
+}
 _CHARTS: tuple[tuple[int, tuple[tuple[str, int, int], ...]], ...] = (
     (-8, _IMPOSSIBLE_BANDS),
     (-7, _FAILURE_SEVEN_BANDS),
@@ -240,9 +254,7 @@ def seed_check_resolution_tables() -> None:
     for rank_difference, bands in _CHARTS:
         chart, _ = ResultChart.objects.get_or_create(
             rank_difference=rank_difference,
-            defaults={
-                "name": _CHART_NAMES.get(rank_difference, f"Difficulty {rank_difference:+d}")
-            },
+            defaults={"name": _CHART_NAMES[rank_difference]},
         )
         for outcome_name, min_roll, max_roll in bands:
             ResultChartOutcome.objects.get_or_create(

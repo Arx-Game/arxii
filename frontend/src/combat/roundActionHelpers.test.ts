@@ -6,7 +6,7 @@ function entry(registryKey: string, description: string, met = true): PlayerActi
     backend: 'registry',
     display_name: registryKey,
     description,
-    difficulty: null,
+    check_card: null,
     prerequisite_met: met,
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Standard' },

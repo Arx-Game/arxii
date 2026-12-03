@@ -298,6 +298,8 @@ vi.mock('@/magic/queries', () => ({
 vi.mock('@/checks/queries', () => ({
   usePlayerCheckTypeCatalog: vi.fn(() => ({ data: [] })),
   useMyCheckCalls: vi.fn(() => ({ data: [] })),
+  useDifficultyWords: vi.fn(() => ({ data: [] })),
+  useCheckCard: vi.fn(() => ({ data: undefined })),
 }));
 
 // ---------------------------------------------------------------------------

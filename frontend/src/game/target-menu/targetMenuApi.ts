@@ -44,11 +44,6 @@ export interface TargetMenuEntry {
   candidates: TargetMenuCandidate[];
   next_candidate_cursor?: string | null;
   action: PlayerAction | null;
-  risk: {
-    known: boolean;
-    character_loss_possible: boolean | null;
-    outcomes: { stage: string; tier: string; character_loss: boolean }[];
-  } | null;
 }
 
 export interface TargetMenuData {

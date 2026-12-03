@@ -12,16 +12,12 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from world.checks.services import (
-    collect_check_modifiers,
-    level_opposition,
-    preview_check_difficulty,
-)
+from world.checks.display import describe_check
+from world.checks.modifier_values import ValueTable, load_value_table
+from world.checks.services import collect_check_modifiers, level_opposition
 from world.checks.types import ModifierBreakdown
 from world.combat.constants import CauseKind, ParticipantStatus
 from world.combat.morale import OpponentMoraleState, morale_state_for
-from world.mechanics.constants import DifficultyIndicator
-from world.mechanics.services import difficulty_indicator_for_rank_difference
 from world.progression.selectors import current_path_for_character
 from world.standoffs.constants import LIVE_GROUP_STATES, RevealKind
 from world.standoffs.models import (
@@ -48,6 +44,7 @@ from world.standoffs.services.verbs import (
     hidden_things,
     morale_terms_ease,
     press_grade,
+    standoff_situation,
     targeted_properties_by_capability,
     terms_difficulty,
 )
@@ -56,6 +53,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.display import CheckCard
     from world.checks.models import CheckType
     from world.checks.social_target import SocialDifficulty
     from world.checks.types import ExtraTraitTerm, ModifierContribution
@@ -82,8 +80,7 @@ class GroupView:
     drives: list[DriveView]
     revealed_faction_rules: list[str]
     read_check: str
-    read_grade: str
-    read_grade_label: str
+    read_card: CheckCard | None
     morale_state: str = OpponentMoraleState.STEADY
     terms_morale_ease: int = 0
     emboldened: bool = False
@@ -102,25 +99,23 @@ class ApproachView:
     approach_id: int
     group_id: int
     name: str
-    grade: str
-    grade_label: str
+    card: CheckCard
     check_caption: str
     levers: list[LeverView]
     hits_revealed_drive: bool
     casts_technique: bool = False
     refusal: str = ""
-    # A casting approach's grade per display technique: each technique's skill term changes
-    # the roll, so the grade shown for a picked technique must carry it (#4450).
+    # A casting approach's card per display technique: each technique's skill term changes
+    # the roll, so the card shown for a picked technique must carry it (#4450).
     technique_grades: list[TechniqueGradeView] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class TechniqueGradeView:
-    """A casting approach's grade when pressed with one display technique."""
+    """A casting approach's card when pressed with one display technique."""
 
     technique_id: int
-    grade: str
-    grade_label: str
+    card: CheckCard
 
 
 @dataclass(frozen=True)
@@ -137,8 +132,7 @@ class TermsView:
     name: str
     group_id: int
     description: str
-    grade: str
-    grade_label: str
+    card: CheckCard
     critical_label: str = ""
     levers: list[LeverView] = field(default_factory=list)
     refusal: str = ""
@@ -163,29 +157,31 @@ class StandoffView:
     display_techniques: list[DisplayTechniqueView] = field(default_factory=list)
 
 
-def grade_label(grade: str) -> str:
-    """The human label of a ``DifficultyIndicator`` value (``very_hard`` -> "Very Hard")."""
-    return DifficultyIndicator(grade).label if grade else ""
-
-
 # A check type's skill terms as a cache key: (trait id, weight) per term.
 _TermsKey = tuple[tuple[int, Decimal], ...]
 
 
 @dataclass
 class _Grader:
-    """Grades one viewer's checks for one build; its dicts live and die with that build.
+    """Builds one viewer's check cards for one build; its dicts live and die with that build.
 
-    The roll's own modifier total feeds the preview, so the shown grade matches the roll.
-    ``base_breakdowns`` holds the viewer's gathered modifiers per (check type, skill terms) and
-    ``graded`` the finished grade per (check type, skill terms, difficulty, modifiers). The
-    roll passes the social contributions as ``extra_contributions``, so they join the same
-    tapered piles (#4594); the preview counts them the same way.
+    The card is read from the roll's own inputs: the viewer's gathered modifiers plus the
+    verb's social contributions, passed as the card's ``breakdown`` so the modifier total the
+    card reads is the one the roll adds. The roll passes the social contributions as
+    ``extra_contributions``, so they join the same tapered piles (#4594).
+    ``base_breakdowns`` holds the viewer's gathered modifiers per (check type, skill terms)
+    and ``graded`` the finished card per (check type, skill terms, difficulty, the social
+    contributions). ``value_table`` is what each modifier size is worth, loaded for the first
+    card and shared by the rest. These cards carry no outcome rows, so there are no hidden
+    outcome ids to share.
     """
 
     sheet: CharacterSheet
+    value_table: ValueTable | None = None
     base_breakdowns: dict[tuple[int, _TermsKey], ModifierBreakdown] = field(default_factory=dict)
-    graded: dict[tuple[int, _TermsKey, int, int], str] = field(default_factory=dict)
+    graded: dict[tuple[int, _TermsKey, int, tuple[ModifierContribution, ...]], CheckCard] = field(
+        default_factory=dict
+    )
 
     def grade(
         self,
@@ -193,8 +189,8 @@ class _Grader:
         difficulty: int,
         contributions: list[ModifierContribution],
         extra_traits: Sequence[ExtraTraitTerm] = (),
-    ) -> str:
-        """The shown grade. ``extra_traits`` are the roll's skill terms (a display cast's)."""
+    ) -> CheckCard:
+        """The shown card. ``extra_traits`` are the roll's skill terms (a display cast's)."""
         terms_key = tuple((term.trait.pk, term.weight) for term in extra_traits)
         base_key = (check_type.pk, terms_key)
         if base_key not in self.base_breakdowns:
@@ -202,15 +198,21 @@ class _Grader:
                 self.sheet, check_type, extra_traits=extra_traits
             )
         base = self.base_breakdowns[base_key]
-        extra = ModifierBreakdown(
-            contributions=[*base.contributions, *contributions], tapers=base.tapers
-        ).extra_modifiers_total
-        key = (*base_key, difficulty, extra)
+        key = (*base_key, difficulty, tuple(contributions))
         if key not in self.graded:
-            rank = preview_check_difficulty(
-                self.sheet.character, check_type, difficulty, extra, extra_traits=extra_traits
+            if self.value_table is None:
+                self.value_table = load_value_table()
+            self.graded[key] = describe_check(
+                self.sheet.character,
+                check_type,
+                difficulty,
+                breakdown=ModifierBreakdown(
+                    contributions=[*base.contributions, *contributions], tapers=base.tapers
+                ),
+                extra_traits=extra_traits,
+                situation_ctx=standoff_situation(self.sheet),
+                value_table=self.value_table,
             )
-            self.graded[key] = difficulty_indicator_for_rank_difference(rank).value
         return self.graded[key]
 
 
@@ -250,7 +252,7 @@ def _group_view(  # noqa: PLR0913 - one viewer-and-group context, built once per
     viewer: CharacterSheet,
     member_count: int,
     hidden_count: int,
-    read: tuple[str, str] = ("", ""),
+    read: tuple[str, CheckCard | None] = ("", None),
     morale_state: str = OpponentMoraleState.STEADY,
     terms_morale_ease: int = 0,
 ) -> GroupView:
@@ -282,8 +284,7 @@ def _group_view(  # noqa: PLR0913 - one viewer-and-group context, built once per
             shared_rule_ids=facts.shared_rule_ids,
         ),
         read_check=read[0],
-        read_grade=read[1],
-        read_grade_label=grade_label(read[1]),
+        read_card=read[1],
         morale_state=morale_state,
         terms_morale_ease=terms_morale_ease,
         emboldened=group.emboldened_bands > 0,
@@ -394,7 +395,7 @@ def build_standoff_view(
 ) -> StandoffView | None:
     """The standoff as ``viewer_sheet`` may see it; None when there is no standoff.
 
-    A casting approach carries one grade per display technique, each graded with that
+    A casting approach carries one card per display technique, each read with that
     technique's skill term, the same term its press rolls with.
 
     Everything a group needs is read once per (group, viewer) and shared by every
@@ -510,13 +511,13 @@ class _Spoken:
     regard: list[LeverView]
 
 
-def _read_grade(config: StandoffConfig, ctx, grader: _Grader) -> tuple[str, str]:
-    """Return the configured read check and its grade when a group can be read."""
+def _read_grade(config: StandoffConfig, ctx, grader: _Grader) -> tuple[str, CheckCard | None]:
+    """Return the configured read check and its card when a group can be read."""
     check_type = config.read_check_type
     if check_type is None:
-        return "", ""
+        return "", None
     if ctx is None:
-        return check_type.name, ""
+        return check_type.name, None
     difficulty = level_opposition(check_type, level=ctx.level, character=ctx.first.objectdb)
     return check_type.name, grader.grade(check_type, difficulty, [])
 
@@ -533,9 +534,9 @@ def _append_approaches(  # noqa: PLR0913 - one approach-list build context
     spoken: _Spoken,
     display_terms: dict[int, tuple[ExtraTraitTerm, ...]],
 ) -> None:
-    """Add all available approach grades for one group.
+    """Add all available approach cards for one group.
 
-    A casting approach also gets a grade per display technique, graded with that technique's
+    A casting approach also gets a card per display technique, read with that technique's
     skill terms (``display_terms``, by technique id): the terms its display cast rolls with.
 
     A verbal approach the language gate refuses is still listed and graded, with the
@@ -543,7 +544,7 @@ def _append_approaches(  # noqa: PLR0913 - one approach-list build context
     """
     for approach in approaches:
         graded, hits, targeted = press_grade(group, viewer, approach, ctx, targeted_by_capability)
-        grade = grader.grade(approach.check_type, graded.difficulty, graded.contributions)
+        card = grader.grade(approach.check_type, graded.difficulty, graded.contributions)
         technique_grades = (
             [
                 _technique_grade(approach, graded, grader, technique_id, terms)
@@ -559,8 +560,7 @@ def _append_approaches(  # noqa: PLR0913 - one approach-list build context
                 approach_id=approach.pk,
                 group_id=group.pk,
                 name=approach.name,
-                grade=grade,
-                grade_label=grade_label(grade),
+                card=card,
                 check_caption=_approach_caption(approach),
                 levers=levers,
                 hits_revealed_drive=hits_drive,
@@ -578,9 +578,9 @@ def _technique_grade(
     technique_id: int,
     terms: Sequence[ExtraTraitTerm],
 ) -> TechniqueGradeView:
-    """The approach's grade when pressed with the technique whose skill terms are ``terms``."""
-    grade = grader.grade(approach.check_type, graded.difficulty, graded.contributions, terms)
-    return TechniqueGradeView(technique_id, grade, grade_label(grade))
+    """The approach's card when pressed with the technique whose skill terms are ``terms``."""
+    card = grader.grade(approach.check_type, graded.difficulty, graded.contributions, terms)
+    return TechniqueGradeView(technique_id, card)
 
 
 def _append_terms(  # noqa: PLR0913 - one terms-list build context
@@ -594,7 +594,7 @@ def _append_terms(  # noqa: PLR0913 - one terms-list build context
     grader: _Grader,
     spoken: _Spoken,
 ) -> None:
-    """Add visible terms grades for one group (a refused one keeps its grade and reason)."""
+    """Add visible terms cards for one group (a refused one keeps its card and reason)."""
     check_type = config.terms_check_type
     if check_type is None:
         return
@@ -603,15 +603,14 @@ def _append_terms(  # noqa: PLR0913 - one terms-list build context
         if terms.required_drive_id is not None and terms.required_drive_id not in revealed_props:
             continue
         graded = terms_difficulty(group, viewer, terms, ctx, config)
-        grade = grader.grade(check_type, graded.difficulty, graded.contributions)
+        card = grader.grade(check_type, graded.difficulty, graded.contributions)
         view.terms.append(
             TermsView(
                 terms_id=terms.pk,
                 name=terms.name,
                 group_id=group.pk,
                 description=terms.description,
-                grade=grade,
-                grade_label=grade_label(grade),
+                card=card,
                 critical_label=terms.get_critical_effect_display(),
                 levers=list(spoken.regard),
                 refusal=spoken.terms,

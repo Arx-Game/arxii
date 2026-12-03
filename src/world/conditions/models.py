@@ -10,6 +10,7 @@ Design doc: docs/plans/2026-01-25-conditions-models-design.md
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -19,11 +20,12 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils.functional import cached_property
 
-from core.managers import ArxSharedMemoryManager
+from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
+from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.conditions.constants import (
@@ -249,7 +251,7 @@ class DamageType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 # =============================================================================
 
 
-class ConditionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, SharedMemoryModel):
     """
     Definition of a condition type.
 
@@ -786,14 +788,24 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return cls.objects.get_by_natural_key(name)
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_stages(self) -> list[ConditionStage]:
-        """Fallback for Prefetch(..., to_attr='cached_stages').
+        """This condition's stages (ADR-0298).
 
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
+        Fed cold by a ``Prefetch(..., to_attr='cached_stages')``; this body is the
+        fallback for a lone instance. A stage's save or delete clears it through
+        ``ConditionStage.related_cache_fields``.
         """
         return list(self.stages.all())
+
+    @PrunedCachedProperty
+    def cached_check_modifiers(self) -> list[ConditionCheckModifier]:
+        """This condition's check modifiers for all stages (ADR-0298).
+
+        A row's save or delete clears it through
+        ``ConditionCheckModifier.related_cache_fields``.
+        """
+        return list(self.conditioncheckmodifier_set.order_by("pk"))
 
     @PrunedCachedProperty
     def cached_damage_dealt_modifiers(self) -> list[ConditionDamageDealtModifier]:
@@ -816,7 +828,9 @@ class ConditionStageManager(NaturalKeyManager):
     """Manager for ConditionStage with natural key support, plus cached_all() (#1871)."""
 
 
-class ConditionStage(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class ConditionStage(
+    NaturalKeyMixin, RelatedCacheClearingMixin, CreditedContent, SharedMemoryModel
+):
     """
     A stage in a progressive condition.
 
@@ -982,6 +996,18 @@ class ConditionStage(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 }
             )
 
+    # Clears the condition's cached_stages on save and delete (ADR-0298).
+    related_cache_fields: ClassVar[list[str]] = ["condition"]
+
+    @PrunedCachedProperty
+    def cached_check_modifiers(self) -> list[ConditionCheckModifier]:
+        """This stage's check modifiers (ADR-0298).
+
+        A row's save or delete clears it through
+        ``ConditionCheckModifier.related_cache_fields``.
+        """
+        return list(self.conditioncheckmodifier_set.order_by("pk"))
+
     @PrunedCachedProperty
     def cached_damage_dealt_modifiers(self) -> list[ConditionDamageDealtModifier]:
         """This row's outgoing-damage modifiers (#4742, ADR-0298).
@@ -1022,6 +1048,60 @@ class ConditionStageOnEntry(SharedMemoryModel):
 # =============================================================================
 # Condition Effects - Abstract Base
 # =============================================================================
+
+
+class OwnerCachedQuerySet(ArxSharedMemoryQuerySet):
+    """Queryset writes to effect rows their condition or stage caches (ADR-0298).
+
+    These rows are not identity-mapped, so a queryset write never reaches the instances in
+    an owner's cached list, and it calls no model ``save()`` or ``delete()``: the owners'
+    caches are cleared here.
+    """
+
+    def delete(self) -> tuple[int, dict[str, int]]:
+        rows = list(self)
+        result = super().delete()
+        _clear_owner_caches(rows)
+        return result
+
+    delete.alters_data = True
+    delete.queryset_only = True
+
+    def update_with_reason(self, *, reason: str, **kwargs: Any) -> int:
+        rows = list(self)
+        updated = super().update_with_reason(reason=reason, **kwargs)
+        # Both the owners the rows had and the ones they have now.
+        _clear_owner_caches([*rows, *self.model.objects.filter(pk__in=[r.pk for r in rows])])
+        return updated
+
+    def bulk_update_with_reason(
+        self,
+        objs: Iterable[Any],
+        fields: Iterable[str],
+        batch_size: int | None = None,
+        *,
+        reason: str,
+    ) -> int:
+        rows = list(objs)
+        updated = super().bulk_update_with_reason(rows, fields, batch_size, reason=reason)
+        _clear_owner_caches(rows)
+        return updated
+
+    def bulk_create(self, objs: Iterable[Any], *args: Any, **kwargs: Any) -> list[Any]:
+        created = super().bulk_create(objs, *args, **kwargs)
+        _clear_owner_caches(created)
+        return created
+
+
+def _clear_owner_caches(rows: Iterable[RelatedCacheClearingMixin]) -> None:
+    for row in rows:
+        row.clear_related_caches()
+
+
+class OwnerCachedEffectManager(NaturalKeyManager):
+    """The manager of an effect model whose rows are cached on their condition or stage."""
+
+    _queryset_class = OwnerCachedQuerySet
 
 
 class ConditionOrStageEffect(models.Model):
@@ -1213,7 +1293,7 @@ class ConditionModifierEffect(NaturalKeyMixin, ConditionOrStageEffect, DerivedAm
             raise ValidationError(errors)
 
 
-class ConditionCheckModifier(NaturalKeyMixin, ConditionOrStageEffect):
+class ConditionCheckModifier(NaturalKeyMixin, RelatedCacheClearingMixin, ConditionOrStageEffect):
     """
     Defines how a condition modifies checks.
 
@@ -1246,7 +1326,10 @@ class ConditionCheckModifier(NaturalKeyMixin, ConditionOrStageEffect):
         help_text="Flat modifier (positive = bonus, negative = penalty)",
     )
 
-    objects = NaturalKeyManager()
+    objects = OwnerCachedEffectManager()
+
+    # Clears the owner's cached_check_modifiers on save and delete (ADR-0298).
+    related_cache_fields: ClassVar[list[str]] = ["condition", "stage"]
 
     class NaturalKeyConfig:
         fields = ["condition", "stage", "check_type", "check_category"]
@@ -1405,7 +1488,7 @@ class ConditionDamageDealtModifier(
         ),
     )
 
-    objects = NaturalKeyManager()
+    objects = OwnerCachedEffectManager()
 
     # Clears the owner's cached_damage_dealt_modifiers on save/delete (ADR-0298).
     related_cache_fields: ClassVar[list[str]] = ["condition", "stage"]

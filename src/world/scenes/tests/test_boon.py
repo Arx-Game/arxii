@@ -14,6 +14,7 @@ from actions.constants import ResolutionPhase
 from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_double_recordable
 from world.currency.services import get_or_create_purse
 from world.relationships.models import AffectionShift
 from world.scenes.action_constants import BoonKind, BoonSumTier
@@ -62,6 +63,7 @@ def _success_resolution(success: bool = True) -> PendingActionResolution:
     check_result.success_level = 1 if success else -1
     check_result.outcome = None
     check_result.outcome_name = "Success" if success else "Failure"
+    make_check_double_recordable(check_result)
     return PendingActionResolution(
         template_id=1,
         character_id=1,

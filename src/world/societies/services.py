@@ -68,6 +68,8 @@ def _maybe_open_witness_window(
     listed, and the deed carries at least one ``DeedCrimeTag``. Untagged or
     private deeds never open a window.
 
+    A window hangs on a stored row, so an ephemeral scene's row opens none.
+
     One window per interaction, and its target keeps the FIRST entry it was
     opened for (``open_witness_window`` is idempotent per interaction). A
     shared event with several tagged participants therefore exposes only the
@@ -75,7 +77,7 @@ def _maybe_open_witness_window(
     awards one persona, so this is a documented limit, not a live bug. A
     group-crime producer needs a target per deed before it ships.
     """
-    if interaction is None or scene.location is None:
+    if interaction is None or interaction.is_unstored or scene.location is None:
         return
     from evennia_extensions.models import room_is_publicly_listed  # noqa: PLC0415
     from world.justice.models import DeedCrimeTag  # noqa: PLC0415

@@ -23,6 +23,20 @@ REMOVED_BY_GM_MESSAGE = "A GM removed you from this fight."
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
 
 
+def fighting_seat(sheet: CharacterSheet) -> CombatParticipant | None:
+    """The sheet's active seat in an uncompleted encounter, if they are in a fight."""
+    return (
+        CombatParticipant.objects.filter(
+            character_sheet=sheet,
+            status=ParticipantStatus.ACTIVE,
+            encounter__completed_at__isnull=True,
+        )
+        .select_related("encounter")
+        .order_by("pk")
+        .first()
+    )
+
+
 def _create_participant(
     encounter: CombatEncounter,
     character_sheet: CharacterSheet,

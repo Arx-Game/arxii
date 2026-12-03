@@ -21,13 +21,18 @@ or no longer standing in the right room for.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from django.db.models import Min
 from django.utils import timezone
 
+from actions.types import WeightedConsequence
+from world.checks.display import describe_check
+from world.checks.types import ModifierBreakdown
 from world.missions.constants import (
     GROUP_VOTE_TIMEOUT_SECONDS,
     ConflictMode,
@@ -38,12 +43,18 @@ from world.missions.models import (
     MissionDeedRecord,
     MissionGroupBallot,
     MissionOptionRoute,
+    MissionOptionRouteCandidate,
     MissionParticipant,
     MissionTrackProgress,
 )
+from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.invocation import beat_invocation, option_rolls_check
 from world.missions.services.multiplayer import build_group_option_list, resolve_group_node
-from world.missions.services.resolution import build_option_list, resolve_option
+from world.missions.services.resolution import (
+    build_option_list,
+    option_check_difficulty,
+    resolve_option,
+)
 from world.missions.types import (
     BeatOption,
     BeatView,
@@ -66,12 +77,14 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.display import CheckCard
     from world.missions.models import (
         MissionInstance,
         MissionNode,
         MissionParticipant,
         MissionRunTale,
     )
+    from world.traits.models import CheckOutcome
 
 
 class BeatActionError(ValueError):
@@ -106,6 +119,7 @@ _ERR_OPTION_NOT_LIVE = (
 )
 _ERR_NO_ROLL_TO_INVOKE = "That option rolls no check, so there is nothing to call on favor for."
 _ERR_PAUSED_FOR_ENCOUNTER = "A fight is in progress; the scenario continues when it ends."
+_ERR_PAUSED_FOR_DISCONNECT = "This mission is paused because someone in the party left the game."
 _ERR_RUN_NOT_TERMINAL = (
     "This mission hasn't ended yet — you can only tell the tale of a completed or abandoned run."
 )
@@ -277,6 +291,19 @@ def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:
     )
 
 
+def _paused_message(instance: MissionInstance) -> str:
+    """Why a paused run takes no pick: a scenario fight is on (an ENCOUNTER option's pick
+    left a deed with no result), or else a participant disconnected."""
+    return _ERR_PAUSED_FOR_ENCOUNTER if _fight_pause_on(instance) else _ERR_PAUSED_FOR_DISCONNECT
+
+
+def _fight_pause_on(instance: MissionInstance) -> bool:
+    """Whether a scenario fight holds ``instance`` paused: an ENCOUNTER pick has no result."""
+    return MissionDeedRecord.objects.filter(
+        instance=instance, outcome__isnull=True, option__option_kind=OptionKind.ENCOUNTER
+    ).exists()
+
+
 def _track_view(instance: MissionInstance, node: MissionNode) -> TrackView | None:
     """The party's-eye view of a track node's progress (#3568); None off a track node.
 
@@ -306,9 +333,71 @@ def _beat_options(
 ) -> tuple[BeatOption, ...]:
     """The beat's options flattened for ``viewer``, their kindled feeds read in one pass."""
     feeds = _kindled_feeds(instance, presented, viewer)
+    route_rows = _route_rows_by_option(presented)
     return tuple(
-        _beat_option(option, viewer, feed) for option, feed in zip(presented, feeds, strict=True)
+        _beat_option(option, instance, viewer, feed, route_rows.get(option.option.pk, ()))
+        for option, feed in zip(presented, feeds, strict=True)
     )
+
+
+@dataclass
+class _RouteRow(WeightedConsequence):
+    """A route's consequence, at the success level its route is picked for.
+
+    A route is picked by the tier rolled, whatever tier its consequence row names, so the
+    row sits at the route's tier. ``outcome_tier`` is the only property overridden.
+    """
+
+    tier: CheckOutcome
+
+    @property
+    def outcome_tier(self) -> CheckOutcome:
+        return self.tier
+
+
+def _route_rows_by_option(presented: Sequence[PresentedOption]) -> dict[int, list[_RouteRow]]:
+    """What each option's routes lead to, as rows of its check card, by option id.
+
+    A route holds one consequence, so a plain route is one row at its tier. A random-set
+    route draws a candidate by weight, so each candidate is a row at that tier, weighted by
+    its draw weight and carrying its own consequence or else the route's. A route or
+    candidate with no consequence has no row. Two queries for the whole beat.
+    """
+    option_ids = {
+        row.option.pk for row in presented if row.check_type is not None and option_rolls_check(row)
+    }
+    if not option_ids:
+        return {}
+    routes = list(
+        MissionOptionRoute.objects.filter(
+            option_id__in=option_ids, outcome_tier__isnull=False
+        ).select_related("outcome_tier", "consequence")
+    )
+    candidates: dict[int, list[MissionOptionRouteCandidate]] = {}
+    for candidate in MissionOptionRouteCandidate.objects.filter(
+        route_id__in=[route.pk for route in routes if route.is_random_set]
+    ).select_related("consequence"):
+        candidates.setdefault(candidate.route_id, []).append(candidate)
+    rows: dict[int, list[_RouteRow]] = {}
+    for route in routes:
+        if route.is_random_set:
+            drawn = [
+                (candidate.consequence or route.consequence, candidate.weight)
+                for candidate in candidates.get(route.pk, [])
+            ]
+        else:
+            drawn = [(route.consequence, 1)]
+        rows.setdefault(route.option_id, []).extend(
+            _RouteRow(
+                consequence=consequence,
+                weight=weight,
+                character_loss=consequence.character_loss,
+                tier=route.outcome_tier,
+            )
+            for consequence, weight in drawn
+            if consequence is not None
+        )
+    return rows
 
 
 def _kindled_feeds(
@@ -366,10 +455,35 @@ def _kindled_feeds(
     return feeds
 
 
+def _option_check_card(
+    presented: PresentedOption, instance: MissionInstance, rows: Sequence[WeightedConsequence] = ()
+) -> CheckCard | None:
+    """The card for the check ``presented`` rolls, as its owner will roll it; None when it rolls
+    nothing.
+
+    The roll is a bare ``perform_check`` at ``option_check_difficulty``, so the card gathers no
+    modifiers (an empty breakdown). ``rows`` are what the option's routes lead to
+    (``_route_rows_by_option``), so each level lists its outcome and a level that can kill
+    is marked.
+    """
+    if presented.check_type is None or not option_rolls_check(presented):
+        return None
+    return describe_check(
+        presented.owner,
+        presented.check_type,
+        option_check_difficulty(presented.option, instance),
+        rows,
+        breakdown=ModifierBreakdown(),
+        situation_ctx=mission_situation_ctx(presented.owner, instance),
+    )
+
+
 def _beat_option(
     presented: PresentedOption,
+    instance: MissionInstance,
     viewer: ObjectDB | None = None,
     feeds: tuple[KindledFeed, ...] = (),
+    route_rows: Sequence[WeightedConsequence] = (),
 ) -> BeatOption:
     """Flatten ``presented`` for the player API.
 
@@ -389,6 +503,7 @@ def _beat_option(
         reasons=presented.reasons if own else (),
         rolls_check=option_rolls_check(presented),
         feeds=feeds if own else (),
+        check_card=_option_check_card(presented, instance, route_rows),
     )
 
 
@@ -442,7 +557,7 @@ def resolve_beat_option(
     unpauses it.
     """
     if instance.is_paused:
-        raise BeatActionError(_ERR_PAUSED_FOR_ENCOUNTER)
+        raise BeatActionError(_paused_message(instance))
     participant = participant_for(instance, character)
     node = instance.current_node
     if node is None or instance.status != MissionStatus.ACTIVE:
@@ -493,6 +608,7 @@ def resolve_beat_option(
             body=story_text,
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission beat resolved (instance #{instance.pk}).",
+            frame_tags={"roll_result": True},
         )
     location = character.location
     if location is not None:
@@ -505,12 +621,24 @@ def resolve_beat_option(
         is_terminal=is_terminal,
         next_beat=None if is_terminal else beat_for(instance, character),
         epilogue=instance.template.epilogue if is_terminal else "",
-        invocation=(
-            beat_invocation(report.invocation, report.check_result)
-            if report.invocation is not None and report.check_result is not None
-            else None
-        ),
+        invocation=(beat_invocation(report.invocation) if report.invocation is not None else None),
+        check_line=_option_check_line(presented, report, sheet),
     )
+
+
+def _option_check_line(
+    presented: PresentedOption, report: OptionRollReport, sheet: CharacterSheet | None
+) -> dict[str, Any] | None:
+    """The check line of the option's own roll, or None when it rolled nothing.
+
+    A mission option's roll writes no Interaction, so no stored row holds it; its line returns
+    in the action's own response, built by the shared line builder.
+    """
+    if sheet is None or report.check_result is None or not option_rolls_check(presented):
+        return None
+    from world.checks.serializers import rolled_check_line  # noqa: PLC0415
+
+    return rolled_check_line(report.check_result, sheet)
 
 
 def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, template_name: str) -> str:
@@ -926,37 +1054,86 @@ def declare_support_play(
     )
 
 
-def maybe_pause_mission_for_disconnect(character_sheet: CharacterSheet) -> None:
-    """Pause every active MissionInstance the character currently participates
-    in, on disconnect (#1899).
+def settle_mission_pause(
+    character_sheet: CharacterSheet, *, leaving_session: object = None
+) -> None:
+    """Pause or resume every active MissionInstance ``character_sheet`` takes part in, by who
+    is present (#1899, #5373).
 
-    No scale exception — missions don't reach battle-scale participant counts.
-    Pauses *all* matching instances, not just the first: nothing in
-    world/missions/services/run.py prevents a character being an ACTIVE
-    participant in more than one MissionInstance concurrently, so a naive
-    .first() would silently leave a second concurrent mission unpaused.
+    The one rule for a pause that follows presence: a run is paused while any member of its
+    party is away, and resumes once every member is here. A member is here when the account
+    that plays the character (``current_player_of``: the borrower of a lent NPC, else the
+    holder of its tenure) has a session, whichever of its characters that session is on, and
+    an account counts once however many of its characters are in the party. A character
+    nobody plays is away. It runs when a character connects and when one disconnects, so a
+    reload (a connection dropping and returning) never leaves a run paused.
+    The runs settled are those any character that account plays takes part in, since one
+    of them connecting or leaving changes whether the player is here.
+    ``leaving_session`` is the session an unpuppeting hook was called for: the Server still
+    lists it on the account, and it no longer counts. A run a scenario fight holds paused
+    (``_fight_pause_on``) is left as it is: the fight's end lifts that one
+    (``encounter_option``).
 
-    Deliberately per-instance ``.save(update_fields=...)`` rather than a bulk
-    ``.filter(...).update(...)``: MissionInstance is a SharedMemoryModel
-    (idmapper). A bulk queryset ``.update()`` writes the DB row directly and
-    bypasses the identity map, so an already-cached MissionInstance Python
-    object (e.g. one a caller elsewhere in the process is still holding) never
-    sees ``is_paused`` flip — confirmed empirically: the DB row shows
-    ``is_paused=True`` right after a bulk update, but the process's cached
-    instance (and thus ``refresh_from_db()`` on it, since idmapper's
-    model-construction hook returns the pre-existing cached object rather than
-    applying the freshly queried row) still reads ``False``. Loading each
-    instance and calling ``.save()`` goes through SharedMemoryModel's
-    post-save cache refresh instead, so the in-memory singleton is updated
-    too. The instance count here is bounded by one character's concurrent
-    mission count (small), so the extra queries are cheap.
+    All matching instances are settled, not just the first: nothing in
+    world/missions/services/run.py prevents a character being an ACTIVE participant in more
+    than one MissionInstance concurrently.
+
+    Each instance is written with a per-instance ``.save(update_fields=...)``, never a bulk
+    ``.update()``: MissionInstance is a SharedMemoryModel, and a bulk write bypasses the
+    identity map, so an already-cached instance would never see ``is_paused`` change. The
+    count is bounded by one character's concurrent missions, so the extra queries are cheap.
     """
     from world.missions.models import MissionInstance, MissionParticipant  # noqa: PLC0415
 
     instance_ids = MissionParticipant.objects.filter(
-        character=character_sheet,
+        character_id__in=_sheet_ids_played_with(character_sheet),
         instance__status=MissionStatus.ACTIVE,
     ).values_list("instance_id", flat=True)
     for instance in MissionInstance.objects.filter(pk__in=list(instance_ids)):
-        instance.is_paused = True
-        instance.save(update_fields=["is_paused"])
+        if _fight_pause_on(instance):
+            continue
+        absent = any(
+            not _is_here(member.character, leaving_session)
+            for member in instance.participants.select_related("character")
+        )
+        if instance.is_paused != absent:
+            instance.is_paused = absent
+            instance.save(update_fields=["is_paused"])
+
+
+def _is_here(sheet: CharacterSheet, leaving_session: object) -> bool:
+    """Whether the account that plays ``sheet`` has a session other than ``leaving_session``."""
+    from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
+
+    account = current_player_of(sheet)
+    if account is None:
+        return False
+    return any(session is not leaving_session for session in account.sessions.all())
+
+
+def _sheet_ids_played_with(sheet: CharacterSheet) -> set[int]:
+    """``sheet`` and every character the account that plays it plays now.
+
+    The characters whose tenure the account holds, and the lent NPCs it borrows.
+    """
+    from world.roster.models import RosterTenure  # noqa: PLC0415
+    from world.roster.services.npc_lending import (  # noqa: PLC0415
+        active_loans_touching,
+        current_player_of,
+    )
+
+    ids = {sheet.pk}
+    account = current_player_of(sheet)
+    if account is None:
+        return ids
+    ids.update(
+        RosterTenure.objects.filter(
+            player_data__account=account, end_date__isnull=True
+        ).values_list("roster_entry__character_sheet_id", flat=True)
+    )
+    ids.update(
+        loan.roster_entry.character_sheet_id
+        for loan in active_loans_touching(account, [])
+        if loan.borrower_id == account.pk
+    )
+    return ids

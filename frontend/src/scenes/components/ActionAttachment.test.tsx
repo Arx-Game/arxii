@@ -68,7 +68,7 @@ function makeAction(
     backend: 'registry',
     display_name: 'Test Action',
     description: '',
-    difficulty: null,
+    check_card: null,
     prerequisite_met: true,
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Standard' },

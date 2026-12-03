@@ -12,13 +12,15 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.definitions.scene_checks import SceneSelfCheckAction
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.outcome_models import ConsequenceOutcome
+from world.checks.test_helpers import set_size_worths
 from world.checks.types import CheckResult
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision, DifficultyChoice
@@ -77,6 +79,7 @@ def _pc_in_room(room, *, db_key: str):
 
 class SceneInvocationBase(TestCase):
     def setUp(self) -> None:
+        set_size_worths()
         self.success = CheckOutcomeFactory(name="Success", success_level=1)
         self.partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
         self.failure = CheckOutcomeFactory(name="Failure", success_level=-1)
@@ -136,17 +139,38 @@ class SelfCheckInvocationTests(SceneInvocationBase):
         )
 
         self.assertTrue(result.success, result.message)
-        self.assertEqual(recorder.rolls, [("Invocation", 75, 0), ("Perception", 60, 5)])
+        invocation, perception = recorder.rolls
+        self.assertEqual(invocation, ("Invocation", 75, 0))
+        # Hard is a rank gap from the roller's level, so only the bonus it carries is pinned.
+        self.assertEqual((perception[0], perception[2]), ("Perception", 5))
         name = self.persona.name
         lines = self._outcome_lines()
         self.assertEqual(lines[0], f"{name} calls on Fenwright Dead: [player line]")
         self.assertEqual(lines[1], f"{name}'s invocation: Partial Success.")
         self.assertIn("Perception", lines[2])
         # The bonus is in the roller's own result only, never in a room line.
-        self.assertIn("Fenwright Dead's favor (invocation: Partial Success): +5", result.message)
-        self.assertFalse(any("+5" in line for line in lines))
+        self.assertIn("Fenwright Dead's favor (invocation: Partial Success): Minor", result.message)
+        self.assertFalse(any("Minor" in line for line in lines))
         row = FavorInvocation.objects.get(character_sheet=self.sheet)
         self.assertEqual((row.scene, row.bonus), (self.scene, 5))
+
+    @tag("regression")
+    def test_the_invocations_outcome_row_carries_its_roll(self) -> None:
+        """Regression for #5373. The invocation's roll wrote a feed row and recorded nothing,
+        so the row had no check line."""
+        recorder = _RollRecorder([self.partial, self.success])
+
+        self._self_check(recorder, invoke_being_id=self.being.pk)
+
+        row = Interaction.objects.get(
+            mode=InteractionMode.OUTCOME, content__contains="invocation: Partial Success"
+        )
+        recorded = ConsequenceOutcome.objects.get(action_interaction=row)
+        self.assertEqual(recorded.check_type, self.invocation_type)
+        self.assertEqual(recorded.outcome, self.partial)
+        self.assertEqual(
+            [line.outcome for line in row.cached_action_check_outcomes], [self.partial]
+        )
 
     def test_secret_faith_room_line_omits_player_line(self) -> None:
         self._make_secret_faith()
@@ -164,6 +188,23 @@ class SelfCheckInvocationTests(SceneInvocationBase):
         # Failure adds nothing, and the roller still sees their own line.
         self.assertEqual(recorder.rolls[1][2], 0)
         self.assertIn(f"{name} calls on Fenwright Dead: [player line]", result.message)
+
+    @tag("regression")
+    def test_a_secret_faiths_row_records_the_roll_under_the_default_check(self) -> None:
+        """Regression for #5373. A being's own invocation check is named by staff, and the
+        room row's check line read that name, which a secret faith withholds."""
+        self._make_secret_faith()
+        self.being.invocation_check_type = CheckTypeFactory(name="Fenwright Rite")
+        self.being.save(update_fields=["invocation_check_type"])
+        recorder = _RollRecorder([self.partial, self.success])
+
+        self._self_check(recorder, invoke_being_id=self.being.pk)
+
+        row = Interaction.objects.get(
+            mode=InteractionMode.OUTCOME, content__contains="invocation: Partial Success"
+        )
+        recorded = ConsequenceOutcome.objects.get(action_interaction=row)
+        self.assertEqual(recorded.check_type, self.invocation_type)
 
     def test_refusal_rolls_nothing(self) -> None:
         stranger = WorshippedBeingFactory(name="River Spirit")
@@ -314,7 +355,7 @@ class InvokerPrivateLineTests(SceneInvocationBase):
 
     def test_the_invoker_sees_the_bonus(self) -> None:
         said = self._declare_and_accept([self.success, self.success])
-        self.assertIn("Fenwright Dead's favor (invocation: Success): +10", said)
+        self.assertIn("Fenwright Dead's favor (invocation: Success): Moderate", said)
 
     def test_a_refusal_at_accept_time_is_told(self) -> None:
         def _lose_favor() -> None:

@@ -49,6 +49,7 @@ interface RollLine {
 }
 interface OutcomeRow {
   summary: string;
+  modifiers: { label: string }[];
   roll_breakdown: { heading: string; lines: RollLine[]; result: string } | null;
 }
 
@@ -180,9 +181,7 @@ test.describe('thrown and enchanted Strikes (#5026)', () => {
     expect(hitRow.roll_breakdown?.lines[0].label).toBe('Thrown Combat');
     const toHitAdded = techniqueRow.roll_breakdown?.result.includes('+2 to hit') ?? false;
     if (toHitAdded) {
-      expect(hitRow.roll_breakdown?.lines).toContainEqual(
-        expect.objectContaining({ label: 'Wreathe the blade', detail: 'from the technique roll' })
-      );
+      expect(hitRow.modifiers.map((modifier) => modifier.label)).toContain('Wreathe the blade');
     }
     if (hitRow.roll_breakdown?.result.startsWith('Hit')) {
       expect(damageRow.roll_breakdown?.lines[0].label).toContain('thrown');

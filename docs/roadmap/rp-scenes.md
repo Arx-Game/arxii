@@ -498,6 +498,25 @@ friend flag or home to a stranger. Details: `docs/systems/appearance_and_identit
 Not built: a full persona sheet, per-viewer portraits, a GM or staff path to set someone else's face
 from the web (staff use the admin), description history.
 
+### One check display — DONE (#5373, ADR-5373-A, ADR-5373-B, ADR-5373-C)
+
+Every check a player makes or watches is now described by one service and drawn by one set of
+components. Previously each feature wrote its own difficulty text, modifier list and wheel, and one
+screen showed "difficulty 8".
+
+- **Built:** `describe_check` returns a check card (the chart's difficulty word and the whole rank gap,
+  the chance of each success level, the outcomes that can follow with a can-kill mark, and the
+  modifiers as size words). A recorded roll carries its rank gap and success level, so every
+  Interaction payload carries `check_lines` and the feed draws a roll as a check line. One selection
+  function draws every consequence, and one two-level wheel with one spin rule reaches everyone who can
+  see the roll's Interaction. A GM's six words are rank gaps from the running beat's target level, else
+  the roller's own level, and a GM sees the word each named roller will read before calling. Telnet
+  prints the same check head, and a challenge that can kill asks the player to send the command again.
+  A condition can be discovered, and an outcome applying an undiscovered one shows as hidden.
+- **Left for a later decision:** ten other systems still read the old fixed point total of each GM word
+  (`DIFFICULTY_VALUES`) as a bar.
+- **Docs:** `docs/systems/checks.md`, "One check display".
+
 ### Relationship Integration
 - (superseded by #3957) `RelationshipUpdate` and its `linked_interaction` FK / `reference_mode` are gone; prose about a tie is a journal entry about the other character, and a scene both parties posed in credits tie depth via `credit_scene_depth`
 
