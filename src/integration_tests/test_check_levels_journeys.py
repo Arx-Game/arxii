@@ -14,7 +14,8 @@ Expected words, gaps and refusals come from the issue's rules, not from what the
   used here, and the result charts are named by gap.
 - An opponent with a typed level has it. Left blank, it takes the named character's own, else
   the creature's, else the scene's, and a later change to the scene's level leaves it alone.
-  The same GM rank limit holds on a typed one.
+  The same GM rank limit holds on a typed one. An opponent's level stops at 30, so a beat above
+  that gives a level 30 opponent.
 """
 
 from __future__ import annotations
@@ -247,6 +248,14 @@ class ASceneHasALevel(JourneyCase):
         self.assert_level_set(AccountFactory(is_staff=True), 6)
         self.assertEqual(self.shown_levels(), {"Brute": 4})
         self.assertEqual(self.blank_level(self.gm_account), 6)
+
+        # A beat's level has no limit, and an opponent's stops at 30.
+        beat = BeatFactory(episode__chapter__story=StoryFactory(), target_level=40)
+        self.scene.running_beat = beat
+        self.scene.save(update_fields=["running_beat"])
+        self.assertEqual(self.blank_level(self.gm_account), 30)
+        self.telnet(self.ravenna, "encounter add Giant mook Brawlers")
+        self.assertEqual(self.shown_levels(), {"Brute": 4, "Giant": 30})
 
     def test_a_named_character_keeps_their_own_level(self) -> None:
         self.assert_level_set(self.gm_account, 4)

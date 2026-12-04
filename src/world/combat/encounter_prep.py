@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
+from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -79,14 +81,16 @@ def spawn_opponent_lines(
     aborting the whole roster - the mission-grant log-and-continue pattern.
 
     ``default_level`` (#5405) is the level a line takes when neither its named
-    character nor its creature template has one (a mission's level). Left None,
-    such a line takes the scene's level.
+    character nor its creature template has one (a mission's level), held at
+    ``MAX_CHALLENGE_LEVEL``. Left None, such a line takes the scene's level.
     """
     from world.areas.positioning.exceptions import PositionError  # noqa: PLC0415
     from world.combat.services import spawn_from_creature_template  # noqa: PLC0415
     from world.standoffs.services.placement import line_persona  # noqa: PLC0415
 
     room = encounter.room
+    if default_level is not None:
+        default_level = min(default_level, MAX_CHALLENGE_LEVEL)
     outcomes: list[dict[str, Any]] = []
     for line in lines:
         position = None

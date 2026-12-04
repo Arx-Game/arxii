@@ -20,6 +20,7 @@ from world.combat.services.encounter.completion import (
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
 from world.combat.services.npc.windup_narration import _broadcast_windup_fizzled
 from world.covenants.mentorship import effective_combat_level
+from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
 from world.scenes.constants import RoundStatus
 from world.scenes.level_services import scene_level
 
@@ -114,7 +115,9 @@ def resolve_opponent_level(
 
     The named character's own level, else the creature template's or companion
     archetype's, else the scene's (which is 1 with none declared). A character with
-    no class level counts as having none. The party's levels never set it.
+    no class level counts as having none. The party's levels never set it. Held at
+    ``MAX_CHALLENGE_LEVEL``, the highest an opponent can be: a story beat's level
+    has no limit of its own.
     """
     sheet = None
     if existing_objectdb is not None:
@@ -122,11 +125,12 @@ def resolve_opponent_level(
     elif persona is not None:
         sheet = persona.character_sheet
     if sheet is not None and sheet.current_level > 0:
-        return effective_combat_level(sheet)
-    for source in (creature_template, companion_archetype):
-        if source is not None and source.level:
-            return source.level
-    return scene_level(encounter.scene)
+        level = effective_combat_level(sheet)
+    else:
+        sources = (creature_template, companion_archetype)
+        authored = (source.level for source in sources if source is not None and source.level)
+        level = next(authored, None) or scene_level(encounter.scene)
+    return min(level, MAX_CHALLENGE_LEVEL)
 
 
 def _acting_story_for_encounter(encounter: CombatEncounter) -> Story | None:
