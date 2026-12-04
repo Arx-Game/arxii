@@ -35,8 +35,7 @@ from typing import TYPE_CHECKING
 from world.societies.constants import (
     CONCEALMENT_FULL_LEVEL,
     CONCEALMENT_PARTIAL_LEVEL,
-    CONTAINMENT_BASE_DIFFICULTY,
-    CONTAINMENT_DIFFICULTY_PER_WITNESS,
+    CONTAINMENT_TENTHS_PER_WITNESS,
     FAME_SPREAD_FACTORS,
     SCANDAL_SECRET_LEVEL_FLOORS,
     SCANDAL_THRESHOLD,
@@ -96,8 +95,21 @@ def _scandal_secret_level(worst_dot: int) -> int:
     return SCANDAL_SECRET_LEVEL_FLOORS[-1][0]
 
 
-def _containment_difficulty(witness_count: int) -> int:
-    return CONTAINMENT_BASE_DIFFICULTY + CONTAINMENT_DIFFICULTY_PER_WITNESS * witness_count
+def _containment_difficulty(character: ObjectDB, witness_count: int) -> int:
+    """Normal at the level of ``character``'s scene, harder for each witness (#5405)."""
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
+    from world.checks.services import (  # noqa: PLC0415
+        difficulty_step_points,
+        load_difficulty_tables,
+    )
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
+
+    level = level_for_character_scene(character)
+    tables = load_difficulty_tables()
+    return gm_word_difficulty(DifficultyChoice.NORMAL, level, tables) + difficulty_step_points(
+        CONTAINMENT_TENTHS_PER_WITNESS * witness_count, level, tables
+    )
 
 
 def _witnesses_are_own_household(actor_persona, witnesses) -> bool:
@@ -233,7 +245,7 @@ def reduce_witnesses_by_stealth(
         result = perform_check_with_modifiers(
             character,
             check_type,
-            target_difficulty=_containment_difficulty(outsider_count),
+            target_difficulty=_containment_difficulty(character, outsider_count),
         )
         level = result.outcome.success_level if result.outcome is not None else 0
         worst = level if worst is None else min(worst, level)
@@ -290,7 +302,7 @@ def _run_containment_check(
     result = perform_check_with_modifiers(
         character,
         check_type,
-        target_difficulty=_containment_difficulty(witness_count),
+        target_difficulty=_containment_difficulty(character, witness_count),
     )
     return result.outcome is not None and result.outcome.success_level >= 1
 

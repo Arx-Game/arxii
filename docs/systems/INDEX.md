@@ -2548,7 +2548,8 @@ Social structures, organizations, reputation, and legend tracking.
   `witness_approaches_for(character, household=)` is the one eligibility
   predicate; a declared bribery attempt tags the deed with the `bribery`
   CrimeKind), else the legacy auto-pick (Household Command for own-household
-  witnesses, Con/Intimidation by stat). Act-time Stealth is wired:
+  witnesses, Con/Intimidation by stat). Both rolls are Normal at the level of the roller's
+  scene, harder for each witness (#5405). Act-time Stealth is wired:
   `concealed=True` on the deed services rolls `reduce_witnesses_by_stealth`
   (weakest link on group events; full success sheds all outsiders AND
   auto-contains via `fully_concealed`); a Stealth mission `ChallengeApproach`
@@ -3070,9 +3071,11 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
   (see Justice, #1825) — wild L2 (named crime, no real deed → easily refuted) vs L3 frame
   (a real deed pinned on someone who didn't do it → robust)
 - **Counter-play, secrets side (#1825):** `gossip.plant_smear` (one-move L1 smear:
-  Gossip roll gates mint + heat seed + counter-clue; `SmearAction`, `gossip smear`),
+  Gossip roll gates mint + heat seed + counter-clue; the clue's level is the smearer's level
+  plus the roll's tier minus one, #5405; `SmearAction`, `gossip smear`),
   `gossip.refute_accusation` + `AccusationRebuttal` (the consentless defense — partial
-  compensating reversal; `RefuteAccusationAction`, `accuse/refute`),
+  compensating reversal; Normal at the author's level, else the refuter's scene's level,
+  harder for a graver charge, #5405; `RefuteAccusationAction`, `accuse/refute`),
   `reverse_secret_exposure` (the shared compensating-bump seam; full reversal =
   justice's nullification), public `hub_area_for`/`societies_for_area`/`heat_for` seams.
 - **Reach (#4085, ADR-0324):** `SecretGossip.area` is the highest area a rumor has climbed

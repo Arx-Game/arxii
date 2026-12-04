@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
 # PLACEHOLDER calibration (#2833).
 MOVEMENTS_REPORT_DAYS = 14
-RESIDUE_TRAIL_DIFFICULTY = 25
 _CONDITION_TIER_MIN = 0
 _CONDITION_TIER_MAX = 5
 _COIN_BAND_THIN_MAX = 10_000
@@ -551,6 +550,9 @@ def _name_residue_victim(task: OrgTask, secret) -> None:
 def _incriminate(task: OrgTask, fulfillment: TaskFulfillment, level: int) -> list[str]:
     """The residue rule: the job leaves a secret about the handler behind."""
     from world.clues.services import create_accusation_counter_clue  # noqa: PLC0415
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
     from world.secrets.constants import SecretProvenance  # noqa: PLC0415
     from world.secrets.services import author_secret  # noqa: PLC0415
     from world.tasking.services import target_label  # noqa: PLC0415
@@ -574,8 +576,11 @@ def _incriminate(task: OrgTask, fulfillment: TaskFulfillment, level: int) -> lis
     # investigable RESEARCH clue seeded in the social hubs of the target room's
     # own area (#4085). Skipped only for persona-target jobs with no room anchor.
     if task.target_room is not None and task.target_room.area_id is not None:
+        # The trail is as hard to find as the level of whoever ordered the job (#5405).
         create_accusation_counter_clue(
-            secret, area=task.target_room.area, difficulty=RESIDUE_TRAIL_DIFFICULTY
+            secret,
+            area=task.target_room.area,
+            level=get_character_path_level(handler.character_sheet.character),
         )
     return []  # residue is never reported to the handler — that's the point
 

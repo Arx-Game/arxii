@@ -189,15 +189,16 @@ NPC/automated by design tenet (#2378).
   held GATHERED evidence, crime kind ∈ deed's tags, patsy ≠ framer ≠ actual culprit,
   `accusation_permitted`. `resolve_frame_job` (registered at app-ready) RE-CHECKS consent,
   files via `file_criminal_accusation` (heat lands at the crime's area), stores
-  `tamper_quality`, sends the evidence OFF_GRID, and plants the counter-clue at tamper
-  difficulty. Failure hands the evidence back.
+  `tamper_quality`, sends the evidence OFF_GRID, and plants the counter-clue at the level
+  nearest the tamper quality. Failure hands the evidence back.
 - **Nullification** (`nullification.py`, `models.AccusationNullification`): the RESEARCH
   investigation's payoff (fired from `world.clues.research` for ACCUSATION targets).
   Full compensating reputation reversal (`secrets.reverse_secret_exposure`), gossip heat
   zeroed, the claim retracted (`AccusationCrimeClaim.retracted_at` — no further accrual;
   existing heat decays), and the falseness minted as an ACTION_ANCHORED **authorship
-  secret about the framer** (granted to no one) with its own harder counter-clue — the
-  author-unmask trail.
+  secret about the framer** (granted to no one) with its own counter-clue — the
+  author-unmask trail, at the framer's level plus one for each grade of the charge above the
+  first (#5405).
 - **Denounce** (`denounce.py`, `models.DenounceRecord`): the consent-gated backfire.
   A holder of the authorship secret exposes it at a hub (`expose_secret` + heat on the
   `false-accusation` CrimeKind scaled by the original accusation's level). The

@@ -169,12 +169,14 @@ def resolve_frame_job(project: Project, outcome_tier: CheckOutcome | None) -> No
 def _plant_frame_counter_clue(secret, evidence: CrimeEvidence, difficulty: int) -> None:
     """The frame's disprove trail, seeded from the tamper craft, in the hubs of the room's own
     area (a room off the map leaves none; #4085 dropped the Region lookup)."""
+    from world.checks.services import difficulty_level_for_points  # noqa: PLC0415
     from world.clues.services import create_accusation_counter_clue  # noqa: PLC0415
 
     area = evidence.room_profile.area
     if area is None:
         return
-    create_accusation_counter_clue(secret, area=area, difficulty=difficulty)
+    # The tamper craft is points; the clue stores the level nearest to them.
+    create_accusation_counter_clue(secret, area=area, level=difficulty_level_for_points(difficulty))
 
 
 def _workshop_in_room(character: ObjectDB) -> bool:

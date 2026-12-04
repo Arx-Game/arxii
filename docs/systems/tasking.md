@@ -103,7 +103,8 @@ missing/mismatched target, never an exception:
   refuses PCs (tenure check) — PC recruitment stays consensual RP.
 - `incriminate_level` — the residue rule: sloppy-tier routes mint a
   GM-provenance (TRUE) `Secret` about the **handler** plus an investigable
-  counter-clue trail in the hubs of the target room's own area (#4085). Never confessed
+  counter-clue trail in the hubs of the target room's own area (#4085), as hard to find as
+  the handler's level (#5405). Never confessed
   in the report. The residue secret names the job's target as its victim (#4448): an
   organization target, a domain target's owning organization, or a person target (never the
   issuing organization itself). On the secret's first exposure the victim organization's
@@ -206,6 +207,9 @@ in the command.
   visit is the exposure surface.
 
 ## Counterplay (phase 4, `counterplay_services.py`)
+
+Suppress, flip and detect each roll Normal at the post's own `check_difficulty_level`, else at
+the level of the actor's scene (#5405).
 
 - **suppress** (Intimidation roll): meter silently freezes for two weeks —
   indistinguishable from bad luck on the board.

@@ -27,12 +27,16 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.checks.services import difficulty_points
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import load_difficulty_tables
+from world.scenes.action_constants import DifficultyChoice
+from world.scenes.level_services import level_for_character_scene
 from world.tasking.exceptions import TaskingError
 from world.tasking.models import ListenerPost
 
 if TYPE_CHECKING:
     from evennia_extensions.models import RoomProfile
+    from world.checks.services import DifficultyTables
     from world.clues.models import Clue
     from world.scenes.models import Persona
 
@@ -42,9 +46,6 @@ DETECT_CHECK_NAMES = ("Perception", "Search", "Investigation")
 ESPIONAGE_CONSENT_CATEGORY = "espionage"
 
 # PLACEHOLDER tuning (#2820 phase 4).
-SUPPRESS_BASE_DIFFICULTY = 10
-FLIP_BASE_DIFFICULTY = 20
-DETECT_BASE_DIFFICULTY = 10
 SUPPRESS_DURATION = timedelta(days=14)
 
 
@@ -128,6 +129,13 @@ def _check_type_or_raise(name: str):
     return check_type
 
 
+def _post_difficulty(post: ListenerPost, scene_level: int, tables: DifficultyTables) -> int:
+    """Normal at the post's own level, else at ``scene_level`` (#5405)."""
+    return gm_word_difficulty(
+        DifficultyChoice.NORMAL, post.check_difficulty_level or scene_level, tables
+    )
+
+
 def _roll(actor: Persona, check_name: str, difficulty: int, *, target_persona=None):
     """The actor's counterplay roll — eased/hardened by the target NPC's
     personality (#2827 phase 4): a venal listener is easier to buy."""
@@ -159,7 +167,11 @@ def suppress_listener(actor: Persona, post: ListenerPost) -> bool:
     result = _roll(
         actor,
         SUPPRESS_CHECK_NAME,
-        SUPPRESS_BASE_DIFFICULTY + difficulty_points(post.check_difficulty_level),
+        _post_difficulty(
+            post,
+            level_for_character_scene(actor.character_sheet.character),
+            load_difficulty_tables(),
+        ),
         target_persona=target,
     )
     if result.success_level <= 0:
@@ -188,7 +200,11 @@ def flip_listener(actor: Persona, post: ListenerPost) -> bool:
     result = _roll(
         actor,
         FLIP_CHECK_NAME,
-        FLIP_BASE_DIFFICULTY + difficulty_points(post.check_difficulty_level),
+        _post_difficulty(
+            post,
+            level_for_character_scene(actor.character_sheet.character),
+            load_difficulty_tables(),
+        ),
         target_persona=target,
     )
     if result.success_level <= 0:
@@ -274,6 +290,8 @@ def detect_listeners(actor: Persona, room: RoomProfile) -> list[dict]:
         raise NoCheckSeededError
 
     revealed: list[dict] = []
+    scene_level = level_for_character_scene(character)
+    tables = load_difficulty_tables()
     posts = ListenerPost.objects.filter(
         assignment__room_id=room.pk,
         assignment__is_active=True,
@@ -282,8 +300,7 @@ def detect_listeners(actor: Persona, room: RoomProfile) -> list[dict]:
         result = perform_check_with_modifiers(
             character,
             check_type,
-            target_difficulty=DETECT_BASE_DIFFICULTY
-            + difficulty_points(post.check_difficulty_level),
+            target_difficulty=_post_difficulty(post, scene_level, tables),
         )
         if result.success_level > 0:
             asset = post.assignment.npc_asset
