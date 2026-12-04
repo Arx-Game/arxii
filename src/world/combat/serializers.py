@@ -2837,7 +2837,7 @@ class OpponentDefaultsResponseSerializer(serializers.Serializer):
     """Read-only response serializer for the opponent-defaults preview endpoint.
 
     Contains all ``OpponentStatBlock`` scalar fields + ``phases`` + the two
-    stakes-gate advisory fields.  Used only for ``@extend_schema`` so that
+    stakes-gate advisory fields + ``blank_level``.  Used only for ``@extend_schema`` so that
     drf-spectacular emits the correct component instead of inferring the
     viewset's default ``EncounterDetail`` schema.
     """
@@ -2852,6 +2852,9 @@ class OpponentDefaultsResponseSerializer(serializers.Serializer):
     phases = PhaseSpecSerializer(many=True)
     stakes_ok = serializers.BooleanField()
     stakes_message = serializers.CharField(allow_blank=True)
+    blank_level = serializers.IntegerField(
+        help_text="The level the opponent takes if the level is left blank (#5405)."
+    )
 
 
 class AddOpponentSerializer(serializers.Serializer):
@@ -2887,6 +2890,15 @@ class AddOpponentSerializer(serializers.Serializer):
         allow_null=True,
     )
     position_id = serializers.IntegerField(required=False, allow_null=True)
+
+    def validate_level(self, value: int | None) -> int | None:
+        """A typed level is held to the GM's rank limit (#5405)."""
+        from world.gm.services import check_level_refusal  # noqa: PLC0415
+
+        refusal = check_level_refusal(self.context["request"].user, value)
+        if refusal:
+            raise serializers.ValidationError(refusal)
+        return value
 
     def validate(self, attrs: dict) -> dict:
         """Run stakes requirement gate + validate position_id against the encounter's room."""

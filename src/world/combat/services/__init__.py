@@ -47,6 +47,7 @@ from world.combat.services.boss.opponent import (
     _resolve_opponent_stat_fields,
     add_opponent,
     remove_opponent,
+    resolve_opponent_level,
 )
 from world.combat.services.boss.phase_narration import (
     _narrate_phase_transition,
@@ -860,6 +861,7 @@ __all__ = [
     "resolve_cast_position_params",
     "resolve_combat_technique",
     "resolve_npc_attack",
+    "resolve_opponent_level",
     "resolve_round",
     "revert_combo_upgrade",
     "roll_sustained_absorption_budget",

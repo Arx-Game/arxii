@@ -778,7 +778,8 @@ position graph, mirroring `CmdPlaces`' shape:
 
 Registered in `commands/default_cmdsets.py` alongside `CmdPlaces`.
 
-**`src/commands/encounter.py`** — `CmdEncounter add <name> <tier> [pool [position]]` (#3385)
+**`src/commands/encounter.py`** — `CmdEncounter add <name> <tier> [pool [position]]
+[level=<number>]` (#3385, level #5405)
 gained an optional 4th token: a position name, resolved via the same shared
 `resolve_position_by_name(room, name)` helper `CmdPosition` uses
 (`commands/utils/gm_resolution.py`), forwarded as `position_id` to `AddOpponentAction` —

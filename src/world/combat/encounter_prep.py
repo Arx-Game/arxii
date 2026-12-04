@@ -68,6 +68,7 @@ def spawn_opponent_lines(
     lines: Iterable[OpponentLine],
     *,
     acting_account: AccountDB | None = None,
+    default_level: int | None = None,
 ) -> list[dict[str, Any]]:
     """Spawn every authored opponent line onto ``encounter``; per-line log-and-continue.
 
@@ -76,6 +77,10 @@ def spawn_opponent_lines(
     result payloads. A line whose spawn fails (e.g. the encounter's scaling
     formula rejecting the template) is logged and skipped rather than
     aborting the whole roster - the mission-grant log-and-continue pattern.
+
+    ``default_level`` (#5405) is the level a line takes when neither its named
+    character nor its creature template has one (a mission's level). Left None,
+    such a line takes the scene's level.
     """
     from world.areas.positioning.exceptions import PositionError  # noqa: PLC0415
     from world.combat.services import spawn_from_creature_template  # noqa: PLC0415
@@ -91,7 +96,13 @@ def spawn_opponent_lines(
             if position is None:
                 note = f"position '{line.position_name}' not found; spawned without it"
         # A named NPC line stands one opponent: the NPC itself (#4373).
-        spawn_count = 1 if line_persona(line) is not None else line.count
+        persona = line_persona(line)
+        spawn_count = 1 if persona is not None else line.count
+        has_own_level = bool(
+            (persona is not None and persona.character_sheet.current_level > 0)
+            or line.creature_template.level
+        )
+        level = None if has_own_level else default_level
         for _index in range(spawn_count):
             try:
                 with transaction.atomic():
@@ -101,6 +112,7 @@ def spawn_opponent_lines(
                         position=position,
                         acting_account=acting_account,
                         line=line,
+                        level=level,
                     )
             except (ValueError, PositionError) as exc:
                 logger.warning(

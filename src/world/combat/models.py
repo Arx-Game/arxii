@@ -87,6 +87,7 @@ from world.fatigue.constants import EffortLevel
 from world.gm.constants import GMLevel
 from world.magic.constants import EffectKind, VitalBonusTarget
 from world.magic.models.commitments import CommittingDeclaration
+from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
 from world.scenes.constants import PersonaType, RoundStatus
 from world.scenes.round_models import AbstractRound
 
@@ -751,9 +752,10 @@ class CombatOpponent(EncounterPayloadRowMixin, SharedMemoryModel):
             "SEPARATE axis from tier: a level 3 boss and a level 20 mook are both "
             "coherent. Opposes a PC's checks through "
             "world.checks.services.level_opposition, and is public in the opponent "
-            "payload so a threat readout can be built on it. Auto-scaled spawns "
-            "default to the encounter's average party level; a GM setting it "
-            "deliberately low is how a soloable or upset-victory boss is authored."
+            "payload so a threat readout can be built on it. Left blank at creation, "
+            "it takes the named character's level, else the creature's or "
+            "companion's, else the scene's. A GM setting it low is how a soloable "
+            "boss is authored."
         ),
     )
     name = models.CharField(max_length=200)
@@ -3607,6 +3609,12 @@ class CreatureTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     name = models.CharField(max_length=200, unique=True)
     description = models.TextField(blank=True)
     tier = models.CharField(max_length=20, choices=OpponentTier.choices)
+    level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_CHALLENGE_LEVEL)],
+        help_text="Blank takes the scene's level.",
+    )
     threat_pool = models.ForeignKey(
         ThreatPool,
         on_delete=models.SET_NULL,

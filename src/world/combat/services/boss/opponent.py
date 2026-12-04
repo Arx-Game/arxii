@@ -19,13 +19,17 @@ from world.combat.services.encounter.completion import (
 )
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
 from world.combat.services.npc.windup_narration import _broadcast_windup_fizzled
+from world.covenants.mentorship import effective_combat_level
 from world.scenes.constants import RoundStatus
+from world.scenes.level_services import scene_level
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from world.areas.positioning.models import Position
+    from world.combat.models import CreatureTemplate
+    from world.companions.models import CompanionArchetype
     from world.scenes.models import Persona
     from world.stories.models import Story
 
@@ -96,6 +100,33 @@ def _resolve_objectdb_for_opponent(
         msg = "Cannot create ephemeral CombatNPC: encounter has no room."
         raise ValueError(msg)
     return create_object(CombatNPC, key=name, location=encounter.room, nohome=True), True
+
+
+def resolve_opponent_level(
+    encounter: CombatEncounter,
+    *,
+    persona: Persona | None = None,
+    existing_objectdb: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - add_opponent's PvP body
+    creature_template: CreatureTemplate | None = None,
+    companion_archetype: CompanionArchetype | None = None,
+) -> int:
+    """The level an opponent added with a blank level takes (#5405).
+
+    The named character's own level, else the creature template's or companion
+    archetype's, else the scene's (which is 1 with none declared). A character with
+    no class level counts as having none. The party's levels never set it.
+    """
+    sheet = None
+    if existing_objectdb is not None:
+        sheet = existing_objectdb.character_sheet
+    elif persona is not None:
+        sheet = persona.character_sheet
+    if sheet is not None and sheet.current_level > 0:
+        return effective_combat_level(sheet)
+    for source in (creature_template, companion_archetype):
+        if source is not None and source.level:
+            return source.level
+    return scene_level(encounter.scene)
 
 
 def _acting_story_for_encounter(encounter: CombatEncounter) -> Story | None:
@@ -192,6 +223,8 @@ def add_opponent(  # noqa: PLR0913 - opponent creation requires all stat fields
     acting_account: AccountDB | None = None,
     position: Position | None = None,
     level: int | None = None,
+    creature_template: CreatureTemplate | None = None,
+    companion_archetype: CompanionArchetype | None = None,
 ) -> CombatOpponent:
     """Create a CombatOpponent. Three sources for the ObjectDB:
 
@@ -223,12 +256,12 @@ def add_opponent(  # noqa: PLR0913 - opponent creation requires all stat fields
     opponent left behind. Omitted (default) leaves the opponent unplaced,
     matching legacy behavior.
 
-    ``level`` (#2707) resolves in this order: an explicit value always wins
-    (how a GM authors a deliberately under- or over-levelled boss); otherwise,
-    in auto-scaling mode, the encounter's average party level as already
-    resolved onto ``block.level`` by ``compute_opponent_stat_block``; otherwise
-    (manual mode, no block) falls back to 1. Level and tier are independent
-    axes — a level 3 boss and a level 20 mook are both coherent.
+    ``level`` (#2707): an explicit value always wins (how a GM authors a
+    deliberately under- or over-levelled boss). Left None, it comes from
+    ``resolve_opponent_level`` (#5405): the named character's own, else
+    ``creature_template``'s or ``companion_archetype``'s, else the scene's. The
+    same in auto-scaling and manual mode. Level and tier are independent axes —
+    a level 3 boss and a level 20 mook are both coherent.
     """
     from world.combat.scaling import compute_opponent_stat_block  # noqa: PLC0415
 
@@ -259,16 +292,22 @@ def add_opponent(  # noqa: PLR0913 - opponent creation requires all stat fields
     # defaults to 1 (the legacy behavior for hand-built opponents).
     resolved_actions_per_round: int = block.actions_per_round if block is not None else 1
 
-    # Level (#2707): explicit value always wins; otherwise auto-scaling mode
-    # takes the encounter's average party level already resolved onto the
-    # block; otherwise (manual mode) falls back to 1.
-    default_level: int = block.level if block is not None else 1
-    resolved_level: int = level if level is not None else default_level
-
     objectdb, is_ephemeral = _resolve_objectdb_for_opponent(
         encounter, name, persona, existing_objectdb
     )
     _enforce_opponent_custody_gate(objectdb, is_ephemeral, encounter, acting_account)
+
+    resolved_level: int = (
+        level
+        if level is not None
+        else resolve_opponent_level(
+            encounter,
+            persona=persona,
+            existing_objectdb=existing_objectdb,
+            creature_template=creature_template,
+            companion_archetype=companion_archetype,
+        )
+    )
 
     if position is not None and position.room_id != objectdb.db_location_id:
         # Validate the room match before persisting the CombatOpponent row below —

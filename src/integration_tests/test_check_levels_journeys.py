@@ -12,6 +12,9 @@ Expected words, gaps and refusals come from the issue's rules, not from what the
 - A Junior GM may set a level up to 5. Staff have no limit.
 - The seeded ladder gives level N the points 18 + 8 x (N - 1) and rank N, for the low levels
   used here, and the result charts are named by gap.
+- An opponent with a typed level has it. Left blank, it takes the named character's own, else
+  the creature's, else the scene's, and a later change to the scene's level leaves it alone.
+  The same GM rank limit holds on a typed one.
 """
 
 from __future__ import annotations
@@ -20,9 +23,18 @@ from typing import Any
 
 from rest_framework import status
 
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory
 from integration_tests.harness import JourneyCase
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.classes.factories import CharacterClassLevelFactory
+from world.combat.constants import OpponentTier
+from world.combat.factories import (
+    CreatureTemplateFactory,
+    OpponentTierTemplateFactory,
+    ThreatPoolFactory,
+)
+from world.combat.models import CombatEncounter, CombatOpponent
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -123,6 +135,35 @@ class ASceneHasALevel(JourneyCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
         return response.json()
 
+    def start_fight(self) -> None:
+        """Ravenna opens a fight in the scene, with a pool for her opponents to act from."""
+        OpponentTierTemplateFactory(tier=OpponentTier.MOOK)
+        self.pool = ThreatPoolFactory(name="Brawlers")
+        self.telnet(self.ravenna, "encounter create")
+        self.encounter = CombatEncounter.objects.get(scene=self.scene)
+
+    def shown_levels(self) -> dict[str, int]:
+        """Each opponent's level as the fight's own page reports it."""
+        response = self.api(self.gm_account).get(f"/api/combat/{self.encounter.pk}/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        return {row["name"]: row["level"] for row in response.json()["opponents"]}
+
+    def blank_level(self, account: Any, **query: int) -> int:
+        """The grey number the Add Opponent dialog shows in its empty Level field."""
+        response = self.api(account).get(
+            f"/api/combat/{self.encounter.pk}/opponent-defaults/",
+            {"tier": OpponentTier.MOOK, **query},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        return response.json()["blank_level"]
+
+    def rest_add_opponent(self, account: Any, **fields: Any) -> Any:
+        return self.api(account).post(
+            f"/api/combat/{self.encounter.pk}/add_opponent/",
+            {"tier": OpponentTier.MOOK, "threat_pool_id": self.pool.pk, **fields},
+            format="json",
+        )
+
     # -- the journeys -----------------------------------------------------------
 
     def test_a_level_one_roller_reads_six_different_words_in_a_level_one_scene(self) -> None:
@@ -193,3 +234,72 @@ class ASceneHasALevel(JourneyCase):
             refused.json(),
             {"target_level": ["Level 8 is above the limit of 5 for this GM rank."]},
         )
+
+    def test_a_blank_opponent_takes_the_scenes_level_and_keeps_it(self) -> None:
+        self.assert_level_set(self.gm_account, 4)
+        self.start_fight()
+        self.assertEqual(self.blank_level(self.gm_account), 4)
+
+        told = self.telnet(self.ravenna, "encounter add Brute mook Brawlers")
+
+        self.assertIn("Opponent 'Brute' added to the encounter.", told)
+        self.assertEqual(self.shown_levels(), {"Brute": 4})
+        self.assert_level_set(AccountFactory(is_staff=True), 6)
+        self.assertEqual(self.shown_levels(), {"Brute": 4})
+        self.assertEqual(self.blank_level(self.gm_account), 6)
+
+    def test_a_named_character_keeps_their_own_level(self) -> None:
+        self.assert_level_set(self.gm_account, 4)
+        self.start_fight()
+        sheet = CharacterSheetFactory(character=CharacterFactory(db_key="Odo", location=self.room))
+        CharacterClassLevelFactory(character=sheet, level=7, is_primary=True)
+        persona = sheet.primary_persona
+        staff = AccountFactory(is_staff=True)
+
+        self.assertEqual(self.blank_level(staff, persona_id=persona.pk), 7)
+        # Ravenna's scene has no story that uses Odo, so the number does not give Odo away.
+        self.assertEqual(self.blank_level(self.gm_account, persona_id=persona.pk), 4)
+        response = self.rest_add_opponent(staff, persona_id=persona.pk)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        self.assertEqual(self.shown_levels(), {persona.name: 7})
+
+    def test_a_creature_brings_its_own_level_and_a_blank_one_takes_the_scenes(self) -> None:
+        self.assert_level_set(self.gm_account, 4)
+        self.start_fight()
+        wolf = CreatureTemplateFactory(name="<Test wolf>", tier=OpponentTier.MOOK, level=2)
+        rat = CreatureTemplateFactory(name="<Test rat>", tier=OpponentTier.MOOK)
+        self.assertEqual(self.blank_level(self.gm_account, creature_template_id=wolf.pk), 2)
+        self.assertEqual(self.blank_level(self.gm_account, creature_template_id=rat.pk), 4)
+
+        for template in (wolf, rat):
+            result = self.web(self.ravenna, "spawn_creature", template=template.pk)
+            self.assertTrue(result.detail.success, result.detail.message)
+
+        self.assertEqual(self.shown_levels(), {"<Test wolf>": 2, "<Test rat>": 4})
+
+    def test_a_typed_level_is_held_to_the_gms_rank_limit(self) -> None:
+        self.start_fight()
+        refusal = "Level 8 is above the limit of 5 for this GM rank."
+        wolf = CreatureTemplateFactory(name="<Test wolf>", tier=OpponentTier.MOOK)
+
+        told = self.telnet(self.ravenna, "encounter add Brute mook Brawlers level=8")
+        spawned = self.web(self.ravenna, "spawn_creature", template=wolf.pk, level=8)
+        posted = self.rest_add_opponent(self.gm_account, name="Brute", level=8)
+        nonsense = self.telnet(self.ravenna, "encounter add Brute mook Brawlers level=high")
+
+        self.assertIn(refusal, told)
+        self.assertEqual((spawned.detail.success, spawned.detail.message), (False, refusal))
+        self.assertEqual(posted.status_code, status.HTTP_400_BAD_REQUEST, posted.content)
+        self.assertEqual(posted.json(), {"level": [refusal]})
+        self.assertIn("Level must be a whole number from 1 to 30.", nonsense)
+        self.assertFalse(CombatOpponent.objects.filter(encounter=self.encounter).exists())
+
+    def test_a_typed_level_wins_over_the_scenes(self) -> None:
+        self.assert_level_set(self.gm_account, 4)
+        self.start_fight()
+
+        told = self.telnet(self.ravenna, "encounter add Brute mook Brawlers level=3")
+
+        self.assertIn("Opponent 'Brute' added to the encounter.", told)
+        self.assertEqual(self.shown_levels(), {"Brute": 3})

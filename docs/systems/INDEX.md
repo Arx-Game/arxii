@@ -9249,6 +9249,13 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `CombatEncounterViewSet.remove_opponent` (`opponent_id`, gated `IsEncounterGMOrStaff`),
     `RemoveOpponentAction` (`actions/definitions/gm_combat.py`, key `remove_opponent`), and
     telnet `encounter removenpc <opponent>` — symmetric with `add_opponent`/`remove_participant`.
+  - **Opponent level (#5405):** a typed level wins; blank is
+    `world.combat.services.resolve_opponent_level` (the named character's own, else
+    `CreatureTemplate.level` / `CompanionArchetype.level`, else the scene's, else 1). A mission
+    passes its level to `spawn_opponent_lines(default_level=...)`. `add_opponent`,
+    `spawn_creature`, telnet `encounter add ... level=<number>` and the REST `add_opponent`
+    hold a typed level to the GM's rank limit (`check_level_refusal`);
+    `opponent-defaults` returns `blank_level`.
   - **Bestiary spawn (#3424):** `world.combat.services.spawn_from_creature_template(encounter,
     template, *, position=None, acting_account=None)` — previously built but zero-caller
     (Django-admin-only) — is now GM-reachable: `SpawnCreatureAction` (key `spawn_creature`,

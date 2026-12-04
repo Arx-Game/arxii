@@ -99,6 +99,8 @@ def start_encounter_for_option(
     spawn_opponent_lines(
         encounter,
         option.opponent_lines.select_related("creature_template").order_by("order"),
+        # A line with no level of its own takes the mission's level (#5405).
+        default_level=max(1, instance.template.level_band_min),
     )
     if option.opens_as_standoff:
         from world.standoffs.services.state import open_standoff  # noqa: PLC0415

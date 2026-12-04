@@ -309,8 +309,12 @@ defense) and is public in the opponent payload, so a threat readout can be built
 Since #3384, `level_opposition` also folds in the opponent's own active
 `ConditionCheckModifier` rows (via `opponent_condition_opposition`), so a debuff
 applied to the opponent lowers the difficulty it presents on the same call sites.
-Auto-scaled spawns default to the encounter's average party level; a GM setting it
-deliberately low is how a soloable or upset-victory boss is authored.
+Left blank at creation, it takes the named character's own level (none for a character
+with no class level), else the `CreatureTemplate.level` or `CompanionArchetype.level`, else
+the scene's (`resolve_opponent_level`, #5405); a mission passes its own level to a line whose
+character and creature have none. It is fixed from then on: a later change to the scene's
+level does not move it, and the party's levels never set it. A GM setting it low is how a
+soloable boss is authored, and a typed level is held to the GM's rank limit.
 _Avoid_: tier (that's `OpponentTier`, a different axis — see above), rank, difficulty
 (for the NPC's class), CR/challenge rating
 
