@@ -21,6 +21,9 @@ Expected words, gaps and refusals come from the issue's rules, not from what the
 - A drink check is Normal at the scene's level, so a level 12 drinker in a scene with no level
   reads it as Trivial.
 - Searching for someone who sneaks shows no difficulty word: the hider is undiscovered.
+- A mission's checks sit at the bottom of its level range. A check staff mark Hard reads Hard
+  to a character at that level and an easier word to a level 6 character; a check nobody
+  marked reads Normal.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ from integration_tests.harness import JourneyCase
 from integration_tests.test_minding_your_own_affairs_journeys import fill_action_points
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.display import describe_check
-from world.checks.factories import CheckTypeFactory
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.models import CheckType
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.classes.factories import CharacterClassLevelFactory
@@ -72,6 +75,14 @@ from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.items.factories import ItemInstanceFactory
 from world.items.models import ItemTemplate
 from world.magic.factories import CharacterAnimaFactory
+from world.missions.constants import OptionKind, OptionSource
+from world.missions.factories import (
+    MissionNodeFactory,
+    MissionOptionFactory,
+    MissionOptionRouteFactory,
+    MissionTemplateFactory,
+)
+from world.missions.services.run import staff_assign_mission
 from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.game_content.items import seed_consumable_catalog
@@ -79,8 +90,12 @@ from world.seeds.investigation_checks import seed_investigation_check_content
 from world.seeds.modifier_values import seed_modifier_value_tables
 from world.stealth.services import is_sneaking
 from world.stories.factories import BeatFactory, StoryFactory
-from world.traits.factories import CheckOutcomeFactory
-from world.traits.models import CheckOutcome, ResultChart
+from world.traits.factories import (
+    CharacterTraitValueFactory,
+    CheckOutcomeFactory,
+    TraitFactory,
+)
+from world.traits.models import CheckOutcome, ResultChart, TraitType
 from world.vitals.constants import DEATH_CHECK_NAME, CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.seeds import seed_survivability_content
@@ -474,3 +489,87 @@ class ThingsThatHappenInAScene(JourneyCase):
             for _args, kwargs in self.mailbox(player).calls:
                 self.assertNotIn("roulette_result", kwargs)
                 self.assertNotIn("interaction", kwargs)
+
+
+class AMissionCheckIsReadFromItsMissionsLevel(JourneyCase):
+    """A mission open to levels 1 to 5. Staff mark its climb Hard and leave its swim unmarked."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        seed_modifier_value_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        room = self.make_room("The Quarry")
+        self.ysmay = self.make_player("Ysmay", room=room)
+        self.hobb = self.make_player("Hobb", room=room)
+        CharacterClassLevelFactory(character=self.hobb.sheet_data, level=6, is_primary=True)
+        self.template = MissionTemplateFactory(
+            name="<Test mission>", level_band_min=1, level_band_max=5
+        )
+        entry = MissionNodeFactory(template=self.template, key="entry", is_entry=True)
+        outcomes = list(CheckOutcome.objects.all())
+        self.options = []
+        for order, name in enumerate(("<Climb>", "<Swim>")):
+            check = CheckTypeFactory(name=name)
+            option = MissionOptionFactory(
+                node=entry,
+                order=order,
+                key=f"option-{order}",
+                option_kind=OptionKind.CHECK,
+                source_kind=OptionSource.AUTHORED,
+                authored_check_type=check,
+            )
+            for outcome in outcomes:
+                MissionOptionRouteFactory(option=option, outcome_tier=outcome, target_node=None)
+            self.options.append(option)
+            # A mission roll gathers no condition modifiers, so each has the other 9 points
+            # of level 1's strength from a stat. Hobb's six levels bring more of their own.
+            stat = TraitFactory(name=f"<Test stat {order}>", trait_type=TraitType.STAT)
+            CheckTypeTraitFactory(check_type=check, trait=stat)
+            for player in (self.ysmay, self.hobb):
+                CharacterTraitValueFactory(
+                    character=player.sheet_data, trait=stat, value=TOP_UP_TO_LEVEL_ONE
+                )
+        climb = self.options[0]
+        marked = self.api(AccountFactory(is_staff=True)).patch(
+            f"/api/missions/options/{climb.pk}/", {"difficulty_word": "hard"}, format="json"
+        )
+        self.assertEqual(marked.status_code, status.HTTP_200_OK, marked.content)
+        self.assertEqual(marked.json()["difficulty_word"], "hard")
+        self.runs = {
+            player.key: staff_assign_mission(self.template, player)
+            for player in (self.ysmay, self.hobb)
+        }
+
+    def words_read(self, player: Any) -> list[tuple[str, int]]:
+        """The word and gap on the climb's card and then on the swim's."""
+        response = self.api(self.account_of(player)).get(
+            f"/api/missions/journal/{self.runs[player.key].pk}/beat/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        cards = {row["option_id"]: row["check_card"] for row in response.json()["options"]}
+        return [
+            (cards[option.pk]["difficulty_word"], cards[option.pk]["rank_gap"])
+            for option in self.options
+        ]
+
+    def test_a_marked_check_reads_its_word_at_the_missions_level(self) -> None:
+        self.assertEqual(self.words_read(self.ysmay), [GM_WORDS["hard"], GM_WORDS["normal"]])
+
+    def test_a_stronger_character_reads_an_easier_word(self) -> None:
+        (climb_word, climb_gap), _swim = self.words_read(self.hobb)
+
+        self.assertNotEqual(climb_word, GM_WORDS["hard"][0])
+        self.assertGreater(climb_gap, GM_WORDS["hard"][1])
+
+    def test_the_roll_reads_the_same_word_as_the_card(self) -> None:
+        response = self.api(self.account_of(self.ysmay)).post(
+            f"/api/missions/journal/{self.runs[self.ysmay.key].pk}/resolve/",
+            {"option_id": self.options[0].pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        line = response.json()["check_line"]
+        self.assertEqual((line["difficulty_word"], line["rank_gap"]), GM_WORDS["hard"])
