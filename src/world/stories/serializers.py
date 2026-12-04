@@ -1248,7 +1248,7 @@ class BeatSerializer(serializers.ModelSerializer):
         }
 
     def to_representation(self, instance: Beat) -> dict[str, Any]:
-        """Gate ``internal_description`` for non-privileged viewers (#1923).
+        """Gate ``internal_description`` and ``target_level`` (#1923, #5405).
 
         ``internal_description`` is GM-only authoring text (the real predicate
         + meaning). It must not surface to players — mirroring the story-log
@@ -1257,7 +1257,8 @@ class BeatSerializer(serializers.ModelSerializer):
         Privilege is decided by the shared ``can_view_story_gm_text``
         predicate (staff / Lead GM / story owner). When there is no request in
         context we default to the most-restrictive treatment so the field
-        never leaks by default.
+        never leaks by default. ``target_level`` is a number players are not
+        shown, so it sits behind the same gate.
         """
         from world.stories.permissions import can_view_story_gm_text  # noqa: PLC0415
 
@@ -1267,6 +1268,7 @@ class BeatSerializer(serializers.ModelSerializer):
         story = instance.episode.chapter.story
         if user is None or not can_view_story_gm_text(user, story):
             data["internal_description"] = None
+            data["target_level"] = None
         return data
 
     def validate(self, attrs: Any) -> Any:

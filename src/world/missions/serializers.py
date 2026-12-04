@@ -191,12 +191,16 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
         ceiling, flip visibility to OPEN, set a non-empty availability_rule,
         or draw front-door weight.
         """
+        from world.gm.services import check_level_refusal  # noqa: PLC0415
         from world.missions.permissions import max_risk_tier_for  # noqa: PLC0415
 
         errors: dict[str, str] = {}
         risk_tier = int(field("risk_tier", 1))
         if risk_tier > max_risk_tier_for(user):
             errors["risk_tier"] = self._ERR_RISK_TIER_CEILING
+        level_refusal = check_level_refusal(user, int(field("level_band_min", 0)))
+        if level_refusal:
+            errors["level_band_min"] = level_refusal
         if field("visibility", MissionVisibility.RESTRICTED) == MissionVisibility.OPEN:
             errors["visibility"] = self._ERR_VISIBILITY_OPEN
         if field("availability_rule", {}):

@@ -123,9 +123,9 @@ def check_level_refusal(user, level: int | None) -> str | None:
     Staff have no limit, and clearing a level (None) is never above one. The one validator for
     a scene's level, a beat's target level and a typed opponent level.
     """
-    if level is None or user.is_staff:
+    if level is None or (user is not None and user.is_staff):
         return None
-    limit = gm_max_check_level(user)
+    limit = 1 if user is None else gm_max_check_level(user)
     if level <= limit:
         return None
     return CHECK_LEVEL_REFUSAL.format(level=level, limit=limit)
