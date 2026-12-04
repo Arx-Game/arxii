@@ -37,7 +37,7 @@ class ChangedBodyShowsTests(TestCase):
 
     def _shown_hair(self) -> str:
         shown = {t.trait_name: t.display for t in get_presented_appearance(self.character)}
-        return shown["hair_color"]
+        return shown.get("hair_color", "")
 
     def test_a_shapeshifted_character_shows_the_changed_body(self) -> None:
         """Regression for #5403."""
@@ -47,6 +47,14 @@ class ChangedBodyShowsTests(TestCase):
         switch_form(self.character, shape)
 
         assert self._shown_hair() == "White"
+
+    def test_a_form_silent_about_a_trait_shows_the_true_value(self) -> None:
+        """Regression for #5403."""
+        battle = CharacterFormFactory(character=self.sheet, form_type=FormType.ALTERNATE)
+
+        switch_form(self.character, battle)
+
+        assert self._shown_hair() == "Black"
 
     def test_a_temporary_change_shows(self) -> None:
         """Regression for #5403."""
