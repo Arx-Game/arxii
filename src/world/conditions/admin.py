@@ -803,7 +803,7 @@ class ApplicationResistAwardAdmin(admin.ModelAdmin):
 class SettleConfigAdmin(admin.ModelAdmin):
     """Singleton (pk=1): how out-of-combat time settles round-based effects (#4120)."""
 
-    list_display = ["pk", "settled_seconds_per_round", "lapse_warning_seconds"]
+    list_display = ["pk", "settled_seconds_per_round", "lapse_warning_seconds", "sight_seconds"]
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Prevent adding a second config; there can be only one."""

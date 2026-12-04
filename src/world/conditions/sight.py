@@ -3,7 +3,8 @@
 A sight is an ordinary condition whose template grants at least one reading
 (``world.conditions.types.sight_grants``). The cast that applied it stamps its success
 level on the instance. A look reads ``active_sight`` and, when the player chose to look
-at a character, calls ``consume_sight`` after it has rendered.
+at a character, calls ``consume_sight`` after it has rendered. ``consume_sight`` uses up
+cast sights only.
 """
 
 from typing import TYPE_CHECKING
@@ -49,10 +50,12 @@ def active_sight(sheet: "CharacterSheet") -> ActiveSight:
 
 @transaction.atomic
 def consume_sight(sheet: "CharacterSheet") -> None:
-    """Use up every sight that is up on ``sheet``.
+    """Use up every cast sight that is up on ``sheet``.
 
     Only a look the player chose to take at a character calls this. The look on entering
-    a room and a glance leave the sights up.
+    a room and a glance leave the sights up. A sight no cast applied (a worn or lasting
+    one, ``cast_success_level`` None) is not used up.
     """
     for instance in active_sight(sheet).instances:
-        remove_condition(instance.target, instance.condition)
+        if instance.cast_success_level is not None:
+            remove_condition(instance.target, instance.condition)

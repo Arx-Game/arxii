@@ -43,7 +43,7 @@ from world.magic.services.perks import active_perk_holdings
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from world.conditions.types import AppliedConditionResult
+    from world.conditions.types import AppliedConditionResult, CastApplied
     from world.magic.models.perks import ThreadPerkHolding
     from world.magic.models.techniques import Technique
 
@@ -153,6 +153,7 @@ def apply_perk_conditions(  # noqa: PLR0913 - cohesive condition-application par
     targets_by_kind: dict[str, list[ObjectDB]],  # noqa: OBJECTDB_PARAM
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     soulfray_consented: bool = False,
+    cast_applied: CastApplied | None = None,
 ) -> list[AppliedConditionResult]:
     """Apply every active perk's cast conditions to the pre-resolved targets.
 
@@ -175,6 +176,8 @@ def apply_perk_conditions(  # noqa: PLR0913 - cohesive condition-application par
         soulfray_consented: The caster's consent, at cast time, to keep the resulting
             conditions' reactive cost and upkeep firing past zero anima at the price
             of Soulfray (#3573). Forwarded to ``apply_technique_conditions``.
+        cast_applied: The set the cast shares with the technique's own rows, so a perk row
+            is never read as a later cast (#5403).
 
     Returns:
         The list of ``AppliedConditionResult`` from the shared seam (empty on no-op).
@@ -203,6 +206,7 @@ def apply_perk_conditions(  # noqa: PLR0913 - cohesive condition-application par
                 applied_condition_rows=perk_rows,
                 soulfray_consented=soulfray_consented,
                 offer=NudgeOffer(source=NudgeSource.THREAD_PERK, name=holding.perk.name),
+                cast_applied=cast_applied,
             )
         )
     return results

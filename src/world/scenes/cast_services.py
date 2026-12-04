@@ -76,6 +76,7 @@ if TYPE_CHECKING:
 
     from actions.types import PendingActionResolution
     from world.character_sheets.models import CharacterSheet
+    from world.conditions.types import CastApplied
     from world.magic.models import FuryTier, Resonance, Technique
     from world.magic.services.cast_observation import CastAudience
     from world.magic.services.fury import FuryResolution
@@ -636,6 +637,9 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             character, technique, preferred_resonance, refuse_off_thread=False
         ),
     )
+    # #5403: one record for the whole cast, so a perk or vow row never counts as a later
+    # cast of a sight the technique's own row just applied.
+    cast_applied: CastApplied = set()
     apply_technique_conditions(
         technique=technique,
         success_level=success_level,
@@ -645,6 +649,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
         position_params=position_params,
         soulfray_consented=soulfray_consented,
         target_bonus=condition_bonus.for_target,
+        cast_applied=cast_applied,
     )
     # Thread perks (#4458): apply every active perk's cast conditions through the SAME
     # shared seam, over the same resolved targets. No-op when the thread holds no active perk
@@ -657,6 +662,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
         targets_by_kind=targets_by_kind,
         source_character=character,
         soulfray_consented=soulfray_consented,
+        cast_applied=cast_applied,
     )
     # Technique treatment (#2668): perform bounded-mend treatments on resolved
     # targets. Fires BEFORE remove_technique_conditions so the wound condition
@@ -698,6 +704,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             source_character=character,
             scene=scene,
             soulfray_consented=soulfray_consented,
+            cast_applied=cast_applied,
         )
     # Dispel/cleanse sibling (#1585): strip technique-authored conditions from the
     # same resolved targets. Independent of the apply call — a technique may apply

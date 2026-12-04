@@ -1880,6 +1880,12 @@ class SettleConfig(SharedMemoryModel):
             "is sent its single fading warning."
         ),
     )
+    sight_seconds = models.PositiveIntegerField(
+        default=300,
+        db_default=300,
+        validators=[MinValueValidator(1)],
+        help_text="Real-time seconds a sight lasts outside a fight.",
+    )
 
     def __str__(self) -> str:
         return "Settle config"

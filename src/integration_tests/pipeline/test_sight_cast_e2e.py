@@ -1,7 +1,8 @@
-"""A cast sight across the cast seam, the round seam and the scheduler (#5403).
+"""A cast sight across the cast seam, the fight-end seam and the scheduler (#5403).
 
-Casting stamps the success level; a sight cast in no round runs out in real time; a
-sight cast in a round keeps its count; one call uses every sight up.
+Casting stamps the success level. A sight cast outside a fight runs out in real time; a
+sight cast in a fight keeps its round count until the fight ends. Only a later cast
+replaces a sight, and one call uses every cast sight up.
 """
 
 from datetime import timedelta
@@ -10,36 +11,44 @@ from django.test import TestCase
 from django.utils import timezone
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.combat.constants import EncounterOutcome
+from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.combat.services import complete_encounter
 from world.conditions.constants import DurationType
-from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
-from world.conditions.services import (
-    get_settle_config,
-    settle_round_effects,
-    settled_effects_tick,
-)
+from world.conditions.services import apply_condition, get_settle_config, settled_effects_tick
 from world.conditions.sight import active_sight, consume_sight
-from world.conditions.types import SightGrant
+from world.conditions.types import CastApplied, SightGrant
 from world.magic.factories import TechniqueAppliedConditionFactory, TechniqueFactory
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.condition_application import apply_technique_conditions
 from world.scenes.factories import SceneRoundParticipantFactory
 
+SIGHT_SECONDS = 90
+
 
 class SightCastTests(TestCase):
     def setUp(self) -> None:
+        config = get_settle_config()
+        self.addCleanup(setattr, config, "sight_seconds", config.sight_seconds)
+        config.sight_seconds = SIGHT_SECONDS
+        config.save()
         self.sheet = CharacterSheetFactory()
-        self.technique = self._sight_technique(
+        self.template = self._sight_template(
             "<placeholder aura sight>", sight_reads_aura=True, sight_reads_perks=True
         )
+        self.technique = self._sight_technique(self.template)
 
-    def _sight_technique(self, name: str, **grants: bool):
-        template = ConditionTemplateFactory(
+    def _sight_template(self, name: str, **grants: bool):
+        return ConditionTemplateFactory(
             name=name,
             default_duration_type=DurationType.ROUNDS,
             default_duration_value=2,
             **grants,
         )
+
+    def _sight_technique(self, template):
         technique = TechniqueFactory()
         # Severity follows the success level, so a weaker recast is a lower severity.
         TechniqueAppliedConditionFactory(
@@ -50,28 +59,31 @@ class SightCastTests(TestCase):
         )
         return technique
 
-    def _cast(self, technique, success_level: int) -> ConditionInstance:
+    def _cast(
+        self, technique, success_level: int, cast_applied: CastApplied | None = None
+    ) -> ConditionInstance:
         results = apply_technique_conditions(
             technique=technique,
             success_level=success_level,
             eff_intensity=1,
             targets_by_kind={ConditionTargetKind.SELF: [self.sheet.character]},
             source_character=self.sheet.character,
+            cast_applied=cast_applied,
         )
         return results[0].instance
 
-    def _assert_lasts_one_round_of_time(self, instance: ConditionInstance, since) -> None:
-        period = timedelta(seconds=get_settle_config().settled_seconds_per_round)
+    def _assert_lasts_the_sight_time(self, instance: ConditionInstance, since) -> None:
+        period = timedelta(seconds=SIGHT_SECONDS)
         self.assertIsNone(instance.rounds_remaining)
         self.assertGreaterEqual(instance.expires_at, since + period)
         self.assertLessEqual(instance.expires_at, timezone.now() + period)
 
-    def test_a_cast_outside_a_round_runs_out_in_real_time(self) -> None:
+    def test_a_cast_outside_a_fight_runs_out_in_real_time(self) -> None:
         since = timezone.now()
         instance = self._cast(self.technique, 3)
 
         self.assertEqual(instance.cast_success_level, 3)
-        self._assert_lasts_one_round_of_time(instance, since)
+        self._assert_lasts_the_sight_time(instance, since)
         sight = active_sight(self.sheet)
         self.assertEqual(sight.reading(SightGrant.AURA).success_level, 3)
         self.assertEqual(sight.reading(SightGrant.PERKS).success_level, 3)
@@ -84,40 +96,80 @@ class SightCastTests(TestCase):
         settled_effects_tick()
         self.assertFalse(ConditionInstance.objects.filter(target=self.sheet.character).exists())
 
-    def test_a_weaker_recast_replaces_the_sight_and_renews_its_time(self) -> None:
-        first = self._cast(self.technique, 3)
-        first.expires_at = timezone.now() + timedelta(seconds=5)
-        first.save(update_fields=["expires_at"])
-
-        since = timezone.now()
-        second = self._cast(self.technique, 1)
-
-        self.assertEqual(second.pk, first.pk)
-        self.assertEqual(second.cast_success_level, 1)
-        self._assert_lasts_one_round_of_time(second, since)
-        self.assertEqual(active_sight(self.sheet).reading(SightGrant.AURA).success_level, 1)
-
-    def test_a_cast_in_a_round_keeps_its_count_until_the_fight_ends(self) -> None:
+    def test_a_cast_in_a_scene_round_runs_out_in_real_time(self) -> None:
         SceneRoundParticipantFactory(character_sheet=self.sheet)
+        since = timezone.now()
+
+        instance = self._cast(self.technique, 2)
+
+        self._assert_lasts_the_sight_time(instance, since)
+
+    def test_a_cast_in_a_fight_keeps_its_count_until_the_fight_ends(self) -> None:
+        encounter = CombatEncounterFactory()
+        CombatParticipantFactory(encounter=encounter, character_sheet=self.sheet)
         instance = self._cast(self.technique, 2)
 
         self.assertEqual(instance.rounds_remaining, 2)
         self.assertIsNone(instance.expires_at)
 
         since = timezone.now()
-        settle_round_effects([self.sheet.character])
+        complete_encounter(encounter, outcome=EncounterOutcome.ABANDONED)
 
-        self._assert_lasts_one_round_of_time(instance, since)
+        self._assert_lasts_the_sight_time(instance, since)
 
-    def test_one_call_uses_up_every_sight(self) -> None:
-        scars = self._sight_technique("<placeholder scar sight>", sight_reads_scars=True)
+    def test_a_weaker_later_cast_replaces_the_sight_and_renews_its_time(self) -> None:
+        first = self._cast(self.technique, 3)
+        first.expires_at = timezone.now() + timedelta(seconds=5)
+        first.modifier_level = 9
+        first.save(update_fields=["expires_at", "modifier_level"])
+
+        since = timezone.now()
+        second = self._cast(self.technique, 1)
+
+        self.assertEqual(second.pk, first.pk)
+        self.assertEqual(second.cast_success_level, 1)
+        self.assertEqual(second.severity, 1)
+        # The later cast sized no bonus, so the earlier cast's bonus goes with it.
+        self.assertIsNone(second.modifier_level)
+        self._assert_lasts_the_sight_time(second, since)
+        self.assertEqual(active_sight(self.sheet).reading(SightGrant.AURA).success_level, 1)
+
+    def test_a_later_row_of_the_same_cast_does_not_replace_the_sight(self) -> None:
+        rider = TechniqueFactory()
+        TechniqueAppliedConditionFactory(
+            technique=rider, condition=self.template, target_kind=ConditionTargetKind.SELF
+        )
+        cast_applied: CastApplied = set()
+        first = self._cast(self.technique, 3, cast_applied)
+        expires_at = first.expires_at
+
+        self._cast(rider, 3, cast_applied)
+
+        self.assertEqual(first.severity, 3)
+        self.assertIsNone(first.rounds_remaining)
+        self.assertEqual(first.expires_at, expires_at)
+
+    def test_a_reapplication_with_no_cast_keeps_the_clock(self) -> None:
+        instance = self._cast(self.technique, 1)
+        expires_at = instance.expires_at
+
+        apply_condition(self.sheet.character, self.template, severity=5)
+
+        self.assertEqual(instance.severity, 5)
+        self.assertIsNone(instance.rounds_remaining)
+        self.assertEqual(instance.expires_at, expires_at)
+
+    def test_one_call_uses_up_every_cast_sight_and_leaves_a_worn_one(self) -> None:
+        scars = self._sight_template("<placeholder scar sight>", sight_reads_scars=True)
+        worn = self._sight_template("<placeholder worn sight>", sight_reads_true_nature=True)
         self._cast(self.technique, 2)
-        self._cast(scars, 4)
+        self._cast(self._sight_technique(scars), 4)
+        ConditionInstanceFactory(target=self.sheet.character, condition=worn, rounds_remaining=None)
         sight = active_sight(self.sheet)
         self.assertEqual(sight.reading(SightGrant.AURA).success_level, 2)
         self.assertEqual(sight.reading(SightGrant.SCAR_DETAIL).success_level, 4)
 
         consume_sight(self.sheet)
 
-        self.assertFalse(active_sight(self.sheet))
-        self.assertFalse(ConditionInstance.objects.filter(target=self.sheet.character).exists())
+        left = active_sight(self.sheet)
+        self.assertEqual([instance.condition for instance in left.instances], [worn])

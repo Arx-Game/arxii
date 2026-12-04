@@ -68,6 +68,12 @@ class PlaceCastScope:
     exempt_condition_ids: frozenset[int]
 
 
+#: The (target pk, condition template pk) pairs one cast has applied so far (#5403). A cast
+#: shares one set between its technique, perk and vow rows, so a later row of the same cast
+#: is never read as a later cast.
+CastApplied = set[tuple[int, int]]
+
+
 class SightGrant(StrEnum):
     """One thing a magical sight reads on a look (#5403). The set is fixed by code."""
 

@@ -128,7 +128,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter
-    from world.conditions.types import AppliedConditionResult, RemovedConditionResult
+    from world.conditions.types import AppliedConditionResult, CastApplied, RemovedConditionResult
     from world.scenes.models import Scene
 
 logger = logging.getLogger(__name__)
@@ -349,12 +349,15 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     scene: Scene,
     soulfray_consented: bool = False,
+    cast_applied: CastApplied | None = None,
 ) -> tuple[list[AppliedConditionResult], list[RemovedConditionResult]]:
     """Apply every fired row's conditions, treatments and removals for one cast.
 
     ``targets_by_kind`` is the cast's own resolved target map; SELF is always
     mapped to the caster (``source_character``) over a copy of it, since the
     out-of-combat map holds only the technique's own target relationship.
+    ``cast_applied`` is the set the cast shares with the technique's and perks' rows,
+    so a vow row is never read as a later cast (#5403).
 
     Two passes over the fired rows. First, each row's applied conditions go to
     ``apply_technique_conditions`` with the row's severity and duration bonus,
@@ -398,6 +401,7 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
                 severity_bonus=firing.severity_bonus,
                 duration_bonus=firing.duration_bonus,
                 offer=NudgeOffer(source=NudgeSource.VOW, name=effect.covenant_role.name),
+                cast_applied=cast_applied,
             )
             applied.extend(results)
         if effect.cached_treatments:

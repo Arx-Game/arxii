@@ -97,6 +97,7 @@ from world.conditions.types import (
     BreakFreeResult,
     BulkConditionApplication,
     CapabilityStatus,
+    CastApplied,
     CheckModifierResult,
     ChronicTickSummary,
     ConditionCapabilityContribution,
@@ -633,6 +634,9 @@ class _ApplyConditionParams:
     soulfray_consented: bool = False
     source_item: "ItemInstance | None" = None
     cast_success_level: int | None = None
+    # #5403: this cast already applied this condition to this target, so this is a later row
+    # of the same cast.
+    rides_cast: bool = False
 
 
 @dataclass
@@ -1088,20 +1092,27 @@ def _apply_single(
     return apply_result
 
 
-def _return_to_round_accounting(instance: ConditionInstance, template: ConditionTemplate) -> bool:
-    """Undo a post-combat conversion when a condition is applied again (#4120).
-
-    A converted row (ROUNDS template with ``expires_at`` and ``last_settled_tick_at``
-    set, see ``settle_round_effects``) has no live round count, so a re-application
-    treats it like a fresh ROUNDS application: the wall-clock fields are cleared and
-    the caller sets ``rounds_remaining``. ``lapse_warned_at`` is cleared so a
-    reinforced hold can warn again. Returns True when the row was converted.
-    """
-    if not (
+def _is_converted(instance: ConditionInstance, template: ConditionTemplate) -> bool:
+    """Whether a round-counted row now runs out in real time (#4120)."""
+    return (
         template.default_duration_type == DurationType.ROUNDS
         and instance.expires_at is not None
         and instance.last_settled_tick_at is not None
-    ):
+    )
+
+
+def _return_to_round_accounting(instance: ConditionInstance, template: ConditionTemplate) -> bool:
+    """Undo a real-time conversion when a condition is applied again (#4120).
+
+    A converted row (ROUNDS template with ``expires_at`` and ``last_settled_tick_at``
+    set) has no live round count. A fight ending converts it (``settle_round_effects``),
+    and so does casting a sight outside a fight (``_start_sight_clock``, #5403). A
+    re-application treats it like a fresh ROUNDS application: the wall-clock fields are
+    cleared and the caller sets ``rounds_remaining``. ``lapse_warned_at`` is cleared so a
+    reinforced hold can warn again. A sight keeps its clock unless a later cast replaces
+    it: callers ask ``_keeps_sight_clock`` first. Returns True when the row was converted.
+    """
+    if not _is_converted(instance, template):
         return False
     instance.expires_at = None
     instance.last_settled_tick_at = None
@@ -1110,8 +1121,30 @@ def _return_to_round_accounting(instance: ConditionInstance, template: Condition
 
 
 def _is_sight_recast(template: ConditionTemplate, params: _ApplyConditionParams) -> bool:
-    """A cast of a sight that is already up. The later cast replaces it (#5403)."""
-    return params.cast_success_level is not None and bool(sight_grants(template))
+    """A later cast of a sight that is already up, which replaces it (#5403).
+
+    A perk or vow row riding the cast that applied the sight is not a later cast.
+    """
+    return (
+        params.cast_success_level is not None
+        and not params.rides_cast
+        and bool(sight_grants(template))
+    )
+
+
+def _keeps_sight_clock(
+    instance: ConditionInstance, template: ConditionTemplate, params: _ApplyConditionParams
+) -> bool:
+    """A sight running on a real-time clock keeps it unless a later cast replaces it (#5403).
+
+    Clearing the clock for any other re-application would leave the sight with a round
+    count that nothing outside a fight counts down.
+    """
+    return (
+        _is_converted(instance, template)
+        and bool(sight_grants(template))
+        and not _is_sight_recast(template, params)
+    )
 
 
 def _handle_stacking(
@@ -1134,7 +1167,7 @@ def _handle_stacking(
     if template.stack_behavior in (
         StackBehavior.DURATION,
         StackBehavior.BOTH,
-    ):
+    ) and not _keeps_sight_clock(existing, template, params):
         rounds = _rounds_for_application(template, params)
         if _return_to_round_accounting(existing, template):
             existing.rounds_remaining = rounds
@@ -1161,10 +1194,11 @@ def _handle_refresh(
 ) -> ApplyConditionResult:
     """Handle refresh for a non-stackable existing condition.
 
-    A weaker application changes nothing, except a cast of a sight (#5403), which
+    A weaker application changes nothing, except a later cast of a sight (#5403), which
     replaces the sight that is up however weak it is.
     """
-    if params.severity < existing.severity and not _is_sight_recast(template, params):
+    replaces_sight = _is_sight_recast(template, params)
+    if params.severity < existing.severity and not replaces_sight:
         return ApplyConditionResult(
             success=True,
             instance=existing,
@@ -1173,11 +1207,19 @@ def _handle_refresh(
             applied_conditions=interaction_results.applied,
         )
 
+    keeps_clock = _keeps_sight_clock(existing, template, params)
     existing.severity = params.severity
     if params.cast_success_level is not None:
         existing.cast_success_level = params.cast_success_level
+    if replaces_sight:
+        # Nothing stacked or sized carries over; _stamp_modifier_sizing writes the new cast's.
+        existing.stacks = 1
+        existing.modifier_level = None
+        existing.modifier_size = None
+        existing.modifier_vow_level = None
+        existing.modifier_vow_tenths = None
     rounds = _rounds_for_application(template, params)
-    if template.default_duration_type == DurationType.ROUNDS:
+    if template.default_duration_type == DurationType.ROUNDS and not keeps_clock:
         _return_to_round_accounting(existing, template)
         existing.rounds_remaining = rounds
     elif template.default_duration_type == DurationType.INGAME_TIME:
@@ -1325,6 +1367,7 @@ def _bulk_apply_one(  # noqa: PLR0913
     source_description: str,
     source_vow: "CovenantRole | None",
     soulfray_consented: bool,
+    cast_applied: CastApplied,
 ) -> ApplyConditionResult:
     """Apply one BulkConditionApplication within a bulk_apply_conditions batch.
 
@@ -1379,6 +1422,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         source_vow=source_vow,
         soulfray_consented=soulfray_consented,
         cast_success_level=app.cast_success_level,
+        rides_cast=(app.target.pk, app.template.pk) in cast_applied,
     )
     result = _apply_single(app.target, app.template, params, ctx)
 
@@ -1390,6 +1434,7 @@ def _bulk_apply_one(  # noqa: PLR0913
     _invalidate_condition_handler(app.target)
 
     if result.success and result.instance is not None:
+        cast_applied.add((app.target.pk, app.template.pk))
         _notify_stories_condition_applied(app.target, result.instance)
         _fire_condition_discovery(app.target, app.template, source_character)
         _install_reactive_side_effects(app.target, app.template, result.instance)
@@ -1550,13 +1595,14 @@ def deal_condition_harm(*, payload: object, damage_type: str) -> None:
 
 
 @transaction.atomic
-def bulk_apply_conditions(
+def bulk_apply_conditions(  # noqa: PLR0913 - one batch's shared source and cast
     applications: list[BulkConditionApplication],
     *,
     source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
     source_technique: "Technique | None" = None,
     source_description: str = "",
     soulfray_consented: bool = False,
+    cast_applied: CastApplied | None = None,
 ) -> list[ApplyConditionResult]:
     """Apply multiple conditions in a single transaction with batched queries.
 
@@ -1570,6 +1616,9 @@ def bulk_apply_conditions(
     sets resist_check_type (#1738) - mirrors the same caveat already accepted
     for _attempt_removal's bulk removal loop.
     Each application still respects prevention, interaction, and stacking rules.
+
+    ``cast_applied`` is one cast's record of what it has applied (#5403). A cast that
+    calls this more than once passes the same set each time; None is a batch on its own.
     """
     if not applications:
         return []
@@ -1582,6 +1631,8 @@ def bulk_apply_conditions(
     # (see the docstring above), so the vow anchor is shared across the whole batch
     # exactly like source_character/source_technique/source_description already are.
     source_vow = _resolve_source_vow_anchor(source_character)
+    if cast_applied is None:
+        cast_applied = set()
 
     return [
         _bulk_apply_one(
@@ -1592,6 +1643,7 @@ def bulk_apply_conditions(
             source_description,
             source_vow,
             soulfray_consented,
+            cast_applied,
         )
         for app in applications
     ]
@@ -1622,9 +1674,10 @@ def _stamp_cast_positions(instance: "ConditionInstance", app: BulkConditionAppli
 def _stamp_modifier_sizing(instance: "ConditionInstance", app: BulkConditionApplication) -> None:
     """Set ``app``'s modifier level and size on ``instance`` (#4594).
 
-    A re-application keeps the higher level, the way intensity stacking keeps the
-    higher severity; the size is the applying technique's own, so the latest wins.
-    The vow step (#4747) keeps the stronger of the old and the new, compared by level
+    A later cast of a sight starts from nothing (``_handle_refresh`` clears the sizing
+    first, #5403). Otherwise a re-application keeps the higher level, the way intensity
+    stacking keeps the higher severity; the size is the applying technique's own, so the
+    latest wins. The vow step (#4747) keeps the stronger of the old and the new, compared by level
     and then share, so a re-cast by a caster with no step never strips one already
     there. No-op for an unsized application.
     """
@@ -2086,43 +2139,40 @@ def acute_peril_hand_off_condition_ids() -> list[int]:
 
 
 def _settle_into_wall_clock(
-    instance: ConditionInstance, *, seconds_per_round: int, now: datetime
+    instance: ConditionInstance, *, config: SettleConfig, now: datetime
 ) -> None:
     """Turn one round-counted instance into a real-time expiry (#4120).
 
-    A sight is worth one round of time however many rounds it had left (#5403): its
+    A sight lasts ``config.sight_seconds`` however many rounds it had left (#5403): its
     count only covers the turn it lasts in a fight.
     """
-    rounds = instance.rounds_remaining
     if sight_grants(instance.condition):
-        rounds = min(rounds, 1)
-    instance.expires_at = now + timedelta(seconds=rounds * seconds_per_round)
+        seconds = config.sight_seconds
+    else:
+        seconds = instance.rounds_remaining * config.settled_seconds_per_round
+    instance.expires_at = now + timedelta(seconds=seconds)
     instance.last_settled_tick_at = now
     instance.rounds_remaining = None
     instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
 
 
 def _start_sight_clock(instance: ConditionInstance) -> None:
-    """Start the real-time clock on a sight cast outside a round (#5403, ADR-4120).
+    """Start the real-time clock on a sight cast outside a fight (#5403, ADR-4120).
 
-    Nothing counts rounds there, so the sight would otherwise never end.
-    ``settled_effects_tick`` removes it when the time is up. In a round the sight keeps
-    its round count.
+    ``settled_effects_tick`` removes it when the time is up. Only a combat encounter
+    keeps the round count: a battle's rounds count no condition down, and a scene round
+    can end with rounds left, which would leave the sight up for good.
     """
     if instance.rounds_remaining is None or not sight_grants(instance.condition):
         return
     sheet = _sheet_or_none(instance.target)
     if sheet is None:
         return
-    from actions.round_context import get_active_round_context  # noqa: PLC0415
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
 
-    if get_active_round_context(sheet) is not None:
+    if resolve_combat_round_context(sheet) is not None:
         return
-    _settle_into_wall_clock(
-        instance,
-        seconds_per_round=get_settle_config().settled_seconds_per_round,
-        now=timezone.now(),
-    )
+    _settle_into_wall_clock(instance, config=get_settle_config(), now=timezone.now())
 
 
 @transaction.atomic
@@ -2137,7 +2187,7 @@ def settle_round_effects(
     and its round counter is cleared. Idempotent: a converted row has no round
     count, so a second run skips it. Acute-peril conditions (Bleeding Out, Plummeting)
     are skipped: combat hands them to a scene round that keeps counting them in rounds.
-    A sight converts to one round of time however many rounds it had left (#5403).
+    A sight lasts ``SettleConfig.sight_seconds`` however many rounds it had left (#5403).
 
     Args:
         targets: ObjectDB instances to settle. ``None`` entries are ignored.
@@ -2162,10 +2212,10 @@ def settle_round_effects(
     if not instances:
         return []
 
-    seconds_per_round = get_settle_config().settled_seconds_per_round
+    config = get_settle_config()
     now = timezone.now()
     for instance in instances:
-        _settle_into_wall_clock(instance, seconds_per_round=seconds_per_round, now=now)
+        _settle_into_wall_clock(instance, config=config, now=now)
     return instances
 
 
@@ -5491,11 +5541,12 @@ def _remove_expired_settled_effects(
 
 
 def settled_effects_tick() -> SettledTickSummary:
-    """Scheduler entry point. Run out and tick round-based effects settled after combat (#4120).
+    """Scheduler entry point. Run out and tick effects settled into real time (#4120).
 
-    Works on converted rows only (see ``settle_round_effects``): a ROUNDS-template
-    instance with ``expires_at`` and ``last_settled_tick_at`` set. Nothing else
-    removes an expired converted row, so this does:
+    Works on converted rows only, a ROUNDS-template instance with ``expires_at`` and
+    ``last_settled_tick_at`` set: those ``settle_round_effects`` converted when a fight
+    ended, and the sights ``_start_sight_clock`` converted when they were cast outside a
+    fight (#5403). Nothing else removes an expired converted row, so this does:
 
     1. Rows past ``expires_at`` are removed through ``remove_condition`` so the full
        teardown fires. Allegiance rows are left to ``lapsed_allegiance_sweep``.
@@ -5505,7 +5556,8 @@ def settled_effects_tick() -> SettledTickSummary:
        the knockout floor, so a settled poison can never wound, down or kill.
        One tick per run; later runs catch up.
 
-    Targets owned by an active round are skipped: the round tick advances them.
+    A target in an active round takes no damage tick here: the round tick does that.
+    Expired rows are removed whether or not the bearer is in a round.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
     from world.vitals.services import apply_clamped_chronic_damage  # noqa: PLC0415
