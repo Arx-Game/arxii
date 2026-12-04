@@ -181,6 +181,8 @@ from world.magic.serializers import (
     GlimpseSetTagsSerializer,
     HeldThreadPerksSerializer,
     LibraryEntrySerializer,
+    MageScarLookSerializer,
+    MageScarSerializer,
     PendingAlterationSerializer,
     PerkPreviewSerializer,
     PoseEndorsementSerializer,
@@ -233,6 +235,7 @@ from world.magic.services import (
     glimpse as glimpse_services,
     preview_resonance_pull,
 )
+from world.magic.services.alterations import editable_scars
 from world.magic.services.auth import _resolve_actor_sheet, _resolve_endorser_sheet
 from world.magic.services.gain import (
     accept_pose_proposal,
@@ -1090,6 +1093,8 @@ class PendingAlterationViewSet(
                     "social_reactivity_magnitude": data.get("social_reactivity_magnitude", 0),
                     "is_visible_at_rest": data.get("is_visible_at_rest", False),
                     "parent_template": data.get("parent_template_id"),
+                    "body_region": data.get("body_region", ""),
+                    "sight_text": data.get("sight_text", ""),
                 }
             )
 
@@ -1122,6 +1127,47 @@ class PendingAlterationViewSet(
         )
         serializer = LibraryEntrySerializer(entries, many=True)
         return Response(serializer.data)
+
+
+class MageScarViewSet(ListModelMixin, GenericViewSet):
+    """The resolved Mage Scars whose spot and sight text the player may change (#5403).
+
+    list: ``editable_scars`` of the characters the account plays; ``?target=`` narrows to one.
+    look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
+    """
+
+    serializer_class = MageScarSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = StandardResultsSetPagination
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["target"]
+
+    def get_queryset(self):
+        character_ids = RosterEntry.objects.for_account(
+            cast(AccountDB, self.request.user)
+        ).character_ids()
+        return editable_scars(character_ids).order_by("-pk")
+
+    @extend_schema(request=MageScarLookSerializer, responses={200: MageScarSerializer})
+    @action(detail=True, methods=["post"], filter_backends=[])
+    def look(self, request, pk=None):
+        from actions.definitions.alterations import SetScarLookAction  # noqa: PLC0415
+
+        scar = self.get_object()
+        body = MageScarLookSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        # Only what the request names is passed on: a field left out is kept.
+        sent = {
+            name: body.validated_data[name]
+            for name in ("body_region", "sight_text")
+            if name in request.data
+        }
+        result = SetScarLookAction().run(
+            actor=scar.target.sheet_data.character, scar_id=scar.pk, **sent
+        )
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(MageScarSerializer(self.get_object()).data)
 
 
 # =============================================================================

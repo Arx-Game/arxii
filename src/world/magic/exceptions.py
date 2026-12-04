@@ -1270,6 +1270,17 @@ class PerkPersonaNotOwn(ThreadPerkError):
     user_message = "That isn't one of this character's identities."
 
 
+class ScarLookRefused(MagicError):
+    """A Mage Scar's spot or sight text cannot be kept (#5403)."""
+
+    user_message = "That Mage Scar cannot be changed."
+
+    def __init__(self, problem: str = "") -> None:
+        super().__init__(problem)
+        if problem:
+            self.user_message = problem
+
+
 class PerkNotHeld(ThreadPerkError):
     """The holding was refunded, so there is nothing to refund or rename."""
 

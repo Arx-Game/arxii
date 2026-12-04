@@ -53,7 +53,7 @@ from actions.definitions.almanach import (
     AlmanachVacateHolderAction,
     AlmanachWithdrawClaimAction,
 )
-from actions.definitions.alterations import ResolveAlterationAction
+from actions.definitions.alterations import ResolveAlterationAction, SetScarLookAction
 from actions.definitions.anima_ritual import AttuneAnimaRitualAction, EndorseAnimaRitualAction
 from actions.definitions.appetites import DrainAction, FeedAction
 from actions.definitions.areas import DeclareElevationAction
@@ -1018,6 +1018,7 @@ _ALL_ACTIONS: list[Action] = [
     GMListRunnableBeatsAction(),
     AdvanceClockAction(),
     ResolveAlterationAction(),
+    SetScarLookAction(),
     RestAction(),
     ToggleFavoriteAction(),
     ToggleReactionAction(),

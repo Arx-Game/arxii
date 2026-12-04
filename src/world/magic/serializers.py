@@ -30,10 +30,12 @@ if TYPE_CHECKING:
 from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     CapabilityType,
+    ConditionInstance,
     ConditionTemplate,
     DamageType,
     TreatmentTemplate,
 )
+from world.items.constants import BodyRegion
 from world.items.models import ItemInstance
 from world.magic.constants import (
     ALTERATION_TIER_CAPS,
@@ -91,6 +93,7 @@ from world.magic.models.fall_redemption import ConversionType
 from world.magic.models.sessions import RitualSession
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.serializers_sineating import MireForSinnerSerializer
+from world.magic.services.alterations import SCAR_SIGHT_TEXT_MAX_LENGTH
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.magic.types.perks import RefundedPerkText
 from world.roster.models import RosterEntry
@@ -175,6 +178,14 @@ def _resolve_account_sheet(
 # =============================================================================
 # Lookup Table Serializers (Read-Only)
 # =============================================================================
+
+
+def _check_persona_line(value: str) -> str:
+    """Refuse a perk or scar line that could not be filled, as a field error."""
+    problem = persona_line_problem(value)
+    if problem:
+        raise serializers.ValidationError(problem)
+    return value
 
 
 class AffinitySerializer(serializers.ModelSerializer):
@@ -1022,6 +1033,16 @@ class AlterationResolutionSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
     )
+    body_region = serializers.ChoiceField(
+        choices=BodyRegion.choices, required=False, allow_blank=True, default=""
+    )
+    sight_text = serializers.CharField(
+        max_length=SCAR_SIGHT_TEXT_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        default="",
+        validators=[_check_persona_line],
+    )
 
     def validate(self, attrs):
         """Run tier schema validation against the pending's constraints."""
@@ -1068,6 +1089,55 @@ class AlterationResolutionSerializer(serializers.Serializer):
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
+
+
+class MageScarSerializer(serializers.ModelSerializer):
+    """A resolved Mage Scar its bearer may place on the body and write a sight text for.
+
+    A row is the ConditionInstance the character bears.
+    """
+
+    character_id = serializers.IntegerField(source="target_id", read_only=True)
+    character_name = serializers.SerializerMethodField()
+    name = serializers.CharField(source="condition.name", read_only=True)
+    marks_body = serializers.BooleanField(
+        source="condition.magical_alteration.marks_body", read_only=True
+    )
+    body_region = serializers.CharField(
+        source="condition.magical_alteration.body_region", read_only=True
+    )
+    sight_text = serializers.CharField(source="condition.sight_text", read_only=True)
+
+    class Meta:
+        model = ConditionInstance
+        fields = [
+            "id",
+            "character_id",
+            "character_name",
+            "name",
+            "marks_body",
+            "body_region",
+            "sight_text",
+        ]
+
+    def get_character_name(self, obj: ConditionInstance) -> str:
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        return active_persona_for_sheet(obj.target.sheet_data).name
+
+
+class MageScarLookSerializer(serializers.Serializer):
+    """The body of a change to a scar's spot and sight text. A field left out is kept."""
+
+    body_region = serializers.ChoiceField(
+        choices=BodyRegion.choices, required=False, allow_blank=True
+    )
+    sight_text = serializers.CharField(
+        max_length=SCAR_SIGHT_TEXT_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        validators=[_check_persona_line],
+    )
 
 
 class AlterationResolutionResponseSerializer(serializers.Serializer):
@@ -5099,14 +5169,6 @@ class HeldThreadPerksSerializer(serializers.Serializer):
     thread_name = serializers.CharField(read_only=True)
     target_kind = serializers.CharField(source="thread.target_kind", read_only=True)
     owned = OwnedThreadPerkSerializer(source="perks", many=True, read_only=True)
-
-
-def _check_persona_line(value: str) -> str:
-    """Refuse a perk or scar line that could not be filled, as a field error."""
-    problem = persona_line_problem(value)
-    if problem:
-        raise serializers.ValidationError(problem)
-    return value
 
 
 class ThreadPerkRenameSerializer(serializers.Serializer):

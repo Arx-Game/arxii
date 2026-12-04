@@ -388,6 +388,7 @@ class ActionRegistryTests(TestCase):
             "add_social_consent_blacklist",
             "remove_social_consent_blacklist",
             "resolve_alteration",
+            "set_scar_look",
             "rest",
             "spread_tale",
             "save_deed_story",
