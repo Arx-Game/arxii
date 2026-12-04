@@ -236,12 +236,31 @@ def filter_allowed(lines: list[str]) -> list[str]:
     ]
 
 
+_ARRAY_MEMBERS = re.compile(r"ARRAY\[([^\]]*)\]")
+
+
+def sort_array_members(line: str) -> str:
+    """Write every ``ARRAY[...]`` in a snapshot line with its members in sorted order.
+
+    Postgres stores ``x IN (a, b)`` as ``x = ANY (ARRAY[a, b])`` in the order the DDL
+    gave. A CHECK or index predicate built from a Python set gets that order from the
+    set, which differs from one process to the next, and the replay and the model build
+    are two processes. The order never changes which rows pass, so it is not a
+    difference between two schemas (#4881).
+    """
+    return _ARRAY_MEMBERS.sub(
+        lambda match: f"ARRAY[{', '.join(sorted(match.group(1).split(', ')))}]", line
+    )
+
+
 def diff_snapshots(left: list[str], right: list[str], left_label: str, right_label: str) -> str:
     """Return a unified diff of two snapshots. Empty string means equivalent."""
+    left = sorted(sort_array_members(line) for line in filter_allowed(left))
+    right = sorted(sort_array_members(line) for line in filter_allowed(right))
     return "".join(
         difflib.unified_diff(
-            [f"{line}\n" for line in filter_allowed(left)],
-            [f"{line}\n" for line in filter_allowed(right)],
+            [f"{line}\n" for line in left],
+            [f"{line}\n" for line in right],
             fromfile=left_label,
             tofile=right_label,
             n=0,

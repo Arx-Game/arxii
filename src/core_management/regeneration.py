@@ -62,6 +62,7 @@ def post_partition_addfield_sources() -> tuple[list[str], set[str]]:
 LINT_LIST_FILES = [
     TOOLS_DIR / "lint_migration_ddl_dml.py",
     TOOLS_DIR / "check_migration_seed_data.py",
+    TOOLS_DIR / "lint_migration_constraint_on_new_column.py",
 ]
 _MIGRATION_FILE = re.compile(r"^\d{4}_.+\.py$")
 _ROW_CREATION = re.compile(r"\.(get_or_create|update_or_create|bulk_create|create)\(")

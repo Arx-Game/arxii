@@ -1,0 +1,107 @@
+name: Verify regeneration
+
+# Proves a regenerated migration chain (ADR-0276) on the pull request that cuts
+# it. It replays the chain into an empty database, builds a second database from
+# model state, checks the Interaction table is still partitioned, and diffs the
+# two schemas. It is `just verify-regeneration` run where it can run: the one
+# transaction of tools/build_schema.py needs more lock capacity than a default
+# Postgres has (max_locks_per_transaction=64), and the devcontainer's Postgres is
+# a default one, so on #4881 the model-built half could not be made locally.
+#
+# It runs only on a regeneration, which is the one change that rewrites the
+# generations file and renames the chain's first file. ADR-4250 retired the
+# standing replay; this is not one. Both paths are listed because GitHub
+# evaluates a paths filter against the first 300 changed files only: a
+# regeneration changes more than 500, and _generations.py sorts after every
+# numbered migration, while 0001_g<N>_initial.py sorts near the top.
+#
+# SUPPLY CHAIN: third-party actions are pinned to a full commit SHA, as in
+# validate.yml. Re-pin via: gh api repos/<owner>/<repo>/commits/<tag> --jq .sha
+
+on:
+  pull_request:
+    paths:
+      - src/world/migrations/0001_*.py
+      - src/world/migrations/_generations.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-regeneration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-regeneration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DEBUG: False
+      SECRET_KEY: test-secret-key-for-ci-only
+      CLOUDINARY_CLOUD_NAME: test-cloud
+      CLOUDINARY_API_KEY: test-key
+      CLOUDINARY_API_SECRET: test-secret
+      SENDGRID_API_KEY: test-sendgrid-key
+      DEFAULT_FROM_EMAIL: test@example.com
+      FACEBOOK_APP_ID: test-facebook-id
+      FACEBOOK_APP_SECRET: test-facebook-secret
+      MIGRATE_DB: postgresql://postgres:postgres@localhost:5432/arxii_regen_migrate
+      MODELS_DB: postgresql://postgres:postgres@localhost:5432/arxii_regen_models
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Mint a throwaway MFA_SECRETS_KEY for this job
+        # settings.py requires the key (ADR-0267) and the startup check refuses the
+        # all-zero placeholder, so each job mints its own instead of committing a literal.
+        run: echo "MFA_SECRETS_KEY=$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')" >> "$GITHUB_ENV"
+      - name: Start Postgres with max_locks_per_transaction bumped
+        # Same image and setting as ci.yml's backend shards.
+        run: |
+          docker run -d \
+            --name postgres-ci \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=arxii_regen_migrate \
+            -e POSTGRES_INITDB_ARGS=--no-sync \
+            --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=2g \
+            -p 5432:5432 \
+            postgres:15 \
+            -c max_locks_per_transaction=512
+      - name: Wait for Postgres ready
+        run: |
+          for i in $(seq 1 30); do
+            if docker exec postgres-ci pg_isready -U postgres -d arxii_regen_migrate; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Postgres did not become ready" >&2
+          docker logs postgres-ci
+          exit 1
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          python-version: '3.13'
+      - run: uv sync
+      - name: Replay the chain into an empty database
+        env:
+          DATABASE_URL: ${{ env.MIGRATE_DB }}
+        run: uv run python tools/replay_timing.py
+      - name: Check the Interaction table is still partitioned
+        # relkind 'p' is a partitioned table. #2982: a squash once lost the partition
+        # rewrite and nothing noticed for two months.
+        run: |
+          RELKIND=$(docker exec postgres-ci psql -U postgres -d arxii_regen_migrate -tAc \
+            "SELECT relkind FROM pg_class WHERE relname='arxii_interaction'")
+          if [ "$RELKIND" != "p" ]; then
+            echo "::error::arxii_interaction relkind='${RELKIND}', expected 'p' (partition lost: see #2982)"
+            exit 1
+          fi
+      - name: Build a second database from model state
+        env:
+          DATABASE_URL: ${{ env.MODELS_DB }}
+        run: |
+          docker exec postgres-ci createdb -U postgres arxii_regen_models
+          uv run python tools/build_schema.py
+      - name: Diff the two schemas
+        run: uv run python tools/compare_schemas.py "$MIGRATE_DB" "$MODELS_DB"

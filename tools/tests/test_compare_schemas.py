@@ -270,3 +270,29 @@ def test_allowlist_entries_are_whole_snapshot_lines():
             "SEQUENCE",
             "PARTITION",
         }
+
+
+_ONE_SOURCE = (
+    "CONSTRAINT|arxii_kindlingsituation|CHECK (((resonance_id IS NULL) AND "
+    "((situation)::text = ANY ((ARRAY[{members}])::text[]))))"
+)
+
+
+def test_the_order_of_an_in_list_is_not_a_difference():
+    """Regression for #4881. ``KindlingSituation``'s CHECK is built from a frozenset, so
+    each process writes its ``IN`` list in its own order. The replay and the model build
+    are two processes, and the first run of the Verify regeneration job failed on that."""
+    danger = "'thread_tie_in_danger'::character varying"
+    shape = "'covenant_in_bad_shape'::character varying"
+    left = [_ONE_SOURCE.format(members=f"{danger}, {shape}")]
+    right = [_ONE_SOURCE.format(members=f"{shape}, {danger}")]
+
+    assert diff_snapshots(left, right, "a", "b") == ""
+
+
+def test_a_different_member_of_an_in_list_is_still_a_difference():
+    danger = "'thread_tie_in_danger'::character varying"
+    left = [_ONE_SOURCE.format(members=f"{danger}, 'covenant_in_bad_shape'::character varying")]
+    right = [_ONE_SOURCE.format(members=f"{danger}, 'covenant_at_war'::character varying")]
+
+    assert diff_snapshots(left, right, "a", "b") != ""

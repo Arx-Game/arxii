@@ -262,6 +262,10 @@ q() { "${PSQL[@]}" -d "${SCRATCH_DB}" -Atc "$1"; }
 # above the migrations production actually ran last (#4422). `id` breaks ties
 # between rows applied in the same second.
 applied_tip() { q "select name from django_migrations where app = '${APP_LABEL}' order by applied desc, id desc limit 1"; }
+# How many rows record the named migration (0 or 1). A crossing to a new generation
+# (ADR-0276) records every replacing name in one step and in no chain order, so the
+# newest row is not the chain's last file and applied_tip cannot find it (#4881).
+recorded_count() { q "select count(*) from django_migrations where app = '${APP_LABEL}' and name = '$1'"; }
 
 # Table counts for the report. A bare name falls back to the arxii_ prefix.
 count_tables() {
@@ -313,8 +317,16 @@ migrate_step() {
     open && /^ OK$/ { open = 0; next }
     open { print "      | " $0; if ($0 ~ / OK$/) open = 0 }
   ' "${logf}" || true
-  [[ "$(applied_tip)" == "${expect}" ]] \
-    || { tail -30 "${logf}" >&2; fail "after '${label}' the recorded tip is '$(applied_tip)', expected '${expect}'"; }
+  local tip; tip="$(applied_tip)"
+  [[ "${tip}" == "${expect}" ]] && return 0
+  # A forward step has reached its tip when the tip is recorded, whatever row is newest.
+  # The pending check at the end of the run proves that nothing before it is missing.
+  if [[ "${label}" == forward* && "$(recorded_count "${expect}")" == 1 ]]; then
+    echo "  ${expect} is recorded; the newest row is ${tip} (a generation crossing records its names in no chain order)"
+    return 0
+  fi
+  tail -30 "${logf}" >&2
+  fail "after '${label}' the recorded tip is '${tip}', expected '${expect}'"
 }
 
 # ---- the run ---------------------------------------------------------------

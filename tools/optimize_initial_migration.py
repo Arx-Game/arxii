@@ -161,7 +161,10 @@ import sys
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MIGRATION_PATH = REPO_ROOT / "src" / "world" / "migrations" / "0001_initial.py"
 APP_LABEL = "arxii"
-SINGLE_VALUED_RELATION_TYPES = {"ForeignKey", "OneToOneField"}
+# ``CompositeForeignKey`` (world.scenes.fields, #3979) is an ORM-only relation with no
+# column of its own. It still needs its target created first: Django renders a model
+# state only when every relation's target is in it (#4881).
+SINGLE_VALUED_RELATION_TYPES = {"ForeignKey", "OneToOneField", "CompositeForeignKey"}
 M2M_TYPE = "ManyToManyField"
 # Relations that impose "target before owner" on creation order.
 ORDERING_RELATION_TYPES = SINGLE_VALUED_RELATION_TYPES | {M2M_TYPE}
@@ -457,33 +460,60 @@ def target_key(to_value: str | None) -> str | None:
     return to_value.split(".", 1)[1]
 
 
+def _in_app_bases(op: CreateModelOp) -> list[str]:
+    """The keys of the ``arxii`` models this ``CreateModel`` names in ``bases``."""
+    bases = op.bases_node.elts if isinstance(op.bases_node, ast.Tuple) else ()
+    keys = [target_key(_const_str(base)) for base in bases]
+    return [key for key in keys if key is not None and key != op.key]
+
+
 def build_graph(create_models: dict[str, CreateModelOp], add_fields: list[AddFieldOp]):
     """Directed graph: edge owner -> target for every non-self FK/O2O."""
     edges: set[tuple[str, str]] = set()
 
     for owner_key, op in create_models.items():
+        # A base inside the app is created first. A proxy model has no field that
+        # points at its parent, so ``bases`` is the only place the tie shows (#4881).
+        for base_key in _in_app_bases(op):
+            edges.add((owner_key, base_key))
         for entry in op.field_entries:
             field_call = entry.elts[1]
             if not isinstance(field_call, ast.Call):
                 continue
             ftype = field_call.func.attr
-            if ftype not in ORDERING_RELATION_TYPES:
-                continue
             fkwargs = _kwargs_dict(field_call)
             tkey = target_key(_const_str(fkwargs.get("to")))
+            if ftype not in ORDERING_RELATION_TYPES:
+                _require_no_unknown_relation(owner_key, ftype, tkey)
+                continue
             if tkey is None or tkey == owner_key:
                 continue
             edges.add((owner_key, tkey))
 
     for af in add_fields:
-        if af.field_type not in ORDERING_RELATION_TYPES or af.explicit_through:
-            continue
         tkey = target_key(af.to)
-        if tkey is None or tkey == af.model_key:
+        if af.field_type not in ORDERING_RELATION_TYPES:
+            _require_no_unknown_relation(af.model_key, af.field_type, tkey)
+            continue
+        if af.explicit_through or tkey is None or tkey == af.model_key:
             continue
         edges.add((af.model_key, tkey))
 
     return edges
+
+
+def _require_no_unknown_relation(owner_key: str, field_type: str, tkey: str | None) -> None:
+    """A field that names an ``arxii`` model in ``to=`` is a relation, whatever its class.
+
+    One this tool does not list would be ordered as a plain column, and its owner could
+    be created before its target. The replay finds that ten minutes later (#4881).
+    """
+    _require(
+        tkey is None,
+        f"{owner_key} has a {field_type} pointing at {tkey}, and {field_type} is not a "
+        "relation type this tool knows. Add it to SINGLE_VALUED_RELATION_TYPES (or handle "
+        "it like ManyToManyField) so its owner is created after its target.",
+    )
 
 
 class _TarjanState:
@@ -705,6 +735,11 @@ def _check_inline_relations(
     that fails at CREATE TABLE.
     """
     for owner_key, op in create_models.items():
+        for base_key in _in_app_bases(op):
+            _require(
+                position[base_key] < position[owner_key],
+                f"{owner_key} inherits from {base_key}, which is created later",
+            )
         for entry in op.field_entries:
             field_call = entry.elts[1]
             if not isinstance(field_call, ast.Call) or field_call.func.attr not in (

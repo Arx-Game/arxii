@@ -37,24 +37,9 @@ SRC_DIR = PROJECT_ROOT / "src"
 # Migrations that predate this rule AND are already applied in production, so
 # they can no longer be restructured. NOTHING MAY BE ADDED HERE - a new migration
 # that would need an entry is a new migration that needs splitting.
-GRANDFATHERED: frozenset[str] = frozenset(
-    {
-        # Applied to production 2026-09-24 after the deploy it broke; the row it
-        # rejected was fixed by hand. The founding case for this linter.
-        "world/migrations/0149_partitioned_metadata_integrity.py",
-        # The five entries below are false negatives of the keyword-only parser that
-        # predated positional-Q-tuple support (#4097, 2026-10-01): each pairs a column
-        # added in the same migration with an existing one inside a CheckConstraint
-        # written as positional Q tuples, which the parser could not read until now.
-        # All five are merged to main, which deploys every merged migration on the
-        # next converge; a merged migration is never restructured afterward.
-        "world/migrations/0114_offer_openers_and_enemy_reasons.py",
-        "world/migrations/0136_relic_ritekind_worshiprite_worshipriteperformance_and_more.py",
-        "world/migrations/0140_consequence_outcome_action_interaction.py",
-        "world/migrations/0150_ties_redrawn.py",
-        "world/migrations/0162_turf_territory.py",
-    }
-)
+# Empty since generation 3 (#4881): all six entries were generation-2 migrations, and
+# the regeneration folded them into the new chain.
+GRANDFATHERED: frozenset[str] = frozenset()
 
 Finding = tuple[str, str, str]
 

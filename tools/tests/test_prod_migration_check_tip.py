@@ -54,3 +54,34 @@ def test_tip_breaks_same_timestamp_ties_by_id(dump_db: sqlite3.Connection):
     )
     (tip,) = dump_db.execute(_tip_sql()).fetchone()
     assert tip == "0223_same_second"
+
+
+def _recorded_sql(name: str) -> str:
+    match = re.search(r'^recorded_count\(\) \{ q "(.+)"; \}$', SCRIPT.read_text(), re.MULTILINE)
+    assert match, "recorded_count() query not found in prod_migration_check.sh"
+    return match.group(1).replace("${APP_LABEL}", "arxii").replace("$1", name)
+
+
+def test_a_crossing_records_the_chain_tip_though_it_is_not_the_newest_row(
+    dump_db: sqlite3.Connection,
+):
+    """Regression for #4881. Crossing to generation 3 recorded all 103 new names in one
+    step and in no chain order, so the newest row was ``0094_g3_part_94``. The script
+    compared that row with the chain's last file and printed FAIL for a crossing that
+    had applied nothing and left nothing pending."""
+    dump_db.executemany(
+        "insert into django_migrations values (?, ?, ?, ?)",
+        [
+            (700, "arxii", "0103_g3_matviews", "2026-12-04 03:50:00"),
+            (701, "arxii", "0001_g3_initial", "2026-12-04 03:50:00"),
+            (702, "arxii", "0094_g3_part_94", "2026-12-04 03:50:00"),
+        ],
+    )
+
+    (tip,) = dump_db.execute(_tip_sql()).fetchone()
+    (recorded,) = dump_db.execute(_recorded_sql("0103_g3_matviews")).fetchone()
+    (missing,) = dump_db.execute(_recorded_sql("0104_not_written")).fetchone()
+
+    assert tip == "0094_g3_part_94"
+    assert recorded == 1
+    assert missing == 0

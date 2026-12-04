@@ -23,6 +23,8 @@ MIGRATIONS_DIR = SRC_DIR / "world" / "migrations"
 APP_LABEL = "arxii"
 _MIGRATION_FILE = re.compile(r"^\d{4}_.+\.py$")
 _MODULE_REF = re.compile(r"world\.migrations\.(\d{4}_[A-Za-z0-9_]+)")
+# How a module shows it reaches into the migrations package without naming a file.
+_PACKAGE_REF = re.compile(r"world\.migrations|world import migrations|[\"']migrations[\"']")
 
 
 def _generations(migrations_dir: Path) -> dict[int, list[str]]:
@@ -64,19 +66,52 @@ def _arxii_dependencies(source: str) -> list[str]:
     return names
 
 
-def check_module_references(src_dir: Path, owner: dict[str, int]) -> list[str]:
+def _suffix(name: str) -> str:
+    """A migration's name without its number: ``0104_persona_title`` -> ``persona_title``."""
+    return name.split("_", 1)[1]
+
+
+def _found_by_suffix(text: str, gone: dict[str, str]) -> list[str]:
+    """Replaced migrations that ``text`` looks up by the end of their filename.
+
+    A test that globs ``"*_persona_title.py"`` or asks ``name.endswith("_persona_title")``
+    names no module, so the module-name check passes it (#4881).
+    """
+    if not _PACKAGE_REF.search(text):
+        return []
+    return [
+        name
+        for suffix, name in sorted(gone.items())
+        if re.search(rf"_{re.escape(suffix)}(\.py)?[\"']", text)
+    ]
+
+
+def check_module_references(
+    src_dir: Path, owner: dict[str, int], live: frozenset[str] = frozenset()
+) -> list[str]:
     """Code outside the migrations package that names a replaced migration module.
 
     A test that imports ``world.migrations.0207_...`` to exercise its RunPython
     has no subject once a regeneration drops that file; it fails at import and
-    takes its whole test module with it (shard-6 on PR #3662).
+    takes its whole test module with it (shard-6 on PR #3662). ``live`` is the
+    migration names on disk now: a suffix one of them still carries is not stale.
     """
+    live_suffixes = {_suffix(name) for name in live}
+    # Only the generation just replaced: an older one was checked when it went, and a
+    # suffix as plain as ``initial`` (0001_initial, generation 1) matches unrelated text.
+    latest = max(owner.values(), default=0)
+    gone = {
+        _suffix(name): name
+        for name, generation in owner.items()
+        if generation == latest and _suffix(name) not in live_suffixes
+    }
     failures: list[str] = []
     for path in sorted(src_dir.rglob("*.py")):
         if MIGRATIONS_DIR in path.parents:
             continue
         text = path.read_text(encoding="utf-8")
-        stale = [n for n in sorted(set(_MODULE_REF.findall(text))) if n in owner]
+        named = {n for n in _MODULE_REF.findall(text) if n in owner}
+        stale = sorted(named | set(_found_by_suffix(text, gone)))
         failures.extend(
             f"{path}: references world.migrations.{name}, a generation-{owner[name]} "
             "module that no longer exists. A dropped RunPython has no test subject; "
@@ -99,7 +134,10 @@ def check_migrations(
     if src_dir is None and migrations_dir == MIGRATIONS_DIR:
         src_dir = SRC_DIR
     if src_dir is not None:
-        failures.extend(check_module_references(src_dir, owner))
+        live = frozenset(
+            path.stem for path in migrations_dir.iterdir() if _MIGRATION_FILE.match(path.name)
+        )
+        failures.extend(check_module_references(src_dir, owner, live))
     for path in sorted(migrations_dir.iterdir()):
         if not _MIGRATION_FILE.match(path.name):
             continue

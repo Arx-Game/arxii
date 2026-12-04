@@ -13,97 +13,12 @@ import re
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = PROJECT_ROOT / "src"
 
-# RunPython seeds are banned (ADR-0013); seed data lives in seed
-# functions/fixtures. Keep this allowlist minimal — entries here are schema-
-# transition backfills (deriving/re-keying existing rows during a field
-# rename/split), not authored seed content.
-ALLOWED_MIGRATIONS: set[str] = {
-    # #4802: carries existing code-held moon-control tuning and Berserk behaviour into
-    # the new Compulsion / ControlLossTrigger rows on a populated database, plus a
-    # nameplate "Lycan blood" condition with no prose. Every number mirrors one the code
-    # already used; skips anything that already exists. No-op on empty databases.
-    "world/migrations/0348_control_loss_content.py",
-    # #4681: row-keyed affinity backfill. Re-keys existing CharacterAura percent
-    # columns into CharacterAuraShare rows (empty in production) and copies enum
-    # values into _ref FKs; no authored content is invented.
-    "world/migrations/0304_affinity_rows_backfill.py",
-    "world/battles/migrations/0031_populate_military_units.py",
-    # #2529: derives CovenantRole.sword/shield/crown_weight from the removed
-    # archetype field and re-keys ArchetypeActionScaling rows onto the new
-    # CovenantRoleActionScaling model. No-op on empty databases.
-    "world/covenants/migrations/0029_covenantroleactionscaling_and_more.py",
-    # #3621: ADR-0237 restructure. Carries any Profile.personality text on a
-    # sheet's true profile into that character's First Journal entry (one
-    # JournalEntry per affected sheet, the character's own words) before 0108
-    # removes the column, and numbers existing goals. No-op on empty databases.
-    "world/migrations/0107_actors_sheet_carry.py",
-    # #3617: ADR-0237 mandatory restructure backfill, re-keys existing
-    # Family/NobiliaryParticle/HouseTemplate.family_type values onto the new
-    # authored FamilyKind FK. The three canonical rows it get_or_creates are
-    # schema-transition targets for that backfill, not authored content; a
-    # fresh test DB (schema built from model state, no migration replay,
-    # see server/conf/sqlite_test_settings.py) instead seeds them via
-    # world.roster.seeds.ensure_family_kinds().
-    # #3617: ADR-0237 mandatory restructure backfill, carries
-    # Beginnings.family_known into starter Upbringings (OriginTemplate rows) before
-    # the retired flag is dropped in 0222. No authored content: it only widens or
-    # creates OriginTemplate rows from data already in the database.
-    # #3648: ADR-0237 mandatory restructure backfill, derives HouseTemplate.org_type
-    # from the liege's org_type, and mints a Family Template from an OriginTemplate's
-    # about-to-be-dropped named_family_kind so the name path keeps a family to offer.
-    # The commoner_family OrganizationType and the mined HouseTemplate are
-    # schema-transition targets for that backfill (expected empty in production per
-    # the commit's ADR-0237 disposition), not new authored content.
-    "world/migrations/0110_distinction_offers_data.py",
-    # #3675: ADR-0237 mandatory restructure backfill, carries the existing pairings
-    # already authored on GlimpseTagDistinctionSuggestion/
-    # OriginTemplateSlotChoice.grants_distinction into the new DistinctionOffer
-    # model, and stamps the Unbound BeginningTradition row's new `state` column
-    # (the one field with no signal before this backfill runs). No authored
-    # content is invented: every DistinctionOffer row it get_or_creates mirrors
-    # a pairing that already existed in a different shape.
-    "world/migrations/0156_lands_writeup_to_claim_lands.py",
-    # #3983 Plan B: ADR-0237 mandatory restructure backfill, carries each
-    # HouseClaim's free-text lands_writeup into a HouseClaimLand row on the
-    # claim's own title before 0157 drops the column. No authored content is
-    # invented: every HouseClaimLand row it get_or_creates mirrors a writeup
-    # that already existed on the claim, in a different shape.
-    "world/migrations/0221_carry_desc_attribute_text.py",
-    # #4329: ADR-0237 restructure backfill, carries description text from
-    # Evennia's `desc` Attribute (which nothing renders once the stock post-move
-    # look is gone) into ObjectDisplayData.permanent_description. The display
-    # row it get_or_creates holds text that already existed on the object, in a
-    # different store; nothing is invented and nothing is overwritten.
-    "world/migrations/0224_being_favor_targets.py",
-    # #4333: backfills each existing WorshippedBeing's two favor ModifierTargets (and
-    # the two favor categories with their "any being" targets), the rows
-    # ensure_being_modifier_targets creates for every being saved after this
-    # release. Derived one-per-being from rows already in the database; no authored
-    # content is invented.
-    "world/migrations/0231_standoff_profile_snapshot_backfill.py",
-    # #4361: play-state backfill. Opponents in a live standoff used to read their
-    # creature template's drives live; the snapshot now lives on each opponent's
-    # object as ObjectProperty rows. It stamps the template's own CreatureDrive
-    # rows onto those opponents; nothing authored is invented or overwritten.
-    # #4593: the owner's explicit ruling on #4551 (decision 9, "since there's no LLM
-    # prose, it's pure numbers"). Repairs the existing result charts' numeric bands and
-    # adds charts -7 and -8, two ResultChart rows of example odds with placeholder names
-    # for the owner to author. Numeric configuration only; no prose is invented, and a
-    # fresh database gets the same rows from world.seeds.checks instead.
-    "world/migrations/0284_monotonic_result_charts_and_deeper_charts.py",
-    # #4783: ADR-0237 restructure backfill, carries FleeConfig.cover_bonus into the
-    # "Cover: escape bonus" ManeuverEffect row before 0335 drops the column. It also
-    # get_or_creates the eight ManeuverEffect rows and the "maneuver_effect"
-    # ModifierCategory: prose-free mechanical catalog rows the code reads by key, which
-    # the owner's 2026-10-22 ruling allows by data migration. An existing row keeps its
-    # value; a fresh database gets the same rows from ensure_maneuver_effects().
-    "world/migrations/0334_cover_escape_bonus_carry.py",
-    # #4858: get_or_creates the four ManeuverEffect rows the basic Strike adds (Strike base
-    # damage, bare-hands damage, miss intensity, intensity to hit): prose-free mechanical
-    # catalog rows the code reads by key, the same 2026-10-22 ruling as 0334. An existing
-    # row keeps its value; a fresh database gets the same rows from ensure_maneuver_effects().
-    "world/migrations/0351_strike_maneuver_effects.py",
-}
+# RunPython seeds are banned (ADR-0013); seed data lives in seed functions/fixtures.
+# This filename-keyed allowlist once exempted schema-transition backfills. It has been
+# empty since generation 3 (#4881): every migration it named was a data migration of an
+# earlier generation, and a regeneration drops those. A new carry-forward migration
+# uses the marker line below, never an entry here.
+ALLOWED_MIGRATIONS: set[str] = set()
 
 # A migration that carries rows the database already holds (an ADR-0237 restructure backfill)
 # declares it with this marker line and a reason, inside its own file. The exemption names no

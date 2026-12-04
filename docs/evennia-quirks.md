@@ -101,6 +101,17 @@ filename-keyed lint lists, and writes `regeneration-report.md` (gitignored; past
 it into the PR body). Every `RunPython` of the old chain is dropped: production
 already applied them and a fresh database has no rows for them.
 
+The inliner orders models by their relations, and it recognises a relation by its
+field class: `ForeignKey`, `OneToOneField`, `ManyToManyField` and our own
+`CompositeForeignKey`. A new relation field class has to be added to
+`SINGLE_VALUED_RELATION_TYPES` in `tools/optimize_initial_migration.py`. The tool now
+refuses a field that names an `arxii` model in `to=` and is none of these. Before
+#4881 it ordered such a field as a plain column: generation 3's first cut created
+`InteractionReadReceipt` 27 chunks before `Interaction`, and only the replay showed it.
+A model that names an `arxii` model in `bases=` (a proxy, or a multi-table child) is
+ordered after that base for the same reason: generation 2 had no such model, and the
+same cut created the `ArmorTemplate` proxy a chunk before `ItemTemplate`.
+
 Names: `0001_g2_initial`, `0002_g2_part_2` ... `0100_g2_part_100`,
 `0101_g2_partition_sql`, `0102_g2_partition_columns`, `0103_g2_matviews`; later
 incrementals keep Django's names. `tools/lint_migration_generations.py` refuses a
@@ -129,6 +140,15 @@ fresh worktree (cherry-pick the tooling commits, run the recipe, force-push),
 never rebase. Review the inliner's `--check` counts (`deferred_addfield_cycle`
 must not rise without a named cycle), the three tails in full, the drop report
 and the `verify-regeneration` output; the hundred chunk files are generated.
+The regeneration pull request runs the same check in CI: the `Verify regeneration`
+workflow (`.github/workflows/verify-regeneration.yml`) starts whenever
+`_generations.py` changes, replays the chain, builds the second database from the
+models and diffs the two. `just verify-regeneration` needs a Postgres started with
+`max_locks_per_transaction=512`, because `tools/build_schema.py` creates every table
+in one transaction. The devcontainer's Postgres runs with the default 64, so there
+the replay half passes and the model-built half stops with "out of shared memory".
+Take the CI job's result as the proof in that case.
+
 When to run it: `.github/workflows/migration-regeneration-due.yml` opens a
 "Migration chain regeneration due" issue on the 1st of the month once
 `tools/check_regeneration_due.py` counts 100 or more incremental migrations
