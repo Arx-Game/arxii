@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from evennia.objects.objects import DefaultObject
 
     from world.areas.models import Area
+    from world.checks.services import DifficultyTables
     from world.magic.models import Resonance
     from world.scenes.models import Persona
     from world.societies.models import Organization
@@ -2020,26 +2021,34 @@ def set_room_display_data(  # noqa: PLR0913 — staff bypass adds one flag to th
 _AREA_ANCESTOR_WALK_CAP = 10  # defensive bound on parent-chain traversal
 
 
-def area_order_difficulty(area: Area | None) -> int:
-    """Check difficulty implied by an area's order versus crime (#696 items 1 and 8).
+def area_order_difficulty(
+    area: Area | None, level: int, tables: DifficultyTables | None = None
+) -> int:
+    """Check difficulty at ``level`` implied by an area's order versus crime (#696 items 1 and 8).
 
-    The base NORMAL difficulty shifted point for point by net pressure (the
-    area's CRIME total minus its ORDER total, both via ``area_stat_total``),
-    clamped to the authored band range; ``None`` is a quiet area at NORMAL.
-    Shared by the collection run (worst stop wins, ``currency.services``) and
-    the steward's issue-time check (``tasking.services.create_task``).
-    PLACEHOLDER tuning: point-for-point is a first guess.
+    Normal at ``level``, moved by net pressure (the area's CRIME total minus its ORDER total,
+    both via ``area_stat_total``), each point a tenth of a level, and held between Trivial and
+    Harrowing at ``level`` (#5405). ``None`` is a quiet area at Normal. Shared by the
+    collection run (worst stop wins, ``currency.services``) and the steward's issue-time
+    check (``tasking.services.create_task``). A caller reading many areas passes one
+    ``tables``. PLACEHOLDER tuning: a tenth of a level per point is a first guess.
     """
+    from world.checks.gm_words import gm_word_difficulty, held_between_gm_words  # noqa: PLC0415
+    from world.checks.services import (  # noqa: PLC0415
+        difficulty_step_points,
+        load_difficulty_tables,
+    )
     from world.locations.constants import StatKey  # noqa: PLC0415
-    from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
 
-    base = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
+    tables = load_difficulty_tables() if tables is None else tables
     pressure = 0
     if area is not None:
         pressure = area_stat_total(area, StatKey.CRIME) - area_stat_total(area, StatKey.ORDER)
-    low = DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL]
-    high = DIFFICULTY_VALUES[DifficultyChoice.HARROWING]
-    return max(low, min(high, base + pressure))
+    shifted = gm_word_difficulty(DifficultyChoice.NORMAL, level, tables) + difficulty_step_points(
+        pressure, level, tables
+    )
+    return held_between_gm_words(shifted, level, tables)
 
 
 def area_stat_total(area: Area | None, stat_key: str) -> int:

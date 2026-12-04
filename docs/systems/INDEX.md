@@ -6477,12 +6477,14 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   Investment (intellect + Scholarship + Economics), seeded by the `governance` cluster
 - **Collection difficulty (#696 item 1):** `_collection_target_difficulty` derives the Tax
   Collection check's target difficulty from local order/crime — worst-stop wins: for each
-  stream with an authored `area`, `world.locations.services.area_order_difficulty(area)`
-  (net pressure = area CRIME total − area ORDER total via `area_stat_total`, shifting the
-  base NORMAL difficulty point-for-point, clamped to TRIVIAL..HARROWING; the derivation
+  stream with an authored `area`, `world.locations.services.area_order_difficulty(area, level)`
+  (net pressure = area CRIME total − area ORDER total via `area_stat_total`, moving Normal at
+  the level of the collector's scene with each point a tenth of a level, held between Trivial
+  and Harrowing at that level, #5405; the derivation
   the steward's issue-time check shares, #696 gap 8), and the MAX across an org's streams
-  is the run's difficulty.
-  PLACEHOLDER tuning — point-for-point shift and worst-stop-wins are first guesses pending
+  is the run's difficulty. `collect_asset_income` and `improve_org_domain` roll Normal at
+  the level of the collector's scene.
+  PLACEHOLDER tuning — a tenth per point and worst-stop-wins are first guesses pending
   real turf-war stat magnitudes. `collect_org_income`'s `success_level_override` lets a
   caller that already resolved the run's outcome elsewhere (a mission's terminal grade, via
   `tasking.TaskOutcomeRoute.collection_success_level`) skip the check and band on that grade
@@ -7531,7 +7533,8 @@ collection entirely (pool stays intact). After the outcome resolves,
 `FOOD_COLLECTED` fires with a frozen `FoodCollectedPayload` for post-hoc
 reactions (spawn a bandit ambush on catastrophe, etc.). Pool size scales
 difficulty: pools above `FoodConfig.pool_difficulty_threshold` add +1 difficulty
-per `pool_difficulty_step`, capped at `pool_difficulty_max_bonus`.
+per `pool_difficulty_step`, capped at `pool_difficulty_max_bonus`; the roll reads each
+point as a tenth of a level above Normal at the level of the collector's scene (#5405).
 
 - **Models** (`world.agriculture.models`):
   - `CropType` — staff-authored catalog (name, base_production, description).

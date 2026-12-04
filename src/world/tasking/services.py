@@ -220,7 +220,7 @@ def _steward_difficulty(task: OrgTask) -> int:
     from world.locations.services import area_order_difficulty  # noqa: PLC0415
     from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice  # noqa: PLC0415
 
-    base = area_order_difficulty(_target_area(task))
+    base = area_order_difficulty(_target_area(task), max(1, task.template.check_difficulty_level))
     result = perform_check_with_modifiers(
         task.issued_by.character_sheet.character,
         task.template.check_type,

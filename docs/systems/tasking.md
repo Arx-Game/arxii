@@ -42,7 +42,8 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
 - `create_task(template, org, issued_by, *, target_...)` — OPEN instance; caller
   gates leadership. Sets `OrgTask.derived_difficulty` once at issue (#696 gap 8):
   the local order at the target's area (`locations.services.area_order_difficulty`,
-  CRIME minus ORDER shifting the NORMAL base; a room target reads its profile's
+  CRIME minus ORDER moving Normal at the template's `check_difficulty_level`, at least
+  level 1, #5405; a room target reads its profile's
   area, a domain target its domain's, every other target kind reads as quiet)
   shifted by the steward's own check against the template's `check_type`,
   `DIFFICULTY_STEP_PER_LEVEL` (constants.py, 5) per success level, easier on a

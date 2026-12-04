@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from world.areas.factories import AreaFactory
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.test_helpers import force_check_outcome
 from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
 from world.scenes.factories import PersonaFactory
@@ -16,7 +17,12 @@ from world.tasking.models import OrgTask
 from world.tasking.services import assign_agent, create_task, task_difficulty
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
-NORMAL = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
+LOW = DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL]
+
+
+def _briefed(base: int) -> int:
+    """``base`` eased by a two-level success, held by the briefing's own floor."""
+    return max(LOW, base - 2 * DIFFICULTY_STEP_PER_LEVEL)
 
 
 class IssueDifficultyTests(TestCase):
@@ -33,9 +39,10 @@ class IssueDifficultyTests(TestCase):
         with force_check_outcome(self.good) as capture:
             task = create_task(self.template, self.org, self.steward)
 
+        normal = gm_word_difficulty(DifficultyChoice.NORMAL, 2)  # the template's level
         self.assertEqual(capture.check_type, self.template.check_type)
-        self.assertEqual(capture.target_difficulty, NORMAL)  # no target: a quiet area
-        self.assertEqual(task.derived_difficulty, NORMAL - 2 * DIFFICULTY_STEP_PER_LEVEL)
+        self.assertEqual(capture.target_difficulty, normal)  # no target: a quiet area
+        self.assertEqual(task.derived_difficulty, _briefed(normal))
 
     def test_difficulty_clamps_to_the_authored_band_range(self) -> None:
         with force_check_outcome(self.botch):
@@ -54,7 +61,8 @@ class IssueDifficultyTests(TestCase):
         ):
             task = create_task(template, self.org, self.steward, target_domain=domain)
 
-        derive.assert_called_once_with(area)
+        # A template at level 0 reads as level 1.
+        derive.assert_called_once_with(area, 1)
         self.assertEqual(task.derived_difficulty, 60 - 2 * DIFFICULTY_STEP_PER_LEVEL)
 
     def test_npc_dispatch_rolls_at_the_derived_difficulty(self) -> None:
@@ -84,4 +92,5 @@ class IssueDifficultyTests(TestCase):
         self.assertIn("derived_difficulty", stored)
         self.assertFalse({"issue_check_outcome", "issue_margin"} & stored)
         task.refresh_from_db()
-        self.assertEqual(task.derived_difficulty, NORMAL - 2 * DIFFICULTY_STEP_PER_LEVEL)
+        normal = gm_word_difficulty(DifficultyChoice.NORMAL, 2)
+        self.assertEqual(task.derived_difficulty, _briefed(normal))

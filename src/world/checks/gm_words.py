@@ -91,6 +91,18 @@ def gm_word_difficulty(word: str, level: int, tables: DifficultyTables | None = 
     return (at_or_below[-1] if at_or_below else ranks[0]).min_points
 
 
+def held_between_gm_words(points: int, level: int, tables: DifficultyTables | None = None) -> int:
+    """``points`` held between Trivial and Harrowing at ``level`` (#5405).
+
+    For a difficulty that a runtime number moves up or down from a word, so that the number
+    cannot carry it past the ends of the six words.
+    """
+    tables = load_difficulty_tables() if tables is None else tables
+    low = gm_word_difficulty(DifficultyChoice.TRIVIAL, level, tables)
+    high = gm_word_difficulty(DifficultyChoice.HARROWING, level, tables)
+    return max(low, min(high, points))
+
+
 def gm_words() -> list[GMWord]:
     """The six words a GM picks from, each named by the result chart at its gap."""
     words: list[GMWord] = []

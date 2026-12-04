@@ -9,6 +9,9 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from world.agriculture.types import FoodCollectionResult
+from world.checks.gm_words import gm_word_difficulty
+from world.scenes.action_constants import DifficultyChoice
+from world.traits.factories import ensure_level_ladder
 
 
 def _make_field(pool=100, name="Field"):
@@ -33,12 +36,16 @@ def _make_field(pool=100, name="Field"):
     return instance
 
 
-def _mock_location():
-    """A mock location with no triggers so emit_event returns an uncancelled stack."""
-    room = MagicMock()
-    room.contents = []
-    room.trigger_handler = None
-    return room
+def _collector():
+    """A real collector standing in a room, so the check can read the scene's level."""
+    from evennia_extensions.factories import ObjectDBFactory
+    from world.character_sheets.factories import CharacterSheetFactory
+
+    character = CharacterSheetFactory().character
+    character.location = ObjectDBFactory(
+        db_key="Field road", db_typeclass_path="typeclasses.rooms.Room"
+    )
+    return character
 
 
 def _seed_check_type():
@@ -102,7 +109,7 @@ class FoodPreCollectEventTests(TestCase):
         from world.agriculture.services import collect_field_food
 
         instance = _make_field(pool=100, name="PreCollect")
-        actor = MagicMock(location=_mock_location())
+        actor = _collector()
 
         with patch("flows.emit.emit_event", side_effect=_uncancelled_stack) as mock_emit:
             collect_field_food(actor, instance)
@@ -118,7 +125,7 @@ class FoodPreCollectEventTests(TestCase):
         from world.agriculture.services import collect_field_food
 
         instance = _make_field(pool=100, name="Cancelled")
-        actor = MagicMock(location=_mock_location())
+        actor = _collector()
 
         with patch("flows.emit.emit_event", side_effect=_cancelled_stack):
             result = collect_field_food(actor, instance)
@@ -135,9 +142,10 @@ class FoodPreCollectEventTests(TestCase):
         """A reactive flow that mutates difficulty_modifier affects the check difficulty."""
         from world.agriculture.services import collect_field_food
 
+        ensure_level_ladder()
         _seed_check_type()
         instance = _make_field(pool=100, name="ModDifficulty")
-        actor = MagicMock(location=_mock_location())
+        actor = _collector()
 
         def emit_side_effect(event_name, payload, location, **kwargs):
             if event_name == "food_pre_collect":
@@ -156,8 +164,10 @@ class FoodPreCollectEventTests(TestCase):
 
             # The check should have been called with the modified difficulty
             check_call = mock_check.call_args
-            # Base NORMAL=45 + pool_bonus(1 for pool=100: (100-50)/50=1) + modifier(10) = 56
-            self.assertEqual(check_call.kwargs["target_difficulty"], 56)
+            # No scene, so level 1: Normal there, plus pool_bonus 1 (pool 100: (100-50)/50)
+            # as a tenth of a level (1 point), plus the 10-point modifier.
+            expected = gm_word_difficulty(DifficultyChoice.NORMAL, 1) + 1 + 10
+            self.assertEqual(check_call.kwargs["target_difficulty"], expected)
 
 
 class FoodCollectedEventTests(TestCase):
@@ -168,7 +178,7 @@ class FoodCollectedEventTests(TestCase):
         from world.agriculture.services import collect_field_food
 
         instance = _make_field(pool=100, name="PostCollect")
-        actor = MagicMock(location=_mock_location())
+        actor = _collector()
 
         with patch("flows.emit.emit_event", side_effect=_uncancelled_stack) as mock_emit:
             collect_field_food(actor, instance)
@@ -184,7 +194,7 @@ class FoodCollectedEventTests(TestCase):
 
         _seed_check_type()
         instance = _make_field(pool=100, name="Catastrophe")
-        actor = MagicMock(location=_mock_location())
+        actor = _collector()
 
         with (
             patch("flows.emit.emit_event", side_effect=_uncancelled_stack) as mock_emit,

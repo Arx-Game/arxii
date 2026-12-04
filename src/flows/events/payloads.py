@@ -335,9 +335,9 @@ class FoodPreCollectPayload:
     to hand over the food and the encounter must be resolved by other means).
 
     The ``pool_difficulty_bonus`` is pre-computed from the pool size by the
-    service function — the base difficulty plus this bonus yields the
-    effective difficulty passed to the check. Reactive flows may further
-    adjust ``difficulty_modifier`` on top.
+    service function, in tenths of a level added to Normal at the level of the
+    collector's scene (#5405). Reactive flows may further adjust
+    ``difficulty_modifier``, in points, on top.
     """
 
     character: Character
