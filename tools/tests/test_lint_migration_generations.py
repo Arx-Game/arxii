@@ -68,6 +68,47 @@ def test_module_reference_to_a_replaced_migration_fails(tmp_path: Path):
     assert "0104_persona_title" in failures[0]
 
 
+def _stale_test_tree(tmp_path: Path, test_source: str) -> Path:
+    """A migrations package past its first generation, and one test module beside it."""
+    mig = tmp_path / "migrations"
+    mig.mkdir()
+    (mig / "_generations.py").write_text(GEN_SOURCE)
+    _write(mig, "0001_g2_initial")
+    tests = tmp_path / "stories" / "tests"
+    tests.mkdir(parents=True)
+    (tests / "test_by_suffix.py").write_text(test_source)
+    return mig
+
+
+def test_a_test_that_finds_a_replaced_migration_by_its_suffix_fails(tmp_path: Path):
+    """Regression for #4881. Four test modules found a data migration by the end of its
+    filename, "so a renumbering does not break the test". No module name appears in
+    them, so this lint passed and the first failure was a CI shard that could not import
+    ``test_settling_path_migration``."""
+    mig = _stale_test_tree(
+        tmp_path,
+        "from pathlib import Path\nfrom world import migrations\n"
+        '(path,) = Path(migrations.__file__).parent.glob("*_persona_title.py")\n',
+    )
+
+    failures = check_migrations(mig, src_dir=tmp_path)
+
+    assert len(failures) == 1
+    assert "test_by_suffix.py" in failures[0]
+    assert "persona_title" in failures[0]
+
+
+def test_a_suffix_a_live_migration_still_has_is_clean(tmp_path: Path):
+    mig = _stale_test_tree(
+        tmp_path,
+        "from pathlib import Path\nfrom world import migrations\n"
+        '(path,) = Path(migrations.__file__).parent.glob("*_persona_title.py")\n',
+    )
+    _write(mig, "0105_persona_title", '[("arxii", "0001_g2_initial")]')
+
+    assert check_migrations(mig, src_dir=tmp_path) == []
+
+
 def test_no_generations_module_means_nothing_to_check(tmp_path: Path):
     _write(tmp_path, "0001_initial")
     assert check_migrations(tmp_path) == []

@@ -4,12 +4,8 @@ Baselines are 18 + 8 x (level - 1) for levels 1-30, so rank N starts at the leve
 baseline and one level's width is 8 points everywhere.
 """
 
-from importlib import import_module
-from pathlib import Path
-
 from django.test import TestCase
 
-from world import migrations
 from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
 from world.checks.modifier_models import ModifierLevelBaseline
@@ -113,74 +109,3 @@ class LevelLadderTests(TestCase):
         ModifierLevelBaseline.objects.all().delete()
         self.assertEqual(load_ranks(), [])
         self.assertIsNone(band_position(40).rank)
-
-
-class _RankManagerWithoutMinPoints:
-    """``CheckRank.objects`` as the migration's own schema had it: it takes ``min_points``.
-
-    The migration runs before the column is dropped, so it passes ``min_points`` in its
-    defaults; the live model no longer has the column, so this manager drops it.
-    """
-
-    def __init__(self, manager) -> None:
-        self._manager = manager
-
-    def exists(self) -> bool:
-        return self._manager.exists()
-
-    def get_or_create(self, defaults=None, **kwargs):
-        defaults = {k: v for k, v in (defaults or {}).items() if k != "min_points"}
-        return self._manager.get_or_create(defaults=defaults, **kwargs)
-
-
-class _RankModelWithoutMinPoints:
-    def __init__(self, model) -> None:
-        self.objects = _RankManagerWithoutMinPoints(model.objects)
-
-
-class _AppsWithoutMinPoints:
-    """The app registry, with ``CheckRank`` read the way the migration's own schema had it."""
-
-    def __init__(self, apps) -> None:
-        self._apps = apps
-
-    def get_model(self, app_label: str, model_name: str):
-        model = self._apps.get_model(app_label, model_name)
-        return _RankModelWithoutMinPoints(model) if model_name == "CheckRank" else model
-
-
-class CheckLadderRowsMigrationTests(TestCase):
-    """U-keep: a data migration, which no journey runs.
-
-    ``0418_check_ladder_rows`` gives a database with ranks the rows that replace thresholds."""
-
-    @staticmethod
-    def _run() -> None:
-        from django.apps import apps
-
-        # Found by suffix, so a renumbering of the migration does not break the test.
-        name = next(
-            path.stem for path in Path(migrations.__file__).parent.glob("*_check_ladder_rows.py")
-        )
-        migration = import_module(f"world.migrations.{name}")
-        migration.write_ladder_rows(_AppsWithoutMinPoints(apps), None)
-
-    def test_a_database_with_ranks_gets_baselines_and_the_ranks_above(self) -> None:
-        for rank in range(9):
-            CheckRank.objects.create(rank=rank, name=f"Old {rank}")
-        ModifierLevelBaseline.objects.create(lane=ModifierLane.CHECK, level=3, baseline=99)
-
-        self._run()
-
-        self.assertEqual(level_baseline(1), 18)
-        self.assertEqual(level_baseline(3), 99)  # a staff-authored row is kept
-        self.assertEqual(level_baseline(30), 250)
-        self.assertEqual(CheckRank.objects.count(), 31)
-        self.assertEqual(CheckRank.objects.get(rank=2).name, "Old 2")
-        self.assertEqual(CheckRank.objects.get(rank=9).name, "Rank 9")
-
-    def test_an_empty_database_is_left_for_the_seeds(self) -> None:
-        self._run()
-
-        self.assertFalse(CheckRank.objects.exists())
-        self.assertFalse(ModifierLevelBaseline.objects.exists())

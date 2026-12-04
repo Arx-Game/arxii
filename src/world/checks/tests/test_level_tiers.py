@@ -8,13 +8,10 @@ character stands 1 rank above a level-4 NPC.
 """
 
 from decimal import Decimal
-from importlib import import_module
 from itertools import pairwise
-from pathlib import Path
 
 from django.test import TestCase
 
-from world import migrations
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane
 from world.checks.factories import CheckTypeFactory
@@ -267,8 +264,9 @@ class NoTiersTests(TestCase):
         self.assertEqual(difficulty_points(6), 0)
 
 
-class LevelTierSeedAndMigrationTests(TestCase):
-    """U-keep: a seed and a data migration, which no journey runs."""
+class LevelTierSeedTests(TestCase):
+    """U-keep: a seed, which no journey runs. The data migration that wrote the same rows
+    left the chain with generation 3 (#4881), and its tests went with it."""
 
     def test_the_seed_writes_a_level_three_row_at_zero_and_five_tiers_of_twenty_four(self) -> None:
         seed_level_tiers()
@@ -284,38 +282,3 @@ class LevelTierSeedAndMigrationTests(TestCase):
         self.assertEqual(
             list(LevelTier.objects.values_list("start_level", "bonus_points")), [(12, 40)]
         )
-
-    @staticmethod
-    def _run_migration() -> None:
-        from django.apps import apps
-
-        # Found by suffix, so a renumbering of the migration does not break the test.
-        name = next(
-            path.stem for path in Path(migrations.__file__).parent.glob("*_level_tier_rows.py")
-        )
-        import_module(f"world.migrations.{name}").write_tier_rows(apps, None)
-
-    def test_a_database_with_check_baselines_gets_the_tiers(self) -> None:
-        ensure_level_ladder()
-
-        self._run_migration()
-
-        self.assertEqual(
-            list(LevelTier.objects.values_list("start_level", "bonus_points")),
-            [(3, 0), (6, 24), (11, 24), (16, 24), (21, 24), (26, 24)],
-        )
-
-    def test_a_database_that_already_has_tiers_is_left_alone(self) -> None:
-        ensure_level_ladder()
-        LevelTier.objects.create(start_level=7, bonus_points=30)
-
-        self._run_migration()
-
-        self.assertEqual(
-            list(LevelTier.objects.values_list("start_level", "bonus_points")), [(7, 30)]
-        )
-
-    def test_a_database_without_check_baselines_is_left_for_the_seeds(self) -> None:
-        self._run_migration()
-
-        self.assertFalse(LevelTier.objects.exists())

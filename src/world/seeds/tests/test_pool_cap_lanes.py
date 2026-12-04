@@ -1,16 +1,12 @@
 """The pool and cap lanes seed the numbers their old coefficients gave (#5093).
 
-Each moved rule was a coefficient times a level in code; the seeded lane rows and the data
-migration that carries a staff-edited coefficient into rows must both reproduce those numbers.
-The expected values are the old rules' outputs at levels 1, 11 and 26, written here as plain
-numbers.
+Each moved rule was a coefficient times a level in code, and the seeded lane rows must
+reproduce those numbers. The expected values are the old rules' outputs at levels 1, 11 and
+26, written here as plain numbers. The data migrations that carried a staff-edited
+coefficient into rows left the chain with generation 3 (#4881), and their tests went with them.
 """
 
 from __future__ import annotations
-
-from importlib import import_module
-from pkgutil import iter_modules
-from types import SimpleNamespace
 
 from django.test import TestCase
 
@@ -96,108 +92,3 @@ class PoolCapLaneSeedTests(TestCase):
             (config.stat_multiplier, config.willpower_multiplier, config.well_rested_percent),
             (10, 3, 150),
         )
-
-
-class _Config(SimpleNamespace):
-    """A config row as the migration reads it: ``objects.order_by("pk").first()``."""
-
-    @property
-    def objects(self) -> _Config:
-        return self
-
-    def order_by(self, _field: str) -> _Config:
-        return self
-
-    def first(self) -> object:
-        return self.row
-
-
-class _Apps:
-    """Stands in for the migration's ``apps``: real baseline rows, fake config models."""
-
-    def __init__(self, configs: dict[str, object]) -> None:
-        self.configs = configs
-
-    def get_model(self, _app: str, name: str) -> object:
-        if name == "ModifierLevelBaseline":
-            return ModifierLevelBaseline
-        return _Config(row=self.configs.get(name))
-
-
-class PoolCapLaneMigrationTests(TestCase):
-    """U-keep: a data migration, which no journey runs.
-
-    The lane-rows data migration carries each coefficient into its lane's rows."""
-
-    def _run(self, configs: dict[str, object]) -> None:
-        # Found by its name's tail, so a renumbered chain does not break the test.
-        import world.migrations as migrations_package
-
-        name = next(
-            info.name
-            for info in iter_modules(migrations_package.__path__)
-            if info.name.endswith("_pools_and_caps_lane_rows")
-        )
-        import_module(f"world.migrations.{name}").write_lane_rows(_Apps(configs), None)
-
-    def test_defaults_when_no_config_row_exists(self) -> None:
-        self._run({})
-        for lane, expected in _OLD_RULE_VALUES.items():
-            actual = tuple(level_baseline(level, lane) for level in (1, 11, 26))
-            self.assertEqual(actual, expected, lane)
-
-    def test_an_edited_coefficient_is_carried_into_the_rows(self) -> None:
-        self._run(
-            {
-                "AnimaConfig": SimpleNamespace(maximum_per_level=150),
-                "SoulTetherConfig": SimpleNamespace(
-                    per_scene_cap_level_mult=3, hollow_max_level_mult=7
-                ),
-                "GiftAcquisitionConfig": SimpleNamespace(techniques_per_thread_level=4),
-            }
-        )
-        self.assertEqual(level_baseline(11, ModifierLane.ANIMA_POOL), 1650)
-        self.assertEqual(level_baseline(11, ModifierLane.SOUL_TETHER_SCENE_CAP), 33)
-        self.assertEqual(level_baseline(11, ModifierLane.HOLLOW_MAX), 77)
-        self.assertEqual(level_baseline(11, ModifierLane.TECHNIQUES_PER_GIFT), 44)
-        self.assertEqual(level_baseline(11, ModifierLane.OUTFIT_TRICKLE), 11)
-
-    def test_a_staff_authored_row_is_kept(self) -> None:
-        ModifierLevelBaseline.objects.create(lane=ModifierLane.ANIMA_POOL, level=2, baseline=9)
-        self._run({})
-        self.assertEqual(level_baseline(2, ModifierLane.ANIMA_POOL), 9)
-        self.assertEqual(level_baseline(3, ModifierLane.ANIMA_POOL), 300)
-
-
-class RungLaneMigrationTests(TestCase):
-    """U-keep: a data migration, which no journey runs.
-
-    The rung lanes' data migration carries the rescue coefficient and seeds the rest."""
-
-    def _run(self, configs: dict[str, object]) -> None:
-        import world.migrations as migrations_package
-
-        name = next(
-            info.name
-            for info in iter_modules(migrations_package.__path__)
-            if info.name.endswith("_vow_and_facet_lane_rows")
-        )
-        import_module(f"world.migrations.{name}").write_lane_rows(_Apps(configs), None)
-
-    def test_defaults_when_no_config_row_exists(self) -> None:
-        self._run({})
-        for lane, expected in _RUNG_LANE_VALUES.items():
-            actual = tuple(level_baseline(rung, lane) for rung in (1, 11, 26))
-            self.assertEqual(actual, expected, lane)
-
-    def test_an_edited_rescue_coefficient_is_carried_into_the_rows(self) -> None:
-        self._run({"SoulTetherConfig": SimpleNamespace(rescue_budget_thread_mult_hundredths=8)})
-        # 0.08 a thread level is 80 hundredths a rung of 10 levels.
-        self.assertEqual(level_baseline(11, ModifierLane.RESCUE_BUDGET_THREAD), 880)
-        self.assertEqual(level_baseline(11, ModifierLane.MOON_TUNING), 110)
-
-    def test_a_staff_authored_row_is_kept(self) -> None:
-        ModifierLevelBaseline.objects.create(lane=ModifierLane.MOON_TUNING, level=2, baseline=9)
-        self._run({})
-        self.assertEqual(level_baseline(2, ModifierLane.MOON_TUNING), 9)
-        self.assertEqual(level_baseline(3, ModifierLane.MOON_TUNING), 30)
