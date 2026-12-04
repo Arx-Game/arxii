@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.kwarg_parsing import truthy_kwarg
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite, resolve_actor_sheet
 from actions.types import ActionResult, TargetType
 from world.magic.exceptions import PerkDoesNotFit, PerkNotHeld, ThreadPerkError
@@ -308,7 +309,7 @@ class RenameThreadPerkAction(ThreadPerkAction):
 class ShowThreadPerkAction(ThreadPerkAction):
     """Switch a held perk on or off for one of the actor's personas (#5403).
 
-    Kwargs: ``holding_id``, ``persona_id`` and ``shown`` (True unless sent as anything else).
+    Kwargs: ``holding_id``, ``persona_id`` and ``shown`` (a yes/no kwarg, yes when not sent).
     A perk adds to how a persona looks only while it is switched on there.
     """
 
@@ -332,7 +333,7 @@ class ShowThreadPerkAction(ThreadPerkAction):
         holding = own_holding(actor.sheet_data, kwargs.get("holding_id"))
         persona_id = _number(kwargs.get("persona_id"))
         persona = Persona.objects.filter(pk=persona_id).first() if persona_id is not None else None
-        shown = kwargs.get("shown", True) is True
+        shown = truthy_kwarg(kwargs.get("shown", True))
         try:
             if holding is None:
                 raise PerkNotHeld
