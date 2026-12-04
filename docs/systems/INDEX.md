@@ -4704,7 +4704,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   `BoonAction` (`actions/definitions/social.py`) + `ActionTemplate`/`boon`-consent-category seeds,
   `npc_boon_tier_shift` (the mandatory dial-2 NPC band — for money and material, the chosen tier
   IS the band, fed into
-  `resolved_base_difficulty(extra_tier_modifier=…)`; piloted defenders are never band-shifted),
+  `resolved_difficulty_word(extra_tier_modifier=…)`; piloted defenders are never band-shifted),
   and the `boon` resolver (`register_resolver`) — fulfillment + the per-Boon stacking affection
   cost (`BOON_AFFECTION_COST`, PLACEHOLDER) fire on BOTH consent paths, never via `execute()`.
   Every kind fulfills: MONEY via `currency.transfer`, VAULT_ITEM via the org vault's audited
@@ -11641,8 +11641,10 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   `UniqueConstraint(relationship, scene, effect)` first-per-scene-per-pair rule; boon-keyed
   rows dedup on the Boon O2O so serial granted boons stack. Seeded in
   `world/seeds/social_actions.py`.
-- **Affection-tier difficulty ladder (#1697):** `resolved_base_difficulty`
-  (`world/scenes/social_difficulty.py`) reads its bands off the single `RelationshipTier`
+- **Affection-tier difficulty ladder (#1697):** `resolved_difficulty_word`
+  (`world/scenes/social_difficulty.py`) picks the difficulty word, which
+  `points_against_target` reads at the target's level plus the target's resist above that
+  level (#5405). It reads its bands off the single `RelationshipTier`
   ladder's `depth_threshold` rungs — one tier easier/harder per band the net affection
   crosses, neutral = Normal (fallback constants when unseeded). Also applies
   `ConditionTemplate.exploitable_tiers` — checks rolled at a Smitten bearer resolve 2 tiers

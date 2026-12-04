@@ -1,25 +1,38 @@
 """Affection-derived social-action difficulty (#1697).
 
-Social actions derive their **base** difficulty from how the target feels about the actor — the
-directed ``CharacterRelationship(source=target, target=actor)`` affection: warm → easier, neutral →
-Normal, hostile → Hard, very hostile → Harrowing. The defender's ``difficulty_choice`` then shifts
-that base **relatively** (NORMAL = no change / use the derived base; HARD = +1 tier harder than
-derived; EASY = −1 tier easier), and a per-template ``difficulty_tier_modifier`` shifts it further
-(Seduce = +1). Everything is computed in **tier space** (ordinal) so "+1 tier" is well-defined
-across the uneven 15/30/45/60/75/90 values, then clamped to the available tiers.
+Social actions derive their **base** difficulty word from how the target feels about the actor -
+the directed ``CharacterRelationship(source=target, target=actor)`` affection: warm → easier,
+neutral → Normal, hostile → Hard, very hostile → Harrowing. The defender's ``difficulty_choice``
+then shifts that base **relatively** (NORMAL = no change / use the derived base; HARD = +1 tier
+harder than derived; EASY = −1 tier easier), and a per-template ``difficulty_tier_modifier``
+shifts it further (Seduce = +1). Everything is computed in **tier space** (ordinal) so "+1 tier"
+is well-defined, then clamped to the available tiers.
 
-Non-social actions keep the absolute defender-chosen value. Affection thresholds are PLACEHOLDER.
+Non-social actions keep the defender-chosen word. Affection thresholds are PLACEHOLDER.
+
+The word becomes points at the TARGET's level (#5405): ``gm_word_difficulty(word, level)``, plus
+only what the target's resist rating carries above a bare character of that level, because the
+word already counts the level. A targetless action's word is read at the scene's level. An action
+carried by a technique keeps the six fixed point values and the whole resist rating: what a cast
+touches belongs to #5424.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import level_strength, load_difficulty_tables
+from world.progression.services.skill_development import get_character_path_level
+from world.scenes.action_constants import DifficultyChoice
+from world.scenes.level_services import scene_level
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.scenes.action_models import SceneActionRequest
+    from world.scenes.models import Scene
 
 _SOCIAL_CATEGORY = "social"
 
@@ -33,6 +46,16 @@ _TIER_ORDER = [
     DifficultyChoice.HARROWING,
 ]
 _NORMAL_INDEX = _TIER_ORDER.index(DifficultyChoice.NORMAL)
+
+# What each word is worth on a technique-carried social action, which no level moves (#5424).
+_CAST_CARRIED_POINTS: dict[str, int] = {
+    DifficultyChoice.TRIVIAL: 15,
+    DifficultyChoice.EASY: 30,
+    DifficultyChoice.NORMAL: 45,
+    DifficultyChoice.HARD: 60,
+    DifficultyChoice.DAUNTING: 75,
+    DifficultyChoice.HARROWING: 90,
+}
 
 # Fallback affection-band thresholds when the #3957 tier ladder isn't seeded
 # (mirrors the relationship_scale seed values). PLACEHOLDER magnitudes.
@@ -106,39 +129,39 @@ def _exploitable_easing(target_sheet: CharacterSheet) -> int:
     )
 
 
-def resolved_base_difficulty(
+def resolved_difficulty_word(
     *,
     action_request: SceneActionRequest,
     difficulty_choice: str,
     target_sheet: CharacterSheet | None,
     extra_tier_modifier: int = 0,
-) -> int:
-    """Base difficulty before resist-effort: affection-derived for social actions, else absolute.
+) -> DifficultyChoice:
+    """The difficulty word before resist-effort: affection-derived for social actions.
 
     For a social action it is ``affection_base + (difficulty_choice relative to NORMAL) +
-    difficulty_tier_modifier + extra_tier_modifier`` in tier space, clamped. Callers add
-    the resist-effort increment. ``extra_tier_modifier`` is the request-specific shift a
-    caller computes from the ask itself — today the boon relative-cost band for NPC
-    targets (#2540); ignored on the non-social branch.
+    difficulty_tier_modifier + extra_tier_modifier`` in tier space, clamped. Callers turn the
+    word into points (``points_against_target``) and add the resist increment.
+    ``extra_tier_modifier`` is the request-specific shift a caller computes from the ask
+    itself - today the boon relative-cost band for NPC targets (#2540); ignored on the
+    non-social branch.
 
     For a non-social targeted action, only ``exploitable_tiers`` easing applies (a
-    Smitten target is easier to exploit in ALL ways, not just socially) — the
+    Smitten target is easier to exploit in ALL ways, not just socially) - the
     affection-derived base and ``difficulty_tier_modifier`` remain social-only.
     """
+    chosen = DifficultyChoice(difficulty_choice)
     template = action_request.action_template
     if template is None:
-        return DIFFICULTY_VALUES[difficulty_choice]
+        return chosen
     if template.category != _SOCIAL_CATEGORY:
         # Non-social: apply only exploitable easing (a Smitten target is easier to
         # exploit in ALL ways), not affection base or tier modifier (#2241).
         if target_sheet is None:
-            return DIFFICULTY_VALUES[difficulty_choice]
+            return chosen
         easing = _exploitable_easing(target_sheet)
         if easing == 0:
-            return DIFFICULTY_VALUES[difficulty_choice]
-        choice_index = _TIER_ORDER.index(DifficultyChoice(difficulty_choice))
-        eased_index = max(0, choice_index - easing)
-        return DIFFICULTY_VALUES[_TIER_ORDER[eased_index]]
+            return chosen
+        return _TIER_ORDER[max(0, _TIER_ORDER.index(chosen) - easing)]
 
     affection = 0
     exploitable_easing = 0
@@ -148,7 +171,7 @@ def resolved_base_difficulty(
         exploitable_easing = _exploitable_easing(target_sheet)
 
     base_index = _affection_base_index(affection)
-    defender_shift = _TIER_ORDER.index(DifficultyChoice(difficulty_choice)) - _NORMAL_INDEX
+    defender_shift = _TIER_ORDER.index(chosen) - _NORMAL_INDEX
     shifted = (
         base_index
         + defender_shift
@@ -156,5 +179,37 @@ def resolved_base_difficulty(
         + extra_tier_modifier
         - exploitable_easing
     )
-    final_index = max(0, min(len(_TIER_ORDER) - 1, shifted))
-    return DIFFICULTY_VALUES[_TIER_ORDER[final_index]]
+    return _TIER_ORDER[max(0, min(len(_TIER_ORDER) - 1, shifted))]
+
+
+def points_against_target(
+    action_request: SceneActionRequest,
+    word: str,
+    target_character: ObjectDB,  # noqa: OBJECTDB_PARAM - a persona's own body
+    resist_increment: int,
+) -> tuple[int, int]:
+    """``(base, increment)`` for ``word`` rolled against ``target_character`` (#5405).
+
+    The base is the word at the target's level. The increment is what the target's resist
+    rating carries above that level's bare strength, never below 0, so the level counts once.
+    A technique-carried action takes the fixed points and the whole increment.
+    """
+    if action_request.technique is not None:
+        return _CAST_CARRIED_POINTS[word], resist_increment
+    tables = load_difficulty_tables()
+    level = get_character_path_level(target_character)
+    above_level = max(0, resist_increment - level_strength(level, tables))
+    return gm_word_difficulty(word, level, tables), above_level
+
+
+def points_in_scene(action_request: SceneActionRequest, scene: Scene | None) -> int:
+    """The request's chosen word as points with no per-target difficulty (#5405).
+
+    Read at the scene's level; the fixed points for a technique-carried action.
+    """
+    word = action_request.difficulty_choice or DifficultyChoice.NORMAL
+    if word not in DifficultyChoice.values:
+        word = DifficultyChoice.NORMAL
+    if action_request.technique is not None:
+        return _CAST_CARRIED_POINTS[word]
+    return gm_word_difficulty(word, scene_level(scene))
