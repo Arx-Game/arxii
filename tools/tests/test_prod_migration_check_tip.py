@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
 
 import pytest
 
@@ -85,3 +86,37 @@ def test_a_crossing_records_the_chain_tip_though_it_is_not_the_newest_row(
     assert tip == "0094_g3_part_94"
     assert recorded == 1
     assert missing == 0
+
+
+def _run_back_step(*, recorded: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+    """Run the script's own migrate_step for 'back' with the database calls stubbed."""
+    match = re.search(
+        r"^migrate_step\(\) \{\n.*?^\}$", SCRIPT.read_text(), re.MULTILINE | re.DOTALL
+    )
+    assert match, "migrate_step() not found in prod_migration_check.sh"
+    stubs = f"""
+set -euo pipefail
+WORK="$(mktemp -d)"
+BRANCH_HEAD=0112_branch_head
+evennia_scratch() {{ :; }}
+applied_tip() {{ echo 0023_g3_part_23; }}
+recorded_count() {{ case " {" ".join(recorded)} " in *" $1 "*) echo 1;; *) echo 0;; esac; }}
+fail() {{ echo "FAILED: $*" >&2; exit 1; }}
+"""
+    script = stubs + match.group(0) + "\nmigrate_step back 0103_g3_matviews\n"
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+
+
+def test_stepping_back_after_a_crossing_passes_when_the_target_is_the_chain_end():
+    """Regression for #5405. After a generation crossing the newest recorded row stays
+    ``0023_g3_part_23`` while the branch's migrations are unapplied, so the step back
+    printed FAIL although it had reached its target."""
+    result = _run_back_step(recorded=("0103_g3_matviews", "0023_g3_part_23"))
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_stepping_back_fails_while_the_branch_head_is_still_recorded():
+    result = _run_back_step(recorded=("0103_g3_matviews", "0112_branch_head"))
+
+    assert result.returncode == 1
