@@ -120,8 +120,9 @@ def gm_max_check_level(user) -> int:
 def check_level_refusal(user, level: int | None) -> str | None:
     """Why ``user`` may not set ``level``, or None when they may (#5405).
 
-    Staff have no limit, and clearing a level (None) is never above one. The one validator for
-    a scene's level, a beat's target level and a typed opponent level.
+    Staff have no limit, and clearing a level (None) is never above one. No account (``user``
+    None) is held to 1. The one validator for a scene's level, a beat's target level, a typed
+    opponent level, a mission's lowest level and a listener post's level.
     """
     if level is None or (user is not None and user.is_staff):
         return None

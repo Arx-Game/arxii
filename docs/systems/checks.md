@@ -1075,7 +1075,8 @@ listed under "Unchanged" below.
   the offer is made), and proclamations.
 - **The flee setting** counts levels above the strongest active enemy, else the scene's level.
 - **GM limit:** `GMLevelCap.max_check_level` bounds the level a non-staff GM may set on a scene, a
-  beat or an opponent (`check_level_refusal`, `world/gm/services.py`).
+  beat, an opponent or a mission's `level_band_min`, and the level of a listener post
+  (`check_level_refusal`, `world/gm/services.py`; an account with no GM row is held to 1).
 - **Unchanged:** every roll that casts, breaks, resists, dispels or sees through a magic effect
   (issue #5424), which includes a covenant's emergency draw during a cast. Technique-carried
   social actions and magical disguises still read fixed points kept in their own private tables.
