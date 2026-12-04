@@ -33,12 +33,15 @@ from world.magic.factories import (
 )
 from world.magic.models import ThreadLevelUnlock
 from world.magic.models.perks import ThreadPerkConfig, ThreadPerkHolding
+from world.magic.services.perks import persona_pronouns, shown_perk_text
+from world.magic.types.perks import PerkSightLine, ShownPerkText
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 
 LIST_URL = "/api/magic/thread-perks/"
 HELD_URL = "/api/magic/thread-perks/held/"
 BUY_URL = "/api/magic/thread-perks/buy/"
+PREVIEW_URL = "/api/magic/thread-perks/preview/"
 IN_A_SCENE_LINE = "A perk cannot be refunded during a scene."
 
 
@@ -447,6 +450,124 @@ class TheSheetReadsEveryHeldPerkInOneGoTests(ThreadPerkJourneyCase):
         self.assertEqual(groups["Ribbon"]["owned"][0]["staff_name"], "<perk two>")
         self.assertEqual(denied.status_code, 404)
         self.assertEqual(malformed.status_code, 400)
+
+
+class APerkShowsOnAFaceTests(ThreadPerkJourneyCase):
+    """Ysmay writes how a perk looks, then switches it on for her face (#5403).
+
+    "<perk one>" has staff look and sight text and "<upgrade>" staff text of its own.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.perk_one.look_text = "<staff look> follows {their} hands."
+        self.perk_one.sight_text = "{name} {carries} <staff sight>."
+        self.perk_one.save(update_fields=["look_text", "sight_text"])
+        self.upgrade.look_text = "<staff upgrade look> follows {them}."
+        self.upgrade.save(update_fields=["look_text"])
+        self.face = self.sheet.primary_persona
+
+    def shown(self) -> ShownPerkText:
+        return shown_perk_text(self.face, self.face.name, persona_pronouns(self.face))
+
+    def switch(self, holding, shown: bool, *, actor=None):
+        return self.web(
+            actor or self.ysmay,
+            "show_thread_perk",
+            holding_id=holding.pk,
+            persona_id=self.face.pk,
+            shown=shown,
+        ).detail
+
+    def test_her_words_show_only_while_switched_on_and_sight_reads_the_staff_name(self) -> None:
+        bought = self.buy_on_web(
+            self.perk_one,
+            custom_name="<her name>",
+            custom_look_text="<her look> covers whatever {they} {touches}.",
+        )
+        self.assertTrue(bought.success, bought.message)
+        holding = self.holding_of(self.perk_one)
+        self.assertEqual(self.shown(), ShownPerkText())
+
+        self.assertTrue(self.switch(holding, True).success)
+
+        sight = PerkSightLine(
+            staff_name="<perk one>", line=f"{self.face.name} carries <staff sight>."
+        )
+        self.assertEqual(
+            self.shown(),
+            ShownPerkText(
+                look_lines=["<her look> covers whatever they touch."], sight_lines=[sight]
+            ),
+        )
+        [owned] = self.read_list()["owned"]
+        self.assertEqual(owned["shown_persona_ids"], [self.face.pk])
+
+        self.assertTrue(self.switch(holding, False).success)
+        self.assertEqual(self.shown(), ShownPerkText())
+
+    def test_a_shown_upgrade_replaces_the_lines_and_keeps_the_words_she_wrote(self) -> None:
+        self.buy_on_web(self.perk_one, custom_look_text="<her look>")
+        self.buy_on_web(self.upgrade)
+        self.switch(self.holding_of(self.perk_one), True)
+        self.switch(self.holding_of(self.upgrade), True)
+
+        shown = self.shown()
+
+        # Her text for the perk under the upgrade stands in before staff's upgrade text.
+        self.assertEqual(shown.look_lines, ["<her look>"])
+        self.assertEqual(shown.sight_lines, [PerkSightLine(staff_name="<upgrade>", line="")])
+
+    def test_bad_braces_and_another_characters_face_are_refused(self) -> None:
+        refused = self.buy_on_web(self.perk_one, custom_look_text="{name.__class__}")
+        self.assertFalse(refused.success)
+        self.assertFalse(ThreadPerkHolding.objects.filter(thread=self.thread).exists())
+
+        self.buy_on_web(self.perk_one)
+        holding = self.holding_of(self.perk_one)
+        stranger = self.make_player("Hobb", room=self.room)
+        other_face = self.web(
+            self.ysmay,
+            "show_thread_perk",
+            holding_id=holding.pk,
+            persona_id=stranger.sheet_data.primary_persona.pk,
+            shown=True,
+        ).detail
+        self.assertFalse(other_face.success)
+        self.assertEqual(other_face.message, "That isn't one of this character's identities.")
+        self.assertFalse(self.switch(holding, True, actor=stranger).success)
+        self.assertEqual(self.shown(), ShownPerkText())
+
+    def test_the_preview_fills_her_typed_text_and_hides_a_hidden_perk(self) -> None:
+        client = self.api(self.account_of(self.ysmay))
+        body = {
+            "thread": self.thread.pk,
+            "perk": self.perk_one.pk,
+            "custom_look_text": "{name} {finds} <typed>.",
+        }
+
+        preview = client.post(
+            PREVIEW_URL, body, format="json", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+        )
+
+        self.assertEqual(preview.status_code, 200, preview.content)
+        name = self.face.name
+        self.assertEqual(
+            preview.json(),
+            {
+                "persona_name": name,
+                "look_line": f"{name} finds <typed>.",
+                "sight_line": f"{name} carries <staff sight>.",
+            },
+        )
+        hidden = client.post(
+            PREVIEW_URL,
+            {"thread": self.thread.pk, "perk": self.perk_high.pk},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
+        )
+        self.assertEqual(hidden.status_code, 400)
+        self.assertEqual(hidden.json(), {"detail": "This perk does not fit this thread."})
 
 
 class NewPerksOpenAfterAnImbueTests(JourneyCase):
