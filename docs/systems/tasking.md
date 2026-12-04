@@ -202,6 +202,8 @@ in the command.
   room's **mechanical residue only** — prose is structurally invisible
   (the surveillance-tenet invariant, ADR-0175). Threshold crossings bank a
   `ListenerHarvest` keyed to a real scene-anchored Secret when one exists.
+  The sweep's tradecraft roll is Normal at the post's own
+  `check_difficulty_level`, else at level 1: the sweep has no scene (#5405).
 - **Collection is physical**: `collect_harvest` requires the handler's body
   in the room (`POST /api/tasking/posts/{id}/collect/`); a real catch mints
   an AUTOMATIC clue targeting the caught secret (→ SecretKnowledge). The
