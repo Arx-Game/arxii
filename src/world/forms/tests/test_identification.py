@@ -9,6 +9,7 @@ from django.test import TestCase, override_settings
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.models import CheckType, CheckTypeTrait
 from world.checks.test_helpers import force_check_outcome
 from world.forms.constants import IDENTIFICATION_CHECK_TYPE_NAME
@@ -24,7 +25,7 @@ from world.forms.types import IdentificationOutcome
 from world.npc_services.factories import FunctionaryFactory, NPCRoleFactory
 from world.npc_services.models import Functionary
 from world.relationships.factories import CharacterRelationshipFactory
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.models import PersonaDiscovery
 from world.scenes.services import create_mask
 from world.seeds.checks import seed_check_resolution_tables
@@ -34,7 +35,7 @@ from world.seeds.investigation_checks import (
 )
 from world.skills.models import Skill
 from world.societies.constants import FameTier
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.traits.models import Trait, TraitType
 
 
@@ -91,6 +92,7 @@ class IdentificationDifficultyTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        ensure_level_ladder()
         cls.viewer_character = CharacterFactory()
         cls.viewer_sheet = CharacterSheetFactory(character=cls.viewer_character)
         cls.target_character = CharacterFactory()
@@ -134,7 +136,8 @@ class IdentificationDifficultyTests(TestCase):
         self._apply_mask()
         odds = identification_difficulty(self.viewer_sheet, self.target_character)
         self.assertTrue(odds.applicable)
-        self.assertEqual(odds.baseline, DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL])
+        # The target has no class level, so the word is read at level 1.
+        self.assertEqual(odds.baseline, gm_word_difficulty(DifficultyChoice.TRIVIAL, 1))
         self.assertEqual(odds.familiarity_ease, 0)
         self.assertEqual(odds.difficulty, odds.baseline)
         self.assertFalse(odds.auto_fail)
@@ -144,14 +147,14 @@ class IdentificationDifficultyTests(TestCase):
         self._make_active_relationship()
         odds = identification_difficulty(self.viewer_sheet, self.target_character)
         self.assertGreater(odds.familiarity_ease, 0)
-        self.assertEqual(odds.difficulty, max(0, odds.baseline - odds.familiarity_ease))
+        self.assertEqual(odds.difficulty, odds.baseline - odds.familiarity_ease)
 
     def test_mask_only_famous_true_persona_eases(self):
         self._apply_mask()
         self._make_famous(FameTier.CELEBRITY)
         odds = identification_difficulty(self.viewer_sheet, self.target_character)
         self.assertGreater(odds.familiarity_ease, 0)
-        self.assertEqual(odds.difficulty, max(0, odds.baseline - odds.familiarity_ease))
+        self.assertEqual(odds.difficulty, odds.baseline - odds.familiarity_ease)
 
     # --- Mundane overlay, DESCRIPTOR concealment -----------------------------------------------
 
@@ -161,7 +164,7 @@ class IdentificationDifficultyTests(TestCase):
         )
         odds = identification_difficulty(self.viewer_sheet, self.target_character)
         self.assertTrue(odds.applicable)
-        self.assertEqual(odds.baseline, DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+        self.assertEqual(odds.baseline, gm_word_difficulty(DifficultyChoice.NORMAL, 1))
         self.assertEqual(odds.familiarity_ease, 0)
         self.assertEqual(odds.difficulty, odds.baseline)
         self.assertFalse(odds.auto_fail)
@@ -188,7 +191,7 @@ class IdentificationDifficultyTests(TestCase):
         self._apply_overlay(kind=DisguiseKind.MAGICAL, concealment_level=ConcealmentLevel.FULL)
         odds = identification_difficulty(self.viewer_sheet, self.target_character)
         self.assertTrue(odds.applicable)
-        self.assertGreater(odds.baseline, DIFFICULTY_VALUES[DifficultyChoice.HARROWING])
+        self.assertEqual(odds.baseline, 100)  # magical disguises keep fixed points
         # A total stranger gets no ease against a vast gap — Decision 4 auto-fail.
         self.assertTrue(odds.auto_fail)
 
@@ -260,7 +263,7 @@ class IdentificationDifficultyTests(TestCase):
         self.assertTrue(odds.applicable)
         self.assertGreater(odds.kit_quality_bonus, 0)
         self.assertEqual(
-            odds.baseline, DIFFICULTY_VALUES[DifficultyChoice.NORMAL] + odds.kit_quality_bonus
+            odds.baseline, gm_word_difficulty(DifficultyChoice.NORMAL, 1) + odds.kit_quality_bonus
         )
 
     def test_no_kit_means_no_quality_bonus(self):
@@ -270,7 +273,7 @@ class IdentificationDifficultyTests(TestCase):
         )
         odds = identification_difficulty(self.viewer_sheet, self.target_character)
         self.assertEqual(odds.kit_quality_bonus, 0)
-        self.assertEqual(odds.baseline, DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+        self.assertEqual(odds.baseline, gm_word_difficulty(DifficultyChoice.NORMAL, 1))
 
     def test_high_quality_kit_makes_auto_fail_reachable(self):
         # A magical FULL disguise with a very high-quality kit pushes past the
