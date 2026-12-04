@@ -1,19 +1,27 @@
 """Phase D D4.2: copy actions (whole template / node / subtree)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.missions.constants import MissionVisibility, OptionKind, OptionSource
+from world.combat.constants import CauseKind, RiskLevel
+from world.combat.factories import CreatureTemplateFactory
+from world.mechanics.factories import PropertyFactory
+from world.missions.constants import ExternalAct, MissionVisibility, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
+    MissionOptionOpponentLineFactory,
     MissionOptionRouteFactory,
     MissionTemplateFactory,
 )
 from world.missions.models import MissionNode, MissionOption, MissionOptionRoute
+from world.societies.factories import OrganizationFactory
+from world.standoffs.constants import DriveStrength
+from world.standoffs.models import OpponentLineDrive
 from world.traits.factories import CheckOutcomeFactory
 
 
@@ -277,3 +285,87 @@ class CopySubtreeActionTests(TestCase):
         # A-copy's route should target B-copy (not original B).
         a_route = MissionOptionRoute.objects.get(option__node=copy_a)
         self.assertEqual(a_route.target_node_id, copy_b.pk)
+
+
+@tag("regression")
+class CopyOptionKindFieldsTests(TestCase):
+    """Regression for #5405.
+
+    A copy carries what an ENCOUNTER, CONTEST or EXTERNAL_ACT option needs: the
+    module promises "its full graph: every node + option".
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.staff = AccountFactory(username="staff-copy-kinds", is_staff=True)
+        cls.source = MissionTemplateFactory(name="Kinds")
+        entry = MissionNodeFactory(template=cls.source, key="entry", is_entry=True)
+        cls.sheet = CharacterSheetFactory()
+        cls.opposition_check = CheckTypeFactory()
+        cls.organization = OrganizationFactory()
+        cls.drive_property = PropertyFactory()
+        cls.creature = CreatureTemplateFactory()
+        encounter = MissionOptionFactory(
+            node=entry,
+            key="fight",
+            option_kind=OptionKind.ENCOUNTER,
+            encounter_risk_level=RiskLevel.HIGH,
+            opens_as_standoff=True,
+        )
+        line = MissionOptionOpponentLineFactory(
+            option=encounter,
+            creature_template=cls.creature,
+            count=3,
+            position_name="<position>",
+            order=2,
+            cause_override=CauseKind.values[0],
+            cause_margin_override=5,
+            organization=cls.organization,
+        )
+        OpponentLineDrive.objects.create(
+            mission_line=line, property=cls.drive_property, strength=DriveStrength.values[0]
+        )
+        MissionOptionFactory(
+            node=entry,
+            key="contest",
+            option_kind=OptionKind.CONTEST,
+            authored_check_type=CheckTypeFactory(),
+            opposition_sheet=cls.sheet,
+            opposition_check_type=cls.opposition_check,
+        )
+        MissionOptionFactory(
+            node=entry,
+            key="act",
+            option_kind=OptionKind.EXTERNAL_ACT,
+            required_act=ExternalAct.THREAD_WOVEN,
+        )
+
+    def test_template_copy_keeps_what_each_option_kind_needs(self) -> None:
+        client = APIClient()
+        client.force_authenticate(self.staff)
+
+        response = client.post(f"/api/missions/templates/{self.source.pk}/copy/", format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        options = {
+            option.key: option
+            for option in MissionOption.objects.filter(node__template_id=response.data["id"])
+        }
+        self.assertEqual(options["fight"].encounter_risk_level, RiskLevel.HIGH)
+        self.assertTrue(options["fight"].opens_as_standoff)
+        self.assertEqual(options["contest"].opposition_sheet, self.sheet)
+        self.assertEqual(options["contest"].opposition_check_type, self.opposition_check)
+        self.assertEqual(options["act"].required_act, ExternalAct.THREAD_WOVEN)
+        line = options["fight"].opponent_lines.get()
+        self.assertEqual(
+            (line.creature_template, line.count, line.position_name, line.order),
+            (self.creature, 3, "<position>", 2),
+        )
+        self.assertEqual(
+            (line.cause_override, line.cause_margin_override, line.organization),
+            (CauseKind.values[0], 5, self.organization),
+        )
+        self.assertEqual(
+            [(row.property, row.strength) for row in line.drive_edits.all()],
+            [(self.drive_property, DriveStrength.values[0])],
+        )

@@ -2,7 +2,8 @@
 
 Three operations:
 - ``copy_template`` — duplicate a whole MissionTemplate (including its
-  full graph: every node + option + route + candidate + reward). All
+  full graph: every node + option + opponent line + route + candidate +
+  reward). All
   route target_nodes stay internal to the new template (clone-to-clone
   re-pointing). Lands staff-only (visibility=RESTRICTED + empty rule,
   #870) so the author can fix flavor before opening it up.
@@ -36,11 +37,13 @@ from world.missions.constants import MissionVisibility
 from world.missions.models import (
     MissionNode,
     MissionOption,
+    MissionOptionOpponentLine,
     MissionOptionRoute,
     MissionOptionRouteCandidate,
     MissionOptionRouteReward,
     MissionTemplate,
 )
+from world.standoffs.models import OpponentLineDrive, OpponentLineFactionRuleSuppression
 
 
 def _copy_node_into(
@@ -72,8 +75,8 @@ def _copy_node_into(
 
 
 def _copy_option_into(new_node: MissionNode, source_option: MissionOption) -> MissionOption:
-    """Clone ``source_option`` onto ``new_node``. Flavor needs_rewrite."""
-    return MissionOption.objects.create(
+    """Clone ``source_option`` and its opponent lines onto ``new_node``. Flavor needs_rewrite."""
+    new_option = MissionOption.objects.create(
         node=new_node,
         order=source_option.order,
         key=source_option.key,
@@ -87,7 +90,41 @@ def _copy_option_into(new_node: MissionNode, source_option: MissionOption) -> Mi
         authored_ic_framing_needs_rewrite=True,
         branch_target=source_option.branch_target,
         challenge=source_option.challenge,
+        required_act=source_option.required_act,
+        encounter_risk_level=source_option.encounter_risk_level,
+        opens_as_standoff=source_option.opens_as_standoff,
+        opposition_sheet=source_option.opposition_sheet,
+        opposition_check_type=source_option.opposition_check_type,
     )
+    _copy_opponent_lines_into(new_option, source_option)
+    return new_option
+
+
+def _copy_opponent_lines_into(new_option: MissionOption, source_option: MissionOption) -> None:
+    """Clone an ENCOUNTER option's opponent lines with their placement edits.
+
+    The edit rows are copied as stored rather than through ``save_placement``, which
+    would refuse the whole copy over an edit the creature template has outgrown.
+    """
+    for line in source_option.opponent_lines.all():
+        new_line = MissionOptionOpponentLine.objects.create(
+            option=new_option,
+            creature_template=line.creature_template,
+            count=line.count,
+            position_name=line.position_name,
+            order=line.order,
+            cause_override=line.cause_override,
+            cause_margin_override=line.cause_margin_override,
+            organization=line.organization,
+        )
+        for drive in line.drive_edits.all():
+            OpponentLineDrive.objects.create(
+                mission_line=new_line, property=drive.property, strength=drive.strength
+            )
+        for suppression in line.faction_rule_suppressions.all():
+            OpponentLineFactionRuleSuppression.objects.create(
+                mission_line=new_line, faction_rule=suppression.faction_rule
+            )
 
 
 def _copy_route_into(
