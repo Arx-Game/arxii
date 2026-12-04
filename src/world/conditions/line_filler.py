@@ -50,6 +50,11 @@ _SUBJECT_SLOTS = frozenset({_NAME_SLOT, _SUBJECT_SLOT})
 
 #: Evennia's verb table gives these an "s" in the singular ("she wills").
 _UNCHANGING_VERBS = frozenset({"might", "shall", "should", "will", "would"})
+#: Evennia's verb table has no "find" or "bind" row, only "found" and "bound":
+#: each spelling -> (singular, plural).
+_MISSING_VERBS = {
+    spelling: forms for forms in (("finds", "find"), ("binds", "bind")) for spelling in forms
+}
 
 _FORMATTER = Formatter()
 
@@ -58,16 +63,29 @@ def line_pieces(text: str) -> Iterator[tuple[str, str | None, bool]]:
     """Yield ``(literal, slot, decorated)`` for each piece of ``text``.
 
     ``slot`` is the word between braces, or None when only literal text is left.
-    ``decorated`` is True when the slot carries a conversion or a format spec. Raises
-    ``ValueError`` while iterating, on reaching a brace that is not closed.
+    ``decorated`` is True when the slot carries a conversion or a format spec; an empty
+    format spec (``{name:}``) is not reported. Raises ``ValueError`` while iterating, on
+    reaching a brace that is not closed.
     """
     for literal, slot, spec, conversion in _FORMATTER.parse(text):
         yield literal, slot, bool(spec or conversion)
 
 
 def _is_verb(word: str) -> bool:
-    """True for one lowercase word that Evennia's verb table knows."""
+    """True for one lowercase word that is a verb here or in Evennia's verb table."""
+    if word in _MISSING_VERBS:
+        return True
     return word.isascii() and word.isalpha() and word.islower() and bool(verb_infinitive(word))
+
+
+def _agree(verb: str, *, plural: bool) -> str:
+    """``verb`` as it reads after a singular or a plural subject."""
+    if verb in _UNCHANGING_VERBS:
+        return verb
+    if verb in _MISSING_VERBS:
+        singular_form, plural_form = _MISSING_VERBS[verb]
+        return plural_form if plural else singular_form
+    return verb_actor_stance_components(verb, plural)[1]
 
 
 def _read_persona_line(line: str) -> tuple[list[tuple[str, str | None, str]], str]:
@@ -76,10 +94,13 @@ def _read_persona_line(line: str) -> tuple[list[tuple[str, str | None, str]], st
     ``subject`` is the nearest subject slot at or before the piece, lowercase, or ''.
     """
     pieces: list[tuple[str, str | None, str]] = []
+    plain: list[str] = []  # the line as it reads with every slot written plainly
     subject = ""
     try:
         for literal, slot, decorated in line_pieces(line):
+            plain.append(literal.replace("{", "{{").replace("}", "}}"))
             if slot is not None:
+                plain.append("{" + slot + "}")
                 fixed = _FIXED_SLOTS.get(slot)
                 if decorated or (fixed is None and not _is_verb(slot)):
                     return [], UNKNOWN_SLOT_PROBLEM
@@ -90,6 +111,9 @@ def _read_persona_line(line: str) -> tuple[list[tuple[str, str | None, str]], st
             pieces.append((literal, slot, subject))
     except ValueError:
         return [], UNCLOSED_BRACE_PROBLEM
+    # An empty format spec ({name:}) is the one extra the parser does not report.
+    if "".join(plain) != line:
+        return [], UNKNOWN_SLOT_PROBLEM
     return pieces, ""
 
 
@@ -126,10 +150,7 @@ def fill_persona_line(text: str, name: str, pronouns: PronounsData | None = None
             continue
         fixed = _FIXED_SLOTS.get(slot)
         if fixed is None:
-            plural = subject == _SUBJECT_SLOT and plural_pronoun
-            parts.append(
-                slot if slot in _UNCHANGING_VERBS else verb_actor_stance_components(slot, plural)[1]
-            )
+            parts.append(_agree(slot, plural=subject == _SUBJECT_SLOT and plural_pronoun))
             continue
         value = values[fixed]
         if not value.strip():
