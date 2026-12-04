@@ -6,6 +6,6 @@ real-time tick progression. Any long-term scheduler tier is capped non-lethal pr
 can advance unattended.
 
 One scoped exception: ADR-4120 settles round-counted effects into real time after combat, harm
-clamped non-lethal.
+clamped non-lethal. Since #5403 it also does so for a magical sight cast outside a round.
 
 > Status: accepted · Source: #520, design-tenets.md

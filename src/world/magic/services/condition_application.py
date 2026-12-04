@@ -166,6 +166,7 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
                 modifier_size=modifier_size,
                 modifier_vow_level=vow_level,
                 modifier_vow_tenths=vow_tenths,
+                cast_success_level=success_level,
             )
         )
     return applications

@@ -112,6 +112,7 @@ from world.conditions.types import (
     SeverityDecayResult,
     TreatmentContext,
     TreatmentOutcome,
+    sight_grants,
 )
 from world.game_clock.services import get_ic_now
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
@@ -631,6 +632,7 @@ class _ApplyConditionParams:
     source_vow: "CovenantRole | None" = None
     soulfray_consented: bool = False
     source_item: "ItemInstance | None" = None
+    cast_success_level: int | None = None
 
 
 @dataclass
@@ -1022,6 +1024,7 @@ def _create_instance_from_context(
         source_vow=params.source_vow,
         source_item=params.source_item,
         soulfray_consented=params.soulfray_consented,
+        cast_success_level=params.cast_success_level,
     )
 
     return ApplyConditionResult(
@@ -1059,7 +1062,11 @@ def _apply_single(
     existing = ctx.get_existing_instance(target.pk, template.pk)
 
     if existing:
-        if template.is_stackable and existing.stacks < template.max_stacks:
+        if (
+            template.is_stackable
+            and existing.stacks < template.max_stacks
+            and not _is_sight_recast(template, params)
+        ):
             return _handle_stacking(existing, template, params, interaction_results)
         return _handle_refresh(existing, template, params, interaction_results)
 
@@ -1102,6 +1109,11 @@ def _return_to_round_accounting(instance: ConditionInstance, template: Condition
     return True
 
 
+def _is_sight_recast(template: ConditionTemplate, params: _ApplyConditionParams) -> bool:
+    """A cast of a sight that is already up. The later cast replaces it (#5403)."""
+    return params.cast_success_level is not None and bool(sight_grants(template))
+
+
 def _handle_stacking(
     existing: ConditionInstance,
     template: ConditionTemplate,
@@ -1110,6 +1122,8 @@ def _handle_stacking(
 ) -> ApplyConditionResult:
     """Handle stacking for an existing condition instance."""
     existing.stacks += params.stack_count
+    if params.cast_success_level is not None:
+        existing.cast_success_level = params.cast_success_level
 
     if template.stack_behavior in (
         StackBehavior.INTENSITY,
@@ -1145,8 +1159,12 @@ def _handle_refresh(
     params: _ApplyConditionParams,
     interaction_results: InteractionResult,
 ) -> ApplyConditionResult:
-    """Handle refresh for a non-stackable existing condition."""
-    if params.severity < existing.severity:
+    """Handle refresh for a non-stackable existing condition.
+
+    A weaker application changes nothing, except a cast of a sight (#5403), which
+    replaces the sight that is up however weak it is.
+    """
+    if params.severity < existing.severity and not _is_sight_recast(template, params):
         return ApplyConditionResult(
             success=True,
             instance=existing,
@@ -1156,6 +1174,8 @@ def _handle_refresh(
         )
 
     existing.severity = params.severity
+    if params.cast_success_level is not None:
+        existing.cast_success_level = params.cast_success_level
     rounds = _rounds_for_application(template, params)
     if template.default_duration_type == DurationType.ROUNDS:
         _return_to_round_accounting(existing, template)
@@ -1358,6 +1378,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         source_description=source_description,
         source_vow=source_vow,
         soulfray_consented=soulfray_consented,
+        cast_success_level=app.cast_success_level,
     )
     result = _apply_single(app.target, app.template, params, ctx)
 
@@ -1376,6 +1397,8 @@ def _bulk_apply_one(  # noqa: PLR0913
         _register_unseen_observer_if_concealing(app.target, app.template)
         _stamp_cast_positions(result.instance, app)
         _stamp_modifier_sizing(result.instance, app)
+        if app.cast_success_level is not None:
+            _start_sight_clock(result.instance)
         if app.template.breaks_held_breath and take_breath(app.target):
             ctx.forget_spent_instances(app.target.pk)
 
@@ -2062,6 +2085,46 @@ def acute_peril_hand_off_condition_ids() -> list[int]:
     return [pk for pk in (bleed_out_condition_id(), plummeting_condition_id()) if pk is not None]
 
 
+def _settle_into_wall_clock(
+    instance: ConditionInstance, *, seconds_per_round: int, now: datetime
+) -> None:
+    """Turn one round-counted instance into a real-time expiry (#4120).
+
+    A sight is worth one round of time however many rounds it had left (#5403): its
+    count only covers the turn it lasts in a fight.
+    """
+    rounds = instance.rounds_remaining
+    if sight_grants(instance.condition):
+        rounds = min(rounds, 1)
+    instance.expires_at = now + timedelta(seconds=rounds * seconds_per_round)
+    instance.last_settled_tick_at = now
+    instance.rounds_remaining = None
+    instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
+
+
+def _start_sight_clock(instance: ConditionInstance) -> None:
+    """Start the real-time clock on a sight cast outside a round (#5403, ADR-4120).
+
+    Nothing counts rounds there, so the sight would otherwise never end.
+    ``settled_effects_tick`` removes it when the time is up. In a round the sight keeps
+    its round count.
+    """
+    if instance.rounds_remaining is None or not sight_grants(instance.condition):
+        return
+    sheet = _sheet_or_none(instance.target)
+    if sheet is None:
+        return
+    from actions.round_context import get_active_round_context  # noqa: PLC0415
+
+    if get_active_round_context(sheet) is not None:
+        return
+    _settle_into_wall_clock(
+        instance,
+        seconds_per_round=get_settle_config().settled_seconds_per_round,
+        now=timezone.now(),
+    )
+
+
 @transaction.atomic
 def settle_round_effects(
     targets: Iterable["ObjectDB"],  # noqa: OBJECTDB_PARAM - mirrors expire_end_of_combat_conditions
@@ -2074,6 +2137,7 @@ def settle_round_effects(
     and its round counter is cleared. Idempotent: a converted row has no round
     count, so a second run skips it. Acute-peril conditions (Bleeding Out, Plummeting)
     are skipped: combat hands them to a scene round that keeps counting them in rounds.
+    A sight converts to one round of time however many rounds it had left (#5403).
 
     Args:
         targets: ObjectDB instances to settle. ``None`` entries are ignored.
@@ -2091,7 +2155,9 @@ def settle_round_effects(
             condition__default_duration_type=DurationType.ROUNDS,
             rounds_remaining__isnull=False,
             resolved_at__isnull=True,
-        ).exclude(condition_id__in=acute_peril_hand_off_condition_ids())
+        )
+        .exclude(condition_id__in=acute_peril_hand_off_condition_ids())
+        .select_related("condition")
     )
     if not instances:
         return []
@@ -2099,10 +2165,7 @@ def settle_round_effects(
     seconds_per_round = get_settle_config().settled_seconds_per_round
     now = timezone.now()
     for instance in instances:
-        instance.expires_at = now + timedelta(seconds=instance.rounds_remaining * seconds_per_round)
-        instance.last_settled_tick_at = now
-        instance.rounds_remaining = None
-        instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
+        _settle_into_wall_clock(instance, seconds_per_round=seconds_per_round, now=now)
     return instances
 
 
