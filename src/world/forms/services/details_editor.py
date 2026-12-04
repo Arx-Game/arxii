@@ -154,15 +154,9 @@ def _required_kit(sheet: CharacterSheet) -> CharacterForm:
 
 def _scar_instances(sheet: CharacterSheet) -> QuerySet:
     """This character's Mage Scars that mark the body: the ones that can be hidden."""
-    from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.magic.constants import AlterationKind  # noqa: PLC0415
+    from world.magic.services.alterations import editable_scars  # noqa: PLC0415
 
-    return ConditionInstance.objects.filter(
-        target_id=sheet.pk,
-        resolved_at__isnull=True,
-        condition__magical_alteration__kind=AlterationKind.MAGE_SCAR,
-        condition__magical_alteration__marks_body=True,
-    ).select_related("condition__magical_alteration")
+    return editable_scars([sheet.pk]).filter(condition__magical_alteration__marks_body=True)
 
 
 # --- The write ---
@@ -201,6 +195,8 @@ def _checked_traits(
     checked = []
     for edit in traits:
         trait = _catalog_row(FormTrait, edit.trait_id)
+        if trait is None:
+            raise UnknownDetail
         option = _catalog_row(FormTraitOption, edit.option_id)
         if option is not None and option.trait_id != trait.pk:
             raise OptionOfAnotherTrait
