@@ -227,11 +227,7 @@ class VitalsConsequenceConfig(SharedMemoryModel):
 
     knockout_base_difficulty_level = models.PositiveSmallIntegerField(
         default=KNOCKOUT_BASE_DIFFICULTY_LEVEL,
-        help_text=(
-            "Base difficulty for the knockout check when health is exactly at the 20% "
-            "threshold. Authored as a level (0 = no difficulty): the roll meets that "
-            "level's baseline."
-        ),
+        verbose_name="Knockout: levels above the scene",
     )
     knockout_scaling_per_percent_tenths = models.PositiveIntegerField(
         default=KNOCKOUT_SCALING_PER_PERCENT_TENTHS,
@@ -242,10 +238,8 @@ class VitalsConsequenceConfig(SharedMemoryModel):
     )
     death_base_difficulty_level = models.PositiveSmallIntegerField(
         default=DEATH_BASE_DIFFICULTY_LEVEL,
-        help_text=(
-            "Base difficulty for the death check when health is exactly at 0%. Authored "
-            "as a level (0 = no difficulty): the roll meets that level's baseline."
-        ),
+        verbose_name="Death: levels above the scene",
+        help_text="0 means the scene's own level. The same holds on the three rows below.",
     )
     death_scaling_per_percent_tenths = models.PositiveIntegerField(
         default=DEATH_SCALING_PER_PERCENT_TENTHS,
@@ -256,11 +250,7 @@ class VitalsConsequenceConfig(SharedMemoryModel):
     )
     wound_base_difficulty_level = models.PositiveSmallIntegerField(
         default=WOUND_BASE_DIFFICULTY_LEVEL,
-        help_text=(
-            "Base difficulty for the permanent-wound check when damage is exactly at "
-            "the 50% threshold. Authored as a level (0 = no difficulty): the roll meets "
-            "that level's baseline."
-        ),
+        verbose_name="Wound: levels above the scene",
     )
     wound_scaling_per_percent_tenths = models.PositiveIntegerField(
         default=WOUND_SCALING_PER_PERCENT_TENTHS,
@@ -317,11 +307,7 @@ class VitalsConsequenceConfig(SharedMemoryModel):
 
     wake_base_difficulty_level = models.PositiveSmallIntegerField(
         default=WAKE_BASE_DIFFICULTY_LEVEL,
-        help_text=(
-            "Base difficulty of the per-round wake (Endurance) check at full health. "
-            "Authored as a level (0 = no difficulty): the roll meets that level's "
-            "baseline."
-        ),
+        verbose_name="Waking: levels above the scene",
     )
     wake_scaling_per_percent_tenths = models.PositiveIntegerField(
         default=WAKE_SCALING_PER_PERCENT_TENTHS,
