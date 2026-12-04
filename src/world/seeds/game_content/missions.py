@@ -14,8 +14,8 @@ Shape (Decision 1, #2121): one BOARD-kind ``MissionGiver`` whose ``target`` is
 an examinable notice-board Object physically located in the canonical starting
 room (``ensure_canonical_fallback_room``, #2121) — so ``mission opportunities``
 finds something at spawn (``_here_postings``, ``services/opportunities.py``);
-three ``OPEN``-visibility ``MissionTemplate`` rows spanning distinct
-risk_tier/level_band, each a single-``is_entry``-node graph with one plain
+three ``OPEN``-visibility ``MissionTemplate`` rows of distinct
+risk_tier, all banded 1 to 3, each a single-``is_entry``-node graph with one plain
 CHECK-sourced ``MissionOption`` (no ``ChallengeTemplate`` attach) covering
 every canonical ``CheckOutcome`` tier and resolving to a reward line.
 
