@@ -10959,6 +10959,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/forms/details-box/kit/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The kit disguise the acting character wears; 404 when none is worn. */
+    get: operations['forms_details_box_kit_retrieve'];
+    put?: never;
+    /** @description The kit disguise the acting character wears; 404 when none is worn. */
+    post: operations['forms_details_box_kit_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/forms/details-box/persona/{persona_id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description One of the acting character's non-primary personas. */
+    get: operations['forms_details_box_persona_retrieve'];
+    put?: never;
+    /** @description One of the acting character's non-primary personas. */
+    post: operations['forms_details_box_persona_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/forms/height-bands/': {
     parameters: {
       query?: never;
@@ -15703,6 +15739,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/magic/mage-scars/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The resolved Mage Scars whose spot and sight text the player may change (#5403).
+     *
+     *     list: ``editable_scars`` of the characters the account plays; ``?target=`` narrows to one.
+     *     look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
+     */
+    get: operations['magic_mage_scars_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/mage-scars/{id}/look/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description The resolved Mage Scars whose spot and sight text the player may change (#5403).
+     *
+     *     list: ``editable_scars`` of the characters the account plays; ``?target=`` narrows to one.
+     *     look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
+     */
+    post: operations['magic_mage_scars_look_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/magic/manifest-choices/': {
     parameters: {
       query?: never;
@@ -17551,12 +17631,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
@@ -17581,12 +17663,14 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
@@ -17609,18 +17693,50 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
      *     ``X-Character-ID`` header's character, else the account's puppet.
      */
     post: operations['magic_thread_perks_rename_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/{id}/show/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
+     *
+     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
+     *     character's own thread). ``held`` reads every held perk across one character's live threads
+     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
+     *
+     *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
+     *     the whole sheet at once in a constant number of queries. The acting character is the
+     *     ``X-Character-ID`` header's character, else the account's puppet.
+     */
+    post: operations['magic_thread_perks_show_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -17637,12 +17753,14 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
@@ -17663,12 +17781,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description A thread's perk screen and the three things a player does on it (#4458).
+     * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
      *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
      *     character's own thread). ``held`` reads every held perk across one character's live threads
      *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-     *     thread perk actions, and a refusal is a 400 carrying the error's own line.
+     *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+     *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+     *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
      *     the whole sheet at once in a constant number of queries. The acting character is the
@@ -17677,6 +17797,23 @@ export interface paths {
     get: operations['magic_thread_perks_held_list'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/magic/thread-perks/preview/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description How typed texts would read on the persona worn now. Writes nothing. */
+    post: operations['magic_thread_perks_preview_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -29745,6 +29882,10 @@ export interface components {
       /** @default false */
       is_visible_at_rest: boolean;
       parent_template_id?: number | null;
+      /** @default  */
+      body_region: components['schemas']['BodyRegionEnum'] | components['schemas']['BlankEnum'];
+      /** @default  */
+      sight_text: string;
     };
     /** @description Wire shape returned by the resolve action. */
     AlterationResolutionResponse: {
@@ -30155,8 +30296,9 @@ export interface components {
     /**
      * @description One perk a thread is offered: its cost, what stands in the way and any kept text.
      *
-     *     ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
-     *     last time this thread held the perk, so buying it again can bring the text back.
+     *     The ``refunded_custom_*`` fields are what the player wrote the last time this thread held
+     *     the perk, so buying it again can bring the text back. ``inherited_look_text`` and
+     *     ``inherited_sight_text`` are what she wrote for the held perk this one upgrades.
      *     ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
      *     or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
      *     lines.
@@ -30180,6 +30322,12 @@ export interface components {
       readonly requires_held: boolean;
       readonly refunded_custom_name: string;
       readonly refunded_custom_description: string;
+      readonly refunded_custom_look_text: string;
+      readonly refunded_custom_sight_text: string;
+      readonly staff_look_text: string;
+      readonly staff_sight_text: string;
+      readonly inherited_look_text: string;
+      readonly inherited_sight_text: string;
     };
     /**
      * @description * `private` - Private
@@ -34635,6 +34783,72 @@ export interface components {
       id: number;
       name: string;
       influence: number | null;
+    };
+    DetailsChoice: {
+      id: number;
+      name: string;
+    };
+    /**
+     * @description A save. A claim left out is kept; null unfills the line.
+     *
+     *     Ownership, targets and lengths are checked by the write service, which the action calls.
+     */
+    DetailsEditRequest: {
+      species_id?: number | null;
+      gender_id?: number | null;
+      pronouns_id?: number | null;
+      age?: number | null;
+      height_band_id?: number | null;
+      traits?: components['schemas']['DetailsTraitEditRequest'][];
+      hidden?: components['schemas']['DetailsHiddenEditRequest'][];
+    };
+    /** @description What one persona's or worn kit disguise's editor holds and offers. */
+    DetailsEditor: {
+      persona_id: number | null;
+      kit_instance_id: number | null;
+      species_id: number | null;
+      gender_id: number | null;
+      pronouns_id: number | null;
+      age: number | null;
+      height_band_id: number | null;
+      fallback_species_id: number | null;
+      species: components['schemas']['DetailsChoice'][];
+      genders: components['schemas']['DetailsChoice'][];
+      pronouns: components['schemas']['DetailsChoice'][];
+      height_bands: components['schemas']['DetailsChoice'][];
+      traits: components['schemas']['DetailsTraitRow'][];
+      features: components['schemas']['DetailsFeatureRow'][];
+      scars: components['schemas']['DetailsScarRow'][];
+    };
+    DetailsFeatureRow: {
+      trait_id: number;
+      label: string;
+      how: string;
+      species_ids: number[];
+    };
+    DetailsHiddenEditRequest: {
+      trait_id?: number | null;
+      marking_id?: number | null;
+      scar_template_id?: number | null;
+      how: string;
+    };
+    DetailsScarRow: {
+      marking_id: number | null;
+      scar_template_id: number | null;
+      label: string;
+      how: string;
+    };
+    DetailsTraitEditRequest: {
+      trait_id: number;
+      option_id?: number | null;
+      text?: string;
+    };
+    DetailsTraitRow: {
+      trait_id: number;
+      label: string;
+      option_id: number | null;
+      text: string;
+      options: components['schemas']['DetailsChoice'][];
     };
     /**
      * @description * `trivial` - Trivial
@@ -40009,6 +40223,25 @@ export interface components {
      * @enum {string}
      */
     MachineMatchLifecycleStateEnum: 'ALIVE' | 'CAPTURED' | 'UNKNOWN' | 'COMA' | 'RETIRED' | 'DEAD';
+    /**
+     * @description A resolved Mage Scar its bearer may place on the body and write a sight text for.
+     *
+     *     A row is the ConditionInstance the character bears.
+     */
+    MageScar: {
+      readonly id: number;
+      readonly character_id: number;
+      readonly character_name: string;
+      readonly name: string;
+      readonly marks_body: boolean;
+      readonly body_region: string;
+      readonly sight_text: string;
+    };
+    /** @description The body of a change to a scar's spot and sight text. A field left out is kept. */
+    MageScarLookRequest: {
+      body_region?: components['schemas']['BodyRegionEnum'] | components['schemas']['BlankEnum'];
+      sight_text?: string;
+    };
     /** @description One pending ask as the target's card shows it. */
     MakeoverConsentRequest: {
       readonly id: number;
@@ -43337,6 +43570,8 @@ export interface components {
      *
      *     ``display_name`` and ``display_description`` are her own text, else the text she wrote for
      *     the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+     *     ``inherited_look_text`` and ``inherited_sight_text`` are what she wrote for the perk this
+     *     one upgrades. ``shown_persona_ids`` are the personas the perk is switched on for.
      */
     OwnedThreadPerk: {
       readonly holding_id: number;
@@ -43346,6 +43581,13 @@ export interface components {
       readonly description_guidance: string;
       readonly custom_name: string;
       readonly custom_description: string;
+      readonly staff_look_text: string;
+      readonly staff_sight_text: string;
+      readonly custom_look_text: string;
+      readonly custom_sight_text: string;
+      readonly inherited_look_text: string;
+      readonly inherited_sight_text: string;
+      readonly shown_persona_ids: number[];
       readonly display_name: string;
       readonly display_description: string;
       readonly resonance: components['schemas']['PerkTag'] | null;
@@ -45054,6 +45296,21 @@ export interface components {
        */
       previous?: string | null;
       results: components['schemas']['LivePrompt'][];
+    };
+    PaginatedMageScarList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['MageScar'][];
     };
     PaginatedManifestChoiceList: {
       /** @example 123 */
@@ -49828,6 +50085,12 @@ export interface components {
       readonly earned: number;
       readonly spent: number;
       readonly free: number;
+    };
+    /** @description How a perk's texts read on the persona its owner is wearing; blank when nothing does. */
+    PerkPreview: {
+      readonly persona_name: string;
+      readonly look_line: string;
+      readonly sight_line: string;
     };
     /** @description A resonance or an affinity shown as a chip: its id and its name. */
     PerkTag: {
@@ -56494,6 +56757,10 @@ export interface components {
       custom_name: string;
       /** @default  */
       custom_description: string;
+      /** @default  */
+      custom_look_text: string;
+      /** @default  */
+      custom_sight_text: string;
       thread: number;
       perk: number;
     };
@@ -56508,12 +56775,30 @@ export interface components {
       readonly owned: components['schemas']['OwnedThreadPerk'][];
       readonly available: components['schemas']['AvailableThreadPerk'][];
     };
-    /** @description The body of a rename: the player's own name and description for a held perk. */
+    /** @description The body of a preview: the thread, the perk and the two texts as typed so far. */
+    ThreadPerkPreviewRequest: {
+      thread: number;
+      perk: number;
+      /** @default  */
+      custom_look_text: string;
+      /** @default  */
+      custom_sight_text: string;
+    };
+    /** @description The body of a rename: the player's own words for a held perk. */
     ThreadPerkRenameRequest: {
       /** @default  */
       custom_name: string;
       /** @default  */
       custom_description: string;
+      /** @default  */
+      custom_look_text: string;
+      /** @default  */
+      custom_sight_text: string;
+    };
+    /** @description The body of a switch: one of the character's personas, and on or off. */
+    ThreadPerkShowRequest: {
+      persona: number;
+      shown: boolean;
     };
     /**
      * @description Request serializer for POST /api/magic/thread-pull-preview/.
@@ -73073,6 +73358,94 @@ export interface operations {
       };
     };
   };
+  forms_details_box_kit_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
+  forms_details_box_kit_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['DetailsEditRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
+  forms_details_box_persona_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        persona_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
+  forms_details_box_persona_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        persona_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['DetailsEditRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
   forms_height_bands_list: {
     parameters: {
       query?: never;
@@ -79053,6 +79426,55 @@ export interface operations {
       };
     };
   };
+  magic_mage_scars_list: {
+    parameters: {
+      query?: {
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedMageScarList'];
+        };
+      };
+    };
+  };
+  magic_mage_scars_look_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['MageScarLookRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MageScar'];
+        };
+      };
+    };
+  };
   magic_manifest_choices_list: {
     parameters: {
       query?: {
@@ -81170,6 +81592,34 @@ export interface operations {
       };
     };
   };
+  magic_thread_perks_show_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this thread. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ThreadPerkShowRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
   magic_thread_perks_buy_create: {
     parameters: {
       query?: never;
@@ -81212,6 +81662,29 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HeldThreadPerks'][];
+        };
+      };
+    };
+  };
+  magic_thread_perks_preview_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ThreadPerkPreviewRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PerkPreview'];
         };
       };
     };
