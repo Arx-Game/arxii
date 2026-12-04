@@ -3098,6 +3098,7 @@
 - `maybe_pause_encounter_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live CombatEncounter, if any, on disconnect (#1899).`
 - `maybe_resolve_on_ready(encounter: 'CombatEncounter') -> 'RoundResolutionResult | None' - Resolve the round early when every ACTIVE participant is ready (#2120).`
 - `minimum_break_bar_threshold() -> 'int' - Pacing floor for a boss's break-bar threshold (#2642, batch-3 F-7a).`
+- `own_opponent_level(*, sheet: 'CharacterSheet | None' = None, creature_template: 'CreatureTemplate | None' = None, companion_archetype: 'CompanionArchetype | None' = None) -> 'int | None' - The level the opponent brings with it, or None when it declares none (#5405).`
 - `perform_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None) -> world.checks.types.CheckResult - Main check resolution function.`
 - `plan_opponent_round(opponent: 'CombatOpponent', ctx: 'NpcRoundContext') -> 'list[CombatOpponentAction]' - Plan one opponent's round: its attack rows and its one move plan (#4607, #4609).`
 - `refit_targets(npc_action: 'CombatOpponentAction') -> 'bool' - Drop the stored targets this action's strike no longer reaches; False when none is left.`
@@ -4557,7 +4558,6 @@
 - `apply_technique_fatigue(character_sheet: 'CharacterSheet', category: 'str', effective_anima_cost: 'int', strain_commitment: 'int', *, immune_to_fatigue_collapse: 'bool' = False) -> 'int' - Accrue fatigue from a technique cast and conditionally check collapse.`
 - `attempt_endurance_check(character_sheet: 'CharacterSheet', category: 'str') -> 'bool' - Endurance check against fatigue via the unified check system.`
 - `attempt_power_through(character_sheet: 'CharacterSheet', category: 'str') -> 'tuple[bool, int]' - Willpower check to power through collapse via the unified check system.`
-- `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
 - `ensure_stat_trait(name: 'str') -> 'Trait' - Ensure the named STAT Trait exists, creating it from STAT_TRAIT_DEFAULTS if not.`
 - `fatigue_cost_for(character_sheet: 'CharacterSheet', base_cost: 'int', effort_level: 'str') -> 'int' - What ``base_cost`` actually costs this character at ``effort_level``.`
 - `fatigue_room(character_sheet: 'CharacterSheet', category: 'str') -> 'int | None' - How much fatigue a gain can still add to this pool without reaching Exhausted (#5327).`
@@ -4569,10 +4569,10 @@
 - `get_fatigue_zone_readonly(character_sheet: 'CharacterSheet', category: 'str') -> 'str' - Read a zone without materializing the default fatigue pool.`
 - `get_full_status(character_sheet: 'CharacterSheet', *, pool: 'FatiguePool | None') -> 'dict' - Get fatigue status for all three categories in one pass.`
 - `get_or_create_fatigue_pool(character_sheet: 'CharacterSheet') -> 'FatiguePool' - Get or create a FatiguePool for a character sheet.`
-- `gm_word_difficulty(word: 'str', level: 'int', tables: 'DifficultyTables | None' = None) -> 'int' - The points ``word`` asks of a roller measured from ``level``.`
 - `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
 - `lever_total(sheet: 'CharacterSheet', category_name: 'str', target_name: 'str') -> 'int' - The character's total on one lever target, 0 when the target is not authored.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
+- `normal_plus_tenths(tenths: 'int', level: 'int', tables: 'DifficultyTables | None' = None) -> 'int' - Normal at ``level``, moved by ``tenths`` of a level's width there (#5405).`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `recover_fatigue(character_sheet: 'CharacterSheet', category: 'str', amount: 'int') -> 'int' - Reduce one fatigue pool by up to *amount*, floored at zero (#2852).`
 - `reset_fatigue(character_sheet: 'CharacterSheet') -> 'None' - Reset all fatigue pools to 0.`
