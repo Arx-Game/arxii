@@ -161,7 +161,10 @@ import sys
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MIGRATION_PATH = REPO_ROOT / "src" / "world" / "migrations" / "0001_initial.py"
 APP_LABEL = "arxii"
-SINGLE_VALUED_RELATION_TYPES = {"ForeignKey", "OneToOneField"}
+# ``CompositeForeignKey`` (world.scenes.fields, #3979) is an ORM-only relation with no
+# column of its own. It still needs its target created first: Django renders a model
+# state only when every relation's target is in it (#4881).
+SINGLE_VALUED_RELATION_TYPES = {"ForeignKey", "OneToOneField", "CompositeForeignKey"}
 M2M_TYPE = "ManyToManyField"
 # Relations that impose "target before owner" on creation order.
 ORDERING_RELATION_TYPES = SINGLE_VALUED_RELATION_TYPES | {M2M_TYPE}
@@ -467,23 +470,39 @@ def build_graph(create_models: dict[str, CreateModelOp], add_fields: list[AddFie
             if not isinstance(field_call, ast.Call):
                 continue
             ftype = field_call.func.attr
-            if ftype not in ORDERING_RELATION_TYPES:
-                continue
             fkwargs = _kwargs_dict(field_call)
             tkey = target_key(_const_str(fkwargs.get("to")))
+            if ftype not in ORDERING_RELATION_TYPES:
+                _require_no_unknown_relation(owner_key, ftype, tkey)
+                continue
             if tkey is None or tkey == owner_key:
                 continue
             edges.add((owner_key, tkey))
 
     for af in add_fields:
-        if af.field_type not in ORDERING_RELATION_TYPES or af.explicit_through:
-            continue
         tkey = target_key(af.to)
-        if tkey is None or tkey == af.model_key:
+        if af.field_type not in ORDERING_RELATION_TYPES:
+            _require_no_unknown_relation(af.model_key, af.field_type, tkey)
+            continue
+        if af.explicit_through or tkey is None or tkey == af.model_key:
             continue
         edges.add((af.model_key, tkey))
 
     return edges
+
+
+def _require_no_unknown_relation(owner_key: str, field_type: str, tkey: str | None) -> None:
+    """A field that names an ``arxii`` model in ``to=`` is a relation, whatever its class.
+
+    One this tool does not list would be ordered as a plain column, and its owner could
+    be created before its target. The replay finds that ten minutes later (#4881).
+    """
+    _require(
+        tkey is None,
+        f"{owner_key} has a {field_type} pointing at {tkey}, and {field_type} is not a "
+        "relation type this tool knows. Add it to SINGLE_VALUED_RELATION_TYPES (or handle "
+        "it like ManyToManyField) so its owner is created after its target.",
+    )
 
 
 class _TarjanState:

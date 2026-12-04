@@ -101,6 +101,14 @@ filename-keyed lint lists, and writes `regeneration-report.md` (gitignored; past
 it into the PR body). Every `RunPython` of the old chain is dropped: production
 already applied them and a fresh database has no rows for them.
 
+The inliner orders models by their relations, and it recognises a relation by its
+field class: `ForeignKey`, `OneToOneField`, `ManyToManyField` and our own
+`CompositeForeignKey`. A new relation field class has to be added to
+`SINGLE_VALUED_RELATION_TYPES` in `tools/optimize_initial_migration.py`. The tool now
+refuses a field that names an `arxii` model in `to=` and is none of these. Before
+#4881 it ordered such a field as a plain column: generation 3's first cut created
+`InteractionReadReceipt` 27 chunks before `Interaction`, and only the replay showed it.
+
 Names: `0001_g2_initial`, `0002_g2_part_2` ... `0100_g2_part_100`,
 `0101_g2_partition_sql`, `0102_g2_partition_columns`, `0103_g2_matviews`; later
 incrementals keep Django's names. `tools/lint_migration_generations.py` refuses a
