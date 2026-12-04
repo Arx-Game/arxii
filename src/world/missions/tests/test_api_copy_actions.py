@@ -4,22 +4,43 @@ from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, RoomProfileFactory
+from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.combat.constants import CauseKind, RiskLevel
 from world.combat.factories import CreatureTemplateFactory
+from world.magic.factories import ResonanceFactory
 from world.mechanics.factories import PropertyFactory
-from world.missions.constants import ExternalAct, MissionVisibility, OptionKind, OptionSource
+from world.missions.constants import (
+    DeedRewardSink,
+    ExternalAct,
+    MissionVisibility,
+    NodeLocationMode,
+    OptionKind,
+    OptionSource,
+)
 from world.missions.factories import (
     MissionNodeFactory,
+    MissionNodeSupportOptionFactory,
     MissionOptionFactory,
     MissionOptionOpponentLineFactory,
+    MissionOptionRouteCandidateFactory,
     MissionOptionRouteFactory,
+    MissionOptionRouteRewardFactory,
     MissionTemplateFactory,
+    MissionThemeFactory,
 )
-from world.missions.models import MissionNode, MissionOption, MissionOptionRoute
-from world.societies.factories import OrganizationFactory
+from world.missions.models import (
+    MissionNode,
+    MissionOption,
+    MissionOptionRoute,
+    MissionRenownAward,
+    MissionTemplate,
+)
+from world.npc_services.factories import NPCRoleFactory
+from world.societies.constants import RenownMagnitude
+from world.societies.factories import OrganizationFactory, PhilosophicalArchetypeFactory
 from world.standoffs.constants import DriveStrength
 from world.standoffs.models import OpponentLineDrive
 from world.traits.factories import CheckOutcomeFactory
@@ -369,3 +390,207 @@ class CopyOptionKindFieldsTests(TestCase):
             [(row.property, row.strength) for row in line.drive_edits.all()],
             [(self.drive_property, DriveStrength.values[0])],
         )
+
+
+@tag("regression")
+class CopyKeepsAuthoredFieldsTests(TestCase):
+    """Regression for #5405.
+
+    A copy carries every authored part of the graph, and a copied template points at its own
+    nodes, never at the source's.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.staff = AccountFactory(username="staff-copy-fields", is_staff=True)
+        cls.role = NPCRoleFactory()
+        cls.theme = MissionThemeFactory()
+        cls.source = MissionTemplateFactory(name="Fields", report_to_role=cls.role)
+        cls.source.themes.add(cls.theme)
+        cls.room = RoomProfileFactory()
+        cls.area = AreaFactory()
+        cls.entry = MissionNodeFactory(
+            template=cls.source,
+            key="entry",
+            is_entry=True,
+            location_mode=NodeLocationMode.ROOMS,
+            max_support=4,
+        )
+        cls.entry.locations.add(cls.room)
+        cls.far = MissionNodeFactory(
+            template=cls.source,
+            key="far",
+            location_mode=NodeLocationMode.AREA,
+            target_area=cls.area,
+        )
+        cls.won = MissionNodeFactory(template=cls.source, key="won")
+        cls.track = MissionNodeFactory(
+            template=cls.source,
+            key="track",
+            track_successes=2,
+            track_failures=3,
+            track_success_target=cls.won,
+            track_success_beat_outcome=cls.outcomes()[0],
+            track_failure_beat_outcome=cls.outcomes()[1],
+        )
+        cls.gem = MissionNodeSupportOptionFactory(
+            node=cls.entry, difficulty_level=3, easing=5, suppress_patterns=True
+        )
+        door = MissionOptionFactory(
+            node=cls.entry,
+            key="door",
+            branch_target=cls.far,
+            spawns_instance=True,
+            instance_name="<room>",
+            instance_description="<room text>",
+            instance_area=cls.area,
+        )
+        door.locations.add(cls.room)
+        door.themes.add(cls.theme)
+
+    @staticmethod
+    def outcomes() -> list[str]:
+        field = MissionOptionRoute._meta.get_field("beat_outcome")
+        return [value for value, _label in field.choices]
+
+    def _copy_template(self) -> MissionTemplate:
+        client = APIClient()
+        client.force_authenticate(self.staff)
+        response = client.post(f"/api/missions/templates/{self.source.pk}/copy/", format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        return MissionTemplate.objects.get(pk=response.data["id"])
+
+    def test_template_copy_keeps_the_report_role_and_themes(self) -> None:
+        copy = self._copy_template()
+
+        self.assertEqual(copy.report_to_role, self.role)
+        self.assertEqual(list(copy.themes.all()), [self.theme])
+
+    def test_template_copy_keeps_each_nodes_place_support_and_track(self) -> None:
+        nodes = {node.key: node for node in self._copy_template().nodes.all()}
+
+        self.assertEqual(
+            (nodes["entry"].location_mode, nodes["entry"].max_support),
+            (NodeLocationMode.ROOMS, 4),
+        )
+        self.assertEqual(list(nodes["entry"].locations.all()), [self.room])
+        self.assertEqual(
+            (nodes["far"].location_mode, nodes["far"].target_area),
+            (NodeLocationMode.AREA, self.area),
+        )
+        track = nodes["track"]
+        self.assertEqual((track.track_successes, track.track_failures), (2, 3))
+        self.assertEqual(track.track_success_target, nodes["won"])
+        self.assertIsNone(track.track_failure_target)
+        self.assertEqual(
+            (track.track_success_beat_outcome, track.track_failure_beat_outcome),
+            (self.outcomes()[0], self.outcomes()[1]),
+        )
+        gem = nodes["entry"].support_options.get()
+        self.assertEqual(
+            (gem.capability, gem.support_check_type, gem.difficulty_level, gem.easing),
+            (self.gem.capability, self.gem.support_check_type, 3, 5),
+        )
+        self.assertTrue(gem.suppress_patterns)
+
+    def test_template_copy_keeps_each_options_place_themes_and_spawned_room(self) -> None:
+        copy = self._copy_template()
+
+        door = MissionOption.objects.get(node__template=copy, key="door")
+        self.assertEqual(list(door.locations.all()), [self.room])
+        self.assertEqual(list(door.themes.all()), [self.theme])
+        self.assertTrue(door.spawns_instance)
+        self.assertEqual(
+            (door.instance_name, door.instance_description, door.instance_area),
+            ("<room>", "<room text>", self.area),
+        )
+        self.assertEqual(door.branch_target, copy.nodes.get(key="far"))
+
+    def test_node_copy_keeps_its_place_and_support(self) -> None:
+        client = APIClient()
+        client.force_authenticate(self.staff)
+
+        response = client.post(
+            f"/api/missions/nodes/{self.entry.pk}/copy/", {"new_key": "again"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        node = MissionNode.objects.get(template=self.source, key="again")
+        self.assertEqual((node.location_mode, node.max_support), (NodeLocationMode.ROOMS, 4))
+        self.assertEqual(list(node.locations.all()), [self.room])
+        self.assertEqual(node.support_options.count(), 1)
+        # A single-node copy keeps pointing at the original destination.
+        self.assertEqual(node.options.get(key="door").branch_target, self.far)
+
+
+@tag("regression")
+class CopyKeepsRoutePayoutsTests(TestCase):
+    """Regression for #5405.
+
+    A copied route records the same beat outcome and pays what the source route pays.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.staff = AccountFactory(username="staff-copy-payouts", is_staff=True)
+        cls.source = MissionTemplateFactory(name="Payouts")
+        entry = MissionNodeFactory(template=cls.source, key="entry", is_entry=True)
+        won = MissionNodeFactory(template=cls.source, key="won")
+        cls.failure = MissionOptionRoute._meta.get_field("beat_outcome").choices[1][0]
+        cls.end = MissionOptionRouteFactory(
+            option=MissionOptionFactory(node=entry, key="end"), beat_outcome=cls.failure
+        )
+        drawn = MissionOptionRouteFactory(
+            option=MissionOptionFactory(node=entry, key="draw"), is_random_set=True
+        )
+        cls.candidate = MissionOptionRouteCandidateFactory(route=drawn, target_node=won)
+
+    def _copied_route(self, option_key: str) -> MissionOptionRoute:
+        client = APIClient()
+        client.force_authenticate(self.staff)
+        response = client.post(f"/api/missions/templates/{self.source.pk}/copy/", format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        return MissionOptionRoute.objects.get(
+            option__node__template_id=response.data["id"], option__key=option_key
+        )
+
+    def test_the_beat_outcome_is_kept(self) -> None:
+        self.assertEqual(self._copied_route("end").beat_outcome, self.failure)
+
+    def test_a_resonance_reward_is_kept(self) -> None:
+        resonance = ResonanceFactory()
+        MissionOptionRouteRewardFactory(
+            route=self.end,
+            sink=DeedRewardSink.RESONANCE,
+            resonance=resonance,
+            ref="<ref>",
+            contract_holder_only=True,
+        )
+
+        reward = self._copied_route("end").reward_templates.get()
+
+        self.assertEqual(
+            (reward.sink, reward.resonance, reward.ref, reward.contract_holder_only),
+            (DeedRewardSink.RESONANCE, resonance, "<ref>", True),
+        )
+
+    def test_a_candidates_own_reward_is_kept(self) -> None:
+        MissionOptionRouteRewardFactory(route=None, candidate=self.candidate, amount=7)
+
+        candidate = self._copied_route("draw").candidates.get()
+
+        self.assertEqual([reward.amount for reward in candidate.reward_templates.all()], [7])
+
+    def test_a_renown_award_is_kept(self) -> None:
+        archetype = PhilosophicalArchetypeFactory()
+        award = MissionRenownAward.objects.create(
+            route=self.end, magnitude=RenownMagnitude.values[0], contract_holder_only=False
+        )
+        award.archetypes.add(archetype)
+
+        copied = self._copied_route("end").renown_awards.get()
+
+        self.assertEqual(
+            (copied.magnitude, copied.contract_holder_only), (RenownMagnitude.values[0], False)
+        )
+        self.assertEqual(list(copied.archetypes.all()), [archetype])
