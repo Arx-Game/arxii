@@ -430,8 +430,13 @@ Deferred (premises verified in the #2127 spec's anti-reinvention pass):
   content author rather than a live GM).~~ Superseded by #2865: the "different
   scale" turned out to be a defect, not a design. `severity` fed
   `perform_check`'s `target_difficulty` directly, so it was always the same scale
-  as `DIFFICULTY_VALUES` — just authored as if it were a 1–5 rating, which put
+  as `DIFFICULTY_VALUES` (the point table of that time, removed by #5405) — just authored as if it were a 1–5 rating, which put
   every authored challenge at the bottom rank.
+
+### Check difficulty comes from a level ✅ (#5405, ADR-5405)
+A scene's level comes from its running beat, else from a number a GM sets in the scene header,
+else 1. `GMLevelCap.max_check_level` limits what a GM rank may set. An opponent added with no
+level takes the named character's, else the creature's or companion's, else the scene's.
 
 ### Phase 6b — Quick Challenge Placement ✅ (#2865, ADR-0110)
 Closes the gap #2857 opened: raising `InvokeCatalogCheckAction` to SENIOR funnelled

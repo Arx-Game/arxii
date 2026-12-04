@@ -343,6 +343,24 @@ ensure_scene_participation(scene, character)
 
 ---
 
+## Scene level (#5405, ADR-5405)
+
+A check with no target is measured from the scene's level. `Scene.level` is a nullable column
+(1 to 30) for a one-off scene. `world/scenes/level_services.py` answers it: `scene_level(scene)`
+is the running beat's `target_level`, else `Scene.level`, else 1; `scene_for_character(character)`
+finds the scene of the character's active fight, else battle, else room.
+
+- **Who sets it:** the scene's GM (owner or not) and staff, through
+  `PATCH /api/scenes/{id}/` with `level`. `IsSceneOwnerOrStaffOrGMSettingLevel`
+  (`world/scenes/permissions.py`) lets a GM who is not the owner send a change that holds `level`
+  and nothing else. The serializer refuses a viewer with no GM rank and a level above the GM's
+  rank limit (`check_level_refusal`).
+- **What the web reads:** the scene detail carries `level`, `beat_level` and
+  `viewer_can_set_level`; a viewer who may not set the level reads no number. The scene header's
+  edit form shows a "Level" field, locked while the running beat has a level.
+
+---
+
 ## Scene Action Requests
 
 Social actions within a scene require OOC consent. The `SceneActionRequest` model
@@ -382,9 +400,11 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   `resist_effort_level` (`EffortLevel`) is also stored at consent. On resolution,
   `compute_resist_increment(defender, resist_effort)` in `world.checks.services` resolves
   the `Composure` CheckType (willpower-weighted) and combines it with the effort modifier.
-  The increment is added to the base `DIFFICULTY_VALUES[difficulty_choice]` to form
-  `difficulty_override`, and the defender is charged `RESIST_FATIGUE_BASE` units of social
-  fatigue.
+  The base is the difficulty word at the target's level (`points_against_target`,
+  `world/scenes/social_difficulty.py`, #5405). Only what the increment carries above that level's
+  bare strength is added to it, never below 0, to form `difficulty_override`; a technique-carried
+  action instead takes fixed points and the whole increment. The defender is charged
+  `RESIST_FATIGUE_BASE` units of social fatigue.
 - **NPC/area fallback.** When there is no consenting player, `difficulty_choice` defaults
   to its authored value (never an initiator pick); area actions use their own field.
 
@@ -672,7 +692,7 @@ decision record: `world/scenes/CLAUDE.md` and ADR-0235.
 - `GET /api/scenes/` - List scenes (public + participant's private scenes)
 - `POST /api/scenes/` - Create scene (auto-creates owner participation, auto-generates unique name)
 - `GET /api/scenes/{id}/` - Scene detail with messages and personas
-- `PUT/PATCH /api/scenes/{id}/` - Update scene (owner/staff only)
+- `PUT/PATCH /api/scenes/{id}/` - Update scene (owner/staff; a scene GM may also PATCH `level` alone, #5405)
 - `DELETE /api/scenes/{id}/` - Delete scene (owner/staff only)
 - `POST /api/scenes/{id}/finish/` - Finish an active scene (owner/GM/staff)
 - `GET /api/scenes/spotlight/` - Active scenes + recently finished (last 7 days)

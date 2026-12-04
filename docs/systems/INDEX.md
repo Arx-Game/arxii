@@ -1553,10 +1553,15 @@ Check resolution engine — converts trait values to ranks and rolls against res
   (`actions/definitions/scene_checks.py`) and `combat_roll_recorder`
   (`world/combat/interaction_services.py`). Frontend: `frontend/src/checks/` (`CheckCard`, `CheckLine`,
   `CheckModifiers`, `CheckWheel`, `useViewerSheetId`). See "One check display" in [checks.md](checks.md).
-- **The GM's words (#5373, ADR-5373-B):** `world/checks/gm_words.py` (`measuring_level`,
-  `gm_word_difficulty`, `gm_words`, `preview_check_call`); `GM_WORD_RANK_GAPS`
-  (`world/scenes/action_constants.py`). Each of the six stored words is a rank gap from the running
-  beat's target level, else the roller's own level.
+- **The GM's words (#5373, ADR-5373-B; #5405, ADR-5405):** `world/checks/gm_words.py`
+  (`gm_word_difficulty`, `held_between_gm_words`, `gm_words`, `preview_check_call`);
+  `GM_WORD_RANK_GAPS` (`world/scenes/action_constants.py`). Each of the six stored words is a rank
+  gap from a level, and `gm_word_difficulty` is the only way from a word and a level to points.
+- **What level a check is pitched at (#5405):** `world/scenes/level_services.py` (`scene_level`:
+  the running beat's `target_level`, else `Scene.level`, else 1; `scene_for_character`;
+  `level_for_character_scene`) and `mission_level` (`world/missions/services/resolution.py`). A
+  difficulty is never scaled to the roller. See "What level a check is pitched at" in
+  [checks.md](checks.md).
 - **The one selection function and the wheel (#5373):** `select_consequence_from_result`
   (`world/checks/consequence_resolution.py`) is the one draw among consequence rows by tier and
   returns a `PendingResolution` with `rows` and `hidden_ids`. `world/checks/theater.py`
@@ -2493,8 +2498,8 @@ Social structures, organizations, reputation, and legend tracking.
   titles) and its standout stacking is preserved battle-side.
 - **Mission Legend (#3468):** both mission Legend paths price through
   `world.missions.services.legend_pricing`. A mission is its own settled context —
-  its template's `risk_tier` is the declaration and its `level_band_max` is the
-  threat level, so no `StakeContractActivation` is consulted (which is what makes the
+  its template's `risk_tier` is the declaration and the bottom of its level range
+  (`mission_level`, #5405) is the threat level, so no `StakeContractActivation` is consulted (which is what makes the
   deferred POST_CRON payout tractable, since the contract has long closed by cron
   time). `_grant_legend_points` is unsealed: a queued `LEGEND_POINTS` row now mints a
   priced solo deed stamped at station, and a row that prices to **zero** still flips
@@ -5531,8 +5536,9 @@ consumers, not systems.
   `ListenerPost` (buzz meter on a LISTENER `NPCAssignment` + hidden counterplay
   state), `ListenerHarvest` (caught Secret XOR planted red herring)
 - **Services:** `create_task` (derives `derived_difficulty` at issue: local order via
-  `locations.services.area_order_difficulty` shifted by the steward's own check,
-  `DIFFICULTY_STEP_PER_LEVEL` per success level; the roll is never stored), `assign_agent`
+  the template's level moved by `locations.services.area_order_pressure` and then by the
+  steward's own check, `BRIEFING_TENTHS_PER_SUCCESS` per success level, #5405; the roll is
+  never stored), `assign_agent`
   (own or issuing-org agents),
   `resolve_task` (risk via consequence pool with `ResolutionContext.npc_asset`
   scoping per ADR-0092), `resolve_due_tasks` (hourly cron), `accept_task` +
@@ -6231,12 +6237,11 @@ state is node position + snapshots + already-applied consequences, never a scrat
   does (a fight is incidental to the objective, never grades the beat by itself).
 - **CONTEST option and track nodes - multi-stage scenes on the scenario graph, not a second
   engine (#3568, ADR-0265):** `OptionKind.CONTEST` resolves inside `resolve_option` exactly
-  like an AUTHORED CHECK, except the target difficulty is `instance.template.risk_tier +
-  _contest_opposition(option)`, where `_contest_opposition` adds
-  `level_opposition(option.opposition_check_type, level=effective_combat_level
-  (option.opposition_sheet), character=option.opposition_sheet.character)` - the opposition
-  is an authored `CharacterSheet` (usually an NPC's), never a second roller; its passive level
-  term is the only cost. `MissionOption.clean()`'s `_contest_errors` requires AUTHORED source,
+  like an AUTHORED CHECK, except the target difficulty is `_contest_opposition(option)`
+  alone (#5405): `compute_obstacle_rating(option.opposition_sheet.character,
+  option.opposition_check_type, level_override=effective_combat_level
+  (option.opposition_sheet))`. The opposition is an authored `CharacterSheet` (usually an
+  NPC's), never a second roller, and the mission's level and the option's word play no part. `MissionOption.clean()`'s `_contest_errors` requires AUTHORED source,
   both check types, `opposition_sheet`, and forbids `branch_target` (a CONTEST is always a
   dice resolution, like a CHECK). A **track node** is a `MissionNode` with both
   `track_successes`/`track_failures` set (`is_track`): its CHECK/CONTEST options' routes may

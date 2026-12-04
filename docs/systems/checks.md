@@ -761,12 +761,15 @@ anything below -8 resolves to chart -8 (there is no clamp).
   from the `CheckRank` names joined to the CHECK lane's baselines: rank N starts at
   `baseline(N)`, rank 0 at 0 (#5093; `CheckRank.min_points` is gone). With the seeded baselines
   (18 + 8 x (level - 1)), 40 points is "Competent (rank 3), 75% toward Rank 4". The top
-  rank has no next rank (share 0); 5 points is rank 0 with rank 1 next; a total below rank 0
-  (negative) has no rank and counts as rank number 0.
+  rank has no next rank (share 0); 5 points is rank 0 with rank 1 next. **Ranks below 0**
+  (#5405): the ladder has ranks -4 to -1 (`LOWEST_RANK`), each one first-level width (8 points on
+  the seeded rows) below the one above, so an easy word at a low level has a rank to land on. A
+  total below the lowest rank reads as the lowest rank.
   Tier jumps (#5093, below) put a character several ranks above where her level alone would, so
   the ladder runs past the top baseline level: rank N above that level starts one level's width
   (the top level's) further on per rank, until the ladder holds the top level's baseline plus
-  its tier bonus (rank 45, at 370 points, with the seeded rows). A rank above the highest
+  its tier bonus, plus five more ranks (`HEADROOM_RANKS`, #5405) so that Harrowing has a rank
+  at the top level. A rank above the highest
   `CheckRank` row has no name row and is named by its number ("Rank 31"); staff may
   author name rows for it. With no `LevelTier` rows the ladder ends at the highest authored rank.
 - **Fractional difference.** Roller position minus target position. The whole part picks
@@ -1032,25 +1035,52 @@ can see the roll's Interaction. A failure to deliver never breaks resolution.
 
 ### The GM's words (`world/checks/gm_words.py`)
 
-A GM picks one of six stored words (`DifficultyChoice`: trivial, easy, normal, hard, daunting,
-harrowing). Previously each word was a fixed point total, the same for a level 3 and a level 20
-character. Now each word stands for one rank gap (`GM_WORD_RANK_GAPS` in
-`world/scenes/action_constants.py`: 5, 3, 1, -1, -3, -5), measured from `measuring_level(scene,
-roller)`: the running story beat's `target_level` when the scene runs a beat that has one,
-otherwise the roller's own level. `gm_word_difficulty(word, level)` is the points of the level
-that sits that many ranks from the measuring level, held between 0 and the highest authored level.
-Each roller therefore reads the word that is true for their own total. `gm_words()` lists the six
-words with the chart name read at each gap, and `preview_check_call` returns a called check as each
-named roller will see it (each roller's row carries their own level, whatever level the word is
-measured from). The self-check, an answered call and `InvokeCatalogCheckAction` roll
-with it. Edge and Setback still move one word through `resolve_band_shift`; the word printed in
+A difficulty word is one of six stored keys (`DifficultyChoice`: trivial, easy, normal, hard,
+daunting, harrowing). Each word stands for one rank gap (`GM_WORD_RANK_GAPS` in
+`world/scenes/action_constants.py`: 5, 3, 1, -1, -3, -5). `gm_word_difficulty(word, level)` is the
+only way to turn a word and a level into points (#5405, ADR-5405): the difficulty is where the rank
+that many ranks below the rank of `level`'s own strength starts. A level below 1 reads as 1, and
+an easy word at a low level gives points below 0. A roller as strong as `level` therefore reads the
+word that was picked, at every level. `held_between_gm_words(points, level)` holds a number that a
+rule moved at runtime between Trivial and Harrowing at that level. `gm_words()` lists the six words
+with the chart name read at each gap, and `preview_check_call` returns a called check as each named
+roller will see it (each roller's row carries their own level; the word is measured from the
+scene's level). The self-check, an answered call and `InvokeCatalogCheckAction` roll with it.
+Edge and Setback still move one word through `resolve_band_shift`; the word printed in
 the edge and setback note, the telnet situation guide and the web finder is `gm_word(key)`, the
-chart name at that word's gap, never the stored label. `DIFFICULTY_VALUES`
-(`world/scenes/action_constants.py`), the old fixed point total of each word, remains and is still
-read as a bar by ten other places: agriculture collection, currency, forms identification,
-locations, the missions report, tasking, the worship intervention, invocation and sacrifice
-services, and the social difficulty helper. They are unchanged by this work and are left for a
-later decision.
+chart name at that word's gap, never the stored label.
+
+### What level a check is pitched at (#5405, ADR-5405)
+
+A difficulty is never scaled to the level of the character who rolls. A check with no magic in
+it takes the level of the thing rolled against, else of the scene, else 1. The exceptions are
+listed under "Unchanged" below.
+
+- **The scene's level** (`world/scenes/level_services.py`): `scene_level(scene)` is the running
+  beat's `target_level`, else `Scene.level`, else 1. `scene_for_character(character)` finds the
+  scene of the character's active fight, else battle, else room, and
+  `level_for_character_scene(character)` is that scene's level.
+- **A character rolled against** counts at their own level. A player character who is read or
+  spotted counts as their full check total (`compute_obstacle_rating`).
+- **A mission** uses `mission_level(template)`, the bottom of its level range and at least 1, with
+  `MissionOption.difficulty_word` (default Normal) on an authored check. A contest is rolled
+  against its opposing character alone.
+- **A thing with its own level** (a trap, a clue, a challenge) keeps it.
+- **A social action on a character** is the word at the target's level, plus only what the target's
+  resist rating carries above that level's bare strength.
+- **Settings that count levels above the scene's level** (0 means the scene's own level): the
+  knockout, death, wound and waking settings on `VitalsConsequenceConfig`, dream peril, encounter
+  aftermath rules, combat escalation pace, ceremony leak, the court-grant petition (the offer's
+  `check_difficulty_level`, copied from `CourtGrantConfig.petition_base_difficulty_level` when
+  the offer is made), and proclamations.
+- **The flee setting** counts levels above the strongest active enemy, else the scene's level.
+- **GM limit:** `GMLevelCap.max_check_level` bounds the level a non-staff GM may set on a scene, a
+  beat or an opponent (`check_level_refusal`, `world/gm/services.py`).
+- **Unchanged:** every roll that casts, breaks, resists, dispels or sees through a magic effect
+  (issue #5424), which includes a covenant's emergency draw during a cast. Technique-carried
+  social actions and magical disguises still read fixed points kept in their own private tables.
+  Holding breath is unchanged. Evidence gathering is also unchanged, and its question is still
+  open on #5405.
 
 ### The text form of a check (`world/checks/text.py`)
 
