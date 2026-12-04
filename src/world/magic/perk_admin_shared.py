@@ -24,6 +24,7 @@ from django.utils.html import format_html, format_html_join
 from world.admin_utils import OneRowPerFormSet
 from world.checks.constants import ModifierLane
 from world.conditions.inspection import condition_channel_label, inspect_condition_template
+from world.conditions.line_filler import persona_line_problem
 from world.contributors.admin import CREDIT_FIELDSET
 from world.covenants.models import VowSituationalPerk, VowSituationalPerkSituation
 from world.magic.constants import TargetKind
@@ -252,6 +253,14 @@ PERK_FORM_FIELDS = (
 )
 
 
+def check_persona_line(value: str) -> str:
+    """``value``, refused on the form when something in braces cannot be filled (#5403)."""
+    problem = persona_line_problem(value)
+    if problem:
+        raise forms.ValidationError(problem)
+    return value
+
+
 class ThreadPerkAdminForm(forms.ModelForm):
     """The perk form, refusing a target that does not fit and a ``requires`` loop.
 
@@ -274,6 +283,12 @@ class ThreadPerkAdminForm(forms.ModelForm):
         for name, text in FIELD_HELP.items():
             if name in self.fields:
                 self.fields[name].help_text = text
+
+    def clean_look_text(self) -> str:
+        return check_persona_line(self.cleaned_data["look_text"])
+
+    def clean_sight_text(self) -> str:
+        return check_persona_line(self.cleaned_data["sight_text"])
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean()

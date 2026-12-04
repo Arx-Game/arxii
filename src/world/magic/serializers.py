@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from world.magic.types.drift import DriftReading
     from world.magic.types.threads import ThreadResonanceOption
     from world.scenes.models import Interaction, Scene
+from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     CapabilityType,
     ConditionTemplate,
@@ -91,6 +92,7 @@ from world.magic.models.sessions import RitualSession
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.serializers_sineating import MireForSinnerSerializer
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
+from world.magic.types.perks import RefundedPerkText
 from world.roster.models import RosterEntry
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
 
@@ -4938,6 +4940,8 @@ class OwnedThreadPerkSerializer(serializers.Serializer):
 
     ``display_name`` and ``display_description`` are her own text, else the text she wrote for
     the perk this one upgrades, else staff's. ``effects`` are the perk's effect lines.
+    ``inherited_look_text`` and ``inherited_sight_text`` are what she wrote for the perk this
+    one upgrades. ``shown_persona_ids`` are the personas the perk is switched on for.
     """
 
     holding_id = serializers.IntegerField(source="holding.pk", read_only=True)
@@ -4949,6 +4953,13 @@ class OwnedThreadPerkSerializer(serializers.Serializer):
     )
     custom_name = serializers.CharField(source="holding.custom_name", read_only=True)
     custom_description = serializers.CharField(source="holding.custom_description", read_only=True)
+    staff_look_text = serializers.CharField(source="holding.perk.look_text", read_only=True)
+    staff_sight_text = serializers.CharField(source="holding.perk.sight_text", read_only=True)
+    custom_look_text = serializers.CharField(source="holding.custom_look_text", read_only=True)
+    custom_sight_text = serializers.CharField(source="holding.custom_sight_text", read_only=True)
+    inherited_look_text = serializers.CharField(read_only=True)
+    inherited_sight_text = serializers.CharField(read_only=True)
+    shown_persona_ids = serializers.ListField(child=serializers.IntegerField(), read_only=True)
     display_name = serializers.CharField(read_only=True)
     display_description = serializers.CharField(read_only=True)
     resonance = serializers.SerializerMethodField()
@@ -4971,8 +4982,9 @@ class OwnedThreadPerkSerializer(serializers.Serializer):
 class AvailableThreadPerkSerializer(serializers.Serializer):
     """One perk a thread is offered: its cost, what stands in the way and any kept text.
 
-    ``refunded_custom_name`` and ``refunded_custom_description`` are what the player wrote the
-    last time this thread held the perk, so buying it again can bring the text back.
+    The ``refunded_custom_*`` fields are what the player wrote the last time this thread held
+    the perk, so buying it again can bring the text back. ``inherited_look_text`` and
+    ``inherited_sight_text`` are what she wrote for the held perk this one upgrades.
     ``blocked_reason`` is the line a buy would refuse with when her Motif lacks the perk's facet
     or the thread is not her primary vow, and empty otherwise. ``effects`` are the perk's effect
     lines.
@@ -4995,6 +5007,12 @@ class AvailableThreadPerkSerializer(serializers.Serializer):
     requires_held = serializers.BooleanField(read_only=True)
     refunded_custom_name = serializers.SerializerMethodField()
     refunded_custom_description = serializers.SerializerMethodField()
+    refunded_custom_look_text = serializers.SerializerMethodField()
+    refunded_custom_sight_text = serializers.SerializerMethodField()
+    staff_look_text = serializers.CharField(source="perk.look_text", read_only=True)
+    staff_sight_text = serializers.CharField(source="perk.sight_text", read_only=True)
+    inherited_look_text = serializers.SerializerMethodField()
+    inherited_sight_text = serializers.SerializerMethodField()
 
     @extend_schema_field(PerkTagSerializer(allow_null=True))
     def get_resonance(self, row) -> dict[str, object] | None:
@@ -5010,11 +5028,34 @@ class AvailableThreadPerkSerializer(serializers.Serializer):
             return ""
         return self.context["held_names"].get(row.requires.pk, row.requires.name)
 
+    def _refunded(self, row) -> RefundedPerkText:
+        return self.context["refunded_text"].get(row.perk.pk, RefundedPerkText())
+
     def get_refunded_custom_name(self, row) -> str:
-        return self.context["refunded_text"].get(row.perk.pk, ("", ""))[0]
+        return self._refunded(row).name
 
     def get_refunded_custom_description(self, row) -> str:
-        return self.context["refunded_text"].get(row.perk.pk, ("", ""))[1]
+        return self._refunded(row).description
+
+    def get_refunded_custom_look_text(self, row) -> str:
+        return self._refunded(row).look_text
+
+    def get_refunded_custom_sight_text(self, row) -> str:
+        return self._refunded(row).sight_text
+
+    def _required_holding(self, row):
+        """Her held row of the perk this one upgrades, or None."""
+        if row.requires is None:
+            return None
+        return self.context["held_rows"].get(row.requires.pk)
+
+    def get_inherited_look_text(self, row) -> str:
+        holding = self._required_holding(row)
+        return holding.custom_look_text if holding else ""
+
+    def get_inherited_sight_text(self, row) -> str:
+        holding = self._required_holding(row)
+        return holding.custom_sight_text if holding else ""
 
 
 class PerkPointsSerializer(serializers.Serializer):
@@ -5039,10 +5080,15 @@ class ThreadPerkListSerializer(serializers.Serializer):
     @extend_schema_field(AvailableThreadPerkSerializer(many=True))
     def get_available(self, listing) -> list[dict[str, object]]:
         held_names = {state.holding.perk_id: state.display_name for state in listing.owned}
+        held_rows = {state.holding.perk_id: state.holding for state in listing.owned}
         return AvailableThreadPerkSerializer(
             listing.available,
             many=True,
-            context={"refunded_text": listing.refunded_text, "held_names": held_names},
+            context={
+                "refunded_text": listing.refunded_text,
+                "held_names": held_names,
+                "held_rows": held_rows,
+            },
         ).data
 
 
@@ -5055,14 +5101,36 @@ class HeldThreadPerksSerializer(serializers.Serializer):
     owned = OwnedThreadPerkSerializer(source="perks", many=True, read_only=True)
 
 
+def _check_persona_line(value: str) -> str:
+    """Refuse a perk or scar line that could not be filled, as a field error."""
+    problem = persona_line_problem(value)
+    if problem:
+        raise serializers.ValidationError(problem)
+    return value
+
+
 class ThreadPerkRenameSerializer(serializers.Serializer):
-    """The body of a rename: the player's own name and description for a held perk."""
+    """The body of a rename: the player's own words for a held perk."""
 
     custom_name = serializers.CharField(
         max_length=CUSTOM_NAME_MAX_LENGTH, required=False, allow_blank=True, default=""
     )
     custom_description = serializers.CharField(
         max_length=CUSTOM_DESCRIPTION_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+    custom_look_text = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        default="",
+        validators=[_check_persona_line],
+    )
+    custom_sight_text = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH,
+        required=False,
+        allow_blank=True,
+        default="",
+        validators=[_check_persona_line],
     )
 
 
@@ -5075,3 +5143,31 @@ class ThreadPerkBuySerializer(ThreadPerkRenameSerializer):
 
     thread = serializers.IntegerField(min_value=1)
     perk = serializers.IntegerField(min_value=1)
+
+
+class ThreadPerkPreviewSerializer(serializers.Serializer):
+    """The body of a preview: the thread, the perk and the two texts as typed so far."""
+
+    thread = serializers.IntegerField(min_value=1)
+    perk = serializers.IntegerField(min_value=1)
+    custom_look_text = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+    custom_sight_text = serializers.CharField(
+        max_length=CUSTOM_DESCRIPTION_MAX_LENGTH, required=False, allow_blank=True, default=""
+    )
+
+
+class PerkPreviewSerializer(serializers.Serializer):
+    """How a perk's texts read on the persona its owner is wearing; blank when nothing does."""
+
+    persona_name = serializers.CharField(read_only=True)
+    look_line = serializers.CharField(read_only=True)
+    sight_line = serializers.CharField(read_only=True)
+
+
+class ThreadPerkShowSerializer(serializers.Serializer):
+    """The body of a switch: one of the character's personas, and on or off."""
+
+    persona = serializers.IntegerField(min_value=1)
+    shown = serializers.BooleanField()

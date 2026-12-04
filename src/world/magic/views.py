@@ -39,6 +39,7 @@ from actions.definitions.thread_perks import (
     BuyThreadPerkAction,
     RefundThreadPerkAction,
     RenameThreadPerkAction,
+    ShowThreadPerkAction,
 )
 from web.api.mixins import CharacterContextMixin
 from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
@@ -65,6 +66,7 @@ from world.magic.exceptions import (
     DuplicateTechniqueName,
     EndorsementValidationError,
     InvalidImbueAmount,
+    PerkDoesNotFit,
     ResonanceUndoError,
     TechniqueAuthoringNotPermitted,
     TechniqueBudgetExceeded,
@@ -118,6 +120,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentTag,
     DramaticMomentType,
 )
+from world.magic.models.perks import ThreadPerk
 from world.magic.permissions import (
     CanPrepareCharacterText,
     CanUndoResonanceGrant,
@@ -179,6 +182,7 @@ from world.magic.serializers import (
     HeldThreadPerksSerializer,
     LibraryEntrySerializer,
     PendingAlterationSerializer,
+    PerkPreviewSerializer,
     PoseEndorsementSerializer,
     PreparedCrossingTextSerializer,
     PreparedSurgeTextSerializer,
@@ -211,7 +215,9 @@ from world.magic.serializers import (
     ThreadHubSummarySerializer,
     ThreadPerkBuySerializer,
     ThreadPerkListSerializer,
+    ThreadPerkPreviewSerializer,
     ThreadPerkRenameSerializer,
+    ThreadPerkShowSerializer,
     ThreadPullPreviewRequestSerializer,
     ThreadPullPreviewResponseSerializer,
     ThreadResonanceOptionsSerializer,
@@ -236,6 +242,7 @@ from world.magic.services.gain import (
 )
 from world.magic.services.perks import (
     held_perks_for_sheet,
+    preview_perk_lines,
     retire_threads,
     sync_thread_perks,
     thread_perk_listing,
@@ -3737,12 +3744,14 @@ NO_ACTING_CHARACTER = "No active character."
 
 
 class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet):
-    """A thread's perk screen and the three things a player does on it (#4458).
+    """A thread's perk screen and what a player does on it (#4458, #5403).
 
     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
     character's own thread). ``held`` reads every held perk across one character's live threads
     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
-    thread perk actions, and a refusal is a 400 carrying the error's own line.
+    thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
+    held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
+    look on the persona worn now.
 
     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
     the whole sheet at once in a constant number of queries. The acting character is the
@@ -3802,6 +3811,41 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
         groups = held_perks_for_sheet(sheet)
         return Response(HeldThreadPerksSerializer(groups, many=True).data)
 
+    @extend_schema(request=ThreadPerkPreviewSerializer, responses={200: PerkPreviewSerializer})
+    @action(detail=False, methods=["post"], url_path="preview", filter_backends=[])
+    def preview(self, request: Request) -> Response:
+        """How typed texts would read on the persona worn now. Writes nothing."""
+        body = ThreadPerkPreviewSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        thread = self.get_queryset().filter(pk=data["thread"]).first()
+        perk = ThreadPerk.objects.filter(pk=data["perk"]).first()
+        if thread is None or perk is None:
+            return Response(
+                {"detail": PerkDoesNotFit.user_message}, status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            preview = preview_perk_lines(
+                thread, perk, data["custom_look_text"], data["custom_sight_text"]
+            )
+        except PerkDoesNotFit as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(PerkPreviewSerializer(preview).data)
+
+    @extend_schema(request=ThreadPerkShowSerializer, responses={200: dict})
+    @action(detail=True, methods=["post"], url_path="show", filter_backends=[])
+    def show(self, request: Request, pk: str) -> Response:
+        body = ThreadPerkShowSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return self._dispatch(
+            request,
+            ShowThreadPerkAction,
+            status.HTTP_200_OK,
+            holding_id=_holding_id(pk),
+            persona_id=body.validated_data["persona"],
+            shown=body.validated_data["shown"],
+        )
+
     def _dispatch(self, request: Request, action_class, success_status: int, **kwargs) -> Response:
         actor, refusal = self._actor_or_refusal(request)
         if refusal is not None:
@@ -3825,6 +3869,8 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
             perk_id=data["perk"],
             custom_name=data["custom_name"],
             custom_description=data["custom_description"],
+            custom_look_text=data["custom_look_text"],
+            custom_sight_text=data["custom_sight_text"],
         )
 
     @extend_schema(request=None, responses={200: dict})
@@ -3842,7 +3888,12 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
         # Only what the request names is passed on: a field left out keeps her text.
         sent = {
             name: body.validated_data[name]
-            for name in ("custom_name", "custom_description")
+            for name in (
+                "custom_name",
+                "custom_description",
+                "custom_look_text",
+                "custom_sight_text",
+            )
             if name in request.data
         }
         return self._dispatch(

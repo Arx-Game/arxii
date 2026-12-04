@@ -56,6 +56,8 @@ class HeldPerkState:
     ``display_name`` and ``display_description`` are her own text, else the text she wrote for
     the perk this one upgrades, else staff's. ``requires_name`` names the perk this one
     upgrades, or is empty. ``effects`` is the perk's effect lines in plain words.
+    ``inherited_look_text`` and ``inherited_sight_text`` are what she wrote for the perk this
+    one upgrades. ``shown_persona_ids`` are the personas the perk is switched on for.
     """
 
     holding: ThreadPerkHolding
@@ -65,21 +67,66 @@ class HeldPerkState:
     display_description: str
     requires_name: str
     effects: list[str]
+    inherited_look_text: str = ""
+    inherited_sight_text: str = ""
+    shown_persona_ids: list[int] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class RefundedPerkText:
+    """What a player wrote on a perk before refunding it, so a rebuy can show it."""
+
+    name: str = ""
+    description: str = ""
+    look_text: str = ""
+    sight_text: str = ""
+
+
+@dataclass(frozen=True)
+class PerkSightLine:
+    """What a magical sight reads about one shown perk: staff's name and the sight line.
+
+    ``line`` is empty when no sight text fills.
+    """
+
+    staff_name: str
+    line: str
+
+
+@dataclass(frozen=True)
+class ShownPerkText:
+    """What the perks switched on for one persona add to a look and to a magical sight.
+
+    ``look_lines`` are the filled eye lines. ``sight_lines`` is for a viewer whose sight
+    reads perks, and nobody else.
+    """
+
+    look_lines: list[str] = field(default_factory=list)
+    sight_lines: list[PerkSightLine] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class PerkPreview:
+    """How a perk's two texts read on the persona its owner is wearing."""
+
+    persona_name: str
+    look_line: str
+    sight_line: str
 
 
 @dataclass(frozen=True)
 class ThreadPerkListing:
     """Everything the thread's perk screen reads: the points, the held perks, the open ones.
 
-    ``refunded_text`` maps a perk id to the ``(custom name, custom description)`` a refund
-    kept on this thread, so buying the perk again can show them. ``refund_ap_cost`` is the
+    ``refunded_text`` maps a perk id to the words a refund kept on this thread, so buying
+    the perk again can show them. ``refund_ap_cost`` is the
     action points one refund costs; 0 means it costs none.
     """
 
     points: PerkPoints
     owned: list[HeldPerkState]
     available: list[OpenPerk]
-    refunded_text: dict[int, tuple[str, str]]
+    refunded_text: dict[int, RefundedPerkText]
     refund_ap_cost: int
 
 

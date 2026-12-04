@@ -309,6 +309,7 @@ class ActionRegistryTests(TestCase):
             "buy_thread_perk",
             "refund_thread_perk",
             "rename_thread_perk",
+            "show_thread_perk",
             "endorse_pose",
             "answer_pose_proposal",
             "withdraw_pose_endorsement",

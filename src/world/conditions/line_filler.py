@@ -50,10 +50,13 @@ _SUBJECT_SLOTS = frozenset({_NAME_SLOT, _SUBJECT_SLOT})
 
 #: Evennia's verb table gives these an "s" in the singular ("she wills").
 _UNCHANGING_VERBS = frozenset({"might", "shall", "should", "will", "would"})
-#: Evennia's verb table has no "find" or "bind" row, only "found" and "bound":
-#: each spelling -> (singular, plural).
+#: Verbs Evennia's table reads as something else: "find" and "bind" have no row (only
+#: "found" and "bound"), "feed" is read as the past of "fee", and "lay" has no row.
+#: Each spelling -> (singular, plural).
 _MISSING_VERBS = {
-    spelling: forms for forms in (("finds", "find"), ("binds", "bind")) for spelling in forms
+    spelling: forms
+    for forms in (("finds", "find"), ("binds", "bind"), ("feeds", "feed"), ("lays", "lay"))
+    for spelling in forms
 }
 
 _FORMATTER = Formatter()

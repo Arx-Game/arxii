@@ -1253,6 +1253,23 @@ class PerkTextTooLong(ThreadPerkError):
             self.user_message = f"A perk {field} holds at most {limit} characters."
 
 
+class PerkLineRefused(ThreadPerkError):
+    """A look or sight text holds something in braces that cannot be filled (#5403)."""
+
+    user_message = "That perk text cannot be saved."
+
+    def __init__(self, problem: str = "") -> None:
+        super().__init__(problem)
+        if problem:
+            self.user_message = problem
+
+
+class PerkPersonaNotOwn(ThreadPerkError):
+    """The persona a perk was switched for is not one of the perk holder's (#5403)."""
+
+    user_message = "That isn't one of this character's identities."
+
+
 class PerkNotHeld(ThreadPerkError):
     """The holding was refunded, so there is nothing to refund or rename."""
 

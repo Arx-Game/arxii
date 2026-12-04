@@ -222,6 +222,7 @@ from world.magic.perk_admin_shared import (
     ThreadPerkAppliedConditionInline,
     ThreadPerkDamageProfileInline,
     ThreadPerkLimitInline,
+    check_persona_line,
     points_lane_link,
 )
 from world.magic.services.facets import merge_facets
@@ -4643,10 +4644,30 @@ class ThreadPerkAdmin(ThreadPerkAdminBase):
     ]
 
 
+class ThreadPerkHoldingAdminForm(forms.ModelForm):
+    """A held perk's text, refusing a look or sight text that could not be filled."""
+
+    class Meta:
+        model = ThreadPerkHolding
+        fields = (
+            "custom_name",
+            "custom_description",
+            "custom_look_text",
+            "custom_sight_text",
+        )
+
+    def clean_custom_look_text(self) -> str:
+        return check_persona_line(self.cleaned_data["custom_look_text"])
+
+    def clean_custom_sight_text(self) -> str:
+        return check_persona_line(self.cleaned_data["custom_sight_text"])
+
+
 @admin.register(ThreadPerkHolding)
 class ThreadPerkHoldingAdmin(EditOnlyAdmin):
     """The text a player wrote for a held perk, for staff to correct (#5403)."""
 
+    form = ThreadPerkHoldingAdminForm
     list_display = ["__str__", "perk", "thread", "refunded_at"]
     list_select_related = ["perk", "thread"]
     search_fields = ["custom_name", "perk__name", "thread__owner__character__db_key"]
@@ -4683,6 +4704,13 @@ class MagicalAlterationTemplateAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             self.fields["sight_text"].initial = self.instance.condition_template.sight_text
+
+    def clean_sight_text(self) -> str:
+        value = self.cleaned_data["sight_text"]
+        # Only a text staff change is checked: it is the only one that is written.
+        if "sight_text" in self.changed_data:  # noqa: STRING_LITERAL
+            check_persona_line(value)
+        return value
 
 
 @admin.register(MagicalAlterationTemplate)

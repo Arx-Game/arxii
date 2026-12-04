@@ -665,6 +665,7 @@ from actions.definitions.thread_perks import (
     BuyThreadPerkAction,
     RefundThreadPerkAction,
     RenameThreadPerkAction,
+    ShowThreadPerkAction,
 )
 from actions.definitions.threads import WeaveThreadAction
 from actions.definitions.trade import (
@@ -915,10 +916,11 @@ _ALL_ACTIONS: list[Action] = [
     SenseMoodAction(),
     ImbueAction(),
     WeaveThreadAction(),
-    # #4458 - buy, refund and rename a thread perk.
+    # #4458 - buy, refund and rename a thread perk; #5403 - show it on a persona.
     BuyThreadPerkAction(),
     RefundThreadPerkAction(),
     RenameThreadPerkAction(),
+    ShowThreadPerkAction(),
     StartRoundAction(),
     JoinRoundAction(),
     LeaveRoundAction(),
