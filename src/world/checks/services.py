@@ -86,6 +86,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
     breakdown: "ModifierBreakdown | None" = None,
+    silent: bool = False,
 ) -> CheckResult:
     """
     Main check resolution function.
@@ -154,6 +155,9 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             onto the returned ``CheckResult.breakdown`` on the rolled and the forced-outcome
             path and is read by nothing in the roll itself. ``None`` (the default) leaves
             ``CheckResult.breakdown`` ``None``.
+        silent: (#5403) a roll that must leave no trace the roller or anyone else could
+            read: it records no ``LegendContribution``. Through
+            ``perform_check_with_modifiers`` it also spends no once-only condition.
     """
     # Test-rig seam (NOT a production code path).
     from world.checks.test_helpers import _consume_forced_outcome, _record_capture  # noqa: PLC0415
@@ -184,7 +188,8 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
         )
         result.breakdown = breakdown
         _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
-        _record_legend_contribution(character, check_type, result)
+        if not silent:
+            _record_legend_contribution(character, check_type, result)
         return result
 
     check_breakdown = _compute_check_breakdown(
@@ -219,7 +224,8 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     result = _check_result(check_type, outcome, check_breakdown, effective_roll=effective_roll)
     result.breakdown = breakdown
     _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
-    _record_legend_contribution(character, check_type, result)
+    if not silent:
+        _record_legend_contribution(character, check_type, result)
     return result
 
 
@@ -336,6 +342,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
     skip_fashion: bool = False,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    silent: bool = False,
 ) -> CheckResult:
     """Run a check with all character modifiers gathered automatically.
 
@@ -373,6 +380,8 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
         extra_traits: (#4450) call-time skill terms; see :func:`perform_check`. Also
             forwarded to ``collect_check_modifiers`` so capability rows see the term
             traits as involved.
+        silent: (#5403) see :func:`perform_check`. Once-only conditions still count on
+            the roll, and none of them is spent.
 
     Returns:
         CheckResult from perform_check.
@@ -393,6 +402,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
             stat_override=stat_override,
             extra_traits=extra_traits,
             breakdown=sheetless,
+            silent=silent,
         )
     breakdown = collect_check_modifiers(
         sheet,
@@ -415,11 +425,13 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
         stat_override=stat_override,
         extra_traits=extra_traits,
         breakdown=breakdown,
+        silent=silent,
     )
-    # Lazy import: world.conditions.services imports this module at load time.
-    from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
+    if not silent:
+        # Lazy import: world.conditions.services imports this module at load time.
+        from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
 
-    spend_contributing_conditions(breakdown)
+        spend_contributing_conditions(breakdown)
     return result
 
 

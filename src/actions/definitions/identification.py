@@ -192,9 +192,10 @@ class IdentifyAction(Action):
 
     Thin wrapper over ``attempt_identification`` (``world.forms.services.identification``),
     which owns the full check pipeline: difficulty, the roll, and the ``PersonaDiscovery``
-    write. Result messaging is roller-only (never broadcast) — the oracle rule keeps FAILURE
-    and AUTO_FAIL indistinguishable, and a BOTCH never reveals a real PC's name (it fake-IDs a
-    random active ``Functionary`` instead).
+    write. A viewer rolls once against a face per scene, or per day with no scene; a repeat
+    tells the stored outcome (#5403). Result messaging is roller-only (never broadcast): the
+    oracle rule keeps FAILURE and AUTO_FAIL indistinguishable, and a BOTCH never reveals a
+    real PC's name (it fake-IDs a random active ``Functionary`` instead).
     """
 
     key: str = "identify"

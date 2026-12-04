@@ -118,7 +118,7 @@ answers "is this even fake." _Avoid_: recognize check, unmask roll.
 **Disguise sight** (#4396, #5337):
 A character's eye for one `DisguiseKind`: her total on the `disguise_sight` lever target
 named for the kind eases the Identification check against a disguise of that kind
-(`_sight_ease` in `identification_difficulty`, reported as `IdentificationOdds.sight_ease`).
+(`disguise_sight_ease` in `identification_difficulty`, reported as `IdentificationOdds.sight_ease`).
 A bonus on the check, never a reveal (ADR-5337): a strong enough disguise still beats her.
 The disguise's kind is the worn overlay's `overlay_kind`, or MUNDANE for a bare false name.
 _Avoid_: true sight, auto-identify.

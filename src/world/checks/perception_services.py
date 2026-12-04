@@ -22,21 +22,33 @@ from typing import TYPE_CHECKING
 
 from world.checks.gm_words import gm_word_difficulty
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
-from world.checks.services import perform_check
+from world.checks.services import perform_check_with_modifiers
 from world.scenes.action_constants import DifficultyChoice
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.checks.models import CheckType
     from world.checks.types import CheckResult
+    from world.scenes.models import Scene
     from world.skills.models import Specialization
 
 
-def resolve_perception_check(
+def perception_check_type() -> CheckType | None:
+    """The active "Perception" CheckType, or None where it has not been set up."""
+    from world.checks.models import CheckType  # noqa: PLC0415
+
+    return CheckType.objects.filter(name=PERCEPTION_CHECK_TYPE_NAME, is_active=True).first()
+
+
+def resolve_perception_check(  # noqa: PLR0913 - keyword-only options of the one seam
     observer_sheet: CharacterSheet,
     *,
     level: int,
     word: str = DifficultyChoice.NORMAL,
     specialization: Specialization | None = None,
+    scene: Scene | None = None,
+    ease: int = 0,
+    silent: bool = False,
 ) -> CheckResult:
     """Resolve the canonical perception check for ``observer_sheet``.
 
@@ -44,7 +56,8 @@ def resolve_perception_check(
     perception-gated mechanic (noticing an illusion is off, sensing a
     dreamside presence, spotting the concealed) calls THIS seam rather than
     minting its own roll. Rolls the seeded, stat-only "Perception" CheckType
-    (PERCEPTION primary stat) through ``perform_check``, at the points ``word`` asks at
+    (PERCEPTION primary stat) through ``perform_check_with_modifiers``, so a perception
+    bonus the observer has (a sight, a condition) counts, at the points ``word`` asks at
     ``level`` (``gm_word_difficulty``, #5405), with ``specialization`` unchanged.
 
     **ADR-0033 boundary:** a passed check may reveal that something is amiss —
@@ -58,25 +71,28 @@ def resolve_perception_check(
         word: The ``DifficultyChoice`` word asked at that level.
         specialization: Optional owned specialization to fold into the roll
             (e.g. a Perception specialization in "spotting the uncanny").
+        scene: The scene whose surroundings may modify the roll.
+        ease: Points taken off the difficulty (an eye for disguises, #5337).
+        silent: Record no Legend and spend no once-only bonus (#5403).
 
     Returns:
-        CheckResult from ``perform_check``.
+        CheckResult from ``perform_check_with_modifiers``.
 
     Raises:
         ValueError: If the "Perception" CheckType is not seeded/active.
     """
-    from world.checks.models import CheckType  # noqa: PLC0415
-
-    check_type = CheckType.objects.filter(name=PERCEPTION_CHECK_TYPE_NAME, is_active=True).first()
+    check_type = perception_check_type()
     if check_type is None:
         msg = (
             f"Perception CheckType '{PERCEPTION_CHECK_TYPE_NAME}' is not seeded or "
             "not active. Run the 'investigation' seed cluster."
         )
         raise ValueError(msg)
-    return perform_check(
+    return perform_check_with_modifiers(
         observer_sheet.character,
         check_type,
-        target_difficulty=gm_word_difficulty(word, level),
+        target_difficulty=gm_word_difficulty(word, level) - ease,
         specialization=specialization,
+        scene=scene,
+        silent=silent,
     )

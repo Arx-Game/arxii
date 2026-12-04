@@ -3494,6 +3494,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
         CATCH_THE_FALLER_NAME,
         CONJURED_BARRIER_CHALLENGE_NAME,
     )
+    from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.clues.constants import SEARCH_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.combat.constants import (  # noqa: PLC0415
         CONCENTRATION_CHECK_TYPE_NAME,
@@ -4044,10 +4045,43 @@ def _declarations() -> tuple[ContentDependency, ...]:
             probe=NamedRowsProbe(label="CheckType", names=(BIND_ATTEMPT_CHECK_NAME,)),
         ),
         ContentDependency(
+            key="perception-check-type",
+            label="Perception check type",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/forms/services/looks.py look_reveal()",
+            consequence=(
+                "A look never sees through anything: nobody gets a roll against what a "
+                "character hides."
+            ),
+            probe=FilteredRowProbe(
+                label="CheckType",
+                filters=(("name", PERCEPTION_CHECK_TYPE_NAME), ("is_active", True)),
+                absent_detail="No active Perception check type exists.",
+            ),
+        ),
+        ContentDependency(
+            key="look-outcome-awards",
+            label="Look outcome awards",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/forms/services/looks.py chance_for_success_level()",
+            consequence=(
+                "A successful look shows no hidden detail, because no successful outcome has "
+                "a chance above 0."
+            ),
+            probe=FilteredRowProbe(
+                label="LookOutcomeAward",
+                filters=(
+                    ("outcome_tier__success_level__gt", 0),
+                    ("detail_chance_percent__gt", 0),
+                ),
+                absent_detail="No successful outcome has a chance above 0.",
+            ),
+        ),
+        ContentDependency(
             key="identification-check-type",
             label="Identification check type",
             tier=DependencyTier.REQUIRED,
-            consumer="world/forms/services/identification.py:414 attempt_identification()",
+            consumer="world/forms/services/identification.py:501 attempt_identification()",
             consequence=(
                 "Attempting to recognize a masked or disguised character crashes "
                 "with CheckType.DoesNotExist instead of rolling the check."

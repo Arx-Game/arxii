@@ -21,9 +21,9 @@ class ResolvePerceptionCheckTests(TestCase):
         cls.sheet = CharacterSheetFactory()
         cls.check_type = CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
 
-    def test_passes_character_check_type_and_difficulty_to_perform_check(self):
+    def test_passes_character_check_type_and_difficulty_to_the_roll(self):
         """The seam resolves the seeded Perception CheckType; the default word is Normal."""
-        with patch("world.checks.perception_services.perform_check") as mock_perform:
+        with patch("world.checks.perception_services.perform_check_with_modifiers") as mock_perform:
             resolve_perception_check(self.sheet, level=1)
 
         mock_perform.assert_called_once_with(
@@ -31,13 +31,15 @@ class ResolvePerceptionCheckTests(TestCase):
             self.check_type,
             target_difficulty=0,
             specialization=None,
+            scene=None,
+            silent=False,
         )
 
     def test_passes_specialization_through_unchanged(self):
         """An owned specialization is forwarded, not swallowed or re-derived."""
         specialization = SpecializationFactory()
 
-        with patch("world.checks.perception_services.perform_check") as mock_perform:
+        with patch("world.checks.perception_services.perform_check_with_modifiers") as mock_perform:
             resolve_perception_check(
                 self.sheet,
                 level=1,
@@ -50,11 +52,13 @@ class ResolvePerceptionCheckTests(TestCase):
             self.check_type,
             target_difficulty=-16,
             specialization=specialization,
+            scene=None,
+            silent=False,
         )
 
     def test_returns_perform_check_result(self):
-        """The seam is a pure delegation — its return value IS perform_check's."""
-        with patch("world.checks.perception_services.perform_check") as mock_perform:
+        """The seam is a pure delegation: its return value is the roll's."""
+        with patch("world.checks.perception_services.perform_check_with_modifiers") as mock_perform:
             mock_perform.return_value = "sentinel-result"
             result = resolve_perception_check(self.sheet, level=1, word=DifficultyChoice.HARD)
 

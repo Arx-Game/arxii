@@ -196,7 +196,7 @@ totalled via `mechanics.services.get_modifier_total(sheet, target)`. Canonical r
   _Avoid_: a second reader for any of them, or scaling a loss (a sting, conflict).
 - **disguise sight** (#4396): the `disguise_sight` category, one target per `DisguiseKind`
   value (`mundane`, `magical`); the total eases the identification check against a
-  disguise of that kind (`forms.services.identification._sight_ease`, #5337). Never a
+  disguise of that kind (`forms.services.identification.disguise_sight_ease`, #5337). Never a
   reveal. _Avoid_: true sight (a magic term), a second reader.
 - **lever reading** (#5337): what a lever or botch immunity target reads as to a player,
   its words and whether its number is a `percent`, a `number` or `yes_or_no` (`ReadsAs`),

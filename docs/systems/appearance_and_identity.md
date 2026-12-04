@@ -450,7 +450,7 @@ alongside the module's other PLACEHOLDER magnitudes.
 `DisguiseKind` value (`mundane`, `magical`; `world/mechanics/constants.py`, content rows
 like the other levers). The viewer's total on the target named for the presented disguise's
 kind (the worn overlay's `overlay_kind`, or MUNDANE for a bare false name) is eased off the
-identification difficulty beside the familiarity eases (`_sight_ease` in
+identification difficulty beside the familiarity eases (`disguise_sight_ease` in
 `identification_difficulty`, reported as `IdentificationOdds.sight_ease`). Until #5337 a
 positive total revealed the face as `<mask> (<real>)` with no check at all; the owner ruled
 that wrong on 2026-11-29 ("what the distinction buys you is a bonus to that check", ADR-5337),
@@ -480,6 +480,13 @@ same `world.scenes.services.record_persona_discovery` writer the GM-authored
 in-game producer, not a parallel write path. The row is per-viewer: the viewer now
 sees through that mask everywhere, not just in this scene. A repeat `identify` against
 an already-linked pair short-circuits to `ALREADY_KNOWN` before rolling.
+
+**One roll per face per scene (#5403).** A viewer gets one `identify` roll against a face
+(the persona and any kit disguise on it) per scene, or per day with no scene, stored as a
+`LookResult`. A repeat tells the stored outcome and rolls nothing; a repeated botch reads as a
+plain failure, so it never names a new person. The look roll (`world/forms/services/looks.py`:
+`look_reveal`, `glance_reveal`, `sight_reveal`) keeps its rows the same way. Putting on a kit
+disguise drops the rows for the shared disguise form, so each viewer rolls once more.
 
 **Oracle rules.** Three structural guarantees keep this check from leaking more than
 the fiction allows: (1) **roller-only** — `IdentifyAction.execute` returns

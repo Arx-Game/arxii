@@ -722,6 +722,7 @@ def _apply_disguise_kit_effects(
         return None
     from world.forms.models import CharacterForm, CharacterFormState, FormType  # noqa: PLC0415
     from world.forms.services import apply_disguise  # noqa: PLC0415
+    from world.forms.services.looks import forget_disguise_rolls  # noqa: PLC0415
 
     sheet = user.character_sheet
     if sheet is None:
@@ -741,4 +742,7 @@ def _apply_disguise_kit_effects(
             concealment_level=effect.concealment_level,
             kit_instance=kit_instance,
         )
+    # Every kit shares this one form, so the rolls made against the last kit are dropped:
+    # putting one on gives each viewer one new roll (#5403, call 75).
+    forget_disguise_rolls(disguise_form)
     return CharacterFormState.objects.get(character_id=user.pk)
