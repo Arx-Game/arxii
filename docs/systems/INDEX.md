@@ -9266,7 +9266,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - **Opponent level (#5405):** a typed level wins; blank is
     `world.combat.services.resolve_opponent_level` (the named character's own, else
     `CreatureTemplate.level` / `CompanionArchetype.level`, else the scene's, else 1). A mission
-    passes its level to `spawn_opponent_lines(default_level=...)`. `add_opponent`,
+    passes its level to `spawn_opponent_lines(default_level=...)`. A spell's summons do
+    not follow this: `summon_ally` makes a level 1 ally and a being's avatar takes the
+    party's average level (what a cast touches is #5424). `add_opponent`,
     `spawn_creature`, telnet `encounter add ... level=<number>` and the REST `add_opponent`
     hold a typed level to the GM's rank limit (`check_level_refusal`);
     `opponent-defaults` returns `blank_level`.
