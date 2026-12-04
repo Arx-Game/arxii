@@ -16,13 +16,11 @@ from typing import TYPE_CHECKING, Any
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import F
 
-from world.checks.gm_words import gm_word_difficulty
-from world.checks.services import difficulty_step_points, load_difficulty_tables
+from world.checks.services import difficulty_points, difficulty_step_points, load_difficulty_tables
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.types import DramaticSurgeBeat, EscalationTickResult
 from world.mechanics.constants import EngagementType
 from world.mechanics.services import begin_engagement
-from world.scenes.action_constants import DifficultyChoice
 from world.scenes.level_services import scene_level
 
 if TYPE_CHECKING:
@@ -97,10 +95,10 @@ def apply_escalation_tick(
         check_fn = perform_check
 
     encounter_ct = ContentType.objects.get_for_model(encounter)
-    # The pace check is Normal at the curve's levels above the scene's level (#5405).
+    # The pace check starts the curve's number of levels above the scene's level (#5405).
     pace_level = scene_level(encounter.scene) + curve.pace_difficulty_base_level
     tables = load_difficulty_tables()
-    pace_base = gm_word_difficulty(DifficultyChoice.NORMAL, pace_level, tables)
+    pace_base = difficulty_points(pace_level, tables)
     results: list[EscalationTickResult] = []
     participants = list(
         CombatParticipant.objects.filter(

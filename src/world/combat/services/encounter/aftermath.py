@@ -44,9 +44,8 @@ def _apply_aftermath_rules(
         resolve_pool_consequences,
         select_consequence,
     )
-    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
+    from world.checks.services import difficulty_points  # noqa: PLC0415
     from world.checks.types import ResolutionContext  # noqa: PLC0415
-    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
     from world.scenes.level_services import scene_level  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
 
@@ -68,10 +67,8 @@ def _apply_aftermath_rules(
     )
     consequences = resolve_pool_consequences(rule.consequence_pool)
     rolls: dict[int, AftermathRoll] = {}
-    # Normal at the rule's levels above the scene's level (#5405); one value for every fighter.
-    difficulty = gm_word_difficulty(
-        DifficultyChoice.NORMAL, scene_level(encounter.scene) + rule.base_difficulty_level
-    )
+    # The rule's number of levels above the scene's level (#5405); one value for every fighter.
+    difficulty = difficulty_points(scene_level(encounter.scene) + rule.base_difficulty_level)
 
     for participant in affected:
         sheet = participant.character_sheet
