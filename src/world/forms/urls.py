@@ -1,5 +1,7 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from world.forms.editor_views import KitDetailsBoxView, PersonaDetailsBoxView
 from world.forms.views import (
     AlternateSelfViewSet,
     BuildViewSet,
@@ -15,4 +17,12 @@ router.register(r"height-bands", HeightBandViewSet, basename="heightband")
 router.register(r"builds", BuildViewSet, basename="build")
 router.register(r"alternate-selves", AlternateSelfViewSet, basename="alternateself")
 
-urlpatterns = router.urls
+urlpatterns = [
+    path(
+        "details-box/persona/<int:persona_id>/",
+        PersonaDetailsBoxView.as_view(),
+        name="details-box-persona",
+    ),
+    path("details-box/kit/", KitDetailsBoxView.as_view(), name="details-box-kit"),
+    *router.urls,
+]

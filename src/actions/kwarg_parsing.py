@@ -1,7 +1,7 @@
 """Reading action kwargs that arrive in more than one shape.
 
-Telnet passes strings and the web dispatcher may pass JSON booleans, so a yes/no
-kwarg is read the same way by every action that takes one.
+Telnet passes strings and the web dispatcher may pass JSON booleans and numbers, so a
+yes/no kwarg or an id is read the same way by every action that takes one.
 """
 
 from __future__ import annotations
@@ -17,3 +17,14 @@ def truthy_kwarg(value: Any) -> bool:
     if isinstance(value, bool):
         return value
     return value is not None and str(value).strip().lower() in TRUTHY_KWARG_VALUES
+
+
+def id_kwarg(value: Any) -> int | None:
+    """A kwarg as an id: an int, or digits typed on telnet; anything else is no id."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        return int(value)
+    return None

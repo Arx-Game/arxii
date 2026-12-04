@@ -26,6 +26,7 @@ They do not use the command system, dispatchers, or handlers.
   uses the template on them; see "Playing the cast" below.
 - **`kwarg_parsing.py`** (#4418): `truthy_kwarg(value)`. A yes/no kwarg arrives as a JSON bool on the
   web and a string on telnet; every action that takes one reads it through this, never `bool(...)`.
+  `id_kwarg(value)` (#5403) reads an id the same way: an int or typed digits, else None.
 - **`effect_configs.py`**: FK-backed config models (`ModifyKwargsConfig`, `AddModifierConfig`, `ConditionOnCheckConfig`)
 - **`effects/`**: Effect handler package — dispatch registry and typed handlers
 - **`enhancements.py`**: `get_involuntary_enhancements()` — query function for auto-applied enhancements
@@ -191,6 +192,13 @@ They do not use the command system, dispatchers, or handlers.
   room) and fall back to `actor.location`; `IsRoomOwnerPrerequisite` reads `room_id` via
   the kwargs-via-context convention and gates on the *resolved* room. `set_primary_home`
   stays deliberately location-anchored (tenant verb);
+  `details_box.py` (#5403): `EditDetailsBoxAction` (`"edit_details_box"`, REGISTRY,
+  `target_type=SELF`, web only), what a non-primary persona or the worn kit disguise shows. Kwargs:
+  `persona_id` (empty for the kit); `species_id`, `gender_id`, `pronouns_id`, `age`,
+  `height_band_id` (left out is kept, empty unfills); `traits` (`trait_id`, `option_id`, `text`);
+  `hidden` (exactly one of `trait_id`, `marking_id`, `scar_template_id`, with `how`). Wraps
+  `world.forms.services.details_editor.edit_details`, which scopes every id to the actor's sheet
+  and gives no new look roll. Shared by the REST editor (`/api/forms/details-box/...`);
   `personas.py` — `SetActivePersonaAction`, key `"set_active_persona"` (#1347), REGISTRY backend,
   `target_type=SELF`, kwarg `persona_id`; the single action.run() path for set-active shared by
   telnet `CmdPersona` and the web `PersonaViewSet.set_active`. Validates the persona belongs to

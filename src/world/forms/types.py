@@ -216,3 +216,82 @@ class IdentificationResult:
     revealed_name: str = ""
     persona_discovery: PersonaDiscovery | None = None
     player_message: str = ""
+
+
+@dataclass(frozen=True)
+class TraitEdit:
+    """What a face is to show for one trait (#5403). A kit takes no ``text``."""
+
+    trait_id: int
+    option_id: int | None = None
+    text: str = ""
+
+
+@dataclass(frozen=True)
+class HiddenEdit:
+    """How a face hides one thing. Exactly one target; blank ``how`` stops hiding it."""
+
+    how: str
+    trait_id: int | None = None
+    marking_id: int | None = None
+    scar_template_id: int | None = None
+
+
+@dataclass(frozen=True)
+class DetailsChoice:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class DetailsTraitRow:
+    trait_id: int
+    label: str
+    option_id: int | None
+    text: str
+    options: list[DetailsChoice]
+
+
+@dataclass(frozen=True)
+class DetailsFeatureRow:
+    """One part of the body. ``species_ids`` are the species that have such a part."""
+
+    trait_id: int
+    label: str
+    how: str
+    species_ids: list[int]
+
+
+@dataclass(frozen=True)
+class DetailsScarRow:
+    """One marking or Mage Scar; exactly one of the two ids is set."""
+
+    marking_id: int | None
+    scar_template_id: int | None
+    label: str
+    how: str
+
+
+@dataclass(frozen=True)
+class DetailsEditorState:
+    """What the editor of one persona or worn kit disguise holds, and what it offers.
+
+    ``persona_id`` is None for a kit. ``kit_instance_id`` is the item that put the worn kit
+    on. ``fallback_species_id`` is the species shown under a kit whose species is blank.
+    """
+
+    persona_id: int | None
+    kit_instance_id: int | None
+    species_id: int | None
+    gender_id: int | None
+    pronouns_id: int | None
+    age: int | None
+    height_band_id: int | None
+    fallback_species_id: int | None
+    species: list[DetailsChoice]
+    genders: list[DetailsChoice]
+    pronouns: list[DetailsChoice]
+    height_bands: list[DetailsChoice]
+    traits: list[DetailsTraitRow]
+    features: list[DetailsFeatureRow]
+    scars: list[DetailsScarRow]

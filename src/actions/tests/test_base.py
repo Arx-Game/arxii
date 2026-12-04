@@ -375,6 +375,7 @@ class ActionRegistryTests(TestCase):
             "remove_encounter_participant",
             "resolve_encounter_round",
             "set_active_persona",
+            "edit_details_box",
             "sneak",
             "unsneak",
             "join_place",

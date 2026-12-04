@@ -191,6 +191,7 @@ from actions.definitions.crafting import (
 from actions.definitions.crown import CallCrownVoteAction, CastCrownVoteAction
 from actions.definitions.currency import DepositCoinsAction, GiveCoinsAction, WithdrawCoinsAction
 from actions.definitions.deeds import SaveDeedStoryAction, SpreadTaleAction
+from actions.definitions.details_box import EditDetailsBoxAction
 from actions.definitions.distinctions import (
     GMAwardDistinctionAction,
     ReviewSheetUpdateRequestAction,
@@ -815,6 +816,7 @@ _ALL_ACTIONS: list[Action] = [
     StoryContributeAction(),
     LaunchPropagandaCampaignAction(),
     SetActivePersonaAction(),
+    EditDetailsBoxAction(),
     SneakAction(),
     UnsneakAction(),
     # #1866 — Places join/leave telnet coverage.

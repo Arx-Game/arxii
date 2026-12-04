@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.kwarg_parsing import truthy_kwarg
+from actions.kwarg_parsing import id_kwarg, truthy_kwarg
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite, resolve_actor_sheet
 from actions.types import ActionResult, TargetType
 from world.magic.exceptions import PerkDoesNotFit, PerkNotHeld, ThreadPerkError
@@ -35,22 +35,11 @@ CUSTOM_LOOK_TEXT_KWARG = "custom_look_text"
 CUSTOM_SIGHT_TEXT_KWARG = "custom_sight_text"
 
 
-def _number(value: Any) -> int | None:
-    """A kwarg as an id: an int, or digits typed on telnet; anything else is no id."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str) and value.isascii() and value.isdigit():
-        return int(value)
-    return None
-
-
 def own_thread(sheet: CharacterSheet, thread_id: Any) -> Thread | None:
     """The live thread ``thread_id`` when the sheet owns it, else None."""
     from world.magic.models import Thread  # noqa: PLC0415
 
-    number = _number(thread_id)
+    number = id_kwarg(thread_id)
     if number is None:
         return None
     return (
@@ -64,7 +53,7 @@ def own_holding(sheet: CharacterSheet, holding_id: Any) -> ThreadPerkHolding | N
     """The perk holding ``holding_id`` when one of the sheet's threads holds it, else None."""
     from world.magic.models.perks import ThreadPerkHolding  # noqa: PLC0415
 
-    number = _number(holding_id)
+    number = id_kwarg(holding_id)
     if number is None:
         return None
     return (
@@ -168,7 +157,7 @@ class BuyThreadPerkAction(ThreadPerkAction):
         )
 
         thread = own_thread(actor.sheet_data, kwargs.get("thread_id"))
-        perk_id = _number(kwargs.get("perk_id"))
+        perk_id = id_kwarg(kwargs.get("perk_id"))
         perk = ThreadPerk.objects.filter(pk=perk_id).first() if perk_id is not None else None
         custom_name, custom_description = self._text(kwargs)
         look_text = self._line(kwargs, CUSTOM_LOOK_TEXT_KWARG) or ""
@@ -331,7 +320,7 @@ class ShowThreadPerkAction(ThreadPerkAction):
         from world.scenes.models import Persona  # noqa: PLC0415
 
         holding = own_holding(actor.sheet_data, kwargs.get("holding_id"))
-        persona_id = _number(kwargs.get("persona_id"))
+        persona_id = id_kwarg(kwargs.get("persona_id"))
         persona = Persona.objects.filter(pk=persona_id).first() if persona_id is not None else None
         shown = truthy_kwarg(kwargs.get("shown", True))
         try:
