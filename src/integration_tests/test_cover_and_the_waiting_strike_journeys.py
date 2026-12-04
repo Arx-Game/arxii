@@ -260,9 +260,6 @@ class _TheSteading(JourneyCase):
         self.fail(f"{character.key} was never pushed a row with {needle!r}. Rows:\n{rows}")
         return -1
 
-    def rows_with(self, character, needle: str) -> list[str]:
-        return [row for row in self.mailbox(character).rows if needle in row]
-
 
 class ARoofStopsAFlier(_TheSteading):
     """No strike passes between the air and the roofed Barn, though they are joined."""
@@ -290,7 +287,7 @@ class ARoofStopsAFlier(_TheSteading):
         # Its one hop takes it over the Lane or the Yard: still in the air, still no strike.
         self.assertIn(self.where(hawk).name, {"Above Lane", "Above Yard"})
         self.assertEqual(self.health(self.hobb), FULL_HEALTH)
-        self.assertFalse(self.rows_with(self.hobb, "strikes Hobb"))
+        self.assertFalse(self.shown_rows(self.hobb, "strikes Hobb"))
 
     def test_with_two_hops_the_hawk_lands_beside_the_barn_and_bites(self) -> None:
         hawk = self.creature("Hawk", at=self.barn, hops=2, traversal=CreatureTraversal.FLIES)
@@ -440,7 +437,7 @@ class HobbWaitsForAnOpening(_TheSteading):
         # The wolf lived, so its bite still lands after the exchange.
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - BITE)
         self.assertEqual(self.waiting_row().focused_opponent_target_id, wolf.pk)
-        self.assertFalse(self.rows_with(self.hobb, "never came"))
+        self.assertFalse(self.shown_rows(self.hobb, "never came"))
 
     def test_a_wolf_that_walks_into_reach_takes_it_on_arrival_and_only_once(self) -> None:
         self.wait_on_telnet()
@@ -453,7 +450,7 @@ class HobbWaitsForAnOpening(_TheSteading):
         bite = self.row_index(self.hobb, "strikes Hobb for")
         self.assertLess(moved, strike)
         self.assertLess(strike, bite)
-        self.assertEqual(len(self.rows_with(self.hobb, "with a waiting strike")), 1)
+        self.assertEqual(len(self.shown_rows(self.hobb, "with a waiting strike")), 1)
         self.assertEqual(self.where(wolf), self.yard)
 
     def test_a_second_wolf_draws_no_second_strike(self) -> None:
@@ -463,7 +460,7 @@ class HobbWaitsForAnOpening(_TheSteading):
 
         self.resolve()
 
-        self.assertEqual(len(self.rows_with(self.hobb, "with a waiting strike")), 1)
+        self.assertEqual(len(self.shown_rows(self.hobb, "with a waiting strike")), 1)
         struck = [o for o in (first, second) if self.was_struck(o)]
         self.assertEqual(len(struck), 1)
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - 2 * BITE)
@@ -510,7 +507,7 @@ class HobbWaitsForAnOpening(_TheSteading):
         self.resolve()
 
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - BITE)
-        self.assertFalse(self.rows_with(self.hobb, "with a waiting strike"))
+        self.assertFalse(self.shown_rows(self.hobb, "with a waiting strike"))
         self.assertFalse(self.was_struck(archer))
         self.assertShownRow(self.hobb, NEVER_CAME.format(name="Hobb"))
 
@@ -555,13 +552,13 @@ class HobbWaitsForAnOpening(_TheSteading):
         self.resolve()
 
         self.assertShownRow(self.hobb, "Hobb sees the opening, but cannot pay for the strike.")
-        self.assertFalse(self.rows_with(self.hobb, "with a waiting strike"))
+        self.assertFalse(self.shown_rows(self.hobb, "with a waiting strike"))
         self.assertFalse(self.was_struck(wolf))
         # The wolf's bite still lands, and the lapsed strike cost him nothing.
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - BITE)
         self.assertEqual(self.anima(), 20)  # the anima he was set up with
         self.assertEqual(self.fatigue(), 0)  # no fatigue before the round
-        self.assertFalse(self.rows_with(self.hobb, "never came"))
+        self.assertFalse(self.shown_rows(self.hobb, "never came"))
 
     def test_when_nothing_comes_it_says_so_and_costs_nothing(self) -> None:
         self.wait_on_telnet()

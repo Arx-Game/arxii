@@ -264,7 +264,7 @@ class AnEnemyClosesIn(_TheCauseway):
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - BITE)
         self.assertShownRow(self.hobb, MOVES_TO.format(name="Grey Wolf", position="Yard"))
         # The bite names the wolf as the room knows it, never its tier.
-        bite = [row for row in self.mailbox(self.hobb).rows if "strikes" in row]
+        bite = self.shown_rows(self.hobb, "strikes")
         self.assertTrue(bite)
         self.assertTrue(all(row.startswith("Grey Wolf\u2019s ") for row in bite), bite)
 
@@ -337,7 +337,7 @@ class AnEnemyClosesIn(_TheCauseway):
 
         self.assertEqual(self.where(archer), self.tower)
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - BITE)
-        self.assertNotIn("Bandit Archer moves to", "\n".join(self.mailbox(self.hobb).rows))
+        self.assertNotShownRow(self.hobb, "Bandit Archer moves to")
 
 
 class HobbMovesOneHopARound(_TheCauseway):
@@ -549,7 +549,7 @@ class ABruteWindsUp(_TheCauseway):
 
         self.assertTrue(PendingOpponentAttack.objects.filter(opponent=brute).exists())
         self.assertEqual(self.where(brute), self.yard)
-        self.assertNotIn("Brute moves to", "\n".join(self.mailbox(hobb).rows))
+        self.assertNotShownRow(hobb, "Brute moves to")
 
     def test_a_brute_out_of_reach_closes_in_then_winds_up_then_lands_the_blow(self) -> None:
         hobb = self.fighter("Hobb", at=self.gate)
@@ -589,7 +589,7 @@ class ABruteWindsUp(_TheCauseway):
         self.assertEqual(self.health(corwin), 80 - BITE)
         self.assertEqual(self.health(brenna), FULL_HEALTH)
         self.assertStrikeRow(hobb, "Brute", "Corwin")
-        self.assertFalse([r for r in self.mailbox(hobb).rows if "strikes Hobb" in r])
+        self.assertNotShownRow(hobb, "strikes Hobb")
 
     def test_the_blow_is_called_off_when_nobody_is_in_reach(self) -> None:
         hobb = self.fighter("Hobb", at=self.gate)
@@ -623,7 +623,7 @@ class TwoEnemiesOnHobb(_TheCauseway):
         self.assertEqual(self.where(brute), self.yard)
         self.assertEqual(self.where(wolf), self.gate)
         self.assertShownRow(hobb, CANNOT_REACH.format(name="Brute"))
-        bites = [r for r in self.mailbox(hobb).rows if "strikes Hobb" in r]
+        bites = self.shown_rows(hobb, "strikes Hobb")
         self.assertEqual(
             bites, [f"Grey Wolf\u2019s Grey Wolf strike strikes Hobb for {BITE} damage."]
         )

@@ -30,7 +30,6 @@ import html
 import json
 import uuid
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
@@ -1174,10 +1173,7 @@ class StaffSeeWhatMarksNeedBeforeTheyWork(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden5327", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff("warden5327")
 
     def page(self) -> str:
         response = self.client.get(reverse("admin_ops_required_content"))

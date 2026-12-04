@@ -34,6 +34,7 @@ from actions.player_interface import dispatch_player_action, get_player_actions
 from actions.types import ActionRef
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
+from integration_tests.test_volatile_object_kind_builder_journeys import _form_data
 from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_at
 from world.areas.positioning.services import (
     connect_positions,
@@ -75,6 +76,7 @@ from world.conditions.services import apply_condition, has_condition
 from world.contributors.factories import ContentContributorFactory
 from world.fatigue.constants import EffortLevel
 from world.items.constants import GearArchetype
+from world.items.models import ItemInstance
 from world.magic.constants import TechniqueReach
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -87,12 +89,14 @@ from world.magic.factories import (
     TechniqueStyleFactory,
 )
 from world.magic.services.fury import get_berserk_template
+from world.mechanics.constants import PropertyHolder
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
     ChallengeInstanceFactory,
     ChallengeTemplateFactory,
     ChallengeTemplatePropertyFactory,
+    PrerequisiteFactory,
     PropertyCategoryFactory,
     PropertyDetonationFactory,
     PropertyFactory,
@@ -125,6 +129,7 @@ BLAST = 15
 FAILED_CAST_LINE = "{name} uses Fireball."
 
 
+@override_settings(SEED_SAMPLE_CONTENT=True)
 class _OilOnTheLanding(JourneyCase):
     """Ysmay, Wren and a hunter on the Landing; spilled lamp oil underfoot."""
 
@@ -236,6 +241,17 @@ class _OilOnTheLanding(JourneyCase):
             character=character.sheet_data, trait=self.strength, value=20
         )
 
+    def arm_with_a_sword(self) -> ItemInstance:
+        """Ysmay holds a sword, and the strike's check is composed like production's melee
+        attack check: strength plus the Melee Combat skill."""
+        melee = CheckTypeFactory(name="Melee Attack")
+        CheckTypeTraitFactory(check_type=melee, trait=StatTraitFactory(name="strength"), weight=1)
+        CheckTypeTraitFactory(
+            check_type=melee, trait=SkillTraitFactory(name="Melee Combat"), weight=1
+        )
+        ensure_maneuver_effects()
+        return _equip_weapon(self.ysmay, archetype=GearArchetype.MELEE_ONE_HAND, damage=8)
+
     # -- what a player does and sees ----------------------------------------------
 
     def set_off_actions(self, character) -> list:
@@ -263,7 +279,6 @@ class _OilOnTheLanding(JourneyCase):
         return character.sheet_data.primary_persona.name
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class SettingOffTheOil(_OilOnTheLanding):
     def test_trait_holder_sets_off_oil_catching_only_the_enemy(self) -> None:
         self.watch(self.ysmay, self.wren)
@@ -367,15 +382,12 @@ class SettingOffTheOil(_OilOnTheLanding):
             f"{self.persona_of(self.ysmay)} attempts Set off the oil (Set off the oil) "
             "and fails (Failure).",
         )
-        self.assertFalse([r for r in self.mailbox(self.ysmay).rows if "sets off" in r])
+        self.assertNotShownRow(self.ysmay, "sets off")
 
     @tag("regression")
     def test_a_greyed_out_set_off_is_refused_when_dispatched(self) -> None:
         """Regression for #4154: dispatch never read ``prerequisite_met``, so an action the
         screen showed greyed out could still be declared by sending its ref."""
-        from world.mechanics.constants import PropertyHolder
-        from world.mechanics.factories import PrerequisiteFactory
-
         self.force.prerequisite = PrerequisiteFactory(
             property=PropertyFactory(name="Steady footing"), property_holder=PropertyHolder.SELF
         )
@@ -403,7 +415,6 @@ class SettingOffTheOil(_OilOnTheLanding):
         )
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class SettingOffTheOilByTyping(_OilOnTheLanding):
     def test_telnet_dispatch_declares_set_off(self) -> None:
         told = self.telnet(self.ysmay, "setoff Spilled lamp oil")
@@ -509,7 +520,6 @@ class _FireballAtTheOil(_OilOnTheLanding):
         return list(action.volatile_object_options)
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class CastingAtTheOil(_FireballAtTheOil):
     def test_cast_at_oil_hits_enemy_for_amplified_damage(self) -> None:
         # The twin: the same Fireball at the hunter itself, to read what the cast deals.
@@ -562,7 +572,7 @@ class CastingAtTheOil(_FireballAtTheOil):
         self.assertEqual(self.health_of(self.hunter), 100)
         self.assertIsNotNone(volatile_object_property(self.oil), "a failed cast spends nothing")
         self.assertShownRow(self.ysmay, FAILED_CAST_LINE.format(name=self.persona_of(self.ysmay)))
-        self.assertFalse([r for r in self.mailbox(self.ysmay).rows if "sets off" in r])
+        self.assertNotShownRow(self.ysmay, "sets off")
 
     def test_cast_out_of_reach_refused(self) -> None:
         place_in_position(self.ysmay, self.street)
@@ -645,7 +655,7 @@ class CastingAtTheOil(_FireballAtTheOil):
 
         self.assertEqual(self.health_of(self.hunter), 100 - 30, "one blast, not two")
         self.assertIsNone(volatile_object_property(self.oil))
-        sets_off = [r for r in self.mailbox(self.wren).rows if "sets off Spilled lamp oil" in r]
+        sets_off = self.shown_rows(self.wren, "sets off Spilled lamp oil")
         self.assertEqual(len(sets_off), 1, "the room hears one set-off")
         told = [
             c
@@ -673,8 +683,86 @@ class CastingAtTheOil(_FireballAtTheOil):
         self.assertIsNone(action.volatile_object_target_id)
         self.assertEqual(action.focused_opponent_target_id, self.hunter.pk)
 
+    def test_a_concealed_caster_is_not_named_to_those_who_cannot_see_them(self) -> None:
+        # Fireball's gift has a concealing style and no detection check is authored, so
+        # Wren cannot name the caster: she reads the blast with no one named in it.
+        gift = self.fireball.gift
+        gift.style = TechniqueStyleFactory(name="Veiled", cast_concealment=3)
+        gift.save(update_fields=["style"])
+        self.watch(self.wren)
+        self.cast_at_the_oil()
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
+        self.resolve_succeeding()
+
+        self.assertEqual(self.health_of(self.hunter), 100 - 30)
+        self.assertShownRow(self.wren, "Spilled lamp oil goes up: 1 enemy caught.")
+        attributed = f"{self.persona_of(self.ysmay)} sets off"
+        self.assertNotShownRow(self.wren, attributed)
+
+    def test_amplify_multiplies_the_cast_before_each_enemys_soak(self) -> None:
+        # A typed Fireball, a weapon in hand and two armoured enemies at the spot. A technique
+        # that uses the equipped weapon is a Strike, never a cast, so it cannot aim at oil.
+        soak = 4
+        # Soak stands against Physical hits: the configured Physical row is the typed one.
+        physical = DamageTypeFactory(name="Physical")
+        config = get_vitals_consequence_config()
+        config.physical_damage_type = physical
+        config.save(update_fields=["physical_damage_type"])
+        profile = self.fireball.damage_profiles.get()
+        profile.damage_type = physical
+        profile.save(update_fields=["damage_type"])
+        # A weapon in hand: a cast that does not use it adds nothing for it, either way.
+        _equip_weapon(self.ysmay, archetype=GearArchetype.MELEE_ONE_HAND, damage=8)
+        second = self._opponent("Second hunter", CombatAllegiance.ENEMY, self.landing)
+        for enemy in (self.hunter, second):
+            enemy.soak_value = soak
+            enemy.save(update_fields=["soak_value"])
+        # The twin: the same Fireball at the hunter, to read the cast's damage before soak.
+        self.cast(self.fireball, focused_opponent_target_id=self.hunter.pk)
+        self.resolve_succeeding()
+        plain_before_soak = (100 - self.health_of(self.hunter)) + soak
+        begin_declaration_phase(self.encounter)
+        hunter_before = self.health_of(self.hunter)
+
+        self.cast_at_the_oil()
+        self.resolve_succeeding()
+
+        self.assertEqual(plain_before_soak, CAST_DAMAGE, "the twin met the hunter's soak")
+        expected = plain_before_soak * AMPLIFY // 100 - soak
+        self.assertEqual(expected, 26)
+        self.assertEqual(hunter_before - self.health_of(self.hunter), expected)
+        self.assertEqual(100 - self.health_of(second), expected)
+
+    def test_a_technique_capability_is_used_by_casting_not_as_an_object_action(self) -> None:
+        # Wren knows Fireball, which grants force, and has no Strength: in the fight her
+        # way to set the oil off is the cast, so no object action is listed for her.
+        CharacterTechniqueFactory(character=self.wren.sheet_data, technique=self.fireball)
+        CharacterAnimaFactory(character=self.wren.sheet_data, current=20, maximum=30)
+
+        self.assertEqual(self.set_off_actions(self.wren), [])
+        self.assertEqual(len(self.fireball_options(self.wren)), 1, "she can cast at it")
+
+    def test_an_oil_gone_before_the_round_resolves_tells_the_caster(self) -> None:
+        self.cast_at_the_oil()
+        self.oil.delete()
+        self.watch(self.ysmay)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.resolve_succeeding()
+
+        self.assertEqual(self.health_of(self.hunter), 100)
+        self.assertTold(self.ysmay, "Spilled lamp oil has already gone up.")
+
+    def test_an_endless_object_id_is_refused_cleanly(self) -> None:
+        with self.assertRaises(ActionDispatchError) as refused:
+            self.cast(self.fireball, volatile_object_target_id=float("inf"))
+
+        self.assertEqual(
+            refused.exception.user_message, "That technique cannot be used to set that off."
+        )
+        self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
+
+
 class TheOilAsACastTarget(_FireballAtTheOil):
     def test_reachable_oil_is_listed_under_the_technique_that_can_set_it_off(self) -> None:
         (option,) = self.fireball_options()
@@ -707,7 +795,6 @@ class TheOilAsACastTarget(_FireballAtTheOil):
         self.assertEqual(self.fireball_options(), [])
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class CastingAtTheOilByTyping(_FireballAtTheOil):
     def test_telnet_cast_at_object(self) -> None:
         told = self.telnet(self.ysmay, "cast Fireball at Spilled lamp oil")
@@ -736,8 +823,33 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
         self.assertIn("No active opponent named 'Plain crate'", told)
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
+    def test_a_self_technique_never_falls_back_to_the_oil(self) -> None:
+        glow = TechniqueFactory(
+            name="Glow",
+            gift=GiftFactory(name="Glow gift"),
+            target_type=ActionTargetType.SINGLE,
+            reach=TechniqueReach.ADJACENT,
+            anima_cost=1,
+            effect_type=EffectTypeFactory(base_power=None),
+            damage_profile=False,
+            action_category=ActionCategory.PHYSICAL,
+            action_template=ActionTemplateFactory(check_type=self.cast_check),
+        )
+        CharacterTechniqueFactory(character=self.ysmay.sheet_data, technique=glow)
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
+        told = self.telnet(self.ysmay, "cast Glow at Spilled lamp oil")
+
+        self.assertIn("No active ally named 'Spilled lamp oil'", told)
+        self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
+
+    def test_setoff_echoes_the_name_the_player_typed(self) -> None:
+        place_in_position(self.ysmay, self.street)
+
+        told = self.telnet(self.ysmay, "setoff spilled lamp oil")
+
+        self.assertIn("No available action sets off spilled lamp oil.", told)
+
+
 class TheBlastCountsForSpectacle(_FireballAtTheOil):
     def test_cast_blast_counts_for_spectacle(self) -> None:
         # The hunter is the only enemy with health; 30 of 100 is over a 25 percent threshold.
@@ -763,10 +875,9 @@ class TheBlastCountsForSpectacle(_FireballAtTheOil):
             self.resolve_succeeding()
 
         credit = f"before {self.persona_of(self.ysmay)}'s Fireball"
-        self.assertFalse([r for r in self.mailbox(self.wren).rows if credit in r])
+        self.assertNotShownRow(self.wren, credit)
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
     """Ysmay casts Fireball at the oil, then thinks better of it and declares something else.
 
@@ -783,10 +894,8 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
 
     def assertOilStands(self) -> None:  # noqa: N802 - unittest style
         self.assertIsNotNone(volatile_object_property(self.oil), "the oil stands")
-        self.assertFalse(
-            [r for r in self.mailbox(self.wren).rows if "sets off Spilled lamp oil" in r],
-            "the room hears no set-off",
-        )
+        # The room hears no set-off.
+        self.assertNotShownRow(self.wren, "sets off Spilled lamp oil")
         action = CombatRoundAction.objects.get(participant=self.ysmay_in_fight)
         self.assertIsNone(action.volatile_object_target_id)
 
@@ -805,14 +914,7 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
         self.assertOilStands()
 
     def test_a_strike_declared_after_the_cast_hits_the_hunter_not_the_oil(self) -> None:
-        # Composed like production's melee attack check: strength plus the Melee Combat skill.
-        melee = CheckTypeFactory(name="Melee Attack")
-        CheckTypeTraitFactory(check_type=melee, trait=StatTraitFactory(name="strength"), weight=1)
-        CheckTypeTraitFactory(
-            check_type=melee, trait=SkillTraitFactory(name="Melee Combat"), weight=1
-        )
-        ensure_maneuver_effects()
-        sword = _equip_weapon(self.ysmay, archetype=GearArchetype.MELEE_ONE_HAND, damage=8)
+        sword = self.arm_with_a_sword()
 
         declared = self.web(
             self.ysmay, "combat_strike", opponent_id=self.hunter.pk, weapon_id=sword.pk
@@ -833,7 +935,6 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
         self.assertOilStands()
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class TheOilMovesOutOfReachBeforeTheCastGoesOff(_FireballAtTheOil):
     def test_cast_fizzles_when_the_caster_can_no_longer_reach_the_oil(self) -> None:
         place_in_position(self.ysmay, self.stair)
@@ -849,7 +950,6 @@ class TheOilMovesOutOfReachBeforeTheCastGoesOff(_FireballAtTheOil):
         self.assertShownRow(self.wren, "finds no one in reach")
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class AnAmbiguousNameIsStillReported(_FireballAtTheOil):
     def test_two_opponents_of_that_name_are_reported_even_beside_a_volatile_object(self) -> None:
         self.hunter.name = "Hunter"
@@ -865,7 +965,6 @@ class AnAmbiguousNameIsStillReported(_FireballAtTheOil):
         self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class TheCombatScreenListsTheOil(_FireballAtTheOil):
     """What the encounter payload tells the "Set off" rows (the combat screen reads it)."""
 
@@ -910,7 +1009,6 @@ class TheCombatScreenListsTheOil(_FireballAtTheOil):
         self.assertEqual(declared["volatile_object_target"], self.oil.pk)
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class TheListedSetOffNamesItsObject(_OilOnTheLanding):
     """The combat screen matches a listed action to the oil by the object id it carries."""
 
@@ -937,7 +1035,6 @@ class TheListedSetOffNamesItsObject(_OilOnTheLanding):
         self.assertEqual(listed["target_object_id"], self.oil.pk)
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class TheDeclaredSetOffIsInThePayload(_OilOnTheLanding):
     """The combat screen reads the viewer's own declared set-off from the encounter payload."""
 
@@ -961,7 +1058,6 @@ class TheDeclaredSetOffIsInThePayload(_OilOnTheLanding):
             self.assertIsNone(self.declared_set_off_seen_by(self.wren))
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class WhatTheBlastDoes(_OilOnTheLanding):
     """The pool's other effects, through a real set-off: each lands where its target says."""
 
@@ -1082,10 +1178,9 @@ class WhatTheBlastDoes(_OilOnTheLanding):
 
         self.assertEqual(self.health_of(self.hunter), 100 - 7, "only the Success tier's 7")
         self.assertShownRow(self.wren, "A modest blast")
-        self.assertFalse([r for r in self.mailbox(self.wren).rows if "A huge blast" in r])
+        self.assertNotShownRow(self.wren, "A huge blast")
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class TheSetterIsToldWhyNothingWentOff(_OilOnTheLanding):
     def test_a_setter_moved_out_of_reach_sets_nothing_off_and_is_told(self) -> None:
         place_in_position(self.ysmay, self.stair)
@@ -1102,19 +1197,12 @@ class TheSetterIsToldWhyNothingWentOff(_OilOnTheLanding):
         self.assertTold(self.ysmay, "Spilled lamp oil is out of reach.")
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class OneActionARound(_OilOnTheLanding):
     @tag("regression")
     def test_a_strike_declared_after_a_set_off_replaces_it(self) -> None:
         """Regression for #4154: a declared set-off survived a later Strike, so the
         character acted twice in one round."""
-        melee = CheckTypeFactory(name="Melee Attack")
-        CheckTypeTraitFactory(check_type=melee, trait=StatTraitFactory(name="strength"), weight=1)
-        CheckTypeTraitFactory(
-            check_type=melee, trait=SkillTraitFactory(name="Melee Combat"), weight=1
-        )
-        ensure_maneuver_effects()
-        sword = _equip_weapon(self.ysmay, archetype=GearArchetype.MELEE_ONE_HAND, damage=8)
+        sword = self.arm_with_a_sword()
         self.watch(self.wren)
         self.set_off(self.ysmay)
 
@@ -1128,7 +1216,7 @@ class OneActionARound(_OilOnTheLanding):
             resolve_round(self.encounter)
 
         self.assertIsNotNone(volatile_object_property(self.oil), "the oil stands")
-        self.assertFalse([r for r in self.mailbox(self.wren).rows if "sets off" in r])
+        self.assertNotShownRow(self.wren, "sets off")
         self.assertLess(self.health_of(self.hunter), 100, "the strike landed")
         self.assertNotEqual(self.health_of(self.hunter), 100 - BLAST, "and it was no blast")
 
@@ -1184,7 +1272,7 @@ class OneActionARound(_OilOnTheLanding):
 
         self.assertShownRow(self.wren, f"{self.persona_of(self.wren)} holds back.")
         held = f"{self.persona_of(self.ysmay)} holds back."
-        self.assertFalse([r for r in self.mailbox(self.wren).rows if held in r])
+        self.assertNotShownRow(self.wren, held)
 
     def test_a_round_action_names_at_most_one_target(self) -> None:
         action = CombatRoundAction(
@@ -1198,7 +1286,6 @@ class OneActionARound(_OilOnTheLanding):
             action.clean()
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class ObjectActionsNeedReach(_OilOnTheLanding):
     """A loose plank (not volatile) Ysmay can kick with her force, aimed at its own spot."""
 
@@ -1251,7 +1338,6 @@ class ObjectActionsNeedReach(_OilOnTheLanding):
         self.assertIn("No available action sets off loose plank.", told)
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class ACompelledSetter(_OilOnTheLanding):
     """Ysmay is berserk: the rage wants her to attack, and a blast at the enemies is one."""
 
@@ -1268,7 +1354,7 @@ class ACompelledSetter(_OilOnTheLanding):
 
         self.resolve_with(self.success)
 
-        self.assertFalse([r for r in self.mailbox(self.wren).rows if "tries to" in r])
+        self.assertNotShownRow(self.wren, "tries to")
         self.assertEqual(self.health_of(self.hunter), 100 - BLAST, "the set-off went off")
         self.assertFalse(
             CombatRoundAction.objects.filter(participant=self.ysmay_in_fight),
@@ -1276,7 +1362,6 @@ class ACompelledSetter(_OilOnTheLanding):
         )
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class AConjuredBarrierInAFight(_OilOnTheLanding):
     """Wren knows Spider Climb, which grants the climb capability, and nothing else gives
     her climb. A conjured barrier with a climbing challenge stands at her spot mid-fight."""
@@ -1339,7 +1424,6 @@ class AConjuredBarrierInAFight(_OilOnTheLanding):
         )
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class TheBuilderReachesAFightInProgress(_OilOnTheLanding):
     """Staff save a new volatile kind on the builder while this process already holds the
     set-off challenge: the new kind is offered at once, with an attempt on the challenge."""
@@ -1348,8 +1432,6 @@ class TheBuilderReachesAFightInProgress(_OilOnTheLanding):
     def test_a_kind_saved_on_the_builder_is_offered_in_the_same_process(self) -> None:
         """Regression for #4154: the builder's new template link never reached a template
         the process already held, and it made no approach, so nothing was offered."""
-        from integration_tests.test_volatile_object_kind_builder_journeys import _form_data
-
         self.assertEqual(len(self.set_off_actions(self.ysmay)), 1, "the template is now warm")
         staff = get_user_model().objects.create_superuser("staff4154b", "b@example.com", "pw")
         PlayerData.objects.create(account=staff, contributor=ContentContributorFactory())
@@ -1384,7 +1466,6 @@ class TheBuilderReachesAFightInProgress(_OilOnTheLanding):
         self.assertEqual(len(offered), 1, "the tar is offered beside the oil")
 
 
-@override_settings(SEED_SAMPLE_CONTENT=True)
 class TheChallengeBlastCountsForSpectacle(_OilOnTheLanding):
     def test_a_set_off_over_the_threshold_posts_the_credit_line(self) -> None:
         # The hunter loses 15 of 100: over a 10 percent threshold.
@@ -1399,114 +1480,3 @@ class TheChallengeBlastCountsForSpectacle(_OilOnTheLanding):
             self.wren,
             f"The Hunter falters before {self.persona_of(self.ysmay)}'s Spilled lamp oil.",
         )
-
-
-@override_settings(SEED_SAMPLE_CONTENT=True)
-class CastingAtTheOilMore(_FireballAtTheOil):
-    def test_a_concealed_caster_is_not_named_to_those_who_cannot_see_them(self) -> None:
-        # Fireball's gift has a concealing style and no detection check is authored, so
-        # Wren cannot name the caster: she reads the blast with no one named in it.
-        gift = self.fireball.gift
-        gift.style = TechniqueStyleFactory(name="Veiled", cast_concealment=3)
-        gift.save(update_fields=["style"])
-        self.watch(self.wren)
-        self.cast_at_the_oil()
-
-        self.resolve_succeeding()
-
-        self.assertEqual(self.health_of(self.hunter), 100 - 30)
-        self.assertShownRow(self.wren, "Spilled lamp oil goes up: 1 enemy caught.")
-        attributed = f"{self.persona_of(self.ysmay)} sets off"
-        self.assertFalse([r for r in self.mailbox(self.wren).rows if attributed in r])
-
-    def test_amplify_multiplies_the_cast_before_each_enemys_soak(self) -> None:
-        # A typed Fireball, a weapon in hand and two armoured enemies at the spot. A technique
-        # that uses the equipped weapon is a Strike, never a cast, so it cannot aim at oil.
-        soak = 4
-        # Soak stands against Physical hits: the configured Physical row is the typed one.
-        physical = DamageTypeFactory(name="Physical")
-        config = get_vitals_consequence_config()
-        config.physical_damage_type = physical
-        config.save(update_fields=["physical_damage_type"])
-        profile = self.fireball.damage_profiles.get()
-        profile.damage_type = physical
-        profile.save(update_fields=["damage_type"])
-        # A weapon in hand: a cast that does not use it adds nothing for it, either way.
-        _equip_weapon(self.ysmay, archetype=GearArchetype.MELEE_ONE_HAND, damage=8)
-        second = self._opponent("Second hunter", CombatAllegiance.ENEMY, self.landing)
-        for enemy in (self.hunter, second):
-            enemy.soak_value = soak
-            enemy.save(update_fields=["soak_value"])
-        # The twin: the same Fireball at the hunter, to read the cast's damage before soak.
-        self.cast(self.fireball, focused_opponent_target_id=self.hunter.pk)
-        self.resolve_succeeding()
-        plain_before_soak = (100 - self.health_of(self.hunter)) + soak
-        begin_declaration_phase(self.encounter)
-        hunter_before = self.health_of(self.hunter)
-
-        self.cast_at_the_oil()
-        self.resolve_succeeding()
-
-        self.assertEqual(plain_before_soak, CAST_DAMAGE, "the twin met the hunter's soak")
-        expected = plain_before_soak * AMPLIFY // 100 - soak
-        self.assertEqual(expected, 26)
-        self.assertEqual(hunter_before - self.health_of(self.hunter), expected)
-        self.assertEqual(100 - self.health_of(second), expected)
-
-    def test_a_technique_capability_is_used_by_casting_not_as_an_object_action(self) -> None:
-        # Wren knows Fireball, which grants force, and has no Strength: in the fight her
-        # way to set the oil off is the cast, so no object action is listed for her.
-        CharacterTechniqueFactory(character=self.wren.sheet_data, technique=self.fireball)
-        CharacterAnimaFactory(character=self.wren.sheet_data, current=20, maximum=30)
-
-        self.assertEqual(self.set_off_actions(self.wren), [])
-        self.assertEqual(len(self.fireball_options(self.wren)), 1, "she can cast at it")
-
-    def test_an_oil_gone_before_the_round_resolves_tells_the_caster(self) -> None:
-        self.cast_at_the_oil()
-        self.oil.delete()
-        self.watch(self.ysmay)
-
-        with self.captureOnCommitCallbacks(execute=True):
-            self.resolve_succeeding()
-
-        self.assertEqual(self.health_of(self.hunter), 100)
-        self.assertTold(self.ysmay, "Spilled lamp oil has already gone up.")
-
-    def test_an_endless_object_id_is_refused_cleanly(self) -> None:
-        with self.assertRaises(ActionDispatchError) as refused:
-            self.cast(self.fireball, volatile_object_target_id=float("inf"))
-
-        self.assertEqual(
-            refused.exception.user_message, "That technique cannot be used to set that off."
-        )
-        self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
-
-
-@override_settings(SEED_SAMPLE_CONTENT=True)
-class CastingAtTheOilByTypingMore(_FireballAtTheOil):
-    def test_a_self_technique_never_falls_back_to_the_oil(self) -> None:
-        glow = TechniqueFactory(
-            name="Glow",
-            gift=GiftFactory(name="Glow gift"),
-            target_type=ActionTargetType.SINGLE,
-            reach=TechniqueReach.ADJACENT,
-            anima_cost=1,
-            effect_type=EffectTypeFactory(base_power=None),
-            damage_profile=False,
-            action_category=ActionCategory.PHYSICAL,
-            action_template=ActionTemplateFactory(check_type=self.cast_check),
-        )
-        CharacterTechniqueFactory(character=self.ysmay.sheet_data, technique=glow)
-
-        told = self.telnet(self.ysmay, "cast Glow at Spilled lamp oil")
-
-        self.assertIn("No active ally named 'Spilled lamp oil'", told)
-        self.assertFalse(CombatRoundAction.objects.filter(participant=self.ysmay_in_fight))
-
-    def test_setoff_echoes_the_name_the_player_typed(self) -> None:
-        place_in_position(self.ysmay, self.street)
-
-        told = self.telnet(self.ysmay, "setoff spilled lamp oil")
-
-        self.assertIn("No available action sets off spilled lamp oil.", told)

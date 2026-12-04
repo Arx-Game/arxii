@@ -14,7 +14,6 @@ from contextlib import contextmanager
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
@@ -23,7 +22,7 @@ from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from evennia_extensions.factories import AccountFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_post
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
 from world.checks.test_helpers import force_check_outcome
@@ -74,30 +73,12 @@ from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 
-def _filled(bound_fields) -> dict[str, str | list[str]]:
-    """What a browser posts for these bound fields untouched; unchecked boxes are left out."""
-    data: dict[str, str | list[str]] = {}
-    for bound in bound_fields:
-        value = bound.value()
-        if isinstance(value, bool):
-            if value:
-                data[bound.html_name] = "on"
-        elif isinstance(value, (list, tuple)):
-            data[bound.html_name] = [str(item) for item in value]
-        else:
-            data[bound.html_name] = "" if value is None else str(value)
-    return data
-
-
 class AuthoringAMoraleEffect(JourneyCase):
     """Staff set a technique's morale effect on its own admin page."""
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.technique = TechniqueFactory(damage_profile=False)
         self.url = reverse("admin:arxii_technique_change", args=[self.technique.pk])
 
@@ -106,12 +87,9 @@ class AuthoringAMoraleEffect(JourneyCase):
         page = self.client.get(self.url)
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "morale_effect-TOTAL_FORMS")
-        data = _filled(page.context["adminform"].form)
+        data = untouched_post(page)
         for inline in page.context["inline_admin_formsets"]:
             formset = inline.formset
-            data.update(_filled(formset.management_form))
-            for form in formset.forms:
-                data.update(_filled(form))
             if formset.prefix == "morale_effect":
                 for name, value in row.items():
                     data[f"morale_effect-0-{name}"] = str(value)
