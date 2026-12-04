@@ -40,8 +40,13 @@ def _make_holder_setup(template_name: str = "renown-emission-tmpl", *, risk_tier
     own declared tier is what prices its Legend, and a tier-1 run is below the
     floor, so it mints nothing however the award itself is authored.
     """
+    # Legend is priced against the bottom of the band (#5405), so the band starts at the
+    # holder's level below.
     template = MissionTemplateFactory(
-        name=template_name, reward_group_rule=RewardGroupRule.ALL_EQUAL, risk_tier=risk_tier
+        name=template_name,
+        reward_group_rule=RewardGroupRule.ALL_EQUAL,
+        risk_tier=risk_tier,
+        level_band_min=5,
     )
     node = MissionNodeFactory(template=template, key="entry", is_entry=True)
     option = MissionOptionFactory(
