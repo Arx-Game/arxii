@@ -171,6 +171,7 @@ class ASceneHasALevel(JourneyCase):
 
     def test_the_scenes_starter_who_is_not_a_gm_cannot_set_a_level(self) -> None:
         starter = self.account_of(self.ysmay)
+        self.assert_level_set(self.gm_account, 2)
 
         refused = self.set_level(starter, 3)
 

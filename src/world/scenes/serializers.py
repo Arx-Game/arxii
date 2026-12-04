@@ -584,6 +584,13 @@ class SceneDetailSerializer(SceneListSerializer):
         ]
         extra_kwargs = {"name": {"required": False}}
 
+    def to_representation(self, instance: Scene) -> dict:
+        """A viewer who may not set the level reads no number: players see words (#5405)."""
+        data = super().to_representation(instance)
+        if not self._may_set_level(instance):
+            data["level"] = None
+        return data
+
     def get_viewer_can_set_level(self, obj: Scene) -> bool:
         """Staff, or an account that GMs this scene and holds a GM rank (#5405)."""
         return self._may_set_level(obj)
