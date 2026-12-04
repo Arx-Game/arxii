@@ -493,9 +493,9 @@ class IdentityIntensityModifierRaisesCombatDamageTest(TestCase):
             opponent_health=999,
         )
         # Replace the auto-seeded profile with one that has damage_intensity_multiplier=2.
-        # budget = base_damage(0) + eff_intensity × 2.0
-        # With identity_bonus=0: eff_intensity=5 → budget=10 → damage=10 (at SL=2, mult=1.0).
-        # With identity_bonus=10: eff_intensity=15 → budget=30 → damage=30.
+        # budget = base_damage(0) + effective_power × 2.0
+        # With identity_bonus=0: effective_power=5 → budget=10 → damage=10 (at SL=2, mult=1.0).
+        # With identity_bonus=10: effective_power=15 → budget=30 → damage=30.
         technique.damage_profiles.all().delete()
         TechniqueDamageProfileFactory(
             technique=technique,

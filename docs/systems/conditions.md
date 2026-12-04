@@ -376,10 +376,10 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
 
 ### Bounded-Percent Lane Pricing (#2643)
 
-`priced_percent_severity(*, eff_intensity, target)` computes an apply-time severity
+`priced_percent_severity(*, effective_power, target)` computes an apply-time severity
 for a percent-lane condition (authored `value=1` + `scales_with_severity=True`),
 priced inversely against the landing target's level:
-`clamp(round(eff_intensity * PCT_PER_POWER_TENTHS / 10 / max(1, target_level)), 1,
+`clamp(round(effective_power * PCT_PER_POWER_TENTHS / 10 / max(1, target_level)), 1,
 TEAM_BUFF_LANE_CAP_PERCENT)`. `target_level` resolves generically — a PC target reads
 `CharacterSheet.current_level`; a `CombatOpponent` target reads its pseudo-level from
 `combat.constants.OPPONENT_TIER_LEVEL`. Wired into the shared
@@ -514,7 +514,7 @@ gated only by `min_thread_level`.
 condition/character modifiers, `technique=None`) plus
 `CharacterThreadHandler.contextual_thread_power(ctx)` (batched tier-0 `INTENSITY_BUMP`
 from threads `_anchor_ambiently_active` confirms are genuinely engaged). **Deliberately
-excludes combat's `eff_intensity`** (spec decision 9) — a character's capability
+excludes combat's `effective_power`** (spec decision 9) — a character's capability
 standing must not flicker based on whether combat happens to be running right now.
 
 **Ambient activation — the passive sibling of the pull predicate.**

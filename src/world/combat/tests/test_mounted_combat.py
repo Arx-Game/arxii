@@ -277,7 +277,7 @@ class ChargeBonusInjectionTests(TestCase):
     def test_charge_damage_bonus_applied(self):
         resolver = self._resolver(maneuver=CombatManeuver.CHARGE)
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=0)
+        results = resolver._apply_damage(check, effective_power=0)
         self.assertEqual(len(results), 1)
         self.assertEqual(
             results[0].damage_dealt, MANEUVER_EFFECT_DEFAULTS[ManeuverEffectKey.CHARGE_DAMAGE]
@@ -287,7 +287,7 @@ class ChargeBonusInjectionTests(TestCase):
         resolver = self._resolver(maneuver=CombatManeuver.CHARGE)
         _equip_weapon(resolver.participant.character_sheet.character, archetype=GearArchetype.LANCE)
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=0)
+        results = resolver._apply_damage(check, effective_power=0)
         self.assertEqual(
             results[0].damage_dealt, MANEUVER_EFFECT_DEFAULTS[ManeuverEffectKey.CHARGE_DAMAGE] * 2
         )

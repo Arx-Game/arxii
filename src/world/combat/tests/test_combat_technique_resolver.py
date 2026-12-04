@@ -283,7 +283,7 @@ class CombatTechniqueResolverApplyDamageTests(TestCase):
     def test_apply_damage_returns_damage_results_when_target_alive(self) -> None:
         resolver = _build_resolver()
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(len(results), 1)
         self.assertGreater(results[0].damage_dealt, 0)
 
@@ -293,13 +293,13 @@ class CombatTechniqueResolverApplyDamageTests(TestCase):
         target.status = OpponentStatus.DEFEATED
         target.save(update_fields=["status"])
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(results, [])
 
     def test_apply_damage_returns_empty_on_miss(self) -> None:
         resolver = _build_resolver()
         check = MagicMock(success_level=0, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(results, [])
 
     def test_apply_damage_returns_empty_when_no_target(self) -> None:
@@ -307,13 +307,13 @@ class CombatTechniqueResolverApplyDamageTests(TestCase):
         # Remove the opponent target from the action
         resolver.action.focused_opponent_target = None
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(results, [])
 
     def test_apply_damage_half_on_partial_success(self) -> None:
         resolver = _build_resolver(base_power=20)
         check = MagicMock(success_level=1, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(len(results), 1)
         # half of 20 = 10, but actual damage_dealt may differ due to soak
         self.assertGreater(results[0].damage_dealt, 0)
@@ -323,7 +323,7 @@ class CombatTechniqueResolverApplyConditionsTests(TestCase):
     def test_apply_conditions_stub_returns_empty_list(self) -> None:
         resolver = _build_resolver()
         check = MagicMock(success_level=2, outcome=None)
-        results, _removed = resolver._apply_conditions(check, eff_intensity=0)
+        results, _removed = resolver._apply_conditions(check, effective_power=0)
         self.assertEqual(results, [])
 
 
@@ -360,7 +360,7 @@ class ApplyConditionsTests(TestCase):
     def test_returns_empty_when_no_rows(self) -> None:
         """Technique with no condition_applications rows returns []."""
         check = MagicMock(success_level=2, outcome=None)
-        results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+        results, _removed = self.resolver._apply_conditions(check, effective_power=0)
         self.assertEqual(results, [])
 
     def test_skips_condition_below_minimum_sl(self) -> None:
@@ -382,7 +382,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=1, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         # Only one row passed the SL gate → bulk called with one application
         self.assertEqual(len(results), 1)
@@ -404,7 +404,7 @@ class ApplyConditionsTests(TestCase):
         with patch("world.magic.services.condition_application.bulk_apply_conditions") as mock_bulk:
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         self.assertEqual(len(results), 1)
         result = results[0]
@@ -427,7 +427,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=1, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         self.assertEqual(len(results), 1)
         call_args = mock_bulk.call_args[0][0]
@@ -460,7 +460,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         self.assertEqual(len(results), 1)
         call_args = mock_bulk.call_args[0][0]
@@ -479,7 +479,7 @@ class ApplyConditionsTests(TestCase):
 
         with patch("world.magic.services.condition_application.bulk_apply_conditions") as mock_bulk:
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         mock_bulk.assert_not_called()
         self.assertEqual(results, [])
@@ -502,7 +502,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=1, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=5)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=5)
 
         # base_severity=2, effective_power=5 * multiplier=1.0 = 5, total = 7
         call_args = mock_bulk.call_args[0][0]
@@ -525,7 +525,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=True)]
             check = MagicMock(success_level=1, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         call_args = mock_bulk.call_args[0][0]
         # cond_a.default_duration_value=2
@@ -545,7 +545,7 @@ class ApplyConditionsTests(TestCase):
 
             mock_bulk.return_value = [ApplyConditionResult(success=False)]
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         self.assertEqual(len(results), 1)
         self.assertFalse(results[0].success)
@@ -562,13 +562,13 @@ class ApplyConditionsTests(TestCase):
 
         with patch("world.magic.services.condition_application.bulk_apply_conditions") as mock_bulk:
             check = MagicMock(success_level=2, outcome=None)
-            results, _removed = self.resolver._apply_conditions(check, eff_intensity=0)
+            results, _removed = self.resolver._apply_conditions(check, effective_power=0)
 
         mock_bulk.assert_not_called()
         self.assertEqual(results, [])
 
-    def test_forwards_eff_intensity_to_treatments_and_removal(self) -> None:
-        """#3391: _apply_conditions forwards its own eff_intensity into both
+    def test_forwards_effective_power_to_treatments_and_removal(self) -> None:
+        """#3391: _apply_conditions forwards its own effective_power into both
         apply_technique_treatments and remove_technique_conditions — the combat
         path's power leg for dispel/treatment, mirroring the standalone-cast seam.
         """
@@ -583,10 +583,10 @@ class ApplyConditionsTests(TestCase):
         ):
             mock_treatments.return_value = []
             mock_removed.return_value = []
-            self.resolver._apply_conditions(check, eff_intensity=42)
+            self.resolver._apply_conditions(check, effective_power=42)
 
-        self.assertEqual(mock_treatments.call_args.kwargs["eff_intensity"], 42)
-        self.assertEqual(mock_removed.call_args.kwargs["eff_intensity"], 42)
+        self.assertEqual(mock_treatments.call_args.kwargs["effective_power"], 42)
+        self.assertEqual(mock_removed.call_args.kwargs["effective_power"], 42)
 
 
 class CombatTechniqueResolverCallTests(TestCase):
@@ -624,7 +624,7 @@ class ApplyMoraleTests(TestCase):
         )
         check = MagicMock(success_level=1, outcome=None)
 
-        shifts = resolver._apply_morale(check, eff_intensity=0)
+        shifts = resolver._apply_morale(check, effective_power=0)
 
         self.assertEqual(shifts, [SpectacleShift(opponent.pk, "steady", "falter")])
         opponent.refresh_from_db()
@@ -670,7 +670,7 @@ class ApplyMoraleTests(TestCase):
             CombatRoundActionTarget.objects.create(action=resolver.action, opponent=opponent)
         TechniqueMoraleEffectFactory(technique=technique, base_morale=30, minimum_success_level=1)
 
-        shifts = resolver._apply_morale(MagicMock(success_level=1, outcome=None), eff_intensity=0)
+        shifts = resolver._apply_morale(MagicMock(success_level=1, outcome=None), effective_power=0)
 
         self.assertEqual(shifts, [])
         summon.refresh_from_db()
@@ -686,7 +686,7 @@ class ApplyMoraleTests(TestCase):
             technique=resolver.action.focused_action, base_morale=30, minimum_success_level=1
         )
 
-        shifts = resolver._apply_morale(MagicMock(success_level=1, outcome=None), eff_intensity=0)
+        shifts = resolver._apply_morale(MagicMock(success_level=1, outcome=None), effective_power=0)
 
         self.assertEqual(shifts, [])
 
@@ -1078,7 +1078,7 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         # Sanity: no profiles remain.
         self.assertEqual(resolver.action.focused_action.damage_profiles.count(), 0)
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(results, [])
 
     def test_single_component_full_success(self) -> None:
@@ -1088,7 +1088,7 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         # The auto-seeded profile has base_damage=10, damage_intensity_multiplier=0.
         # SL=2 → multiplier=1.0 → budget=10 → scaled=10 → apply_damage_to_opponent.
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(len(results), 1)
         self.assertGreater(results[0].damage_dealt, 0)
 
@@ -1096,7 +1096,7 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         """1 profile base_damage=20; SL=1 → multiplier=0.5 → 10 budget → >0 damage after soak."""
         resolver = _build_resolver(base_power=20)
         check = MagicMock(success_level=1, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(len(results), 1)
         self.assertGreater(results[0].damage_dealt, 0)
 
@@ -1113,12 +1113,12 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
             minimum_success_level=2,
         )
         check = MagicMock(success_level=1, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(results, [])
 
     def test_intensity_scales_damage(self) -> None:
         """A profile with damage_intensity_multiplier=1.0 produces more damage with
-        higher eff_intensity.  Passing eff_intensity=5 directly (simulating a pull bump)
+        higher effective_power.  Passing effective_power=5 directly (simulating a pull bump)
         must produce damage > 0."""
         from world.magic.factories import TechniqueDamageProfileFactory
 
@@ -1134,9 +1134,9 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
             minimum_success_level=1,
         )
 
-        # Pass eff_intensity=5 directly (simulating power=0 + pull_bump=5).
+        # Pass effective_power=5 directly (simulating power=0 + pull_bump=5).
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         # budget = 5 × 1.0 = 5 → damage > 0.
         self.assertEqual(len(results), 1)
         self.assertGreater(results[0].damage_dealt, 0)
@@ -1156,7 +1156,7 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
             minimum_success_level=1,
         )
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(len(results), 2)
         self.assertGreater(results[0].damage_dealt, 0)
         self.assertGreater(results[1].damage_dealt, 0)
@@ -1181,7 +1181,7 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
             minimum_success_level=1,
         )
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         # Only 1 result: the second profile was skipped because target was defeated.
         self.assertEqual(len(results), 1)
 
@@ -1192,7 +1192,7 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         target.status = OpponentStatus.DEFEATED
         target.save(update_fields=["status"])
         check = MagicMock(success_level=2, outcome=None)
-        results = resolver._apply_damage(check, eff_intensity=5)
+        results = resolver._apply_damage(check, effective_power=5)
         self.assertEqual(results, [])
 
 
@@ -1287,12 +1287,12 @@ class CombatPullLedgerTests(TestCase):
         # total should be 10 + 3 + 7 = 20
         self.assertEqual(result.power_ledger.total, 20)
 
-    def test_ledger_total_matches_eff_intensity_used_for_damage(self) -> None:
-        """power_ledger.total equals the eff_intensity forwarded to _apply_damage.
+    def test_ledger_total_matches_effective_power_used_for_damage(self) -> None:
+        """power_ledger.total equals the effective_power forwarded to _apply_damage.
 
         We verify indirectly: a profile with damage_intensity_multiplier=1.0 and
-        base_damage=0 produces damage == round(budget × multiplier) == eff_intensity.
-        Since power_ledger.total == eff_intensity, scaled_damage must reflect it.
+        base_damage=0 produces damage == round(budget × multiplier) == effective_power.
+        Since power_ledger.total == effective_power, scaled_damage must reflect it.
         """
         from decimal import Decimal
 
@@ -1348,7 +1348,7 @@ class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
             opponent,
             sl=1,
             multiplier=Decimal(1),
-            eff_intensity=0,
+            effective_power=0,
             technique_bonus=TechniqueDamageBonus.none(),
         )
 
@@ -1374,7 +1374,7 @@ class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
             opponent,
             sl=1,
             multiplier=Decimal(1),
-            eff_intensity=0,
+            effective_power=0,
             technique_bonus=TechniqueDamageBonus.none(),
         )
 

@@ -1106,7 +1106,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `resolve_targets(*, technique, initiator_persona, scene, supplied_personas) -> list[Persona]` —
     expands `Technique.target_type` to concrete personas (SELF→caster; SINGLE→one;
     AREA→all eligible in scene; FILTERED_GROUP→supplied ∩ eligible).
-    `apply_technique_conditions(*, technique, success_level, eff_intensity, targets_by_kind,
+    `apply_technique_conditions(*, technique, success_level, effective_power, targets_by_kind,
     source_character) -> list[AppliedConditionResult]` (`world/magic/services/condition_application.py`)
     — shared by both combat and standalone cast paths; extracted from combat's `_apply_conditions`.
     `Technique.target_prerequisites` (#1793, M2M to `mechanics.Prerequisite`) — Property-gated

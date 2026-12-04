@@ -94,7 +94,7 @@ class SizedBuffLandsTests(TestCase):
         apply_technique_conditions(
             technique=self.technique,
             success_level=success_level,
-            eff_intensity=power,
+            effective_power=power,
             targets_by_kind={ConditionTargetKind.ALLY: [self.ally_sheet.character]},
             source_character=self.caster,
         )
