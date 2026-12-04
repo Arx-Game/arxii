@@ -99,7 +99,8 @@ effort, not a raw trait value)
 
 **Perception Check** (#2997):
 The single canonical roll for "does this character notice something is off" —
-`resolve_perception_check(observer_sheet, *, difficulty, specialization=None)`
+`resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL,
+specialization=None)`
 (`perception_services.py`), resolving the seeded stat-only "Perception" `CheckType`
 (PERCEPTION primary stat) through `perform_check`. Every perception-gated mechanic
 (dreamside noticing, an illusion tell, a disguise tell) calls this one seam rather
@@ -109,8 +110,8 @@ clue-driven (PERSONA_LINK), never an automatic roll. Distinct from Search (stat 
 Investigation skill, the deliberate-investigation action's own check) and
 Identification (intellect + Investigation, the "recognize who's under the mask"
 check, `world/seeds/investigation_checks.py`) — both keep their own compositions.
-PLACEHOLDER difficulty magnitudes: `perception_constants.py`'s
-EASY/STANDARD/HARD. Root cross-app framing: root `AGENT_GLOSSARY_MAP.md`'s
+The caller names a level and a
+difficulty word (#5405); no point values are kept for it. Root cross-app framing: root `AGENT_GLOSSARY_MAP.md`'s
 "Perception" section.
 _Avoid_: awareness roll, spot check, notice check.
 

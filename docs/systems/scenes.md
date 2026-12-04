@@ -1964,12 +1964,11 @@ the draft; it does not suppress room-heard IC delivery or expose the moderation 
 
 Orthogonal to the three axes above: **when a mechanic needs to ask "does this
 character notice something is off," there is exactly one check to roll.**
-`resolve_perception_check(observer_sheet, *, difficulty, specialization=None)`
+`resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL, specialization=None)`
 (`world/checks/perception_services.py`) resolves the seeded, stat-only "Perception"
 `CheckType` through `perform_check` — one AD&D-style roll, not a bespoke mechanism per
-consumer. PLACEHOLDER difficulty constants (`world/checks/perception_constants.py`:
-EASY/STANDARD/HARD) are sized against the seeded `CheckRank` ladder and await
-calibration by a real consumer.
+consumer. A caller names the level of the thing noticed (else the scene's) and a difficulty
+word, which `gm_word_difficulty` turns into points (#5405).
 
 **ADR-0033 boundary:** a passed perception check may reveal that something is
 amiss — a tell, a wrongness — **never WHO is behind it.** Identification stays

@@ -4948,7 +4948,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   per-viewer content shape/tiering on a recorded event (Axis 2, ADR-0170 snapshot vs
   ADR-0214 live recompute — deliberately not unified), and downstream read-time
   feed filtering (Axis 3, mute/block/`visible_to`). Orthogonal canonical check seam:
-  `resolve_perception_check(observer_sheet, *, difficulty, specialization=None)`
+  `resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL, specialization=None)`
   (`world/checks/perception_services.py`) — the one AD&D-style roll every
   perceive-the-real mechanic resolves through; ADR-0033 boundary: reveals wrongness,
   never identity. See [scenes.md](scenes.md) §"Perception & altered reality" for the

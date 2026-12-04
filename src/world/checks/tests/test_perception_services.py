@@ -6,31 +6,30 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.perception_constants import (
-    PERCEPTION_CHECK_TYPE_NAME,
-    PERCEPTION_DIFFICULTY_EASY,
-    PERCEPTION_DIFFICULTY_HARD,
-    PERCEPTION_DIFFICULTY_STANDARD,
-)
+from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.perception_services import resolve_perception_check
+from world.scenes.action_constants import DifficultyChoice
 from world.skills.factories import SpecializationFactory
+from world.traits.factories import ensure_level_ladder
 
 
+# Level 1 on the standard ladder: Easy is -16, Normal 0 and Hard 26.
 class ResolvePerceptionCheckTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        ensure_level_ladder()
         cls.sheet = CharacterSheetFactory()
         cls.check_type = CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
 
     def test_passes_character_check_type_and_difficulty_to_perform_check(self):
-        """The seam resolves the seeded Perception CheckType and forwards difficulty."""
+        """The seam resolves the seeded Perception CheckType; the default word is Normal."""
         with patch("world.checks.perception_services.perform_check") as mock_perform:
-            resolve_perception_check(self.sheet, difficulty=PERCEPTION_DIFFICULTY_STANDARD)
+            resolve_perception_check(self.sheet, level=1)
 
         mock_perform.assert_called_once_with(
             self.sheet.character,
             self.check_type,
-            target_difficulty=PERCEPTION_DIFFICULTY_STANDARD,
+            target_difficulty=0,
             specialization=None,
         )
 
@@ -41,14 +40,15 @@ class ResolvePerceptionCheckTests(TestCase):
         with patch("world.checks.perception_services.perform_check") as mock_perform:
             resolve_perception_check(
                 self.sheet,
-                difficulty=PERCEPTION_DIFFICULTY_EASY,
+                level=1,
+                word=DifficultyChoice.EASY,
                 specialization=specialization,
             )
 
         mock_perform.assert_called_once_with(
             self.sheet.character,
             self.check_type,
-            target_difficulty=PERCEPTION_DIFFICULTY_EASY,
+            target_difficulty=-16,
             specialization=specialization,
         )
 
@@ -56,7 +56,7 @@ class ResolvePerceptionCheckTests(TestCase):
         """The seam is a pure delegation — its return value IS perform_check's."""
         with patch("world.checks.perception_services.perform_check") as mock_perform:
             mock_perform.return_value = "sentinel-result"
-            result = resolve_perception_check(self.sheet, difficulty=PERCEPTION_DIFFICULTY_HARD)
+            result = resolve_perception_check(self.sheet, level=1, word=DifficultyChoice.HARD)
 
         assert result == "sentinel-result"
 
@@ -66,12 +66,23 @@ class ResolvePerceptionCheckTests(TestCase):
         self.check_type.save()
 
         with self.assertRaises(ValueError) as ctx:
-            resolve_perception_check(self.sheet, difficulty=PERCEPTION_DIFFICULTY_STANDARD)
+            resolve_perception_check(self.sheet, level=1)
         assert PERCEPTION_CHECK_TYPE_NAME in str(ctx.exception)
 
 
-class PerceptionDifficultyConstantsTests(TestCase):
-    def test_constants_exist_and_are_ordered(self):
-        """EASY < STANDARD < HARD — placeholder magnitudes, but internally consistent."""
-        assert PERCEPTION_DIFFICULTY_EASY < PERCEPTION_DIFFICULTY_STANDARD
-        assert PERCEPTION_DIFFICULTY_STANDARD < PERCEPTION_DIFFICULTY_HARD
+class PerceptionDifficultyWordTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        ensure_level_ladder()
+        cls.sheet = CharacterSheetFactory()
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
+
+    def test_a_harder_word_asks_more(self):
+        """Easy < Normal < Hard at the same level."""
+        asked = []
+        with patch("world.checks.perception_services.perform_check") as mock_perform:
+            for word in (DifficultyChoice.EASY, DifficultyChoice.NORMAL, DifficultyChoice.HARD):
+                resolve_perception_check(self.sheet, level=1, word=word)
+                asked.append(mock_perform.call_args.kwargs["target_difficulty"])
+
+        assert asked == [-16, 0, 26]
