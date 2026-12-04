@@ -149,7 +149,7 @@ def apply_perk_conditions(  # noqa: PLR0913 - cohesive condition-application par
     character,
     technique: Technique,
     success_level: int,
-    eff_intensity: int,
+    effective_power: int,
     targets_by_kind: dict[str, list[ObjectDB]],  # noqa: OBJECTDB_PARAM
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     soulfray_consented: bool = False,
@@ -168,7 +168,7 @@ def apply_perk_conditions(  # noqa: PLR0913 - cohesive condition-application par
         character: The casting game Character (used to find the thread).
         technique: The technique being cast (provenance for the applied conditions).
         success_level: The cast roll's success level.
-        eff_intensity: The effective intensity (post-PowerLedger).
+        effective_power: The cast's power (post-PowerLedger).
         targets_by_kind: Pre-resolved ``{ConditionTargetKind: [ObjectDB, ...]}``
             map the caller already built for the technique's own conditions.
         source_character: The caster's ``ObjectDB``.
@@ -197,7 +197,7 @@ def apply_perk_conditions(  # noqa: PLR0913 - cohesive condition-application par
             apply_technique_conditions(
                 technique=technique,
                 success_level=success_level,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 targets_by_kind=targets_by_kind,
                 source_character=source_character,
                 applied_condition_rows=perk_rows,

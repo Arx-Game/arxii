@@ -64,7 +64,7 @@ CAPABILITY_GRANT)` row is keyed to `row.capability_grant_id` — a fire-gift thr
 never inflate an unrelated capability's number; it can only curve the capabilities it is
 explicitly authored to grant.
 
-**(D6) Both capability oracles read the same power figure — combat's `eff_intensity` is
+**(D6) Both capability oracles read the same power figure — combat's `effective_power` is
 deliberately NOT threaded in.** `_technique_capability_values` derives power from
 `technique.intensity + context_free_power + contextual_thread_power(...)`, never from
 combat's per-round intensity bumps. A character's capability standing (can they still

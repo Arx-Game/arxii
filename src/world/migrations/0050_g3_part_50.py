@@ -477,7 +477,7 @@ class Migration(BatchedCreateModelMigration):
                     models.DecimalField(
                         decimal_places=2,
                         default=Decimal("0"),
-                        help_text="Multiplied by the caster's eff_intensity and added to the outcome-tier mend amount, before mend_wound()'s never-to-full cap is applied (0 = power has no effect, today's behavior).",
+                        help_text="Multiplied by the cast's power and added to the outcome-tier mend amount, before mend_wound()'s never-to-full cap is applied (0 = power has no effect, today's behavior).",
                         max_digits=5,
                     ),
                 ),

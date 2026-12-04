@@ -1124,7 +1124,7 @@ value = round(base_value * 2 ** (intensity_multiplier * power / power_per_doubli
 — see `docs/adr/0169-capability-magnitude-curves-geometrically-with-contextual-power.md`
 and `docs/systems/conditions.md`'s "Capability magnitude curve" section for the full
 rationale, the `power` figure's own derivation (technique intensity + context-free power
-+ contextual thread power), and why it deliberately excludes combat's `eff_intensity`.
++ contextual thread power), and why it deliberately excludes combat's `effective_power`.
 The pre-#2708 additive formula, still live when no config row exists:
 
 **Effective value** = `base_value + (intensity_multiplier * technique.intensity)`

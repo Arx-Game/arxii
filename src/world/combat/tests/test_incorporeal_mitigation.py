@@ -216,7 +216,7 @@ class OutgoingDamageDealtTests(TestCase):
             self.opponent,
             sl=1,
             multiplier=Decimal("1.0"),
-            eff_intensity=10,
+            effective_power=10,
             technique_bonus=TechniqueDamageBonus.none(),
         )
 

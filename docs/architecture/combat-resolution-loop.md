@@ -810,8 +810,8 @@ if not can_clash(pc_props, npc_props):
     continue
 
 # NEW: intensity floor.
-eff_intensity = compute_effective_intensity(pc_action.participant, pc_action)
-if eff_intensity < clash_config.clash_min_intensity:
+effective_intensity = compute_intensity_for_clash(pc_action.participant, pc_action)
+if effective_intensity < clash_config.clash_min_intensity:
     continue
 
 # Open the clash.
