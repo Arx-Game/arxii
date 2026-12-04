@@ -93,15 +93,21 @@ and all three must ask that class, or a help text edit passes one and fails anot
   `makemigrations --check`) names it as its `autodetector`, the Django 5.2 hook.
 - `migrate` names it too, for its "models have changes not yet reflected" warning.
 - `tools/check_migrations.py`, the `check-migrations` pre-commit hook, takes the class
-  from the `makemigrations` command.
+  from the `makemigrations` command. `tools/auto_rebase_migration.py` (the merge-queue
+  renumbering bot and `just migration-rebase-like-bot`) calls that script's
+  `collect_changes`, so it uses the class too.
+
+Django detects a renamed field with the same comparison. A stock autodetector stops
+seeing a rename once the help text changes in the same edit, and writes a `RemoveField`
+and an `AddField`, which drops the column's data. Ours still offers the rename.
 
 The help text and choices written in the migration files are a copy that goes stale
 between real changes to a field. Nothing reads the copy, so do not "refresh" it with a
 hand-written `AlterField`. When a field next changes for another reason, the
 `AlterField` written then carries the current wording.
 
-`tests/test_migration_autodetector.py` holds the rule as two Hypothesis properties, run
-against the class the resolved `makemigrations` command names.
+`tests/test_migration_autodetector.py` holds these rules as three Hypothesis properties,
+run against the class each resolved command (`makemigrations` and `migrate`) names.
 
 ## `squashmigrations` and `migrate` overrides (#3656, ADR-0276)
 

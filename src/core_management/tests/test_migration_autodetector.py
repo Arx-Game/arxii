@@ -1,12 +1,15 @@
-"""Properties of the autodetector ``makemigrations`` runs (#5415, ADR-5415).
+"""Properties of the autodetector ``makemigrations`` and ``migrate`` run (#5415, ADR-5415).
 
 The rule, from ``core_management.migration_autodetector``: "An edit confined to those
 attributes produces no migration." Its other half keeps the first honest: an edit that
-touches anything else still produces one, whatever wording changed beside it.
+touches anything else still produces one, whatever wording changed beside it. The
+third property is the docstring's rule about renames: "a field renamed and reworded
+in one edit is still offered as a rename."
 
 Each example builds one model with one foreign key, edits the key, and asks the class
-the resolved ``makemigrations`` command names what changed. Going through the resolved
-command means a command that stopped naming the class fails here too.
+a resolved command names what changed. ``makemigrations`` writes migrations with that
+class and ``migrate`` warns about unrecorded model changes with it, so both commands
+are drawn: a command that stopped naming the class fails here.
 """
 
 from __future__ import annotations
@@ -16,13 +19,15 @@ from typing import Any
 from django.core.management import load_command_class
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.migrations.questioner import MigrationQuestioner
 from django.db.migrations.state import ModelState, ProjectState
 from django.test import SimpleTestCase
 from hypothesis import given, settings, strategies as st
 
-from core_management.migration_autodetector import IGNORED_FIELD_ATTRS, SchemaAutodetector
+from core_management.migration_autodetector import IGNORED_FIELD_ATTRS
 
-#: One edit for every ignored attribute.
+#: One edit for every ignored attribute. The strategy draws names from the set itself,
+#: so an attribute added to the set without an edit here fails with a ``KeyError``.
 WORDING_EDITS: dict[str, Any] = {
     "choices": [(1, "One"), (2, "Two")],
     "error_messages": {"invalid": "Pick an owner that exists."},
@@ -42,57 +47,68 @@ OTHER_EDITS: dict[str, Any] = {
     "unique": True,
 }
 
-wording = st.sets(st.sampled_from(sorted(WORDING_EDITS)))
+commands = st.sampled_from(["makemigrations", "migrate"])
+wording = st.sets(st.sampled_from(sorted(IGNORED_FIELD_ATTRS)))
 other = st.sampled_from(sorted(OTHER_EDITS))
 
 
-def project_with(**owner_kwargs: Any) -> ProjectState:
-    """A project of two models, where ``Thing.owner`` takes the given keyword arguments."""
+def project_with(field_name: str = "owner", **owner_kwargs: Any) -> ProjectState:
+    """A project of two models, where ``Thing``'s foreign key takes the given arguments."""
     owner = models.ForeignKey("demo.Owner", **{"on_delete": models.CASCADE, **owner_kwargs})
     state = ProjectState()
     state.add_model(ModelState("demo", "Owner", [("id", models.AutoField(primary_key=True))]))
     state.add_model(
-        ModelState("demo", "Thing", [("id", models.AutoField(primary_key=True)), ("owner", owner)])
+        ModelState(
+            "demo", "Thing", [("id", models.AutoField(primary_key=True)), (field_name, owner)]
+        )
     )
     return state
 
 
-def operations_for(**edits: Any) -> list[str]:
-    """The operations ``makemigrations`` would write after ``Thing.owner`` took ``edits``."""
-    autodetector = load_command_class("core_management", "makemigrations").autodetector
+def operations_for(command: str, field_name: str = "owner", **edits: Any) -> list[str]:
+    """The operations ``command`` finds unrecorded after ``Thing.owner`` took ``edits``.
+
+    ``field_name`` other than ``owner`` renames the key as well. The questioner answers
+    yes when Django asks whether a dropped and an added field are one renamed field, as
+    a developer at the prompt would.
+    """
+    autodetector = load_command_class("core_management", command).autodetector
+    renames_confirmed = MigrationQuestioner(defaults={"ask_rename": True})
     # ``changes()`` drops every app that has no migrations package, which is all of
     # them here, so it would report nothing for any edit at all.
-    changes = autodetector(project_with(), project_with(**edits))._detect_changes()
+    changes = autodetector(
+        project_with(), project_with(field_name, **edits), renames_confirmed
+    )._detect_changes()
     return [
         type(op).__name__ for migration in changes.get("demo", []) for op in migration.operations
     ]
 
 
 class WordingEditsWriteNoMigration(SimpleTestCase):
-    def test_every_ignored_attribute_has_an_edit_here(self) -> None:
-        """An attribute added to the set is exercised by the properties below."""
-        self.assertEqual(set(WORDING_EDITS), IGNORED_FIELD_ATTRS)
-
     @settings(deadline=None)
-    @given(wording.filter(bool))
+    @given(commands, wording.filter(bool))
     def test_an_edit_confined_to_ignored_attributes_writes_no_migration(
-        self, names: set[str]
+        self, command: str, names: set[str]
     ) -> None:
-        self.assertEqual(operations_for(**{name: WORDING_EDITS[name] for name in names}), [])
+        edits = {name: WORDING_EDITS[name] for name in names}
+
+        self.assertEqual(operations_for(command, **edits), [])
 
     @settings(deadline=None)
-    @given(wording, other)
-    def test_any_other_edit_still_writes_one_alter_field(self, names: set[str], name: str) -> None:
+    @given(commands, wording, other)
+    def test_any_other_edit_still_writes_one_alter_field(
+        self, command: str, names: set[str], name: str
+    ) -> None:
         edits = {name: OTHER_EDITS[name], **{n: WORDING_EDITS[n] for n in names}}
 
-        self.assertEqual(operations_for(**edits), ["AlterField"])
+        self.assertEqual(operations_for(command, **edits), ["AlterField"])
 
+    @settings(deadline=None)
+    @given(commands, wording)
+    def test_a_renamed_field_stays_a_rename_whatever_wording_changed_beside_it(
+        self, command: str, names: set[str]
+    ) -> None:
+        """A stock autodetector drops the column and adds a new one here, losing its data."""
+        edits = {name: WORDING_EDITS[name] for name in names}
 
-class TheCommandsNameTheAutodetector(SimpleTestCase):
-    """``migrate`` warns about unrecorded model changes with the class it names."""
-
-    def test_makemigrations_and_migrate_name_the_same_class(self) -> None:
-        for name in ("makemigrations", "migrate"):
-            with self.subTest(command=name):
-                command = load_command_class("core_management", name)
-                self.assertIs(command.autodetector, SchemaAutodetector)
+        self.assertEqual(operations_for(command, "holder", **edits), ["RenameField"])

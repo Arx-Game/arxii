@@ -13,6 +13,10 @@ to those attributes produces no migration. The copy of them recorded in the migr
 files goes stale until the field next changes for another reason, and nothing reads
 that copy.
 
+Django detects a renamed field with the same comparison, so a field renamed and
+reworded in one edit is still offered as a rename. A stock autodetector writes a
+``RemoveField`` and an ``AddField`` there, which drops the column's data.
+
 Everything that asks "do the models match the migrations" must ask this class, or a
 help text edit passes one check and fails another. ``makemigrations`` and ``migrate``
 name it as their ``autodetector``; ``tools/check_migrations.py`` (the pre-commit hook)
