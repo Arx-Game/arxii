@@ -270,6 +270,18 @@ def share_in_words(percent: Decimal) -> str:
     return _SHARE_WORDS_MOST
 
 
+def aura_in_words(aura: CharacterAura | None) -> str:
+    """Each affinity in ``aura`` with its share in words, the leading one first.
+
+    "Primal (most), Abyssal (a tenth)". Blank when there is no aura or it holds no share.
+    """
+    shares = sorted(
+        (share for share in (aura.cached_shares if aura else []) if share.percent > 0),
+        key=lambda share: share_lead_key(share, share.percent),
+    )
+    return ", ".join(f"{share.affinity.name} ({share_in_words(share.percent)})" for share in shares)
+
+
 def unsettled_line(reading: DriftReading) -> str:
     """The sentence naming what has made the character unsettled; blank when settled."""
     leading = reading.leading_excess_resonance

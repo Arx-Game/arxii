@@ -17,6 +17,7 @@ from world.conditions.types import ActiveSight, SightGrant, SightReading, sight_
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.conditions.models import ConditionInstance
 
 
 def active_sight(sheet: "CharacterSheet") -> ActiveSight:
@@ -46,6 +47,11 @@ def active_sight(sheet: "CharacterSheet") -> ActiveSight:
         readings=tuple(SightReading(grant, best[grant]) for grant in SightGrant if grant in best),
         instances=tuple(instances),
     )
+
+
+def cast_sights(sight: ActiveSight) -> list["ConditionInstance"]:
+    """The sights in ``sight`` that a cast applied: the ones a chosen look uses up."""
+    return [instance for instance in sight.instances if instance.cast_success_level is not None]
 
 
 @transaction.atomic

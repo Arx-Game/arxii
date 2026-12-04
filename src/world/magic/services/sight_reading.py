@@ -1,0 +1,273 @@
+"""What a viewer reads of a person's magic, by eye and by magical sight (#5403).
+
+A character is always read as presented now: the persona being worn, with any kit disguise
+on it. Nothing here rolls, writes or uses a sight up. The look calls these:
+
+- ``scar_oddity_lines``: the Mage Scar lines the naked eye reads, for the Oddities heading.
+- ``read_with_sight``: what the viewer's sights add to one look.
+- ``known_sight_techniques`` and ``active_sight_names``: the "Look with" buttons and the
+  status chips.
+
+**The eye.** A scar reads its condition's ``observer_description``. It reads nothing when it
+marks no body or its condition is not visible to others. A persona's or kit's stated way of
+hiding hides it at any tier, as does the strongest concealment; clothing over its spot hides
+it below ``SCAR_SHOWS_THROUGH_CLOTHING_TIER``. A reveal finds what a face hides, never what
+only clothing covers.
+
+**A sight.** A grant reads when the best sight giving it did not fail. A sight no cast
+applied counts as ``SIGHT_UNCAST_SUCCESS_LEVEL``. Aura, scar detail and perks then read
+whole; true nature draws hidden details by the success level (``sight_reveal``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from django.db.models import Q
+
+from world.conditions.line_filler import fill_persona_line
+from world.conditions.services import active_condition_instances_by_sheet
+from world.conditions.sight import active_sight, cast_sights
+from world.conditions.types import ActiveSight, SightGrant, sight_grants
+from world.forms.models import ConcealmentLevel, HiddenFeature
+from world.forms.services.looks import glance_reveal, sight_reveal
+from world.forms.types import NOTHING_REVEALED, AppearanceReveal, OddityLine
+from world.items.services.appearance import covered_regions
+from world.magic.constants import SCAR_SHOWS_THROUGH_CLOTHING_TIER, SIGHT_UNCAST_SUCCESS_LEVEL
+from world.magic.models.alterations import MagicalAlterationTemplate
+from world.magic.models.techniques import (
+    CharacterTechnique,
+    ConditionTargetKind,
+    TechniqueAppliedCondition,
+)
+from world.magic.services.drift import aura_in_words
+from world.magic.services.perks import persona_pronouns, shown_perk_text
+from world.magic.types.sight import SightRead, SightScarLine, SightTechnique
+from world.scenes.models import Persona
+from world.scenes.services import active_persona_for_sheet
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.character_sheets.types import PronounsData
+    from world.conditions.models import ConditionInstance
+
+
+def scar_detail_key(scar_template_id: int) -> str:
+    """The detail key of one Mage Scar, as an ``AppearanceReveal`` names it."""
+    return f"scar:{scar_template_id}"
+
+
+@dataclass(frozen=True)
+class _Mark:
+    """One Mage Scar a character bears, as the face worn now presents it."""
+
+    key: str
+    eye_line: str
+    sight_line: str
+    marks_body: bool
+    seen_unaided: bool  # marks the body and its condition is visible to others
+    hidden: bool  # the persona or kit says how, or the strongest concealment is worn
+    covered: bool  # clothing covers its spot and its tier does not show through
+
+    def kept_from(self, reveal: AppearanceReveal) -> bool:
+        """Whether a hiding or clothing keeps this scar from a viewer with ``reveal``."""
+        if not self.marks_body:
+            return False
+        if self.hidden:
+            return not reveal.shows(self.key)
+        return self.covered and not reveal.everything
+
+    def oddity(self, reveal: AppearanceReveal) -> OddityLine | None:
+        """The line the eye reads, or None."""
+        if not self.seen_unaided or not self.eye_line or self.kept_from(reveal):
+            return None
+        return OddityLine(self.key, self.eye_line, revealed=self.hidden or self.covered)
+
+
+def _filled(text: str, name: str, pronouns: PronounsData) -> str:
+    """``text`` filled for the persona; as typed when it cannot be filled."""
+    line = fill_persona_line(text, name, pronouns)
+    return text.strip() if line is None else line
+
+
+def _presented_persona(sheet: CharacterSheet) -> Persona | None:
+    try:
+        return active_persona_for_sheet(sheet)
+    except Persona.DoesNotExist:
+        return None
+
+
+def _marks(sheet: CharacterSheet) -> list[_Mark]:
+    """The Mage Scars and corruption marks ``sheet`` bears, oldest first."""
+    instances = sorted(
+        (i for i in active_condition_instances_by_sheet([sheet.pk]) if i.resolved_at is None),
+        key=lambda i: i.pk,
+    )
+    if not instances:
+        return []
+    templates = {
+        template.condition_template_id: template
+        for template in MagicalAlterationTemplate.objects.filter(
+            condition_template_id__in=[i.condition_id for i in instances]
+        )
+    }
+    persona = _presented_persona(sheet) if templates else None
+    if persona is None:
+        return []
+
+    state = sheet.form_state_or_none
+    overlay = state.active_fake_overlay if state is not None else None
+    boxes = Q(box__persona=persona)
+    if overlay is not None:
+        boxes |= Q(box__disguise_form=overlay)
+    said_hidden = set(
+        HiddenFeature.objects.filter(
+            boxes, scar_template_id__in=[t.pk for t in templates.values()]
+        ).values_list("scar_template_id", flat=True)
+    )
+    concealed = overlay is not None and overlay.concealment_level == ConcealmentLevel.FULL
+    covered = (
+        covered_regions(sheet.character)
+        if any(t.body_region for t in templates.values())
+        else set()
+    )
+    pronouns = persona_pronouns(persona)
+
+    marks = []
+    for instance in instances:
+        template = templates.get(instance.condition_id)
+        if template is None:
+            continue
+        condition = instance.condition
+        marks.append(
+            _Mark(
+                key=scar_detail_key(template.pk),
+                eye_line=_filled(condition.observer_description, persona.name, pronouns),
+                sight_line=_filled(condition.sight_text, persona.name, pronouns),
+                marks_body=template.marks_body,
+                seen_unaided=template.marks_body and condition.is_visible_to_others,
+                hidden=template.marks_body and (concealed or template.pk in said_hidden),
+                covered=(
+                    template.body_region in covered
+                    and template.tier < SCAR_SHOWS_THROUGH_CLOTHING_TIER
+                ),
+            )
+        )
+    return marks
+
+
+def scar_oddity_lines(
+    sheet: CharacterSheet, *, reveal: AppearanceReveal = NOTHING_REVEALED
+) -> list[OddityLine]:
+    """The Mage Scar lines the eye of a viewer with ``reveal`` reads of ``sheet``.
+
+    ``revealed`` marks a line only that viewer's reveal shows. The owner and staff pass a
+    reveal with ``everything``; a scar that marks no body still reads nothing to them.
+    """
+    lines = (mark.oddity(reveal) for mark in _marks(sheet))
+    return [line for line in lines if line is not None]
+
+
+def revealable_scar_keys(sheet: CharacterSheet) -> frozenset[str]:
+    """The keys of the scars a look could still turn up: those the face worn now hides.
+
+    Server side only: sending the keys to a viewer would say that something is hidden.
+    """
+    return frozenset(
+        mark.key for mark in _marks(sheet) if mark.hidden and mark.seen_unaided and mark.eye_line
+    )
+
+
+def _level(instance: ConditionInstance) -> int:
+    level = instance.cast_success_level
+    return SIGHT_UNCAST_SUCCESS_LEVEL if level is None else level
+
+
+def _source(sight: ActiveSight, grant: SightGrant) -> ConditionInstance | None:
+    """The best sight up that reads ``grant``, or None when none does or its cast failed."""
+    giving = [i for i in sight.instances if grant in sight_grants(i.condition)]
+    best = max(giving, key=lambda i: (_level(i), -i.pk), default=None)
+    if best is None or _level(best) < 0:
+        return None
+    return best
+
+
+def _reveal(
+    sight: ActiveSight, viewer_sheet: CharacterSheet, target_sheet: CharacterSheet
+) -> AppearanceReveal:
+    source = _source(sight, SightGrant.TRUE_NATURE)
+    if source is None:
+        return glance_reveal(viewer_sheet, target_sheet)
+    return sight_reveal(
+        viewer_sheet, target_sheet, success_level=_level(source), draw_seed=source.pk
+    )
+
+
+def read_with_sight(
+    viewer_sheet: CharacterSheet,
+    target_sheet: CharacterSheet,
+    *,
+    sight: ActiveSight | None = None,
+) -> SightRead | None:
+    """What the sights up on the viewer add to a look at ``target_sheet``; None with none up.
+
+    Pass ``sight`` when ``active_sight`` was already read. The caller has established that
+    the viewer can see the target, and calls ``consume_sight`` after it has rendered, and
+    only for a look the player chose at a character. A viewer with no cast sight up who
+    also makes a look roll calls this after the roll, so ``reveal`` includes it.
+    """
+    if sight is None:
+        sight = active_sight(viewer_sheet)
+    if not sight:
+        return None
+    reveal = _reveal(sight, viewer_sheet, target_sheet)
+
+    aura = ""
+    if _source(sight, SightGrant.AURA) is not None:
+        words = aura_in_words(target_sheet.aura_or_none)
+        aura = f"{words}." if words else ""
+
+    scars: list[SightScarLine] = []
+    if _source(sight, SightGrant.SCAR_DETAIL) is not None:
+        scars = [
+            SightScarLine(eye_line=mark.eye_line, sight_line=mark.sight_line)
+            for mark in _marks(target_sheet)
+            if not mark.kept_from(reveal) and (mark.eye_line or mark.sight_line)
+        ]
+
+    perks = []
+    if _source(sight, SightGrant.PERKS) is not None:
+        persona = _presented_persona(target_sheet)
+        if persona is not None:
+            perks = shown_perk_text(persona, persona.name, persona_pronouns(persona)).sight_lines
+
+    return SightRead(
+        reveal=reveal,
+        replaces_roll=bool(cast_sights(sight)),
+        aura=aura,
+        scars=scars,
+        perks=perks,
+    )
+
+
+def known_sight_techniques(sheet: CharacterSheet) -> list[SightTechnique]:
+    """The techniques ``sheet`` knows that put a sight on the caster, by name."""
+    rows = TechniqueAppliedCondition.objects.filter(
+        technique__character_grants__character=sheet, target_kind=ConditionTargetKind.SELF
+    ).select_related("condition")
+    technique_ids = {row.technique_id for row in rows if sight_grants(row.condition)}
+    if not technique_ids:
+        return []
+    known = CharacterTechnique.objects.filter(
+        character=sheet, technique_id__in=technique_ids
+    ).select_related("technique")
+    return sorted(
+        (SightTechnique(technique_id=row.technique_id, name=row.display_name) for row in known),
+        key=lambda sight: (sight.name.lower(), sight.technique_id),
+    )
+
+
+def active_sight_names(sheet: CharacterSheet) -> list[str]:
+    """The names of the sights up on ``sheet`` now."""
+    return sorted(instance.condition.name for instance in active_sight(sheet).instances)

@@ -12,6 +12,7 @@ from world.conditions.inspection import (
     condition_template_prefetches,
     inspect_condition_template,
 )
+from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     ApplicationResistAward,
     BreakFreeOutcomeAward,
@@ -213,8 +214,24 @@ DISCOVERY_ACHIEVEMENT_HELP = (
 )
 
 
+class ConditionTemplateAdminForm(forms.ModelForm):
+    """A condition, refusing a sight text with something in braces that cannot be filled."""
+
+    class Meta:
+        model = ConditionTemplate
+        fields = "__all__"  # noqa: DJ007 - the page's fieldsets pick the columns
+
+    def clean_sight_text(self) -> str:
+        value = self.cleaned_data["sight_text"]
+        problem = persona_line_problem(value)
+        if problem:
+            raise ValidationError(problem)
+        return value
+
+
 @admin.register(ConditionTemplate)
 class ConditionTemplateAdmin(admin.ModelAdmin):
+    form = ConditionTemplateAdminForm
     list_display = [
         "name",
         "category",
