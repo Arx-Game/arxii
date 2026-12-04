@@ -300,9 +300,10 @@ class OrgTask(SharedMemoryModel, DiscriminatorMixin):
         help_text="The issuing organization.",
     )
     # #696 gap 8: the target difficulty a PC run of this task rolls against,
-    # set once at issue from the local order (CRIME minus ORDER at the target's
-    # area) shifted by the steward's own check. Only the number survives; the
-    # roll is never stored. Null means the mission template's risk tier applies.
+    # set once at issue from the template's level, the local order (CRIME minus
+    # ORDER at the target's area) and the steward's own check. Only the number
+    # survives; the roll is never stored. Null means each option's difficulty
+    # word is read at the mission's level (#5405).
     derived_difficulty = models.IntegerField(
         null=True,
         blank=True,

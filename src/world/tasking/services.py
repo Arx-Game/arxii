@@ -19,9 +19,13 @@ from django.db import transaction
 from django.utils import timezone
 
 from world.assets.constants import AssetStatus
-from world.checks.services import difficulty_points
+from world.checks.services import (
+    difficulty_points,
+    difficulty_step_points,
+    load_difficulty_tables,
+)
 from world.tasking.constants import (
-    DIFFICULTY_STEP_PER_LEVEL,
+    BRIEFING_TENTHS_PER_SUCCESS,
     DISPATCH_MARGIN_STEP,
     TaskStatus,
     TaskTargetKind,
@@ -209,27 +213,29 @@ def _target_area(task: OrgTask) -> Area | None:
 def _steward_difficulty(task: OrgTask) -> int:
     """Issue-time difficulty for a PC run of ``task`` (#696 gap 8).
 
-    The local order sets the base (``area_order_difficulty`` at the target's
-    area), then the steward's own check against the template's check type
-    shifts it by ``DIFFICULTY_STEP_PER_LEVEL`` per success level: a
-    well-briefed job is easier, a botched briefing harder. Clamped to the
-    authored band range. The roll is spent here and never stored; only the
-    number survives on ``OrgTask.derived_difficulty``.
+    The base is the template's level (a level 0 template reads as level 1),
+    moved by the local order at the target's area (``area_order_pressure``,
+    a tenth of a level per point). The steward's own check against the
+    template's check type rolls against that base and then shifts it by
+    ``BRIEFING_TENTHS_PER_SUCCESS`` per success level: a well-briefed
+    job is easier, a botched briefing harder. No difficulty word bounds the
+    result (#5405). The roll is spent here and never stored; only the number
+    survives on ``OrgTask.derived_difficulty``.
     """
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
-    from world.locations.services import area_order_difficulty  # noqa: PLC0415
-    from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice  # noqa: PLC0415
+    from world.locations.services import area_order_pressure  # noqa: PLC0415
 
-    base = area_order_difficulty(_target_area(task), max(1, task.template.check_difficulty_level))
+    level = max(1, task.template.check_difficulty_level)
+    tables = load_difficulty_tables()
+    pressure = area_order_pressure(_target_area(task))
+    base = difficulty_points(level, tables) + difficulty_step_points(pressure, level, tables)
     result = perform_check_with_modifiers(
         task.issued_by.character_sheet.character,
         task.template.check_type,
         target_difficulty=base,
     )
-    shifted = base - result.success_level * DIFFICULTY_STEP_PER_LEVEL
-    low = DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL]
-    high = DIFFICULTY_VALUES[DifficultyChoice.HARROWING]
-    return max(low, min(high, shifted))
+    eased = BRIEFING_TENTHS_PER_SUCCESS * result.success_level
+    return base - difficulty_step_points(eased, level, tables)
 
 
 @transaction.atomic

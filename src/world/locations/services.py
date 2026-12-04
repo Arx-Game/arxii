@@ -2021,32 +2021,40 @@ def set_room_display_data(  # noqa: PLR0913 — staff bypass adds one flag to th
 _AREA_ANCESTOR_WALK_CAP = 10  # defensive bound on parent-chain traversal
 
 
+def area_order_pressure(area: Area | None) -> int:
+    """An area's CRIME total minus its ORDER total (#696 items 1 and 8); 0 for no area.
+
+    Both totals come from ``area_stat_total``. Each point is a tenth of a level to the
+    checks that read it.
+    """
+    from world.locations.constants import StatKey  # noqa: PLC0415
+
+    if area is None:
+        return 0
+    return area_stat_total(area, StatKey.CRIME) - area_stat_total(area, StatKey.ORDER)
+
+
 def area_order_difficulty(
     area: Area | None, level: int, tables: DifficultyTables | None = None
 ) -> int:
     """Check difficulty at ``level`` implied by an area's order versus crime (#696 items 1 and 8).
 
-    Normal at ``level``, moved by net pressure (the area's CRIME total minus its ORDER total,
-    both via ``area_stat_total``), each point a tenth of a level, and held between Trivial and
-    Harrowing at ``level`` (#5405). ``None`` is a quiet area at Normal. Shared by the
-    collection run (worst stop wins, ``currency.services``) and the steward's issue-time
-    check (``tasking.services.create_task``). A caller reading many areas passes one
-    ``tables``. PLACEHOLDER tuning: a tenth of a level per point is a first guess.
+    Normal at ``level``, moved by net pressure (``area_order_pressure``), each point a tenth
+    of a level, and held between Trivial and Harrowing at ``level`` (#5405). ``None`` is a
+    quiet area at Normal. Read by the collection run (worst stop wins,
+    ``currency.services``). A caller reading many areas passes one ``tables``. PLACEHOLDER
+    tuning: a tenth of a level per point is a first guess.
     """
     from world.checks.gm_words import gm_word_difficulty, held_between_gm_words  # noqa: PLC0415
     from world.checks.services import (  # noqa: PLC0415
         difficulty_step_points,
         load_difficulty_tables,
     )
-    from world.locations.constants import StatKey  # noqa: PLC0415
     from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
 
     tables = load_difficulty_tables() if tables is None else tables
-    pressure = 0
-    if area is not None:
-        pressure = area_stat_total(area, StatKey.CRIME) - area_stat_total(area, StatKey.ORDER)
     shifted = gm_word_difficulty(DifficultyChoice.NORMAL, level, tables) + difficulty_step_points(
-        pressure, level, tables
+        area_order_pressure(area), level, tables
     )
     return held_between_gm_words(shifted, level, tables)
 
