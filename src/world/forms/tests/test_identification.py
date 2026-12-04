@@ -435,7 +435,8 @@ class AttemptIdentificationTests(TestCase):
                 self.target_character,
                 guess_name=self.target_sheet.primary_persona.name,
             )
-        self.assertEqual(capture.target_difficulty, max(0, odds.difficulty - odds.guess_ease))
+        # A mundane disguise is not floored at 0, so the whole ease applies.
+        self.assertEqual(capture.target_difficulty, odds.difficulty - odds.guess_ease)
 
         with force_check_outcome(failure) as capture_wrong:
             attempt_identification(
