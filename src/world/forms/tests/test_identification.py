@@ -14,7 +14,7 @@ from world.checks.models import CheckType, CheckTypeTrait
 from world.checks.test_helpers import force_check_outcome
 from world.forms.constants import IDENTIFICATION_CHECK_TYPE_NAME
 from world.forms.factories import CharacterFormFactory
-from world.forms.models import ConcealmentLevel, DisguiseKind, FormType
+from world.forms.models import ConcealmentLevel, DisguiseKind, FormType, LookResult
 from world.forms.services import apply_disguise
 from world.forms.services.identification import (
     AUTO_FAIL_GAP,
@@ -438,6 +438,7 @@ class AttemptIdentificationTests(TestCase):
         # A mundane disguise is not floored at 0, so the whole ease applies.
         self.assertEqual(capture.target_difficulty, odds.difficulty - odds.guess_ease)
 
+        LookResult.objects.all().delete()  # a repeat would replay, not roll (#5403)
         with force_check_outcome(failure) as capture_wrong:
             attempt_identification(
                 self.viewer_character, self.target_character, guess_name="Definitely Not Them"

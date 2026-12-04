@@ -502,6 +502,9 @@ def attempt_identification(
     result = perform_check_with_modifiers(
         viewer_character, check_type, target_difficulty=target_difficulty
     )
-    face.store(LookResultKind.IDENTIFY, result.success_level)
+    kept, created = face.store(LookResultKind.IDENTIFY, result.success_level)
+    if not created:
+        # Another request kept a roll for this face first, so that roll is the answer.
+        return _replayed_result(kept.success_level, presented_persona, true_persona, viewer_sheet)
 
     return _roll_outcome_result(result, presented_persona, true_persona, viewer_sheet)

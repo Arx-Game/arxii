@@ -156,8 +156,10 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             path and is read by nothing in the roll itself. ``None`` (the default) leaves
             ``CheckResult.breakdown`` ``None``.
         silent: (#5403) a roll that must leave no trace the roller or anyone else could
-            read: it records no ``LegendContribution``. Through
-            ``perform_check_with_modifiers`` it also spends no once-only condition.
+            read: it records no ``LegendContribution``, awards no development points and
+            announces no vow perk, live or dormant. Perks and outcome guarantees still
+            count on the roll. Through ``perform_check_with_modifiers`` it also spends no
+            once-only condition.
     """
     # Test-rig seam (NOT a production code path).
     from world.checks.test_helpers import _consume_forced_outcome, _record_capture  # noqa: PLC0415
@@ -185,10 +187,11 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             level_override=level_override,
             stat_override=stat_override,
             extra_traits=extra_traits,
+            silent=silent,
         )
         result.breakdown = breakdown
-        _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
         if not silent:
+            _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
             _record_legend_contribution(character, check_type, result)
         return result
 
@@ -204,6 +207,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
         level_override=level_override,
         stat_override=stat_override,
         extra_traits=extra_traits,
+        announce=not silent,
     )
 
     roll = random.randint(1, 100)  # noqa: S311
@@ -218,13 +222,18 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
         else None
     )
     outcome = _apply_outcome_guarantees(
-        character, outcome, check_breakdown.chart, situation_ctx, check_type
+        character,
+        outcome,
+        check_breakdown.chart,
+        situation_ctx,
+        check_type,
+        announce=not silent,
     )
 
     result = _check_result(check_type, outcome, check_breakdown, effective_roll=effective_roll)
     result.breakdown = breakdown
-    _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
     if not silent:
+        _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
         _record_legend_contribution(character, check_type, result)
     return result
 
@@ -448,6 +457,7 @@ def _build_forced_check_result(  # noqa: PLR0913 - mirrors perform_check signatu
     level_override: int | None = None,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    silent: bool = False,
 ) -> CheckResult:
     """Build a synthetic CheckResult for the test-rig forced-outcome path.
 
@@ -472,9 +482,15 @@ def _build_forced_check_result(  # noqa: PLR0913 - mirrors perform_check signatu
         level_override=level_override,
         stat_override=stat_override,
         extra_traits=extra_traits,
+        announce=not silent,
     )
     outcome = _apply_outcome_guarantees(
-        character, forced_outcome, breakdown.chart, situation_ctx, check_type
+        character,
+        forced_outcome,
+        breakdown.chart,
+        situation_ctx,
+        check_type,
+        announce=not silent,
     )
     return _check_result(check_type, outcome, breakdown)
 
@@ -919,12 +935,14 @@ def _announce_dormant_outcome_guarantees(
         announce_dormant_perks(would_have_bound, subject=sheet)
 
 
-def _apply_outcome_guarantees(
+def _apply_outcome_guarantees(  # noqa: PLR0913 - one flag past the roll's own five facts
     character: "ObjectDB",
     outcome: "CheckOutcome | None",
     chart: "ResultChart | None",
     situation_ctx: "SituationContext | None",
     check_type: "CheckType",
+    *,
+    announce: bool = True,
 ) -> "CheckOutcome | None":
     """Raise ``outcome`` to the effective TIER_FLOOR / BOTCH_IMMUNITY floor (#2536 slice 2).
 
@@ -940,7 +958,8 @@ def _apply_outcome_guarantees(
     ``CheckOutcome`` table when the chart has none (degenerate charts, forced
     outcomes without chart rows). Announces ONLY the binding perks, ONLY when
     the outcome actually changed — a guarantee that didn't bind is silence, not
-    spam. ``outcome=None`` returns unchanged with zero queries.
+    spam. ``outcome=None`` returns unchanged with zero queries. ``announce=False`` (a silent
+    roll, #5403) applies the same floors and announces neither a binding nor a dormant perk.
 
     **Niche botch immunity (#4386):** a raw botch also reads the character's
     ``botch_immunity`` modifier targets scoped to ``check_type`` or its category
@@ -978,7 +997,7 @@ def _apply_outcome_guarantees(
     if raw_level <= BOTCH_SUCCESS_LEVEL_MAX and _niche_botch_immune(character, check_type):
         floors.append(BOTCH_SUCCESS_LEVEL_MAX + 1)
 
-    sheet, binding = _binding_vow_guarantees(character, situation_ctx, raw_level)
+    sheet, binding = _binding_vow_guarantees(character, situation_ctx, raw_level, announce=announce)
     floors.extend(floor for floor, _firing in binding)
     if not floors:
         return outcome
@@ -988,7 +1007,7 @@ def _apply_outcome_guarantees(
         # Capped at the chart's best outcome (#4601): nothing on this chart is better.
         return outcome
 
-    if binding:
+    if binding and announce:
         from world.covenants.perks.services import announce_fired_perks  # noqa: PLC0415
 
         announce_fired_perks(
@@ -1025,6 +1044,8 @@ def _binding_vow_guarantees(
     character: "ObjectDB",
     situation_ctx: "SituationContext | None",
     raw_level: int,
+    *,
+    announce: bool = True,
 ) -> "tuple[CharacterSheet | None, list[tuple[int, FiredPerk]]]":
     """The vow perk half of ``_apply_outcome_guarantees`` (#2536 slice 2/3).
 
@@ -1052,7 +1073,8 @@ def _binding_vow_guarantees(
         attacker=situation_ctx.attacker,
     )
 
-    _announce_dormant_outcome_guarantees(sheet, situation_ctx, kinds, raw_level)
+    if announce:
+        _announce_dormant_outcome_guarantees(sheet, situation_ctx, kinds, raw_level)
 
     binding: list[tuple[int, FiredPerk]] = []
     for firing in fired:

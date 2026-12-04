@@ -485,8 +485,10 @@ an already-linked pair short-circuits to `ALREADY_KNOWN` before rolling.
 (the persona and any kit disguise on it) per scene, or per day with no scene, stored as a
 `LookResult`. A repeat tells the stored outcome and rolls nothing; a repeated botch reads as a
 plain failure, so it never names a new person. The look roll (`world/forms/services/looks.py`:
-`look_reveal`, `glance_reveal`, `sight_reveal`) keeps its rows the same way. Putting on a kit
-disguise drops the rows for the shared disguise form, so each viewer rolls once more.
+`look_reveal`, `glance_reveal`, `sight_reveal`) keeps its rows the same way. A failed look
+shows nothing; a Partial Success or better follows the staff's `LookOutcomeAward` chances, and
+the target's notice roll needs a success. Putting on a kit disguise drops the rows for the
+shared disguise form, so each viewer rolls once more; using the kit already worn drops none.
 
 **Oracle rules.** Three structural guarantees keep this check from leaking more than
 the fiction allows: (1) **roller-only** — `IdentifyAction.execute` returns

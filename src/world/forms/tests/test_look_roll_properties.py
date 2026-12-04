@@ -5,12 +5,14 @@ The rules, from the spec and its calls:
 - "Look should be a one-time roll if there's anything to reveal": a viewer gets one roll
   against a face, and repeating the look does not roll again.
 - A failed roll gives no extra details and tells nobody anything.
-- The best result shows everything; staff set the chance for each other outcome.
+- The best result shows everything; staff set the chance for each other outcome, a Partial
+  Success included.
 - A glance never rolls and shows what an earlier look found (call 89).
-- When a look sees through, a target who notices learns the persona the viewer wears, never
-  the character behind it (call 86).
-- Putting on a kit disguise gives each viewer one new roll; editing a worn one gives none
-  (call 75).
+- When a look sees through, a target who notices, which takes a success, learns the persona
+  the viewer wears, never the character behind it (call 86).
+- Putting on a kit disguise gives each viewer one new roll; editing a worn one, or using the
+  kit already worn, gives none (call 75).
+- Look and notice rolls record no Legend and spend no once-only bonus (call 87).
 """
 
 from __future__ import annotations
@@ -19,10 +21,20 @@ from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from core.testing import flush_test_caches
+from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.models import CheckType
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
+from world.checks.services import perform_check_with_modifiers
 from world.checks.test_helpers import force_every_check_outcome
+from world.conditions.constants import DurationType
+from world.conditions.factories import (
+    ConditionCheckModifierFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import ConditionInstance
 from world.forms.factories import CharacterFormStateFactory
 from world.forms.models import (
     CharacterForm,
@@ -36,8 +48,14 @@ from world.forms.services.appearance import revealable_detail_keys
 from world.forms.services.looks import NOTICED_LINE, glance_reveal, look_reveal
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.services.usage import use_item
+from world.scenes.factories import SceneFactory
+from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction
 from world.scenes.services import create_mask
+from world.societies.constants import RenownRisk
+from world.societies.models import LegendContribution
+from world.stories.factories import BeatFactory
+from world.stories.models import StakeContractActivation
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
 LEVELS = (-2, -1, 0, 1, 2)
@@ -83,7 +101,7 @@ class OneRollPerFace(HypothesisTestCase):
         self.assertEqual(LookResult.objects.count(), 1)
         self.assertFalse(found.everything)
         self.assertLessEqual(found.keys, revealable)
-        if first <= 0 or chance == 0:
+        if first < 0 or chance == 0:
             self.assertEqual(found.keys, frozenset())
         elif chance == 100:
             self.assertEqual(found.keys, revealable)
@@ -93,14 +111,15 @@ class OneRollPerFace(HypothesisTestCase):
             for row in Interaction.objects.all()
             if row.content.endswith(NOTICED_LINE.format(name=""))
         ]
-        # The target reads at most one line, only for a look that saw through.
-        if not found.keys:
-            self.assertEqual(noticed, [])
-        else:
+        # The target reads at most one line, only for a look that saw through, and only when
+        # the notice roll (forced to the same outcome here) succeeds.
+        if found.keys and first > 0:
             self.assertEqual(noticed, [NOTICED_LINE.format(name="Heron Mask")])
+        else:
+            self.assertEqual(noticed, [])
 
     @settings(max_examples=25, deadline=None)
-    @given(level=st.sampled_from((1, 2)), chance=chances, more=chances)
+    @given(level=st.sampled_from((0, 1, 2)), chance=chances, more=chances)
     def test_a_higher_chance_only_adds_details(self, level, chance, more) -> None:
         low, high = sorted((chance, more))
         viewer, target, outcomes = self._build(low)
@@ -131,10 +150,58 @@ class OneRollPerFace(HypothesisTestCase):
         self.assertTrue(rolls_on_a_look())
         self.assertEqual(rolls_on_a_look(), 0)
 
+        # Using the kit already worn puts nothing new on.
+        use_item(item_instance=kit, user=target.character)
+        self.assertEqual(rolls_on_a_look(), 0)
+
         # Editing the worn disguise gives nobody a new roll.
         form = CharacterForm.objects.get(character=target, form_type=FormType.DISGUISE)
         DetailsBox.objects.create(disguise_form=form, shown_age=23)
         self.assertEqual(rolls_on_a_look(), 0)
 
-        use_item(item_instance=kit, user=target.character)
+        other = ItemInstanceFactory(template=template, holder_character_sheet=target)
+        use_item(item_instance=other, user=target.character)
         self.assertTrue(rolls_on_a_look())
+
+    @settings(max_examples=len(LEVELS), deadline=None)
+    @given(level=levels)
+    def test_the_rolls_record_no_legend_and_spend_no_bonus(self, level) -> None:
+        viewer, target, outcomes = self._build(100)
+        profile = RoomProfileFactory()
+        room = profile.objectdb
+        for sheet in (viewer, target):
+            sheet.character.location = room
+        beat = BeatFactory()
+        SceneFactory(location=profile, running_beat=beat)
+        invalidate_active_scene_cache(room)
+        StakeContractActivation.objects.create(
+            beat=beat,
+            party_average_level=1,
+            declared_risk=RenownRisk.EXTREME,
+            effective_risk=RenownRisk.EXTREME,
+            is_ready=True,
+        )
+        perception = CheckType.objects.get(name=PERCEPTION_CHECK_TYPE_NAME)
+        template = ConditionTemplateFactory(default_duration_type=DurationType.UNTIL_USED)
+        ConditionCheckModifierFactory(condition=template, check_type=perception, modifier_value=10)
+        bonuses = [
+            ConditionInstanceFactory(
+                target=sheet.character, condition=template, rounds_remaining=None
+            )
+            for sheet in (viewer, target)
+        ]
+        held = ConditionInstance.objects.filter(pk__in=[bonus.pk for bonus in bonuses])
+
+        with force_every_check_outcome(outcomes[level]) as capture:
+            look_reveal(viewer, target)
+
+        # The viewer's look, and the target's notice roll when the look saw through.
+        self.assertEqual(len(capture.calls), 2 if level >= 0 else 1)
+        self.assertEqual(LegendContribution.objects.count(), 0)
+        self.assertEqual(held.count(), 2)
+
+        # The same bonus and contract do count on an ordinary roll.
+        with force_every_check_outcome(outcomes[level]):
+            perform_check_with_modifiers(viewer.character, perception)
+        self.assertEqual(LegendContribution.objects.count(), 1)
+        self.assertEqual(held.count(), 1)

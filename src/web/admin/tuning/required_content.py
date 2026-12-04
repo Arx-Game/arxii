@@ -4065,16 +4065,16 @@ def _declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.REQUIRED,
             consumer="world/forms/services/looks.py chance_for_success_level()",
             consequence=(
-                "A successful look shows no hidden detail, because no successful outcome has "
-                "a chance above 0."
+                "A look that does not fail shows no hidden detail, because no partial success "
+                "or success has a chance above 0."
             ),
             probe=FilteredRowProbe(
                 label="LookOutcomeAward",
                 filters=(
-                    ("outcome_tier__success_level__gt", 0),
+                    ("outcome_tier__success_level__gte", 0),
                     ("detail_chance_percent__gt", 0),
                 ),
-                absent_detail="No successful outcome has a chance above 0.",
+                absent_detail="No partial success or success has a chance above 0.",
             ),
         ),
         ContentDependency(

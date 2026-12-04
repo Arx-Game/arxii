@@ -72,12 +72,11 @@ class LookKey:
         """The roll already made for this key, if any."""
         return LookResult.objects.filter(**self._lookup(kind)).first()
 
-    def store(self, kind: str, success_level: int) -> LookResult:
-        """Keep a roll. A roll already kept for this key wins."""
-        result, _created = LookResult.objects.get_or_create(
+    def store(self, kind: str, success_level: int) -> tuple[LookResult, bool]:
+        """Keep a roll, and say whether this call kept it. A roll already kept wins."""
+        return LookResult.objects.get_or_create(
             **self._lookup(kind), defaults={"success_level": success_level}
         )
-        return result
 
 
 def look_key(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> LookKey | None:
@@ -113,10 +112,10 @@ def forget_disguise_rolls(disguise_form: CharacterForm) -> None:
 def chance_for_success_level(success_level: int) -> int:
     """The percent chance each hidden detail shows at ``success_level`` (call 85).
 
-    A failure (``success_level`` of 0 or less) shows nothing, and so does an outcome that
-    staff gave no ``LookOutcomeAward`` row.
+    A failure (``success_level`` below 0) shows nothing, and so does an outcome that staff
+    gave no ``LookOutcomeAward`` row. A Partial Success (0) follows the staff table.
     """
-    if success_level <= 0:
+    if success_level < 0:
         return 0
     award = (
         LookOutcomeAward.objects.filter(outcome_tier__success_level=success_level)
@@ -194,8 +193,10 @@ def look_reveal(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> A
         ease=disguise_sight_ease(viewer_sheet, presented_disguise_kind(target)),
         silent=True,
     )
-    reveal = _stored_reveal(key.store(LookResultKind.LOOK, result.success_level), revealable)
-    if reveal.keys:
+    kept, created = key.store(LookResultKind.LOOK, result.success_level)
+    reveal = _stored_reveal(kept, revealable)
+    # A look that found the roll already kept leaves the notice to the call that kept it.
+    if created and reveal.keys:
         _target_may_notice(key, target_sheet)
     return reveal
 

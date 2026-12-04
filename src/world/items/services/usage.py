@@ -734,6 +734,12 @@ def _apply_disguise_kit_effects(
         form_type=FormType.DISGUISE,
         is_player_created=True,
     )
+    # Read before applying: using the kit already worn puts nothing new on (#5403).
+    already_worn = CharacterFormState.objects.filter(
+        character_id=user.pk,
+        active_fake_overlay=disguise_form,
+        applied_kit_instance_id=kit_instance.pk,
+    ).exists()
     for effect in effects:
         apply_disguise(
             user,
@@ -743,6 +749,7 @@ def _apply_disguise_kit_effects(
             kit_instance=kit_instance,
         )
     # Every kit shares this one form, so the rolls made against the last kit are dropped:
-    # putting one on gives each viewer one new roll (#5403, call 75).
-    forget_disguise_rolls(disguise_form)
+    # putting another one on gives each viewer one new roll (#5403, call 75).
+    if not already_worn:
+        forget_disguise_rolls(disguise_form)
     return CharacterFormState.objects.get(character_id=user.pk)
