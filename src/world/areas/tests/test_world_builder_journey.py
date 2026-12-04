@@ -132,7 +132,7 @@ class WorldBuilderJourneyTests(TestCase):
 
     @tag("regression")
     def test_linking_with_direction_names_adds_the_short_aliases(self) -> None:
-        """Regression: an atlas link named for a direction gets its short alias.
+        """Regression for #5426. An atlas link named for a direction gets its short alias.
 
         The atlas links a new room to its neighbours with ``staff_link_rooms``,
         naming each exit freely. An exit named "northwest" had no "nw" alias, so
