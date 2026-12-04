@@ -469,8 +469,8 @@ def _render_unlocked_form(form: TechniqueFormPayload) -> list[str]:
 
 
 def _render_perk(perk: TechniquePerkPayload) -> list[str]:
-    """One perk held on a technique's thread: staff name and description, the player's own
-    name and description when she wrote them, and the narrative snippet."""
+    """One perk held on a technique's thread: staff name and description, and the player's
+    own name and description when she wrote them."""
     delta = perk["intensity_delta"]
     sign = "+" if delta >= 0 else ""
     lines = [f"      Perk: {perk['name']}" + (f" ({sign}{delta} intensity)" if delta else "")]
@@ -480,8 +480,6 @@ def _render_perk(perk: TechniquePerkPayload) -> list[str]:
         lines.append(f"        Custom name: {perk['custom_name']}")
     if perk["custom_description"]:
         lines.append(f"        Custom description: {perk['custom_description']}")
-    if perk["narrative_snippet"]:
-        lines.append(f"        {perk['narrative_snippet']}")
     return lines
 
 

@@ -275,7 +275,19 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         (
             "Player Descriptions",
             {
-                "fields": ["player_description", "observer_description"],
+                "fields": ["player_description", "observer_description", "sight_text"],
+                "classes": ["collapse"],
+            },
+        ),
+        (
+            "Sight",
+            {
+                "fields": [
+                    "sight_reads_aura",
+                    "sight_reads_scars",
+                    "sight_reads_perks",
+                    "sight_reads_true_nature",
+                ],
                 "classes": ["collapse"],
             },
         ),

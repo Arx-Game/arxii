@@ -20,7 +20,7 @@ appends them to the technique's own before resolving damage. There is no cast-ti
 
 The cosmetic "- <snippet>" clause of the cast line is :func:`resolve_perk_snippet`, shared by
 the non-combat cast pose (``world/scenes/cast_services.py``) and the combat OUTCOME narration
-(``pc_broadcast``). It is the staff ``narrative_snippet`` of the costliest perk, never the
+(``pc_broadcast``). It is the staff ``sight_text`` of the costliest perk, never the
 player's own text, because the whole room reads it.
 
 A perk is active under the rule in ``world.magic.services.perks``; a refunded, inactive or
@@ -114,7 +114,7 @@ def resolve_perk_snippet(character, technique: Technique) -> str | None:
     """Return the staff narration snippet of the costliest active perk that has one, or None.
 
     Cost is ``points_spent``; a tie goes to the perk whose name sorts first. The snippet is the
-    perk's staff ``narrative_snippet`` and never the player's custom text, since the room reads
+    perk's staff ``sight_text`` and never the player's custom text, since the room reads
     it. Shared by both cast paths: non-combat (``world/scenes/cast_services.py``) and combat
     (``pc_broadcast``).
 
@@ -122,10 +122,10 @@ def resolve_perk_snippet(character, technique: Technique) -> str | None:
         character: The casting game Character (not CharacterSheet).
         technique: The technique being cast.
     """
-    with_snippet = [h for h in _active_holdings(character, technique) if h.perk.narrative_snippet]
+    with_snippet = [h for h in _active_holdings(character, technique) if h.perk.sight_text]
     if not with_snippet:
         return None
-    return min(with_snippet, key=lambda h: (-h.points_spent, h.perk.name)).perk.narrative_snippet
+    return min(with_snippet, key=lambda h: (-h.points_spent, h.perk.name)).perk.sight_text
 
 
 def perk_offering_condition(character, technique: Technique, condition_id: int) -> str | None:

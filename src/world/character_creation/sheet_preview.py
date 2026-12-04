@@ -2083,7 +2083,6 @@ def _perk_payloads(perk: Any) -> list[TechniquePerkPayload]:
             description=perk.description,
             custom_name="",
             custom_description="",
-            narrative_snippet=perk.narrative_snippet,
             intensity_delta=perk.flat_intensity_delta,
         )
     ]

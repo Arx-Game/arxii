@@ -22,6 +22,7 @@ from web.admin.authoring.identity_map import keep_for_this_admin_post
 from web.admin.authoring.offers import DistinctionOfferFormSetMixin
 from web.admin.help_text import LiteralHelpTextMixin
 from world.admin_utils import (
+    EditOnlyAdmin,
     OneRowPerFormSet,
     describe_reverse_relations,
     fieldsets_with_own_section,
@@ -200,6 +201,7 @@ from world.magic.models import (
     WeeklyMarkReturn,
     aura_shares_prefetch,
 )
+from world.magic.models.alterations import MagicalAlterationTemplate
 from world.magic.models.appetites import (
     AppetiteUpkeep,
     AppetiteUpkeepReceipt,
@@ -211,7 +213,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentType,
 )
 from world.magic.models.kindling import THREAD_KINDLING_SITUATIONS
-from world.magic.models.perks import ThreadPerk, ThreadPerkConfig
+from world.magic.models.perks import ThreadPerk, ThreadPerkConfig, ThreadPerkHolding
 from world.magic.models.resonance_environment import ResonanceAlignmentBoonTier
 from world.magic.perk_admin_shared import (
     PERK_REQUIREMENT_INLINES,
@@ -4639,6 +4641,67 @@ class ThreadPerkAdmin(ThreadPerkAdminBase):
         PerkSituationalBonusInline,
         *PERK_REQUIREMENT_INLINES,
     ]
+
+
+@admin.register(ThreadPerkHolding)
+class ThreadPerkHoldingAdmin(EditOnlyAdmin):
+    """The text a player wrote for a held perk, for staff to correct (#5403)."""
+
+    list_display = ["__str__", "perk", "thread", "refunded_at"]
+    list_select_related = ["perk", "thread"]
+    search_fields = ["custom_name", "perk__name", "thread__owner__character__db_key"]
+    fields = [
+        "thread",
+        "perk",
+        "points_spent",
+        "acquired_at",
+        "refunded_at",
+        "custom_name",
+        "custom_description",
+        "custom_look_text",
+        "custom_sight_text",
+    ]
+    readonly_fields = ["thread", "perk", "points_spent", "acquired_at", "refunded_at"]
+
+
+class MagicalAlterationTemplateAdminForm(forms.ModelForm):
+    """A mage scar, with the sight text its condition holds.
+
+    ``sight_text`` is a column of the scar's condition, beside the condition's other
+    two texts. It is written only when staff change it here.
+    """
+
+    sight_text = forms.CharField(
+        required=False, label="Sight text", widget=forms.Textarea(attrs={"rows": 3})
+    )
+
+    class Meta:
+        model = MagicalAlterationTemplate
+        fields = "__all__"  # noqa: DJ007 - the admin shows every column
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields["sight_text"].initial = self.instance.condition_template.sight_text
+
+
+@admin.register(MagicalAlterationTemplate)
+class MagicalAlterationTemplateAdmin(admin.ModelAdmin):
+    form = MagicalAlterationTemplateAdminForm
+    list_display = ["__str__", "tier", "kind", "marks_body", "body_region", "is_library_entry"]
+    list_select_related = ["condition_template"]
+    list_filter = ["tier", "kind", "is_library_entry", "marks_body", "body_region"]
+    search_fields = ["condition_template__name"]
+    autocomplete_fields = ["condition_template", "origin_resonance", "resonance", "parent_template"]
+    raw_id_fields = ["authored_by"]
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # A form field name, not a discriminator.
+        if "sight_text" in form.changed_data:  # noqa: STRING_LITERAL
+            condition = obj.condition_template
+            condition.sight_text = form.cleaned_data["sight_text"]
+            condition.save(update_fields=["sight_text"])
 
 
 @admin.register(ThreadPerkConfig)

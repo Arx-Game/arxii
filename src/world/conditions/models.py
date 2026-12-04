@@ -277,6 +277,23 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         blank=True,
         help_text="Description shown to others observing the affected target",
     )
+    # What a viewer with magical sight reads (#5403)
+    sight_text = models.TextField(blank=True, default="", db_default="")
+
+    # === Sight grants (#5403) ===
+    # A condition with any of these on is a sight: it adds readings to its bearer's look.
+    sight_reads_aura = models.BooleanField(
+        default=False, db_default=False, verbose_name="Grants aura"
+    )
+    sight_reads_scars = models.BooleanField(
+        default=False, db_default=False, verbose_name="Grants scar detail"
+    )
+    sight_reads_perks = models.BooleanField(
+        default=False, db_default=False, verbose_name="Grants perks"
+    )
+    sight_reads_true_nature = models.BooleanField(
+        default=False, db_default=False, verbose_name="Grants true nature"
+    )
 
     # === Duration Settings ===
     default_duration_type = models.CharField(
@@ -1902,6 +1919,9 @@ class ConditionInstance(SharedMemoryModel):
         default=1,
         help_text="Intensity/potency affecting modifier scaling",
     )
+    # The success level of the cast that applied this instance (#5403). Not severity,
+    # which mixes in bonuses. Null when no cast applied it.
+    cast_success_level = models.SmallIntegerField(null=True, blank=True)
     absorb_remaining = models.PositiveIntegerField(
         null=True,
         blank=True,

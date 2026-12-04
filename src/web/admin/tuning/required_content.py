@@ -562,7 +562,7 @@ def _probe_perks_that_do_nothing() -> ProbeResult:
     reaches_a_cast = Q(target_kind__isnull=True) | Q(target_kind=TargetKind.TECHNIQUE)
     has_cast_payload = (
         ~Q(flat_intensity_delta=0)
-        | ~Q(narrative_snippet="")
+        | ~Q(sight_text="")
         | Q(on_perk(ThreadPerkDamageProfile))
         | Q(on_perk(ThreadPerkAppliedCondition))
     )

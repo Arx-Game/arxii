@@ -718,7 +718,6 @@ export interface TechniquePerk {
   description: string;
   custom_name: string;
   custom_description: string;
-  narrative_snippet: string;
   intensity_delta: number;
 }
 

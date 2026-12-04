@@ -738,6 +738,23 @@ def _apply_option(
     return value, from_option
 
 
+def clear_trait_descriptor(persona: Persona, trait: FormTrait) -> None:
+    """Remove a face's free text for one trait.
+
+    A row that also has a shown option keeps the option and loses only the text (#5403).
+    """
+    from world.forms.models import PersonaTraitDescriptor  # noqa: PLC0415
+
+    row = PersonaTraitDescriptor.objects.filter(persona=persona, trait=trait).first()
+    if row is None:
+        return
+    if row.option_id is None:
+        row.delete()
+        return
+    row.text = ""
+    row.save(update_fields=["text"])
+
+
 def _apply_descriptor(
     persona: Persona, trait: FormTrait, descriptor: str | None
 ) -> tuple[str, str]:
@@ -752,7 +769,7 @@ def _apply_descriptor(
         return from_text, from_text
     cleaned = descriptor.strip()
     if not cleaned:
-        PersonaTraitDescriptor.objects.filter(persona=persona, trait=trait).delete()
+        clear_trait_descriptor(persona, trait)
         return from_text, ""
     PersonaTraitDescriptor.objects.update_or_create(
         persona=persona, trait=trait, defaults={"text": cleaned}

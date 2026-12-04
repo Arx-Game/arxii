@@ -2,7 +2,7 @@ from django import forms
 from django.contrib import admin
 from django.db.models import Count, Prefetch
 
-from world.admin_utils import OneRowPerFormSet
+from world.admin_utils import EditOnlyAdmin, OneRowPerFormSet
 from world.forms.models import (
     ActiveAlternateSelf,
     AlternateSelf,
@@ -10,12 +10,16 @@ from world.forms.models import (
     CharacterForm,
     CharacterFormState,
     CharacterFormValue,
+    DetailsBox,
     FormCombatProfile,
     FormCombatProfileEffect,
     FormMarking,
     FormTrait,
     FormTraitOption,
     HeightBand,
+    HiddenFeature,
+    LookOutcomeAward,
+    PersonaTraitDescriptor,
     SpeciesFormTrait,
     TemporaryFormChange,
 )
@@ -86,7 +90,14 @@ class FormTraitOptionInline(SwatchFieldMixin, admin.TabularInline):
 
 @admin.register(FormTrait)
 class FormTraitAdmin(admin.ModelAdmin):
-    list_display = ["display_name", "name", "trait_type", "sort_order"]
+    list_display = [
+        "display_name",
+        "name",
+        "trait_type",
+        "body_region",
+        "oddity_line",
+        "sort_order",
+    ]
     list_editable = ["sort_order"]
     search_fields = ["name", "display_name"]
     inlines = [FormTraitOptionInline]
@@ -322,3 +333,49 @@ class TemporaryFormChangeAdmin(admin.ModelAdmin):
     ]
     list_filter = ["source_type", "duration_type"]
     search_fields = ["character__db_key"]
+
+
+class HiddenFeatureInline(admin.TabularInline):
+    """Staff correct how a box hides something; players add and remove the rows."""
+
+    model = HiddenFeature
+    extra = 0
+    can_delete = False
+    fields = ["trait", "marking", "scar_template", "how"]
+    readonly_fields = ["trait", "marking", "scar_template"]
+
+    def has_add_permission(self, request, obj=None):  # noqa: ARG002
+        return False
+
+
+@admin.register(DetailsBox)
+class DetailsBoxAdmin(EditOnlyAdmin):
+    list_display = ["id", "persona", "disguise_form"]
+    list_select_related = ["persona", "disguise_form"]
+    search_fields = ["persona__name", "disguise_form__character__character__db_key"]
+    readonly_fields = ["persona", "disguise_form"]
+    raw_id_fields = ["persona", "disguise_form"]
+    inlines = [HiddenFeatureInline]
+
+
+@admin.register(PersonaTraitDescriptor)
+class PersonaTraitDescriptorAdmin(admin.ModelAdmin):
+    """Staff correct a player's text. A row with no shown option cannot be blanked."""
+
+    list_display = ["persona", "trait", "option", "text"]
+    list_select_related = ["persona", "trait", "option__trait"]
+    list_filter = ["trait"]
+    search_fields = ["persona__name", "text"]
+    readonly_fields = ["persona", "trait"]
+    raw_id_fields = ["persona"]
+    autocomplete_fields = ["option"]
+
+    def has_add_permission(self, request):  # noqa: ARG002
+        return False
+
+
+@admin.register(LookOutcomeAward)
+class LookOutcomeAwardAdmin(admin.ModelAdmin):
+    list_display = ["outcome_tier", "detail_chance_percent"]
+    list_select_related = ["outcome_tier"]
+    ordering = ["outcome_tier__success_level"]

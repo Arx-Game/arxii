@@ -419,9 +419,10 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     plus seven nullable target FKs, `target_relationship_type` / `former_relationship_type`,
     `soul_tether_role`, `trait_type`, `resonance` / `affinity`, `min_thread_level`,
     `required_resonance_points`, `required_facet`, `value`, `requires`, `condition_template`,
-    `flat_intensity_delta`, `narrative_snippet`, `creation_point_cost`), `ThreadPerkLimit`,
+    `flat_intensity_delta`, `look_text`, `sight_text`, `creation_point_cost`), `ThreadPerkLimit`,
     `ThreadPerkConfig` (`refund_ap_cost`), `ThreadPerkHolding` (`held()` leaves refunded rows
-    out; `points_spent`, `custom_name`, `custom_description`), `ThreadPerkDamageProfile` /
+    out; `points_spent`, `custom_name`, `custom_description`, `custom_look_text`,
+    `custom_sight_text`), `ThreadPerkShown`, `ThreadPerkDamageProfile` /
     `ThreadPerkAppliedCondition` (the cast payload). It replaces the vow pick budget and the
     Rite of Re-swearing, the signature bonus (`SignatureMotifBonus`, `Thread.signature_bonus`)
     and the crossing option offer (`CrossingOption`, `CrossingChoice`, `PendingCrossingOffer`);

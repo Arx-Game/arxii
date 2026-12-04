@@ -2723,7 +2723,7 @@ class ThreadPerkProbeTests(TestCase):
 
         ThreadPerkFactory(name="Any thread intensity", flat_intensity_delta=2)
         ThreadPerkFactory(
-            name="Technique line", target_kind=TargetKind.TECHNIQUE, narrative_snippet="Sparks."
+            name="Technique line", target_kind=TargetKind.TECHNIQUE, sight_text="Sparks."
         )
         ThreadPerkDamageProfileFactory(perk=ThreadPerkFactory(name="Any thread damage"))
         ThreadPerkAppliedConditionFactory(
@@ -2743,7 +2743,7 @@ class ThreadPerkProbeTests(TestCase):
         )
 
         VowFocusPickFactory(name="Vow intensity", flat_intensity_delta=3)
-        ThreadPerkFactory(name="Trait line", target_kind=TargetKind.TRAIT, narrative_snippet="Hm.")
+        ThreadPerkFactory(name="Trait line", target_kind=TargetKind.TRAIT, sight_text="Hm.")
         ThreadPerkDamageProfileFactory(
             perk=ThreadPerkFactory(name="Facet damage", target_kind=TargetKind.FACET)
         )

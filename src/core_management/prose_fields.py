@@ -80,8 +80,14 @@ PROSE_FIELD_NAMES = frozenset(
         "mechanical_description",
         "mechanics_content",
         "narration_snippet",
-        # #4458: the clause a thread perk adds to a cast line the room reads.
+        # The room line of a narrative-only thread pull effect.
         "narrative_snippet",
+        # #5403: what a viewer reads of a thread perk's holder.
+        "look_text",
+        # #5403: the line a trait adds under Oddities on a species that lacks it.
+        "oddity_line",
+        # #5403: what a viewer with magical sight reads (was the perk's cast clause).
+        "sight_text",
         "hit_narration",
         "miss_narration",
         "narrative_prose",

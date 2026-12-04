@@ -1,5 +1,5 @@
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MaxValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -7,9 +7,16 @@ from django.utils.functional import cached_property
 from core.managers import GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
-from world.forms.constants import AlternateSelfRevertKind, MarkingKind, MarkingSource
+from world.forms.constants import (
+    AlternateSelfRevertKind,
+    LookResultKind,
+    MarkingKind,
+    MarkingSource,
+)
 from world.items.constants import BodyRegion
+from world.scenes.constants import PersonaType
 from world.species.models import Species
 
 SCENES_PERSONA_FK = "arxii.Persona"
@@ -107,8 +114,11 @@ class Build(NaturalKeyMixin, SharedMemoryModel):
         return self.display_name
 
 
-class FormTrait(NaturalKeyMixin, SharedMemoryModel):
-    """Definition of a physical characteristic type (e.g., hair_color, ear_type)."""
+class FormTrait(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+    """Definition of a physical characteristic type (e.g., hair_color, ear_type).
+
+    Credited because ``oddity_line`` is player-facing prose a staff member writes (#5403).
+    """
 
     name = models.CharField(max_length=50, unique=True, help_text="Internal key")
     display_name = models.CharField(max_length=100, help_text="Display name for UI")
@@ -147,6 +157,15 @@ class FormTrait(NaturalKeyMixin, SharedMemoryModel):
             "normalized layer stays honest under concealment the way Multihued does."
         ),
     )
+    body_region = models.CharField(
+        max_length=20,
+        choices=BodyRegion.choices,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Spot on the body",
+    )
+    oddity_line = models.CharField(max_length=200, blank=True, default="", db_default="")
 
     objects = NaturalKeyManager()
 
@@ -830,13 +849,17 @@ class TemporaryFormChange(SharedMemoryModel):
 
 
 class PersonaTraitDescriptor(SharedMemoryModel):
-    """A persona's free-text flavor for one appearance trait (red hair -> 'Crimson').
+    """What one persona shows for one appearance trait (red hair -> 'Crimson').
 
     Scoped per ``(persona, trait)`` so one shared physical form can read differently
-    under different personas. The descriptor is identity-bearing and therefore never
+    under different personas. The row is identity-bearing and therefore never
     auto-copied across a character's personas (the descriptor privacy invariant —
-    enforced once multi-persona creation lands, slice 2). Absence of a row means "no
-    descriptor": rendering falls back to the normalized option's display value.
+    enforced once multi-persona creation lands, slice 2). ``text`` is the player's free
+    text; blank text or no row means "no descriptor": rendering falls back to the
+    normalized option's display value. ``option`` is the option the persona shows in
+    place of the body's own (#5403), so a row has an option, a text or both. Clear the
+    text through ``world.forms.services.clear_trait_descriptor``, which keeps a row that
+    has a shown option.
     """
 
     persona = models.ForeignKey(
@@ -853,7 +876,16 @@ class PersonaTraitDescriptor(SharedMemoryModel):
     )
     text = models.CharField(
         max_length=120,
+        blank=True,
         help_text="Free-text flavor for the trait (e.g. 'Robin's-egg', 'Crimson').",
+    )
+    option = models.ForeignKey(
+        FormTraitOption,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="persona_descriptors",
+        verbose_name="Shown option",
     )
 
     class Meta:
@@ -861,9 +893,21 @@ class PersonaTraitDescriptor(SharedMemoryModel):
         ordering = ["persona", "trait"]
         verbose_name = "Persona Trait Descriptor"
         verbose_name_plural = "Persona Trait Descriptors"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(option__isnull=False) | ~models.Q(text=""),
+                name="persona_descriptor_option_or_text",
+                violation_error_message="Set a shown option or write a text.",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.persona}: {self.trait.display_name}='{self.text}'"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.option is not None and self.option.trait_id != self.trait_id:
+            raise ValidationError({"option": "This option belongs to another trait."})
 
 
 class AppearanceChangeLog(SharedMemoryModel):
@@ -990,3 +1034,222 @@ class CharacterKnownStyle(SharedMemoryModel):
 
     def __str__(self):
         return f"sheet {self.character_sheet_id} knows {self.option.display_name}"
+
+
+class DetailsBox(SharedMemoryModel):
+    """The physical details a persona or a disguise shows in place of the real ones (#5403).
+
+    Exactly one of ``persona`` or ``disguise_form`` is set. A primary persona has no box:
+    it reads the character sheet. A blank column is a line nobody filled in. What a box
+    shows for a trait is ``PersonaTraitDescriptor`` for a persona and
+    ``CharacterFormValue`` for a disguise, never a column here.
+    """
+
+    persona = models.OneToOneField(
+        SCENES_PERSONA_FK,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="details_box",
+    )
+    disguise_form = models.OneToOneField(
+        CharacterForm,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="details_box",
+    )
+    shown_species = models.ForeignKey(
+        Species,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="shown_on_boxes",
+    )
+    shown_gender = models.ForeignKey(
+        "arxii.Gender",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="shown_on_boxes",
+    )
+    shown_pronouns = models.ForeignKey(
+        "arxii.Pronouns",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="shown_on_boxes",
+    )
+    shown_age = models.PositiveSmallIntegerField(null=True, blank=True)
+    shown_height_band = models.ForeignKey(
+        HeightBand,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="shown_on_boxes",
+    )
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "details box"
+        verbose_name_plural = "details boxes"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(persona__isnull=False, disguise_form__isnull=True)
+                    | models.Q(persona__isnull=True, disguise_form__isnull=False)
+                ),
+                name="details_box_persona_or_disguise",
+                violation_error_message="A box belongs to one persona or one disguise.",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        if self.persona is not None:
+            return f"{self.persona.name}: details box"
+        return f"{self.disguise_form}: details box"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.persona is not None and self.persona.persona_type == PersonaType.PRIMARY:
+            raise ValidationError({"persona": "A primary persona has no details box."})
+        if self.disguise_form is not None and self.disguise_form.form_type != FormType.DISGUISE:
+            raise ValidationError({"disguise_form": "Only a disguise form has a details box."})
+
+
+class HiddenFeature(SharedMemoryModel):
+    """How one persona or disguise hides one trait, marking or mage scar (#5403).
+
+    A row names at most one of the three targets. A row with no target is one whose
+    target was deleted: the target columns are SET_NULL so the player's words stay.
+    """
+
+    box = models.ForeignKey(DetailsBox, on_delete=models.CASCADE, related_name="hidden_features")
+    trait = models.ForeignKey(
+        FormTrait,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="hidden_features",
+    )
+    marking = models.ForeignKey(
+        FormMarking,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="hidden_features",
+    )
+    scar_template = models.ForeignKey(
+        "arxii.MagicalAlterationTemplate",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="hidden_features",
+        verbose_name="Mage scar",
+    )
+    how = models.CharField(max_length=200, verbose_name="How hidden")
+
+    class Meta:
+        ordering = ["box", "pk"]
+        verbose_name = "hidden feature"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(trait__isnull=True, marking__isnull=True)
+                    | models.Q(trait__isnull=True, scar_template__isnull=True)
+                    | models.Q(marking__isnull=True, scar_template__isnull=True)
+                ),
+                name="hidden_feature_at_most_one_target",
+                violation_error_message="A hidden feature names one thing.",
+            ),
+            models.UniqueConstraint(
+                fields=["box", "trait"],
+                condition=models.Q(trait__isnull=False),
+                name="hidden_feature_one_per_trait",
+            ),
+            models.UniqueConstraint(
+                fields=["box", "marking"],
+                condition=models.Q(marking__isnull=False),
+                name="hidden_feature_one_per_marking",
+            ),
+            models.UniqueConstraint(
+                fields=["box", "scar_template"],
+                condition=models.Q(scar_template__isnull=False),
+                name="hidden_feature_one_per_scar",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"box {self.box_id}: {self.how}"
+
+
+class LookResult(SharedMemoryModel):
+    """One viewer's stored roll against one face, once per scene or per day (#5403).
+
+    ``day`` is set only where there is no scene. Which details a lower success shows is
+    not stored: it is drawn from this row. SQLite does not enforce the unique
+    constraint (``nulls_distinct``), so the writer uses ``get_or_create``.
+    """
+
+    viewer = models.ForeignKey(
+        CHARACTER_SHEET_MODEL, on_delete=models.CASCADE, related_name="look_results"
+    )
+    persona = models.ForeignKey(
+        SCENES_PERSONA_FK, on_delete=models.CASCADE, related_name="look_results"
+    )
+    disguise_form = models.ForeignKey(
+        CharacterForm,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="look_results",
+    )
+    scene = models.ForeignKey(
+        "arxii.Scene",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="look_results",
+    )
+    day = models.DateField(null=True, blank=True)
+    kind = models.CharField(max_length=10, choices=LookResultKind.choices)
+    success_level = models.SmallIntegerField()
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "look result"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["viewer", "persona", "disguise_form", "scene", "day", "kind"],
+                nulls_distinct=False,
+                name="look_result_one_per_face_per_scene_or_day",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(scene__isnull=False, day__isnull=True)
+                    | models.Q(scene__isnull=True, day__isnull=False)
+                ),
+                name="look_result_scene_or_day",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"sheet {self.viewer_id} {self.kind} persona {self.persona_id}"
+
+
+class LookOutcomeAward(OutcomeTierAward):
+    """The chance each hidden detail shows at one check outcome of a look (#5403).
+
+    A missing row shows nothing.
+    """
+
+    detail_chance_percent = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)],
+        verbose_name="Chance per detail (percent)",
+    )
+
+    class Meta(OutcomeTierAward.Meta):
+        verbose_name = "look outcome award"
+
+    def __str__(self) -> str:
+        return f"{self.outcome_tier.name}: {self.detail_chance_percent}%"

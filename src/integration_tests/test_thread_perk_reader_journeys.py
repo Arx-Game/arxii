@@ -120,7 +120,7 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
 
     @staticmethod
     def perk(name: str, *, delta: int, snippet: str, mark):
-        perk = ThreadPerkFactory(name=name, flat_intensity_delta=delta, narrative_snippet=snippet)
+        perk = ThreadPerkFactory(name=name, flat_intensity_delta=delta, sight_text=snippet)
         ThreadPerkAppliedConditionFactory(
             perk=perk,
             condition=mark,

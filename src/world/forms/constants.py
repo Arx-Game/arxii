@@ -94,3 +94,10 @@ class AlternateSelfRevertKind(models.TextChoices):
 
     AUTOMATIC = "automatic", "Reverts when Audere ends"
     TALKED_DOWN = "talked_down", "Must be talked down"
+
+
+class LookResultKind(models.TextChoices):
+    """Which one-per-scene roll a ``LookResult`` records (#5403)."""
+
+    LOOK = "look", "Look"
+    IDENTIFY = "identify", "Identify"

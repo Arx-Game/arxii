@@ -811,7 +811,7 @@ gate on which perks open at which thread depth.
   active perks' `ThreadPerkDamageProfile` rows; `CombatTechniqueResolver._apply_damage`
   (`world/combat/services.py`) appends them to the technique's own profiles before resolving.
 - **Narration:** `resolve_perk_snippet(character, technique)` is the cosmetic clause of the
-  costliest active perk with a snippet, shared by the non-combat cast pose
+  costliest active perk with a `sight_text`, shared by the non-combat cast pose
   (`render_cast_outcome_narration`, `narration.py`) and the combat OUTCOME narration.
   `costliest_active_perk` names that perk beside the technique on the spellbook and the sheet
   (`technique_signature_payload`, `services/technique_forms.py`; the payload keys keep the

@@ -388,7 +388,6 @@ def technique_perk_payload(
         description=perk.description,
         custom_name=shown_name if shown_name != perk.name else "",
         custom_description=shown_description if shown_description != perk.description else "",
-        narrative_snippet=perk.narrative_snippet,
         intensity_delta=perk.flat_intensity_delta,
     )
 

@@ -9,7 +9,7 @@ on top of the technique's own payload:
   path);
 - the perk's ``flat_intensity_delta`` folds into the resolved cast intensity via
   ``use_technique(power_intensity_bonus=...)``;
-- the perk's staff ``narrative_snippet`` ends the outcome pose.
+- the perk's staff ``sight_text`` ends the outcome pose.
 
 The landing test forces a deterministic successful resolution (the per-character
 magic check otherwise botches ~half the time — see ``test_dispel_cast_e2e``). It
@@ -73,7 +73,7 @@ class PerkCastMixin(CastScenarioMixin):
         condition=None,
         target_kind=ConditionTargetKind.SELF,
         flat_intensity_delta=0,
-        narrative_snippet="",
+        sight_text="",
     ):
         technique = make_benign_castable_technique()
         grant_technique(self.caster, technique)
@@ -82,7 +82,7 @@ class PerkCastMixin(CastScenarioMixin):
         perk = ThreadPerkFactory(
             name="Held Strike",
             flat_intensity_delta=flat_intensity_delta,
-            narrative_snippet=narrative_snippet,
+            sight_text=sight_text,
         )
         if condition is not None:
             ThreadPerkAppliedConditionFactory(
@@ -191,10 +191,8 @@ class PerkCastNarrationTests(PerkCastMixin):
     """Cosmetic perk narration on the cast outcome pose (SQLite-fast, deterministic)."""
 
     def test_perk_narration_contains_snippet(self):
-        """The cast outcome pose text contains the perk's narrative_snippet."""
-        technique, _perk = self._hold_perk(
-            narrative_snippet="spectral webs shimmer through the air"
-        )
+        """The cast outcome pose text contains the perk's sight_text."""
+        technique, _perk = self._hold_perk(sight_text="spectral webs shimmer through the air")
         cast = request_technique_cast(
             scene=self.scene,
             initiator_persona=self.caster,
@@ -204,7 +202,7 @@ class PerkCastNarrationTests(PerkCastMixin):
         self.assertIn(
             "spectral webs shimmer through the air",
             cast.outcome_interaction.content,
-            "The outcome pose must contain the perk's narrative_snippet.",
+            "The outcome pose must contain the perk's sight_text.",
         )
 
     def test_technique_without_a_perk_has_no_perk_snippet_in_pose(self):

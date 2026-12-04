@@ -179,11 +179,6 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
               <span className="font-medium">Custom description:</span> {perk.custom_description}
             </p>
           )}
-          {perk.narrative_snippet && (
-            <span className="block text-xs italic text-muted-foreground">
-              {perk.narrative_snippet}
-            </span>
-          )}
         </div>
       ))}
 

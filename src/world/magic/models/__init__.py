@@ -197,6 +197,7 @@ from world.magic.models.perks import (
     ThreadPerkDamageProfile,
     ThreadPerkHolding,
     ThreadPerkLimit,
+    ThreadPerkShown,
 )
 
 # a scene's memory of a character's stage against a place condition (#3771)
@@ -609,6 +610,7 @@ __all__ = [
     "ThreadPerkDamageProfile",
     "ThreadPerkHolding",
     "ThreadPerkLimit",
+    "ThreadPerkShown",
     "ThreadPullCost",
     "ThreadPullEffect",
     "ThreadResonance",

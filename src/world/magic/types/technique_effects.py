@@ -170,7 +170,6 @@ class TechniquePerkPayload(TypedDict):
     description: str
     custom_name: str
     custom_description: str
-    narrative_snippet: str
     intensity_delta: int
 
 

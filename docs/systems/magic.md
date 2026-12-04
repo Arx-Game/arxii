@@ -2015,7 +2015,8 @@ and `VowStatScaling` stayed valid; natural key is `name`; credited content; disc
 | `value`, `ThreadPerkLimit` rows | The cost is `perk_cost(perk)`, never stored: `price_for(value, limits)`, the same formula vow picks used. A perk with no limits costs its value. |
 | `requires` (self FK, PROTECT) | A perk the thread must already hold. An upgrade names the earlier perk here; staff set the upgrade's value to the extra it adds. A perk cannot require itself. |
 | `condition_template` (one-to-one) | The condition put on the holder while the perk is active. One perk per template. |
-| `flat_intensity_delta`, `narrative_snippet`, `ThreadPerkDamageProfile`, `ThreadPerkAppliedCondition` | The cast payload a perk on a technique thread carries. `narrative_snippet` is the staff clause a cast line shows the room. |
+| `flat_intensity_delta`, `sight_text`, `ThreadPerkDamageProfile`, `ThreadPerkAppliedCondition` | The cast payload a perk on a technique thread carries. `sight_text` (was `narrative_snippet`, #5403) is staff text a cast line still shows the room. |
+| `look_text`, `ThreadPerkHolding.custom_look_text` / `custom_sight_text`, `ThreadPerkShown` | Storage for how a perk looks (#5403): staff and player lines for the eye and for magical sight, and the personas a held perk is switched on for. |
 | `creation_point_cost`, `discovery_achievement`, `codex_entry` | Creation points to take it in character creation (blank means not offered there), the achievement fired for the first holder, and the codex entry a holder learns of. |
 | Requirement rows | `AbstractUnlockRequirement` has a fifth target, `thread_perk`, so every requirement kind can gate a perk (see `docs/systems/progression.md`). A perk with an unmet requirement is hidden from the player. |
 
@@ -2119,7 +2120,7 @@ profiles, `apply_perk_conditions` applies every applied condition through the sh
 `apply_technique_conditions` seam (so the consent check still runs, and the offer line reads
 "Their perk {name} also offers ..." via `NudgeSource.THREAD_PERK`), `perk_offering_condition`
 reads back which perk offered a held condition, and `resolve_perk_snippet` returns the staff
-`narrative_snippet` of the costliest active perk (cost is `points_spent`; never her own text,
+`sight_text` of the costliest active perk (cost is `points_spent`; never her own text,
 because the room reads the cast line). Effect rows authored on a sub-role with no `focus_pick`
 already reach every member who holds that sub-role, which is how staff give a perk outright.
 

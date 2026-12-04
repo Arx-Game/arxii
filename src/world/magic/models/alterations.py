@@ -14,6 +14,7 @@ from django.db.models import Q
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from world.items.constants import BodyRegion
 from world.magic.constants import AlterationKind, AlterationTier, PendingAlterationStatus
 from world.magic.models.affinity import Affinity, Resonance
 from world.magic.models.techniques import Technique
@@ -91,6 +92,17 @@ class MagicalAlterationTemplate(NaturalKeyMixin, SharedMemoryModel):
         default=False,
         help_text="Shows through normal clothing? Required True at tier 4+.",
     )
+    marks_body = models.BooleanField(default=True, db_default=True, verbose_name="Marks the body")
+    # Blank on a scar that marks the body means "not placed yet": it shows whatever is
+    # worn (#5403).
+    body_region = models.CharField(
+        max_length=20,
+        choices=BodyRegion.choices,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Spot on the body",
+    )
     authored_by = models.ForeignKey(
         "accounts.AccountDB",
         on_delete=models.SET_NULL,
@@ -162,6 +174,11 @@ class MagicalAlterationTemplate(NaturalKeyMixin, SharedMemoryModel):
                     & Q(stage_threshold__isnull=False)
                 )
                 | ~Q(kind=AlterationKind.CORRUPTION_TWIST),
+            ),
+            models.CheckConstraint(
+                name="alteration_template_unmarked_has_no_spot",
+                condition=Q(marks_body=True) | Q(body_region=""),
+                violation_error_message="A scar that marks no body has no spot.",
             ),
         ]
 

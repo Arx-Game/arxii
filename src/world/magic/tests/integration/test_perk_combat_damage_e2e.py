@@ -130,7 +130,7 @@ class PerkCombatNarrationE2ETests(TestCase):
         CharacterTechniqueFactory(character=sheet, technique=technique)
 
         perk = ThreadPerkFactory(
-            name="Combat Narration Perk", narrative_snippet="webs of shimmering silk unfurl"
+            name="Combat Narration Perk", sight_text="webs of shimmering silk unfurl"
         )
         thread = Thread.objects.create(
             owner=sheet,
