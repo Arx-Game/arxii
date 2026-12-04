@@ -12,10 +12,11 @@ Three operations:
   original target_node FKs — the copy is "stuck" until the author
   re-wires. Useful for "duplicate this branch's entry point and edit".
 - ``copy_subtree`` — duplicate a node + every downstream node reachable
-  via route target_node FKs (BFS), all within the same template. All
-  routes within the copied closure are re-pointed to the corresponding
-  copies. Because the closure is full-reachability, there are no
-  "external" routes — every routes' target is also copied. (If you want
+  via route, candidate, branch and track targets (BFS), all within the
+  same template. All those targets within the copied closure are
+  re-pointed to the corresponding copies. Because the closure is
+  full-reachability, there are no "external" targets — every target in
+  the template is also copied. (If you want
   a narrower copy that DOES leave external routes, that's a future
   enhancement; the design called for that escape valve but the
   full-closure semantics make it unnecessary today.)
@@ -405,7 +406,7 @@ def copy_node(source: MissionNode, *, new_key: str) -> MissionNode:
 
 
 def _reachable_closure(source: MissionNode) -> dict[int, MissionNode]:
-    """BFS from ``source`` along route + candidate target_node FKs.
+    """BFS from ``source`` along route, candidate, branch and track targets.
 
     Only follows targets within the same template (defense — the model
     doesn't enforce same-template, but the authoring design assumes it).
@@ -416,7 +417,14 @@ def _reachable_closure(source: MissionNode) -> dict[int, MissionNode]:
     queue: deque[MissionNode] = deque([source])
     while queue:
         node = queue.popleft()
+        _enqueue_target(
+            node.track_success_target_id, node.track_success_target, source, reachable, queue
+        )
+        _enqueue_target(
+            node.track_failure_target_id, node.track_failure_target, source, reachable, queue
+        )
         for option in node.options.all():
+            _enqueue_target(option.branch_target_id, option.branch_target, source, reachable, queue)
             for route in option.routes.all():
                 _enqueue_target(route.target_node_id, route.target_node, source, reachable, queue)
                 for cand in route.candidates.all():
@@ -445,8 +453,8 @@ def copy_subtree(source: MissionNode, *, new_key_prefix: str) -> MissionNode:
     """Duplicate ``source`` and every downstream node within the same template.
 
     Reachability is the full BFS closure (see ``_reachable_closure``).
-    Routes within the copy are re-pointed to the corresponding copies;
-    by definition the closure has no external routes.
+    Targets within the copy are re-pointed to the corresponding copies;
+    by definition the closure has no external targets in this template.
     """
     reachable = _reachable_closure(source)
     # First pass — clone every node so the node_map is complete before

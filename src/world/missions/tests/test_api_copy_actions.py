@@ -594,3 +594,48 @@ class CopyKeepsRoutePayoutsTests(TestCase):
             (copied.magnitude, copied.contract_holder_only), (RenownMagnitude.values[0], False)
         )
         self.assertEqual(list(copied.archetypes.all()), [archetype])
+
+
+@tag("regression")
+class CopySubtreeFollowsBranchAndTrackTargetsTests(TestCase):
+    """Regression for #5405.
+
+    A node reached only through a branch target or a track target is part of the subtree.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.staff = AccountFactory(username="staff-copy-reach", is_staff=True)
+        cls.template = MissionTemplateFactory(name="reach-tmpl")
+        won = MissionNodeFactory(template=cls.template, key="won")
+        lost = MissionNodeFactory(template=cls.template, key="lost")
+        track = MissionNodeFactory(
+            template=cls.template,
+            key="track",
+            track_successes=1,
+            track_failures=1,
+            track_success_target=won,
+            track_failure_target=lost,
+        )
+        cls.start = MissionNodeFactory(template=cls.template, key="start")
+        MissionOptionFactory(node=cls.start, key="door", branch_target=track)
+
+    def test_the_subtree_copies_them_and_points_at_the_copies(self) -> None:
+        client = APIClient()
+        client.force_authenticate(self.staff)
+
+        response = client.post(
+            f"/api/missions/nodes/{self.start.pk}/copy-subtree/",
+            {"new_key_prefix": "w"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        copies = {
+            node.key: node
+            for node in MissionNode.objects.filter(template=self.template, key__startswith="w-")
+        }
+        self.assertEqual(set(copies), {"w-start", "w-track", "w-won", "w-lost"})
+        self.assertEqual(copies["w-start"].options.get().branch_target, copies["w-track"])
+        self.assertEqual(copies["w-track"].track_success_target, copies["w-won"])
+        self.assertEqual(copies["w-track"].track_failure_target, copies["w-lost"])
