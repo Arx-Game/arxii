@@ -60,6 +60,8 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePersonaSearch } from '@/roster/usePersonaSearch';
+import { ApiError } from '@/lib/errors';
+import { cn } from '@/lib/utils';
 import type { LethalDuelTier, OpponentTier, PaceMode, RiskLevel, StakesLevel } from '../api';
 import {
   useAddOpponent,
@@ -588,6 +590,45 @@ function AddOpponentDialog({
   );
 }
 
+/**
+ * The opponent's level (#5405). Left blank, the server gives it the level shown in grey:
+ * the named NPC's or creature's own, else the scene's.
+ */
+function OpponentLevelField({
+  id,
+  value,
+  onChange,
+  blankLevel,
+  refusal,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  blankLevel: number | undefined;
+  refusal?: string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>Level</Label>
+      <Input
+        id={id}
+        type="number"
+        className={cn('w-28', refusal && 'border-destructive')}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={blankLevel === undefined ? undefined : String(blankLevel)}
+        aria-invalid={refusal ? true : undefined}
+        data-testid={id}
+      />
+      {refusal && (
+        <p role="alert" className="text-sm text-destructive">
+          {refusal}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function FreehandOpponentForm({
   encounterId,
   positions,
@@ -602,19 +643,32 @@ function FreehandOpponentForm({
   const [threatPoolId, setThreatPoolId] = useState<number | null>(null);
   const [positionId, setPositionId] = useState<number | null>(null);
   const [personaId, setPersonaId] = useState<number | null>(null);
+  const [level, setLevel] = useState('');
 
   const { data: pools = [] } = useThreatPools();
-  const { data: defaults } = useOpponentDefaults(encounterId, tier);
+  const { data: defaults } = useOpponentDefaults(encounterId, tier, { personaId });
   const { data: namedNpcs = [] } = usePlacementPersonas({ encounter: encounterId });
   const { mutate, isPending, error, isError } = useAddOpponent(encounterId);
   // A named NPC brings its own name; the server uses it when the name is left blank.
   const nameOk = name.trim() !== '' || personaId !== null;
+  // A refused level is shown under its own field; anything else stays at the foot of the form.
+  const fieldErrors = error instanceof ApiError ? error.fieldErrors : null;
+  const levelRefusal = fieldErrors?.level?.join(' ');
+  const onlyLevelRefused =
+    levelRefusal !== undefined && Object.keys(fieldErrors ?? {}).length === 1;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!nameOk || threatPoolId === null) return;
     mutate(
-      { name: name.trim(), tier, threatPoolId, positionId, personaId },
+      {
+        name: name.trim(),
+        tier,
+        threatPoolId,
+        positionId,
+        personaId,
+        ...(level !== '' ? { level: Number(level) } : {}),
+      },
       {
         onSuccess: onDone,
         onError: () => {
@@ -676,6 +730,14 @@ function FreehandOpponentForm({
         </Select>
       </div>
 
+      <OpponentLevelField
+        id="add-opponent-level"
+        value={level}
+        onChange={setLevel}
+        blankLevel={defaults?.blank_level}
+        refusal={levelRefusal}
+      />
+
       {defaults && (
         <div
           className="rounded border border-border bg-muted/30 p-2 text-xs"
@@ -733,7 +795,7 @@ function FreehandOpponentForm({
         </div>
       )}
 
-      {isError && (
+      {isError && !onlyLevelRefused && (
         <p role="alert" className="text-sm text-destructive" data-testid="add-opponent-error">
           {error instanceof Error ? error.message : 'Failed to add opponent.'}
         </p>
@@ -774,8 +836,15 @@ function BestiarySpawnForm({
   const [search, setSearch] = useState('');
   const [templateName, setTemplateName] = useState<string | null>(null);
   const [positionId, setPositionId] = useState<number | null>(null);
+  const [level, setLevel] = useState('');
+  // A refused dispatch still resolves 200, so its sentence is kept here for the error area.
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   const { data: templates = [] } = useCreatureTemplates(search);
+  const template = templates.find((t) => t.name === templateName);
+  const { data: defaults } = useOpponentDefaults(encounterId, template?.tier ?? null, {
+    creatureTemplateId: template?.id ?? null,
+  });
 
   const activeCharacterName = useAppSelector((state) => state.game.active);
   const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
@@ -791,12 +860,13 @@ function BestiarySpawnForm({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit || templateName === null) return;
+    setRefusal(null);
     mutate(
-      { template: templateName, positionId },
+      { template: templateName, positionId, ...(level !== '' ? { level: Number(level) } : {}) },
       {
         onSuccess: (result) => {
           if (isDispatchFailure(result)) {
-            toast.error(result.message ?? 'Failed to spawn creature.');
+            setRefusal(result.message ?? 'Failed to spawn creature.');
             return;
           }
           onDone();
@@ -859,15 +929,22 @@ function BestiarySpawnForm({
         </div>
       )}
 
+      <OpponentLevelField
+        id="spawn-creature-level"
+        value={level}
+        onChange={setLevel}
+        blankLevel={defaults?.blank_level}
+      />
+
       {characterId === null && (
         <p className="text-xs text-muted-foreground" data-testid="spawn-creature-no-character">
           No active character to spawn as.
         </p>
       )}
 
-      {isError && (
+      {(isError || refusal !== null) && (
         <p role="alert" className="text-sm text-destructive" data-testid="spawn-creature-error">
-          {error instanceof Error ? error.message : 'Failed to spawn creature.'}
+          {refusal ?? (error instanceof Error ? error.message : 'Failed to spawn creature.')}
         </p>
       )}
 
