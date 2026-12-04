@@ -347,7 +347,7 @@ ensure_scene_participation(scene, character)
 
 A check with no target is measured from the scene's level. `Scene.level` is a nullable column
 (1 to 30) for a one-off scene. `world/scenes/level_services.py` answers it: `scene_level(scene)`
-is the running beat's `target_level`, else `Scene.level`, else 1; `scene_for_character(character)`
+is `Scene.level`, else the running beat's `target_level`, else 1; `scene_for_character(character)`
 finds the scene of the character's active fight, else battle, else room.
 
 - **Who sets it:** the scene's GM (owner or not) and staff, through
@@ -357,7 +357,8 @@ finds the scene of the character's active fight, else battle, else room.
   rank limit (`check_level_refusal`).
 - **What the web reads:** the scene detail carries `level`, `beat_level` and
   `viewer_can_set_level`; a viewer who may not set the level reads no number. The scene header's
-  edit form shows a "Level" field, locked while the running beat has a level.
+  edit form shows a "Level" field. While the running beat has a level, a blank field shows it as a
+  grey number and uses it; a typed level replaces it until the field is cleared.
 
 ---
 

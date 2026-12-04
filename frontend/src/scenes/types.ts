@@ -181,7 +181,7 @@ export interface SceneDetail extends SceneListItem {
    * players see difficulty words, never numbers.
    */
   level?: number | null;
-  /** The running beat's level, which outranks `level`; only a viewer who may set it reads it. */
+  /** The running beat's level, used while `level` is null; only a viewer who may set it reads it. */
   beat_level?: number | null;
   /** True for staff and for a GM of the scene (#5405). Absent reads as false. */
   viewer_can_set_level?: boolean;

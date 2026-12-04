@@ -1,6 +1,6 @@
 """What level a scene is played at (#5405).
 
-A scene's level is the running story beat's target level, else the level a GM set on the scene,
+A scene's level is the level a GM set on the scene, else the running story beat's target level,
 else 1. A check with no target is measured from it, never from the level of whoever rolls.
 """
 
@@ -17,13 +17,15 @@ if TYPE_CHECKING:
 
 
 def scene_level(scene: Scene | None) -> int:
-    """The running beat's target level, else the scene's own level, else 1."""
+    """The level a GM typed on the scene, else the running beat's target level, else 1."""
     if scene is None:
         return 1
+    if scene.level:
+        return int(scene.level)
     beat = running_beat_for_scene(scene)
     if beat is not None and beat.target_level:
         return int(beat.target_level)
-    return int(scene.level or 1)
+    return 1
 
 
 def scene_for_character(character: ObjectDB) -> Scene | None:  # noqa: OBJECTDB_PARAM - any acting body

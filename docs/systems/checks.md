@@ -1056,8 +1056,8 @@ A difficulty is never scaled to the level of the character who rolls. A check wi
 it takes the level of the thing rolled against, else of the scene, else 1. The exceptions are
 listed under "Unchanged" below.
 
-- **The scene's level** (`world/scenes/level_services.py`): `scene_level(scene)` is the running
-  beat's `target_level`, else `Scene.level`, else 1. `scene_for_character(character)` finds the
+- **The scene's level** (`world/scenes/level_services.py`): `scene_level(scene)` is
+  `Scene.level`, else the running beat's `target_level`, else 1. `scene_for_character(character)` finds the
   scene of the character's active fight, else battle, else room, and
   `level_for_character_scene(character)` is that scene's level.
 - **A character rolled against** counts at their own level. A player character who is read or

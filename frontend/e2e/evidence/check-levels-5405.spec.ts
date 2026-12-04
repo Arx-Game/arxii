@@ -199,14 +199,26 @@ test.describe('A check gets its difficulty from a level (#5405)', () => {
     await page.context().close();
   });
 
-  test('screen 1: a story beat of level 6 locks the field', async ({ browser }, testInfo) => {
+  test('screen 1: a story beat of level 6 is the default, and a typed level replaces it', async ({
+    browser,
+  }, testInfo) => {
     const seed = readSeed();
     const page = await gmPage(browser, seed);
     const form = await openHeaderEditor(page, seed.beat_scene_id);
-    await expect(form.locator('input#level')).toBeDisabled();
-    await expect(form.locator('input#level')).toHaveValue('6');
+    const level = form.locator('input#level');
+    await expect(level).toBeEnabled();
+    await expect(level).toHaveValue('');
+    await expect(level).toHaveAttribute('placeholder', '6');
     await expect(form).toContainText('Set by the story beat.');
-    await shot(testInfo, '01d-scene-header-locked-by-beat.png', page);
+    await shot(testInfo, '01d-scene-header-beat-default.png', page);
+
+    await level.fill('3');
+    await expect(form).not.toContainText('Set by the story beat.');
+    await shot(testInfo, '01e-scene-header-beat-overridden.png', page);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(level).toBeHidden();
+    const reopened = await openHeaderEditor(page, seed.beat_scene_id);
+    await expect(reopened.locator('input#level')).toHaveValue('3');
     await page.context().close();
   });
 

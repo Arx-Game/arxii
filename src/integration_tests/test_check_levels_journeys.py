@@ -246,8 +246,7 @@ class ASceneHasALevel(JourneyCase):
         self.assertEqual(self.read_called_check("normal"), GM_WORDS["normal"])
         self.assertEqual(self.call_preview()["story_level"], 1)
 
-    def test_a_beats_level_wins_over_the_scenes(self) -> None:
-        self.assert_level_set(self.gm_account, 2)
+    def test_a_beats_level_applies_until_the_gm_types_one(self) -> None:
         beat = BeatFactory(episode__chapter__story=StoryFactory(), target_level=4)
         self.scene.running_beat = beat
         self.scene.save(update_fields=["running_beat"])
@@ -257,8 +256,15 @@ class ASceneHasALevel(JourneyCase):
         detail = self.api(self.gm_account).get(f"/api/scenes/{self.scene.pk}/").json()
         self.assertEqual(
             (detail["level"], detail["beat_level"], detail["viewer_can_set_level"]),
-            (2, 4, True),
+            (None, 4, True),
         )
+
+        self.assert_level_set(self.gm_account, 2)
+        self.assertEqual(self.call_preview()["story_level"], 2)
+
+        cleared = self.set_level(self.gm_account, None)
+        self.assertEqual(cleared.status_code, status.HTTP_200_OK, cleared.content)
+        self.assertEqual(self.call_preview()["story_level"], 4)
 
     def test_a_junior_gm_is_held_to_her_ranks_limit_and_staff_are_not(self) -> None:
         refused = self.set_level(self.gm_account, 8)
@@ -308,7 +314,9 @@ class ASceneHasALevel(JourneyCase):
         self.assertEqual(self.shown_levels(), {"Brute": 4})
         self.assertEqual(self.blank_level(self.gm_account), 6)
 
-        # A beat's level has no limit, and an opponent's stops at 30.
+        # With the typed level cleared, the beat's applies. It has no limit, and an opponent's
+        # stops at 30.
+        self.set_level(AccountFactory(is_staff=True), None)
         beat = BeatFactory(episode__chapter__story=StoryFactory(), target_level=40)
         self.scene.running_beat = beat
         self.scene.save(update_fields=["running_beat"])

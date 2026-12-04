@@ -1558,7 +1558,7 @@ Check resolution engine — converts trait values to ranks and rolls against res
   `GM_WORD_RANK_GAPS` (`world/scenes/action_constants.py`). Each of the six stored words is a rank
   gap from a level, and `gm_word_difficulty` is the only way from a word and a level to points.
 - **What level a check is pitched at (#5405):** `world/scenes/level_services.py` (`scene_level`:
-  the running beat's `target_level`, else `Scene.level`, else 1; `scene_for_character`;
+  `Scene.level`, else the running beat's `target_level`, else 1; `scene_for_character`;
   `level_for_character_scene`) and `mission_level` (`world/missions/services/resolution.py`). A
   difficulty is never scaled to the roller. See "What level a check is pitched at" in
   [checks.md](checks.md).

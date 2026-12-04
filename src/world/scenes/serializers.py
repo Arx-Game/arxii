@@ -613,7 +613,7 @@ class SceneDetailSerializer(SceneListSerializer):
         return True
 
     def get_beat_level(self, obj: Scene) -> int | None:
-        """The running beat's target level, which outranks the scene's own (#5405).
+        """The running beat's target level, used while the scene has none of its own (#5405).
 
         A beat internal, so only a viewer who may set the level reads it.
         """

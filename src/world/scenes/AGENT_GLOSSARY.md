@@ -92,7 +92,7 @@ The stored difficulty word (`DifficultyChoice`: trivial / easy / normal / hard /
 _Avoid_: difficulty rating, target number (for the player-facing choice)
 
 **Scene level** (#5405):
-The level a scene's checks with no target are pitched at: the running story beat's target level, else the level a GM set on the scene (`Scene.level`), else 1 (`scene_level`). It has nothing to do with how strong the resonance in a room is, and it never changes an opponent's own level.
+The level a scene's checks with no target are pitched at: the level a GM set on the scene (`Scene.level`), else the running story beat's target level, else 1 (`scene_level`). It has nothing to do with how strong the resonance in a room is, and it never changes an opponent's own level.
 _Avoid_: story level (the label before #5405), party level, average level, room level
 
 **Highlight reel**:

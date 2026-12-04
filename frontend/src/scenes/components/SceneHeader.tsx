@@ -238,11 +238,7 @@ function sceneChanges(scene: SceneDetail, values: SceneFormValues): SceneChanges
   const changes: SceneChanges = scene.is_owner
     ? { name: values.name, description: values.description }
     : {};
-  if (
-    scene.viewer_can_set_level &&
-    scene.beat_level == null &&
-    values.level !== sceneFormValues(scene).level
-  ) {
+  if (scene.viewer_can_set_level && values.level !== sceneFormValues(scene).level) {
     changes.level = values.level === '' ? null : Number(values.level);
   }
   return changes;
@@ -251,7 +247,7 @@ function sceneChanges(scene: SceneDetail, values: SceneFormValues): SceneChanges
 export function SceneHeader({ scene, onRefresh }: Props) {
   const [editing, setEditing] = useState(false);
   const qc = useQueryClient();
-  const { register, handleSubmit, reset } = useForm<SceneFormValues>({
+  const { register, handleSubmit, reset, watch } = useForm<SceneFormValues>({
     defaultValues: sceneFormValues(scene),
   });
   useEffect(() => {
@@ -318,27 +314,16 @@ export function SceneHeader({ scene, onRefresh }: Props) {
             <label htmlFor="level" className="text-sm font-medium">
               Level
             </label>
-            {scene.beat_level != null ? (
-              <>
-                <Input
-                  key="beat-level"
-                  id="level"
-                  className="w-28 bg-muted"
-                  value={scene.beat_level}
-                  disabled
-                  readOnly
-                />
-                <p className="text-sm text-muted-foreground">Set by the story beat.</p>
-              </>
-            ) : (
-              <Input
-                key="scene-level"
-                id="level"
-                type="number"
-                className={cn('w-28', levelRefusal && 'border-destructive')}
-                aria-invalid={levelRefusal ? true : undefined}
-                {...register('level')}
-              />
+            <Input
+              id="level"
+              type="number"
+              className={cn('w-28', levelRefusal && 'border-destructive')}
+              aria-invalid={levelRefusal ? true : undefined}
+              placeholder={scene.beat_level == null ? undefined : String(scene.beat_level)}
+              {...register('level')}
+            />
+            {scene.beat_level != null && watch('level') === '' && (
+              <p className="text-sm text-muted-foreground">Set by the story beat.</p>
             )}
             {levelRefusal && (
               <p role="alert" className="text-sm text-destructive">

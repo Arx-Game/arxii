@@ -509,8 +509,8 @@ screen showed "difficulty 8".
   modifiers as size words). A recorded roll carries its rank gap and success level, so every
   Interaction payload carries `check_lines` and the feed draws a roll as a check line. One selection
   function draws every consequence, and one two-level wheel with one spin rule reaches everyone who can
-  see the roll's Interaction. A GM's six words are rank gaps from the running beat's target level, else
-  the roller's own level, and a GM sees the word each named roller will read before calling. Telnet
+  see the roll's Interaction. A GM's six words are rank gaps from the scene's level (the level a GM typed,
+  else the running beat's, else 1; #5405), and a GM sees the word each named roller will read before calling. Telnet
   prints the same check head, and a challenge that can kill asks the player to send the command again.
   A condition can be discovered, and an outcome applying an undiscovered one shows as hidden.
 - **Since #5405 (ADR-5405):** the word is measured from the scene's level (the running beat's
