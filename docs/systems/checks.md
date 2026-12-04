@@ -1072,6 +1072,9 @@ listed under "Unchanged" below.
   knockout, death, wound and waking settings on `VitalsConsequenceConfig`, dream peril, encounter
   aftermath rules, combat escalation pace, ceremony leak, the court-grant petition
   (`CourtGrantConfig.petition_levels_above_scene`, read at each petition), and proclamations.
+- **Evidence** gathering, disposing and examining are Normal at the level of the roller's scene,
+  plus `CrimeEvidence.quality` as extra points; a forgery also adds `tamper_quality`, the
+  forger's work (`evidence_difficulty`, `world/justice/evidence.py`).
 - **The flee setting** counts levels above the strongest active enemy, else the scene's level.
 - **GM limit:** `GMLevelCap.max_check_level` bounds the level a non-staff GM may set on a scene, a
   beat, an opponent or a mission's `level_band_min`, and the level of a listener post
@@ -1079,8 +1082,7 @@ listed under "Unchanged" below.
 - **Unchanged:** every roll that casts, breaks, resists, dispels or sees through a magic effect
   (issue #5424), which includes a covenant's emergency draw during a cast. Technique-carried
   social actions and magical disguises still read fixed points kept in their own private tables.
-  Holding breath is unchanged. Evidence gathering is also unchanged, and its question is still
-  open on #5405.
+  Holding breath is unchanged.
 
 ### The text form of a check (`world/checks/text.py`)
 

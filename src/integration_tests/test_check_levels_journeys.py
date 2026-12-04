@@ -21,6 +21,8 @@ Expected words, gaps and refusals come from the issue's rules, not from what the
 - A drink check is Normal at the scene's level, so a level 12 drinker in a scene with no level
   reads it as Trivial.
 - Searching for someone who sneaks shows no difficulty word: the hider is undiscovered.
+- Gathering, destroying and examining evidence are Normal at the scene's level, which is 1
+  with none declared. A forgery adds the forger's work on top of that.
 - A mission's checks sit at the bottom of its level range. A check staff mark Hard reads Hard
   to a character at that level and an easier word to a level 6 character; a check nobody
   marked reads Normal.
@@ -74,6 +76,10 @@ from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.items.factories import ItemInstanceFactory
 from world.items.models import ItemTemplate
+from world.justice.constants import EvidenceState
+from world.justice.factories import CrimeKindFactory
+from world.justice.models import CrimeEvidence
+from world.justice.services import tag_deed_crimes
 from world.magic.factories import CharacterAnimaFactory
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
@@ -83,11 +89,14 @@ from world.missions.factories import (
     MissionTemplateFactory,
 )
 from world.missions.services.run import staff_assign_mission
+from world.scenes.factories import SceneFactory
 from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.game_content.items import seed_consumable_catalog
 from world.seeds.investigation_checks import seed_investigation_check_content
 from world.seeds.modifier_values import seed_modifier_value_tables
+from world.seeds.security_checks import seed_security_check_content
+from world.societies.factories import LegendEntryFactory
 from world.stealth.services import is_sneaking
 from world.stories.factories import BeatFactory, StoryFactory
 from world.traits.factories import (
@@ -498,6 +507,55 @@ class ThingsThatHappenInAScene(JourneyCase):
             for _args, kwargs in self.mailbox(player).calls:
                 self.assertNotIn("roulette_result", kwargs)
                 self.assertNotIn("interaction", kwargs)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class EvidenceIsHandledAtTheScenesLevel(JourneyCase):
+    """Ysmay gathers, examines and destroys what a theft of hers left in the alley."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        seed_security_check_content()
+        self.alley = self.make_room("The Test Alley")
+        profile = RoomProfileFactory(objectdb=self.alley)
+        self.ysmay = self.make_player("Ysmay", room=self.alley)
+        fill_action_points(self.ysmay)
+        self.telnet(self.ysmay, "scene start")
+        self.scene = Scene.objects.active_for_room(self.alley).first()
+        theft = CrimeKindFactory(slug="theft", name="Theft")
+        deed = LegendEntryFactory(
+            persona=self.ysmay.sheet_data.primary_persona,
+            scene=SceneFactory(location=profile, is_active=False),
+        )
+        tag_deed_crimes(deed, [theft])
+        self.evidence = CrimeEvidence.objects.get(deed=deed)
+
+    def rolled(self, line: str) -> int:
+        """The difficulty Ysmay's command rolls against."""
+        with force_check_outcome(CheckOutcome.objects.get(name="Success")) as roll:
+            self.telnet(self.ysmay, line)
+        return roll.target_difficulty
+
+    def set_scene_level(self, level: int) -> None:
+        self.scene.level = level
+        self.scene.save(update_fields=["level"])
+
+    def test_gathering_and_destroying_follow_the_scenes_level(self) -> None:
+        # Normal is one rank below the level's own: 0 points at level 1, level 2's 26 at 3.
+        self.assertEqual(self.rolled(f"evidence gather {self.evidence.pk}"), 0)
+        self.set_scene_level(3)
+        self.assertEqual(self.rolled(f"evidence dispose {self.evidence.pk}"), 26)
+
+    def test_a_forgery_adds_only_the_forgers_work(self) -> None:
+        self.set_scene_level(3)
+        self.assertEqual(self.rolled(f"evidence gather {self.evidence.pk}"), 26)
+        evidence = CrimeEvidence.objects.get(pk=self.evidence.pk)
+        evidence.state = EvidenceState.PRODUCED
+        evidence.tamper_quality = 15
+        evidence.save(update_fields=["state", "tamper_quality"])
+
+        self.assertEqual(self.rolled(f"evidence examine {evidence.pk}"), 26 + 15)
 
 
 class AMissionCheckIsReadFromItsMissionsLevel(JourneyCase):

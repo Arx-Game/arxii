@@ -14,7 +14,6 @@ from django.utils import timezone
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from world.justice.constants import (
     DEFAULT_HEAT_WEIGHT,
-    EVIDENCE_BASE_QUALITY,
     EvidenceState,
     SentenceKind,
 )
@@ -394,8 +393,8 @@ class CrimeEvidence(SharedMemoryModel):
     and holding it is what lets a character start the counter-investigation.
     The perpetrator's moves are **dispose** (destroy the trail — dampens future
     deed-knowledge heat) and **tamper** (a frame-job project perverts it into an
-    L3 accusation anchor; ``tamper_quality`` records the forger's craft and is
-    the examine check's target). Lives justice-side; FK into ``items`` follows
+    L3 accusation anchor; ``tamper_quality`` records the forger's work, which
+    makes the examine check that much harder). Lives justice-side; FK into ``items`` follows
     ADR-0010 (consumer → primitive).
     """
 
@@ -424,7 +423,7 @@ class CrimeEvidence(SharedMemoryModel):
         default=EvidenceState.AT_SCENE,
     )
     quality = models.PositiveIntegerField(
-        default=EVIDENCE_BASE_QUALITY,
+        default=0,
         help_text="Gather/dispose check difficulty (PLACEHOLDER magnitude).",
     )
     tamper_quality = models.PositiveIntegerField(

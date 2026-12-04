@@ -182,6 +182,8 @@ NPC/automated by design tenet (#2378).
   `StartInvestigationAction` accepts it); `dispose_evidence` destroys it and dampens the
   deed's future deed-knowledge heat to `DISPOSED_EVIDENCE_HEAT_FACTOR`% (all rows DISPOSED).
   States: AT_SCENE → GATHERED → TAMPERING → OFF_GRID → PRODUCED (or DISPOSED).
+  Gathering, disposing and examining roll `evidence_difficulty`: Normal at the level of the
+  roller's scene (1 with no scene), plus the row's `quality` as extra points (default 0, #5405).
 - **Frame jobs** (`frame_jobs.py`, `models.FrameJobDetails`): an L3 frame only ever grows
   from a real crime's gathered evidence, doctored in a **Workshop of Iniquity**
   (`RoomFeatureKind`, strategy WORKSHOP_OF_INIQUITY) via a FRAME_JOB `Project` advanced
@@ -189,8 +191,8 @@ NPC/automated by design tenet (#2378).
   held GATHERED evidence, crime kind ∈ deed's tags, patsy ≠ framer ≠ actual culprit,
   `accusation_permitted`. `resolve_frame_job` (registered at app-ready) RE-CHECKS consent,
   files via `file_criminal_accusation` (heat lands at the crime's area), stores
-  `tamper_quality`, sends the evidence OFF_GRID, and plants the counter-clue at the level
-  nearest the tamper quality. Failure hands the evidence back.
+  `tamper_quality` (the project's progress), sends the evidence OFF_GRID, and plants the
+  counter-clue at the level nearest the tamper quality. Failure hands the evidence back.
 - **Nullification** (`nullification.py`, `models.AccusationNullification`): the RESEARCH
   investigation's payoff (fired from `world.clues.research` for ACCUSATION targets).
   Full compensating reputation reversal (`secrets.reverse_secret_exposure`), gossip heat
@@ -207,8 +209,9 @@ NPC/automated by design tenet (#2378).
 - **Case file** (`case_file.py`): filed frame evidence sits OFF_GRID.
   `produce_case_evidence` (gated by `has_local_authority` — PLACEHOLDER: active org
   membership under the room's enforcing society; the real gate is #2378) re-materializes
-  it; `examine_evidence` rolls Scrutinize Evidence vs `tamper_quality` — beating the
-  forger's roll grants the counter-clue directly. Piloted characters only.
+  it; `examine_evidence` rolls Scrutinize Evidence, and a forgery adds `tamper_quality` on
+  top of the difficulty — beating the
+  forger's work grants the counter-clue directly. Piloted characters only.
 
 Actions: `gather_evidence`, `dispose_evidence`, `start_frame_job`,
 `produce_case_evidence`, `examine_evidence` (+ secrets-side `smear_accusation`,
