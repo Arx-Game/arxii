@@ -17,6 +17,8 @@ at_server_cold_stop()
 
 """
 
+from evennia.utils import logger
+
 
 def at_server_init():
     """
@@ -32,6 +34,7 @@ def at_server_start():
     from evennia_extensions.account_setup import heal_bare_accounts
     from world.game_clock.scripts import ensure_game_tick_script
     from world.game_clock.tasks import register_all_tasks
+    from world.narrative.ambient_triggers import resync_stale_species_triggers
 
     # Accounts made by `createsuperuser` or pre-adapter signup skipped Evennia's
     # first-save setup and could log in but run no command (#3812). Healing
@@ -39,6 +42,10 @@ def at_server_start():
     heal_bare_accounts()
     register_all_tasks()
     ensure_game_tick_script()
+    # A room's species trigger stores its compiled filter. Rows stored before #5403 read a
+    # masked character's real species, so a deploy rewrites them here.
+    for report in resync_stale_species_triggers():
+        logger.log_warn(report)
 
 
 def at_server_stop():

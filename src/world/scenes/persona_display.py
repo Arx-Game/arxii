@@ -35,13 +35,12 @@ from world.scenes.constants import PersonaType
 from world.scenes.models import Persona, PersonaDiscovery
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from world.character_sheets.models import CharacterSheet
 
-# Apparent gender for the anonymous-face short description (#1109): from the character's real
-# gender; non-binary / unset render as "person". (A slice-3 disguise that conceals gender will
-# force "person" regardless — e.g. a feature-concealing robe.)
+# Apparent gender for the anonymous-face short description (#1109): from the gender the face
+# presents (#5403); non-binary and unfilled render as "person".
 _GENDER_NOUN = {"male": "man", "female": "woman"}
 _INFLECT = inflect.engine()
 
@@ -50,33 +49,24 @@ def compose_sdesc(persona: Persona) -> str:
     """An anonymous face's short description: ``"a man/woman/person wearing a <mask name>"``.
 
     The mask's article is the right one for its name ("an owl mask"), and one the player
-    typed is never doubled.
-
-    This is the *mask* case — the mask label is the player-authored persona name. Slice 3
-    (disguises) will let other concealment types supply their own phrasing and conceal traits
-    (e.g. ``"a person wearing a feature-concealing robe"``), continuing into the trait-driven
-    auto-description; for now an anonymous persona is rendered as a worn mask.
-
-    A full-concealment disguise overlay (#1272) forces ``"person"`` regardless of the
-    character's real gender — a feature-concealing robe hides gender.
+    typed is never doubled. The noun is the gender the face presents, never the
+    character's real one (#5403): a mask or kit that claims none reads "person", and so
+    does a full-concealment disguise (#1272).
     """
-    from world.forms.models import ConcealmentLevel  # noqa: PLC0415
+    return _compose_sdescs([persona])[persona.pk]
 
-    sheet = persona.character_sheet
-    character = sheet.character
-    noun = "person"
 
-    # Full concealment forces "person" regardless of gender (#1272).
-    form_state = character.form_state_or_none
-    is_full_concealment = (
-        form_state is not None
-        and form_state.active_fake_overlay_id is not None
-        and form_state.active_fake_overlay.concealment_level == ConcealmentLevel.FULL
-    )
-    if not is_full_concealment:
-        gender_key = sheet.gender.key if sheet.gender_id is not None else None
-        noun = _GENDER_NOUN.get(gender_key, "person")
-    return f"a {noun} wearing {_with_indefinite_article(persona.name)}"
+def _compose_sdescs(personas: Sequence[Persona]) -> dict[int, str]:
+    """``compose_sdesc`` for a whole page of faces, by persona id."""
+    from world.forms.services.appearance import face_kinds  # noqa: PLC0415
+
+    kinds = face_kinds(personas)
+    sdescs = {}
+    for persona in personas:
+        gender = kinds[persona.pk].gender
+        noun = _GENDER_NOUN.get(gender.key, "person") if gender is not None else "person"
+        sdescs[persona.pk] = f"a {noun} wearing {_with_indefinite_article(persona.name)}"
+    return sdescs
 
 
 def mask_description(persona: Persona | None) -> str:
@@ -150,6 +140,7 @@ def _resolve_single_display(
     persona: Persona,
     viewer_sheet: CharacterSheet | None,
     revealed: dict[int, Persona],
+    sdescs: dict[int, str],
     *,
     is_staff: bool = False,
 ) -> tuple[str, bool, bool]:
@@ -171,7 +162,7 @@ def _resolve_single_display(
         return name, is_discovered, True
     if persona.pk in revealed:
         return f"{persona.name} ({revealed[persona.pk].name})", True, True
-    return compose_sdesc(persona), False, False
+    return sdescs[persona.pk], False, False
 
 
 def build_persona_display_map(
@@ -197,8 +188,12 @@ def build_persona_display_map(
     ]
     # Staff don't need discovery rows — they see through every mask (#1279).
     revealed = {} if is_staff else _build_revealed_map(fake_ids, viewer_sheet)
+    unseen = [] if is_staff else [unique[pk] for pk in fake_ids if pk not in revealed]
+    sdescs = _compose_sdescs(unseen)
     return {
-        persona.pk: _resolve_single_display(persona, viewer_sheet, revealed, is_staff=is_staff)
+        persona.pk: _resolve_single_display(
+            persona, viewer_sheet, revealed, sdescs, is_staff=is_staff
+        )
         for persona in unique.values()
     }
 

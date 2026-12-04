@@ -86,6 +86,22 @@ class FaceClaims:
 
 
 @dataclass(frozen=True)
+class FaceKind:
+    """The species and gender one face presents (#5403). None is unfilled."""
+
+    species: Species | None
+    gender: Gender | None
+
+
+@dataclass(frozen=True)
+class FaceReading:
+    """The claims and the visible traits of one read of a body or a face (#5403)."""
+
+    claims: FaceClaims
+    traits: list[PresentedTrait]
+
+
+@dataclass(frozen=True)
 class BoxLine:
     """One line of the details box.
 

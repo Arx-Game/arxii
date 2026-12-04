@@ -57,7 +57,7 @@ class CompileLineFilterTests(TestCase):
         compiled = compile_line_filter(line)
         self.assertEqual(
             compiled,
-            {"path": "character.item_data.species.name", "op": "==", "value": "Infernal"},
+            {"path": "character.item_data.shown_species.name", "op": "==", "value": "Infernal"},
         )
 
     def test_distinction_condition_compiles_to_public_distinction_leaf(self) -> None:

@@ -529,7 +529,6 @@ class InteractionViewSet(
         base_qs = Interaction.objects.select_related(
             "persona__character_sheet",
             "persona__character_sheet__roster_entry",
-            "persona__character_sheet__gender",  # #1109: apparent gender for anonymous sdesc
             # #4889: ``persona_face_url`` asks which alternate self a presented face wears.
             "persona__character_sheet__active_alternate_self__alternate_self",
             "persona",

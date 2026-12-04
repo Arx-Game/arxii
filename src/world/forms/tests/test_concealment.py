@@ -171,6 +171,9 @@ class ConcealmentSdescTests(TestCase):
         self.persona = PersonaFactory(character_sheet=self.sheet, is_fake_name=True)
 
     def test_full_concealment_forces_person_in_sdesc(self):
+        from world.forms.models import DetailsBox
+
+        DetailsBox.objects.create(persona=self.persona, shown_gender=self.sheet.gender)
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.FULL)
         from world.scenes.persona_display import compose_sdesc
 
@@ -178,8 +181,10 @@ class ConcealmentSdescTests(TestCase):
         assert sdesc == f"a person wearing a {self.persona.name}"
 
     def test_no_overlay_uses_gender_noun(self):
+        from world.forms.models import DetailsBox
         from world.scenes.persona_display import compose_sdesc
 
+        DetailsBox.objects.create(persona=self.persona, shown_gender=self.sheet.gender)
         sdesc = compose_sdesc(self.persona)
-        # Gender is female → "a woman wearing a ..."
+        # The mask presents female (#5403) → "a woman wearing a ..."
         assert sdesc == f"a woman wearing a {self.persona.name}"

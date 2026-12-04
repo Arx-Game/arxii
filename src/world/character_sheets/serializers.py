@@ -108,7 +108,9 @@ from world.covenants.models import CharacterCovenantRole, MentorBond
 from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import held_distinction_sort_key
 from world.forms.models import Build
+from world.forms.services.appearance import real_reading, shown_reading
 from world.forms.services.striking import striking_features
+from world.forms.types import FaceClaims, FaceReading
 from world.game_clock.serializers import IcDateDisplayField
 from world.game_clock.services import format_ic_month_day
 from world.items.models import EquippedItem, ItemFacet, ItemInstance
@@ -452,6 +454,9 @@ def _build_identity(
     fullname** and **path** are withheld, but the presented face's own concept/quote AND lineage
     (#1270 slice 3: a cover persona's *fabricated* family/heritage/tarot/origin) DO show, so a
     cover identity reads as a real person. A non-revealed face with no cover profile shows none.
+
+    Age, gender, species, pronouns and birthday are the character's own. A viewer who does not
+    read the real character gets them replaced by ``_with_face_claims`` (#5403).
     """
     character = sheet.character
     name = display_name if display_name is not None else character.db_key
@@ -493,6 +498,24 @@ def _build_identity(
         current_mood=_id_name_or_null(sheet.current_mood) if privileged else None,
         vacancy=_resolve_vacancy(sheet, privileged=privileged),
     )
+
+
+def _with_face_claims(identity: IdentitySection, claims: FaceClaims) -> IdentitySection:
+    """``identity`` as a viewer who does not read the real character gets it (#5403).
+
+    Age, gender, species and pronouns are what the face claims, None when unfilled. A face
+    claims no birthday, so none is sent.
+    """
+    identity["age"] = claims.age
+    identity["birthday"] = None
+    identity["gender"] = _id_name_or_null(claims.gender, name_field="display_name")
+    identity["species"] = _id_name_or_null(claims.species)
+    identity["pronouns"] = PronounsData(
+        subject=claims.pronouns.subject,
+        object=claims.pronouns.object,
+        possessive=claims.pronouns.possessive,
+    )
+    return identity
 
 
 _APPEARANCE_SELECT_RELATED: tuple[str, ...] = ("build",)
@@ -659,36 +682,42 @@ def _resolve_presented_identity(
     )
 
 
-def _build_form_traits(
+def _reads_true_character(
+    sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
+) -> bool:
+    """The owner, staff, or a viewer who knows who this is and sees no kit disguise (#5403)."""
+    form_state = sheet.form_state_or_none
+    disguised = form_state is not None and form_state.active_fake_overlay_id is not None
+    return privileged or (reveal_identity and not disguised)
+
+
+def _read_face(
     sheet: CharacterSheet, active: Persona | None, *, reveal_identity: bool, privileged: bool
-) -> list[FormTraitEntry]:
-    """The sheet's trait list, composed by the one appearance resolver (#5403).
+) -> FaceReading:
+    """The body this viewer reads, from the one appearance resolver (#5403).
 
     The owner and staff read the real body. So does a viewer who has seen through a mask
     that has no kit disguise over it. Everyone else reads what the face shows.
     """
-    from world.forms.services.appearance import presented_traits, real_traits  # noqa: PLC0415
-
-    form_state = sheet.form_state_or_none
-    disguised = form_state is not None and form_state.active_fake_overlay_id is not None
     seen_through = (
-        reveal_identity
-        and not disguised
+        _reads_true_character(sheet, reveal_identity=reveal_identity, privileged=privileged)
         and active is not None
         and active.persona_type != PersonaType.PRIMARY
     )
     if privileged or seen_through:
         # Knowing who is under a mask does not see through clothing.
-        traits = real_traits(sheet, through_clothing=privileged)
-    else:
-        traits = presented_traits(sheet, persona=active)
-    return [FormTraitEntry(trait=t.trait_display, value=t.display) for t in traits]
+        return real_reading(sheet, through_clothing=privileged)
+    return shown_reading(sheet, persona=active)
 
 
 def _build_appearance(
-    sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
+    sheet: CharacterSheet,
+    *,
+    reveal_identity: bool,
+    privileged: bool,
+    reading: FaceReading | None = None,
 ) -> AppearanceSection:
-    """Build the appearance section. The trait list is the one resolver's (#5403).
+    """Build the appearance section. The traits and height band are the one resolver's (#5403).
 
     Identity gating (#1325):
 
@@ -696,29 +725,35 @@ def _build_appearance(
       observer — including a stranger viewing the real public face — sees ``None`` and
       reads only the coarse ``height_band`` (you can tell someone is tall by looking, but
       not their precise inches, and two faces of one character can't be matched on it).
+      A face reads its own claimed band, or none.
+    - **``build`` is the real one**, so a viewer who has not seen through a mask or a kit
+      disguise reads none (#5403).
     - **Free-text ``description`` shows only when ``reveal_identity``.** A mask must not
       leak prose that names height, scars, or hair ("a tall auburn-haired woman…"); a viewer
       who has not seen through it reads the mask's own description instead (#4033).
 
     Reads prefetched form state and personas. Descriptor rows are read fresh by the
     resolver: a list cached on the identity-mapped persona would miss a later row.
+    ``reading`` is this viewer's ``_read_face``, passed in when the caller already has it.
     """
-    from world.forms.services import get_height_band  # noqa: PLC0415
-
     active = _resolve_active_persona(sheet)
-    form_traits = _build_form_traits(
-        sheet, active, reveal_identity=reveal_identity, privileged=privileged
+    if reading is None:
+        reading = _read_face(sheet, active, reveal_identity=reveal_identity, privileged=privileged)
+    true_character = _reads_true_character(
+        sheet, reveal_identity=reveal_identity, privileged=privileged
     )
-
-    true_height = sheet.true_height_inches
-    band = get_height_band(true_height) if true_height is not None else None
+    band = reading.claims.height_band
 
     return AppearanceSection(
-        height_inches=true_height if privileged else None,
+        height_inches=sheet.true_height_inches if privileged else None,
         height_band=band.display_name if band is not None else None,
-        build=_id_name_or_null(sheet.build, name_field="display_name"),
+        build=(
+            _id_name_or_null(sheet.build, name_field="display_name") if true_character else None
+        ),
         description=(sheet.additional_desc if reveal_identity else mask_description(active)),
-        form_traits=form_traits,
+        form_traits=[
+            FormTraitEntry(trait=t.trait_display, value=t.display) for t in reading.traits
+        ],
         striking_features=_build_striking_features(
             sheet, reveal_identity=reveal_identity, privileged=privileged
         ),
@@ -2484,19 +2519,31 @@ class CharacterSheetSerializer(serializers.Serializer):
         # who has seen through the presented face, and never a viewer of a mask or of a worn
         # alternate self, which show their own picture or the placeholder.
         shows_real_face = privileged or (reveal_identity and not _alternate_self_worn(sheet))
+        # #5403: the identity and appearance sections read one composition of the body.
+        reading = _read_face(sheet, active, reveal_identity=reveal_identity, privileged=privileged)
+        true_character = _reads_true_character(
+            sheet, reveal_identity=reveal_identity, privileged=privileged
+        )
+
+        identity = _build_identity(
+            sheet,
+            display_name=display_name,
+            reveal_identity=reveal_identity,
+            bio_profile=bio_profile,
+            privileged=privileged,
+        )
+        if not true_character:
+            identity = _with_face_claims(identity, reading.claims)
 
         return {
             "id": sheet.pk,
             "can_edit": can_edit_character_sheet(user, roster_entry) if user else False,
-            "identity": _build_identity(
-                sheet,
-                display_name=display_name,
-                reveal_identity=reveal_identity,
-                bio_profile=bio_profile,
-                privileged=privileged,
-            ),
+            "identity": identity,
             "appearance": _build_appearance(
-                sheet, reveal_identity=reveal_identity, privileged=privileged
+                sheet,
+                reveal_identity=reveal_identity,
+                privileged=privileged,
+                reading=reading,
             ),
             # #3988 — the stored values staff edit mode edits; None for anyone else.
             "staff_edit": _build_staff_edit(sheet) if can_edit_npc_sheet(user, sheet) else None,

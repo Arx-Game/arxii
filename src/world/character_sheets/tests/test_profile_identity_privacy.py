@@ -14,6 +14,7 @@ from world.character_sheets.models import Gender
 from world.covenants.factories import CharacterCovenantRoleFactory
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.distinctions.services import mint_distinction_secret
+from world.forms.models import DetailsBox
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import PersonaType
@@ -45,6 +46,8 @@ class ProfileIdentityPrivacyTests(APITestCase):
                 name="stag mask",
             )
             sheet.active_persona = mask
+            # The noun is the gender the mask presents (#5403).
+            DetailsBox.objects.create(persona=mask, shown_gender=sheet.gender)
         if extra_alt:
             PersonaFactory(
                 character_sheet=sheet, name="Robert", persona_type=PersonaType.ESTABLISHED
@@ -137,19 +140,28 @@ class ProfileIdentityPrivacyTests(APITestCase):
     def test_non_owner_of_an_anonymous_face_gets_band_not_exact_height_and_no_description(
         self,
     ) -> None:
-        """A masked character leaks neither exact height nor identifying prose (#1325)."""
+        """A masked character leaks neither exact height nor identifying prose (#1325).
+
+        The band is the one the mask claims (#5403), never the real body's.
+        """
         from world.forms.factories import HeightBandFactory
 
         HeightBandFactory(name="average", display_name="Average", min_inches=66, max_inches=72)
+        claimed = HeightBandFactory(
+            name="towering", display_name="Towering", min_inches=80, max_inches=90
+        )
         sheet = self._character_sheet(AccountFactory(), fake_active=True)
         self._set_body(sheet)
+        box = DetailsBox.objects.get(persona=sheet.active_persona)
+        box.shown_height_band = claimed
+        box.save(update_fields=["shown_height_band"])
         viewer = AccountFactory()
         self._character_sheet(viewer)
 
         appearance = self._get(sheet, viewer).data["appearance"]
         # Exact inches are owner/staff-only; the observer sees only the coarse band.
         assert appearance["height_inches"] is None
-        assert appearance["height_band"] == "Average"
+        assert appearance["height_band"] == "Towering"
         # The free-text description must not leak through the mask.
         assert appearance["description"] == ""
 

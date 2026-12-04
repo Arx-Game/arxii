@@ -37,7 +37,6 @@ class CharacterItemDataHandler(BaseItemDataHandler):
         super().__init__(character)
         self._sheet_cache = None
         self._display_data_cache = None
-        self._presented_appearance_cache = None
         self._classes_cache = None
         self._personas_cache = None
 
@@ -57,19 +56,17 @@ class CharacterItemDataHandler(BaseItemDataHandler):
             )
         return self._sheet_cache
 
-    def _get_presented_appearance(self):
-        """Map of FormTrait name -> presented display (the value, then any descriptor), cached.
+    def _body_trait(self, trait_name: str) -> str:
+        """One trait of the real body as telnet's sheet lists it, empty when none.
 
-        The single source for appearance, shared with the web serializer via
-        ``forms.services.get_presented_appearance``.
+        Only the character's own player and staff read that sheet, so no mask, kit or
+        clothing applies (#5403). Read fresh: this handler outlives a command, so a kept
+        copy would miss a changed body.
         """
-        if self._presented_appearance_cache is None:
-            from world.forms.services import get_presented_appearance
+        from world.forms.services import get_presented_appearance
 
-            self._presented_appearance_cache = {
-                trait.trait_name: trait.display for trait in get_presented_appearance(self.obj)
-            }
-        return self._presented_appearance_cache
+        traits = get_presented_appearance(self.obj, pierced=True)
+        return next((t.display for t in traits if t.trait_name == trait_name), "")
 
     def _get_classes(self):
         """Get character class levels, with caching."""
@@ -206,6 +203,19 @@ class CharacterItemDataHandler(BaseItemDataHandler):
         return sheet.species
 
     @property
+    def shown_species(self):
+        """The species the face worn now presents, None when unfilled (#5403).
+
+        What other characters may react to. ``species`` is the character's own.
+        """
+        sheet = self.obj.character_sheet
+        if sheet is None:
+            return None
+        from world.forms.services.appearance import shown_species
+
+        return shown_species(sheet)
+
+    @property
     def race(self):
         """Character's race (alias for species) from sheet data."""
         # Backwards compatibility alias - prefer species
@@ -225,7 +235,6 @@ class CharacterItemDataHandler(BaseItemDataHandler):
         """Clear all cached data, forcing fresh lookups."""
         self._sheet_cache = None
         self._display_data_cache = None
-        self._presented_appearance_cache = None
         self._classes_cache = None
         self._personas_cache = None
 
@@ -309,26 +318,29 @@ class CharacterItemDataHandler(BaseItemDataHandler):
     # Explicit characteristic properties that the sheet command expects
     @property
     def eye_color(self) -> str:
-        """Character's eye color, presented (descriptor or normalized)."""
-        return self._get_presented_appearance().get("eye_color", "")
+        """Character's real eye color, with the primary face's words."""
+        return self._body_trait("eye_color")
 
     @property
     def hair_color(self) -> str:
-        """Character's hair color, presented (descriptor or normalized)."""
-        return self._get_presented_appearance().get("hair_color", "")
+        """Character's real hair color, with the primary face's words."""
+        return self._body_trait("hair_color")
 
     @property
     def height(self) -> str:
-        """Character's apparent height band display (e.g. 'Tall')."""
-        from world.forms.services import get_apparent_height
+        """Character's real height band display (e.g. 'Tall')."""
+        sheet = self.obj.character_sheet
+        if sheet is None:
+            return ""
+        from world.forms.services.appearance import real_claims
 
-        _inches, band = get_apparent_height(self.obj)
+        band = real_claims(sheet).height_band
         return band.display_name if band else ""
 
     @property
     def skin_tone(self) -> str:
-        """Character's skin tone, presented (descriptor or normalized)."""
-        return self._get_presented_appearance().get("skin_tone", "")
+        """Character's real skin tone, with the primary face's words."""
+        return self._body_trait("skin_tone")
 
     # Additional sheet properties that may be accessed directly
     @property

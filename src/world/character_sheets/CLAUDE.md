@@ -12,10 +12,11 @@
 
 **Appearance is NOT here.** Skin/eye/hair (and other physical traits) live in the
 `forms` app (`FormTrait`/`FormTraitOption`/`CharacterForm`), with per-persona flavor
-in `forms.PersonaTraitDescriptor`. Read the composed result via
-`forms.services.get_presented_appearance` (the single source for telnet `item_data`
-and the web serializer). The legacy `Characteristic`/`CharacteristicValue`/
-`CharacterSheetValue` models were retired in favour of that (#1119).
+in `forms.PersonaTraitDescriptor`. Every reader of a body or a face reads it through
+the one resolver, `world.forms.services.appearance` (#5403): what a face shows for anyone
+else, and the real body for the owner, staff and a viewer who saw through. The legacy
+`Characteristic`/`CharacteristicValue`/`CharacterSheetValue` models were retired in favour
+of that (#1119).
 
 ### `services.py`
 - **`create_character_with_sheet()`**: The blessed character creation path. Atomically creates the Character typeclass, CharacterSheet, and PRIMARY Persona in a single transaction. Factories and the character_creation app both use this.

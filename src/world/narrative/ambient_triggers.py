@@ -34,6 +34,8 @@ if TYPE_CHECKING:
     from world.areas.models import Area
 
 AMBIENT_TRIGGER_PREFIX = "moved_ambient_"
+#: The path species filters compiled to before #5403. It reads the real species.
+RETIRED_SPECIES_PATH = "character.item_data.species.name"
 SCOPE_ROOM = "room"
 SCOPE_AREA = "area"
 
@@ -241,5 +243,32 @@ def resync_area_ambient_triggers(area: Area, reports: list[str] | None = None) -
     if reports is None:
         reports = []
     for profile in RoomProfile.objects.filter(area=area).select_related("area", "objectdb"):
+        resync_room_ambient_triggers(profile, reports)
+    return reports
+
+
+def resync_stale_species_triggers() -> list[str]:
+    """Re-derive every room whose stored ambient trigger still reads the real species (#5403).
+
+    A compiled filter is frozen into the room's ``Trigger`` row, so changing what a species
+    condition compiles to does not reach stored rows. ``at_server_start`` calls this. A run
+    that finds no such row writes nothing. Returns the resync's reports.
+    """
+    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+    from flows.models import Trigger  # noqa: PLC0415
+
+    room_ids = {
+        trigger.obj_id
+        for trigger in Trigger.objects.filter(
+            trigger_definition__name__startswith=AMBIENT_TRIGGER_PREFIX
+        )
+        if RETIRED_SPECIES_PATH in json.dumps(trigger.additional_filter_condition)
+    }
+    reports: list[str] = []
+    if not room_ids:
+        return reports
+    for profile in RoomProfile.objects.filter(objectdb_id__in=room_ids).select_related(
+        "area", "objectdb"
+    ):
         resync_room_ambient_triggers(profile, reports)
     return reports

@@ -20,8 +20,10 @@ The real values are read only when the viewer's ``AppearanceReveal`` asks for th
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
+
+from django.db.models import Q
 
 from world.forms.constants import BOX_TRAIT_LABELS, DEFAULT_PRONOUNS, UNKNOWN_VALUE, BoxField
 from world.forms.models import (
@@ -46,6 +48,8 @@ from world.forms.types import (
     AppearanceReveal,
     BoxLine,
     FaceClaims,
+    FaceKind,
+    FaceReading,
     OddityLine,
     PresentedTrait,
     ShownPronouns,
@@ -237,12 +241,11 @@ def _active_persona(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
+_BOX_CLAIMS = ("shown_species", "shown_gender", "shown_pronouns", "shown_height_band")
+
+
 def _box(**filters: object) -> DetailsBox | None:
-    return (
-        DetailsBox.objects.filter(**filters)
-        .select_related("shown_species", "shown_gender", "shown_pronouns", "shown_height_band")
-        .first()
-    )
+    return DetailsBox.objects.filter(**filters).select_related(*_BOX_CLAIMS).first()
 
 
 def _face(sheet: CharacterSheet, persona: Persona | None) -> _Face:
@@ -362,27 +365,39 @@ def _covered_traits(sheet: CharacterSheet, traits: list[FormTrait]) -> set[int]:
 # --- Species, gender, age, height, pronouns ---
 
 
-def _sheet_claims(
-    sheet: CharacterSheet, body: dict[int, BodyValue], skip: set[int] | frozenset[int]
-) -> FaceClaims:
-    """The sheet's own claims. ``skip`` names the traits whose height does not count."""
-    band = None
-    if sheet.true_height_inches is not None:
-        extra = sum(
-            value.option.height_modifier_inches or 0
-            for trait_id, value in body.items()
-            if trait_id not in skip
-        )
-        band = get_height_band(sheet.true_height_inches + extra)
+def _column_claims(sheet: CharacterSheet) -> FaceClaims:
+    """The sheet's own species, gender, age and pronouns, with no height band read."""
     return FaceClaims(
         species=sheet.species,
         gender=sheet.gender,
         age=sheet.apparent_age,
-        height_band=band,
+        height_band=None,
         pronouns=ShownPronouns(
             sheet.pronoun_subject, sheet.pronoun_object, sheet.pronoun_possessive
         ),
     )
+
+
+def _height_inches(
+    sheet: CharacterSheet, body: dict[int, BodyValue], skip: set[int] | frozenset[int]
+) -> int | None:
+    """The body's height. ``skip`` names the traits whose height does not count."""
+    if sheet.true_height_inches is None:
+        return None
+    return sheet.true_height_inches + sum(
+        value.option.height_modifier_inches or 0
+        for trait_id, value in body.items()
+        if trait_id not in skip
+    )
+
+
+def _sheet_claims(
+    sheet: CharacterSheet, body: dict[int, BodyValue], skip: set[int] | frozenset[int]
+) -> FaceClaims:
+    """The sheet's own claims. ``skip`` names the traits whose height does not count."""
+    inches = _height_inches(sheet, body, skip)
+    band = get_height_band(inches) if inches is not None else None
+    return replace(_column_claims(sheet), height_band=band)
 
 
 def _tall_covered(sheet: CharacterSheet, body: dict[int, BodyValue]) -> set[int]:
@@ -412,18 +427,26 @@ def _over(claims: FaceClaims, box: DetailsBox) -> FaceClaims:
     )
 
 
+def _layered(claims: FaceClaims, *boxes: DetailsBox | None) -> FaceClaims:
+    """``claims`` with each box laid over them in turn: the persona's, then the kit's."""
+    for box in boxes:
+        if box is not None:
+            claims = _over(claims, box)
+    return claims
+
+
+def _unseen_height(sheet: CharacterSheet, face: _Face, body: dict[int, BodyValue]) -> set[int]:
+    """A part that is hidden, covered or replaced by the kit adds no visible height."""
+    return face.hidden | face.kit.keys() | _tall_covered(sheet, body)
+
+
 def _claims(sheet: CharacterSheet, face: _Face, body: dict[int, BodyValue]) -> FaceClaims:
     if face.full:
         return _unfilled_claims()
     claims = _unfilled_claims()
     if face.primary:
-        # A part that is hidden, covered or replaced by the kit adds no visible height.
-        skip = face.hidden | face.kit.keys() | _tall_covered(sheet, body)
-        claims = _sheet_claims(sheet, body, skip)
-    for box in (face.persona_box, face.kit_box):
-        if box is not None:
-            claims = _over(claims, box)
-    return claims
+        claims = _sheet_claims(sheet, body, _unseen_height(sheet, face, body))
+    return _layered(claims, face.persona_box, face.kit_box)
 
 
 def _field_texts(claims: FaceClaims) -> dict[str, str]:
@@ -686,6 +709,10 @@ def real_claims(sheet: CharacterSheet) -> FaceClaims:
     return _sheet_claims(sheet, body_values(sheet), frozenset())
 
 
+def _visible(filled: dict[int, _Shown], unseen: set[int] | frozenset[int]) -> list[PresentedTrait]:
+    return [item.presented() for trait_id, item in filled.items() if trait_id not in unseen]
+
+
 def presented_traits(
     sheet: CharacterSheet, *, persona: Persona | None = None
 ) -> list[PresentedTrait]:
@@ -697,11 +724,27 @@ def presented_traits(
     face = _face(sheet, persona)
     filled = _fill_all(face, body_values(sheet))
     covered = _covered_traits(sheet, [item.trait for item in filled.values()])
-    return [
-        item.presented()
-        for trait_id, item in filled.items()
-        if trait_id not in face.hidden and trait_id not in covered
-    ]
+    return _visible(filled, face.hidden | covered)
+
+
+def shown_reading(sheet: CharacterSheet, *, persona: Persona | None = None) -> FaceReading:
+    """``shown_claims`` and ``presented_traits`` from one read of the face and body."""
+    persona = persona or _active_persona(sheet)
+    face = _face(sheet, persona)
+    body = body_values(sheet)
+    filled = _fill_all(face, body)
+    covered = _covered_traits(sheet, [item.trait for item in filled.values()])
+    return FaceReading(_claims(sheet, face, body), _visible(filled, face.hidden | covered))
+
+
+def _real_filled(
+    sheet: CharacterSheet, body: dict[int, BodyValue], *, through_clothing: bool
+) -> tuple[dict[int, _Shown], set[int]]:
+    """The real body as filled traits, and the ids clothing keeps from this viewer."""
+    filled = _fill_all(_real_face(_primary_rows(sheet)), body)
+    if through_clothing:
+        return filled, set()
+    return filled, _covered_traits(sheet, [item.trait for item in filled.values()])
 
 
 def real_traits(sheet: CharacterSheet, *, through_clothing: bool = True) -> list[PresentedTrait]:
@@ -710,10 +753,66 @@ def real_traits(sheet: CharacterSheet, *, through_clothing: bool = True) -> list
     The owner and staff read it ``through_clothing``. A viewer who only knows who is under a
     mask does not: clothing still covers.
     """
-    filled = _fill_all(_real_face(_primary_rows(sheet)), body_values(sheet))
-    covered = (
-        set()
-        if through_clothing
-        else _covered_traits(sheet, [item.trait for item in filled.values()])
-    )
-    return [item.presented() for trait_id, item in filled.items() if trait_id not in covered]
+    filled, covered = _real_filled(sheet, body_values(sheet), through_clothing=through_clothing)
+    return _visible(filled, covered)
+
+
+def real_reading(sheet: CharacterSheet, *, through_clothing: bool = True) -> FaceReading:
+    """``real_claims`` and ``real_traits`` from one read of the body."""
+    body = body_values(sheet)
+    filled, covered = _real_filled(sheet, body, through_clothing=through_clothing)
+    return FaceReading(_sheet_claims(sheet, body, covered), _visible(filled, covered))
+
+
+def apparent_height_inches(sheet: CharacterSheet) -> int | None:
+    """The body's height as it shows under the face worn now.
+
+    A hidden, covered or kit-replaced part adds nothing. None when the sheet has no height
+    or the strongest concealment is worn. A face's claimed height band is on
+    ``shown_claims``, not here.
+    """
+    face = _face(sheet, _active_persona(sheet))
+    if face.full:
+        return None
+    body = body_values(sheet)
+    return _height_inches(sheet, body, _unseen_height(sheet, face, body))
+
+
+def face_kinds(personas: Sequence[Persona]) -> dict[int, FaceKind]:
+    """The species and gender each face presents, by persona id.
+
+    One box query for the whole set, so a page of masks costs no query per face.
+    """
+    overlays: dict[int, CharacterForm | None] = {}
+    for persona in personas:
+        state = persona.character_sheet.form_state_or_none
+        overlays[persona.pk] = state.active_fake_overlay if state is not None else None
+    mask_ids = [p.pk for p in personas if p.persona_type != PersonaType.PRIMARY]
+    kit_ids = [overlay.pk for overlay in overlays.values() if overlay is not None]
+    boxes: list[DetailsBox] = []
+    if mask_ids or kit_ids:
+        wanted = Q(persona_id__in=mask_ids) | Q(disguise_form_id__in=kit_ids)
+        boxes = list(DetailsBox.objects.filter(wanted).select_related(*_BOX_CLAIMS))
+    persona_boxes = {box.persona_id: box for box in boxes if box.persona_id in mask_ids}
+    kit_boxes = {box.disguise_form_id: box for box in boxes if box.disguise_form_id in kit_ids}
+
+    kinds = {}
+    for persona in personas:
+        overlay = overlays[persona.pk]
+        claims = _unfilled_claims()
+        if overlay is None or overlay.concealment_level != ConcealmentLevel.FULL:
+            if persona.persona_type == PersonaType.PRIMARY:
+                sheet = persona.character_sheet
+                claims = replace(claims, species=sheet.species, gender=sheet.gender)
+            kit_box = kit_boxes.get(overlay.pk) if overlay is not None else None
+            claims = _layered(claims, persona_boxes.get(persona.pk), kit_box)
+        kinds[persona.pk] = FaceKind(claims.species, claims.gender)
+    return kinds
+
+
+def shown_species(sheet: CharacterSheet) -> Species | None:
+    """The species the face worn now presents, None when unfilled."""
+    persona = _active_persona(sheet)
+    if persona is None:
+        return shown_claims(sheet).species
+    return face_kinds([persona])[persona.pk].species

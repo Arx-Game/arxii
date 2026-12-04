@@ -27,6 +27,7 @@ from world.forms.models import (
     SpeciesFormTrait,
 )
 from world.forms.services.appearance import (
+    apparent_height_inches,
     body_values,
     get_height_band,
     presented_traits,
@@ -928,28 +929,16 @@ def get_apparent_height(character: Any) -> tuple[int, HeightBand | None]:
     """
     Get the apparent height for a character including trait modifiers.
 
-    Returns (apparent_height_inches, height_band).
+    A trait that is hidden, covered or replaced by a kit disguise adds nothing (#5403).
+
+    Returns (apparent_height_inches, height_band), (0, None) when no height shows.
     """
-    # Get base height from character sheet
-    try:
-        base_height = character.sheet_data.true_height_inches
-    except AttributeError:
+    sheet = character.character_sheet
+    apparent_height = apparent_height_inches(sheet) if sheet is not None else None
+    if apparent_height is None:
         return (0, None)
 
-    if base_height is None:
-        return (0, None)
-
-    # Sum height modifiers from active form traits
-    modifier_total = 0
-    apparent_form = get_apparent_form(character)
-    for option in apparent_form.values():
-        if option.height_modifier_inches:
-            modifier_total += option.height_modifier_inches
-
-    apparent_height = base_height + modifier_total
-    band = get_height_band(apparent_height)
-
-    return (apparent_height, band)
+    return (apparent_height, get_height_band(apparent_height))
 
 
 def get_apparent_build(character: Any) -> Build | None:
