@@ -37,10 +37,10 @@ from django.test import override_settings
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.services import collect_check_modifiers
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
-    RALLY_BASE_DIFFICULTY,
     ParticipantStatus,
     SurgeTriggerKind,
     TargetingMode,
@@ -72,6 +72,7 @@ from world.relationships.factories import (
     RelationshipTypeFactory,
 )
 from world.relationships.models import CharacterRelationship
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneParticipationFactory
 from world.traits.factories import (
@@ -663,7 +664,8 @@ class BeingRallied(_SurgeField):
         record = self.records(SurgeTriggerKind.RALLIED).get()
         self.assertEqual(record.participant, self.tomas_seat)
         self.assertEqual(record.subject_sheet, self.mira.sheet_data)
-        self.assertEqual(record.potency, RALLY_BASE_DIFFICULTY)
+        # Normal at level 1: the fight's scene declares no level (#5405).
+        self.assertEqual(record.potency, gm_word_difficulty(DifficultyChoice.NORMAL, 1))
         self.assertCauseReadOnlyBy(self.tomas, self.mira, "Mira rallies Tomas.")
         # The rallier is not the one surged, and is not shown the roll.
         self.assertEqual(self.intensity(self.mira), 0)
