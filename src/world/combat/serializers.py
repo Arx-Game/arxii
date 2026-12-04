@@ -217,11 +217,9 @@ class OpponentSerializer(serializers.ModelSerializer):
     Soak value and probing threshold are GM-only — players discover
     these through gameplay (probing attacks, combo availability).
 
-    ``level`` (#2707) is the opposite: a plain model field, deliberately
-    PUBLIC and ungated. Threat assessment is the point -- players are meant
-    to be able to look at an opponent and gauge whether they're punching up
-    or down, so unlike soak_value/probing_threshold this is not wrapped in a
-    SerializerMethodField behind ``_is_gm_or_staff``.
+    ``level`` (#2707) is GM-only on the same gate (#5405): it can carry a named
+    NPC's own level or a scene level players are not shown, and players see
+    words, never numbers.
 
     Boss/morale readouts (phase count, damage multiplier, break bar, morale)
     are GM-only on the same gate (#3552); ``is_enraged`` and ``is_wall_broken``
@@ -229,6 +227,7 @@ class OpponentSerializer(serializers.ModelSerializer):
     everyone the boss enraged or its wall broke.
     """
 
+    level = serializers.SerializerMethodField()
     soak_value = serializers.SerializerMethodField()
     probing_threshold = serializers.SerializerMethodField()
     # GM-only boss/morale readouts (#3552) - None for everyone else, the same
@@ -321,6 +320,11 @@ class OpponentSerializer(serializers.ModelSerializer):
         if request.user.is_staff:
             return True
         return self.context.get("is_gm", False)
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_level(self, obj: CombatOpponent) -> int | None:
+        """The opponent's level - GM/staff only (#5405)."""
+        return obj.level if self._is_gm_or_staff() else None
 
     def get_soak_value(self, obj: CombatOpponent) -> int | None:
         """Soak value — GM/staff only."""

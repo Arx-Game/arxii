@@ -42463,11 +42463,9 @@ export interface components {
      *     Soak value and probing threshold are GM-only — players discover
      *     these through gameplay (probing attacks, combo availability).
      *
-     *     ``level`` (#2707) is the opposite: a plain model field, deliberately
-     *     PUBLIC and ungated. Threat assessment is the point -- players are meant
-     *     to be able to look at an opponent and gauge whether they're punching up
-     *     or down, so unlike soak_value/probing_threshold this is not wrapped in a
-     *     SerializerMethodField behind ``_is_gm_or_staff``.
+     *     ``level`` (#2707) is GM-only on the same gate (#5405): it can carry a named
+     *     NPC's own level or a scene level players are not shown, and players see
+     *     words, never numbers.
      *
      *     Boss/morale readouts (phase count, damage multiplier, break bar, morale)
      *     are GM-only on the same gate (#3552); ``is_enraged`` and ``is_wall_broken``
@@ -42480,8 +42478,7 @@ export interface components {
       name: string;
       description?: string;
       tier: components['schemas']['Tier756Enum'];
-      /** @description Power level on the same 1-30 scale as CharacterClassLevel (#2707). A SEPARATE axis from tier: a level 3 boss and a level 20 mook are both coherent. Opposes a PC's checks through world.checks.services.level_opposition, and is public in the opponent payload so a threat readout can be built on it. Left blank at creation, it takes the named character's level, else the creature's or companion's, else the scene's. A GM setting it low is how a soloable boss is authored. */
-      level?: number;
+      readonly level: number | null;
       health: number;
       max_health: number;
       /** @description Soak value — GM/staff only. */
@@ -42602,11 +42599,9 @@ export interface components {
      *     Soak value and probing threshold are GM-only — players discover
      *     these through gameplay (probing attacks, combo availability).
      *
-     *     ``level`` (#2707) is the opposite: a plain model field, deliberately
-     *     PUBLIC and ungated. Threat assessment is the point -- players are meant
-     *     to be able to look at an opponent and gauge whether they're punching up
-     *     or down, so unlike soak_value/probing_threshold this is not wrapped in a
-     *     SerializerMethodField behind ``_is_gm_or_staff``.
+     *     ``level`` (#2707) is GM-only on the same gate (#5405): it can carry a named
+     *     NPC's own level or a scene level players are not shown, and players see
+     *     words, never numbers.
      *
      *     Boss/morale readouts (phase count, damage multiplier, break bar, morale)
      *     are GM-only on the same gate (#3552); ``is_enraged`` and ``is_wall_broken``
@@ -42617,8 +42612,6 @@ export interface components {
       name: string;
       description?: string;
       tier: components['schemas']['Tier756Enum'];
-      /** @description Power level on the same 1-30 scale as CharacterClassLevel (#2707). A SEPARATE axis from tier: a level 3 boss and a level 20 mook are both coherent. Opposes a PC's checks through world.checks.services.level_opposition, and is public in the opponent payload so a threat readout can be built on it. Left blank at creation, it takes the named character's level, else the creature's or companion's, else the scene's. A GM setting it low is how a soloable boss is authored. */
-      level?: number;
       health: number;
       max_health: number;
       probing_current?: number;

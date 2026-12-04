@@ -148,6 +148,7 @@ const ARCHER = {
   objectdb_id: null,
   name: 'Bandit archer',
   tier: 'mook',
+  level: null,
   health: 200,
   max_health: 200,
   soak_value: null,

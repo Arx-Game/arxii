@@ -114,7 +114,7 @@ class PvpMirrorOpponentLevelTest(TestCase):
 
 
 class OpponentLevelSerializerTest(TestCase):
-    """Threat assessment is the point -- unlike soak and probing threshold."""
+    """Players see words, never numbers: only the GM and staff read a level (#5405)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -124,6 +124,11 @@ class OpponentLevelSerializerTest(TestCase):
         self.request = factory.get("/")
         self.request.user = AccountFactory()
 
-    def test_level_is_public_in_the_opponent_payload(self) -> None:
+    def test_a_player_reads_no_level_in_the_opponent_payload(self) -> None:
         data = OpponentSerializer(self.opponent, context={"request": self.request}).data
+        self.assertIsNone(data["level"])
+
+    def test_the_encounter_gm_reads_the_level(self) -> None:
+        context = {"request": self.request, "is_gm": True}
+        data = OpponentSerializer(self.opponent, context=context).data
         self.assertEqual(data["level"], self.opponent.level)
