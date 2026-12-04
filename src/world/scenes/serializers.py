@@ -557,6 +557,8 @@ class SceneDetailSerializer(SceneListSerializer):
     clock = serializers.SerializerMethodField()
     art_url = serializers.SerializerMethodField()
     is_ephemeral = serializers.BooleanField(read_only=True)
+    beat_level = serializers.SerializerMethodField()
+    viewer_can_set_level = serializers.SerializerMethodField()
 
     class Meta(SceneListSerializer.Meta):
         model = Scene
@@ -576,8 +578,58 @@ class SceneDetailSerializer(SceneListSerializer):
             "declared_risk",
             "clock",
             "art_url",
+            "level",
+            "beat_level",
+            "viewer_can_set_level",
         ]
         extra_kwargs = {"name": {"required": False}}
+
+    def get_viewer_can_set_level(self, obj: Scene) -> bool:
+        """Staff, or an account that GMs this scene and holds a GM rank (#5405)."""
+        return self._may_set_level(obj)
+
+    def _may_set_level(self, scene: Scene | None) -> bool:
+        from world.gm.models import GMProfile  # noqa: PLC0415
+
+        request = self.context.get("request")
+        if not (request and request.user and request.user.is_authenticated):
+            return False
+        user = request.user
+        if user.is_staff:
+            return True
+        if scene is None or not scene.is_gm(user):
+            return False
+        try:
+            user.gm_profile  # noqa: B018 - the access raises when there is no GM rank
+        except GMProfile.DoesNotExist:
+            return False
+        return True
+
+    def get_beat_level(self, obj: Scene) -> int | None:
+        """The running beat's target level, which outranks the scene's own (#5405).
+
+        A beat internal, so only a viewer who may set the level reads it.
+        """
+        from world.scenes.beat_selectors import running_beat_for_scene  # noqa: PLC0415
+
+        if not self._may_set_level(obj):
+            return None
+        beat = running_beat_for_scene(obj)
+        if beat is None or not beat.target_level:
+            return None
+        return beat.target_level
+
+    def validate_level(self, value: int | None) -> int | None:
+        """Only a GM of the scene or staff sets its level, up to their rank's limit."""
+        from world.gm.services import check_level_refusal  # noqa: PLC0415
+
+        if not self._may_set_level(self.instance):
+            msg = "Only a GM or staff can set a scene's level."
+            raise serializers.ValidationError(msg)
+        refusal = check_level_refusal(self.context["request"].user, value)
+        if refusal:
+            raise serializers.ValidationError(refusal)
+        return value
 
     def get_personas(self, obj: Scene) -> list[dict]:
         personas = self._personas(obj, only_real_names=False)

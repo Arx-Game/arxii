@@ -265,6 +265,7 @@ class GMLevelCapAdmin(admin.ModelAdmin):
     list_display = [
         "level",
         "max_beat_risk",
+        "max_check_level",
         "allow_custom_stakes",
         "allow_global_scope_authoring",
         "auto_clear_regional",

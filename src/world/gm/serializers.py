@@ -189,8 +189,8 @@ class GuideSerializer(serializers.ModelSerializer):
 class GMProfileMineSerializer(serializers.ModelSerializer):
     """The requesting GM's own profile: operational fields are writable (#3478).
 
-    ``max_beat_risk`` and ``allow_custom_stakes`` surface the caller's own
-    GMLevelCap (#3562) so the beat-authoring form can build its risk/stakes
+    ``max_beat_risk``, ``allow_custom_stakes`` and ``max_check_level`` surface the
+    caller's own GMLevelCap (#3562, #5405) so the beat-authoring form can build its
     options from the same ceiling the API enforces, instead of a client-side
     guess. Staff get the top of each scale regardless of any cap row.
     """
@@ -198,6 +198,7 @@ class GMProfileMineSerializer(serializers.ModelSerializer):
     level_display = serializers.CharField(source="get_level_display", read_only=True)
     max_beat_risk = serializers.SerializerMethodField()
     allow_custom_stakes = serializers.SerializerMethodField()
+    max_check_level = serializers.SerializerMethodField()
 
     class Meta:
         model = GMProfile
@@ -209,6 +210,7 @@ class GMProfileMineSerializer(serializers.ModelSerializer):
             "ooc_info",
             "max_beat_risk",
             "allow_custom_stakes",
+            "max_check_level",
         ]
         read_only_fields = ["id", "level", "level_display"]
 
@@ -230,6 +232,15 @@ class GMProfileMineSerializer(serializers.ModelSerializer):
             return True
         cap = cap_for_profile(obj)
         return bool(cap and cap.allow_custom_stakes)
+
+    def get_max_check_level(self, obj: GMProfile) -> int:
+        """Highest check level: the top of the scale for staff, else the caller's GMLevelCap."""
+        from world.gm.services import gm_max_check_level  # noqa: PLC0415
+        from world.scenes.action_constants import MAX_CHALLENGE_LEVEL  # noqa: PLC0415
+
+        if self.context["request"].user.is_staff:
+            return MAX_CHALLENGE_LEVEL
+        return gm_max_check_level(obj.account)
 
 
 class MintGMCharacterRequestSerializer(serializers.Serializer):

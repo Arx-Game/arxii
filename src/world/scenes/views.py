@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import timedelta
 from http import HTTPMethod
 from typing import TYPE_CHECKING, cast
@@ -184,12 +185,21 @@ class SceneViewSet(viewsets.ModelViewSet):
         scene = serializer.save()
         broadcast_scene_message(scene, SceneAction.UPDATE)
 
+    def _is_level_only_update(self) -> bool:
+        """Whether this request is a partial update that changes the level and nothing else."""
+        if self.action != "partial_update":
+            return False
+        data = self.request.data
+        return isinstance(data, Mapping) and set(data) == {"level"}
+
     def get_permissions(self) -> list[BasePermission]:
         """
         Instantiate and return the list of permissions required for this view.
         """
-        if self.action in ["finish", "set_round_mode"]:
-            # Only scene owners/GMs or staff can finish scenes or set round mode
+        if self.action in ["finish", "set_round_mode"] or self._is_level_only_update():
+            # Only scene owners/GMs or staff can finish scenes or set round mode. A GM who
+            # is not the owner may also set the level (#5405); the serializer refuses an
+            # owner who is not a GM.
             permission_classes = [IsSceneGMOrOwnerOrStaff]
         elif self.action in [
             "update",

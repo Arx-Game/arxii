@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import uuid
 
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Q, UniqueConstraint
 from django.utils import timezone
@@ -29,7 +29,7 @@ from world.gm.constants import (
     TableRequestStatus,
 )
 from world.player_submissions.constants import SubmissionStatus
-from world.scenes.action_constants import DifficultyChoice
+from world.scenes.action_constants import MAX_CHALLENGE_LEVEL, DifficultyChoice
 from world.scenes.constants import PersonaType
 from world.societies.constants import RenownRisk
 
@@ -421,6 +421,11 @@ class GMLevelCap(SharedMemoryModel):
         choices=RenownRisk.choices,
         default=RenownRisk.NONE,
         help_text="Highest beat risk tier a GM at this level may author.",
+    )
+    max_check_level = models.PositiveSmallIntegerField(
+        default=3,
+        verbose_name="highest check level",
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_CHALLENGE_LEVEL)],
     )
     allow_custom_stakes = models.BooleanField(
         default=False,

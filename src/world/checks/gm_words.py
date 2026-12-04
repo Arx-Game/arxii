@@ -2,9 +2,8 @@
 
 A GM picks one of six words. Each word stands for one rank gap
 (``GM_WORD_RANK_GAPS``). The difficulty rolled against is where the rank that many ranks
-from the measuring level's own rank starts. The measuring level is the running story beat's
-target level, or the roller's own level when the scene runs no beat or the beat has no
-target level.
+from the measuring level's own rank starts. For a called check the measuring level is the
+scene's level (``world.scenes.level_services.scene_level``, #5405).
 """
 
 from __future__ import annotations
@@ -23,11 +22,9 @@ from world.checks.services import (
 from world.checks.slide import load_ranks
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import GM_WORD_RANK_GAPS, DifficultyChoice
-from world.scenes.beat_selectors import running_beat_for_scene
+from world.scenes.level_services import scene_level
 
 if TYPE_CHECKING:
-    from evennia.objects.models import ObjectDB
-
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.scenes.models import Scene
@@ -46,8 +43,8 @@ class GMWord:
 class RollerPreview:
     """What one roller will see: their own level, and their word and gap.
 
-    The word and gap are measured from the story's level (or the roller's own level when the
-    scene runs no beat), so ``level`` is the roller's, not the level the word is measured at.
+    The word and gap are measured from the scene's level, so ``level`` is the roller's, not
+    the level the word is measured at.
     """
 
     sheet_id: int
@@ -61,26 +58,11 @@ class RollerPreview:
 class CheckCallPreview:
     """A called check as each named roller will see it.
 
-    ``story_level`` is the running beat's target level, or None when each roller is measured
-    from their own level.
+    ``story_level`` is the scene's level, which every roller is measured from (#5405).
     """
 
-    story_level: int | None
+    story_level: int
     rollers: list[RollerPreview]
-
-
-def story_level(scene: Scene | None) -> int | None:
-    """The target level of the beat ``scene`` is running, or None when there is none."""
-    beat = running_beat_for_scene(scene)
-    if beat is None or not beat.target_level:
-        return None
-    return int(beat.target_level)
-
-
-def measuring_level(scene: Scene | None, roller: ObjectDB) -> int:
-    """The level a GM's word is measured from for ``roller`` in ``scene``."""
-    level = story_level(scene)
-    return level if level is not None else get_character_path_level(roller)
 
 
 def gm_word_difficulty(word: str, level: int, tables: DifficultyTables | None = None) -> int:
@@ -135,15 +117,12 @@ def preview_check_call(
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     tables = load_difficulty_tables()
+    level = scene_level(scene)
+    difficulty = gm_word_difficulty(word, level, tables)
     rollers: list[RollerPreview] = []
     for sheet in sheets:
         character = sheet.character
-        card = describe_check(
-            character,
-            check_type,
-            gm_word_difficulty(word, measuring_level(scene, character), tables),
-            scene=scene,
-        )
+        card = describe_check(character, check_type, difficulty, scene=scene)
         rollers.append(
             RollerPreview(
                 sheet_id=sheet.pk,
@@ -153,4 +132,4 @@ def preview_check_call(
                 rank_gap=card.rank_gap,
             )
         )
-    return CheckCallPreview(story_level=story_level(scene), rollers=rollers)
+    return CheckCallPreview(story_level=level, rollers=rollers)

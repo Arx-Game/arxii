@@ -181,7 +181,7 @@ class InvokeCatalogCheckAction(Action):
             resolve_band,
             resolve_check_type_ref,
         )
-        from world.checks.gm_words import gm_word_difficulty, measuring_level  # noqa: PLC0415
+        from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
         from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
         from world.checks.text import result_text  # noqa: PLC0415
         from world.mechanics.reactions import (  # noqa: PLC0415
@@ -193,6 +193,7 @@ class InvokeCatalogCheckAction(Action):
             record_interaction,
             send_outcome_text_to_non_web,
         )
+        from world.scenes.level_services import scene_level  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         resolved = resolve_check_type_ref(
@@ -219,7 +220,7 @@ class InvokeCatalogCheckAction(Action):
         result = perform_check_with_modifiers(
             target,
             check_type,
-            target_difficulty=gm_word_difficulty(effective_band, measuring_level(scene, target)),
+            target_difficulty=gm_word_difficulty(effective_band, scene_level(scene)),
             scene=scene,
         )
         sheet = target.character_sheet

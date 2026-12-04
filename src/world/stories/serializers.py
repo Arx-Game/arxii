@@ -12,7 +12,7 @@ from world.events.models import Event
 from world.gm.constants import GMTableStatus
 from world.gm.models import GMProfile, GMTable
 from world.gm.serializers import GMProfileSerializer
-from world.gm.services import cap_for_profile, gm_max_risk
+from world.gm.services import cap_for_profile, check_level_refusal, gm_max_risk
 from world.items.models import ItemInstance
 from world.missions.models import MissionOption, MissionTemplate
 from world.scenes.models import Persona
@@ -1347,6 +1347,9 @@ class BeatSerializer(serializers.ModelSerializer):
                 )
 
         if not is_staff:
+            level_refusal = check_level_refusal(user, merged.get("target_level"))
+            if level_refusal:
+                raise serializers.ValidationError({"target_level": level_refusal})
             self._check_required_mission_cap(user, merged, existing)
 
         self._check_stakes_lock(attrs)

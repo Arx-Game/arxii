@@ -68,6 +68,7 @@ if TYPE_CHECKING:
 
 DEFAULT_INVITE_DURATION_DAYS = 30
 FIND_RESULT_LIMIT = 15
+CHECK_LEVEL_REFUSAL = "Level {level} is above the limit of {limit} for this GM rank."
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,33 @@ def gm_max_risk(user) -> str:
         return RenownRisk.NONE
     cap = cap_for_profile(gm_profile)
     return cap.max_beat_risk if cap else RenownRisk.NONE
+
+
+def gm_max_check_level(user) -> int:
+    """Highest check level a non-staff GM may set: their GMLevelCap.max_check_level.
+
+    No GMProfile or no cap row -> 1, the level a check has when none is declared (#5405).
+    """
+    try:
+        gm_profile = user.gm_profile
+    except GMProfile.DoesNotExist:
+        return 1
+    cap = cap_for_profile(gm_profile)
+    return cap.max_check_level if cap else 1
+
+
+def check_level_refusal(user, level: int | None) -> str | None:
+    """Why ``user`` may not set ``level``, or None when they may (#5405).
+
+    Staff have no limit, and clearing a level (None) is never above one. The one validator for
+    a scene's level, a beat's target level and a typed opponent level.
+    """
+    if level is None or user.is_staff:
+        return None
+    limit = gm_max_check_level(user)
+    if level <= limit:
+        return None
+    return CHECK_LEVEL_REFUSAL.format(level=level, limit=limit)
 
 
 def touch_gm_activity(gm_profile: GMProfile) -> None:
