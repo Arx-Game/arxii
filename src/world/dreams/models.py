@@ -94,11 +94,8 @@ class DreamPerilConfig(SharedMemoryModel):
         help_text="Check type rolled for Dream Peril resistance.",
     )
     resist_difficulty_level = models.PositiveSmallIntegerField(
-        default=1,
-        help_text=(
-            "Target difficulty for the Dream Peril resist check. Authored as a level (0 "
-            "= no difficulty): the roll meets that level's baseline."
-        ),
+        default=0,
+        help_text="0 means the scene's own level.",
     )
 
     class Meta:

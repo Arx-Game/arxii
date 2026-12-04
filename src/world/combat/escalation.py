@@ -16,11 +16,14 @@ from typing import TYPE_CHECKING, Any
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import F
 
-from world.checks.services import difficulty_points, difficulty_step_points
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import difficulty_step_points, load_difficulty_tables
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.types import DramaticSurgeBeat, EscalationTickResult
 from world.mechanics.constants import EngagementType
 from world.mechanics.services import begin_engagement
+from world.scenes.action_constants import DifficultyChoice
+from world.scenes.level_services import scene_level
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -94,6 +97,10 @@ def apply_escalation_tick(
         check_fn = perform_check
 
     encounter_ct = ContentType.objects.get_for_model(encounter)
+    # The pace check is Normal at the curve's levels above the scene's level (#5405).
+    pace_level = scene_level(encounter.scene) + curve.pace_difficulty_base_level
+    tables = load_difficulty_tables()
+    pace_base = gm_word_difficulty(DifficultyChoice.NORMAL, pace_level, tables)
     results: list[EscalationTickResult] = []
     participants = list(
         CombatParticipant.objects.filter(
@@ -129,11 +136,10 @@ def apply_escalation_tick(
         if not capped:
             engagement.escalation_level += 1
             engagement.intensity_modifier += curve.intensity_step + step_bonus
-            difficulty = difficulty_points(
-                curve.pace_difficulty_base_level
-            ) + difficulty_step_points(
+            difficulty = pace_base + difficulty_step_points(
                 curve.pace_difficulty_per_level_tenths * engagement.escalation_level,
-                curve.pace_difficulty_base_level,
+                pace_level,
+                tables,
             )
             check_result = check_fn(character, curve.pace_check_type, target_difficulty=difficulty)
             outcome = check_result.outcome

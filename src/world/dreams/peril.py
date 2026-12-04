@@ -62,11 +62,13 @@ def resolve_dream_peril_collapse(
         resolve_pool_consequences,
         select_consequence,
     )
-    from world.checks.services import difficulty_points  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.text import result_text  # noqa: PLC0415
     from world.checks.types import ResolutionContext  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
     from world.vitals.constants import POOL_DREAM_PERIL  # noqa: PLC0415
     from world.vitals.peril_resolution import death_is_permitted  # noqa: PLC0415
     from world.vitals.services import _mark_dead  # noqa: PLC0415
@@ -106,7 +108,10 @@ def resolve_dream_peril_collapse(
     pending = select_consequence(
         character,
         config.resist_check_type,
-        difficulty_points(config.resist_difficulty_level),
+        gm_word_difficulty(
+            DifficultyChoice.NORMAL,
+            level_for_character_scene(character) + config.resist_difficulty_level,
+        ),
         candidates,
         extra_traits=activity_skill_terms(MagicActivity.DREAM_PERIL),
     )

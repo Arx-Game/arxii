@@ -3422,9 +3422,9 @@ class EncounterAftermathRule(SharedMemoryModel):
     """Authored aftermath wiring per (outcome, risk_level) cell (#876).
 
     Mirrors FleeConfig's authored-wiring pattern: check_type + base_difficulty_level
-    drive a graded per-participant roll against consequence_pool. A missing
-    cell means no aftermath for that combination; a null pool means the cell
-    rolls nothing (outcome-only). Never an XP source — Legend awards are
+    (levels above the scene's level, #5405) drive a graded per-participant roll against
+    consequence_pool. A missing cell means no aftermath for that combination; a null pool
+    means the cell rolls nothing (outcome-only). Never an XP source — Legend awards are
     authored LEGEND_AWARD consequences inside the pool.
     """
 
@@ -3437,10 +3437,7 @@ class EncounterAftermathRule(SharedMemoryModel):
         help_text="CheckType rolled per affected participant.",
     )
     base_difficulty_level = models.PositiveSmallIntegerField(
-        help_text=(
-            "Authored difficulty for the aftermath check. Authored as a level (0 = no "
-            "difficulty): the roll meets that level's baseline."
-        ),
+        help_text="0 means the scene's own level.",
     )
     consequence_pool = models.ForeignKey(
         CONSEQUENCE_POOL_MODEL,
@@ -4461,10 +4458,7 @@ class EscalationCurve(SharedMemoryModel):
     )
     pace_difficulty_base_level = models.PositiveSmallIntegerField(
         default=0,
-        help_text=(
-            "Base difficulty of the pace check. Authored as a level (0 = no "
-            "difficulty): the roll meets that level's baseline."
-        ),
+        help_text="0 means the scene's own level.",
     )
     pace_difficulty_per_level_tenths = models.PositiveIntegerField(
         default=0,

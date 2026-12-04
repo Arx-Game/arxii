@@ -35,6 +35,8 @@ The Dream Peril consequence pool has four outcomes:
 - **Death** — physical death (PC-source gated per ADR-0023; only environmental/deep-dreaming hazards can kill)
 
 `DreamPerilConfig` singleton (pk=1) stores the resist check type (stability-based) and difficulty.
+The difficulty is Normal at `resist_difficulty_level` levels above the level of the dreamer's
+scene (#5405; 0 means the scene's own level).
 
 `resolve_dream_peril_collapse()` returns a `DreamPerilResult` carrying a player-facing `message` alongside `died`/`outcome_label`; its caller in `resolve_fatigue_collapse()` (`world/fatigue/services.py`) sends it straight to the character via `character.msg(result.message)`, so the outcome — waking shaken, nightmares, madness, or death — is narrated to the player in the moment, not just recorded as a condition/state change discovered after the fact.
 
@@ -70,7 +72,7 @@ Deep dreaming uses real ObjectDB movement — standard exit traversal, scene rou
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `DreamReflection` | Links a physical room to its dream-layer reflection | `waking_room` (OneToOne `RoomProfile`), `dream_room` (OneToOne `RoomProfile`), `descent_target` (nullable FK `RoomProfile`), `is_active` — all three retargeted off ObjectDB in #2608 |
-| `DreamPerilConfig` | Singleton config for Dream Peril resist check | `resist_check_type` (FK CheckType), `resist_difficulty_level` (PositiveSmallInt, a level) |
+| `DreamPerilConfig` | Singleton config for Dream Peril resist check | `resist_check_type` (FK CheckType), `resist_difficulty_level` (PositiveSmallInt, levels above the scene's level) |
 | `DreamwalkPresence` | Persisted dreamwalk anchor (#3003) — replaces the process-local `ndb.dreamwalk_destination` stash | `dreamer` (OneToOne `CharacterSheet`), `host` (FK `CharacterSheet`, `related_name="dream_visitors"`), `created_at` |
 
 ## Actions
