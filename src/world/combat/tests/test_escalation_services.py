@@ -117,8 +117,8 @@ class EscalationTickTests(TestCase):
         )
         apply_escalation_tick(self.encounter, check_fn=spy_check)
         apply_escalation_tick(self.encounter, check_fn=spy_check)
-        # level increments before the check: level 1's baseline (18) plus one level's width (8)
-        # per escalation level
+        # level increments before the check: Normal one level above the level 1 scene (18) plus
+        # one level's width (8) per escalation level
         self.assertEqual(captured, [26, 34])
 
     def test_missing_engagement_recreated(self):
@@ -152,8 +152,8 @@ class EscalationTickTests(TestCase):
         self.assertEqual(eng.escalation_level, 1)
         # control_modifier stepped by control_step_on_success (2) for success_level==1
         self.assertEqual(eng.control_modifier, self.curve.control_step_on_success)
-        # capture recorded the curve's check_type and computed difficulty (level 1's 18 plus
-        # one level's width of 8 per escalation level)
+        # capture recorded the curve's check_type and computed difficulty (Normal one level
+        # above the level 1 scene, 18, plus one level's width of 8 per escalation level)
         self.assertEqual(capture.check_type, self.curve.pace_check_type)
         self.assertEqual(capture.target_difficulty, 26)
         self.assertEqual(len(results), 1)
