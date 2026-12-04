@@ -231,7 +231,7 @@ The combat verb (`combat digdeep`, `combat_dig_deep`) by which a player characte
 _Avoid_: steel, steeling yourself, self-buff, psych up
 
 **Surge Tuning** (#4737):
-The authored `SurgeTuning` row for one rolled surge kind (unique per `trigger_kind`): the `check_type` rolled, a `potency_base` and, for Ally Hurt, a `potency_per_depth` (difficulty = base + per_depth x relationship depth). No row for a kind means that beat does not surge (the Required content probe `surge-tuning` reports it). Ally Hurt reads the potency pair and Dug deep reads `potency_base` (`clean` refuses a non-zero value elsewhere). For `RALLIED` the roll is the tuning's `check_type` made by the rallier against the fixed `RALLY_BASE_DIFFICULTY`; with no tuning the Rally check is found by name, and no surge is written.
+The authored `SurgeTuning` row for one rolled surge kind (unique per `trigger_kind`): the `check_type` rolled, a `potency_base` and, for Ally Hurt, a `potency_per_depth` (difficulty = base + per_depth x relationship depth). No row for a kind means that beat does not surge (the Required content probe `surge-tuning` reports it). Ally Hurt reads the potency pair and Dug deep reads `potency_base` (`clean` refuses a non-zero value elsewhere). For `RALLIED` the roll is the tuning's `check_type` made by the rallier at Normal for the scene's level; with no tuning the Rally check is found by name, and no surge is written.
 _Avoid_: surge config, surge rule
 
 **Degree Band** (#4737):

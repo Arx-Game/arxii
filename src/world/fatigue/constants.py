@@ -32,6 +32,15 @@ ZONE_THRESHOLDS = [
     (FatigueZone.EXHAUSTED, 100, None),  # 100%+
 ]
 
+# The fatigue checks are Normal at the scene's level and grow harder as the fatigue does
+# (#5405), in tenths of a level's width: per percent past where Overexerted starts for the
+# endurance check, per point of strain past the first for pushing through.
+ENDURANCE_BUILD_UP_FROM_PERCENT: int = next(
+    low for zone, low, _high in ZONE_THRESHOLDS if zone == FatigueZone.OVEREXERTED
+)
+ENDURANCE_TENTHS_PER_PERCENT: int = 4
+STRAIN_TENTHS_PER_POINT: int = 4
+
 # Check penalties per zone
 ZONE_PENALTIES = {
     FatigueZone.FRESH: 0,

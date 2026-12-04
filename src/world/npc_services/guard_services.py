@@ -19,12 +19,10 @@ if TYPE_CHECKING:
 
     from world.scenes.models import Persona
 
-#: PLACEHOLDER difficulty for the guard detection check. A SNEAKING intruder
-#: rolls the SNEAK security oracle against this difficulty; a failed check
-#: (success_level <= 0) = detected and the stance is stripped. Loud entrants
-#: don't roll at all (#3288). #2180 may refine this into an opposed Perception
-#: roll or a per-NPC value.
-GUARD_DETECTION_DIFFICULTY = 50
+# The guard detection check: a SNEAKING intruder rolls the SNEAK security oracle at
+# Normal for the level of the scene (#5405); a failed check (success_level <= 0) =
+# detected and the stance is stripped. Loud entrants don't roll at all (#3288). #2180
+# may refine this into an opposed Perception roll or a per-NPC value.
 
 
 def check_guard_detection(character: ObjectDB, room: ObjectDB) -> None:
@@ -88,7 +86,10 @@ def check_guard_detection(character: ObjectDB, room: ObjectDB) -> None:
     # oracle against the guard's difficulty; a guard win strips the stance
     # publicly (being spotted means being SEEN).
     from world.checks.constants import SecurityCheckKind  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.security_services import resolve_security_check  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
     from world.stealth.services import (  # noqa: PLC0415
         is_sneaking,
         refresh_room_state,
@@ -100,7 +101,9 @@ def check_guard_detection(character: ObjectDB, room: ObjectDB) -> None:
             result = resolve_security_check(
                 SecurityCheckKind.SNEAK,
                 character,
-                target_difficulty=GUARD_DETECTION_DIFFICULTY,
+                target_difficulty=gm_word_difficulty(
+                    DifficultyChoice.NORMAL, level_for_character_scene(character)
+                ),
             )
         except ValueError:
             # Stealth CheckType unseeded — treat as an ordinary loud entry.

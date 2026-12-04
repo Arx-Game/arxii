@@ -22,13 +22,14 @@ from typing import TYPE_CHECKING
 from django.db import IntegrityError, transaction
 
 from world.checks.constants import ModifierSourceKind
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.models import CheckType
-from world.checks.services import perform_check_with_modifiers
+from world.checks.services import difficulty_step_points, perform_check_with_modifiers
 from world.checks.types import ModifierContribution
 from world.items.constants import (
-    FASHION_PRESENTATION_BASE_DIFFICULTY,
     FASHION_PRESENTATION_CHECK_TYPE_NAME,
     FASHION_PRESENTATION_ENDORSEMENT_WEIGHT,
+    FASHION_PRESENTATION_TENTHS_PER_FACET,
     get_fashion_modifier_target,
 )
 from world.items.exceptions import FashionPresentationError
@@ -37,6 +38,8 @@ from world.items.services.trendsetter import bump_vogue_momentum
 from world.magic.models.endorsement import PresentationEndorsement
 from world.magic.services.gain import account_for_sheet
 from world.mechanics.services import fashion_outfit_bonus
+from world.scenes.action_constants import DifficultyChoice
+from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Scene
 from world.scenes.services import active_persona_for_sheet
 
@@ -72,18 +75,19 @@ def _worn_accent_bonus(presenter: CharacterSheet) -> int:
     return total
 
 
-def _difficulty_from_taste(society: Society) -> int:
+def _difficulty_from_taste(society: Society, level: int) -> int:
     """Derive the presentation difficulty from the society's current taste.
 
-    Base difficulty plus one point per in-vogue facet in the society's current
-    fashion style — a richer, more saturated trend is harder to impress. With
-    no current style, only the authored base difficulty applies. Difficulty is
-    never a bare per-call constant: it derives from the authored facets.
+    Normal at ``level``, the presenter's scene's (#5405), harder by a small part of a level
+    for each in-vogue facet in the society's current fashion style - a richer, more
+    saturated trend is harder to impress. With no current style it is Normal alone.
     """
+    base = gm_word_difficulty(DifficultyChoice.NORMAL, level)
     style = society.current_fashion_style
     if style is None:
-        return FASHION_PRESENTATION_BASE_DIFFICULTY
-    return FASHION_PRESENTATION_BASE_DIFFICULTY + style.in_vogue_facets.count()
+        return base
+    facets = style.in_vogue_facets.count()
+    return base + difficulty_step_points(FASHION_PRESENTATION_TENTHS_PER_FACET * facets, level)
 
 
 @transaction.atomic
@@ -116,7 +120,7 @@ def present_outfit(
         raise FashionPresentationError(msg)
 
     target = get_fashion_modifier_target()
-    difficulty = _difficulty_from_taste(society)
+    difficulty = _difficulty_from_taste(society, level_for_character_scene(presenter.character))
     check_type = CheckType.objects.get(name=FASHION_PRESENTATION_CHECK_TYPE_NAME)
     scene = Scene.objects.filter(event=event, is_active=True).first()
 

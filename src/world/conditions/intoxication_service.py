@@ -17,9 +17,8 @@ from typing import TYPE_CHECKING
 from world.conditions.intoxication_content import (
     HUNGOVER_CONDITION_NAME,
     INTOXICATED_CONDITION_NAME,
-    PASS_OUT_BASE_DIFFICULTY,
-    PASS_OUT_DIFFICULTY_PER_SEVERITY,
     PASS_OUT_SEVERITY_THRESHOLD,
+    PASS_OUT_TENTHS_PER_SEVERITY,
 )
 
 if TYPE_CHECKING:
@@ -102,16 +101,26 @@ def _ladder_reaches_pass_out(template: ConditionTemplate) -> bool:
 
 
 def _stomach_holds(character: ObjectDB, severity: int) -> bool:
-    """The stamina pass-out roll. Fail-open when the check isn't provisioned."""
+    """The stamina pass-out roll. Fail-open when the check isn't provisioned.
+
+    Normal at the scene's level, harder for each severity past the threshold (#5405).
+    """
     from actions.constants import ActionCategory  # noqa: PLC0415
-    from world.checks.services import perform_check  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
+    from world.checks.services import difficulty_step_points, perform_check  # noqa: PLC0415
     from world.fatigue.services import _ensure_endurance_check_type  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     check_type = _ensure_endurance_check_type(ActionCategory.PHYSICAL)
     if check_type is None:
         logger.warning("Stamina endurance check unavailable; the drinker stays up.")
         return True
-    difficulty = PASS_OUT_BASE_DIFFICULTY + severity * PASS_OUT_DIFFICULTY_PER_SEVERITY
+    level = level_for_character_scene(character)
+    excess = max(0, severity - PASS_OUT_SEVERITY_THRESHOLD)
+    difficulty = gm_word_difficulty(DifficultyChoice.NORMAL, level) + difficulty_step_points(
+        PASS_OUT_TENTHS_PER_SEVERITY * excess, level
+    )
     result = perform_check(character, check_type, difficulty)
     return result.success_level > 0
 

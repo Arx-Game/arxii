@@ -25,11 +25,6 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.conditions.models import ConditionInstance, ConditionTemplate
 
-#: PLACEHOLDER base difficulty for slipping into (or arriving hidden in) a room.
-#: Deliberately below GUARD_DETECTION_DIFFICULTY (50) — hiding from a room is
-#: easier than beating a posted guard. Tuning is a later content pass.
-SNEAK_BASE_DIFFICULTY = 25
-
 #: The source_description stamped on sneak-applied Concealed instances; the
 #: discriminator that keeps this module's strips/re-rolls off magical concealment.
 SNEAK_SOURCE = "sneaking"
@@ -62,18 +57,23 @@ def is_sneaking(character: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
 
 
 def roll_sneak(character: ObjectDB) -> CheckResult:  # noqa: OBJECTDB_PARAM
-    """One concealment roll — the SNEAK security oracle vs the base difficulty.
+    """One concealment roll — the SNEAK security oracle at Normal for the scene's level (#5405).
 
     Raises ValueError when the Stealth CheckType is unseeded (callers surface a
     soft failure).
     """
     from world.checks.constants import SecurityCheckKind  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.security_services import resolve_security_check  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     return resolve_security_check(
         SecurityCheckKind.SNEAK,
         character,
-        target_difficulty=SNEAK_BASE_DIFFICULTY,
+        target_difficulty=gm_word_difficulty(
+            DifficultyChoice.NORMAL, level_for_character_scene(character)
+        ),
     )
 
 

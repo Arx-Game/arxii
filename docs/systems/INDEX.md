@@ -5984,8 +5984,8 @@ enters, the intruder rolls Stealth vs. a difficulty constant.
   `Character.at_post_move` as a `run_safely` block. Resolves the room's active
   GUARD; an unauthorized arrival branches on the sneak stance (#3288): a loud
   (non-sneaking) entrant is noticed automatically — no roll — while a sneaking
-  entrant contests `resolve_security_check(SNEAK)` against
-  `GUARD_DETECTION_DIFFICULTY` (PLACEHOLDER 50); a guard win strips the stance.
+  entrant contests `resolve_security_check(SNEAK)` at
+  Normal for the scene's level (#5405); a guard win strips the stance.
   On detection: room echo + owner `.msg()` if online and co-located.
 - **Actions:** `assign_guard` / `unassign_guard` / `list_guard_assignments`
   (REGISTRY, `IsRoomOwnerPrerequisite`-gated, `target_type=SELF`).
@@ -6005,7 +6005,7 @@ stance quietly and the arrival is a normal visible one.
 
 - **Services:** `world.stealth.services` — `is_sneaking` / `start_sneaking` /
   `stop_sneaking` (instance-scoped by `source_description="sneaking"`),
-  `roll_sneak` (SNEAK oracle vs `SNEAK_BASE_DIFFICULTY`, PLACEHOLDER 25),
+  `roll_sneak` (SNEAK oracle at Normal for the scene's level, #5405),
   `reroll_on_arrival`, per-room token helpers, `refresh_room_state`.
 - **Oracle:** `resolve_security_check` (`world.checks.security_services`) now
   delegates to `perform_check_with_modifiers` — conditions/equipment reach
@@ -9561,7 +9561,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   (`ThreatPoolEntry.taunt_potency` per pool entry, no damage, resolved in
   `npc_action._resolve_npc_taunt_on_target`; acts on player characters only, so an entry aimed
   at an opponent is skipped; one per target per round), Rally (`rally._surge_rallied_ally`:
-  the Rally roll is the tuning's `check_type` against `RALLY_BASE_DIFFICULTY`, or the place's
+  the Rally roll is the tuning's `check_type` at Normal for the scene's level, or the place's
   difficulty when the ally carries a place condition and it is higher (#3771), which
   the roll line shows, and its outcome picks the band; the rallier's "Rally: surge intensity" maneuver
   effect (base 100, a percentage) scales the intensity by value / 100, `apply_rolled_surge(vow_scaled=True)`, #4739, #4783), and a hurt bonded ally
