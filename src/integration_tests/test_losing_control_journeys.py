@@ -564,10 +564,7 @@ class WoundTriggers(_ControlLossCase):
         self.brute_swings(10, self.success)
 
         self.assertShownRow(witness, "a hooded man holds back.")
-        self.assertFalse(
-            any("Garrick" in row for row in self.mailbox(witness).rows),
-            self.mailbox(witness).rows,
-        )
+        self.assertNotShownRow(witness, "Garrick")
 
     def test_nothing_is_told_until_the_hit_commits(self) -> None:
         witness = self.make_player("Witness", room=self.field)

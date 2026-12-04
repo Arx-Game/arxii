@@ -337,7 +337,7 @@ class AnEnemyClosesIn(_TheCauseway):
 
         self.assertEqual(self.where(archer), self.tower)
         self.assertEqual(self.health(self.hobb), FULL_HEALTH - BITE)
-        self.assertNotIn("Bandit Archer moves to", "\n".join(self.mailbox(self.hobb).rows))
+        self.assertNotShownRow(self.hobb, "Bandit Archer moves to")
 
 
 class HobbMovesOneHopARound(_TheCauseway):
@@ -549,7 +549,7 @@ class ABruteWindsUp(_TheCauseway):
 
         self.assertTrue(PendingOpponentAttack.objects.filter(opponent=brute).exists())
         self.assertEqual(self.where(brute), self.yard)
-        self.assertNotIn("Brute moves to", "\n".join(self.mailbox(hobb).rows))
+        self.assertNotShownRow(hobb, "Brute moves to")
 
     def test_a_brute_out_of_reach_closes_in_then_winds_up_then_lands_the_blow(self) -> None:
         hobb = self.fighter("Hobb", at=self.gate)

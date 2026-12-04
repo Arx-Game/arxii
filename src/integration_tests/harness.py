@@ -143,7 +143,7 @@ class JourneyCase(TestCase):
     # character that typed a line (the handler sets ``ndb.last_cmd`` on it)
     # cannot be handed to the next test as a dead ``DEFAULT_HOME`` (#4360).
 
-    def sign_in_staff(self, username: str = "warden") -> AccountDB:
+    def sign_in_staff(self, username: str = "warden") -> None:
         """Create a staff superuser and sign the test client in as them."""
         staff = get_user_model().objects.create_user(
             username=username,
@@ -152,7 +152,6 @@ class JourneyCase(TestCase):
             is_superuser=True,
         )
         self.client.force_login(staff)
-        return staff
 
     # -- building the world ---------------------------------------------------
 
@@ -383,7 +382,7 @@ class AdminJourneyCase(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.staff = self.sign_in_staff()
+        self.sign_in_staff()
 
     def change_post(self, url: str) -> dict[str, str | list[str]]:
         """The admin form at ``url`` as a browser would post it with nothing edited."""

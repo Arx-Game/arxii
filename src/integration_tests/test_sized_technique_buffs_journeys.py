@@ -20,7 +20,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
@@ -307,10 +306,7 @@ class StaffSeeTheSizeCheck(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="tuner", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff("tuner")
         ward_reading = CheckTypeFactory(name="Ward Reading")
         self.buff = ConditionTemplateFactory(name="Ward Sight")
         ConditionCheckModifierFactory(
@@ -388,10 +384,7 @@ class StaffTuneTheValueTable(JourneyCase):
         super().setUp()
         seed_check_resolution_tables()
         seed_modifier_value_tables()
-        staff = get_user_model().objects.create_user(
-            username="tuner", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff("tuner")
 
     def test_every_new_table_has_an_admin_page(self) -> None:
         for name in (

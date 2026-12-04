@@ -94,9 +94,6 @@ DESIGNATION_KEYS = (
 class _StaffRenameRows:
     """Staff signed in to the admin, renaming a row through its change form."""
 
-    def sign_in_staff(self) -> None:
-        self.sign_in_staff()
-
     def rename(self, admin_name: str, pk: int, new_name: str) -> None:
         """Post the change form at ``admin:arxii_<admin_name>_change`` with a new name."""
         url = reverse(f"admin:arxii_{admin_name}_change", args=[pk])

@@ -504,7 +504,7 @@ class ASineatingByTheWeb(SineatingJourneyCase):
         self.assertShownRow(self.hobb, PERFORM)
         for private in ("asks you to take on", "takes on your sins", "into the Mire"):
             self.assertNotTold(self.hobb, private)
-            self.assertNotIn(private, " ".join(self.mailbox(self.hobb).rows))
+            self.assertNotShownRow(self.hobb, private)
 
     def test_a_refused_ritual_posts_no_pose(self) -> None:
         refused = self.web_pose(
