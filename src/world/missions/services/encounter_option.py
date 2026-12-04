@@ -17,7 +17,7 @@ from django.db import transaction
 
 from world.missions.constants import MissionStatus
 from world.missions.models import MissionDeedRecord, MissionParticipant
-from world.missions.services.resolution import _route_graded_outcome
+from world.missions.services.resolution import _route_graded_outcome, mission_level
 from world.missions.types import PresentedOption
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import emit_ambient_room_stir, send_narrative_message
@@ -100,7 +100,7 @@ def start_encounter_for_option(
         encounter,
         option.opponent_lines.select_related("creature_template").order_by("order"),
         # A line with no level of its own takes the mission's level (#5405).
-        default_level=max(1, instance.template.level_band_min),
+        default_level=mission_level(instance.template),
     )
     if option.opens_as_standoff:
         from world.standoffs.services.state import open_standoff  # noqa: PLC0415
