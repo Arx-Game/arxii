@@ -28,9 +28,9 @@ These phantom migrations:
 # Safe makemigrations - completely prevents phantom Evennia migrations
 arx manage makemigrations
 
-# Still works - can specify apps when needed
-arx manage makemigrations traits
-arx manage makemigrations evennia_extensions
+# Still works - can specify an app label when needed. First-party models all live
+# under one label, `arxii` (ADR-0195); `traits` is a sub-package and no longer resolves.
+arx manage makemigrations arxii
 ```
 
 ### Verified behaviour
@@ -75,6 +75,33 @@ Two modules, guarding different things — both run in the normal suite (`arx te
 
 Both were `@unittest.skip`ped until #2885, on the reasoning that they were demonstration rather than regression tests. See `tests/README.md`.
 
+
+## Which model edits need a migration (#5415, ADR-5415)
+
+An edit that changes only a field's `help_text`, `verbose_name`, `choices`,
+`validators`, `error_messages` or `limit_choices_to` needs **no migration**, and
+`makemigrations` writes none. The database stores none of the six. Every other field
+edit needs a migration as before, including `related_name`, `related_query_name` and
+`on_delete`: the database does not store those three either, but the models a data
+migration is handed read them.
+
+`core_management/migration_autodetector.py` holds the class, `SchemaAutodetector`, and
+the set, `IGNORED_FIELD_ATTRS`. Three things ask "do the models match the migrations",
+and all three must ask that class, or a help text edit passes one and fails another:
+
+- `makemigrations` (and so CI's `tools/check_missing_migrations.py`, which calls
+  `makemigrations --check`) names it as its `autodetector`, the Django 5.2 hook.
+- `migrate` names it too, for its "models have changes not yet reflected" warning.
+- `tools/check_migrations.py`, the `check-migrations` pre-commit hook, takes the class
+  from the `makemigrations` command.
+
+The help text and choices written in the migration files are a copy that goes stale
+between real changes to a field. Nothing reads the copy, so do not "refresh" it with a
+hand-written `AlterField`. When a field next changes for another reason, the
+`AlterField` written then carries the current wording.
+
+`tests/test_migration_autodetector.py` holds the rule as two Hypothesis properties, run
+against the class the resolved `makemigrations` command names.
 
 ## `squashmigrations` and `migrate` overrides (#3656, ADR-0276)
 

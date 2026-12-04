@@ -10,7 +10,6 @@ import sys
 
 import django
 from django.apps import apps
-from django.db.migrations.autodetector import MigrationAutodetector
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.state import ProjectState
 from dotenv import load_dotenv
@@ -42,11 +41,15 @@ def setup_environment() -> None:
 def collect_changes(excluded_apps: set[str]) -> dict[str, list]:
     """Collect migration changes without consulting the database.
 
+    The autodetector class is the one ``makemigrations`` uses, which leaves help text,
+    choices and the like out of its comparison (ADR-5415). A stock autodetector here
+    would refuse a commit that ``makemigrations`` says needs no migration.
+
     Returns:
         A mapping of app labels to migration instances.
     """
     loader = MigrationLoader(None, ignore_no_migrations=True)
-    autodetector = MigrationAutodetector(
+    autodetector = makemigrations_command().autodetector(
         loader.project_state(),
         ProjectState.from_apps(apps),
     )
@@ -84,13 +87,14 @@ def main() -> int:
     return 1
 
 
+def makemigrations_command() -> type:
+    """The custom makemigrations command class, imported once Django is set up."""
+    return import_module("core_management.management.commands.makemigrations").Command
+
+
 def get_excluded_apps() -> set[str]:
     """Load excluded app labels from the custom makemigrations command."""
-    command_module = import_module(
-        "core_management.management.commands.makemigrations",
-    )
-
-    return command_module.Command.EXCLUDED_APPS
+    return makemigrations_command().EXCLUDED_APPS
 
 
 if __name__ == "__main__":
