@@ -115,12 +115,13 @@ def test_the_message_names_the_columns_and_the_fix(tmp_path):
 
 
 def test_the_migration_that_broke_the_deploy_is_caught():
-    """0149 as merged, read from the repo: the founding grandfathered entry."""
-    path = PROJECT_ROOT / "src/world/migrations/0149_partitioned_metadata_integrity.py"
+    """0149 as merged, the founding case. Generation 3 folded the migration away
+    (#4881), so its text is kept as a fixture and it is no longer grandfathered."""
+    path = Path(__file__).resolve().parent / "fixtures/migrations"
+    path = path / "0149_partitioned_metadata_integrity.py"
     assert check_source(path.read_text(encoding="utf-8")) == [
         ("posesubmission", "timestamp", "interaction")
     ]
-    assert check_migration(path) is None, "applied to production 2026-09-24; grandfathered"
 
 
 def test_grandfathered_migrations_are_all_real_files():

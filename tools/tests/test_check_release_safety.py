@@ -65,9 +65,10 @@ def test_incident_migration_is_rejected_against_old_server():
     import importlib.util
     from pathlib import Path
 
+    # Generation 3 folded the incident's migration away (#4881); this is its text.
     path = (
-        Path(__file__).resolve().parents[2]
-        / "src/world/migrations/0425_difficulty_levels_batch1_remove.py"
+        Path(__file__).resolve().parent
+        / "fixtures/migrations/0425_difficulty_levels_batch1_remove.py"
     )
     spec = importlib.util.spec_from_file_location("incident_migration", path)
     module = importlib.util.module_from_spec(spec)
@@ -84,9 +85,10 @@ def test_entrypoint_blocks_actual_incident_in_pending_plan(monkeypatch, capsys):
 
     import check_release_safety
 
+    # Generation 3 folded the incident's migration away (#4881); this is its text.
     path = (
-        Path(__file__).resolve().parents[2]
-        / "src/world/migrations/0425_difficulty_levels_batch1_remove.py"
+        Path(__file__).resolve().parent
+        / "fixtures/migrations/0425_difficulty_levels_batch1_remove.py"
     )
     spec = importlib.util.spec_from_file_location("incident_migration_for_plan", path)
     module = importlib.util.module_from_spec(spec)
