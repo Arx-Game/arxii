@@ -55,6 +55,9 @@ import type {
   SettlingRitePerformRequest,
   SettlingRiteReading,
   SettlingRiteResult,
+  MageScar,
+  MageScarLookPayload,
+  PaginatedMageScarList,
   PaginatedPendingAlterationList,
   PaginatedPendingAudereOfferList,
   PaginatedPendingAudereMajoraOfferList,
@@ -67,6 +70,8 @@ import type {
   PathOptions,
   PatchThreadRequest,
   PendingStageAdvanceOffer,
+  PerkPreview,
+  PreviewThreadPerkRequest,
   PullPreviewRequest,
   PullPreviewResponse,
   ReadiedUltimate,
@@ -76,6 +81,7 @@ import type {
   SineatingDeclineRequest,
   SetGlimpseProseRequest,
   SetGlimpseTagsRequest,
+  ShowThreadPerkRequest,
   SoulTetherDetail,
   StageAdvanceBonusResult,
   StageAdvanceRespondRequest,
@@ -129,6 +135,7 @@ const ITEMS_STYLES_URL = '/api/items/styles';
 const CHARACTER_AURAS_URL = '/api/magic/character-auras';
 const TECHNIQUE_PROGRESS_URL = '/api/magic/technique-progress';
 const THREAD_PERKS_URL = '/api/magic/thread-perks';
+const MAGE_SCARS_URL = '/api/magic/mage-scars';
 
 // ---------------------------------------------------------------------------
 // Soul Tether reads
@@ -1552,4 +1559,53 @@ export async function renameThreadPerk(
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to save the perk');
   return res.json() as Promise<ThreadPerkResult>;
+}
+
+/** POST /api/magic/thread-perks/preview/. How typed texts read on the persona worn now. */
+export async function previewThreadPerk(
+  characterSheetId: number,
+  body: PreviewThreadPerkRequest
+): Promise<PerkPreview> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/preview/`, {
+    method: 'POST',
+    headers: perkHeaders(characterSheetId),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to preview the perk');
+  return res.json() as Promise<PerkPreview>;
+}
+
+/** POST /api/magic/thread-perks/<holding_id>/show/. Switches a perk on or off for a persona. */
+export async function showThreadPerk(
+  characterSheetId: number,
+  holdingId: number,
+  body: ShowThreadPerkRequest
+): Promise<void> {
+  const res = await apiFetch(`${THREAD_PERKS_URL}/${holdingId}/show/`, {
+    method: 'POST',
+    headers: perkHeaders(characterSheetId),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to save the perk');
+}
+
+/** GET /api/magic/mage-scars/. The scars whose spot and sight text the player may change. */
+export async function getMageScars(): Promise<PaginatedMageScarList> {
+  const res = await apiFetch(`${MAGE_SCARS_URL}/`);
+  if (!res.ok) await readErrorDetail(res, 'Failed to load Mage Scars');
+  return res.json() as Promise<PaginatedMageScarList>;
+}
+
+/** POST /api/magic/mage-scars/<id>/look/. */
+export async function setMageScarLook(
+  scarId: number,
+  body: MageScarLookPayload
+): Promise<MageScar> {
+  const res = await apiFetch(`${MAGE_SCARS_URL}/${scarId}/look/`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to save the Mage Scar');
+  return res.json() as Promise<MageScar>;
 }

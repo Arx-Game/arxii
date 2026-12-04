@@ -37,6 +37,9 @@ const REGION_LABELS: Record<BodyRegion, string> = {
   right_ear: 'Right Ear',
 };
 
+/** Every body region, in the order the backend declares them. */
+export const BODY_REGIONS = Object.keys(REGION_LABELS) as BodyRegion[];
+
 const LAYER_LABELS: Record<EquipmentLayer, string> = {
   skin: 'Skin',
   under: 'Under',

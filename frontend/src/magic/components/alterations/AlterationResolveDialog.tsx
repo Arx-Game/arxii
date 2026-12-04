@@ -35,7 +35,13 @@ export interface AlterationResolveDialogProps {
 const RESOLVED_TOAST = 'The mark settles into your flesh. It is part of you now.';
 
 /** Field keys that have dedicated per-field rendering in the form. */
-const FORM_FIELD_KEYS = new Set(['name', 'player_description', 'observer_description']);
+const FORM_FIELD_KEYS = new Set([
+  'name',
+  'player_description',
+  'observer_description',
+  'body_region',
+  'sight_text',
+]);
 
 /**
  * Returns messages for fieldErrors keys that are NOT rendered per-field
