@@ -108,6 +108,9 @@ field class: `ForeignKey`, `OneToOneField`, `ManyToManyField` and our own
 refuses a field that names an `arxii` model in `to=` and is none of these. Before
 #4881 it ordered such a field as a plain column: generation 3's first cut created
 `InteractionReadReceipt` 27 chunks before `Interaction`, and only the replay showed it.
+A model that names an `arxii` model in `bases=` (a proxy, or a multi-table child) is
+ordered after that base for the same reason: generation 2 had no such model, and the
+same cut created the `ArmorTemplate` proxy a chunk before `ItemTemplate`.
 
 Names: `0001_g2_initial`, `0002_g2_part_2` ... `0100_g2_part_100`,
 `0101_g2_partition_sql`, `0102_g2_partition_columns`, `0103_g2_matviews`; later

@@ -460,11 +460,22 @@ def target_key(to_value: str | None) -> str | None:
     return to_value.split(".", 1)[1]
 
 
+def _in_app_bases(op: CreateModelOp) -> list[str]:
+    """The keys of the ``arxii`` models this ``CreateModel`` names in ``bases``."""
+    bases = op.bases_node.elts if isinstance(op.bases_node, ast.Tuple) else ()
+    keys = [target_key(_const_str(base)) for base in bases]
+    return [key for key in keys if key is not None and key != op.key]
+
+
 def build_graph(create_models: dict[str, CreateModelOp], add_fields: list[AddFieldOp]):
     """Directed graph: edge owner -> target for every non-self FK/O2O."""
     edges: set[tuple[str, str]] = set()
 
     for owner_key, op in create_models.items():
+        # A base inside the app is created first. A proxy model has no field that
+        # points at its parent, so ``bases`` is the only place the tie shows (#4881).
+        for base_key in _in_app_bases(op):
+            edges.add((owner_key, base_key))
         for entry in op.field_entries:
             field_call = entry.elts[1]
             if not isinstance(field_call, ast.Call):
@@ -724,6 +735,11 @@ def _check_inline_relations(
     that fails at CREATE TABLE.
     """
     for owner_key, op in create_models.items():
+        for base_key in _in_app_bases(op):
+            _require(
+                position[base_key] < position[owner_key],
+                f"{owner_key} inherits from {base_key}, which is created later",
+            )
         for entry in op.field_entries:
             field_call = entry.elts[1]
             if not isinstance(field_call, ast.Call) or field_call.func.attr not in (
