@@ -1070,9 +1070,8 @@ listed under "Unchanged" below.
   resist rating carries above that level's bare strength.
 - **Settings that count levels above the scene's level** (0 means the scene's own level): the
   knockout, death, wound and waking settings on `VitalsConsequenceConfig`, dream peril, encounter
-  aftermath rules, combat escalation pace, ceremony leak, the court-grant petition (the offer's
-  `check_difficulty_level`, copied from `CourtGrantConfig.petition_base_difficulty_level` when
-  the offer is made), and proclamations.
+  aftermath rules, combat escalation pace, ceremony leak, the court-grant petition
+  (`CourtGrantConfig.petition_levels_above_scene`, read at each petition), and proclamations.
 - **The flee setting** counts levels above the strongest active enemy, else the scene's level.
 - **GM limit:** `GMLevelCap.max_check_level` bounds the level a non-staff GM may set on a scene, a
   beat, an opponent or a mission's `level_band_min`, and the level of a listener post

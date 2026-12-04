@@ -1862,9 +1862,15 @@ class CourtGrantConfig(SharedMemoryModel):
     petition_base_difficulty_level = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "On a petition, 0 means the scene's own level. On an emergency draw during a "
-            "cast, the number is a level, and 0 means no difficulty."
+            "Base target_difficulty for petition_check_type before affection easing. "
+            "Authored as a level (0 = no difficulty): the roll meets that level's "
+            "baseline."
         ),
+    )
+    petition_levels_above_scene = models.PositiveSmallIntegerField(
+        default=0,
+        verbose_name="Petition: levels above the scene",
+        help_text="0 means the scene's own level.",
     )
     escalation_consequence_pool = models.ForeignKey(
         "arxii.ConsequencePool",

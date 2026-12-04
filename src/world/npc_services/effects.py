@@ -354,11 +354,12 @@ OFFER_EFFECT_HANDLERS[OfferKind.LOAN.value] = grant_loan
 def raise_court_grant(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     """COURT_GRANT effect handler (#1718): petition the master for a permanent raise.
 
-    Rolls offer.check_type/check_difficulty_level (eased by the master's affection
-    toward the servant), and on success raises the servant's CourtPact.granted_pull_cap
-    up to court_grant_ceiling(...). Every attempt (success or failure) records the
-    petition outcome on the servant<->master NPCStanding row; crossing the
-    consecutive-failure threshold fires the master's escalation ConsequencePool.
+    Rolls offer.check_type, ``CourtGrantConfig.petition_levels_above_scene`` levels above
+    the scene (eased by the master's affection toward the servant), and on success raises
+    the servant's CourtPact.granted_pull_cap up to court_grant_ceiling(...). Every attempt
+    (success or failure) records the petition outcome on the servant<->master NPCStanding
+    row; crossing the consecutive-failure threshold fires the master's escalation
+    ConsequencePool.
     """
     from world.checks.services import perform_check  # noqa: PLC0415
     from world.covenants.court_grant import (  # noqa: PLC0415
@@ -399,12 +400,12 @@ def raise_court_grant(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
 
     ease = court_grant_petition_ease(standing=standing, config=config)
     character = persona.character_sheet.character
-    # The offer's number of levels above the level of the petitioner's scene (#5405).
+    # The setting's number of levels above the level of the petitioner's scene (#5405).
     check_result = perform_check(
         character,
         offer.check_type,
         target_difficulty=difficulty_points(
-            level_for_character_scene(character) + offer.check_difficulty_level
+            level_for_character_scene(character) + config.petition_levels_above_scene
         ),
         extra_modifiers=ease,
     )
