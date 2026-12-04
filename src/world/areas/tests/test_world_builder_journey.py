@@ -16,7 +16,8 @@ import json
 from pathlib import Path
 import tempfile
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from evennia.objects.models import ObjectDB
 
 from actions.definitions.world_builder import (
     CreateAreaAction,
@@ -128,3 +129,48 @@ class WorldBuilderJourneyTests(TestCase):
         assert east["destination"] == "journey-ward/room-two"
         west = exits_by_key[("journey-ward/room-two", "West Door")]
         assert west["destination"] == "journey-ward/room-one"
+
+    @tag("regression")
+    def test_linking_with_direction_names_adds_the_short_aliases(self) -> None:
+        """Regression for #5426. An atlas link named for a direction gets its short alias.
+
+        The atlas links a new room to its neighbours with ``staff_link_rooms``,
+        naming each exit freely. An exit named "northwest" had no "nw" alias, so
+        a player typing "nw" went nowhere; the dig path already added them.
+        """
+        CreateAreaAction().run(
+            self.staff, name="Alias Ward", slug="alias-ward", level=int(AreaLevel.WARD)
+        )
+        area = Area.objects.get(slug="alias-ward")
+        for name, x in (("Alias One", 0), ("Alias Two", 1)):
+            dug = StaffDigRoomAction().run(
+                self.staff, area_id=area.pk, name=name, grid_x=x, grid_y=0
+            )
+            assert dug.success, dug.message
+        room_one = RoomProfile.objects.get(fixture_key="alias-ward/alias-one")
+        room_two = RoomProfile.objects.get(fixture_key="alias-ward/alias-two")
+
+        link_result = StaffLinkRoomsAction().run(
+            self.staff,
+            room_a_id=room_one.objectdb_id,
+            room_b_id=room_two.objectdb_id,
+            name_ab="Northwest",
+            name_ba="southeast",
+        )
+        assert link_result.success, link_result.message
+        one_way = StaffLinkRoomsAction().run(
+            self.staff,
+            room_a_id=room_one.objectdb_id,
+            room_b_id=room_two.objectdb_id,
+            name_ab="up",
+            one_way=True,
+        )
+        assert one_way.success, one_way.message
+
+        def aliases_of(room: RoomProfile, key: str) -> list[str]:
+            exit_obj = ObjectDB.objects.get(db_location=room.objectdb, db_key=key)
+            return sorted(exit_obj.aliases.all())
+
+        assert aliases_of(room_one, "Northwest") == ["nw"]
+        assert aliases_of(room_two, "southeast") == ["se"]
+        assert aliases_of(room_one, "up") == ["u"]

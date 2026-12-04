@@ -102,6 +102,15 @@ def _create_exit(
 ) -> ObjectDB:
     from evennia.utils import create as evennia_create  # noqa: PLC0415
 
+    from world.areas.constants import DIRECTIONS  # noqa: PLC0415
+
+    # An exit named for a direction always answers to its short form ("nw" for
+    # "northwest"), whichever surface named it: the atlas links rooms with
+    # free-typed names and passes no aliases of its own.
+    direction = DIRECTIONS.get(name.strip().lower())
+    if direction is not None:
+        aliases = tuple(dict.fromkeys((*aliases, *direction.aliases)))
+
     # Unlike the old bare-ObjectDB create, create_object(location=...) fires
     # source.at_object_receive for the exit object. Room.at_object_receive's
     # gossip/tidings paths early-return for non-Characters and its scene
