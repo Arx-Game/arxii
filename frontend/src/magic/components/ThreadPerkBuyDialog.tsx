@@ -175,8 +175,9 @@ export function ThreadPerkBuyDialog({
           perk: target.perk.perk_id,
           custom_name: name,
           custom_description: description,
-          ...(look ? { custom_look_text: look } : {}),
-          ...(sight ? { custom_sight_text: sight } : {}),
+          // A blank is sent only when she cleared a text that came back with the perk.
+          ...(look || look !== start.look ? { custom_look_text: look } : {}),
+          ...(sight || sight !== start.sight ? { custom_sight_text: sight } : {}),
         },
         close
       );
@@ -275,10 +276,10 @@ export function ThreadPerkBuyDialog({
               <code>{'{touches}'}</code>
             </p>
           </div>
-          {preview?.look_line && (
+          {hasLines && preview?.look_line && (
             <PreviewLine label={`Look text as ${preview.persona_name}`} line={preview.look_line} />
           )}
-          {preview?.sight_line && (
+          {hasLines && preview?.sight_line && (
             <PreviewLine
               label={`Sight text as ${preview.persona_name}`}
               line={preview.sight_line}

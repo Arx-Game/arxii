@@ -10,10 +10,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { BodyRegion } from '@/inventory/types';
-import { extractErrorMessage } from '@/lib/errors';
+import { ApiError, extractErrorMessage } from '@/lib/errors';
 import { useSetMageScarLook } from '../../queries';
 import type { MageScar } from '../../types';
 import { BodySpotSelect } from './BodySpotSelect';
+
+/** The server's sentences, with no field code name in front. */
+function saveErrorText(error: unknown): string {
+  const fields = error instanceof ApiError ? error.fieldErrors : null;
+  if (fields) return Object.values(fields).flat().join(' ');
+  return extractErrorMessage(error, 'Failed to save the Mage Scar.');
+}
 
 export function MageScarLookCard({ scar }: { scar: MageScar }) {
   const [spot, setSpot] = useState(scar.body_region as BodyRegion | '');
@@ -23,11 +30,21 @@ export function MageScarLookCard({ scar }: { scar: MageScar }) {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    save.mutate({
-      scarId: scar.id,
-      ...(scar.marks_body ? { body_region: spot } : {}),
-      sight_text: sightText,
-    });
+    // Only what she changed is sent, so a text that comes with the scar is not copied.
+    save.mutate(
+      {
+        scarId: scar.id,
+        ...(spot !== scar.body_region ? { body_region: spot } : {}),
+        ...(sightText !== scar.sight_text ? { sight_text: sightText } : {}),
+      },
+      {
+        // A cleared field comes back as what the scar itself says.
+        onSuccess: (saved) => {
+          setSpot(saved.body_region as BodyRegion | '');
+          setSightText(saved.sight_text);
+        },
+      }
+    );
   }
 
   return (
@@ -52,7 +69,7 @@ export function MageScarLookCard({ scar }: { scar: MageScar }) {
           </div>
           {save.error && (
             <p role="alert" className="text-sm text-destructive">
-              {extractErrorMessage(save.error, 'Failed to save the Mage Scar.')}
+              {saveErrorText(save.error)}
             </p>
           )}
           <div className="flex justify-end">

@@ -181,7 +181,6 @@ export type ShowThreadPerkRequest = components['schemas']['ThreadPerkShowRequest
 
 // A resolved Mage Scar's spot on the body and sight text (#5403).
 export type MageScar = components['schemas']['MageScar'];
-export type PaginatedMageScarList = components['schemas']['PaginatedMageScarList'];
 
 /** Body of POST /api/magic/mage-scars/{id}/look/. A field left out is kept. */
 export interface MageScarLookPayload {

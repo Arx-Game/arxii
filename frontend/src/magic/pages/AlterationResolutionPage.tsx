@@ -3,8 +3,8 @@
  *
  * Lists the account's OPEN pending alterations (Mage Scars) and opens
  * AlterationResolveDialog for each. This is the release valve for the
- * XP-spend gate (AlterationGateError). Below them, a resolved scar written for one of the
- * account's characters can be placed on the body and given a sight text (#5403).
+ * XP-spend gate (AlterationGateError). Below them, every Mage Scar the account's characters
+ * bear can be placed on the body and given a sight text (#5403).
  */
 
 import { useState } from 'react';
@@ -30,7 +30,7 @@ export default function AlterationResolutionPage() {
   const { data, isLoading, isError } = usePendingAlterations();
   const [resolving, setResolving] = useState<PendingAlteration | null>(null);
   const pendings = data?.results ?? [];
-  const scars = useMageScars().data?.results ?? [];
+  const scars = useMageScars().data ?? [];
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

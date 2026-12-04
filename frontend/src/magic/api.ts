@@ -13,6 +13,7 @@
 
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail } from '@/lib/errors';
+import { fetchAllPages } from '@/lib/pagination';
 import { dispatchCanvasAction, type DispatchResult } from '@/map-canvas/dispatch';
 import { getRituals } from '@/rituals/api';
 import type { components } from '@/generated/api';
@@ -57,7 +58,6 @@ import type {
   SettlingRiteResult,
   MageScar,
   MageScarLookPayload,
-  PaginatedMageScarList,
   PaginatedPendingAlterationList,
   PaginatedPendingAudereOfferList,
   PaginatedPendingAudereMajoraOfferList,
@@ -1589,11 +1589,9 @@ export async function showThreadPerk(
   if (!res.ok) await readErrorDetail(res, 'Failed to save the perk');
 }
 
-/** GET /api/magic/mage-scars/. The scars whose spot and sight text the player may change. */
-export async function getMageScars(): Promise<PaginatedMageScarList> {
-  const res = await apiFetch(`${MAGE_SCARS_URL}/`);
-  if (!res.ok) await readErrorDetail(res, 'Failed to load Mage Scars');
-  return res.json() as Promise<PaginatedMageScarList>;
+/** GET /api/magic/mage-scars/, every page. The Mage Scars of the account's characters. */
+export async function getMageScars(): Promise<MageScar[]> {
+  return fetchAllPages<MageScar>(`${MAGE_SCARS_URL}/`, 'Failed to load Mage Scars');
 }
 
 /** POST /api/magic/mage-scars/<id>/look/. */
