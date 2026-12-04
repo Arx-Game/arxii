@@ -24,10 +24,10 @@ Three rules this module owns:
 from __future__ import annotations
 
 from collections.abc import Mapping
-from string import Formatter
 from typing import TYPE_CHECKING
 
 from world.conditions.constants import DurationType, ReactiveMoment
+from world.conditions.line_filler import UNCLOSED_BRACE_PROBLEM, line_pieces
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -49,8 +49,6 @@ ALLOWED_PLACEHOLDERS: dict[ReactiveMoment, frozenset[str]] = {
     ReactiveMoment.GRACE: frozenset({BEARER, SOURCE}),
     ReactiveMoment.SPENT: frozenset({BEARER, SOURCE}),
 }
-
-_FORMATTER = Formatter()
 
 
 def line_field(moment: ReactiveMoment) -> str:
@@ -116,11 +114,11 @@ def fill_reactive_line(text: str, names: Mapping[str, str]) -> str | None:
         return None
     parts: list[str] = []
     try:
-        for literal, field, spec, conversion in _FORMATTER.parse(line):
+        for literal, field, decorated in line_pieces(line):
             parts.append(literal)
             if field is None:
                 continue
-            if spec or conversion or not names.get(field, "").strip():
+            if decorated or not names.get(field, "").strip():
                 return None
             parts.append(names[field])
     except ValueError:
@@ -140,14 +138,14 @@ def reactive_line_problem(template: ConditionTemplate, moment: ReactiveMoment) -
         return ""
     allowed = ALLOWED_PLACEHOLDERS[moment]
     try:
-        for _literal, field, spec, conversion in _FORMATTER.parse(line):
+        for _literal, field, decorated in line_pieces(line):
             if field is None:
                 continue
-            if spec or conversion or field not in allowed:
+            if decorated or field not in allowed:
                 names = ", ".join("{" + name + "}" for name in sorted(allowed))
                 return f"Use only these placeholders here, written plainly: {names}."
     except ValueError:
-        return "A curly brace in this line is not closed. Write {{ or }} for a literal brace."
+        return UNCLOSED_BRACE_PROBLEM
     if not _has_effect(template, moment):
         return _MISSING_EFFECT[moment]
     return ""
