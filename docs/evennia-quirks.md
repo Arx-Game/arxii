@@ -140,6 +140,15 @@ fresh worktree (cherry-pick the tooling commits, run the recipe, force-push),
 never rebase. Review the inliner's `--check` counts (`deferred_addfield_cycle`
 must not rise without a named cycle), the three tails in full, the drop report
 and the `verify-regeneration` output; the hundred chunk files are generated.
+The regeneration pull request runs the same check in CI: the `Verify regeneration`
+workflow (`.github/workflows/verify-regeneration.yml`) starts whenever
+`_generations.py` changes, replays the chain, builds the second database from the
+models and diffs the two. `just verify-regeneration` needs a Postgres started with
+`max_locks_per_transaction=512`, because `tools/build_schema.py` creates every table
+in one transaction. The devcontainer's Postgres runs with the default 64, so there
+the replay half passes and the model-built half stops with "out of shared memory".
+Take the CI job's result as the proof in that case.
+
 When to run it: `.github/workflows/migration-regeneration-due.yml` opens a
 "Migration chain regeneration due" issue on the 1st of the month once
 `tools/check_regeneration_due.py` counts 100 or more incremental migrations
