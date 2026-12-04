@@ -84,15 +84,19 @@ def measuring_level(scene: Scene | None, roller: ObjectDB) -> int:
 
 
 def gm_word_difficulty(word: str, level: int, tables: DifficultyTables | None = None) -> int:
-    """The points a GM's ``word`` asks of a roller measured from ``level``.
+    """The points ``word`` asks of a roller measured from ``level``.
 
-    The gap is counted in ranks, not levels: a level that has reached a tier sits several
-    ranks above the level before it. The difficulty is where the rank
-    ``GM_WORD_RANK_GAPS[word]`` below the rank of ``level``'s own strength starts, held
-    inside the ladder, so a roller as strong as ``level`` reads the word that was picked.
-    With no ranks authored the gap is counted in levels.
+    This is the only resolver from a difficulty word and a level to points (#5405). The gap
+    is counted in ranks, not levels: a level that has reached a tier sits several ranks above
+    the level before it. The difficulty is where the rank ``GM_WORD_RANK_GAPS[word]`` below
+    the rank of ``level``'s own strength starts, so a roller as strong as ``level`` reads the
+    word that was picked at every level. The points are negative for an easy word at a low
+    level. A level below 1 reads as 1. A ladder with no rung at the wanted rank (too few
+    baseline rows to extend it) gives the nearest rung below, else its lowest. With no ranks
+    authored the gap is counted in levels.
     """
     tables = load_difficulty_tables() if tables is None else tables
+    level = max(level, 1)
     gap = GM_WORD_RANK_GAPS[word]
     ranks = load_ranks(tables.baselines, tables.tiers)
     if not ranks:
@@ -101,8 +105,8 @@ def gm_word_difficulty(word: str, level: int, tables: DifficultyTables | None = 
     strength = level_strength(level, tables)
     reached = [step.rank for step in ranks if step.min_points <= strength]
     measured_rank = reached[-1] if reached else ranks[0].rank
-    target_rank = min(max(measured_rank - gap, ranks[0].rank), ranks[-1].rank)
-    return next(step.min_points for step in ranks if step.rank == target_rank)
+    at_or_below = [step for step in ranks if step.rank <= measured_rank - gap]
+    return (at_or_below[-1] if at_or_below else ranks[0]).min_points
 
 
 def gm_words() -> list[GMWord]:

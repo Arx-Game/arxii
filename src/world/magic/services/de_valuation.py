@@ -62,8 +62,8 @@ def matchup_bands(context: EvalContext) -> list[MatchupBand]:
     """Replicate ``checks_analytics.compute_matchup`` locally (#3279, extracted #3390).
 
     Derives the roller-minus-target rank difference exactly as
-    ``world.checks.services._compute_check_breakdown`` does (a missing rank,
-    a total below zero and so under rank 0 of the baseline ladder, contributes 0), selects the
+    ``world.checks.services._compute_check_breakdown`` does, except that a missing rank or a
+    rank below 0 (a total below zero) contributes 0, selects the
     nearest seeded ``ResultChart`` for that difference, then walks every possible roll
     1..100 applying the same clamp the check engine applies
     (``effective = max(1, min(100, roll + roll_modifier))``) and tallies which
@@ -86,8 +86,9 @@ def matchup_bands(context: EvalContext) -> list[MatchupBand]:
     ranks = load_ranks()
     roller_rank = band_position(context.roller_points, ranks).rank
     target_rank = band_position(context.target_difficulty, ranks).rank
-    rank_difference = (roller_rank.rank if roller_rank else 0) - (
-        target_rank.rank if target_rank else 0
+    # A rank below 0 counts as 0 here: magic reads the ladder from rank 0 up (#5405).
+    rank_difference = max(0, roller_rank.rank if roller_rank else 0) - max(
+        0, target_rank.rank if target_rank else 0
     )
 
     chart = ResultChart.get_chart_for_difference(rank_difference)

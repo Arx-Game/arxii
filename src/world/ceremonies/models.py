@@ -215,7 +215,7 @@ class CeremonyOffering(SharedMemoryModel):
             "past the week's limit, and a ceremony offering, whose rite roll is its check."
         ),
     )
-    difficulty_points = models.PositiveSmallIntegerField(
+    difficulty_points = models.SmallIntegerField(
         null=True,
         blank=True,
         help_text=(
