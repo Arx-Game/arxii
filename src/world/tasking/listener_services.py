@@ -14,8 +14,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.checks.gm_words import gm_word_difficulty
-from world.scenes.action_constants import DifficultyChoice
+from world.checks.gm_words import normal_at_own_level
 from world.tasking.constants import (
     LISTENER_BUZZ_BASE,
     LISTENER_BUZZ_PER_SCENE,
@@ -169,7 +168,7 @@ def _sweep_post(post: ListenerPost, now) -> None:
             agent_character,
             post.check_type,
             # Normal at the post's own level; the sweep has no scene, so a blank one is 1 (#5405).
-            gm_word_difficulty(DifficultyChoice.NORMAL, post.check_difficulty_level),
+            normal_at_own_level(post.check_difficulty_level),
             extra_modifiers=(
                 APTITUDE_STEP * aptitude_band(asset.asset_persona, TaskCategory.SPYCRAFT)
             ),

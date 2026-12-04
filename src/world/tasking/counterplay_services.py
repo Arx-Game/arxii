@@ -27,16 +27,14 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.checks.gm_words import gm_word_difficulty
+from world.checks.gm_words import normal_at_own_level
 from world.checks.services import load_difficulty_tables
-from world.scenes.action_constants import DifficultyChoice
 from world.scenes.level_services import level_for_character_scene
 from world.tasking.exceptions import TaskingError
 from world.tasking.models import ListenerPost
 
 if TYPE_CHECKING:
     from evennia_extensions.models import RoomProfile
-    from world.checks.services import DifficultyTables
     from world.clues.models import Clue
     from world.scenes.models import Persona
 
@@ -129,13 +127,6 @@ def _check_type_or_raise(name: str):
     return check_type
 
 
-def _post_difficulty(post: ListenerPost, scene_level: int, tables: DifficultyTables) -> int:
-    """Normal at the post's own level, else at ``scene_level`` (#5405)."""
-    return gm_word_difficulty(
-        DifficultyChoice.NORMAL, post.check_difficulty_level or scene_level, tables
-    )
-
-
 def _roll(actor: Persona, check_name: str, difficulty: int, *, target_persona=None):
     """The actor's counterplay roll — eased/hardened by the target NPC's
     personality (#2827 phase 4): a venal listener is easier to buy."""
@@ -167,8 +158,8 @@ def suppress_listener(actor: Persona, post: ListenerPost) -> bool:
     result = _roll(
         actor,
         SUPPRESS_CHECK_NAME,
-        _post_difficulty(
-            post,
+        normal_at_own_level(
+            post.check_difficulty_level,
             level_for_character_scene(actor.character_sheet.character),
             load_difficulty_tables(),
         ),
@@ -200,8 +191,8 @@ def flip_listener(actor: Persona, post: ListenerPost) -> bool:
     result = _roll(
         actor,
         FLIP_CHECK_NAME,
-        _post_difficulty(
-            post,
+        normal_at_own_level(
+            post.check_difficulty_level,
             level_for_character_scene(actor.character_sheet.character),
             load_difficulty_tables(),
         ),
@@ -300,7 +291,7 @@ def detect_listeners(actor: Persona, room: RoomProfile) -> list[dict]:
         result = perform_check_with_modifiers(
             character,
             check_type,
-            target_difficulty=_post_difficulty(post, scene_level, tables),
+            target_difficulty=normal_at_own_level(post.check_difficulty_level, scene_level, tables),
         )
         if result.success_level > 0:
             asset = post.assignment.npc_asset

@@ -2045,17 +2045,11 @@ def area_order_difficulty(
     ``currency.services``). A caller reading many areas passes one ``tables``. PLACEHOLDER
     tuning: a tenth of a level per point is a first guess.
     """
-    from world.checks.gm_words import gm_word_difficulty, held_between_gm_words  # noqa: PLC0415
-    from world.checks.services import (  # noqa: PLC0415
-        difficulty_step_points,
-        load_difficulty_tables,
-    )
-    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.checks.gm_words import held_between_gm_words, normal_plus_tenths  # noqa: PLC0415
+    from world.checks.services import load_difficulty_tables  # noqa: PLC0415
 
     tables = load_difficulty_tables() if tables is None else tables
-    shifted = gm_word_difficulty(DifficultyChoice.NORMAL, level, tables) + difficulty_step_points(
-        area_order_pressure(area), level, tables
-    )
+    shifted = normal_plus_tenths(area_order_pressure(area), level, tables)
     return held_between_gm_words(shifted, level, tables)
 
 

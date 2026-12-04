@@ -106,10 +106,9 @@ def _stomach_holds(character: ObjectDB, severity: int) -> bool:
     Normal at the scene's level, harder for each severity past the threshold (#5405).
     """
     from actions.constants import ActionCategory  # noqa: PLC0415
-    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
-    from world.checks.services import difficulty_step_points, perform_check  # noqa: PLC0415
+    from world.checks.gm_words import normal_plus_tenths  # noqa: PLC0415
+    from world.checks.services import perform_check  # noqa: PLC0415
     from world.fatigue.services import _ensure_endurance_check_type  # noqa: PLC0415
-    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     check_type = _ensure_endurance_check_type(ActionCategory.PHYSICAL)
@@ -118,9 +117,7 @@ def _stomach_holds(character: ObjectDB, severity: int) -> bool:
         return True
     level = level_for_character_scene(character)
     excess = max(0, severity - PASS_OUT_SEVERITY_THRESHOLD)
-    difficulty = gm_word_difficulty(DifficultyChoice.NORMAL, level) + difficulty_step_points(
-        PASS_OUT_TENTHS_PER_SEVERITY * excess, level
-    )
+    difficulty = normal_plus_tenths(PASS_OUT_TENTHS_PER_SEVERITY * excess, level)
     result = perform_check(character, check_type, difficulty)
     return result.success_level > 0
 

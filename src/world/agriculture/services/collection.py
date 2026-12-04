@@ -211,14 +211,12 @@ def _roll_collection_check(character, pool_bonus: int, difficulty_modifier: int)
     ``success_level``.
     """
     from world.agriculture.constants import FOOD_COLLECTION_CHECK_NAME  # noqa: PLC0415
-    from world.checks.gm_words import gm_word_difficulty, held_between_gm_words  # noqa: PLC0415
+    from world.checks.gm_words import held_between_gm_words, normal_plus_tenths  # noqa: PLC0415
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import (  # noqa: PLC0415
-        difficulty_step_points,
         load_difficulty_tables,
         perform_check_with_modifiers,
     )
-    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     check_type = CheckType.objects.filter(name__iexact=FOOD_COLLECTION_CHECK_NAME).first()
@@ -227,11 +225,7 @@ def _roll_collection_check(character, pool_bonus: int, difficulty_modifier: int)
 
     level = level_for_character_scene(character)
     tables = load_difficulty_tables()
-    effective_difficulty = (
-        gm_word_difficulty(DifficultyChoice.NORMAL, level, tables)
-        + difficulty_step_points(pool_bonus, level, tables)
-        + difficulty_modifier
-    )
+    effective_difficulty = normal_plus_tenths(pool_bonus, level, tables) + difficulty_modifier
     result = perform_check_with_modifiers(
         character,
         check_type,

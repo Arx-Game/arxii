@@ -1,6 +1,8 @@
 from collections.abc import Mapping
+from typing import cast
 
 from django.db import models
+from evennia.accounts.models import AccountDB
 from rest_framework import permissions
 from rest_framework.exceptions import ParseError, UnsupportedMediaType
 from rest_framework.request import Request
@@ -39,9 +41,7 @@ class IsSceneOwnerOrStaffOrGMSettingLevel(IsSceneOwnerOrStaff):
     def has_object_permission(self, request: Request, view: APIView, obj: Scene) -> bool:
         if super().has_object_permission(request, view, obj):
             return True
-        if not SceneParticipation.objects.filter(
-            scene=obj, account=request.user, is_gm=True
-        ).exists():
+        if not obj.is_gm(cast(AccountDB, request.user)):
             return False
         # The body is read only for a GM, so anyone else is refused before it is parsed.
         try:

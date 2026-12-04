@@ -16,10 +16,10 @@ from django.db import transaction
 from world.action_points.models import ActionPointPool
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
-from world.checks.gm_words import gm_word_difficulty
+from world.checks.gm_words import normal_plus_tenths
 from world.checks.models import CheckCategory, CheckType, CheckTypeTrait
 from world.checks.modifier_values import load_baselines
-from world.checks.services import difficulty_step_points, perform_check_with_modifiers
+from world.checks.services import perform_check_with_modifiers
 from world.fatigue.constants import (
     COLLAPSE_RISK_ZONES,
     EFFORT_COST_MULTIPLIER,
@@ -39,7 +39,6 @@ from world.fatigue.models import FatigueConfig, FatiguePool
 from world.fatigue.types import FatigueCollapseResult, RestResult
 from world.mechanics.constants import FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME
 from world.mechanics.levers import lever_total, scale_by_percent
-from world.scenes.action_constants import DifficultyChoice
 from world.scenes.level_services import level_for_character_scene
 from world.traits.constants import PrimaryStat, whole_stat_points
 from world.traits.services import ensure_stat_trait
@@ -535,9 +534,7 @@ def attempt_endurance_check(character_sheet: CharacterSheet, category: str) -> b
 
     level = level_for_character_scene(character_sheet.character)
     excess = max(0, int(percentage - ENDURANCE_BUILD_UP_FROM_PERCENT))
-    target_difficulty = gm_word_difficulty(DifficultyChoice.NORMAL, level) + difficulty_step_points(
-        ENDURANCE_TENTHS_PER_PERCENT * excess, level
-    )
+    target_difficulty = normal_plus_tenths(ENDURANCE_TENTHS_PER_PERCENT * excess, level)
 
     result = perform_check_with_modifiers(
         character=character_sheet.character,
@@ -576,9 +573,7 @@ def attempt_power_through(
     strain_damage = max(1, int(over_ratio * 10))
 
     level = level_for_character_scene(character_sheet.character)
-    target_difficulty = gm_word_difficulty(DifficultyChoice.NORMAL, level) + difficulty_step_points(
-        STRAIN_TENTHS_PER_POINT * (strain_damage - 1), level
-    )
+    target_difficulty = normal_plus_tenths(STRAIN_TENTHS_PER_POINT * (strain_damage - 1), level)
 
     result = perform_check_with_modifiers(
         character=character_sheet.character,

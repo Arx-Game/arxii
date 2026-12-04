@@ -205,6 +205,18 @@ def derive_character_status(character_sheet: CharacterSheet | None) -> str:
     return DERIVED_STATUS_ALIVE
 
 
+def _reaches_knockout(health_pct: float) -> bool:
+    return health_pct <= KNOCKOUT_HEALTH_THRESHOLD
+
+
+def _reaches_death(health_pct: float) -> bool:
+    return health_pct <= DEATH_HEALTH_THRESHOLD
+
+
+def _reaches_wound(damage: int, max_health: int) -> bool:
+    return max_health > 0 and damage / max_health >= PERMANENT_WOUND_THRESHOLD
+
+
 def calculate_knockout_difficulty(*, health_pct: float, level: int) -> int:
     """Scale knockout check difficulty by how far below 20% health.
 
@@ -214,7 +226,7 @@ def calculate_knockout_difficulty(*, health_pct: float, level: int) -> int:
 
     Returns 0 if above threshold (no check needed).
     """
-    if health_pct > KNOCKOUT_HEALTH_THRESHOLD:
+    if not _reaches_knockout(health_pct):
         return 0
     cfg = get_vitals_consequence_config()
     anchor = level + cfg.knockout_base_difficulty_level
@@ -233,7 +245,7 @@ def calculate_death_difficulty(*, health_pct: float, level: int) -> int:
 
     Returns 0 if above zero (no check needed).
     """
-    if health_pct > DEATH_HEALTH_THRESHOLD:
+    if not _reaches_death(health_pct):
         return 0
     cfg = get_vitals_consequence_config()
     anchor = level + cfg.death_base_difficulty_level
@@ -252,11 +264,9 @@ def calculate_wound_difficulty(*, damage: int, max_health: int, level: int) -> i
 
     Returns 0 if below threshold (no check needed).
     """
-    if max_health <= 0:
+    if not _reaches_wound(damage, max_health):
         return 0
     damage_pct = damage / max_health
-    if damage_pct < PERMANENT_WOUND_THRESHOLD:
-        return 0
     cfg = get_vitals_consequence_config()
     anchor = level + cfg.wound_base_difficulty_level
     pct_over = int((damage_pct - PERMANENT_WOUND_THRESHOLD) * 100)
@@ -851,7 +861,7 @@ def _process_wound_tier(  # noqa: PLR0913
     Skips when wound difficulty is non-positive, the pool is missing, or the
     endurance CheckType is unauthored (seeding gap).
     """
-    if vitals.max_health <= 0 or damage_dealt / vitals.max_health < PERMANENT_WOUND_THRESHOLD:
+    if not _reaches_wound(damage_dealt, vitals.max_health):
         return
     wound_difficulty = calculate_wound_difficulty(
         damage=damage_dealt,
@@ -896,7 +906,7 @@ def _process_death_tier(  # noqa: PLR0913
     Skips when death difficulty is non-positive, the pool is missing, or the
     death CheckType is unauthored (seeding gap).
     """
-    if raw_health_pct > DEATH_HEALTH_THRESHOLD:
+    if not _reaches_death(raw_health_pct):
         return False
     death_difficulty = calculate_death_difficulty(
         health_pct=raw_health_pct,
@@ -945,7 +955,7 @@ def _process_knockout_tier(  # noqa: PLR0913
     marks the band, not the knockout. NPC opponents have no knockout tier (they have
     no ``CharacterSheet``), so the flag has nothing to stop on them.
     """
-    if health_pct > KNOCKOUT_HEALTH_THRESHOLD:
+    if not _reaches_knockout(health_pct):
         return
     knockout_difficulty = calculate_knockout_difficulty(
         health_pct=health_pct,

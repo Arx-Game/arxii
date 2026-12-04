@@ -22,9 +22,9 @@ from typing import TYPE_CHECKING
 from django.db import IntegrityError, transaction
 
 from world.checks.constants import ModifierSourceKind
-from world.checks.gm_words import gm_word_difficulty
+from world.checks.gm_words import normal_plus_tenths
 from world.checks.models import CheckType
-from world.checks.services import difficulty_step_points, perform_check_with_modifiers
+from world.checks.services import perform_check_with_modifiers
 from world.checks.types import ModifierContribution
 from world.items.constants import (
     FASHION_PRESENTATION_CHECK_TYPE_NAME,
@@ -38,7 +38,6 @@ from world.items.services.trendsetter import bump_vogue_momentum
 from world.magic.models.endorsement import PresentationEndorsement
 from world.magic.services.gain import account_for_sheet
 from world.mechanics.services import fashion_outfit_bonus
-from world.scenes.action_constants import DifficultyChoice
 from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Scene
 from world.scenes.services import active_persona_for_sheet
@@ -82,12 +81,9 @@ def _difficulty_from_taste(society: Society, level: int) -> int:
     for each in-vogue facet in the society's current fashion style - a richer, more
     saturated trend is harder to impress. With no current style it is Normal alone.
     """
-    base = gm_word_difficulty(DifficultyChoice.NORMAL, level)
     style = society.current_fashion_style
-    if style is None:
-        return base
-    facets = style.in_vogue_facets.count()
-    return base + difficulty_step_points(FASHION_PRESENTATION_TENTHS_PER_FACET * facets, level)
+    facets = 0 if style is None else style.in_vogue_facets.count()
+    return normal_plus_tenths(FASHION_PRESENTATION_TENTHS_PER_FACET * facets, level)
 
 
 @transaction.atomic

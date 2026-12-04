@@ -85,7 +85,10 @@ def spawn_opponent_lines(
     ``MAX_CHALLENGE_LEVEL``. Left None, such a line takes the scene's level.
     """
     from world.areas.positioning.exceptions import PositionError  # noqa: PLC0415
-    from world.combat.services import spawn_from_creature_template  # noqa: PLC0415
+    from world.combat.services import (  # noqa: PLC0415
+        own_opponent_level,
+        spawn_from_creature_template,
+    )
     from world.standoffs.services.placement import line_persona  # noqa: PLC0415
 
     room = encounter.room
@@ -102,11 +105,11 @@ def spawn_opponent_lines(
         # A named NPC line stands one opponent: the NPC itself (#4373).
         persona = line_persona(line)
         spawn_count = 1 if persona is not None else line.count
-        has_own_level = bool(
-            (persona is not None and persona.character_sheet.current_level > 0)
-            or line.creature_template.level
+        own_level = own_opponent_level(
+            sheet=persona.character_sheet if persona is not None else None,
+            creature_template=line.creature_template,
         )
-        level = None if has_own_level else default_level
+        level = default_level if own_level is None else None
         for _index in range(spawn_count):
             try:
                 with transaction.atomic():

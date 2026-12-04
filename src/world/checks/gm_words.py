@@ -16,6 +16,7 @@ from world.checks.display import describe_check, difficulty_word
 from world.checks.services import (
     DifficultyTables,
     difficulty_points,
+    difficulty_step_points,
     level_strength,
     load_difficulty_tables,
 )
@@ -89,6 +90,21 @@ def gm_word_difficulty(word: str, level: int, tables: DifficultyTables | None = 
     measured_rank = reached[-1] if reached else ranks[0].rank
     at_or_below = [step for step in ranks if step.rank <= measured_rank - gap]
     return (at_or_below[-1] if at_or_below else ranks[0]).min_points
+
+
+def normal_plus_tenths(tenths: int, level: int, tables: DifficultyTables | None = None) -> int:
+    """Normal at ``level``, moved by ``tenths`` of a level's width there (#5405)."""
+    tables = load_difficulty_tables() if tables is None else tables
+    return gm_word_difficulty(DifficultyChoice.NORMAL, level, tables) + difficulty_step_points(
+        tenths, level, tables
+    )
+
+
+def normal_at_own_level(
+    own_level: int, else_level: int = 1, tables: DifficultyTables | None = None
+) -> int:
+    """Normal at a row's ``own_level``, or at ``else_level`` when it declares none (#5405)."""
+    return gm_word_difficulty(DifficultyChoice.NORMAL, own_level or else_level, tables)
 
 
 def held_between_gm_words(points: int, level: int, tables: DifficultyTables | None = None) -> int:

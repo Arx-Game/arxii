@@ -315,16 +315,13 @@ def refute_accusation(character: ObjectDB, secret: Secret, *, room: ObjectDB) ->
     Tom/Bob/Fred rule: defending the accused is open; only naming-and-attacking the
     author (denounce) needs the author's hostile-consent opt-in.
     """
-    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
+    from world.checks.gm_words import normal_plus_tenths  # noqa: PLC0415
     from world.checks.services import (  # noqa: PLC0415
-        difficulty_step_points,
-        load_difficulty_tables,
         perform_check_with_modifiers,
     )
     from world.progression.services.skill_development import (  # noqa: PLC0415
         get_character_path_level,
     )
-    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
     from world.secrets.constants import (  # noqa: PLC0415
         REFUTE_REVERSAL_DENOMINATOR,
@@ -350,12 +347,9 @@ def refute_accusation(character: ObjectDB, secret: Secret, *, room: ObjectDB) ->
         if author is not None
         else level_for_character_scene(character)
     )
-    tables = load_difficulty_tables()
     # No roll line or card shows this: the word would hint at an author nobody has found.
-    difficulty = gm_word_difficulty(DifficultyChoice.NORMAL, level, tables) + (
-        difficulty_step_points(
-            REFUTE_TENTHS_PER_SECRET_GRADE * max(0, secret.level - 1), level, tables
-        )
+    difficulty = normal_plus_tenths(
+        REFUTE_TENTHS_PER_SECRET_GRADE * max(0, secret.level - 1), level
     )
     result = perform_check_with_modifiers(
         character, _gossip_check_type(), target_difficulty=difficulty

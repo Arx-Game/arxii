@@ -46,6 +46,7 @@ from world.combat.services.boss.opponent import (
     _resolve_objectdb_for_opponent,
     _resolve_opponent_stat_fields,
     add_opponent,
+    own_opponent_level,
     remove_opponent,
     resolve_opponent_level,
 )
@@ -852,6 +853,7 @@ __all__ = [
     "maybe_pause_encounter_for_disconnect",
     "maybe_resolve_on_ready",
     "minimum_break_bar_threshold",
+    "own_opponent_level",
     "perform_check",
     "plan_opponent_round",
     "random",

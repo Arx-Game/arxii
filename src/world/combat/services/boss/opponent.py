@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.areas.positioning.models import Position
+    from world.character_sheets.models import CharacterSheet
     from world.combat.models import CreatureTemplate
     from world.companions.models import CompanionArchetype
     from world.scenes.models import Persona
@@ -103,6 +104,23 @@ def _resolve_objectdb_for_opponent(
     return create_object(CombatNPC, key=name, location=encounter.room, nohome=True), True
 
 
+def own_opponent_level(
+    *,
+    sheet: CharacterSheet | None = None,
+    creature_template: CreatureTemplate | None = None,
+    companion_archetype: CompanionArchetype | None = None,
+) -> int | None:
+    """The level the opponent brings with it, or None when it declares none (#5405).
+
+    The named character's own level, else the creature template's or companion
+    archetype's. A character with no class level counts as having none.
+    """
+    if sheet is not None and sheet.current_level > 0:
+        return effective_combat_level(sheet)
+    sources = (creature_template, companion_archetype)
+    return next((source.level for source in sources if source is not None and source.level), None)
+
+
 def resolve_opponent_level(
     encounter: CombatEncounter,
     *,
@@ -113,9 +131,8 @@ def resolve_opponent_level(
 ) -> int:
     """The level an opponent added with a blank level takes (#5405).
 
-    The named character's own level, else the creature template's or companion
-    archetype's, else the scene's (which is 1 with none declared). A character with
-    no class level counts as having none. The party's levels never set it. Held at
+    ``own_opponent_level``, else the scene's (which is 1 with none declared). The
+    party's levels never set it. Held at
     ``MAX_CHALLENGE_LEVEL``, the highest an opponent can be: a story beat's level
     has no limit of its own.
     """
@@ -124,12 +141,11 @@ def resolve_opponent_level(
         sheet = existing_objectdb.character_sheet
     elif persona is not None:
         sheet = persona.character_sheet
-    if sheet is not None and sheet.current_level > 0:
-        level = effective_combat_level(sheet)
-    else:
-        sources = (creature_template, companion_archetype)
-        authored = (source.level for source in sources if source is not None and source.level)
-        level = next(authored, None) or scene_level(encounter.scene)
+    level = own_opponent_level(
+        sheet=sheet,
+        creature_template=creature_template,
+        companion_archetype=companion_archetype,
+    ) or scene_level(encounter.scene)
     return min(level, MAX_CHALLENGE_LEVEL)
 
 

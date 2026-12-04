@@ -97,19 +97,11 @@ def _scandal_secret_level(worst_dot: int) -> int:
 
 def _containment_difficulty(character: ObjectDB, witness_count: int) -> int:
     """Normal at the level of ``character``'s scene, harder for each witness (#5405)."""
-    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
-    from world.checks.services import (  # noqa: PLC0415
-        difficulty_step_points,
-        load_difficulty_tables,
-    )
-    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.checks.gm_words import normal_plus_tenths  # noqa: PLC0415
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     level = level_for_character_scene(character)
-    tables = load_difficulty_tables()
-    return gm_word_difficulty(DifficultyChoice.NORMAL, level, tables) + difficulty_step_points(
-        CONTAINMENT_TENTHS_PER_WITNESS * witness_count, level, tables
-    )
+    return normal_plus_tenths(CONTAINMENT_TENTHS_PER_WITNESS * witness_count, level)
 
 
 def _witnesses_are_own_household(actor_persona, witnesses) -> bool:
