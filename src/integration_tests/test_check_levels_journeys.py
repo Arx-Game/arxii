@@ -16,38 +16,74 @@ Expected words, gaps and refusals come from the issue's rules, not from what the
   the creature's, else the scene's, and a later change to the scene's level leaves it alone.
   The same GM rank limit holds on a typed one. An opponent's level stops at 30, so a beat above
   that gives a level 30 opponent.
+- A death check follows the scene, so the same blow in a level 3 scene reads harder than in a
+  level 1 scene.
+- A drink check is Normal at the scene's level, so a level 12 drinker in a scene with no level
+  reads it as Trivial.
+- Searching for someone who sneaks shows no difficulty word: the hider is undiscovered.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from django.test import override_settings
 from rest_framework import status
 
-from evennia_extensions.factories import AccountFactory, CharacterFactory
+from evennia_extensions.factories import (
+    AccountFactory,
+    CharacterFactory,
+    ObjectDBFactory,
+    RoomProfileFactory,
+)
 from integration_tests.harness import JourneyCase
+from integration_tests.test_minding_your_own_affairs_journeys import fill_action_points
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.display import describe_check
 from world.checks.factories import CheckTypeFactory
+from world.checks.models import CheckType
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import OpponentTier
 from world.combat.factories import (
     CreatureTemplateFactory,
+    LethalDuelFactory,
     OpponentTierTemplateFactory,
+    ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
-from world.combat.models import CombatEncounter, CombatOpponent
+from world.combat.models import (
+    CombatEncounter,
+    CombatOpponent,
+    CombatOpponentAction,
+    CombatRoundAction,
+)
+from world.combat.services import acknowledge_encounter_risk, resolve_round
 from world.conditions.factories import (
+    ConditionCategoryFactory,
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
+from world.conditions.intoxication_content import ensure_intoxication_content
+from world.conditions.models import ConditionTemplate
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
+from world.items.factories import ItemInstanceFactory
+from world.items.models import ItemTemplate
+from world.magic.factories import CharacterAnimaFactory
 from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
+from world.seeds.game_content.items import seed_consumable_catalog
+from world.seeds.investigation_checks import seed_investigation_check_content
 from world.seeds.modifier_values import seed_modifier_value_tables
+from world.stealth.services import is_sneaking
 from world.stories.factories import BeatFactory, StoryFactory
-from world.traits.models import ResultChart
+from world.traits.factories import CheckOutcomeFactory
+from world.traits.models import CheckOutcome, ResultChart
+from world.vitals.constants import DEATH_CHECK_NAME, CharacterLifeState
+from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.seeds import seed_survivability_content
 
 # Level 1's strength is 18 points. A level 1 character brings 9 of her own to a check with no
 # traits, so a condition adds the other 9.
@@ -312,3 +348,129 @@ class ASceneHasALevel(JourneyCase):
 
         self.assertIn("Opponent 'Brute' added to the encounter.", told)
         self.assertEqual(self.shown_levels(), {"Brute": 3})
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class ThingsThatHappenInAScene(JourneyCase):
+    """Checks nobody picks a word for: dying, holding her drink and spotting a sneak."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        seed_modifier_value_tables()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+
+    def death_check_read_in_a_scene_of(self, name: str, level: int | None) -> dict[str, Any]:
+        """A captain's blow takes ``name`` to just below zero; the death line she reads."""
+        room = self.make_room(f"The Test Yard of {name}")
+        player = self.make_player(name, room=room)
+        sheet = player.sheet_data
+        pool = ThreatPoolFactory(name=f"<Test blows at {name}>")
+        blow = ThreatPoolEntryFactory(pool=pool, name="<Test blow>", base_damage=40)
+        encounter = LethalDuelFactory.create(
+            pc_sheet=sheet,
+            room=room,
+            tier=OpponentTier.ELITE,
+            opponent_kwargs={"name": "<Test captain>", "max_health": 200, "threat_pool": pool},
+        )
+        encounter.scene.level = level
+        encounter.scene.save(update_fields=["level"])
+        CharacterVitalsFactory(
+            character_sheet=sheet,
+            health=35,
+            max_health=100,
+            life_state=CharacterLifeState.ALIVE,
+        )
+        CharacterAnimaFactory(character=sheet, current=20, maximum=20)
+        participant = encounter.participants.get()
+        action = CombatOpponentAction.objects.create(
+            opponent=encounter.opponents.get(), round_number=1, threat_entry=blow
+        )
+        action.targets.add(participant)
+        CombatRoundAction.objects.create(
+            participant=participant, round_number=1, focused_action=None, focused_category=None
+        )
+        acknowledge_encounter_risk(encounter, sheet)
+        self.watch(player)
+        success = CheckOutcome.objects.get(name="Success")
+
+        with self.captureOnCommitCallbacks(execute=True), force_every_check_outcome(success):
+            resolve_round(encounter)
+
+        lines = [
+            line
+            for _args, kwargs in self.mailbox(player).calls
+            if "interaction" in kwargs
+            for line in kwargs["interaction"][1]["check_lines"]
+        ]
+        death_check = CheckType.objects.get(name=DEATH_CHECK_NAME)
+        return next(line for line in lines if line["check_name"] == death_check.public_name)
+
+    def test_the_same_blow_is_a_harder_death_check_in_a_higher_scene(self) -> None:
+        seed_survivability_content()
+
+        low = self.death_check_read_in_a_scene_of("Ysmay", None)
+        high = self.death_check_read_in_a_scene_of("Tomas", 3)
+
+        self.assertLess(high["rank_gap"], low["rank_gap"])
+
+    def test_a_level_twelve_drinker_reads_the_drink_check_as_trivial(self) -> None:
+        ensure_intoxication_content()
+        seed_consumable_catalog()
+        room = self.make_room("The Test Tavern")
+        kell = self.make_player("Kell", room=room)
+        CharacterClassLevelFactory(character=kell.sheet_data, level=12, is_primary=True)
+        self.telnet(kell, "scene start")
+        # Strong Ale is two more on a ladder that rolls from seven.
+        ConditionInstanceFactory(
+            target=kell,
+            condition=ConditionTemplate.objects.get(name="Intoxicated"),
+            severity=5,
+        )
+        ale = ObjectDBFactory(db_key="Strong Ale", location=kell)
+        ItemInstanceFactory(
+            template=ItemTemplate.objects.get(name="Strong Ale"),
+            game_object=ale,
+            holder_character_sheet=kell.sheet_data,
+            charges=1,
+        )
+        success = CheckOutcome.objects.get(name="Success")
+
+        with force_check_outcome(success) as roll:
+            told = self.telnet(kell, "use Strong Ale")
+
+        self.assertIn("You use Strong Ale.", told)
+        card = describe_check(kell, roll.check_type, roll.target_difficulty)
+        self.assertEqual(card.difficulty_word, "Trivial")
+
+    def test_searching_for_a_sneak_shows_no_difficulty_word(self) -> None:
+        seed_investigation_check_content()
+        CheckTypeFactory(name="Stealth")
+        category = ConditionCategoryFactory(name="Concealed", conceals_from_perception=True)
+        ConditionTemplateFactory(name="Concealed", category=category)
+        room = self.make_room("The Test Gallery")
+        RoomProfileFactory(objectdb=room)
+        ysmay = self.make_player("Ysmay", room=room)
+        hobb = self.make_player("Hobb", room=room)
+        fill_action_points(ysmay)
+        with force_check_outcome(CheckOutcomeFactory(name="<Hidden>", success_level=1)):
+            self.telnet(hobb, "sneak")
+        self.assertTrue(is_sneaking(hobb))
+        self.watch(ysmay, hobb)
+
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            force_check_outcome(CheckOutcomeFactory(name="<Missed>", success_level=-1)) as roll,
+        ):
+            told = self.telnet(ysmay, "search")
+
+        self.assertEqual(roll.check_type.name, "Search")
+        self.assertIn("You search but turn up nothing.", told)
+        shown = told + self.said(ysmay) + self.said(hobb)
+        for word, _gap in GM_WORDS.values():
+            self.assertNotIn(word, shown)
+        for player in (ysmay, hobb):
+            for _args, kwargs in self.mailbox(player).calls:
+                self.assertNotIn("roulette_result", kwargs)
+                self.assertNotIn("interaction", kwargs)
