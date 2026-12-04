@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 
 from optimize_initial_migration import order_within_cycle, rewrite
+import pytest
 
 HEADER = (
     "from django.db import migrations, models\n\n\n"
@@ -18,10 +19,19 @@ def _src(*ops: str) -> str:
     return HEADER + "".join(f"        {op},\n" for op in ops) + FOOTER
 
 
-def _model(name: str) -> str:
+def _model(name: str, *extra_fields: str) -> str:
+    fields = ", ".join(('("id", models.AutoField(primary_key=True))', *extra_fields))
+    return f'migrations.CreateModel(name="{name}", fields=[{fields}])'
+
+
+def _relation(field: str, field_type: str, target: str) -> str:
+    return f'("{field}", {field_type}(to="arxii.{target}", on_delete=models.DO_NOTHING))'
+
+
+def _proxy(name: str, base: str) -> str:
     return (
-        f'migrations.CreateModel(name="{name}", '
-        'fields=[("id", models.AutoField(primary_key=True))])'
+        f'migrations.CreateModel(name="{name}", fields=[], '
+        f'options={{"proxy": True}}, bases=("arxii.{base}",))'
     )
 
 
@@ -116,3 +126,74 @@ def test_cycle_free_input_is_unchanged():
     _out, stats = rewrite(src, check_only=False)
     assert stats["deferred_addfield_cycle"] == 0
     assert stats["sccs_non_trivial"] == 0
+
+
+# Relations a model holds without a ForeignKey, OneToOneField or ManyToManyField. Django
+# renders a model state only when every relation's target and every base is in it.
+
+
+def test_a_composite_foreign_key_owner_is_created_after_its_target():
+    """Regression for #4881. ``world.scenes.fields.CompositeForeignKey`` (#3979) is an
+    ORM-only relation onto the partitioned ``Interaction`` table. Generation 3's first
+    attempt created ``InteractionReadReceipt`` 27 chunks before ``Interaction``, and the
+    replay stopped on the unresolved reference."""
+    receipt = _model(
+        "Receipt",
+        _relation("interaction", "world.scenes.fields.CompositeForeignKey", "interaction"),
+    )
+    src = _src(
+        _model("Interaction"),
+        receipt,
+        _model("Scene"),
+        # Interaction waits on Scene, which is created after Receipt, so nothing but the
+        # composite key keeps Receipt from being created first.
+        _fk("interaction", "scene", "scene"),
+    )
+
+    out, _stats = rewrite(src, check_only=False)
+
+    order = _create_order(out)
+    assert order.index("Interaction") < order.index("Receipt"), order
+
+
+def test_an_unknown_relation_field_stops_the_regeneration():
+    """Regression for #4881. A relation the tool did not know was ordered as if it were a
+    plain column, and only the ten-minute replay showed it."""
+    src = _src(
+        _model("Target"),
+        _model("Owner", _relation("target", "some.app.fields.BrandNewRelation", "target")),
+    )
+
+    with pytest.raises(AssertionError, match="BrandNewRelation"):
+        rewrite(src, check_only=False)
+
+
+def test_a_proxy_model_is_created_after_its_base():
+    """Regression for #4881. A proxy has no field that points at its parent, so ``bases``
+    is its only tie to it. Generation 2 held no such model. Generation 3's second attempt
+    created ``ArmorTemplate`` one chunk before ``ItemTemplate``, and the replay stopped
+    with "Cannot resolve bases"."""
+    src = _src(
+        _proxy("ArmorTemplate", "itemtemplate"),
+        _model("ItemTemplate"),
+        _model("Material"),
+        # ItemTemplate waits on Material, which is created after the proxy, so nothing
+        # but the base keeps the proxy from being created first.
+        _fk("itemtemplate", "material", "material"),
+    )
+
+    out, _stats = rewrite(src, check_only=False)
+
+    order = _create_order(out)
+    assert order.index("ItemTemplate") < order.index("ArmorTemplate"), order
+
+
+def test_a_base_outside_the_app_orders_nothing():
+    src = _src(
+        'migrations.CreateModel(name="Room", fields=[], bases=("objects.objectdb",))',
+        _model("Area"),
+    )
+
+    out, _stats = rewrite(src, check_only=False)
+
+    assert _create_order(out) == ["Room", "Area"]

@@ -13,12 +13,10 @@ import re
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = PROJECT_ROOT / "src"
 
-# RunPython seeds are banned (ADR-0013); seed data lives in seed
-# functions/fixtures. Keep this allowlist minimal — entries here are schema-
-# transition backfills (deriving/re-keying existing rows during a field
-# rename/split), not authored seed content.
-# Empty since generation 3 (#4881): every migration it named was a data migration of
-# an earlier generation, and a regeneration drops those. A new carry-forward migration
+# RunPython seeds are banned (ADR-0013); seed data lives in seed functions/fixtures.
+# This filename-keyed allowlist once exempted schema-transition backfills. It has been
+# empty since generation 3 (#4881): every migration it named was a data migration of an
+# earlier generation, and a regeneration drops those. A new carry-forward migration
 # uses the marker line below, never an entry here.
 ALLOWED_MIGRATIONS: set[str] = set()
 

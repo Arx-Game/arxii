@@ -8,8 +8,12 @@ name: Verify regeneration
 # Postgres has (max_locks_per_transaction=64), and the devcontainer's Postgres is
 # a default one, so on #4881 the model-built half could not be made locally.
 #
-# It runs only when the generations file changes, which is once per
-# regeneration. ADR-4250 retired the standing replay; this is not one.
+# It runs only on a regeneration, which is the one change that rewrites the
+# generations file and renames the chain's first file. ADR-4250 retired the
+# standing replay; this is not one. Both paths are listed because GitHub
+# evaluates a paths filter against the first 300 changed files only: a
+# regeneration changes more than 500, and _generations.py sorts after every
+# numbered migration, while 0001_g<N>_initial.py sorts near the top.
 #
 # SUPPLY CHAIN: third-party actions are pinned to a full commit SHA, as in
 # validate.yml. Re-pin via: gh api repos/<owner>/<repo>/commits/<tag> --jq .sha
@@ -17,6 +21,7 @@ name: Verify regeneration
 on:
   pull_request:
     paths:
+      - src/world/migrations/0001_*.py
       - src/world/migrations/_generations.py
   workflow_dispatch:
 
