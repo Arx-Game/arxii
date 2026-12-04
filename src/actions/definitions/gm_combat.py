@@ -278,10 +278,11 @@ def _resolve_typed_level(
         value = int(value.strip())
     # bool is an int subclass, and True is not a level.
     if type(value) is not int or not 1 <= value <= MAX_CHALLENGE_LEVEL:
-        return ActionResult(success=False, message=_BAD_OPPONENT_LEVEL)
+        return ActionResult(success=False, message=_BAD_OPPONENT_LEVEL, data={"field": "level"})
     refusal = check_level_refusal(account, value)
     if refusal:
-        return ActionResult(success=False, message=refusal)
+        # The field name lets the web form show the refusal under its Level box.
+        return ActionResult(success=False, message=refusal, data={"field": "level"})
     return value
 
 

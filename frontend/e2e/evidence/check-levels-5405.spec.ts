@@ -163,6 +163,12 @@ async function openBeat(
 
 test.use({ viewport: VIEWPORT });
 
+/** Press the admin form's Save and wait for the admin's own success message. */
+async function saveAdminForm(page: Page) {
+  await page.locator('[name="_save"]').first().click();
+  await expect(page.locator('.messagelist .success')).toBeVisible({ timeout: 20000 });
+}
+
 test.describe('A check gets its difficulty from a level (#5405)', () => {
   test.setTimeout(150000);
 
@@ -294,7 +300,8 @@ test.describe('A check gets its difficulty from a level (#5405)', () => {
 
     await level.fill('8');
     await dialog.getByTestId('spawn-creature-submit').click();
-    await expect(dialog.getByTestId('spawn-creature-error')).toHaveText(REFUSAL);
+    await expect(dialog.getByRole('alert')).toHaveText(REFUSAL);
+    await expect(level).toHaveAttribute('aria-invalid', 'true');
     await shot(testInfo, '02g-bestiary-level-8-refused.png', dialog);
 
     await level.fill('');
@@ -402,16 +409,19 @@ test.describe('A check gets its difficulty from a level (#5405)', () => {
     await expect(page.locator('#id_max_check_level')).toHaveValue('5', { timeout: 20000 });
     await expect(page.locator('body')).toContainText('Highest check level');
     await shot(testInfo, '05a-admin-gm-level-cap.png', page);
+    await saveAdminForm(page);
 
     await page.goto(`/admin/arxii/creaturetemplate/${seed.admin_creature_id}/change/`);
     await expect(page.locator('#id_level')).toHaveValue('', { timeout: 20000 });
     await expect(page.locator('body')).toContainText("Blank takes the scene's level.");
     await shot(testInfo, '05b-admin-creature-template.png', page);
+    await saveAdminForm(page);
 
     await page.goto(`/admin/arxii/companionarchetype/${seed.companion_archetype_id}/change/`);
     await expect(page.locator('#id_level')).toHaveValue('', { timeout: 20000 });
     await expect(page.locator('body')).toContainText("Blank takes the scene's level.");
     await shot(testInfo, '05c-admin-companion-archetype.png', page);
+    await saveAdminForm(page);
 
     await page.goto(`/admin/arxii/vitalsconsequenceconfig/${seed.vitals_config_id}/change/`);
     await expect(page.locator('#id_death_base_difficulty_level')).toHaveValue('1', {
@@ -422,6 +432,7 @@ test.describe('A check gets its difficulty from a level (#5405)', () => {
     }
     await expect(page.locator('body')).toContainText("0 means the scene's own level.");
     await shot(testInfo, '05d-admin-vitals-consequence-config.png', page);
+    await saveAdminForm(page);
     await page.context().close();
   });
 });

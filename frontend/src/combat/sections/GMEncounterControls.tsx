@@ -837,8 +837,10 @@ function BestiarySpawnForm({
   const [templateName, setTemplateName] = useState<string | null>(null);
   const [positionId, setPositionId] = useState<number | null>(null);
   const [level, setLevel] = useState('');
-  // A refused dispatch still resolves 200, so its sentence is kept here for the error area.
-  const [refusal, setRefusal] = useState<string | null>(null);
+  // A refused dispatch still resolves 200, so its sentence is kept here. A refused level is
+  // shown under the Level field; anything else stays at the foot of the form.
+  const [refusal, setRefusal] = useState<{ message: string; field?: unknown } | null>(null);
+  const levelRefusal = refusal?.field === 'level' ? refusal.message : undefined;
 
   const { data: templates = [] } = useCreatureTemplates(search);
   const template = templates.find((t) => t.name === templateName);
@@ -866,7 +868,10 @@ function BestiarySpawnForm({
       {
         onSuccess: (result) => {
           if (isDispatchFailure(result)) {
-            setRefusal(result.message ?? 'Failed to spawn creature.');
+            setRefusal({
+              message: result.message ?? 'Failed to spawn creature.',
+              field: result.data?.field,
+            });
             return;
           }
           onDone();
@@ -934,6 +939,7 @@ function BestiarySpawnForm({
         value={level}
         onChange={setLevel}
         blankLevel={defaults?.blank_level}
+        refusal={levelRefusal}
       />
 
       {characterId === null && (
@@ -942,9 +948,10 @@ function BestiarySpawnForm({
         </p>
       )}
 
-      {(isError || refusal !== null) && (
+      {(isError || (refusal !== null && levelRefusal === undefined)) && (
         <p role="alert" className="text-sm text-destructive" data-testid="spawn-creature-error">
-          {refusal ?? (error instanceof Error ? error.message : 'Failed to spawn creature.')}
+          {refusal?.message ??
+            (error instanceof Error ? error.message : 'Failed to spawn creature.')}
         </p>
       )}
 
