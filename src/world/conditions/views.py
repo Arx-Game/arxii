@@ -10,6 +10,7 @@ Provides read-only endpoints for:
 
 from django.db.models import Prefetch, Q, QuerySet
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from evennia.objects.models import ObjectDB
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
@@ -47,6 +48,7 @@ from world.conditions.serializers import (
     TreatmentTemplateSerializer,
 )
 from world.conditions.services import (
+    can_perceive,
     get_active_conditions,
     get_aggro_priority,
     get_treatment_candidates,
@@ -54,6 +56,10 @@ from world.conditions.services import (
     scaled_resistance_value,
 )
 from world.conditions.types import CapabilitySummary, EffectLookups
+from world.forms.services.looks import glance_reveal
+from world.forms.types import NOTHING_REVEALED
+from world.magic.models import MagicalAlterationTemplate
+from world.magic.services.sight_reading import scar_detail_key, scar_oddity_lines
 
 _NO_CHARACTER_FOUND_DETAIL = "No character found."
 
@@ -423,15 +429,16 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         """
         Get conditions visible to observers.
 
-        Used when viewing another character's visible conditions.
-        Only returns conditions with is_visible_to_others=True. A player observing
-        their own character is not shown one the character does not know of.
+        Used when viewing another character's visible conditions. Only returns conditions
+        with is_visible_to_others=True. Answers the character's own player, staff, and the
+        viewer's character (``X-Character-ID``) who can perceive the character in the same
+        room; anyone else reads "Target not found.". A Mage Scar is listed only where the
+        viewer's eye reads it (#5403). A player observing their own character is not shown
+        a condition the character does not know of.
 
         Query params:
             target_id: ID of the character being observed (via filterset)
         """
-        from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
         filterset = ObservedConditionFilter(
             request.query_params, queryset=ConditionInstance.objects.all()
         )
@@ -445,9 +452,13 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        try:
-            target = ObjectDB.objects.get(id=target_id)
-        except ObjectDB.DoesNotExist:
+        target = self._get_character_by_id(target_id)
+        owned = target is not None and target.pk in {
+            character.pk for character in request.user.get_available_characters()
+        }
+        viewer = self._get_character(request)
+        sees_all = owned or request.user.is_staff
+        if target is None or not (sees_all or _in_view(viewer, target)):
             return Response(
                 {"detail": "Target not found."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -463,10 +474,49 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
                 "condition__name",
             )
         )
-        if target.pk in {owned.pk for owned in request.user.get_available_characters()}:
+        if owned:
             conditions = conditions.filter(is_aware=True)
+        shown = list(conditions)
+        if not sees_all:
+            shown = _without_unread_scars(shown, viewer, target)
 
-        return Response(ConditionInstanceObserverSerializer(conditions, many=True).data)
+        return Response(ConditionInstanceObserverSerializer(shown, many=True).data)
+
+
+def _in_view(viewer: ObjectDB | None, target: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
+    """Whether ``viewer`` stands in the target's room and can perceive them."""
+    if viewer is None or target.location is None:
+        return False
+    return can_perceive(viewer, target)
+
+
+def _without_unread_scars(
+    instances: list[ConditionInstance],
+    viewer: ObjectDB,  # noqa: OBJECTDB_PARAM
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM
+) -> list[ConditionInstance]:
+    """``instances`` less the Mage Scars the viewer's eye does not read.
+
+    The same cover rule as the Oddities lines of a look: clothing, a persona or a kit can
+    keep a scar from sight until an earlier look turned it up.
+    """
+    templates = dict(
+        MagicalAlterationTemplate.objects.filter(
+            condition_template_id__in=[instance.condition_id for instance in instances]
+        ).values_list("condition_template_id", "pk")
+    )
+    sheet = target.character_sheet
+    if not templates or sheet is None:
+        return instances
+    viewer_sheet = viewer.character_sheet
+    reveal = glance_reveal(viewer_sheet, sheet) if viewer_sheet is not None else NOTHING_REVEALED
+    read = {line.key for line in scar_oddity_lines(sheet, reveal=reveal)}
+    return [
+        instance
+        for instance in instances
+        if instance.condition_id not in templates
+        or scar_detail_key(templates[instance.condition_id]) in read
+    ]
 
 
 # =============================================================================

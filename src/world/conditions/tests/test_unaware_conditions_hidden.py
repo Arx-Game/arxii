@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from flows.object_states.character_state import CharacterState
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.aftermath import build_aftermath_digest, render_aftermath_digest
@@ -87,8 +87,15 @@ class UnawareConditionsHiddenFromBearerTests(APITestCase):
         url = f"/api/conditions/character/observed/?target_id={self.character.pk}"
         own = self.client.get(url, **self.headers)
         self.assertEqual(self._names(own.data), ["Known Fever"])
-        self.client.force_authenticate(user=AccountFactory())
-        other = self.client.get(url)
+        # The other observer stands in her room: nobody else is answered (#5403).
+        account = AccountFactory()
+        neighbour = _played_sheet(account).character
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        for standing in (self.character, neighbour):
+            standing.location = room
+            standing.save()
+        self.client.force_authenticate(user=account)
+        other = self.client.get(url, HTTP_X_CHARACTER_ID=str(neighbour.pk))
         self.assertEqual(self._names(other.data), ["Hidden Charm", "Known Fever"])
 
     def test_her_combat_row_leaves_it_out_and_staff_still_see_it(self) -> None:
