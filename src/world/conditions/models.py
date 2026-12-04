@@ -47,6 +47,7 @@ from world.conditions.constants import (
 )
 from world.conditions.types import AdvancementResistFailureKind
 from world.contributors.models import CreditedContent
+from world.items.constants import BodyRegion
 from world.mechanics.derived_amount_models import DerivedAmountMixin
 
 if TYPE_CHECKING:
@@ -1928,6 +1929,23 @@ class ConditionInstance(SharedMemoryModel):
     # The success level of the cast that applied this instance (#5403). Not severity,
     # which mixes in bonuses. Null when no cast applied it.
     cast_success_level = models.SmallIntegerField(null=True, blank=True)
+    # A player's own spot and sight text for a Mage Scar this character bears (#5403). Kept
+    # here so that a shared scar template is never rewritten. Blank uses the template's value.
+    scar_body_region = models.CharField(
+        max_length=20,
+        choices=BodyRegion.choices,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Scar spot on the body",
+        help_text="Mage Scars only. Blank uses the spot of the Mage Scar itself.",
+    )
+    scar_sight_text = models.TextField(
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Mage Scars only. Blank uses the sight text of the Mage Scar itself.",
+    )
     absorb_remaining = models.PositiveIntegerField(
         null=True,
         blank=True,

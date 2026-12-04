@@ -833,7 +833,7 @@ def grant_creation_perk(thread: Thread, perk: ThreadPerk) -> ThreadPerkHolding:
     conditions and tells the first-holder beat. Use ``buy_thread_perk`` for every other buy.
     """
     with transaction.atomic():
-        holding = _write_holding(thread, perk, 0, "", "")
+        holding = _write_holding(thread, perk, 0, None, None)
         sync_thread_perks(thread.owner)
     _fire_discovery_if_authored(thread, perk)
     return holding
@@ -842,11 +842,11 @@ def grant_creation_perk(thread: Thread, perk: ThreadPerk) -> ThreadPerkHolding:
 def buy_thread_perk(  # noqa: PLR0913 - the holding's own columns
     thread: Thread,
     perk: ThreadPerk,
-    custom_name: str = "",
-    custom_description: str = "",
+    custom_name: str | None = None,
+    custom_description: str | None = None,
     *,
-    custom_look_text: str = "",
-    custom_sight_text: str = "",
+    custom_look_text: str | None = None,
+    custom_sight_text: str | None = None,
 ) -> ThreadPerkHolding:
     """Buy ``perk`` for ``thread`` with its free perk points.
 
@@ -854,8 +854,8 @@ def buy_thread_perk(  # noqa: PLR0913 - the holding's own columns
     that does not fit; a Motif without the perk's facet; a thread below the perk's level; too
     few resonance points; too few free points; the same perk on another thread; a vow that is
     not a primary vow; a required perk the thread does not hold; and a requirement row she does
-    not meet. A refunded row for the same perk is reused: it keeps its name and description
-    unless new text is sent.
+    not meet. A refunded row for the same perk is reused: each of its texts is kept when the
+    text is None, and replaced when one is sent, a blank one included.
     A perk with a discovery achievement or codex entry then fires the first-holder beat.
 
     Raises:
@@ -899,32 +899,33 @@ def _write_holding(  # noqa: PLR0913 - the holding's own columns
     thread: Thread,
     perk: ThreadPerk,
     cost: int,
-    custom_name: str,
-    custom_description: str,
+    custom_name: str | None,
+    custom_description: str | None,
     *,
-    custom_look_text: str = "",
-    custom_sight_text: str = "",
+    custom_look_text: str | None = None,
+    custom_sight_text: str | None = None,
 ) -> ThreadPerkHolding:
     existing = ThreadPerkHolding.objects.filter(thread=thread, perk=perk).first()
     if existing is None:
         return ThreadPerkHolding.objects.create(
             thread=thread,
             perk=perk,
-            custom_name=custom_name,
-            custom_description=custom_description,
-            custom_look_text=custom_look_text,
-            custom_sight_text=custom_sight_text,
+            custom_name=custom_name or "",
+            custom_description=custom_description or "",
+            custom_look_text=custom_look_text or "",
+            custom_sight_text=custom_sight_text or "",
             points_spent=cost,
         )
     existing.refunded_at = None
     existing.points_spent = cost
-    if custom_name:
+    # None keeps what she wrote before; a blank she sent clears it.
+    if custom_name is not None:
         existing.custom_name = custom_name
-    if custom_description:
+    if custom_description is not None:
         existing.custom_description = custom_description
-    if custom_look_text:
+    if custom_look_text is not None:
         existing.custom_look_text = custom_look_text
-    if custom_sight_text:
+    if custom_sight_text is not None:
         existing.custom_sight_text = custom_sight_text
     existing.save(
         update_fields=[

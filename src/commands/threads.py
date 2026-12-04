@@ -176,11 +176,12 @@ class CmdThreads(ArxCommand):
                 lambda row: row.perk.pk,
                 "perk open to this thread",
             )
+            # No name typed leaves a name written before as it was.
             result = BuyThreadPerkAction().run(
                 actor=self.caller,
                 thread_id=thread.pk,
                 perk_id=open_perk.perk.pk,
-                custom_name=custom_name,
+                **({"custom_name": custom_name} if custom_name else {}),
             )
         else:
             held = _pick(

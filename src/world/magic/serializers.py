@@ -93,7 +93,11 @@ from world.magic.models.fall_redemption import ConversionType
 from world.magic.models.sessions import RitualSession
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.serializers_sineating import MireForSinnerSerializer
-from world.magic.services.alterations import SCAR_SIGHT_TEXT_MAX_LENGTH
+from world.magic.services.alterations import (
+    SCAR_SIGHT_TEXT_MAX_LENGTH,
+    worn_scar_sight_text,
+    worn_scar_spot,
+)
 from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAME_MAX_LENGTH
 from world.magic.types.perks import RefundedPerkText
 from world.roster.models import RosterEntry
@@ -1092,9 +1096,11 @@ class AlterationResolutionSerializer(serializers.Serializer):
 
 
 class MageScarSerializer(serializers.ModelSerializer):
-    """A resolved Mage Scar its bearer may place on the body and write a sight text for.
+    """A Mage Scar its bearer may place on the body and write a sight text for.
 
-    A row is the ConditionInstance the character bears.
+    A row is the ConditionInstance the character bears. ``body_region`` and ``sight_text``
+    are what this character shows: their own value, else the scar template's. The caller
+    passes ``character_names`` (``primary_persona_names_for``) in the context.
     """
 
     character_id = serializers.IntegerField(source="target_id", read_only=True)
@@ -1103,10 +1109,8 @@ class MageScarSerializer(serializers.ModelSerializer):
     marks_body = serializers.BooleanField(
         source="condition.magical_alteration.marks_body", read_only=True
     )
-    body_region = serializers.CharField(
-        source="condition.magical_alteration.body_region", read_only=True
-    )
-    sight_text = serializers.CharField(source="condition.sight_text", read_only=True)
+    body_region = serializers.SerializerMethodField()
+    sight_text = serializers.SerializerMethodField()
 
     class Meta:
         model = ConditionInstance
@@ -1121,9 +1125,13 @@ class MageScarSerializer(serializers.ModelSerializer):
         ]
 
     def get_character_name(self, obj: ConditionInstance) -> str:
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+        return self.context["character_names"].get(obj.target_id, "")
 
-        return active_persona_for_sheet(obj.target.sheet_data).name
+    def get_body_region(self, obj: ConditionInstance) -> str:
+        return worn_scar_spot(obj, obj.condition.magical_alteration)
+
+    def get_sight_text(self, obj: ConditionInstance) -> str:
+        return worn_scar_sight_text(obj)
 
 
 class MageScarLookSerializer(serializers.Serializer):

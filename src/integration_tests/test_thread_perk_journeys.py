@@ -355,6 +355,29 @@ class RefundThenRebuyBringsTheTextBackTests(ThreadPerkJourneyCase):
         self.assertEqual(owned["custom_description"], "<her words>")
         self.assertEqual(self.read_list()["points"]["spent"], 4)
 
+    def test_a_text_she_clears_on_a_rebuy_stays_cleared(self) -> None:
+        self.assertTrue(
+            self.buy_on_web(
+                self.perk_one, custom_name="<her name>", custom_description="<her words>"
+            ).success
+        )
+        holding = self.holding_of(self.perk_one)
+        self.assertTrue(
+            self.web(self.ysmay, "refund_thread_perk", holding_id=holding.pk).detail.success
+        )
+
+        bought = self.api(self.account_of(self.ysmay)).post(
+            BUY_URL,
+            {"thread": self.thread.pk, "perk": self.perk_one.pk, "custom_description": ""},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
+        )
+
+        self.assertEqual(bought.status_code, 201, bought.content)
+        [owned] = self.read_list()["owned"]
+        # The name was not sent and stays; the description was sent blank and is gone.
+        self.assertEqual((owned["custom_name"], owned["custom_description"]), ("<her name>", ""))
+
 
 class TheListForALevelTwentyTwoThreadTests(ThreadPerkJourneyCase):
     """What the thread is offered at level 22, 12 points earned."""

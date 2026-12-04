@@ -11,8 +11,12 @@ on it. Nothing here rolls, writes or uses a sight up. The look calls these:
 **The eye.** A scar reads its condition's ``observer_description``. It reads nothing when it
 marks no body or its condition is not visible to others. A persona's or kit's stated way of
 hiding hides it at any tier, as does the strongest concealment; clothing over its spot hides
-it below ``SCAR_SHOWS_THROUGH_CLOTHING_TIER``. A reveal finds what a face hides, never what
-only clothing covers.
+it unless the scar shows through (``is_visible_at_rest``, or a tier at or above
+``SCAR_SHOWS_THROUGH_CLOTHING_TIER``). A reveal finds what a face hides, never what only
+clothing covers.
+
+**Whose text.** A character's own spot and sight text for a scar stand in for the template's
+(``worn_scar_spot``, ``worn_scar_sight_text``).
 
 **A sight.** A grant reads when the best sight giving it did not fail. A sight no cast
 applied counts as ``SIGHT_UNCAST_SUCCESS_LEVEL``. Aura, scar detail and perks then read
@@ -41,6 +45,7 @@ from world.magic.models.techniques import (
     ConditionTargetKind,
     TechniqueAppliedCondition,
 )
+from world.magic.services.alterations import worn_scar_sight_text, worn_scar_spot
 from world.magic.services.drift import aura_in_words
 from world.magic.services.perks import persona_pronouns, shown_perk_text
 from world.magic.types.sight import SightRead, SightScarLine, SightTechnique
@@ -68,7 +73,7 @@ class _Mark:
     marks_body: bool
     seen_unaided: bool  # marks the body and its condition is visible to others
     hidden: bool  # the persona or kit says how, or the strongest concealment is worn
-    covered: bool  # clothing covers its spot and its tier does not show through
+    covered: bool  # clothing covers its spot and the scar does not show through
 
     def kept_from(self, reveal: AppearanceReveal) -> bool:
         """Whether a hiding or clothing keeps this scar from a viewer with ``reveal``."""
@@ -98,8 +103,11 @@ def _presented_persona(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
-def _marks(sheet: CharacterSheet) -> list[_Mark]:
-    """The Mage Scars and corruption marks ``sheet`` bears, oldest first."""
+def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]:
+    """The Mage Scars and corruption marks ``sheet`` bears, oldest first.
+
+    ``persona`` is the face read; without one it is the face worn now.
+    """
     instances = sorted(
         (i for i in active_condition_instances_by_sheet([sheet.pk]) if i.resolved_at is None),
         key=lambda i: i.pk,
@@ -112,8 +120,9 @@ def _marks(sheet: CharacterSheet) -> list[_Mark]:
             condition_template_id__in=[i.condition_id for i in instances]
         )
     }
-    persona = _presented_persona(sheet) if templates else None
-    if persona is None:
+    if persona is None and templates:
+        persona = _presented_persona(sheet)
+    if not templates or persona is None:
         return []
 
     state = sheet.form_state_or_none
@@ -127,11 +136,12 @@ def _marks(sheet: CharacterSheet) -> list[_Mark]:
         ).values_list("scar_template_id", flat=True)
     )
     concealed = overlay is not None and overlay.concealment_level == ConcealmentLevel.FULL
-    covered = (
-        covered_regions(sheet.character)
-        if any(t.body_region for t in templates.values())
-        else set()
-    )
+    spots = {
+        i.pk: worn_scar_spot(i, templates[i.condition_id])
+        for i in instances
+        if i.condition_id in templates
+    }
+    covered = covered_regions(sheet.character) if any(spots.values()) else set()
     pronouns = persona_pronouns(persona)
 
     marks = []
@@ -144,12 +154,13 @@ def _marks(sheet: CharacterSheet) -> list[_Mark]:
             _Mark(
                 key=scar_detail_key(template.pk),
                 eye_line=_filled(condition.observer_description, persona.name, pronouns),
-                sight_line=_filled(condition.sight_text, persona.name, pronouns),
+                sight_line=_filled(worn_scar_sight_text(instance), persona.name, pronouns),
                 marks_body=template.marks_body,
                 seen_unaided=template.marks_body and condition.is_visible_to_others,
                 hidden=template.marks_body and (concealed or template.pk in said_hidden),
                 covered=(
-                    template.body_region in covered
+                    spots[instance.pk] in covered
+                    and not template.is_visible_at_rest
                     and template.tier < SCAR_SHOWS_THROUGH_CLOTHING_TIER
                 ),
             )
@@ -169,13 +180,19 @@ def scar_oddity_lines(
     return [line for line in lines if line is not None]
 
 
-def revealable_scar_keys(sheet: CharacterSheet) -> frozenset[str]:
-    """The keys of the scars a look could still turn up: those the face worn now hides.
+def revealable_scar_keys(
+    sheet: CharacterSheet, *, persona: Persona | None = None
+) -> frozenset[str]:
+    """The keys of the scars a look could still turn up: those the face hides.
+
+    ``persona`` is the face looked at; without one it is the face worn now.
 
     Server side only: sending the keys to a viewer would say that something is hidden.
     """
     return frozenset(
-        mark.key for mark in _marks(sheet) if mark.hidden and mark.seen_unaided and mark.eye_line
+        mark.key
+        for mark in _marks(sheet, persona)
+        if mark.hidden and mark.seen_unaided and mark.eye_line
     )
 
 

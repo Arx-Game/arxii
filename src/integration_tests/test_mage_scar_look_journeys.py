@@ -1,13 +1,15 @@
 """Journeys for a Mage Scar's spot on the body and sight text (#5403).
 
-Ysmay resolves a pending scar with a spot and a sight text, changes both afterwards, and
-cannot change a scar another character also bears.
+Ysmay resolves a pending scar with a spot and a sight text and changes both afterwards. On
+a scar another character also bears, what she writes stays hers.
 """
 
 from __future__ import annotations
 
 from integration_tests.harness import JourneyCase
 from world.conditions.factories import ConditionInstanceFactory
+from world.conditions.services import apply_condition
+from world.items.constants import BodyRegion
 from world.magic.constants import MIN_ALTERATION_DESCRIPTION_LENGTH, AlterationTier
 from world.magic.factories import (
     AffinityFactory,
@@ -15,7 +17,6 @@ from world.magic.factories import (
     PendingAlterationFactory,
     ResonanceFactory,
 )
-from world.magic.models import MagicalAlterationTemplate
 
 SCARS_URL = "/api/magic/mage-scars/"
 PENDING_URL = "/api/magic/pending-alterations/"
@@ -79,16 +80,38 @@ class MageScarLookJourneyTests(JourneyCase):
         self.assertFalse(theirs.success)
         self.assertEqual(theirs.message, NOT_CHANGEABLE_LINE)
 
-    def test_a_scar_another_character_also_bears_is_not_hers_to_change(self) -> None:
-        shared = MagicalAlterationTemplateFactory(authored_by=self.account_of(self.ysmay))
-        mine = ConditionInstanceFactory(target=self.ysmay, condition=shared.condition_template)
+    def test_what_she_writes_on_a_shared_scar_stays_hers(self) -> None:
+        shared = MagicalAlterationTemplateFactory(body_region=BodyRegion.NECK)
+        condition = shared.condition_template
+        condition.sight_text = "<library sight>"
+        condition.save(update_fields=["sight_text"])
+        mine = ConditionInstanceFactory(target=self.ysmay, condition=condition)
         other = self.make_player("Hobb", room=self.room)
-        ConditionInstanceFactory(target=other, condition=shared.condition_template)
+        ConditionInstanceFactory(target=other, condition=condition)
+        client = self.api(self.account_of(self.ysmay))
+        look_url = f"{SCARS_URL}{mine.pk}/look/"
 
-        self.assertEqual(self.listed(self.ysmay), [])
-        refused = self.web(self.ysmay, "set_scar_look", scar_id=mine.pk, body_region="face").detail
-        self.assertFalse(refused.success)
-        self.assertEqual(refused.message, NOT_CHANGEABLE_LINE)
+        refused = client.post(look_url, {"sight_text": "{name.__class__}"}, format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("sight_text", refused.json())
+        changed = client.post(
+            look_url, {"body_region": "face", "sight_text": "<her sight>"}, format="json"
+        )
+        self.assertEqual(changed.status_code, 200, changed.content)
+
+        # The condition landing again refreshes her row and leaves her words.
+        self.assertTrue(apply_condition(self.ysmay, condition).success)
+        [hers] = self.listed(self.ysmay)
+        self.assertEqual((hers["body_region"], hers["sight_text"]), ("face", "<her sight>"))
+        [theirs] = self.listed(other)
+        self.assertEqual((theirs["body_region"], theirs["sight_text"]), ("neck", "<library sight>"))
+
+        # A blank goes back to what the scar itself says.
+        cleared = client.post(look_url, {"body_region": "", "sight_text": ""}, format="json")
+        self.assertEqual(
+            (cleared.json()["body_region"], cleared.json()["sight_text"]),
+            ("neck", "<library sight>"),
+        )
 
     def test_the_typed_line_takes_a_spot(self) -> None:
         told = self.telnet(
@@ -98,5 +121,5 @@ class MageScarLookJourneyTests(JourneyCase):
         )
 
         self.assertIn("You resolve the Mage Scar 'Veins'.", told)
-        template = MagicalAlterationTemplate.objects.get(condition_template__name="Veins")
-        self.assertEqual(template.body_region, "neck")
+        [scar] = self.listed(self.ysmay)
+        self.assertEqual(scar["body_region"], "neck")

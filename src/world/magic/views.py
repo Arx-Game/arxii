@@ -1132,7 +1132,7 @@ class PendingAlterationViewSet(
 class MageScarViewSet(ListModelMixin, GenericViewSet):
     """The resolved Mage Scars whose spot and sight text the player may change (#5403).
 
-    list: ``editable_scars`` of the characters the account plays; ``?target=`` narrows to one.
+    list: every Mage Scar of the characters the account plays; ``?target=`` narrows to one.
     look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
     """
 
@@ -1147,6 +1147,16 @@ class MageScarViewSet(ListModelMixin, GenericViewSet):
             cast(AccountDB, self.request.user)
         ).character_ids()
         return editable_scars(character_ids).order_by("-pk")
+
+    def _scar_context(self, scars: list[ConditionInstance]) -> dict[str, object]:
+        """The serializer context, with the characters' names read once for every row."""
+        names = primary_persona_names_for(scar.target_id for scar in scars)
+        return {**self.get_serializer_context(), "character_names": names}
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        page = self.paginate_queryset(self.filter_queryset(self.get_queryset()))
+        serializer = self.get_serializer(page, many=True, context=self._scar_context(page))
+        return self.get_paginated_response(serializer.data)
 
     @extend_schema(request=MageScarLookSerializer, responses={200: MageScarSerializer})
     @action(detail=True, methods=["post"], filter_backends=[])
@@ -1167,7 +1177,8 @@ class MageScarViewSet(ListModelMixin, GenericViewSet):
         )
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(MageScarSerializer(self.get_object()).data)
+        saved = self.get_object()
+        return Response(self.get_serializer(saved, context=self._scar_context([saved])).data)
 
 
 # =============================================================================
@@ -3913,10 +3924,7 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
             status.HTTP_201_CREATED,
             thread_id=data["thread"],
             perk_id=data["perk"],
-            custom_name=data["custom_name"],
-            custom_description=data["custom_description"],
-            custom_look_text=data["custom_look_text"],
-            custom_sight_text=data["custom_sight_text"],
+            **_sent_perk_text(request, data),
         )
 
     @extend_schema(request=None, responses={200: dict})
@@ -3931,17 +3939,7 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
     def rename(self, request: Request, pk: str) -> Response:
         body = ThreadPerkRenameSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        # Only what the request names is passed on: a field left out keeps her text.
-        sent = {
-            name: body.validated_data[name]
-            for name in (
-                "custom_name",
-                "custom_description",
-                "custom_look_text",
-                "custom_sight_text",
-            )
-            if name in request.data
-        }
+        sent = _sent_perk_text(request, body.validated_data)
         return self._dispatch(
             request,
             RenameThreadPerkAction,
@@ -3949,6 +3947,19 @@ class ThreadPerkViewSet(CharacterContextMixin, PuppetActorMixin, GenericViewSet)
             holding_id=_holding_id(pk),
             **sent,
         )
+
+
+_PERK_TEXT_FIELDS = (
+    "custom_name",
+    "custom_description",
+    "custom_look_text",
+    "custom_sight_text",
+)
+
+
+def _sent_perk_text(request: Request, data: dict) -> dict[str, str]:
+    """The player's perk texts the request names. A field left out keeps what is saved."""
+    return {name: data[name] for name in _PERK_TEXT_FIELDS if name in request.data}
 
 
 def _holding_id(raw: str) -> int | None:

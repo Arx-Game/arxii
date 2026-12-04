@@ -621,8 +621,24 @@ class ConditionConditionInteractionAdmin(admin.ModelAdmin):
 # =============================================================================
 
 
+class ConditionInstanceAdminForm(forms.ModelForm):
+    """An active condition. Staff correct a player's Mage Scar text here (#5403)."""
+
+    class Meta:
+        model = ConditionInstance
+        fields = "__all__"  # noqa: DJ007 - the page's fieldsets pick the columns
+
+    def clean_scar_sight_text(self) -> str:
+        value = self.cleaned_data["scar_sight_text"]
+        problem = persona_line_problem(value)
+        if problem:
+            raise ValidationError(problem)
+        return value
+
+
 @admin.register(ConditionInstance)
 class ConditionInstanceAdmin(admin.ModelAdmin):
+    form = ConditionInstanceAdminForm
     list_display = [
         "target",
         "condition",
@@ -696,6 +712,7 @@ class ConditionInstanceAdmin(admin.ModelAdmin):
                 ],
             },
         ),
+        ("Mage Scar", {"fields": ["scar_body_region", "scar_sight_text"]}),
     ]
 
 

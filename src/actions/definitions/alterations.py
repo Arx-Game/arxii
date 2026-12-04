@@ -253,8 +253,8 @@ class SetScarLookAction(Action):
     """Change a Mage Scar's spot on the body and its sight text (#5403).
 
     Kwargs: ``scar_id`` (the scar the character bears), ``body_region`` and ``sight_text``.
-    A value that is not sent stays as it is. Only a scar written for this one character can
-    be changed (``editable_scars``).
+    A value that is not sent stays as it is; a blank one goes back to the scar template's.
+    Any Mage Scar the character bears can be changed (``editable_scars``).
     """
 
     key: str = "set_scar_look"

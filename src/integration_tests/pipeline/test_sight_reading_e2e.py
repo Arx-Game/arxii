@@ -13,8 +13,10 @@ from django.test import TestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.conditions.models import ConditionInstance
 from world.conditions.sight import consume_sight
 from world.forms.models import DetailsBox, HiddenFeature
+from world.forms.services.appearance import revealable_detail_keys
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     EquippedItemFactory,
@@ -31,11 +33,13 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.models.techniques import ConditionTargetKind
+from world.magic.services.alterations import set_scar_look
 from world.magic.services.condition_application import apply_technique_conditions
 from world.magic.services.sight_reading import (
     active_sight_names,
     known_sight_techniques,
     read_with_sight,
+    scar_detail_key,
     scar_oddity_lines,
 )
 from world.magic.types.sight import SightScarLine
@@ -140,3 +144,28 @@ class SightReadingTests(TestCase):
         consume_sight(self.viewer)
         self.assertIsNone(read_with_sight(self.viewer, self.target))
         self.assertEqual(active_sight_names(self.viewer), [])
+
+    def test_her_own_spot_and_a_scar_that_shows_through(self) -> None:
+        moved = self._scar("moved", body_region=BodyRegion.FACE)
+        self._scar("showing", body_region=BodyRegion.NECK, is_visible_at_rest=True)
+        said_hidden = self._scar("hidden", body_region=BodyRegion.FACE)
+        box = DetailsBox.objects.create(persona=self.mask)
+        HiddenFeature.objects.create(box=box, scar_template=said_hidden, how="<how>")
+        row = ConditionInstance.objects.get(
+            target=self.target.character, condition=moved.condition_template
+        )
+        set_scar_look(row, body_region=BodyRegion.NECK, sight_text="<her sight>")
+        self._cast_sight()
+
+        read = read_with_sight(self.viewer, self.target)
+        self.assertIn(SightScarLine("<moved eye>", "<her sight>"), read.scars)
+        # A look has the hidden scar to turn up.
+        self.assertIn(scar_detail_key(said_hidden.pk), revealable_detail_keys(self.target))
+
+        self._wear(BodyRegion.NECK)
+        # Clothing covers where her own spot says, and not a scar that shows through.
+        self.assertEqual([line.text for line in scar_oddity_lines(self.target)], ["<showing eye>"])
+        self.assertEqual(
+            read_with_sight(self.viewer, self.target).scars,
+            [SightScarLine("<showing eye>", "<mask> <showing sight>")],
+        )

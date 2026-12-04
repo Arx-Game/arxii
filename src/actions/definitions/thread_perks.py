@@ -118,7 +118,7 @@ class ThreadPerkAction(Action):
 
     @staticmethod
     def _line(kwargs: dict[str, Any], name: str) -> str | None:
-        """A look or sight text sent, trimmed, or None when the kwarg is left out."""
+        """One of the player's texts as sent, trimmed, or None when the kwarg is left out."""
         value = kwargs.get(name)
         return None if value is None else str(value).strip()
 
@@ -128,7 +128,8 @@ class BuyThreadPerkAction(ThreadPerkAction):
     """Buy a perk for one of the actor's threads with the thread's free perk points.
 
     Kwargs: ``thread_id``, ``perk_id`` and optionally ``custom_name``, ``custom_description``,
-    ``custom_look_text`` and ``custom_sight_text``.
+    ``custom_look_text`` and ``custom_sight_text``. On a perk bought again, a text left out is
+    kept and a blank one clears it.
     A perk the thread is not offered (above its level, for a resonance it lacks, behind an unmet
     requirement, or no perk at all) is refused as one that does not fit, so the refusal never
     says that a hidden perk exists.
@@ -159,13 +160,16 @@ class BuyThreadPerkAction(ThreadPerkAction):
         thread = own_thread(actor.sheet_data, kwargs.get("thread_id"))
         perk_id = id_kwarg(kwargs.get("perk_id"))
         perk = ThreadPerk.objects.filter(pk=perk_id).first() if perk_id is not None else None
-        custom_name, custom_description = self._text(kwargs)
-        look_text = self._line(kwargs, CUSTOM_LOOK_TEXT_KWARG) or ""
-        sight_text = self._line(kwargs, CUSTOM_SIGHT_TEXT_KWARG) or ""
+        custom_name = self._line(kwargs, CUSTOM_NAME_KWARG)
+        custom_description = self._line(kwargs, CUSTOM_DESCRIPTION_KWARG)
+        look_text = self._line(kwargs, CUSTOM_LOOK_TEXT_KWARG)
+        sight_text = self._line(kwargs, CUSTOM_SIGHT_TEXT_KWARG)
         try:
             if thread is None or perk is None or not perk_is_offered(thread, perk):
                 raise PerkDoesNotFit
-            check_custom_text(custom_name, custom_description, look_text, sight_text)
+            check_custom_text(
+                custom_name or "", custom_description or "", look_text or "", sight_text or ""
+            )
             holding = buy_thread_perk(
                 thread,
                 perk,
