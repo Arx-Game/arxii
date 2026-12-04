@@ -82,6 +82,7 @@ def _copy_option_into(new_node: MissionNode, source_option: MissionOption) -> Mi
         visibility_rule=dict(source_option.visibility_rule or {}),
         authored_check_type=source_option.authored_check_type,
         authored_base_risk=source_option.authored_base_risk,
+        difficulty_word=source_option.difficulty_word,
         authored_ic_framing=source_option.authored_ic_framing,
         authored_ic_framing_needs_rewrite=True,
         branch_target=source_option.branch_target,

@@ -510,7 +510,8 @@ class MissionOptionSerializer(serializers.ModelSerializer):
     existing rows by id (add/edit/delete), same pattern as
     ``BeatSerializer.opponent_lines`` (stories/serializers.py:1011-1300).
     ``opposition_sheet``/``opposition_check_type`` (#3568) are CONTEST-only:
-    the authored opposition whose passive level term adds to the difficulty.
+    the authored opposition whose passive rating is the difficulty.
+    ``difficulty_word`` is read at the mission's level for an AUTHORED CHECK (#5405).
     """
 
     opponent_lines = MissionOptionOpponentLineSerializer(many=True, required=False)
@@ -529,6 +530,7 @@ class MissionOptionSerializer(serializers.ModelSerializer):
             "visibility_rule",
             "authored_check_type",
             "authored_base_risk",
+            "difficulty_word",
             "authored_ic_framing",
             "authored_ic_framing_needs_rewrite",
             "branch_target",
