@@ -10,7 +10,7 @@ up to while typing them (the GlimpseTagAdmin precedent, magic/admin.py).
 a rank threshold.</div>
 {% if odds_rows %}
 <fieldset class="module aligned" id="devotion-config-odds">
-  <h2>Odds at these settings (read-only; for the reference roller, from the result charts)</h2>
+  <h2>Odds at these settings (read-only; for the reference roller, from the result charts), at level 1</h2>
   <table>
     <thead>
       <tr><th scope="col">Meaning points</th><th scope="col">Difficulty</th><th scope="col">Chances</th><th scope="col">Success or better</th></tr>
@@ -25,7 +25,7 @@ a rank threshold.</div>
 {% endif %}
 {% if difficulty_rows %}
 <fieldset class="module aligned" id="devotion-config-context">
-  <h2>Resulting invocation difficulty (read-only; the +15 modifier is an example)</h2>
+  <h2>Resulting invocation difficulty (read-only; the +15 modifier is an example), at level 1</h2>
   <table>
     <thead>
       <tr>{% for header in difficulty_headers %}<th scope="col">{{ header }}</th>{% endfor %}</tr>
