@@ -1,0 +1,429 @@
+/**
+ * DetailsBoxDialog (#5403, demo screens 6 and 9): what a persona or a kit disguise shows.
+ *
+ * A non-primary persona and a worn kit disguise (`persona` null) set their physical
+ * characteristics and say how parts and scars are hidden. A persona also picks which perks
+ * show. The primary persona reads the character sheet, so it only picks perks. One Save
+ * writes everything.
+ */
+
+import { useState, type FormEvent } from 'react';
+
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  NO_DESCRIPTION,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { extractErrorMessage } from '@/lib/errors';
+import { PerksThatShow } from '@/magic/components/PerksThatShow';
+import { useShowThreadPerk } from '@/magic/queries';
+
+import {
+  useDetails,
+  useSaveDetails,
+  type DetailsEdit,
+  type DetailsEditor,
+} from '../detailsBoxQueries';
+import type { SwitchablePersona } from '../personaQueries';
+
+type EditedPersona = Pick<SwitchablePersona, 'id' | 'name' | 'persona_type'>;
+
+interface DetailsBoxDialogProps {
+  characterSheetId: number;
+  /** Null for the kit disguise the character wears. */
+  persona: EditedPersona | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+const UNKNOWN = '???';
+const DEFAULT_PRONOUNS = 'they / them / their';
+const SELECT_CLASS =
+  'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring';
+
+export function DetailsBoxDialog({
+  characterSheetId,
+  persona,
+  open,
+  onOpenChange,
+}: DetailsBoxDialogProps) {
+  const form = { characterSheetId, persona, onSaved: () => onOpenChange(false) };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent {...NO_DESCRIPTION} className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{persona ? persona.name : 'Kit disguise'}</DialogTitle>
+        </DialogHeader>
+        {persona?.persona_type === 'primary' ? (
+          <EditorForm {...form} editor={null} />
+        ) : (
+          <LoadedEditorForm {...form} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface FormProps {
+  characterSheetId: number;
+  persona: EditedPersona | null;
+  onSaved: () => void;
+}
+
+function LoadedEditorForm(props: FormProps) {
+  const query = useDetails(props.characterSheetId, props.persona?.id ?? null);
+  if (query.error) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        {extractErrorMessage(query.error, 'The details could not be loaded.')}
+      </p>
+    );
+  }
+  if (query.data === undefined) return null;
+  if (query.data === null) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        No kit disguise is worn.
+      </p>
+    );
+  }
+  return <EditorForm {...props} editor={query.data} />;
+}
+
+interface Draft {
+  speciesId: number | null;
+  genderId: number | null;
+  pronounsId: number | null;
+  heightBandId: number | null;
+  age: string;
+  traits: Record<number, { optionId: number | null; text: string }>;
+  how: Record<string, string>;
+}
+
+type FeatureRow = DetailsEditor['features'][number];
+type ScarRow = DetailsEditor['scars'][number];
+
+const featureKey = (row: FeatureRow) => `trait-${row.trait_id}`;
+const scarKey = (row: ScarRow) =>
+  row.marking_id === null ? `scar-${row.scar_template_id}` : `marking-${row.marking_id}`;
+
+function initialDraft(editor: DetailsEditor): Draft {
+  return {
+    speciesId: editor.species_id,
+    genderId: editor.gender_id,
+    pronounsId: editor.pronouns_id,
+    heightBandId: editor.height_band_id,
+    age: editor.age === null ? '' : String(editor.age),
+    traits: Object.fromEntries(
+      editor.traits.map((row) => [row.trait_id, { optionId: row.option_id, text: row.text }])
+    ),
+    how: Object.fromEntries([
+      ...editor.features.map((row) => [featureKey(row), row.how]),
+      ...editor.scars.map((row) => [scarKey(row), row.how]),
+    ]),
+  };
+}
+
+/** Every claim, and only the traits and hidden things the player changed. */
+function editBody(editor: DetailsEditor, draft: Draft): DetailsEdit {
+  const traits = editor.traits
+    .filter((row) => {
+      const now = draft.traits[row.trait_id];
+      return now.optionId !== row.option_id || now.text !== row.text;
+    })
+    .map((row) => ({
+      trait_id: row.trait_id,
+      option_id: draft.traits[row.trait_id].optionId,
+      text: draft.traits[row.trait_id].text,
+    }));
+  const hiddenFeatures = editor.features
+    .filter((row) => draft.how[featureKey(row)] !== row.how)
+    .map((row) => ({ trait_id: row.trait_id, how: draft.how[featureKey(row)] }));
+  const hiddenScars = editor.scars
+    .filter((row) => draft.how[scarKey(row)] !== row.how)
+    .map((row) => ({
+      marking_id: row.marking_id,
+      scar_template_id: row.scar_template_id,
+      how: draft.how[scarKey(row)],
+    }));
+  return {
+    species_id: draft.speciesId,
+    gender_id: draft.genderId,
+    pronouns_id: draft.pronounsId,
+    height_band_id: draft.heightBandId,
+    age: draft.age === '' ? null : Number(draft.age),
+    traits,
+    hidden: [...hiddenFeatures, ...hiddenScars],
+  };
+}
+
+/** The editor is null for the primary persona, which has perks and no box. */
+function EditorForm({
+  characterSheetId,
+  persona,
+  onSaved,
+  editor: loaded,
+}: FormProps & { editor: DetailsEditor | null }) {
+  // The fields stay as they were opened: a later read never moves them under the player.
+  const [editor] = useState(loaded);
+  const [draft, setDraft] = useState(() => (editor ? initialDraft(editor) : null));
+  const [perkChoices, setPerkChoices] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const [error, setError] = useState<string | null>(null);
+  const save = useSaveDetails(characterSheetId, persona?.id ?? null);
+  const showPerk = useShowThreadPerk(characterSheetId);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    try {
+      if (editor && draft) await save.mutateAsync(editBody(editor, draft));
+      if (persona) {
+        for (const [holdingId, shown] of perkChoices) {
+          await showPerk.mutateAsync({ holdingId, persona: persona.id, shown });
+        }
+      }
+      onSaved();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'The details could not be saved.'));
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {editor && draft && (
+        <DetailsFields editor={editor} persona={persona} draft={draft} onChange={setDraft} />
+      )}
+      {persona && (
+        <PerksThatShow
+          characterSheetId={characterSheetId}
+          personaId={persona.id}
+          choices={perkChoices}
+          onChange={(holdingId, shown) =>
+            setPerkChoices((now) => new Map(now).set(holdingId, shown))
+          }
+        />
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="submit" disabled={save.isPending || showPerk.isPending}>
+          Save
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** "horns", "horns and tail", "horns, wings and tail". */
+function featureList(rows: FeatureRow[]): string {
+  const names = rows.map((row) => row.label.toLowerCase());
+  const last = names.pop();
+  return names.length ? `${names.join(', ')} and ${last}` : `${last}`;
+}
+
+/** A name that starts with "The" reads "the" in the middle of a sentence. */
+const midSentence = (name: string) => name.replace(/^The /, 'the ');
+
+function DetailsFields({
+  editor,
+  persona,
+  draft,
+  onChange,
+}: {
+  editor: DetailsEditor;
+  persona: EditedPersona | null;
+  draft: Draft;
+  onChange: (draft: Draft) => void;
+}) {
+  // A persona line left blank reads ???; a kit line left blank shows the persona's.
+  const blank = persona ? UNKNOWN : '';
+  const speciesId = draft.speciesId ?? editor.fallback_species_id;
+  const species = editor.species.find((choice) => choice.id === speciesId)?.name;
+  const lacks = (row: FeatureRow) => speciesId === null || !row.species_ids.includes(speciesId);
+  const listed = editor.features.filter(
+    (row) => lacks(row) || row.how || draft.how[featureKey(row)]
+  );
+  const showing = species
+    ? editor.features.filter((row) => lacks(row) && !draft.how[featureKey(row)].trim())
+    : [];
+
+  const setHow = (key: string, how: string) =>
+    onChange({ ...draft, how: { ...draft.how, [key]: how } });
+  const setTrait = (traitId: number, change: Partial<Draft['traits'][number]>) =>
+    onChange({
+      ...draft,
+      traits: { ...draft.traits, [traitId]: { ...draft.traits[traitId], ...change } },
+    });
+
+  return (
+    <>
+      <section className="space-y-2">
+        <h3 className="font-semibold">Physical characteristics</h3>
+        <ChoiceField
+          id="details-species"
+          label="Species"
+          blank={blank}
+          choices={editor.species}
+          value={draft.speciesId}
+          onChange={(value) => onChange({ ...draft, speciesId: value })}
+        />
+        <ChoiceField
+          id="details-gender"
+          label="Gender"
+          blank={blank}
+          choices={editor.genders}
+          value={draft.genderId}
+          onChange={(value) => onChange({ ...draft, genderId: value })}
+        />
+        <ChoiceField
+          id="details-pronouns"
+          label="Pronouns"
+          blank={persona ? DEFAULT_PRONOUNS : ''}
+          choices={editor.pronouns}
+          value={draft.pronounsId}
+          onChange={(value) => onChange({ ...draft, pronounsId: value })}
+        />
+        <div className="space-y-1">
+          <Label htmlFor="details-age">Age</Label>
+          <Input
+            id="details-age"
+            inputMode="numeric"
+            maxLength={4}
+            placeholder={blank}
+            value={draft.age}
+            onChange={(e) => onChange({ ...draft, age: e.target.value.replace(/\D/g, '') })}
+          />
+        </div>
+        <ChoiceField
+          id="details-height"
+          label="Height"
+          blank={blank}
+          choices={editor.height_bands}
+          value={draft.heightBandId}
+          onChange={(value) => onChange({ ...draft, heightBandId: value })}
+        />
+        {editor.traits.map((row) => (
+          <div key={row.trait_id} className="space-y-1">
+            <ChoiceField
+              id={`details-trait-${row.trait_id}`}
+              label={row.label}
+              blank={blank}
+              choices={row.options}
+              value={draft.traits[row.trait_id].optionId}
+              onChange={(value) => setTrait(row.trait_id, { optionId: value })}
+            />
+            {persona && (
+              <Input
+                aria-label={`${row.label} description`}
+                placeholder="Description"
+                maxLength={120}
+                value={draft.traits[row.trait_id].text}
+                onChange={(e) => setTrait(row.trait_id, { text: e.target.value })}
+              />
+            )}
+          </div>
+        ))}
+      </section>
+
+      {listed.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="font-semibold">{species ? `Not ${species}` : 'Oddities'}</h3>
+          {listed.map((row) => (
+            <HowField
+              key={row.trait_id}
+              id={`details-how-${featureKey(row)}`}
+              label={row.label}
+              value={draft.how[featureKey(row)]}
+              onChange={(value) => setHow(featureKey(row), value)}
+            />
+          ))}
+          {showing.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {`The ${featureList(showing)} will show under Oddities, and ` +
+                `${persona ? midSentence(persona.name) : 'the disguise'} will not ` +
+                `look quite ${species}.`}
+            </p>
+          )}
+        </section>
+      )}
+
+      {editor.scars.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="font-semibold">Scars</h3>
+          {editor.scars.map((row) => (
+            <HowField
+              key={scarKey(row)}
+              id={`details-how-${scarKey(row)}`}
+              label={row.label}
+              value={draft.how[scarKey(row)]}
+              onChange={(value) => setHow(scarKey(row), value)}
+            />
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+function ChoiceField({
+  id,
+  label,
+  blank,
+  choices,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  blank: string;
+  choices: { id: number; name: string }[];
+  value: number | null;
+  onChange: (value: number | null) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id}>{label}</Label>
+      <select
+        id={id}
+        className={SELECT_CLASS}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+      >
+        <option value="">{blank}</option>
+        {choices.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {choice.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function HowField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id}>{label}: how hidden</Label>
+      <Input id={id} maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}

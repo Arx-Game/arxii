@@ -44,6 +44,7 @@ import { useFacets } from '@/character-creation/queries';
 import type { ContainerAccessPolicy, ItemInstance, UseItemResult } from '../types';
 import { useItemFacets, useQualityTiers, useRemoveItemFacet } from '../hooks/useItemFacets';
 import { useUseItem } from '../hooks/useUseItem';
+import { DetailsBoxDialog } from '@/game/components/DetailsBoxDialog';
 import { TargetMenu } from '@/game/target-menu/TargetMenu';
 import { AttachFacetDialog } from './AttachFacetDialog';
 import { ItemLifecycleControls } from './ItemLifecycleControls';
@@ -108,8 +109,10 @@ export function ItemDetailPanel({
   const tiersQuery = useQualityTiers();
 
   const [attachOpen, setAttachOpen] = useState(false);
+  // Held here, not on the item: using a kit can use the item up.
+  const [kitEditorOpen, setKitEditorOpen] = useState(false);
 
-  return (
+  const panel = (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
@@ -134,6 +137,7 @@ export function ItemDetailPanel({
               onDeposit={onDeposit}
               onSetContainerPolicy={onSetContainerPolicy}
               onAttachFacet={() => setAttachOpen(true)}
+              onKitWorn={() => setKitEditorOpen(true)}
             />
             <AttachFacetDialog
               open={attachOpen}
@@ -152,6 +156,20 @@ export function ItemDetailPanel({
         )}
       </SheetContent>
     </Sheet>
+  );
+
+  return (
+    <>
+      {panel}
+      {kitEditorOpen && characterId !== undefined && (
+        <DetailsBoxDialog
+          characterSheetId={characterId}
+          persona={null}
+          open
+          onOpenChange={setKitEditorOpen}
+        />
+      )}
+    </>
   );
 }
 
@@ -193,6 +211,8 @@ interface ItemContentProps {
   onDeposit?: (itemId: number) => void;
   onSetContainerPolicy?: (itemId: number, policy: ContainerAccessPolicy) => void;
   onAttachFacet: () => void;
+  /** The item used was a disguise kit and its disguise is now worn. */
+  onKitWorn: () => void;
 }
 
 function ItemContent({
@@ -211,6 +231,7 @@ function ItemContent({
   onDeposit,
   onSetContainerPolicy,
   onAttachFacet,
+  onKitWorn,
 }: ItemContentProps) {
   const tier = item.quality_tier;
   const tierColor = tier?.color_hex || '';
@@ -228,7 +249,10 @@ function ItemContent({
 
   function handleUse() {
     useMutation.mutate(item.id, {
-      onSuccess: (result) => setUseResult(result),
+      onSuccess: (result) => {
+        setUseResult(result);
+        if (result.wears_this_kit) onKitWorn();
+      },
       onError: (err) => {
         setUseResult(null);
         toast.error(err instanceof Error ? err.message : 'Failed to use item.');

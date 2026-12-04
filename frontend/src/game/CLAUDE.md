@@ -226,6 +226,13 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   names the side); a touch screen adds a 44px grip at mid-height
   (`index.css`, `pointer: coarse`). The sidebar's was a 44px strip down the
   whole edge and sat over the battle map's zoom buttons (#4641).
+- **`DetailsBoxDialog.tsx`** (#5403): what one persona or the worn kit disguise
+  (`persona={null}`) shows: physical characteristics, how parts and scars are
+  hidden, and for a persona the perks that show (`magic/components/PerksThatShow`,
+  controlled). The primary persona has perks only. One Save; requests are in
+  `detailsBoxQueries.ts` (`/api/forms/details-box/...`, `X-Character-ID`). It opens
+  from `PersonaSwitcher` for the worn face, and from `ItemDetailPanel` when a used
+  item puts on a disguise (`useUseItem`'s `wears_this_kit`).
 - **`PlaySidebar.tsx`**: The single contextual sidebar — Here / History / Channels mode
   tabs sharing one scroll container (Conversations mode left for the rail, #4129).
   Channels (#3299) is an **opt-in** (`PlayPreferences.channelsInSidebar`, the Display
@@ -280,7 +287,8 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   with one session there is nothing to choose and no prompt. `useLogout` already
   closes every socket. `FormSwitcher`, beside the name, is drawn only once the
   character has an alternate self to shift into (#4321); `PersonaSwitcher`
-  collapses to the worn name for a single face. The room named under a
+  collapses to the worn name for a single face, and pressing that name opens its
+  perks (`DetailsBoxDialog`). The room named under a
   character (`RoomCaption`) comes from `useCharacterPresence`, so it follows a
   walk as soon as this tab's socket gets `room_state`; the roster payload's
   `room_name` covers only a character this tab holds no room for. Every non-active

@@ -5,6 +5,7 @@ import * as api from '../../api';
 import { useUseItem } from '../useUseItem';
 
 vi.mock('../../api');
+vi.mock('@/game/detailsBoxQueries', () => ({ isWornKit: vi.fn().mockResolvedValue(false) }));
 
 function createWrapper(qc: QueryClient) {
   return ({ children }: { children: React.ReactNode }) => (

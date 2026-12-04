@@ -17,6 +17,7 @@ import {
   useSetActivePersonaMutation,
   type SwitchablePersona,
 } from '../personaQueries';
+import { DetailsBoxDialog } from './DetailsBoxDialog';
 import { GuiseSheetDialog } from './GuiseSheetDialog';
 
 interface PersonaSwitcherProps {
@@ -44,6 +45,10 @@ function avatarSource(p: SwitchablePersona): PersonaAvatarSource {
  * A worn non-primary face also offers "Edit guise sheet…" (#1682) — its
  * fabricated bio, authored via `POST /api/personas/set-profile/`.
  *
+ * The worn face's looks open in `DetailsBoxDialog` (#5403): "Physical characteristics…"
+ * for a non-primary face, "Perks that show…" for the primary one, whose name is the button
+ * when it is the only face.
+ *
  * Mounted in two places (#3412): `GameTopBar` (inside `/game`) and the header's
  * app-wide `SelectedCharacterChip` (`frontend/src/components/SelectedCharacterChip.tsx`)
  * — both pass the same `characterSheetId`/`activePersonaId` pair, so switching from
@@ -54,6 +59,7 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
   const { data: personas = [] } = useCharacterPersonasQuery(characterSheetId);
   const setActive = useSetActivePersonaMutation();
   const [guiseOpen, setGuiseOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const worn = useMemo(
     () =>
@@ -65,9 +71,31 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
 
   if (!worn) return null;
 
-  // A single face — nothing to switch; just name the worn identity.
+  // Mounted only while open: it reads what it edits.
+  const detailsDialog = detailsOpen && (
+    <DetailsBoxDialog
+      characterSheetId={characterSheetId}
+      persona={worn}
+      open
+      onOpenChange={setDetailsOpen}
+    />
+  );
+
+  // A single face — nothing to switch; name the worn identity, which opens its perks.
   if (personas.length <= 1) {
-    return <span className="truncate text-sm font-medium">{worn.name}</span>;
+    return (
+      <>
+        <button
+          type="button"
+          className="min-w-0 truncate text-left text-sm font-medium hover:underline"
+          title="Perks that show"
+          onClick={() => setDetailsOpen(true)}
+        >
+          {worn.name}
+        </button>
+        {detailsDialog}
+      </>
+    );
   }
 
   return (
@@ -107,14 +135,15 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           {worn.persona_type !== 'primary' && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setGuiseOpen(true)}>
-                Edit guise sheet…
-              </DropdownMenuItem>
-            </>
+            <DropdownMenuItem onSelect={() => setGuiseOpen(true)}>
+              Edit guise sheet…
+            </DropdownMenuItem>
           )}
+          <DropdownMenuItem onSelect={() => setDetailsOpen(true)}>
+            {worn.persona_type === 'primary' ? 'Perks that show…' : 'Physical characteristics…'}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {worn.persona_type !== 'primary' && (
@@ -125,6 +154,7 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
           onOpenChange={setGuiseOpen}
         />
       )}
+      {detailsDialog}
     </>
   );
 }
