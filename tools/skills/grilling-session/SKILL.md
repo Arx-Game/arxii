@@ -51,9 +51,10 @@ reading where the maintainer's words should be. The first session run this way
    then list only what *you* inferred or filled in. Those few items are all they
    need to check.
 7. **Have the gaps looked for.** Once the rules have settled, dispatch
-   `design-gap-reviewer` (`tools/agents/design-gap-reviewer.md`, Fable) with the
+   `design-gap-reviewer` (`tools/agents/design-gap-reviewer.md`) with the
    transcript path, the extracted rules, your inferences, the open items and code
-   pointers. Check each finding against the code yourself. Settle what the rules
+   pointers. It runs on Opus; pass `model: fable` only for a design the maintainer
+   calls very important. Check each finding against the code yourself. Settle what the rules
    already answer, and bring the real choices back into the loop as prompts, one
    or two at a time. Do this once, and again only if a later ruling changes the
    design much.
