@@ -26,8 +26,7 @@ from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import AccountFactory, MediaFactory, RoomProfileFactory
 from evennia_extensions.models import Media
-from integration_tests.harness import JourneyCase
-from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.types import LifecycleState
 from world.combat.factories import (
@@ -855,7 +854,7 @@ class TheMaskedFaceInFightsAndCastLists(DisguiseFaceCase):
         self.assertEqual(vael_row()["thumbnail_url"], art.cloudinary_url)
 
 
-class AStaffPictureOnAFormReachesThePoseToo(RefusedAdminSaveCase):
+class AStaffPictureOnAFormReachesThePoseToo(AdminJourneyCase):
     """Staff set a form's Thumbnail on its stock admin page and the pose shows it too."""
 
     def test_staff_setting_a_forms_picture_sets_its_personas_pose_picture(self) -> None:
@@ -876,7 +875,7 @@ class AStaffPictureOnAFormReachesThePoseToo(RefusedAdminSaveCase):
         self.assertEqual((persona.thumbnail, persona.thumbnail_url), (art, art.cloudinary_url))
 
 
-class AStaffReplacementDeletesHerPrivateCopy(DisguiseFaceCase, RefusedAdminSaveCase):
+class AStaffReplacementDeletesHerPrivateCopy(DisguiseFaceCase, AdminJourneyCase):
     """Staff replace or clear a face's Thumbnail in the admin: the player's copy goes with it.
 
     The spec: a replaced or removed portrait deletes its copy, so it stops counting against

@@ -25,7 +25,7 @@ from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory, ConsequencePoolFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_post
 from web.admin.tuning.checks_analytics import compute_chart_distributions
 from world.checks.constants import ModifierLane, ModifierSize, ModifierSourceKind
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory, ConsequenceFactory
@@ -334,12 +334,7 @@ class StaffSeeTheSizeCheck(JourneyCase):
         url = reverse("admin:arxii_technique_change", args=[technique.pk])
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
-        data = _filled(page.context["adminform"].form)
-        for inline in page.context["inline_admin_formsets"]:
-            formset = inline.formset
-            data.update(_filled(formset.management_form))
-            for form in formset.forms:
-                data.update(_filled(form))
+        data = untouched_post(page)
         response = self.client.post(url, data, follow=True)
         self.assertEqual(response.status_code, 200)
         errors = page.context["adminform"].form.errors
@@ -488,18 +483,3 @@ def _set_rows(technique: Technique, **fields: object) -> None:
         for name, value in fields.items():
             setattr(row, name, value)
         row.save()
-
-
-def _filled(bound_fields) -> dict[str, str]:
-    """What a browser posts for these bound fields untouched; unchecked boxes are left out."""
-    data: dict[str, str] = {}
-    for bound in bound_fields:
-        value = bound.value()
-        if isinstance(value, bool):
-            if value:
-                data[bound.html_name] = "on"
-        elif isinstance(value, list | tuple):
-            data[bound.html_name] = [str(item) for item in value]
-        else:
-            data[bound.html_name] = "" if value is None else str(value)
-    return data

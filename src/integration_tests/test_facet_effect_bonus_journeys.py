@@ -19,7 +19,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from integration_tests.test_charge_effect_journeys import DAMAGE, _ChargeField
@@ -151,10 +150,7 @@ class AFacetBoostsTheChargeItNames(_WolfFangField):
 class StaffAuthorTheBonusOnTheFacetPage(_WolfFangField):
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
 
     def post_wolf(self, target_pk: int, amount: str):
         return self.client.post(

@@ -27,7 +27,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.urls import reverse
 
@@ -96,10 +95,7 @@ class AuthoringAReactiveLine(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.guard = ConditionTemplateFactory(name="Bodyguard's Oath", source_guards_bearer=True)
         self.url = reverse("admin:arxii_conditiontemplate_change", args=[self.guard.pk])
 
@@ -172,7 +168,7 @@ class _TheYardWatched(_TheYard):
     def assertNotInRoomFeed(self, line: str, since: int) -> None:  # noqa: N802
         """``line`` is in no OUTCOME row since ``since`` and Dara was never pushed it."""
         self.assertNotIn(line, self._lines_since(since))
-        self.assertFalse(any(line in row for row in self.mailbox(self.dara).rows))
+        self.assertNotShownRow(self.dara, line)
 
 
 class StrikeBackIsNarrated(_TheYardWatched):
@@ -526,4 +522,4 @@ class SpentIsNarrated(_TheYardWatched):
         self.assertNotIn(line, self._lines_since(mark))
         self.assertShownRow(self.dara, line)
         self.assertShownRow(self.cassian, line)
-        self.assertFalse(any(line in row for row in self.mailbox(self.brenna).rows))
+        self.assertNotShownRow(self.brenna, line)

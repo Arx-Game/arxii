@@ -25,13 +25,12 @@ from contextlib import contextmanager
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_post
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.constants import TreatmentTargetKind
@@ -347,30 +346,12 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
         self.assertEqual(vitals.values_list("health", flat=True).get(), ILSE_HEALTH + 14)
 
 
-def _filled(bound_fields) -> dict[str, str]:
-    """What a browser posts for these bound fields untouched; unchecked boxes are left out."""
-    data: dict[str, str] = {}
-    for bound in bound_fields:
-        value = bound.value()
-        if isinstance(value, bool):
-            if value:
-                data[bound.html_name] = "on"
-        elif isinstance(value, list):
-            data[bound.html_name] = value  # type: ignore[assignment]
-        else:
-            data[bound.html_name] = "" if value is None else str(value)
-    return data
-
-
 class StaffSetTheFractionInTheTechniqueAdmin(JourneyCase):
     """Staff open a healing technique's change form and set its treatment's fraction."""
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.technique = TechniqueFactory(name="Field Mend", damage_profile=False)
         self.row = TechniqueTreatment.objects.create(
             technique=self.technique,
@@ -379,16 +360,11 @@ class StaffSetTheFractionInTheTechniqueAdmin(JourneyCase):
         )
         self.url = reverse("admin:arxii_technique_change", args=[self.technique.pk])
 
-    def change_post(self, fraction: str) -> dict[str, str]:
+    def change_post(self, fraction: str) -> dict[str, str | list[str]]:
         """The change form exactly as a browser posts it, with the treatment's fraction set."""
         page = self.client.get(self.url)
         self.assertEqual(page.status_code, 200)
-        data = _filled(page.context["adminform"].form)
-        for inline in page.context["inline_admin_formsets"]:
-            formset = inline.formset
-            data.update(_filled(formset.management_form))
-            for form in formset.forms:
-                data.update(_filled(form))
+        data = untouched_post(page)
         data[f"{self.treatment_formset(page).prefix}-0-mend_cap_fraction"] = fraction
         return data
 

@@ -235,9 +235,7 @@ class ASocialActionOutsideAFight(_TheLantern):
             self.feed_level(InteractionMode.WHISPER),
         )
         self.assertEqual(self.wheels_sent_to(self.bram), [])
-        self.assertEqual(
-            [row for row in self.mailbox(self.bram).rows if "attempts to persuade" in row], []
-        )
+        self.assertNotShownRow(self.bram, "attempts to persuade")
         whisper = Interaction.objects.get(scene=self.scene, mode=InteractionMode.WHISPER)
         for party in (self.ysmay, self.hobb):
             self.assertTrue(

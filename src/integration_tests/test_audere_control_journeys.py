@@ -28,11 +28,9 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import MagicMock
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 
-from integration_tests.harness import JourneyCase
-from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentTier, RiskLevel
 from world.combat.factories import (
@@ -337,10 +335,7 @@ class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
 class StaffSeeAnIntensityTierThatLowersControl(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
 
     def test_the_dashboard_lists_the_tier_and_its_value(self) -> None:
         IntensityTierFactory(name="Searing", threshold=30, control_modifier=-4)
@@ -365,7 +360,7 @@ class StaffSeeAnIntensityTierThatLowersControl(JourneyCase):
         self.assertNotIn("Steady", body)
 
 
-class TheTierAdminRefusesANegativeControlModifier(RefusedAdminSaveCase):
+class TheTierAdminRefusesANegativeControlModifier(AdminJourneyCase):
     def test_a_negative_value_is_refused_and_the_row_keeps_its_value(self) -> None:
         tier = IntensityTierFactory(name="Searing", threshold=30, control_modifier=0)
         url = reverse("admin:arxii_intensitytier_change", args=[tier.pk])

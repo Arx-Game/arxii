@@ -25,14 +25,13 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.contrib import admin
-from django.contrib.auth import get_user_model
 from django.db import DatabaseError
 from django.test import tag
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import ObjectDBFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import AdminJourneyCase, untouched_fields
 from world.classes.factories import PathFactory
 from world.classes.models import Path
 from world.codex.factories import (
@@ -51,45 +50,7 @@ from world.magic.factories import (
 from world.magic.models import CharacterTechnique, Technique, Tradition
 
 
-def _filled(bound_fields) -> dict[str, str | list[str]]:
-    """What a browser posts for these bound fields untouched; unchecked boxes are left out."""
-    data: dict[str, str | list[str]] = {}
-    for bound in bound_fields:
-        value = bound.value()
-        if isinstance(value, bool):
-            if value:
-                data[bound.html_name] = "on"
-        elif isinstance(value, (list, tuple)):
-            data[bound.html_name] = [str(item) for item in value]
-        else:
-            data[bound.html_name] = "" if value is None else str(value)
-    return data
-
-
-class RefusedAdminSaveCase(JourneyCase):
-    """Staff signed in to the admin, with the change form's untouched post to hand."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
-
-    def change_post(self, url: str) -> dict[str, str | list[str]]:
-        """The change form at *url* as a browser would post it with nothing edited."""
-        page = self.client.get(url)
-        self.assertEqual(page.status_code, 200)
-        data = _filled(page.context["adminform"].form)
-        for inline in page.context["inline_admin_formsets"]:
-            formset = inline.formset
-            data.update(_filled(formset.management_form))
-            for form in formset.forms:
-                data.update(_filled(form))
-        return data
-
-
-class ARefusedInlineLeavesTheEntryAsStored(RefusedAdminSaveCase):
+class ARefusedInlineLeavesTheEntryAsStored(AdminJourneyCase):
     """The codex entry page refuses a filing under the entry's own subject."""
 
     def test_the_public_codex_and_the_reload_serve_the_stored_summary(self) -> None:
@@ -113,7 +74,7 @@ class ARefusedInlineLeavesTheEntryAsStored(RefusedAdminSaveCase):
         self.assertNotContains(page, "A summary nobody saved.")
 
 
-class AFieldErrorLeavesThePathAsStored(RefusedAdminSaveCase):
+class AFieldErrorLeavesThePathAsStored(AdminJourneyCase):
     """The Path page refuses a blank name while the description passes."""
 
     def setUp(self) -> None:
@@ -160,7 +121,7 @@ class AFieldErrorLeavesThePathAsStored(RefusedAdminSaveCase):
         )
 
 
-class ARowAlreadyHeldReadsTheStoredTechnique(RefusedAdminSaveCase):
+class ARowAlreadyHeldReadsTheStoredTechnique(AdminJourneyCase):
     """A row that held the technique before the refused save reads the stored one."""
 
     def test_a_known_technique_loaded_earlier_reads_the_stored_description(self) -> None:
@@ -183,7 +144,7 @@ class ARowAlreadyHeldReadsTheStoredTechnique(RefusedAdminSaveCase):
         self.assertEqual(Technique.objects.get(pk=technique.pk).description, "A low, cold hum.")
 
 
-class ARefusedListEditChangesNoRow(RefusedAdminSaveCase):
+class ARefusedListEditChangesNoRow(AdminJourneyCase):
     """The Tradition list refuses a bad sort order and keeps every row as stored."""
 
     def test_the_good_row_in_a_refused_list_edit_reads_as_stored(self) -> None:
@@ -193,9 +154,9 @@ class ARefusedListEditChangesNoRow(RefusedAdminSaveCase):
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
         formset = page.context["cl"].formset
-        data = _filled(formset.management_form)
+        data = untouched_fields(formset.management_form)
         for form in formset.forms:
-            data.update(_filled(form))
+            data.update(untouched_fields(form))
         rows = {form.instance.pk: form.prefix for form in formset.forms}
         data[f"{rows[first.pk]}-sort_order"] = "not a number"
         data[f"{rows[second.pk]}-sort_order"] = "9"
@@ -214,9 +175,9 @@ class ARefusedListEditChangesNoRow(RefusedAdminSaveCase):
         row = TraditionFactory(name="Cinder Wake", sort_order=4)
         url = reverse("admin:arxii_tradition_changelist")
         formset = self.client.get(url).context["cl"].formset
-        data = _filled(formset.management_form)
+        data = untouched_fields(formset.management_form)
         for form in formset.forms:
-            data.update(_filled(form))
+            data.update(untouched_fields(form))
         prefix = next(form.prefix for form in formset.forms if form.instance.pk == row.pk)
         data[f"{prefix}-sort_order"] = "7"
         data["_save"] = "Save"
@@ -233,7 +194,7 @@ class ARefusedListEditChangesNoRow(RefusedAdminSaveCase):
         self.assertEqual(stored, 4)
 
 
-class EvenniasObjectPageKeepsTheStoredObject(RefusedAdminSaveCase):
+class EvenniasObjectPageKeepsTheStoredObject(AdminJourneyCase):
     """Evennia's own admin for game objects is covered too."""
 
     def test_a_refused_rename_keeps_the_stored_locks(self) -> None:
@@ -252,7 +213,7 @@ class EvenniasObjectPageKeepsTheStoredObject(RefusedAdminSaveCase):
         self.assertEqual(refetched.db_lock_storage, stored_locks)
 
 
-class ACheckModifierWithNoCheckIsRefusedInWords(RefusedAdminSaveCase):
+class ACheckModifierWithNoCheckIsRefusedInWords(AdminJourneyCase):
     """Staff clear the check on a condition's check modifier and save."""
 
     @tag("regression")

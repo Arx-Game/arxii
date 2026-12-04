@@ -20,7 +20,7 @@ from __future__ import annotations
 from django.test import override_settings
 from django.urls import reverse
 
-from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase
+from integration_tests.harness import AdminJourneyCase
 from world.combat.condition_surges import condition_fed_line
 from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.factories import (
@@ -45,7 +45,7 @@ ANGER_PER_ROUND = 2
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the curve factory gates on #2698
-class AngerFeedsHerIntensity(RefusedAdminSaveCase):
+class AngerFeedsHerIntensity(AdminJourneyCase):
     # The curve's own pressure ticks start long after these rounds, so the only intensity
     # Mira gains is what Anger feeds her.
     CURVE_START_ROUND = 50

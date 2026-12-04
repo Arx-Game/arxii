@@ -26,6 +26,12 @@ tier does not build. ``@tag("postgres")`` on the base class is inherited.
             told = self.telnet(ysmay, 'say Good evening.')
             self.assertIn('You say "Good evening."', told)
             self.assertTold(hobb, 'Ysmay says "Good evening."')
+
+A journey that drives the admin extends ``AdminJourneyCase``: staff are signed in,
+and ``change_post(url)`` gives the page's form as a browser would post it untouched.
+``untouched_post`` and ``untouched_fields`` build the same post for a page or a
+formset the test fetched itself; ``sign_in_staff`` signs staff in on any journey.
+``shown_rows`` and ``assertNotShownRow`` read the interaction rows pushed to a browser.
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, create_autospec, patch
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
 from rest_framework.test import APIClient
 from twisted.python.failure import Failure
@@ -47,6 +54,10 @@ from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from django.forms import BoundField
+    from django.test.client import _MonkeyPatchedWSGIResponse
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
@@ -87,6 +98,36 @@ class Mailbox:
         ]
 
 
+def untouched_fields(bound_fields: Iterable[BoundField]) -> dict[str, str | list[str]]:
+    """What a browser posts for these bound fields untouched; unchecked boxes are left out."""
+    data: dict[str, str | list[str]] = {}
+    for bound in bound_fields:
+        value = bound.value()
+        if isinstance(value, bool):
+            if value:
+                data[bound.html_name] = "on"
+        elif isinstance(value, (list, tuple)):
+            data[bound.html_name] = [str(item) for item in value]
+        else:
+            data[bound.html_name] = "" if value is None else str(value)
+    return data
+
+
+def untouched_post(page: _MonkeyPatchedWSGIResponse) -> dict[str, str | list[str]]:
+    """What a browser posts for an admin form page with nothing edited.
+
+    ``page`` is the test client's response for an admin add or change page: the main
+    form, then each inline formset's management form and its rows.
+    """
+    data = untouched_fields(page.context["adminform"].form)
+    for inline in page.context["inline_admin_formsets"]:
+        formset = inline.formset
+        data.update(untouched_fields(formset.management_form))
+        for form in formset.forms:
+            data.update(untouched_fields(form))
+    return data
+
+
 @tag("postgres")
 class JourneyCase(TestCase):
     """Base class for journey tests. See the module docstring for the shape."""
@@ -101,6 +142,17 @@ class JourneyCase(TestCase):
     # identity map after every test, forced (``core.testing``), so the
     # character that typed a line (the handler sets ``ndb.last_cmd`` on it)
     # cannot be handed to the next test as a dead ``DEFAULT_HOME`` (#4360).
+
+    def sign_in_staff(self, username: str = "warden") -> AccountDB:
+        """Create a staff superuser and sign the test client in as them."""
+        staff = get_user_model().objects.create_user(
+            username=username,
+            password="pw",  # noqa: S106 - a throwaway password for a test account
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(staff)
+        return staff
 
     # -- building the world ---------------------------------------------------
 
@@ -177,6 +229,10 @@ class JourneyCase(TestCase):
         """Everything the game has told ``obj`` so far in this test."""
         return self.mailbox(obj).text
 
+    def shown_rows(self, obj: ObjectDB, needle: str) -> list[str]:
+        """The interaction rows pushed to ``obj``'s browser that contain ``needle``."""
+        return [row for row in self.mailbox(obj).rows if needle in row]
+
     def assertTold(self, obj: ObjectDB, needle: str) -> None:  # noqa: N802 - unittest style
         """``obj`` was told a line containing ``needle``."""
         told = self.said(obj)
@@ -193,6 +249,12 @@ class JourneyCase(TestCase):
         rows = self.mailbox(obj).rows
         if not any(needle in row for row in rows):
             self.fail(f"{obj.key} was never pushed a row with {needle!r}. Rows:\n{rows}")
+
+    def assertNotShownRow(self, obj: ObjectDB, needle: str) -> None:  # noqa: N802
+        """``obj``'s browser was pushed no interaction row containing ``needle``."""
+        rows = self.shown_rows(obj, needle)
+        if rows:
+            self.fail(f"{obj.key} was pushed a row with {needle!r}. Rows:\n{rows}")
 
     def connect_telnet(self, character: ObjectDB) -> None:
         """Give ``character`` one bare telnet session, as a telnet player has.
@@ -314,3 +376,17 @@ class JourneyCase(TestCase):
         if account is not None:
             client.force_authenticate(user=account)
         return client
+
+
+class AdminJourneyCase(JourneyCase):
+    """A journey with staff signed in to the admin."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.staff = self.sign_in_staff()
+
+    def change_post(self, url: str) -> dict[str, str | list[str]]:
+        """The admin form at ``url`` as a browser would post it with nothing edited."""
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)  # noqa: PT009 - unittest style
+        return untouched_post(page)

@@ -329,7 +329,7 @@ class OnlyACastThatGoesOffPays(_AtTheFord):
         self.assertShownRow(
             self.ilse, f"Brannoc’s {self.technique.name} falters before it can be cast."
         )
-        self.assertFalse(any("misses" in row for row in self.mailbox(self.ilse).rows))
+        self.assertNotShownRow(self.ilse, "misses")
 
     def test_a_cast_stopped_at_the_soulfray_gate_surrenders_nothing(self) -> None:
         self.declare_fury(self.seething)

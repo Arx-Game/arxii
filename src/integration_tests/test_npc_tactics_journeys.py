@@ -289,9 +289,6 @@ class _TheField(JourneyCase):
     def plan(self, opponent: CombatOpponent, round_number: int = 1) -> CombatOpponentMove:
         return CombatOpponentMove.objects.get(opponent=opponent, round_number=round_number)
 
-    def rows_with(self, character, needle: str) -> list[str]:
-        return [row for row in self.mailbox(character).rows if needle in row]
-
     def row_index(self, character, needle: str) -> int:
         rows = self.mailbox(character).rows
         for index, row in enumerate(rows):
@@ -327,15 +324,15 @@ class AWallSplitsAPack(_TheField):
         battered = [
             name
             for name in ("Grey Wolf", "Dun Wolf", "Hulking Brute")
-            if self.rows_with(self.hobb, BATTERS.format(name=name, barrier=BARRIER))
+            if self.shown_rows(self.hobb, BATTERS.format(name=name, barrier=BARRIER))
         ]
         # Whoever was still to act when it fell walked on through the gap instead.
         self.assertGreaterEqual(len(battered), 2, battered)
         for opponent in (self.grey, self.dun, self.brute):
             name = opponent.name
-            did_something = self.rows_with(
+            did_something = self.shown_rows(
                 self.hobb, BATTERS.format(name=name, barrier=BARRIER)
-            ) or self.rows_with(self.hobb, f"{name} moves to")
+            ) or self.shown_rows(self.hobb, f"{name} moves to")
             self.assertTrue(did_something, f"{name} idled. Rows:\n{self.mailbox(self.hobb).rows}")
 
         self.next_round()
@@ -363,7 +360,7 @@ class AWallSplitsAPack(_TheField):
         # The wolf goes the long way: two hops to the Ford, beside Hobb, and bites.
         self.assertEqual(self.where(self.grey), ford)
         self.assertShownRow(self.hobb, MOVES_TO.format(name="Grey Wolf", position="Ford"))
-        self.assertFalse(self.rows_with(self.hobb, "Grey Wolf batters"))
+        self.assertFalse(self.shown_rows(self.hobb, "Grey Wolf batters"))
         # The brute batters it anyway, though it cannot bring it down in time.
         self.assertShownRow(self.hobb, BATTERS.format(name="Hulking Brute", barrier=BARRIER))
         self.assertEqual(self.edge(self.middle, self.east).integrity, 40 - 9)
@@ -406,7 +403,7 @@ class AWallTooStrongWithNoWayRound(_TheField):
         self.resolve()
 
         self.assertEqual(self.plan(brute).kind, OpponentMoveKind.BASH)
-        self.assertFalse(self.rows_with(self.hobb, "waits for an opening"))
+        self.assertFalse(self.shown_rows(self.hobb, "waits for an opening"))
         self.assertEqual(self.edge(self.middle, self.east).integrity, 40 - 9)
 
 
@@ -436,7 +433,7 @@ class TheFirstChoiceIsWalledOff(_TheField):
         self.assertEqual(self.plan(wolf).kind, OpponentMoveKind.ADVANCE)
         self.assertEqual(self.where(wolf), self.lane)
         self.assertShownRow(self.wren, MOVES_TO.format(name="Grey Wolf", position="Lane"))
-        self.assertFalse(self.rows_with(self.hobb, "Grey Wolf batters"))
+        self.assertFalse(self.shown_rows(self.hobb, "Grey Wolf batters"))
         self.assertEqual(self.edge(self.hall, self.den).integrity, 40)
 
         self.next_round()
@@ -622,7 +619,7 @@ class ShutAwayBehindAWall(_TheField):
         # Never twice running: the second round it has nothing left but to strain.
         self.assertEqual(self.plan(wolf, 2).kind, OpponentMoveKind.ADVANCE)
         self.assertShownRow(self.hobb, STRAINS.format(name="Grey Wolf", barrier="the wall"))
-        self.assertEqual(len(self.rows_with(self.hobb, WAITS.format(name="Grey Wolf"))), 1)
+        self.assertEqual(len(self.shown_rows(self.hobb, WAITS.format(name="Grey Wolf"))), 1)
 
     def test_a_mindless_construct_never_waits(self) -> None:
         construct = self.creature("Iron Construct", at=self.pen, tactics=CreatureTactics.MINDLESS)
@@ -630,7 +627,7 @@ class ShutAwayBehindAWall(_TheField):
         self.resolve()
 
         self.assertEqual(self.plan(construct).kind, OpponentMoveKind.ADVANCE)
-        self.assertFalse(self.rows_with(self.hobb, "waits for an opening"))
+        self.assertFalse(self.shown_rows(self.hobb, "waits for an opening"))
         self.assertShownRow(self.hobb, STRAINS.format(name="Iron Construct", barrier="the wall"))
 
 
@@ -719,7 +716,7 @@ class AStandoffAtTheScreenedGate(_TheField):
         struck = [
             a.name
             for a in self.archers
-            if self.rows_with(self.hobb, WAITING_STRIKE.format(name="Hobb", mover=a.name))
+            if self.shown_rows(self.hobb, WAITING_STRIKE.format(name="Hobb", mover=a.name))
         ]
         self.assertEqual(len(struck), 1, struck)
         self.assertLess(
@@ -799,7 +796,7 @@ class ABrokenBandit(_TheField):
         self.assertEqual(self.where(bandit), self.yard)
         self.assertShownRow(wren, MOVES_TO.format(name="Bandit", position="Yard"))
         self.assertEqual(self.fresh(bandit).status, OpponentStatus.ACTIVE)
-        self.assertFalse(self.rows_with(wren, "Bandit flees"))
+        self.assertFalse(self.shown_rows(wren, "Bandit flees"))
 
         self.next_round()
         self.resolve()
@@ -848,6 +845,6 @@ class ABrokenBandit(_TheField):
 
         self.assertEqual(self.fresh(bandit).status, OpponentStatus.ACTIVE)
         self.assertNotEqual(self.plan(bandit).kind, OpponentMoveKind.RETREAT)
-        self.assertFalse(self.rows_with(hobb, "Bandit flees"))
+        self.assertFalse(self.shown_rows(hobb, "Bandit flees"))
         # It fights: one of them takes its blow.
         self.assertLess(self.health(hobb) + self.health(wren), 2 * FULL_HEALTH)

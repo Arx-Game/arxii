@@ -626,7 +626,7 @@ class AMaskedFighterSurgesUnderTheMask(_SurgeField):
     def test_tomas_hears_and_reads_the_surge_under_her_mask(self) -> None:
         self.assertShownRow(self.tomas, "a hooded woman surges.")
         self.assertNotTold(self.tomas, "Mira surges.")
-        self.assertFalse(any("Mira surges." in row for row in self.mailbox(self.tomas).rows))
+        self.assertNotShownRow(self.tomas, "Mira surges.")
         (beat,) = self.beats_seen_by(self.account_of(self.tomas))
         self.assertEqual(beat["narration"], "a hooded woman surges.", self.masked)
 

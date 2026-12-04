@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
@@ -260,10 +259,7 @@ class TheMenuOnTheEffectAdminPage(_WolfFangField):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.distinction = DistinctionFactory(name="Wolfsworn", slug="wolfsworn")
         self.athletics = CheckTypeFactory(name="Athletics")
 
