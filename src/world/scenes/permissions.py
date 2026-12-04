@@ -1,5 +1,8 @@
+from collections.abc import Mapping
+
 from django.db import models
 from rest_framework import permissions
+from rest_framework.exceptions import ParseError, UnsupportedMediaType
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
@@ -24,6 +27,28 @@ class IsSceneOwnerOrStaff(permissions.IsAuthenticated):
             account=request.user,
             is_owner=True,
         ).exists()
+
+
+class IsSceneOwnerOrStaffOrGMSettingLevel(IsSceneOwnerOrStaff):
+    """
+    Partial updates of a scene (#5405): its owner or staff may change it, and a scene GM who
+    is not the owner may send a change that holds ``level`` and nothing else. Who may set a
+    level at all is the serializer's check.
+    """
+
+    def has_object_permission(self, request: Request, view: APIView, obj: Scene) -> bool:
+        if super().has_object_permission(request, view, obj):
+            return True
+        if not SceneParticipation.objects.filter(
+            scene=obj, account=request.user, is_gm=True
+        ).exists():
+            return False
+        # The body is read only for a GM, so anyone else is refused before it is parsed.
+        try:
+            data = request.data
+        except (ParseError, UnsupportedMediaType):
+            return False
+        return isinstance(data, Mapping) and set(data) == {"level"}
 
 
 class IsSceneGMOrOwnerOrStaff(permissions.IsAuthenticated):

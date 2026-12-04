@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 from datetime import timedelta
 from http import HTTPMethod
 from typing import TYPE_CHECKING, cast
@@ -41,6 +40,7 @@ from world.scenes.permissions import (
     CanCreatePersonaInScene,
     IsSceneGMOrOwnerOrStaff,
     IsSceneOwnerOrStaff,
+    IsSceneOwnerOrStaffOrGMSettingLevel,
     ReadOnlyOrSceneParticipant,
 )
 from world.scenes.rail_serializers import GMStoryRailSerializer
@@ -185,25 +185,18 @@ class SceneViewSet(viewsets.ModelViewSet):
         scene = serializer.save()
         broadcast_scene_message(scene, SceneAction.UPDATE)
 
-    def _is_level_only_update(self) -> bool:
-        """Whether this request is a partial update that changes the level and nothing else."""
-        if self.action != "partial_update":
-            return False
-        data = self.request.data
-        return isinstance(data, Mapping) and set(data) == {"level"}
-
     def get_permissions(self) -> list[BasePermission]:
         """
         Instantiate and return the list of permissions required for this view.
         """
-        if self.action in ["finish", "set_round_mode"] or self._is_level_only_update():
-            # Only scene owners/GMs or staff can finish scenes or set round mode. A GM who
-            # is not the owner may also set the level (#5405); the serializer refuses an
-            # owner who is not a GM.
+        if self.action in ["finish", "set_round_mode"]:
+            # Only scene owners/GMs or staff can finish scenes or set round mode
             permission_classes = [IsSceneGMOrOwnerOrStaff]
+        elif self.action == "partial_update":
+            # Owners and staff, plus a scene GM whose change holds only the level (#5405).
+            permission_classes = [IsSceneOwnerOrStaffOrGMSettingLevel]
         elif self.action in [
             "update",
-            "partial_update",
             "destroy",
             "precapture",
             "truncate_precapture",
