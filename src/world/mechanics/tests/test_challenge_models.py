@@ -70,9 +70,7 @@ class ChallengeTemplateTests(TestCase):
 
     def test_defaults(self) -> None:
         self.assertEqual(self.template.challenge_type, ChallengeType.INHIBITOR)
-        # Severity is in DIFFICULTY_VALUES points, not a 1-5 rating (#2865): it
-        # feeds perform_check's target_difficulty directly, so the old default of
-        # 1 put every unspecified challenge at the bottom rank.
+        # Severity is a level (#5093): the roll meets that level's baseline.
         self.assertEqual(self.template.severity_level, 2)
         self.assertEqual(self.template.discovery_type, DiscoveryType.OBVIOUS)
         self.assertIsNone(self.template.blocked_capability)

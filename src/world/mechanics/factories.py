@@ -398,9 +398,8 @@ class ChallengeTemplateFactory(DjangoModelFactory):
 
     name = factory.Sequence(lambda n: f"ChallengeTemplate{n}")
     description_template = factory.Faker("sentence")
-    # Severity is in DIFFICULTY_VALUES points, not a 1-5 rating (#2865). The old
-    # literal 1 put every factory-built challenge at the bottom rank, so tests
-    # exercised a difficulty no authored challenge should ever have.
+    # Severity is a level (#5093), not a 1-5 rating: the roll meets that level's
+    # baseline.
     severity_level = 2
     goal = factory.Faker("sentence")
     category = factory.SubFactory(ChallengeCategoryFactory)
