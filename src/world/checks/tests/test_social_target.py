@@ -69,7 +69,9 @@ class SocialTargetDifficultyTests(TestCase):
             drive_hits=[DriveHit(label="x", strength=3)],
             mindless_resistance=30,
         )
-        self.assertEqual(result.difficulty, 0)  # 30 - 45 clamps to 0
+        # 30 - 45: the grade can be below 0 (#5405), and a caller wanting a floor takes it.
+        self.assertEqual(result.difficulty, 30 - 3 * DIFFICULTY_BAND_STEP)
+        self.assertEqual(result.floored().difficulty, 0)
 
     def test_target_level_adds_resistance(self) -> None:
         low = social_target_difficulty(

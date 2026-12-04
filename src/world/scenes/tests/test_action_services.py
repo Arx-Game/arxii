@@ -11,6 +11,8 @@ from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import level_strength
 from world.checks.test_helpers import SeededLevelLadderMixin, make_check_double_recordable
 from world.consent.factories import SocialConsentCategoryFactory
 from world.consent.models import SocialConsentBlacklist
@@ -19,7 +21,6 @@ from world.progression.models import KudosPointsData, KudosSourceCategory, Weekl
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes import action_services
 from world.scenes.action_constants import (
-    DIFFICULTY_VALUES,
     ActionRequestStatus,
     ConsentDecision,
     DifficultyChoice,
@@ -98,9 +99,10 @@ class TestCreateActionRequest(TestCase):
         self.assertEqual(request.difficulty_choice, DifficultyChoice.NORMAL)  # defender sets later
 
 
-class TestRespondToActionRequest(TestCase):
+class TestRespondToActionRequest(SeededLevelLadderMixin, TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         cls.target = PersonaFactory()
@@ -204,7 +206,7 @@ class TestRespondToActionRequest(TestCase):
         )
         assert result is not None
         request.refresh_from_db()
-        assert request.resolved_difficulty == DIFFICULTY_VALUES[DifficultyChoice.HARD]
+        assert request.resolved_difficulty == gm_word_difficulty(DifficultyChoice.HARD, 1)
 
     def test_accept_without_template_raises(self) -> None:
         """No action_template raises ValueError (not silent failure)."""
@@ -566,11 +568,12 @@ class TestCreateActionRequestSnapshotFields(TestCase):
         assert request.snapshot_target_difficulty is None
 
 
-class TestRespondToActionTarget(TestCase):
+class TestRespondToActionTarget(SeededLevelLadderMixin, TestCase):
     """Tests for the per-additional-target consent + resolution service."""
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         cls.action_template = ActionTemplateFactory()
@@ -701,7 +704,7 @@ class TestRespondToActionTarget(TestCase):
         self.assertEqual(row.status, ActionRequestStatus.RESOLVED)
         self.assertIsNotNone(row.resolved_at)
         self.assertIsNotNone(row.resolved_difficulty)
-        self.assertEqual(row.resolved_difficulty, DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+        self.assertEqual(row.resolved_difficulty, gm_word_difficulty(DifficultyChoice.NORMAL, 1))
 
 
 def _make_pc_persona():
@@ -1077,11 +1080,12 @@ class TestPerTargetResolverIntegration(TestCase):
         self.assertIsNotNone(result)  # must not raise
 
 
-class TestEffortAndFatigueOnTargetedResolution(TestCase):
+class TestEffortAndFatigueOnTargetedResolution(SeededLevelLadderMixin, TestCase):
     """Targeted social-action resolution charges initiator effort + fatigue (Task A3)."""
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         from actions.factories import ActionTemplateFactory
 
         cls.scene = SceneFactory()
@@ -1145,7 +1149,7 @@ class TestEffortAndFatigueOnTargetedResolution(TestCase):
         _result, _interaction, difficulty = _resolve_action_against_persona(
             request, self.target, difficulty_override=None
         )
-        self.assertEqual(difficulty, DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+        self.assertEqual(difficulty, gm_word_difficulty(DifficultyChoice.NORMAL, 1))
 
     @patch("world.scenes.action_services.start_action_resolution")
     def test_social_fatigue_penalty_applied_to_check_roll(self, mock_resolve: MagicMock) -> None:
@@ -1198,7 +1202,7 @@ class TestEffortAndFatigueOnTargetedResolution(TestCase):
         self.assertEqual(extra_modifiers, 0)
 
 
-class TestDefenderSetsPlausibilityBandAtConsent(TestCase):
+class TestDefenderSetsPlausibilityBandAtConsent(SeededLevelLadderMixin, TestCase):
     """Task 4 (A4): defender supplies difficulty at consent; diverges per-target.
 
     One cast, two targets (primary + one SceneActionTarget).  Primary accepts
@@ -1209,6 +1213,7 @@ class TestDefenderSetsPlausibilityBandAtConsent(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         cls.primary_target = PersonaFactory()
@@ -1252,7 +1257,7 @@ class TestDefenderSetsPlausibilityBandAtConsent(TestCase):
         )
 
         request.refresh_from_db()
-        self.assertEqual(request.resolved_difficulty, DIFFICULTY_VALUES[DifficultyChoice.EASY])
+        self.assertEqual(request.resolved_difficulty, gm_word_difficulty(DifficultyChoice.EASY, 1))
 
     @patch("world.scenes.action_services.start_action_resolution")
     def test_additional_accepts_with_daunting_difficulty(self, mock_resolve: MagicMock) -> None:
@@ -1271,7 +1276,7 @@ class TestDefenderSetsPlausibilityBandAtConsent(TestCase):
         )
 
         row.refresh_from_db()
-        self.assertEqual(row.resolved_difficulty, DIFFICULTY_VALUES[DifficultyChoice.DAUNTING])
+        self.assertEqual(row.resolved_difficulty, gm_word_difficulty(DifficultyChoice.DAUNTING, 1))
 
     @patch("world.scenes.action_services.start_action_resolution")
     def test_divergent_per_target_difficulty(self, mock_resolve: MagicMock) -> None:
@@ -1296,9 +1301,9 @@ class TestDefenderSetsPlausibilityBandAtConsent(TestCase):
 
         request.refresh_from_db()
         row.refresh_from_db()
-        self.assertEqual(request.resolved_difficulty, DIFFICULTY_VALUES[DifficultyChoice.EASY])
-        self.assertEqual(row.resolved_difficulty, DIFFICULTY_VALUES[DifficultyChoice.DAUNTING])
-        # Sanity: easy (30) != daunting (75)
+        self.assertEqual(request.resolved_difficulty, gm_word_difficulty(DifficultyChoice.EASY, 1))
+        self.assertEqual(row.resolved_difficulty, gm_word_difficulty(DifficultyChoice.DAUNTING, 1))
+        # Sanity: the two words differ
         self.assertNotEqual(request.resolved_difficulty, row.resolved_difficulty)
 
     @patch("world.scenes.action_services.start_action_resolution")
@@ -1426,7 +1431,7 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
     def test_primary_resist_raises_difficulty_and_charges_fatigue(
         self, mock_resolve: MagicMock
     ) -> None:
-        """Primary target with resist_effort='high' → difficulty = base + increment;
+        """Primary target with resist_effort='high' → the word plus the resist above the level;
         defender's social_current > 0 (fatigue charged)."""
         from world.checks.services import compute_resist_increment
         from world.fatigue.services import get_or_create_fatigue_pool
@@ -1434,10 +1439,10 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
         mock_resolve.return_value = _make_pending_resolution(success=True)
         request = self._make_request()
 
-        base = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
+        base = gm_word_difficulty(DifficultyChoice.NORMAL, 1)
         defender_character = self.primary_target.character_sheet.character
         expected_increment = compute_resist_increment(defender_character, "high")
-        assert expected_increment > 0, "Test precondition: increment must be > 0"
+        assert expected_increment > level_strength(1), "Test precondition: resist above level"
 
         respond_to_action_request(
             action_request=request,
@@ -1447,7 +1452,9 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
         )
 
         request.refresh_from_db()
-        self.assertEqual(request.resolved_difficulty, base + expected_increment)
+        self.assertEqual(
+            request.resolved_difficulty, base + max(0, expected_increment - level_strength(1))
+        )
 
         pool = get_or_create_fatigue_pool(self.primary_target.character_sheet)
         self.assertGreater(pool.social_current, 0)
@@ -1456,8 +1463,9 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
     def test_primary_no_resist_uses_base_difficulty_no_fatigue(
         self, mock_resolve: MagicMock
     ) -> None:
-        """Primary NPC target with no resist_effort → resolved_difficulty == base plus its
-        passive medium Composure resistance (#4145); defender social fatigue unchanged."""
+        """Primary NPC target with no resist_effort → resolved_difficulty == base plus what its
+        passive medium Composure resistance carries above its level (#4145, #5405); defender
+        social fatigue unchanged."""
         from world.checks.services import compute_resist_increment
         from world.fatigue.services import get_or_create_fatigue_pool
 
@@ -1468,7 +1476,7 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
         pool_before = get_or_create_fatigue_pool(self.primary_target.character_sheet)
         social_before = pool_before.social_current
 
-        base = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
+        base = gm_word_difficulty(DifficultyChoice.NORMAL, 1)
 
         respond_to_action_request(
             action_request=request,
@@ -1478,8 +1486,8 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
 
         request.refresh_from_db()
         passive = compute_resist_increment(self.primary_target.character_sheet.character, "medium")
-        self.assertGreater(passive, 0)
-        self.assertEqual(request.resolved_difficulty, base + passive)
+        self.assertGreaterEqual(passive, level_strength(1))
+        self.assertEqual(request.resolved_difficulty, base + max(0, passive - level_strength(1)))
 
         pool_before.refresh_from_db()
         self.assertEqual(pool_before.social_current, social_before)
@@ -1488,7 +1496,7 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
     def test_additional_target_resist_raises_difficulty_and_charges_fatigue(
         self, mock_resolve: MagicMock
     ) -> None:
-        """Additional target with resist_effort='high' → difficulty = base + increment;
+        """Additional target with resist_effort='high' → the word plus the resist above the level;
         defender's social_current > 0 (fatigue charged)."""
         from world.checks.services import compute_resist_increment
         from world.fatigue.services import get_or_create_fatigue_pool
@@ -1508,10 +1516,10 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
         )
         row.refresh_from_db()
 
-        base = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
+        base = gm_word_difficulty(DifficultyChoice.NORMAL, 1)
         defender_character = self.additional_target.character_sheet.character
         expected_increment = compute_resist_increment(defender_character, "high")
-        assert expected_increment > 0, "Test precondition: increment must be > 0"
+        assert expected_increment > level_strength(1), "Test precondition: resist above level"
 
         respond_to_action_target(
             action_target=row,
@@ -1521,7 +1529,9 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
         )
 
         row.refresh_from_db()
-        self.assertEqual(row.resolved_difficulty, base + expected_increment)
+        self.assertEqual(
+            row.resolved_difficulty, base + max(0, expected_increment - level_strength(1))
+        )
 
         pool = get_or_create_fatigue_pool(self.additional_target.character_sheet)
         self.assertGreater(pool.social_current, 0)
@@ -1530,8 +1540,9 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
     def test_additional_target_no_resist_uses_base_difficulty_no_fatigue(
         self, mock_resolve: MagicMock
     ) -> None:
-        """Additional NPC target with no resist_effort → resolved_difficulty == base plus its
-        passive medium Composure resistance (#4145); defender social fatigue unchanged."""
+        """Additional NPC target with no resist_effort → resolved_difficulty == base plus what its
+        passive medium Composure resistance carries above its level (#4145, #5405); defender
+        social fatigue unchanged."""
         from world.checks.services import compute_resist_increment
         from world.fatigue.services import get_or_create_fatigue_pool
 
@@ -1553,7 +1564,7 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
         pool_before = get_or_create_fatigue_pool(self.additional_target.character_sheet)
         social_before = pool_before.social_current
 
-        base = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
+        base = gm_word_difficulty(DifficultyChoice.NORMAL, 1)
 
         respond_to_action_target(
             action_target=row,
@@ -1565,8 +1576,8 @@ class TestActiveResistanceRaisesDifficultyAndChargesFatigue(SeededLevelLadderMix
         passive = compute_resist_increment(
             self.additional_target.character_sheet.character, "medium"
         )
-        self.assertGreater(passive, 0)
-        self.assertEqual(row.resolved_difficulty, base + passive)
+        self.assertGreaterEqual(passive, level_strength(1))
+        self.assertEqual(row.resolved_difficulty, base + max(0, passive - level_strength(1)))
 
         pool_before.refresh_from_db()
         self.assertEqual(pool_before.social_current, social_before)
@@ -1757,20 +1768,21 @@ class TestGradedAccrualOnAccept(TestCase):
         self.assertEqual(ledger.pending_points, expected)
 
 
-class TestNPCAndAreaFallbackDifficulty(TestCase):
+class TestNPCAndAreaFallbackDifficulty(SeededLevelLadderMixin, TestCase):
     """Task 14 (X1): NPC/area difficulty-fallback regression.
 
     Proves that when there is NO consenting player:
     1. An NPC additional target auto-resolves at the authored difficulty_choice
-       default (NORMAL == 45) — never an initiator pick.
+       default (Normal at its level) — never an initiator pick.
     2. An area action resolves at the difficulty_choice passed to
-       create_and_resolve_area_action (HARD == 60), unaffected by consent rework.
+       create_and_resolve_area_action (Hard), unaffected by consent rework.
 
     Neither path calls respond_to_action_request / respond_to_action_target.
     """
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         # NPC additional target: PersonaFactory leaves db_account as None by default.
@@ -1803,7 +1815,7 @@ class TestNPCAndAreaFallbackDifficulty(TestCase):
     def test_npc_additional_target_auto_resolves_at_normal_difficulty(
         self, mock_resolve: MagicMock
     ) -> None:
-        """NPC additional target auto-resolves at NORMAL (45) — the authored default.
+        """NPC additional target auto-resolves at NORMAL — the authored default.
 
         No defender call is needed or made; difficulty_choice defaults to NORMAL and
         _auto_resolve_npc_targets accepts on the NPC's behalf with no override.
@@ -1831,8 +1843,8 @@ class TestNPCAndAreaFallbackDifficulty(TestCase):
         )
         self.assertEqual(
             npc_row.resolved_difficulty,
-            DIFFICULTY_VALUES[DifficultyChoice.NORMAL],
-            "NPC auto-resolve must use the authored NORMAL default (45), not an initiator pick",
+            gm_word_difficulty(DifficultyChoice.NORMAL, 1),
+            "NPC auto-resolve must use the authored NORMAL default, not an initiator pick",
         )
 
     @patch("world.scenes.action_services.start_action_resolution")
@@ -1841,7 +1853,7 @@ class TestNPCAndAreaFallbackDifficulty(TestCase):
     ) -> None:
         """Area action (no target, no consent) resolves at the passed difficulty_choice.
 
-        Using HARD (60) to prove the authored-difficulty param is honoured and is
+        Using HARD to prove the authored-difficulty param is honoured and is
         unaffected by the effort/difficulty consent-rework (there is no defender).
         """
         from world.scenes.action_services import create_and_resolve_area_action
@@ -1867,8 +1879,8 @@ class TestNPCAndAreaFallbackDifficulty(TestCase):
         self.assertEqual(area_request.status, ActionRequestStatus.RESOLVED)
         self.assertEqual(
             area_request.resolved_difficulty,
-            DIFFICULTY_VALUES[DifficultyChoice.HARD],
-            "Area action must resolve at the authored HARD difficulty (60), not NORMAL",
+            gm_word_difficulty(DifficultyChoice.HARD, 1),
+            "Area action must resolve at the authored HARD difficulty, not NORMAL",
         )
 
 
