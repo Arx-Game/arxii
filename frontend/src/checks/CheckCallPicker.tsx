@@ -43,9 +43,9 @@ export function CheckCallPicker({
       className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-card p-3.5 text-sm text-card-foreground"
       data-testid="check-call-picker"
     >
-      {previewing && preview && preview.story_level !== null ? (
+      {previewing && preview ? (
         <div className="flex gap-3.5">
-          <span className="text-muted-foreground">Story level</span>
+          <span className="text-muted-foreground">Scene level</span>
           <span>{preview.story_level}</span>
         </div>
       ) : null}

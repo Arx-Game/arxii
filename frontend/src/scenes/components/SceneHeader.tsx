@@ -5,7 +5,15 @@ import { useAppSelector } from '@/store/hooks';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { isDispatchFailure } from '@/combat/types';
-import { SceneDetail, updateScene, finishScene, useSceneStakesSummaryQuery } from '../queries';
+import {
+  SceneDetail,
+  updateScene,
+  finishScene,
+  useSceneStakesSummaryQuery,
+  type SceneChanges,
+} from '../queries';
+import { ApiError } from '@/lib/errors';
+import { cn } from '@/lib/utils';
 import { useAvailableActionsQuery } from '../actionQueries';
 import type { PlayerAction } from '../actionTypes';
 import type { SceneRoundState } from '../types';
@@ -207,19 +215,51 @@ function DeclaredRiskBadge({
   );
 }
 
+interface SceneFormValues {
+  name: string;
+  description: string;
+  level: string;
+}
+
+function sceneFormValues(scene: SceneDetail | undefined): SceneFormValues {
+  return {
+    name: scene?.name ?? '',
+    description: scene?.description ?? '',
+    level: scene?.level == null ? '' : String(scene.level),
+  };
+}
+
+/**
+ * What a save sends (#5405). A GM who does not own the scene may change its level and nothing
+ * else. The level goes only when it was changed, so an owner's rename is never refused over a
+ * level somebody else set above their limit.
+ */
+function sceneChanges(scene: SceneDetail, values: SceneFormValues): SceneChanges {
+  const changes: SceneChanges = scene.is_owner
+    ? { name: values.name, description: values.description }
+    : {};
+  if (
+    scene.viewer_can_set_level &&
+    scene.beat_level == null &&
+    values.level !== sceneFormValues(scene).level
+  ) {
+    changes.level = values.level === '' ? null : Number(values.level);
+  }
+  return changes;
+}
+
 export function SceneHeader({ scene, onRefresh }: Props) {
   const [editing, setEditing] = useState(false);
   const qc = useQueryClient();
-  const { register, handleSubmit, reset } = useForm<{ name: string; description: string }>({
-    defaultValues: { name: scene?.name ?? '', description: scene?.description ?? '' },
+  const { register, handleSubmit, reset } = useForm<SceneFormValues>({
+    defaultValues: sceneFormValues(scene),
   });
   useEffect(() => {
-    reset({ name: scene?.name ?? '', description: scene?.description ?? '' });
+    reset(sceneFormValues(scene));
   }, [scene, reset]);
   const { data: activeEncounter } = useEncounterForScene(scene?.id ?? 0);
   const save = useMutation({
-    mutationFn: (values: { name: string; description: string }) =>
-      updateScene(String(scene?.id), values),
+    mutationFn: (changes: SceneChanges) => updateScene(String(scene?.id), changes),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['scene', String(scene?.id)] });
       setEditing(false);
@@ -235,26 +275,83 @@ export function SceneHeader({ scene, onRefresh }: Props) {
 
   if (!scene) return null;
 
+  const canEdit = scene.is_owner || scene.viewer_can_set_level === true;
+  const levelRefusal =
+    save.error instanceof ApiError ? save.error.fieldErrors?.level?.join(' ') : undefined;
+
+  const closeEditor = () => {
+    save.reset();
+    reset(sceneFormValues(scene));
+    setEditing(false);
+  };
+
+  const submit = (values: SceneFormValues) => {
+    const changes = sceneChanges(scene, values);
+    if (Object.keys(changes).length === 0) {
+      closeEditor();
+      return;
+    }
+    save.mutate(changes);
+  };
+
   if (editing) {
     return (
-      <form onSubmit={handleSubmit((values) => save.mutate(values))} className="mb-4 space-y-2">
-        <div className="space-y-1">
-          <label htmlFor="name" className="text-sm font-medium">
-            Name
-          </label>
-          <Input id="name" {...register('name')} />
-        </div>
-        <div className="space-y-1">
-          <label htmlFor="description" className="text-sm font-medium">
-            Description
-          </label>
-          <Textarea id="description" {...register('description')} />
-        </div>
+      <form onSubmit={handleSubmit(submit)} className="mb-4 space-y-2">
+        {scene.is_owner && (
+          <>
+            <div className="space-y-1">
+              <label htmlFor="name" className="text-sm font-medium">
+                Name
+              </label>
+              <Input id="name" {...register('name')} />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="description" className="text-sm font-medium">
+                Description
+              </label>
+              <Textarea id="description" {...register('description')} />
+            </div>
+          </>
+        )}
+        {scene.viewer_can_set_level && (
+          <div className="space-y-1">
+            <label htmlFor="level" className="text-sm font-medium">
+              Level
+            </label>
+            {scene.beat_level != null ? (
+              <>
+                <Input
+                  key="beat-level"
+                  id="level"
+                  className="w-28 bg-muted"
+                  value={scene.beat_level}
+                  disabled
+                  readOnly
+                />
+                <p className="text-sm text-muted-foreground">Set by the story beat.</p>
+              </>
+            ) : (
+              <Input
+                key="scene-level"
+                id="level"
+                type="number"
+                className={cn('w-28', levelRefusal && 'border-destructive')}
+                aria-invalid={levelRefusal ? true : undefined}
+                {...register('level')}
+              />
+            )}
+            {levelRefusal && (
+              <p role="alert" className="text-sm text-destructive">
+                {levelRefusal}
+              </p>
+            )}
+          </div>
+        )}
         <div className="flex gap-2">
           <SubmitButton size="sm" isLoading={save.isPending}>
             Save
           </SubmitButton>
-          <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
+          <Button type="button" size="sm" variant="secondary" onClick={closeEditor}>
             Cancel
           </Button>
         </div>
@@ -299,25 +396,23 @@ export function SceneHeader({ scene, onRefresh }: Props) {
           />
         )}
         <p className="mb-4">{scene.description}</p>
-        {(scene.is_owner || scene.is_active) && (
+        {(canEdit || scene.is_active) && (
           <div className="mb-2 flex gap-2">
-            {scene.is_owner && (
-              <>
-                <Button size="sm" onClick={() => setEditing(true)}>
-                  Edit
-                </Button>
-                {scene.is_active && (
-                  <SubmitButton
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => end.mutate()}
-                    isLoading={end.isPending}
-                    type="button"
-                  >
-                    End Scene
-                  </SubmitButton>
-                )}
-              </>
+            {canEdit && (
+              <Button size="sm" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            )}
+            {scene.is_owner && scene.is_active && (
+              <SubmitButton
+                size="sm"
+                variant="destructive"
+                onClick={() => end.mutate()}
+                isLoading={end.isPending}
+                type="button"
+              >
+                End Scene
+              </SubmitButton>
             )}
             {scene.is_active && (
               <Button size="sm" variant="outline" onClick={() => onRefresh?.()}>
