@@ -715,8 +715,6 @@ def clear_trait_descriptor(persona: Persona, trait: FormTrait) -> None:
 
     A row that also has a shown option keeps the option and loses only the text (#5403).
     """
-    from world.forms.models import PersonaTraitDescriptor  # noqa: PLC0415
-
     row = PersonaTraitDescriptor.objects.filter(persona=persona, trait=trait).first()
     if row is None:
         return

@@ -902,7 +902,8 @@ class PersonaTraitDescriptor(SharedMemoryModel):
         ]
 
     def __str__(self):
-        return f"{self.persona}: {self.trait.display_name}='{self.text}'"
+        shown = self.text or (self.option.display_name if self.option is not None else "")
+        return f"{self.persona}: {self.trait.display_name}='{shown}'"
 
     def clean(self) -> None:
         super().clean()
@@ -1111,10 +1112,13 @@ class DetailsBox(SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
+        # Non-field errors: both columns are read-only on the admin form.
         if self.persona is not None and self.persona.persona_type == PersonaType.PRIMARY:
-            raise ValidationError({"persona": "A primary persona has no details box."})
+            msg = "A primary persona has no details box."
+            raise ValidationError(msg)
         if self.disguise_form is not None and self.disguise_form.form_type != FormType.DISGUISE:
-            raise ValidationError({"disguise_form": "Only a disguise form has a details box."})
+            msg = "Only a disguise form has a details box."
+            raise ValidationError(msg)
 
 
 class HiddenFeature(SharedMemoryModel):

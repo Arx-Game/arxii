@@ -2931,7 +2931,8 @@ class TestCharacterSheetQueryCount(TestCase):
         19.    motif resonance style_assignments (nested Prefetch, #2030)
         20.    goals
         21.    personas + thumbnails (via Prefetch select_related)
-        22.    persona trait_descriptors (nested Prefetch — appearance overlay)
+        22.    the real face's trait descriptors, read fresh by the appearance
+               resolver (#5403; a list prefetched onto a cached persona went stale)
         23.    HeightBand range lookup for the coarse band label (#1325; one constant
                query — the band is derived from inches, not stored on the sheet)
         24-26. Session management (savepoint, update, release)
@@ -3260,12 +3261,13 @@ class TestPrefetchCompleteness(TestCase):
         with self.assertNumQueries(0):
             _build_identity(sheet)
 
-    def test_appearance_four_queries(self) -> None:
-        # 4 queries, each constant whatever the form or trait count: the body's form values
-        # and its temporary changes (#5403, the one appearance resolver), the HeightBand
-        # range lookup for the coarse band label (#1325), and the striking features (#5283).
+    def test_appearance_five_queries(self) -> None:
+        # 5 queries, each constant whatever the form or trait count: the body's form values,
+        # its temporary changes and the face's trait descriptors (#5403, the one appearance
+        # resolver, which reads the rows fresh), the HeightBand range lookup for the coarse
+        # band label (#1325), and the striking features (#5283).
         sheet = self._get_sheet()
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(5):
             _build_appearance(sheet, reveal_identity=True, privileged=True)
 
     def test_stats_zero_queries(self) -> None:

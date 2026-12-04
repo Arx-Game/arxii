@@ -23,6 +23,7 @@ from world.forms.models import (
     SpeciesFormTrait,
     TemporaryFormChange,
 )
+from world.forms.services import clear_trait_descriptor
 
 
 @admin.register(HeightBand)
@@ -360,7 +361,10 @@ class DetailsBoxAdmin(EditOnlyAdmin):
 
 @admin.register(PersonaTraitDescriptor)
 class PersonaTraitDescriptorAdmin(admin.ModelAdmin):
-    """Staff correct a player's text. A row with no shown option cannot be blanked."""
+    """Staff correct a player's text.
+
+    Deleting a row removes the text. A row that also has a shown option keeps the option.
+    """
 
     list_display = ["persona", "trait", "option", "text"]
     list_select_related = ["persona", "trait", "option__trait"]
@@ -372,6 +376,13 @@ class PersonaTraitDescriptorAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):  # noqa: ARG002
         return False
+
+    def delete_model(self, request, obj):  # noqa: ARG002
+        clear_trait_descriptor(obj.persona, obj.trait)
+
+    def delete_queryset(self, request, queryset):  # noqa: ARG002
+        for row in queryset.select_related("persona", "trait"):
+            clear_trait_descriptor(row.persona, row.trait)
 
 
 @admin.register(LookOutcomeAward)

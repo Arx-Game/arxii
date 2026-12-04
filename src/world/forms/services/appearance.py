@@ -7,9 +7,9 @@ Every reader of a body or a face reads it here. A face is composed in layers:
 - **The persona.** The PRIMARY face reads the character sheet and the body. Any other face
   reads its own ``DetailsBox`` and ``PersonaTraitDescriptor`` rows, and an unfilled line is
   unknown: nothing is copied from the sheet.
-- **The body** (the active form plus temporary changes). A feature (``TraitType.FEATURE``) is
-  a physical part, so it shows on every face unless hidden. A changed value (shapeshift or
-  temporary change) shows wherever the face claims nothing.
+- **The body** (the active form laid over the true form, plus temporary changes). A feature
+  (``TraitType.FEATURE``) is a physical part, so it shows on every face unless hidden. A
+  changed value (shapeshift or temporary change) shows wherever the face claims nothing.
 
 A trait is hidden by a ``HiddenFeature`` row or by clothing over its ``body_region``. A
 feature the shown species is not offered in character creation is an oddity.
@@ -167,14 +167,21 @@ def _labels(values: list[CharacterFormValue]) -> dict[int, str]:
 
 
 def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
-    """The body as it is now, by trait id: the active form plus temporary changes."""
+    """The body as it is now, by trait id.
+
+    The active form lays over the true form, so a trait the active form says nothing about
+    keeps its true value. Temporary changes lay over both.
+    """
     state = sheet.form_state_or_none
     active = state.active_form if state is not None else None
-    shifted = active is not None and active.form_type != FormType.TRUE
-    if active is None:
-        values = _form_values(form__character_id=sheet.pk, form__form_type=FormType.TRUE)
+    if active is not None and active.form_type == FormType.TRUE:
+        true_values = _form_values(form=active)
+        values = {v.trait_id: v for v in true_values}
     else:
-        values = _form_values(form=active)
+        true_values = _form_values(form__character_id=sheet.pk, form__form_type=FormType.TRUE)
+        values = {v.trait_id: v for v in true_values}
+        if active is not None:
+            values.update({v.trait_id: v for v in _form_values(form=active)})
     changes = list(
         TemporaryFormChange.objects.active()
         .filter(character_id=sheet.pk)
@@ -182,14 +189,9 @@ def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
         .order_by("created_at", "pk")
     )
 
-    true_options = {v.trait_id: v.option_id for v in values}
-    if shifted:
-        true_options = {
-            v.trait_id: v.option_id
-            for v in _form_values(form__character_id=sheet.pk, form__form_type=FormType.TRUE)
-        }
+    true_options = {v.trait_id: v.option_id for v in true_values}
 
-    labels = _labels(values)
+    labels = _labels(list(values.values()))
     body = {
         v.trait_id: BodyValue(
             trait=v.trait,
@@ -197,7 +199,7 @@ def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
             label=labels[v.trait_id],
             changed=true_options.get(v.trait_id) != v.option_id,
         )
-        for v in values
+        for v in values.values()
     }
     for change in changes:
         body[change.trait_id] = BodyValue(
@@ -212,14 +214,11 @@ def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
 def presented_form(character_sheet: CharacterSheet, *, pierced: bool) -> CharacterForm | None:
     """The one form whose body-bound rows (markings) a viewer sees (#1110).
 
-    A kit overlay until it is pierced, else the active form, else the true form.
+    A kit overlay until it is pierced, else the true form.
     """
     state = character_sheet.form_state_or_none
-    if state is not None:
-        if not pierced and state.active_fake_overlay is not None:
-            return state.active_fake_overlay
-        if state.active_form is not None:
-            return state.active_form
+    if state is not None and not pierced and state.active_fake_overlay is not None:
+        return state.active_fake_overlay
     return CharacterForm.objects.filter(
         character_id=character_sheet.pk, form_type=FormType.TRUE
     ).first()
@@ -246,19 +245,14 @@ def _box(**filters: object) -> DetailsBox | None:
     )
 
 
-def _face(
-    sheet: CharacterSheet,
-    persona: Persona | None,
-    descriptors: Sequence[PersonaTraitDescriptor] | None,
-) -> _Face:
+def _face(sheet: CharacterSheet, persona: Persona | None) -> _Face:
     primary = persona is None or persona.persona_type == PersonaType.PRIMARY
     state = sheet.form_state_or_none
     overlay = state.active_fake_overlay if state is not None else None
-    if descriptors is None:
-        descriptors = (
-            list(PersonaTraitDescriptor.objects.filter(persona=persona).select_related("trait"))
-            if persona is not None
-            else []
+    rows: list[PersonaTraitDescriptor] = []
+    if persona is not None:
+        rows = list(
+            PersonaTraitDescriptor.objects.filter(persona=persona).select_related("trait", "option")
         )
     persona_box = None if primary else _box(persona=persona)
     kit_box = _box(disguise_form=overlay) if overlay is not None else None
@@ -287,7 +281,7 @@ def _face(
         concealment=overlay.concealment_level if overlay is not None else ConcealmentLevel.NONE,
         persona_box=persona_box,
         kit_box=kit_box,
-        rows={row.trait_id: row for row in descriptors},
+        rows={row.trait_id: row for row in rows},
         kit=kit,
         # A part the kit fills is the kit's part, so the persona's way of hiding the one
         # underneath does not hide it.
@@ -351,7 +345,7 @@ def _primary_rows(sheet: CharacterSheet) -> list[PersonaTraitDescriptor]:
     return list(
         PersonaTraitDescriptor.objects.filter(
             persona__character_sheet_id=sheet.pk, persona__persona_type=PersonaType.PRIMARY
-        ).select_related("trait")
+        ).select_related("trait", "option")
     )
 
 
@@ -368,10 +362,17 @@ def _covered_traits(sheet: CharacterSheet, traits: list[FormTrait]) -> set[int]:
 # --- Species, gender, age, height, pronouns ---
 
 
-def _sheet_claims(sheet: CharacterSheet, body: dict[int, BodyValue]) -> FaceClaims:
+def _sheet_claims(
+    sheet: CharacterSheet, body: dict[int, BodyValue], skip: set[int] | frozenset[int]
+) -> FaceClaims:
+    """The sheet's own claims. ``skip`` names the traits whose height does not count."""
     band = None
     if sheet.true_height_inches is not None:
-        extra = sum(value.option.height_modifier_inches or 0 for value in body.values())
+        extra = sum(
+            value.option.height_modifier_inches or 0
+            for trait_id, value in body.items()
+            if trait_id not in skip
+        )
         band = get_height_band(sheet.true_height_inches + extra)
     return FaceClaims(
         species=sheet.species,
@@ -381,6 +382,13 @@ def _sheet_claims(sheet: CharacterSheet, body: dict[int, BodyValue]) -> FaceClai
         pronouns=ShownPronouns(
             sheet.pronoun_subject, sheet.pronoun_object, sheet.pronoun_possessive
         ),
+    )
+
+
+def _tall_covered(sheet: CharacterSheet, body: dict[int, BodyValue]) -> set[int]:
+    """The traits under clothing among those that add height."""
+    return _covered_traits(
+        sheet, [value.trait for value in body.values() if value.option.height_modifier_inches]
     )
 
 
@@ -407,7 +415,11 @@ def _over(claims: FaceClaims, box: DetailsBox) -> FaceClaims:
 def _claims(sheet: CharacterSheet, face: _Face, body: dict[int, BodyValue]) -> FaceClaims:
     if face.full:
         return _unfilled_claims()
-    claims = _sheet_claims(sheet, body) if face.primary else _unfilled_claims()
+    claims = _unfilled_claims()
+    if face.primary:
+        # A part that is hidden, covered or replaced by the kit adds no visible height.
+        skip = face.hidden | face.kit.keys() | _tall_covered(sheet, body)
+        claims = _sheet_claims(sheet, body, skip)
     for box in (face.persona_box, face.kit_box):
         if box is not None:
             claims = _over(claims, box)
@@ -561,21 +573,21 @@ def _feature_lines(
 def _view(
     sheet: CharacterSheet,
     persona: Persona | None,
-    descriptors: Sequence[PersonaTraitDescriptor] | None,
     *,
     shows: Callable[[str], bool] | None,
     through_clothing: bool,
 ) -> Appearance:
     """Compose one face. ``shows`` None means the viewer revealed nothing."""
     body = body_values(sheet)
-    face = _face(sheet, persona, descriptors)
+    face = _face(sheet, persona)
     filled = _fill_all(face, body)
     claims = _claims(sheet, face, body)
     real: dict[int, _Shown] = {}
     real_claimed: FaceClaims | None = None
     if shows is not None:
         real = _fill_all(_real_face(_primary_rows(sheet)), body)
-        real_claimed = _sheet_claims(sheet, body)
+        clothed = set() if through_clothing else _tall_covered(sheet, body) - face.hidden
+        real_claimed = _sheet_claims(sheet, body, clothed)
 
     traits = {item.trait.pk: item.trait for item in (*real.values(), *filled.values())}
     ordered = sorted(traits.values(), key=lambda trait: (trait.sort_order, trait.pk))
@@ -624,7 +636,6 @@ def resolve_appearance(
     *,
     reveal: AppearanceReveal = NOTHING_REVEALED,
     persona: Persona | None = None,
-    descriptors: Sequence[PersonaTraitDescriptor] | None = None,
 ) -> Appearance:
     """What a viewer who revealed ``reveal`` reads of this character.
 
@@ -632,15 +643,12 @@ def resolve_appearance(
         sheet: the character looked at.
         reveal: what this viewer turned up. The default is a viewer who passed nothing.
         persona: the face being looked at; the character's active persona when None.
-        descriptors: that persona's ``PersonaTraitDescriptor`` rows, ``trait`` and ``option``
-            loaded, when the caller already holds them.
     """
     persona = persona or _active_persona(sheet)
     asked = reveal.everything or bool(reveal.keys)
     return _view(
         sheet,
         persona,
-        descriptors,
         shows=reveal.shows if asked else None,
         through_clothing=reveal.everything,
     )
@@ -656,7 +664,6 @@ def revealable_detail_keys(
     appearance = _view(
         sheet,
         persona or _active_persona(sheet),
-        None,
         shows=lambda _key: True,
         through_clothing=False,
     )
@@ -669,28 +676,25 @@ def revealable_detail_keys(
 def shown_claims(sheet: CharacterSheet, *, persona: Persona | None = None) -> FaceClaims:
     """The species, gender, age, height and pronouns the face presents, without the body list."""
     persona = persona or _active_persona(sheet)
-    face = _face(sheet, persona, [])
+    face = _face(sheet, persona)
     body = body_values(sheet) if face.primary and not face.full else {}
     return _claims(sheet, face, body)
 
 
 def real_claims(sheet: CharacterSheet) -> FaceClaims:
     """The character's own species, gender, age, height and pronouns (owner and staff)."""
-    return _sheet_claims(sheet, body_values(sheet))
+    return _sheet_claims(sheet, body_values(sheet), frozenset())
 
 
 def presented_traits(
-    sheet: CharacterSheet,
-    *,
-    persona: Persona | None = None,
-    descriptors: Sequence[PersonaTraitDescriptor] | None = None,
+    sheet: CharacterSheet, *, persona: Persona | None = None
 ) -> list[PresentedTrait]:
     """The form traits the face visibly shows: ``resolve_appearance(...).traits`` alone.
 
     It skips the box's own reads, so a list page can call it.
     """
     persona = persona or _active_persona(sheet)
-    face = _face(sheet, persona, descriptors)
+    face = _face(sheet, persona)
     filled = _fill_all(face, body_values(sheet))
     covered = _covered_traits(sheet, [item.trait for item in filled.values()])
     return [
@@ -700,12 +704,16 @@ def presented_traits(
     ]
 
 
-def real_traits(
-    sheet: CharacterSheet, *, descriptors: Sequence[PersonaTraitDescriptor] | None = None
-) -> list[PresentedTrait]:
-    """The body as it is now with the real face's words, for the owner and staff.
+def real_traits(sheet: CharacterSheet, *, through_clothing: bool = True) -> list[PresentedTrait]:
+    """The body as it is now with the real face's words.
 
-    ``descriptors`` are the PRIMARY persona's rows when the caller already holds them.
+    The owner and staff read it ``through_clothing``. A viewer who only knows who is under a
+    mask does not: clothing still covers.
     """
-    rows = _primary_rows(sheet) if descriptors is None else descriptors
-    return [item.presented() for item in _fill_all(_real_face(rows), body_values(sheet)).values()]
+    filled = _fill_all(_real_face(_primary_rows(sheet)), body_values(sheet))
+    covered = (
+        set()
+        if through_clothing
+        else _covered_traits(sheet, [item.trait for item in filled.values()])
+    )
+    return [item.presented() for trait_id, item in filled.items() if trait_id not in covered]

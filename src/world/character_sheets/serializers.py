@@ -107,10 +107,7 @@ from world.conditions.thumbnail_services import persona_face_url, placeholder_po
 from world.covenants.models import CharacterCovenantRole, MentorBond
 from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import held_distinction_sort_key
-from world.forms.models import (
-    Build,
-    PersonaTraitDescriptor,
-)
+from world.forms.models import Build
 from world.forms.services.striking import striking_features
 from world.game_clock.serializers import IcDateDisplayField
 from world.game_clock.services import format_ic_month_day
@@ -681,18 +678,10 @@ def _build_form_traits(
         and active.persona_type != PersonaType.PRIMARY
     )
     if privileged or seen_through:
-        primary = next(
-            (p for p in sheet.cached_personas if p.persona_type == PersonaType.PRIMARY), None
-        )
-        traits = real_traits(
-            sheet, descriptors=primary.cached_trait_descriptors if primary is not None else []
-        )
+        # Knowing who is under a mask does not see through clothing.
+        traits = real_traits(sheet, through_clothing=privileged)
     else:
-        traits = presented_traits(
-            sheet,
-            persona=active,
-            descriptors=active.cached_trait_descriptors if active is not None else [],
-        )
+        traits = presented_traits(sheet, persona=active)
     return [FormTraitEntry(trait=t.trait_display, value=t.display) for t in traits]
 
 
@@ -711,7 +700,8 @@ def _build_appearance(
       leak prose that names height, scars, or hair ("a tall auburn-haired woman…"); a viewer
       who has not seen through it reads the mask's own description instead (#4033).
 
-    Reads prefetched form state and personas.
+    Reads prefetched form state and personas. Descriptor rows are read fresh by the
+    resolver: a list cached on the identity-mapped persona would miss a later row.
     """
     from world.forms.services import get_height_band  # noqa: PLC0415
 
@@ -1552,13 +1542,6 @@ _PERSONAS_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
             "profile__tarot_card",
             "profile__origin_realm",
         ).prefetch_related(
-            # Each persona's per-trait descriptors, so the appearance builder can
-            # overlay the active face's descriptors at zero extra queries.
-            Prefetch(
-                "trait_descriptors",
-                queryset=PersonaTraitDescriptor.objects.select_related("trait", "option"),
-                to_attr="cached_trait_descriptors",
-            ),
             # #3648 - the identity section's held-vacancy read (_resolve_vacancy).
             # Nested here, inside the SAME "personas" Prefetch's own queryset,
             # rather than as a second top-level ``personas__organization_memberships``
