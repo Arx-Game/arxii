@@ -95,7 +95,7 @@ class DreamPerilConfig(SharedMemoryModel):
     )
     resist_difficulty_level = models.PositiveSmallIntegerField(
         default=0,
-        help_text="0 means the scene's own level.",
+        help_text="0 means the scene's level.",
     )
 
     class Meta:

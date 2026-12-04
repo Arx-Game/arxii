@@ -239,7 +239,7 @@ class VitalsConsequenceConfig(SharedMemoryModel):
     death_base_difficulty_level = models.PositiveSmallIntegerField(
         default=DEATH_BASE_DIFFICULTY_LEVEL,
         verbose_name="Death: levels above the scene",
-        help_text="0 means the scene's own level. The same holds on the three rows below.",
+        help_text="0 means the scene's level. The same holds on the three rows below.",
     )
     death_scaling_per_percent_tenths = models.PositiveIntegerField(
         default=DEATH_SCALING_PER_PERCENT_TENTHS,

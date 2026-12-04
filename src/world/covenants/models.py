@@ -1870,7 +1870,7 @@ class CourtGrantConfig(SharedMemoryModel):
     petition_levels_above_scene = models.PositiveSmallIntegerField(
         default=0,
         verbose_name="Petition: levels above the scene",
-        help_text="0 means the scene's own level.",
+        help_text="0 means the scene's level.",
     )
     escalation_consequence_pool = models.ForeignKey(
         "arxii.ConsequencePool",

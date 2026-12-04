@@ -36,7 +36,7 @@ The Dream Peril consequence pool has four outcomes:
 
 `DreamPerilConfig` singleton (pk=1) stores the resist check type (stability-based) and difficulty.
 The check is rolled `resist_difficulty_level` levels above the level of the dreamer's scene
-(#5405; 0 means the scene's own level).
+(#5405; 0 means the scene's level).
 
 `resolve_dream_peril_collapse()` returns a `DreamPerilResult` carrying a player-facing `message` alongside `died`/`outcome_label`; its caller in `resolve_fatigue_collapse()` (`world/fatigue/services.py`) sends it straight to the character via `character.msg(result.message)`, so the outcome — waking shaken, nightmares, madness, or death — is narrated to the player in the moment, not just recorded as a condition/state change discovered after the fact.
 

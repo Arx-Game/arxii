@@ -442,7 +442,7 @@ test.describe('A check gets its difficulty from a level (#5405)', () => {
     for (const label of ['Death', 'Knockout', 'Wound', 'Waking']) {
       await expect(page.locator('body')).toContainText(`${label}: levels above the scene`);
     }
-    await expect(page.locator('body')).toContainText("0 means the scene's own level.");
+    await expect(page.locator('body')).toContainText("0 means the scene's level.");
     await shot(testInfo, '05d-admin-vitals-consequence-config.png', page);
     await saveAdminForm(page);
     await page.context().close();

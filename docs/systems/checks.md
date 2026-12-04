@@ -1068,7 +1068,7 @@ listed under "Unchanged" below.
 - **A thing with its own level** (a trap, a clue, a challenge) keeps it.
 - **A social action on a character** is the word at the target's level, plus only what the target's
   resist rating carries above that level's bare strength.
-- **Settings that count levels above the scene's level** (0 means the scene's own level): the
+- **Settings that count levels above the scene's level** (0 means the scene's level): the
   knockout, death, wound and waking settings on `VitalsConsequenceConfig`, dream peril, encounter
   aftermath rules, combat escalation pace, ceremony leak, the court-grant petition
   (`CourtGrantConfig.petition_levels_above_scene`, read at each petition), and proclamations.

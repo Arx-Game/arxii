@@ -3175,7 +3175,7 @@ class FleeConfig(SharedMemoryModel):
     base_difficulty_level = models.PositiveSmallIntegerField(
         default=FLEE_BASE_DIFFICULTY_LEVEL,
         verbose_name="Levels above the strongest opponent",
-        help_text="0 means the strongest opponent's own level.",
+        help_text="0 means the strongest opponent's level.",
     )
     consequence_pool = models.ForeignKey(
         CONSEQUENCE_POOL_MODEL,
@@ -3437,7 +3437,7 @@ class EncounterAftermathRule(SharedMemoryModel):
         help_text="CheckType rolled per affected participant.",
     )
     base_difficulty_level = models.PositiveSmallIntegerField(
-        help_text="0 means the scene's own level.",
+        help_text="0 means the scene's level.",
     )
     consequence_pool = models.ForeignKey(
         CONSEQUENCE_POOL_MODEL,
@@ -4458,7 +4458,7 @@ class EscalationCurve(SharedMemoryModel):
     )
     pace_difficulty_base_level = models.PositiveSmallIntegerField(
         default=0,
-        help_text="0 means the scene's own level.",
+        help_text="0 means the scene's level.",
     )
     pace_difficulty_per_level_tenths = models.PositiveIntegerField(
         default=0,

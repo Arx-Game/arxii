@@ -358,7 +358,7 @@ class CeremonyConfig(SharedMemoryModel):
     )
     leak_detect_difficulty_level = models.PositiveSmallIntegerField(
         default=1,
-        help_text="0 means the scene's own level.",
+        help_text="0 means the scene's level.",
     )
     devotion_per_offering_point = models.PositiveIntegerField(
         default=5,
