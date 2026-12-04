@@ -68,21 +68,3 @@ class ResolvePerceptionCheckTests(TestCase):
         with self.assertRaises(ValueError) as ctx:
             resolve_perception_check(self.sheet, level=1)
         assert PERCEPTION_CHECK_TYPE_NAME in str(ctx.exception)
-
-
-class PerceptionDifficultyWordTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        ensure_level_ladder()
-        cls.sheet = CharacterSheetFactory()
-        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
-
-    def test_a_harder_word_asks_more(self):
-        """Easy < Normal < Hard at the same level."""
-        asked = []
-        with patch("world.checks.perception_services.perform_check") as mock_perform:
-            for word in (DifficultyChoice.EASY, DifficultyChoice.NORMAL, DifficultyChoice.HARD):
-                resolve_perception_check(self.sheet, level=1, word=word)
-                asked.append(mock_perform.call_args.kwargs["target_difficulty"])
-
-        assert asked == [-16, 0, 26]

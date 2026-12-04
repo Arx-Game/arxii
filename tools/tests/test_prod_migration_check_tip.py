@@ -120,3 +120,4 @@ def test_stepping_back_fails_while_the_branch_head_is_still_recorded():
     result = _run_back_step(recorded=("0103_g3_matviews", "0112_branch_head"))
 
     assert result.returncode == 1
+    assert "FAILED:" in result.stderr

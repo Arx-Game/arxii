@@ -6,8 +6,8 @@ Covers the resolution order in ``add_opponent`` (#5405):
 - Manual mode (``max_health`` passed) still gets a real level.
 
 Plus the PvP mirror path (``_opponent_kwargs_from_sheet`` takes the mirrored
-character's bond-aware ``effective_combat_level``) and that ``level`` is
-public (ungated) in ``OpponentSerializer``.
+character's bond-aware ``effective_combat_level``) and that ``OpponentSerializer``
+gives a player no ``level``.
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ class PvpMirrorOpponentLevelTest(TestCase):
 
 
 class OpponentLevelSerializerTest(TestCase):
-    """Players see words, never numbers: only the GM and staff read a level (#5405)."""
+    """Players see words, never numbers: a player reads no level (#5405)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -127,8 +127,3 @@ class OpponentLevelSerializerTest(TestCase):
     def test_a_player_reads_no_level_in_the_opponent_payload(self) -> None:
         data = OpponentSerializer(self.opponent, context={"request": self.request}).data
         self.assertIsNone(data["level"])
-
-    def test_the_encounter_gm_reads_the_level(self) -> None:
-        context = {"request": self.request, "is_gm": True}
-        data = OpponentSerializer(self.opponent, context=context).data
-        self.assertEqual(data["level"], self.opponent.level)

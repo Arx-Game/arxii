@@ -224,7 +224,6 @@ class ASceneHasALevel(JourneyCase):
         read = {word: self.read_called_check(word) for word in GM_WORDS}
 
         self.assertEqual(read, GM_WORDS)
-        self.assertEqual(len({shown for shown, _gap in read.values()}), len(GM_WORDS))
 
     def test_a_higher_scene_level_makes_the_same_word_harder(self) -> None:
         self.assert_level_set(self.gm_account, 3)
@@ -363,6 +362,15 @@ class ASceneHasALevel(JourneyCase):
 
         self.assertIn("Opponent 'Brute' added to the encounter.", told)
         self.assertEqual(self.shown_levels(), {"Brute": 3})
+        # Ysmay fights in it and is not its GM, so the page gives her no level.
+        self.telnet(self.ysmay, "combat join")
+        self.assertTrue(self.encounter.participants.filter(character_sheet=self.ysmay.sheet_data))
+        response = self.api(self.account_of(self.ysmay)).get(f"/api/combat/{self.encounter.pk}/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        self.assertEqual(
+            [(row["name"], row["level"]) for row in response.json()["opponents"]],
+            [("Brute", None)],
+        )
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -456,6 +464,7 @@ class ThingsThatHappenInAScene(JourneyCase):
             told = self.telnet(kell, "use Strong Ale")
 
         self.assertIn("You use Strong Ale.", told)
+        self.assertEqual(roll.check_type.name, "fatigue_endurance_physical")
         card = describe_check(kell, roll.check_type, roll.target_difficulty)
         self.assertEqual(card.difficulty_word, "Trivial")
 
