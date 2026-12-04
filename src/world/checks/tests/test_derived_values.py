@@ -1,13 +1,12 @@
 """A modifier's value is its size's fraction times one level's width (#5093).
 
-The override rows, the vow size step, the example seeds and the data migration that turns
-equal-to-seed rows into derived values.
+The override rows, the vow size step and the example seeds. The data migration that turned
+equal-to-seed rows into derived values left the chain with generation 3 (#4881), and its
+tests went with it.
 """
 
 from decimal import Decimal
-from importlib import import_module
 
-from django.apps import apps as django_apps
 from django.test import SimpleTestCase, TestCase
 
 from world.checks.constants import ModifierLane, ModifierSize
@@ -169,58 +168,3 @@ class SeededValuesTests(TestCase):
                     ModifierSizeFraction.objects.filter(lane=lane).count(), len(ModifierSize)
                 )
                 self.assertEqual(ModifierLevelBaseline.objects.filter(lane=lane).count(), 30)
-
-
-class DataMigrationTests(TestCase):
-    """U-keep: a data migration, which no journey runs.
-
-    0414 deletes rows equal to the old seed, keeps edited ones, and writes the fractions."""
-
-    def setUp(self) -> None:
-        self.migration = import_module("world.migrations.0421_modifier_values_become_overrides")
-
-    def _row(self, lane: str, level: int, size: int, value: int) -> None:
-        ModifierValue.objects.create(lane=lane, level=level, size=size, value=value)
-
-    def test_equal_rows_go_and_edited_rows_stay_as_overrides(self) -> None:
-        self._row(ModifierLane.CHECK, 11, ModifierSize.LARGE, 16)  # the old seed
-        self._row(ModifierLane.CHECK, 11, ModifierSize.MINOR, 4)  # the old seed (16 x 0.25)
-        self._row(ModifierLane.CHECK, 11, ModifierSize.MODERATE, 9)  # staff edited (seed was 8)
-        self._row(ModifierLane.CHECK, 7, ModifierSize.LARGE, 13)  # a level the seed never wrote
-        self._row(ModifierLane.DAMAGE, 6, ModifierSize.LARGE, 4)  # the old seed
-
-        self.migration.derive_values_from_fractions(django_apps, None)
-
-        kept = set(ModifierValue.objects.values_list("lane", "level", "size", "value"))
-        self.assertEqual(
-            kept,
-            {
-                (ModifierLane.CHECK, 11, ModifierSize.MODERATE, 9),
-                (ModifierLane.CHECK, 7, ModifierSize.LARGE, 13),
-            },
-        )
-
-    def test_a_lane_with_rows_gets_its_fractions_and_baselines_without_overwriting(self) -> None:
-        self._row(ModifierLane.DAMAGE, 6, ModifierSize.LARGE, 4)
-        ModifierSizeFraction.objects.create(
-            lane=ModifierLane.DAMAGE, size=ModifierSize.LARGE, fraction=Decimal("0.600")
-        )
-
-        self.migration.derive_values_from_fractions(django_apps, None)
-
-        fractions = dict(
-            ModifierSizeFraction.objects.filter(lane=ModifierLane.DAMAGE).values_list(
-                "size", "fraction"
-            )
-        )
-        self.assertEqual(fractions[ModifierSize.LARGE], Decimal("0.600"))
-        self.assertEqual(fractions[ModifierSize.MINOR], Decimal("0.125"))
-        self.assertEqual(ModifierLevelBaseline.objects.filter(lane=ModifierLane.DAMAGE).count(), 30)
-        # Large at level 6 is 0.6 x the 8-point width: the migrated lane still values it.
-        self.assertEqual(load_value_table(ModifierLane.DAMAGE).value(6, ModifierSize.LARGE), 5)
-
-    def test_a_database_with_no_value_rows_is_untouched(self) -> None:
-        self.migration.derive_values_from_fractions(django_apps, None)
-
-        self.assertFalse(ModifierSizeFraction.objects.exists())
-        self.assertFalse(ModifierLevelBaseline.objects.exists())
