@@ -168,10 +168,11 @@ def _ladder_top_rank(baselines: BaselineTable, tiers: TierTable | None, authored
 
     The top level's strength is its baseline plus its tier bonus (``LevelTier``), which sits
     ``ceil(bonus / width)`` ranks above the top level's own rank. ``HEADROOM_RANKS`` more sit
-    above that, so the hardest GM word has a rank at the top level (#5405). With no width to
-    measure in, the ladder ends at its highest authored rank.
+    above that, so the hardest GM word has a rank at the top level (#5405). The ladder ends
+    at its highest authored rank when there is no width to measure in, or when no baseline
+    row covers the next rank above it.
     """
-    if len(baselines.levels) < _MIN_ROWS_FOR_WIDTH:
+    if len(baselines.levels) < _MIN_ROWS_FOR_WIDTH or authored_top + 1 < baselines.levels[0]:
         return authored_top
     top_level = baselines.levels[-1]
     width = baselines.width(top_level)
