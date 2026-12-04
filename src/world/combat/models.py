@@ -3174,10 +3174,8 @@ class FleeConfig(SharedMemoryModel):
     )
     base_difficulty_level = models.PositiveSmallIntegerField(
         default=FLEE_BASE_DIFFICULTY_LEVEL,
-        help_text=(
-            "Flee difficulty before opponent-tier modifiers. Authored as a level (0 = "
-            "no difficulty): the roll meets that level's baseline."
-        ),
+        verbose_name="Levels above the strongest opponent",
+        help_text="0 means the strongest opponent's own level.",
     )
     consequence_pool = models.ForeignKey(
         CONSEQUENCE_POOL_MODEL,
