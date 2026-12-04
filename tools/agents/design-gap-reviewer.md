@@ -57,7 +57,10 @@ that may be stale. Cite `file:line` for every claim about what the code does.
    player is told.
 6. **What a player would do.** Take the part of someone who wants to win under the
    new rules. Say what choice becomes always right, never worth making, or free to
-   abuse, and who else at the table pays for it.
+   abuse, and who else at the table pays for it. Leave out deliberate, obvious
+   gaming that staff would simply ban a player for, such as ending and restarting
+   a scene to reroll a once-per-scene check. Keep what an honest player can do by
+   accident, and anything that leaks what another player may not see.
 7. **What must exist first.** Content staff have to author, settings that are
    unset by default, production rows nobody checked, and what the game does until
    they are filled.
