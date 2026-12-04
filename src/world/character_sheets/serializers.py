@@ -109,13 +109,9 @@ from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import held_distinction_sort_key
 from world.forms.models import (
     Build,
-    CharacterForm,
-    CharacterFormValue,
-    FormType,
     PersonaTraitDescriptor,
 )
 from world.forms.services.striking import striking_features
-from world.forms.types import described_value
 from world.game_clock.serializers import IcDateDisplayField
 from world.game_clock.services import format_ic_month_day
 from world.items.models import EquippedItem, ItemFacet, ItemInstance
@@ -504,17 +500,7 @@ def _build_identity(
 
 _APPEARANCE_SELECT_RELATED: tuple[str, ...] = ("build",)
 _APPEARANCE_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
-    Prefetch(
-        "forms",
-        queryset=CharacterForm.objects.filter(form_type=FormType.TRUE).prefetch_related(
-            Prefetch(
-                "values",
-                queryset=CharacterFormValue.objects.select_related("trait", "option"),
-                to_attr="cached_values",
-            )
-        ),
-        to_attr="cached_true_forms",
-    ),
+    "form_state__active_form",
     "form_state__active_fake_overlay",
 )
 
@@ -676,45 +662,44 @@ def _resolve_presented_identity(
     )
 
 
-def _resolve_disguise_form_traits(
-    form_state: Any,
-    privileged: bool,
-    descriptors: dict[int, str],
-    form_traits: list[FormTraitEntry],
+def _build_form_traits(
+    sheet: CharacterSheet, active: Persona | None, *, reveal_identity: bool, privileged: bool
 ) -> list[FormTraitEntry]:
-    # Disguise concealment (#1272): a non-privileged viewer of a disguised face sees
-    # the overlay's traits (not the real form's), filtered by the overlay's level.
-    # Gated on ``privileged`` only — a disguise overlay can be active even when the
-    # presented face is the primary persona (reveal_identity=True for a public face).
-    from world.forms.models import ConcealmentLevel  # noqa: PLC0415
+    """The sheet's trait list, composed by the one appearance resolver (#5403).
 
-    if privileged or form_state is None or form_state.active_fake_overlay_id is None:
-        return form_traits
-    overlay = form_state.active_fake_overlay
-    if overlay.concealment_level == ConcealmentLevel.FULL:
-        return []
-    # DESCRIPTOR and NONE both show the overlay's traits; DESCRIPTOR hides
-    # the descriptor (shows only the normalized value).
-    show_descriptors = overlay.concealment_level == ConcealmentLevel.NONE
-    overlay_values = overlay.values.select_related("trait", "option").order_by("trait__sort_order")
-    return [
-        FormTraitEntry(
-            trait=v.trait.display_name,
-            value=described_value(
-                v.option.display_name,
-                descriptors.get(v.trait_id, "") if show_descriptors else "",
-            ),
+    The owner and staff read the real body. So does a viewer who has seen through a mask
+    that has no kit disguise over it. Everyone else reads what the face shows.
+    """
+    from world.forms.services.appearance import presented_traits, real_traits  # noqa: PLC0415
+
+    form_state = sheet.form_state_or_none
+    disguised = form_state is not None and form_state.active_fake_overlay_id is not None
+    seen_through = (
+        reveal_identity
+        and not disguised
+        and active is not None
+        and active.persona_type != PersonaType.PRIMARY
+    )
+    if privileged or seen_through:
+        primary = next(
+            (p for p in sheet.cached_personas if p.persona_type == PersonaType.PRIMARY), None
         )
-        for v in overlay_values
-    ]
+        traits = real_traits(
+            sheet, descriptors=primary.cached_trait_descriptors if primary is not None else []
+        )
+    else:
+        traits = presented_traits(
+            sheet,
+            persona=active,
+            descriptors=active.cached_trait_descriptors if active is not None else [],
+        )
+    return [FormTraitEntry(trait=t.trait_display, value=t.display) for t in traits]
 
 
 def _build_appearance(
     sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
 ) -> AppearanceSection:
-    """Build the appearance section: normalized TRUE-form traits, each followed by the
-    active persona's descriptor in brackets when it has one (``described_value``, #5283),
-    mirroring the telnet ``item_data`` composition.
+    """Build the appearance section. The trait list is the one resolver's (#5403).
 
     Identity gating (#1325):
 
@@ -725,39 +710,14 @@ def _build_appearance(
     - **Free-text ``description`` shows only when ``reveal_identity``.** A mask must not
       leak prose that names height, scars, or hair ("a tall auburn-haired woman…"); a viewer
       who has not seen through it reads the mask's own description instead (#4033).
-    - ``form_traits`` already reduce to the generic option name unless the *presented*
-      persona supplies a descriptor (a base mask shows "red", not "flowing crimson"); a
-      richer disguise overlay supplying its own descriptors is the disguise system's job.
 
-    Disguise concealment (#1272): when a non-privileged viewer sees a face wearing a
-    disguise overlay, the overlay's ``concealment_level`` controls what shows:
-    - ``NONE``: the overlay's traits + descriptors (the existing overlay behavior).
-    - ``DESCRIPTOR``: the overlay's normalized values, descriptors hidden.
-    - ``FULL``: no traits at all — an empty list.
-
-    One query (the ``HeightBand`` range lookup); otherwise reads prefetched forms + personas.
+    Reads prefetched form state and personas.
     """
     from world.forms.services import get_height_band  # noqa: PLC0415
 
     active = _resolve_active_persona(sheet)
-    descriptors: dict[int, str] = (
-        {d.trait_id: d.text for d in active.cached_trait_descriptors} if active is not None else {}
-    )
-
-    true_forms: list[CharacterForm] = sheet.cached_true_forms
-    if true_forms:
-        form_traits: list[FormTraitEntry] = [
-            FormTraitEntry(
-                trait=fv.trait.display_name,
-                value=described_value(fv.option.display_name, descriptors.get(fv.trait_id, "")),
-            )
-            for fv in true_forms[0].cached_values
-        ]
-    else:
-        form_traits = []
-
-    form_traits = _resolve_disguise_form_traits(
-        sheet.form_state_or_none, privileged, descriptors, form_traits
+    form_traits = _build_form_traits(
+        sheet, active, reveal_identity=reveal_identity, privileged=privileged
     )
 
     true_height = sheet.true_height_inches
@@ -1596,7 +1556,7 @@ _PERSONAS_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
             # overlay the active face's descriptors at zero extra queries.
             Prefetch(
                 "trait_descriptors",
-                queryset=PersonaTraitDescriptor.objects.select_related("trait"),
+                queryset=PersonaTraitDescriptor.objects.select_related("trait", "option"),
                 to_attr="cached_trait_descriptors",
             ),
             # #3648 - the identity section's held-vacancy read (_resolve_vacancy).

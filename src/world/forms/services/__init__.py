@@ -25,10 +25,16 @@ from world.forms.models import (
     HeightBand,
     PersonaTraitDescriptor,
     SpeciesFormTrait,
-    TemporaryFormChange,
+)
+from world.forms.services.appearance import (
+    body_values,
+    get_height_band,
+    presented_traits,
+    real_traits,
+    walk_species_chain,
 )
 from world.forms.services.transformation import SCALE
-from world.forms.types import PresentedTrait, described_value
+from world.forms.types import PresentedTrait
 from world.magic.constants import AcquisitionOrigin
 from world.magic.models import CharacterTechnique
 from world.mechanics.models import CharacterModifier, ModifierSource
@@ -103,32 +109,11 @@ _NO_ACTIVE_ALT_SELF_MSG = "No active alternate self to revert"
 
 
 def get_apparent_form(character: Any) -> dict[FormTrait, FormTraitOption]:
-    """
-    Get the apparent form for a character, combining active form with temporaries.
-
-    Returns a dict mapping FormTrait to FormTraitOption for display.
-    """
-    # Get active form values
-    try:
-        form_state = character.form_state
-        active_form = form_state.active_form
-    except CharacterFormState.DoesNotExist:
+    """The body as it is now: the active form plus temporary changes, trait to option."""
+    sheet = character.character_sheet
+    if sheet is None:
         return {}
-
-    if not active_form:
-        return {}
-
-    # Build base values from active form
-    base_values: dict[FormTrait, FormTraitOption] = {
-        value.trait: value.option for value in active_form.values.select_related("trait", "option")
-    }
-
-    # Overlay active temporary changes (filter on active() first, then by character)
-    temp_changes = TemporaryFormChange.objects.active().filter(character_id=character.pk)
-    for change in temp_changes.select_related("trait", "option"):
-        base_values[change.trait] = change.option
-
-    return base_values
+    return {value.trait: value.option for value in body_values(sheet).values()}
 
 
 def switch_form(character: Any, target_form: CharacterForm) -> None:
@@ -548,19 +533,6 @@ def _revert(sheet: CharacterSheet, active: ActiveAlternateSelf) -> None:
     )
 
 
-def _walk_species_chain(species: Species) -> list[Species]:
-    """Return [species, parent, grandparent, ...] walking the parent chain.
-
-    Mirrors ``world.species.services._species_and_ancestors``; duplicated
-    locally to avoid a cross-app services import.
-    """
-    chain, node = [], species
-    while node is not None:
-        chain.append(node)
-        node = node.parent
-    return chain
-
-
 def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOption]]:
     """
     Get available form trait options for character creation.
@@ -582,7 +554,7 @@ def get_cg_form_options(species: Species) -> dict[FormTrait, list[FormTraitOptio
     result: dict[FormTrait, list[FormTraitOption]] = {}
 
     # Get traits available for this species (and ancestors) in CG
-    species_pks = [s.pk for s in _walk_species_chain(species)]
+    species_pks = [s.pk for s in walk_species_chain(species)]
     species_traits = (
         SpeciesFormTrait.objects.filter(species_id__in=species_pks, is_available_in_cg=True)
         .select_related("trait")
@@ -920,121 +892,19 @@ def remove_disguise(character: Any) -> None:
     form_state.save(update_fields=["active_fake_overlay", "overlay_kind", "applied_kit_instance"])
 
 
-def _form_to_present(character: Any, *, pierced: bool) -> CharacterForm | None:
-    """The form a viewer actually sees (#1110).
-
-    An active fake overlay is shown until the viewer pierces it (or it's the owner/staff
-    ground-truth read, ``pierced=True``); otherwise the real form. Falls back to the true form
-    when no explicit real-form slot is set.
-    """
-    form_state = character.form_state_or_none
-    if form_state is not None and not pierced and form_state.active_fake_overlay_id is not None:
-        return form_state.active_fake_overlay
-    try:
-        return _true_form(character)
-    except CharacterForm.DoesNotExist:
-        return None
-
-
 def get_presented_appearance(character: Any, *, pierced: bool = False) -> list[PresentedTrait]:
-    """Compose what a viewer sees: the presented form's normalized traits overlaid with the
-    active persona's descriptors. The single source for telnet and web (replacing the legacy
-    Characteristic read and the TRUE-form-only web read).
+    """The form traits a viewer reads, for telnet and web.
 
-    When the character wears a **fake overlay** (#1110) and the viewer hasn't ``pierced`` it, the
-    overlay's traits are presented over the preserved real form. The owner/staff ground-truth read
-    passes ``pierced=True`` to ignore overlays. The pierce *contest* (perception/dispel) lives in
-    the senior dev's domain; this read just takes its outcome.
-
-    The overlay's ``concealment_level`` (#1272) controls what an unpierced viewer sees:
-    - ``NONE``: full trait + descriptor (the existing behavior).
-    - ``DESCRIPTOR``: normalized value visible, player-authored descriptor hidden.
-    - ``FULL``: traits hidden entirely — an empty list is returned.
+    A thin name over the one resolver (``world.forms.services.appearance``). ``pierced`` is the
+    owner's and staff's read of the real body, with no mask, kit or cover.
     """
-    # Lazy imports avoid a forms<->scenes import cycle at module load.
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    form = _form_to_present(character, pierced=pierced)
-    if form is None:
-        return []
-
-    # Full concealment: an unpierced viewer sees nothing (#1272).
-    form_state = character.form_state_or_none
-    if (
-        not pierced
-        and form_state is not None
-        and form_state.active_fake_overlay_id is not None
-        and form_state.active_fake_overlay.concealment_level == ConcealmentLevel.FULL
-    ):
-        return []
-
-    # Descriptor concealment: blank the descriptor so only the normalized value shows (#1272).
-    hide_descriptors = (
-        not pierced
-        and form_state is not None
-        and form_state.active_fake_overlay_id is not None
-        and form_state.active_fake_overlay.concealment_level == ConcealmentLevel.DESCRIPTOR
-    )
-
-    descriptors: dict[int, str] = {}
     sheet = character.character_sheet
-    if sheet is not None and not hide_descriptors:
-        try:
-            persona = active_persona_for_sheet(sheet)
-        except Persona.DoesNotExist:
-            persona = None
-        if persona is not None:
-            descriptors = {
-                row.trait_id: row.text
-                for row in PersonaTraitDescriptor.objects.filter(persona=persona)
-            }
-
-    # Blend components (#2632): one query, keyed by value pk — deliberately NOT
-    # a prefetch onto the identity-mapped CharacterFormValue instances. A
-    # blended value renders its ACTUAL components ("Red-Green") as the
-    # normalized form, so descriptor concealment still tells the honest,
-    # witness-visible truth without the distinctive prose.
-    from world.forms.models import FormValueComponent  # noqa: PLC0415
-
-    components_by_value: dict[int, list[str]] = {}
-    for comp in (
-        FormValueComponent.objects.filter(value__form=form)
-        .select_related("option")
-        .order_by("value_id", "sort_order")
-    ):
-        components_by_value.setdefault(comp.value_id, []).append(comp.option.display_name)
-
-    presented: list[PresentedTrait] = []
-    for value in form.values.select_related("trait", "option").order_by("trait__sort_order"):
-        text = descriptors.get(value.trait_id, "")
-        component_names = components_by_value.get(value.pk)
-        normalized = "-".join(component_names) if component_names else value.option.display_name
-        presented.append(
-            PresentedTrait(
-                trait_name=value.trait.name,
-                trait_display=value.trait.display_name,
-                normalized=normalized,
-                descriptor=text,
-                display=described_value(normalized, text),
-            )
-        )
-    return presented
+    if sheet is None:
+        return []
+    return real_traits(sheet) if pierced else presented_traits(sheet)
 
 
 # --- Height/Build Service Functions ---
-
-
-def get_height_band(height_inches: int) -> HeightBand | None:
-    """
-    Get the HeightBand for a given height in inches.
-
-    Returns None if no band matches the height.
-    """
-    return HeightBand.objects.filter(
-        min_inches__lte=height_inches,
-        max_inches__gte=height_inches,
-    ).first()
 
 
 def calculate_weight(height_inches: int, build: Build) -> int:

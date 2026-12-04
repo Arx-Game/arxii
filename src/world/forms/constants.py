@@ -13,6 +13,25 @@ from django.db import models
 # 2026-07-03 ruling.
 IDENTIFICATION_CHECK_TYPE_NAME = "Identification"
 
+# What a details box line reads when the face never filled it in (#5403).
+UNKNOWN_VALUE = "???"
+
+# The pronouns of a persona or kit that names none (#5403, call 72): subject, object,
+# possessive, as CharacterSheet's own pronoun columns default.
+DEFAULT_PRONOUNS = ("they", "them", "their")
+
+# The form traits every details box lists after Height, as (FormTrait.name, line label).
+BOX_TRAIT_LABELS = (("eye_color", "Eyes"), ("hair_color", "Hair"), ("skin_tone", "Skin"))
+
+
+class BoxField(models.TextChoices):
+    """The details box lines that are not form traits. The value is the line's detail key."""
+
+    SPECIES = "species", "Species"
+    GENDER = "gender", "Gender"
+    AGE = "age", "Age"
+    HEIGHT = "height", "Height"
+
 
 class TransformationCause(models.TextChoices):
     """Why a transformation happened, passed to ``trigger_transformation`` (#5347).

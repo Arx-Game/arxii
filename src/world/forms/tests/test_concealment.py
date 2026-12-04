@@ -53,13 +53,19 @@ class ConcealmentTelnetTests(TestCase):
         }
         return presented.get("hair_color")
 
-    def test_none_concealment_shows_descriptor(self):
+    def test_a_kit_filled_line_drops_the_words_about_what_it_covers(self):
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.NONE)
         trait = self._hair()
+        assert trait.display == "Blonde"
+        assert trait.descriptor == ""
+
+    def test_none_concealment_shows_descriptor_on_a_line_the_kit_leaves_blank(self):
+        blank = CharacterFormFactory(
+            character=self.sheet, form_type=FormType.DISGUISE, is_player_created=True
+        )
+        apply_disguise(self.character, blank, concealment_level=ConcealmentLevel.NONE)
         # The value, then the description in brackets (#5283).
-        assert trait.display == "Blonde (Flowing Crimson)"
-        assert trait.descriptor == "Flowing Crimson"
-        assert trait.normalized == "Blonde"
+        assert self._hair().display == "Red (Flowing Crimson)"
 
     def test_descriptor_concealment_hides_descriptor_shows_value(self):
         apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.DESCRIPTOR)

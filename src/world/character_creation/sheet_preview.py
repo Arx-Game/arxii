@@ -793,7 +793,8 @@ def _appearance(plan: _Plan) -> AppearanceSection:
                 trait=trait.display_name,
                 value=described_value(option.display_name, descriptors.get(trait.name, "")),
             )
-            for trait, option in selections.items()
+            # The in-game sheet lists traits in their own order.
+            for trait, option in sorted(selections.items(), key=lambda pair: pair[0].sort_order)
         ],
         striking_features=[
             StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)

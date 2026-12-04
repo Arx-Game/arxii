@@ -5,7 +5,10 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import Gender
+    from world.forms.models import HeightBand
     from world.scenes.models import PersonaDiscovery
+    from world.species.models import Species
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,89 @@ def described_value(value: str, description: str) -> str:
     """
     description = description.strip()
     return f"{value} ({description})" if description else value
+
+
+def trait_detail_key(trait_id: int) -> str:
+    """The detail key of one form trait. The fixed lines use ``BoxField`` values."""
+    return f"trait:{trait_id}"
+
+
+@dataclass(frozen=True)
+class AppearanceReveal:
+    """What one viewer has turned up about one face (#5403).
+
+    ``keys`` are detail keys (``BoxField`` values and ``trait_detail_key``). A key reveals a
+    value the face changed, or a feature its persona or kit says is hidden. It never reveals
+    what only clothing covers. ``everything`` is the owner's and staff's read: every key,
+    clothing included.
+    """
+
+    keys: frozenset[str] = frozenset()
+    everything: bool = False
+
+    def shows(self, key: str) -> bool:
+        return self.everything or key in self.keys
+
+
+NOTHING_REVEALED = AppearanceReveal()
+
+
+@dataclass(frozen=True)
+class ShownPronouns:
+    """The pronoun forms a face goes by, as the sheet or the ``Pronouns`` row stores them."""
+
+    subject: str
+    object: str
+    possessive: str
+
+
+@dataclass(frozen=True)
+class FaceClaims:
+    """The species, gender, age, height and pronouns one face presents. None is unfilled."""
+
+    species: Species | None
+    gender: Gender | None
+    age: int | None
+    height_band: HeightBand | None
+    pronouns: ShownPronouns
+
+
+@dataclass(frozen=True)
+class BoxLine:
+    """One line of the details box.
+
+    ``value`` is what the face shows (``???`` when unfilled or hidden). It is empty only on a
+    line that exists because of the viewer's reveal. ``real`` is the real value to draw beside
+    it, empty unless this viewer revealed it and it differs.
+    """
+
+    key: str
+    label: str
+    value: str
+    real: str = ""
+
+
+@dataclass(frozen=True)
+class OddityLine:
+    """One line under Oddities. ``revealed`` marks a line only this viewer's reveal shows."""
+
+    key: str
+    text: str
+    revealed: bool = False
+
+
+@dataclass(frozen=True)
+class Appearance:
+    """What one viewer reads of one character.
+
+    ``traits`` is every form trait the face visibly shows (the sheet and telnet list). It never
+    carries a revealed value; those are on ``box`` and ``oddities`` alone.
+    """
+
+    box: list[BoxLine]
+    oddities: list[OddityLine]
+    traits: list[PresentedTrait]
+    claims: FaceClaims
 
 
 @dataclass(frozen=True)

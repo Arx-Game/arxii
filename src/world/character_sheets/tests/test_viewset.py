@@ -2915,8 +2915,9 @@ class TestCharacterSheetQueryCount(TestCase):
                identity-mapped RosterEntry's cached_tenures, and Django skips a
                to_attr prefetch whose attribute already exists.)
          6.    path_history
-         7.    character forms (TRUE filter)
-         8.    character form values (traits + options)
+         7.    the body's form values (traits + options), read by the appearance
+               resolver (#5403)
+         8.    the body's temporary changes, read by the same resolver
         9.    character trait_values (stats)
         10.    character skill ratings (skill-type trait_values)
         11.    character specialization_values
@@ -3259,11 +3260,12 @@ class TestPrefetchCompleteness(TestCase):
         with self.assertNumQueries(0):
             _build_identity(sheet)
 
-    def test_appearance_two_queries(self) -> None:
-        # 2 queries, each constant whatever the form or trait count: the HeightBand range
-        # lookup for the coarse band label (#1325), and the striking features (#5283).
+    def test_appearance_four_queries(self) -> None:
+        # 4 queries, each constant whatever the form or trait count: the body's form values
+        # and its temporary changes (#5403, the one appearance resolver), the HeightBand
+        # range lookup for the coarse band label (#1325), and the striking features (#5283).
         sheet = self._get_sheet()
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(4):
             _build_appearance(sheet, reveal_identity=True, privileged=True)
 
     def test_stats_zero_queries(self) -> None:

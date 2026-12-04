@@ -1,0 +1,711 @@
+"""The one appearance resolver (#5403): what a character looks like to a viewer.
+
+Every reader of a body or a face reads it here. A face is composed in layers:
+
+- **A kit disguise** (``CharacterFormState.active_fake_overlay``) lays over the persona being
+  worn. A line the kit leaves blank shows what the persona shows.
+- **The persona.** The PRIMARY face reads the character sheet and the body. Any other face
+  reads its own ``DetailsBox`` and ``PersonaTraitDescriptor`` rows, and an unfilled line is
+  unknown: nothing is copied from the sheet.
+- **The body** (the active form plus temporary changes). A feature (``TraitType.FEATURE``) is
+  a physical part, so it shows on every face unless hidden. A changed value (shapeshift or
+  temporary change) shows wherever the face claims nothing.
+
+A trait is hidden by a ``HiddenFeature`` row or by clothing over its ``body_region``. A
+feature the shown species is not offered in character creation is an oddity.
+
+The real values are read only when the viewer's ``AppearanceReveal`` asks for them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from world.forms.constants import BOX_TRAIT_LABELS, DEFAULT_PRONOUNS, UNKNOWN_VALUE, BoxField
+from world.forms.models import (
+    CharacterForm,
+    CharacterFormValue,
+    ConcealmentLevel,
+    DetailsBox,
+    FormTrait,
+    FormTraitOption,
+    FormType,
+    FormValueComponent,
+    HeightBand,
+    HiddenFeature,
+    PersonaTraitDescriptor,
+    SpeciesFormTrait,
+    TemporaryFormChange,
+    TraitType,
+)
+from world.forms.types import (
+    NOTHING_REVEALED,
+    Appearance,
+    AppearanceReveal,
+    BoxLine,
+    FaceClaims,
+    OddityLine,
+    PresentedTrait,
+    ShownPronouns,
+    described_value,
+    trait_detail_key,
+)
+from world.scenes.constants import PersonaType
+from world.species.models import Species
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.scenes.models import Persona
+
+
+@dataclass(frozen=True)
+class BodyValue:
+    """One trait of the body as it is now. ``changed`` means it differs from the true form."""
+
+    trait: FormTrait
+    option: FormTraitOption
+    label: str
+    changed: bool
+
+
+@dataclass(frozen=True)
+class _Shown:
+    """One trait as a face fills it: a value, the player's words, or both."""
+
+    trait: FormTrait
+    value: str
+    words: str
+
+    def presented(self) -> PresentedTrait:
+        return PresentedTrait(
+            trait_name=self.trait.name,
+            trait_display=self.trait.display_name,
+            normalized=self.value,
+            descriptor=self.words,
+            display=described_value(self.value, self.words) if self.value else self.words,
+        )
+
+
+@dataclass(frozen=True)
+class _Face:
+    """The layers one face is composed from."""
+
+    primary: bool
+    overlay: CharacterForm | None
+    concealment: str
+    persona_box: DetailsBox | None
+    kit_box: DetailsBox | None
+    rows: dict[int, PersonaTraitDescriptor]
+    kit: dict[int, BodyValue]
+    hidden: frozenset[int]
+
+    @property
+    def full(self) -> bool:
+        """The strongest concealment: nothing of the face or the body is filled in."""
+        return self.overlay is not None and self.concealment == ConcealmentLevel.FULL
+
+
+def walk_species_chain(species: Species) -> list[Species]:
+    """Return [species, parent, grandparent, ...] walking the parent chain.
+
+    Mirrors ``world.species.services._species_and_ancestors``; duplicated
+    locally to avoid a cross-app services import.
+    """
+    chain, node = [], species
+    while node is not None:
+        chain.append(node)
+        node = node.parent
+    return chain
+
+
+def get_height_band(height_inches: int) -> HeightBand | None:
+    """
+    Get the HeightBand for a given height in inches.
+
+    Returns None if no band matches the height.
+    """
+    return HeightBand.objects.filter(
+        min_inches__lte=height_inches,
+        max_inches__gte=height_inches,
+    ).first()
+
+
+# --- The body ---
+
+
+def _form_values(**filters: object) -> list[CharacterFormValue]:
+    return list(
+        CharacterFormValue.objects.filter(**filters)
+        .select_related("trait", "option")
+        .order_by("trait__sort_order", "pk")
+    )
+
+
+def _labels(values: list[CharacterFormValue]) -> dict[int, str]:
+    """Each value's label by trait id, a blend reading as its components (#2632).
+
+    Queried by value pk and not prefetched onto the identity-mapped values. Only a value
+    holding its trait's composite option has components, so a body with no blend costs
+    nothing here.
+    """
+    blended = [v.pk for v in values if v.option_id == v.trait.composite_option_id]
+    components: dict[int, list[str]] = {}
+    if blended:
+        rows = (
+            FormValueComponent.objects.filter(value_id__in=blended)
+            .select_related("option")
+            .order_by("value_id", "sort_order")
+        )
+        for row in rows:
+            components.setdefault(row.value_id, []).append(row.option.display_name)
+    return {
+        v.trait_id: "-".join(components[v.pk]) if v.pk in components else v.option.display_name
+        for v in values
+    }
+
+
+def body_values(sheet: CharacterSheet) -> dict[int, BodyValue]:
+    """The body as it is now, by trait id: the active form plus temporary changes."""
+    state = sheet.form_state_or_none
+    active = state.active_form if state is not None else None
+    shifted = active is not None and active.form_type != FormType.TRUE
+    if active is None:
+        values = _form_values(form__character_id=sheet.pk, form__form_type=FormType.TRUE)
+    else:
+        values = _form_values(form=active)
+    changes = list(
+        TemporaryFormChange.objects.active()
+        .filter(character_id=sheet.pk)
+        .select_related("trait", "option")
+        .order_by("created_at", "pk")
+    )
+
+    true_options = {v.trait_id: v.option_id for v in values}
+    if shifted:
+        true_options = {
+            v.trait_id: v.option_id
+            for v in _form_values(form__character_id=sheet.pk, form__form_type=FormType.TRUE)
+        }
+
+    labels = _labels(values)
+    body = {
+        v.trait_id: BodyValue(
+            trait=v.trait,
+            option=v.option,
+            label=labels[v.trait_id],
+            changed=true_options.get(v.trait_id) != v.option_id,
+        )
+        for v in values
+    }
+    for change in changes:
+        body[change.trait_id] = BodyValue(
+            trait=change.trait,
+            option=change.option,
+            label=change.option.display_name,
+            changed=true_options.get(change.trait_id) != change.option_id,
+        )
+    return body
+
+
+def presented_form(character_sheet: CharacterSheet, *, pierced: bool) -> CharacterForm | None:
+    """The one form whose body-bound rows (markings) a viewer sees (#1110).
+
+    A kit overlay until it is pierced, else the active form, else the true form.
+    """
+    state = character_sheet.form_state_or_none
+    if state is not None:
+        if not pierced and state.active_fake_overlay is not None:
+            return state.active_fake_overlay
+        if state.active_form is not None:
+            return state.active_form
+    return CharacterForm.objects.filter(
+        character_id=character_sheet.pk, form_type=FormType.TRUE
+    ).first()
+
+
+# --- The face ---
+
+
+def _active_persona(sheet: CharacterSheet) -> Persona | None:
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    try:
+        return active_persona_for_sheet(sheet)
+    except Persona.DoesNotExist:
+        return None
+
+
+def _box(**filters: object) -> DetailsBox | None:
+    return (
+        DetailsBox.objects.filter(**filters)
+        .select_related("shown_species", "shown_gender", "shown_pronouns", "shown_height_band")
+        .first()
+    )
+
+
+def _face(
+    sheet: CharacterSheet,
+    persona: Persona | None,
+    descriptors: Sequence[PersonaTraitDescriptor] | None,
+) -> _Face:
+    primary = persona is None or persona.persona_type == PersonaType.PRIMARY
+    state = sheet.form_state_or_none
+    overlay = state.active_fake_overlay if state is not None else None
+    if descriptors is None:
+        descriptors = (
+            list(PersonaTraitDescriptor.objects.filter(persona=persona).select_related("trait"))
+            if persona is not None
+            else []
+        )
+    persona_box = None if primary else _box(persona=persona)
+    kit_box = _box(disguise_form=overlay) if overlay is not None else None
+    kit_values = _form_values(form=overlay) if overlay is not None else []
+    kit_labels = _labels(kit_values)
+    kit = {
+        v.trait_id: BodyValue(v.trait, v.option, kit_labels[v.trait_id], changed=True)
+        for v in kit_values
+    }
+
+    persona_hidden: set[int] = set()
+    kit_hidden: set[int] = set()
+    box_ids = [box.pk for box in (persona_box, kit_box) if box is not None]
+    if box_ids:
+        for box_id, trait_id in HiddenFeature.objects.filter(
+            box_id__in=box_ids, trait__isnull=False
+        ).values_list("box_id", "trait_id"):
+            if persona_box is not None and box_id == persona_box.pk:
+                persona_hidden.add(trait_id)
+            else:
+                kit_hidden.add(trait_id)
+
+    return _Face(
+        primary=primary,
+        overlay=overlay,
+        concealment=overlay.concealment_level if overlay is not None else ConcealmentLevel.NONE,
+        persona_box=persona_box,
+        kit_box=kit_box,
+        rows={row.trait_id: row for row in descriptors},
+        kit=kit,
+        # A part the kit fills is the kit's part, so the persona's way of hiding the one
+        # underneath does not hide it.
+        hidden=frozenset(kit_hidden | (persona_hidden - kit.keys())),
+    )
+
+
+def _fill(face: _Face, trait_id: int, body: BodyValue | None) -> _Shown | None:
+    """What ``face`` shows for one trait, before hiding. None is unfilled."""
+    if face.full:
+        return None
+    if trait_id in face.kit:
+        # The persona's words describe what the kit covers, so they do not follow.
+        kit = face.kit[trait_id]
+        return _Shown(kit.trait, kit.label, "")
+    row = face.rows.get(trait_id)
+    words = row.text.strip() if row is not None else ""
+    if face.overlay is not None and face.concealment == ConcealmentLevel.DESCRIPTOR:
+        words = ""
+    if face.primary:
+        if body is None:
+            return None
+        # The words describe the true body, not a changed one.
+        return _Shown(body.trait, body.label, "" if body.changed else words)
+    if row is not None and row.option is not None:
+        return _Shown(row.trait, row.option.display_name, words)
+    if body is not None and body.trait.trait_type == TraitType.FEATURE:
+        return _Shown(body.trait, body.label, words)
+    if row is not None and words:
+        return _Shown(row.trait, "", words)
+    if body is not None and body.changed:
+        return _Shown(body.trait, body.label, "")
+    return None
+
+
+def _fill_all(face: _Face, body: dict[int, BodyValue]) -> dict[int, _Shown]:
+    shown = {
+        trait_id: _fill(face, trait_id, body.get(trait_id))
+        for trait_id in body.keys() | face.kit.keys() | face.rows.keys()
+    }
+    filled = [item for item in shown.values() if item is not None]
+    filled.sort(key=lambda item: (item.trait.sort_order, item.trait.pk))
+    return {item.trait.pk: item for item in filled}
+
+
+def _real_face(rows: Sequence[PersonaTraitDescriptor]) -> _Face:
+    """The character with no mask, no kit and nothing hidden."""
+    return _Face(
+        primary=True,
+        overlay=None,
+        concealment=ConcealmentLevel.NONE,
+        persona_box=None,
+        kit_box=None,
+        rows={row.trait_id: row for row in rows},
+        kit={},
+        hidden=frozenset(),
+    )
+
+
+def _primary_rows(sheet: CharacterSheet) -> list[PersonaTraitDescriptor]:
+    return list(
+        PersonaTraitDescriptor.objects.filter(
+            persona__character_sheet_id=sheet.pk, persona__persona_type=PersonaType.PRIMARY
+        ).select_related("trait")
+    )
+
+
+def _covered_traits(sheet: CharacterSheet, traits: list[FormTrait]) -> set[int]:
+    """The ids of ``traits`` that worn clothing covers."""
+    if not any(trait.body_region for trait in traits):
+        return set()
+    from world.items.services.appearance import covered_regions  # noqa: PLC0415
+
+    regions = covered_regions(sheet.character)
+    return {trait.pk for trait in traits if trait.body_region in regions}
+
+
+# --- Species, gender, age, height, pronouns ---
+
+
+def _sheet_claims(sheet: CharacterSheet, body: dict[int, BodyValue]) -> FaceClaims:
+    band = None
+    if sheet.true_height_inches is not None:
+        extra = sum(value.option.height_modifier_inches or 0 for value in body.values())
+        band = get_height_band(sheet.true_height_inches + extra)
+    return FaceClaims(
+        species=sheet.species,
+        gender=sheet.gender,
+        age=sheet.apparent_age,
+        height_band=band,
+        pronouns=ShownPronouns(
+            sheet.pronoun_subject, sheet.pronoun_object, sheet.pronoun_possessive
+        ),
+    )
+
+
+def _unfilled_claims() -> FaceClaims:
+    return FaceClaims(None, None, None, None, ShownPronouns(*DEFAULT_PRONOUNS))
+
+
+def _over(claims: FaceClaims, box: DetailsBox) -> FaceClaims:
+    """``claims`` with every line ``box`` fills in laid over them."""
+    pronouns = box.shown_pronouns
+    return FaceClaims(
+        species=box.shown_species or claims.species,
+        gender=box.shown_gender or claims.gender,
+        age=box.shown_age if box.shown_age is not None else claims.age,
+        height_band=box.shown_height_band or claims.height_band,
+        pronouns=(
+            ShownPronouns(pronouns.subject, pronouns.object, pronouns.possessive)
+            if pronouns is not None
+            else claims.pronouns
+        ),
+    )
+
+
+def _claims(sheet: CharacterSheet, face: _Face, body: dict[int, BodyValue]) -> FaceClaims:
+    if face.full:
+        return _unfilled_claims()
+    claims = _sheet_claims(sheet, body) if face.primary else _unfilled_claims()
+    for box in (face.persona_box, face.kit_box):
+        if box is not None:
+            claims = _over(claims, box)
+    return claims
+
+
+def _field_texts(claims: FaceClaims) -> dict[str, str]:
+    return {
+        BoxField.SPECIES: claims.species.name if claims.species is not None else "",
+        BoxField.GENDER: claims.gender.display_name if claims.gender is not None else "",
+        BoxField.AGE: str(claims.age) if claims.age is not None else "",
+        BoxField.HEIGHT: (
+            claims.height_band.display_name if claims.height_band is not None else ""
+        ),
+    }
+
+
+def _species_parts(species: Species | None, traits: list[FormTrait]) -> dict[int, int]:
+    """For each of ``traits`` the species has: how many ways it can look.
+
+    A species has a part when character creation offers it to the species or an ancestor
+    (#5403, call 78). A trait missing from the result is one the species lacks.
+    """
+    if species is None or not traits:
+        return {}
+    wanted = {trait.pk: trait for trait in traits}
+    allowed: dict[int, set[int]] = {}
+    for trait_id, option_id in SpeciesFormTrait.objects.filter(
+        species_id__in=[s.pk for s in walk_species_chain(species)],
+        trait_id__in=wanted,
+        is_available_in_cg=True,
+    ).values_list("trait_id", "allowed_options"):
+        allowed.setdefault(trait_id, set())
+        if option_id is not None:
+            allowed[trait_id].add(option_id)
+    # No restriction means every option; only a feature's count is ever read.
+    open_ids = [
+        trait_id
+        for trait_id, options in allowed.items()
+        if not options and wanted[trait_id].trait_type == TraitType.FEATURE
+    ]
+    if open_ids:
+        for trait_id, option_id in FormTraitOption.objects.filter(
+            trait_id__in=open_ids
+        ).values_list("trait_id", "pk"):
+            allowed[trait_id].add(option_id)
+    return {
+        trait_id: len(options - {wanted[trait_id].unnatural_option_id})
+        for trait_id, options in allowed.items()
+    }
+
+
+def _oddity_text(trait: FormTrait, display: str) -> str:
+    if not display:
+        return ""
+    return trait.oddity_line or f"{trait.display_name}: {display}"
+
+
+# --- The view ---
+
+
+@dataclass(frozen=True)
+class _Reading:
+    """One viewer's read of a face's traits."""
+
+    visible: dict[int, PresentedTrait]
+    real: dict[int, _Shown]
+    covered: set[int]
+    hidden: frozenset[int]
+    shows: Callable[[str], bool] | None
+    through_clothing: bool
+
+    def value(self, trait_id: int) -> str:
+        """What the face visibly shows for one trait, empty when nothing."""
+        shown = self.visible.get(trait_id)
+        return shown.display if shown is not None else ""
+
+    def truth(self, trait_id: int) -> str:
+        """The real value this viewer's reveal gives for one trait, empty when none."""
+        if self.shows is None or trait_id not in self.real:
+            return ""
+        if not self.shows(trait_detail_key(trait_id)):
+            return ""
+        # Clothing hides outright. A part the face says it hides is what a reveal finds.
+        clothed = trait_id in self.covered and trait_id not in self.hidden
+        if clothed and not self.through_clothing:
+            return ""
+        real = self.real[trait_id].presented().display
+        return "" if real == self.value(trait_id) else real
+
+
+def _field_lines(
+    claims: FaceClaims, real: FaceClaims | None, shows: Callable[[str], bool] | None
+) -> list[BoxLine]:
+    """Species, Gender, Age and Height. ``real`` is None when the viewer revealed nothing."""
+    real_texts = _field_texts(real) if real is not None else {}
+    lines = []
+    for field, text in _field_texts(claims).items():
+        truth = ""
+        if shows is not None and shows(field) and real_texts.get(field, text) != text:
+            truth = real_texts[field]
+        lines.append(BoxLine(field.value, field.label, text or UNKNOWN_VALUE, truth))
+    return lines
+
+
+def _box_trait_lines(
+    box_traits: list[FormTrait], parts: dict[int, int], reading: _Reading
+) -> list[BoxLine]:
+    """Eyes, Hair and Skin.
+
+    A line is there when there is a value, and reads unknown when the shown species has the
+    part but the face gives none.
+    """
+    labels = dict(BOX_TRAIT_LABELS)
+    lines = []
+    for trait in box_traits:
+        value, truth = reading.value(trait.pk), reading.truth(trait.pk)
+        if trait.pk in parts:
+            value = value or UNKNOWN_VALUE
+        if value or truth:
+            lines.append(BoxLine(trait_detail_key(trait.pk), labels[trait.name], value, truth))
+    return lines
+
+
+def _feature_lines(
+    traits: list[FormTrait], parts: dict[int, int], reading: _Reading
+) -> tuple[list[BoxLine], list[OddityLine]]:
+    """Body features: an ordinary part is a box line, a part the species lacks is an oddity.
+
+    An ordinary part that can only look one way in the species is left out.
+    """
+    box: list[BoxLine] = []
+    oddities: list[OddityLine] = []
+    labels = dict(BOX_TRAIT_LABELS)
+    for trait in traits:
+        if trait.trait_type != TraitType.FEATURE or trait.name in labels:
+            continue
+        key = trait_detail_key(trait.pk)
+        value, truth = reading.value(trait.pk), reading.truth(trait.pk)
+        if trait.pk not in parts:
+            text, real_text = _oddity_text(trait, value), _oddity_text(trait, truth)
+            if text:
+                oddities.append(OddityLine(key, text))
+            if real_text and real_text != text:
+                oddities.append(OddityLine(key, real_text, revealed=True))
+        elif parts[trait.pk] > 1 and (value or truth):
+            box.append(BoxLine(key, trait.display_name, value, truth))
+    return box, oddities
+
+
+def _view(
+    sheet: CharacterSheet,
+    persona: Persona | None,
+    descriptors: Sequence[PersonaTraitDescriptor] | None,
+    *,
+    shows: Callable[[str], bool] | None,
+    through_clothing: bool,
+) -> Appearance:
+    """Compose one face. ``shows`` None means the viewer revealed nothing."""
+    body = body_values(sheet)
+    face = _face(sheet, persona, descriptors)
+    filled = _fill_all(face, body)
+    claims = _claims(sheet, face, body)
+    real: dict[int, _Shown] = {}
+    real_claimed: FaceClaims | None = None
+    if shows is not None:
+        real = _fill_all(_real_face(_primary_rows(sheet)), body)
+        real_claimed = _sheet_claims(sheet, body)
+
+    traits = {item.trait.pk: item.trait for item in (*real.values(), *filled.values())}
+    ordered = sorted(traits.values(), key=lambda trait: (trait.sort_order, trait.pk))
+    covered = _covered_traits(sheet, ordered)
+    box_traits = _box_traits(ordered)
+    parts = _species_parts(claims.species, [*ordered, *box_traits])
+    reading = _Reading(
+        visible={
+            trait_id: item.presented()
+            for trait_id, item in filled.items()
+            if trait_id not in face.hidden and trait_id not in covered
+        },
+        real=real,
+        covered=covered,
+        hidden=face.hidden,
+        shows=shows,
+        through_clothing=through_clothing,
+    )
+    extras, oddities = _feature_lines(ordered, parts, reading)
+    return Appearance(
+        box=[
+            *_field_lines(claims, real_claimed, shows),
+            *_box_trait_lines(box_traits, parts, reading),
+            *extras,
+        ],
+        oddities=oddities,
+        traits=list(reading.visible.values()),
+        claims=claims,
+    )
+
+
+def _box_traits(known: list[FormTrait]) -> list[FormTrait]:
+    """The Eyes, Hair and Skin traits in box order, read only when ``known`` lacks one."""
+    by_name = {trait.name: trait for trait in known}
+    missing = [name for name, _label in BOX_TRAIT_LABELS if name not in by_name]
+    if missing:
+        by_name.update({t.name: t for t in FormTrait.objects.filter(name__in=missing)})
+    return [by_name[name] for name, _label in BOX_TRAIT_LABELS if name in by_name]
+
+
+# --- Public reads ---
+
+
+def resolve_appearance(
+    sheet: CharacterSheet,
+    *,
+    reveal: AppearanceReveal = NOTHING_REVEALED,
+    persona: Persona | None = None,
+    descriptors: Sequence[PersonaTraitDescriptor] | None = None,
+) -> Appearance:
+    """What a viewer who revealed ``reveal`` reads of this character.
+
+    Args:
+        sheet: the character looked at.
+        reveal: what this viewer turned up. The default is a viewer who passed nothing.
+        persona: the face being looked at; the character's active persona when None.
+        descriptors: that persona's ``PersonaTraitDescriptor`` rows, ``trait`` and ``option``
+            loaded, when the caller already holds them.
+    """
+    persona = persona or _active_persona(sheet)
+    asked = reveal.everything or bool(reveal.keys)
+    return _view(
+        sheet,
+        persona,
+        descriptors,
+        shows=reveal.shows if asked else None,
+        through_clothing=reveal.everything,
+    )
+
+
+def revealable_detail_keys(
+    sheet: CharacterSheet, *, persona: Persona | None = None
+) -> frozenset[str]:
+    """The detail keys a look could still turn up. Empty means there is nothing to reveal.
+
+    Server side only: sending the keys to a viewer would say that something is hidden.
+    """
+    appearance = _view(
+        sheet,
+        persona or _active_persona(sheet),
+        None,
+        shows=lambda _key: True,
+        through_clothing=False,
+    )
+    return frozenset(
+        [line.key for line in appearance.box if line.real]
+        + [line.key for line in appearance.oddities if line.revealed]
+    )
+
+
+def shown_claims(sheet: CharacterSheet, *, persona: Persona | None = None) -> FaceClaims:
+    """The species, gender, age, height and pronouns the face presents, without the body list."""
+    persona = persona or _active_persona(sheet)
+    face = _face(sheet, persona, [])
+    body = body_values(sheet) if face.primary and not face.full else {}
+    return _claims(sheet, face, body)
+
+
+def real_claims(sheet: CharacterSheet) -> FaceClaims:
+    """The character's own species, gender, age, height and pronouns (owner and staff)."""
+    return _sheet_claims(sheet, body_values(sheet))
+
+
+def presented_traits(
+    sheet: CharacterSheet,
+    *,
+    persona: Persona | None = None,
+    descriptors: Sequence[PersonaTraitDescriptor] | None = None,
+) -> list[PresentedTrait]:
+    """The form traits the face visibly shows: ``resolve_appearance(...).traits`` alone.
+
+    It skips the box's own reads, so a list page can call it.
+    """
+    persona = persona or _active_persona(sheet)
+    face = _face(sheet, persona, descriptors)
+    filled = _fill_all(face, body_values(sheet))
+    covered = _covered_traits(sheet, [item.trait for item in filled.values()])
+    return [
+        item.presented()
+        for trait_id, item in filled.items()
+        if trait_id not in face.hidden and trait_id not in covered
+    ]
+
+
+def real_traits(
+    sheet: CharacterSheet, *, descriptors: Sequence[PersonaTraitDescriptor] | None = None
+) -> list[PresentedTrait]:
+    """The body as it is now with the real face's words, for the owner and staff.
+
+    ``descriptors`` are the PRIMARY persona's rows when the caller already holds them.
+    """
+    rows = _primary_rows(sheet) if descriptors is None else descriptors
+    return [item.presented() for item in _fill_all(_real_face(rows), body_values(sheet)).values()]

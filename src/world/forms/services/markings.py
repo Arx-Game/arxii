@@ -71,7 +71,7 @@ def visible_markings_for(
 ) -> list[FormMarking]:
     """Markings of ``character`` visible to ``observer`` (#2985).
 
-    Resolves the *presented* form first (``_form_to_present``): an unpierced
+    Resolves the *presented* form first (``appearance.presented_form``): an unpierced
     fake overlay presents the overlay form's markings — identifying marks are
     exactly what a disguise exists to hide. MVP "unpierced" is every observer
     except self/staff, mirroring ``visible_worn_items_for``'s bypass contract;
@@ -81,11 +81,12 @@ def visible_markings_for(
 
     Missing form state or form ⇒ ``[]``, never a raise.
     """
-    from world.forms.services import _form_to_present  # noqa: PLC0415
+    from world.forms.services.appearance import presented_form  # noqa: PLC0415
     from world.items.services.appearance import covered_regions  # noqa: PLC0415
 
     bypass = observer is character or is_staff_observer(observer)
-    form = _form_to_present(character, pierced=bypass)
+    sheet = character.character_sheet
+    form = presented_form(sheet, pierced=bypass) if sheet is not None else None
     if form is None:
         return []
     markings = list(form.markings.all())
