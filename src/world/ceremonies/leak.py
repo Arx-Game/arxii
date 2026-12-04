@@ -81,9 +81,15 @@ def run_twisted_rite_leak(*, ceremony: Ceremony, officiant_sheet: "CharacterShee
 
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.level_services import scene_level  # noqa: PLC0415
 
     config = get_ceremony_config()
     room = ceremony.location.objectdb
+    # The setting's number of levels above the level of the rite's scene (#5405). A ceremony
+    # opened with no scene of its own takes the scene running in its room.
+    scene = ceremony.scene or get_active_scene(room)
+    difficulty = difficulty_points(scene_level(scene) + config.leak_detect_difficulty_level)
     # Every witness rolls with the same SENSING_MAGIC terms: read them once.
     sensing_terms = activity_skill_terms(MagicActivity.SENSING_MAGIC)
     minted = 0
@@ -99,7 +105,7 @@ def run_twisted_rite_leak(*, ceremony: Ceremony, officiant_sheet: "CharacterShee
             observer_sheet=observer_sheet,
             officiant_sheet=officiant_sheet,
             check_type=check_type,
-            difficulty=difficulty_points(config.leak_detect_difficulty_level),
+            difficulty=difficulty,
             worship_secret=worship_secret,
             sensing_terms=sensing_terms,
         ):

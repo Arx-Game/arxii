@@ -357,11 +357,8 @@ class CeremonyConfig(SharedMemoryModel):
         default=25, help_text="Tally multiplier % added per quality success level."
     )
     leak_detect_difficulty_level = models.PositiveSmallIntegerField(
-        default=2,
-        help_text=(
-            "Perception difficulty for sensing a twisted rite. Authored as a level (0 = "
-            "no difficulty): the roll meets that level's baseline."
-        ),
+        default=1,
+        help_text="0 means the scene's own level.",
     )
     devotion_per_offering_point = models.PositiveIntegerField(
         default=5,

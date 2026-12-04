@@ -372,6 +372,7 @@ def raise_court_grant(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
         get_court_grant_config,
     )
     from world.npc_services.models import NPCStanding  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     details = offer.court_grant_offer_details
     covenant = details.covenant
@@ -397,10 +398,14 @@ def raise_court_grant(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     )
 
     ease = court_grant_petition_ease(standing=standing, config=config)
+    character = persona.character_sheet.character
+    # The offer's number of levels above the level of the petitioner's scene (#5405).
     check_result = perform_check(
-        persona.character_sheet.character,
+        character,
         offer.check_type,
-        target_difficulty=difficulty_points(offer.check_difficulty_level),
+        target_difficulty=difficulty_points(
+            level_for_character_scene(character) + offer.check_difficulty_level
+        ),
         extra_modifiers=ease,
     )
     # CheckResult.success_level (world.checks.types) safely returns 0 when
@@ -410,7 +415,7 @@ def raise_court_grant(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
         standing,
         succeeded=succeeded,
         check_result=check_result,
-        character=persona.character_sheet.character,
+        character=character,
         config=config,
     )
 
