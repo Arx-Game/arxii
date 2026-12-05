@@ -72,6 +72,8 @@ from world.mechanics.constants import (
     REPUTATION_GAIN_ORGANIZATION_TARGET_NAME,
     REPUTATION_GAIN_SOCIETY_TARGET_NAME,
     REPUTATION_GAIN_TARGET_NAME,
+    REPUTATION_LOSS_CATEGORY_NAME,
+    REPUTATION_LOSS_TARGET_NAME,
     REVERIE_CATEGORY_NAME,
     REVERIE_GOALS_PER_WEEK_TARGET_NAME,
     REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME,
@@ -214,6 +216,9 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
         THREAD_COST_CATEGORY_NAME,
         THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME,
     ): LeverReading("resonance to pull a relationship thread", ReadsAs.NUMBER),
+    (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME): LeverReading(
+        "reputation lost", ReadsAs.PERCENT
+    ),
 }
 
 # Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with

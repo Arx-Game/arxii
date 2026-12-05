@@ -148,6 +148,15 @@ SOCIAL_DEFENSE_TARGET_NAMES: tuple[str, ...] = (
 THREAD_COST_CATEGORY_NAME = "thread_cost"
 THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME = "relationship_imbue_percent"
 THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME = "relationship_pull_flat"
+# Reputation lost (#5381, the card Shameless: "Every loss of renown the character takes is
+# twice as big"; only regard with a society or an organization goes down today).
+# ``reputation_loss`` / ``general`` is a percent on a NEGATIVE reputation change, +100
+# doubling it and -100 or lower leaving nothing; a loss never becomes a gain. Read in
+# ``world.societies.renown.reputation_loss_percent`` and applied exactly once to each loss
+# from play: by the two bump functions for a raw change, and by the award loops that
+# pre-scale their own changes. A staff edit, a creation seed and a ripple are not scaled.
+REPUTATION_LOSS_CATEGORY_NAME = "reputation_loss"
+REPUTATION_LOSS_TARGET_NAME = "general"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -213,6 +222,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     *((SOCIAL_DEFENSE_CATEGORY_NAME, name) for name in SOCIAL_DEFENSE_TARGET_NAMES),
     (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME),
     (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME),
+    (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values

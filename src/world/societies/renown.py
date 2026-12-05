@@ -31,6 +31,8 @@ from world.mechanics.constants import (
     REPUTATION_GAIN_ORGANIZATION_TARGET_NAME,
     REPUTATION_GAIN_SOCIETY_TARGET_NAME,
     REPUTATION_GAIN_TARGET_NAME,
+    REPUTATION_LOSS_CATEGORY_NAME,
+    REPUTATION_LOSS_TARGET_NAME,
 )
 from world.scenes.models import Persona
 from world.societies.constants import (
@@ -592,15 +594,16 @@ def _apply_archetype_reputation(inputs: _AwardInputs) -> tuple[list[int], dict[i
     aware_societies = list(Society.objects.filter(realm__in=inputs.aware_realm_ids))
     aware_society_ids = [s.pk for s in aware_societies]
     reputation_deltas: dict[int, int] = {}
-    percent = reputation_gain_percent(inputs.persona, REPUTATION_GAIN_SOCIETY_TARGET_NAME)
+    levers = ReputationLevers(inputs.persona, REPUTATION_GAIN_SOCIETY_TARGET_NAME)
     for society in aware_societies:
         rep_delta = (
             inputs.overrides[society]
             if society in inputs.overrides
             else _archetype_dot_product(inputs.archetype_list, society)
         )
-        # #4394: scaled here so the deed records what each society actually moved by.
-        rep_delta = scale_reputation_gain(rep_delta, percent)
+        # #4394, #5381: scaled here, gain or loss, so the deed records what each society
+        # actually moved by.
+        rep_delta = levers.scale(rep_delta)
         if rep_delta == 0:
             continue
         bump_society_reputation(inputs.persona, society, rep_delta, scale_gain=False)
@@ -777,16 +780,75 @@ def scale_reputation_gain(delta: int, percent: int) -> int:
     return scale_by_percent(delta, percent, floor=0)
 
 
-def _reputation_gain_for(persona: Persona, delta: int, leg_target_name: str) -> int:
-    """``scale_reputation_gain`` with the percent read for this one write.
+def reputation_loss_percent(persona: Persona) -> int:
+    """The character's reputation-loss lever, in percentage points (#5381).
+
+    The one reader of ``reputation_loss`` / ``general``. Shameless is +100: "Every loss of
+    renown the character takes is twice as big". One target covers societies and
+    organizations alike.
+    """
+    from world.mechanics.levers import lever_total  # noqa: PLC0415
+
+    return lever_total(
+        persona.character_sheet, REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME
+    )
+
+
+def scale_reputation_loss(delta: int, percent: int) -> int:
+    """A reputation ``delta`` after the loss lever: a loss is scaled, a gain never is (#5381).
+
+    The size of the loss grows or shrinks by ``percent`` with any part of a point dropped:
+    -3 at +100 is -6 and -3 at +50 is -4. At -100 or lower nothing is lost; a loss never
+    becomes a gain. A lever of 0 returns ``delta`` untouched.
+    """
+    if delta >= 0:
+        return delta
+    from world.mechanics.levers import scale_by_percent  # noqa: PLC0415
+
+    return -scale_by_percent(-delta, percent, floor=0)
+
+
+class ReputationLevers:
+    """One persona's reputation levers for a run of changes on one leg (#4394, #5381).
+
+    An award loop makes one of these and passes every change through ``scale`` before it
+    writes, so the deed records what each society actually moved by, and then writes with
+    ``scale_gain=False`` so the change is not scaled a second time. The gain percent is
+    read when this is made, as the loops always read it; the loss percent is read only
+    when the first loss arrives, so an award with no loss costs what it cost.
+    """
+
+    def __init__(self, persona: Persona, leg_target_name: str) -> None:
+        self._persona = persona
+        self._gain_percent = reputation_gain_percent(persona, leg_target_name)
+        self._loss_percent: int | None = None
+
+    def scale(self, delta: int) -> int:
+        """``delta`` after the lever for its sign: the gain lever or the loss lever."""
+        if delta > 0:
+            return scale_reputation_gain(delta, self._gain_percent)
+        if delta < 0:
+            if self._loss_percent is None:
+                self._loss_percent = reputation_loss_percent(self._persona)
+            return scale_reputation_loss(delta, self._loss_percent)
+        return 0
+
+
+def _reputation_change_for(persona: Persona, delta: int, leg_target_name: str) -> int:
+    """One raw reputation change after the lever for its sign, read for this one write.
 
     The two chokepoints every regard write goes through (``bump_society_reputation`` and
     ``bump_organization_reputation``: a stakes resolution, a reported crime, a standing
-    declaration) read it here; the award loops read the percent once and pass
-    ``scale_gain=False`` so the deed records what each society actually moved by.
+    declaration) call it for a change nobody has scaled yet: a gain takes the gain lever
+    (#4394) and a loss the loss lever (#5381). A caller whose change is already scaled
+    (the award loops, through ``ReputationLevers``), is derived from a scaled change (a
+    ripple) or is never scaled at all (a staff edit, a creation seed) passes
+    ``scale_gain=False`` and never reaches this.
     """
-    if delta <= 0:
-        return delta
+    if delta < 0:
+        return scale_reputation_loss(delta, reputation_loss_percent(persona))
+    if delta == 0:
+        return 0
     return scale_reputation_gain(delta, reputation_gain_percent(persona, leg_target_name))
 
 
@@ -801,6 +863,9 @@ def bump_society_reputation(
     which dot-products an archetype vector against principles). No-op for
     non-established personas (a TEMPORARY mask holds heat but never
     reputation) or a zero delta; otherwise returns the new clamped value.
+    With ``scale_gain`` (the default) ``delta`` is a raw change from play: a gain takes
+    the character's gain lever (#4394) and a loss their loss lever (#5381), once. Pass
+    ``scale_gain=False`` for a change already scaled or never to be scaled.
     Callers: stakes' FACTION-subject resolution writer (#1760) and the
     criminal-consequence layer, where a reported crime stings the enforcing
     society's regard (#1765). Re-evaluates the character's open beats after a
@@ -810,7 +875,7 @@ def bump_society_reputation(
     if delta == 0 or not persona.is_established_or_primary:
         return None
     if scale_gain:
-        delta = _reputation_gain_for(persona, delta, REPUTATION_GAIN_SOCIETY_TARGET_NAME)
+        delta = _reputation_change_for(persona, delta, REPUTATION_GAIN_SOCIETY_TARGET_NAME)
     if delta == 0:
         return None
     from world.societies.models import SocietyReputation  # noqa: PLC0415
@@ -850,9 +915,9 @@ def apply_archetype_society_reputation(persona: Persona, societies, archetypes) 
     if not archetype_list or not persona.is_established_or_primary:
         return {}
     applied: dict[int, int] = {}
-    percent = reputation_gain_percent(persona, REPUTATION_GAIN_SOCIETY_TARGET_NAME)
+    levers = ReputationLevers(persona, REPUTATION_GAIN_SOCIETY_TARGET_NAME)
     for society in societies:
-        delta = scale_reputation_gain(_archetype_dot_product(archetype_list, society), percent)
+        delta = levers.scale(_archetype_dot_product(archetype_list, society))
         if delta == 0:
             continue
         bump_society_reputation(persona, society, delta, scale_gain=False)
@@ -879,7 +944,10 @@ def bump_organization_reputation(  # noqa: PLR0913 - keyword-only; each is a dis
     The one writer of ``OrganizationReputation`` from play and from staff edits: a direct hit
     to a specific organization (e.g. the victim of a crime), **independent of that org's
     philosophy**. No-op for non-established personas or a zero delta; otherwise returns the new
-    clamped value.
+    clamped value. With ``scale_gain`` (the default) ``delta`` is a raw change from play: a
+    gain takes the character's gain lever (#4394) and a loss their loss lever (#5381), once.
+    ``scale_gain=False`` is for a change already scaled (an award loop), derived from one (a
+    ripple) or never scaled (a staff edit, a character-creation seed).
 
     Every change is recorded: in the same transaction an ``OrganizationReputationEvent`` stores
     the ``cause``, the amount actually applied (after the lever and the clamp), the tier before
@@ -891,7 +959,7 @@ def bump_organization_reputation(  # noqa: PLR0913 - keyword-only; each is a dis
     if delta == 0 or not persona.is_established_or_primary:
         return None
     if scale_gain:
-        delta = _reputation_gain_for(persona, delta, REPUTATION_GAIN_ORGANIZATION_TARGET_NAME)
+        delta = _reputation_change_for(persona, delta, REPUTATION_GAIN_ORGANIZATION_TARGET_NAME)
     if delta == 0:
         return None
     from world.societies.models import (  # noqa: PLC0415
@@ -1215,9 +1283,9 @@ def extend_deed_awareness(
         return list(newly_aware_ids), {}
 
     applied: dict[int, int] = {}
-    percent = reputation_gain_percent(deed.persona, REPUTATION_GAIN_SOCIETY_TARGET_NAME)
+    levers = ReputationLevers(deed.persona, REPUTATION_GAIN_SOCIETY_TARGET_NAME)
     for society in new_societies:
-        delta = scale_reputation_gain(_archetype_dot_product(archetype_list, society), percent)
+        delta = levers.scale(_archetype_dot_product(archetype_list, society))
         if delta == 0:
             continue
         bump_society_reputation(deed.persona, society, delta, scale_gain=False)

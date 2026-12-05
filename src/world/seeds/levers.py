@@ -61,6 +61,10 @@ _CATEGORY_DESCRIPTIONS = {
         "What a thread anchored on a relationship costs its owner: a percent on the points "
         "each level costs to grow, and resonance added to what pulling it costs."
     ),
+    "reputation_loss": (
+        "Percent change to reputation lost with societies and organizations. A loss "
+        "never becomes a gain."
+    ),
 }
 
 
