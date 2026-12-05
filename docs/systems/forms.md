@@ -477,7 +477,9 @@ All models registered with appropriate filters, search, and inline editing:
 - **`CharacterFormStateAdmin`** - Simple list of character-to-active-form mappings.
 - **`TemporaryFormChangeAdmin`** - Filtered by source type and duration type.
 - **`DetailsBoxAdmin`** (#5403) - Edit only (`world.admin_utils.EditOnlyAdmin`: no add, no
-  delete), with `HiddenFeature` inline, so staff can correct what a player wrote.
+  delete), with `HiddenFeature` inline, so staff can correct what a player wrote. Staff can
+  delete an inline row only when its target was deleted (no trait, marking or scar); such a
+  row keeps its persona from being removed, and nothing deletes it by itself.
 - **`PersonaTraitDescriptorAdmin`** (#5403) - Staff correct a persona's value or words.
 - **`LookOutcomeAwardAdmin`** (#5403) - The chance per hidden detail for each outcome. The
   Required content row `look-outcome-awards` reports an empty table.

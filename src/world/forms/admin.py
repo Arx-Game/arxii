@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import admin
 from django.db.models import Count, Prefetch
+from django.forms.models import BaseInlineFormSet
 
 from world.admin_utils import EditOnlyAdmin, OneRowPerFormSet
 from world.forms.models import (
@@ -336,12 +337,28 @@ class TemporaryFormChangeAdmin(admin.ModelAdmin):
     search_fields = ["character__db_key"]
 
 
+class HiddenFeatureFormSet(BaseInlineFormSet):
+    """Staff delete only a row whose target was deleted."""
+
+    def clean(self) -> None:
+        super().clean()
+        for form in self.deleted_forms:
+            row = form.instance
+            if row.trait_id or row.marking_id or row.scar_template_id:
+                msg = "Only a row with no trait, marking or mage scar can be deleted."
+                raise forms.ValidationError(msg)
+
+
 class HiddenFeatureInline(admin.TabularInline):
-    """Staff correct how a box hides something; players add and remove the rows."""
+    """Staff correct how a box hides something; players add and remove the rows.
+
+    A row whose target was deleted hides nothing and keeps its persona from being removed,
+    so staff may delete that one. Nothing deletes it by itself (#5403).
+    """
 
     model = HiddenFeature
+    formset = HiddenFeatureFormSet
     extra = 0
-    can_delete = False
     fields = ["trait", "marking", "scar_template", "how"]
     readonly_fields = ["trait", "marking", "scar_template"]
 
