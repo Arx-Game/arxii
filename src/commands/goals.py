@@ -182,9 +182,8 @@ def goal_help() -> str:
     add``, ``goal set`` and ``goal drop`` change one goal and keep the rest;
     the server checks the points against your total and the most one goal may
     hold. Goals can be changed as often as you like. A goal is private until
-    you make it a rumor or well known; ``{like.typed_plural}`` and
-    ``{struggle.typed_plural}`` are written with the ``{like.typed_word}`` and
-    ``{struggle.typed_word}`` commands.
+    you make it a rumor or well known; ``{like.typed_plural}`` and ``{struggle.typed_plural}``
+    are written with the ``{like.typed_word}`` and ``{struggle.typed_word}`` commands.
     """
 
 
