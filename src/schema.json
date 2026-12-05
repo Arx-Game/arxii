@@ -16304,7 +16304,7 @@ paths:
   /api/fatigue/rest/:
     post:
       operationId: fatigue_rest_create
-      description: 'Rest command: spend AP for Well Rested bonus.'
+      description: 'Rest command: spend action points to wipe fatigue (#5381).'
       tags:
       - fatigue
       security:
@@ -19653,6 +19653,11 @@ paths:
         A row with an ``id`` changes that goal in place; a row without one is a new
         goal; an active goal left out is removed. The server checks the points
         against the character's total and limit for one goal.
+
+        A row may also say who can see the goal (#5381): ``visibility`` (private or
+        public), ``is_shareable``, ``public_reach`` (rumor or well_known) and, for a
+        rumor, ``secret_level`` (1 to 4). A row that sends none of the four keeps the
+        visibility its goal has.
       tags:
       - goals
       security:
@@ -35162,6 +35167,219 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/quirks/my-quirks/:
+    get:
+      operationId: quirks_my_quirks_list
+      description: The character's quirks. ``?kind=`` and ``?status=`` narrow the
+        list.
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QuirkList'
+          description: ''
+    post:
+      operationId: quirks_my_quirks_create
+      description: Write a new like or hang-up, private unless the request says otherwise.
+      tags:
+      - quirks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuirkCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quirk'
+          description: ''
+  /api/quirks/my-quirks/{id}/:
+    patch:
+      operationId: quirks_my_quirks_partial_update
+      description: |-
+        Change one quirk. A field left out keeps what the quirk has; hiding a quirk
+        or making it inactive is ``status``.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - quirks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedQuirkUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quirk'
+          description: ''
+    delete:
+      operationId: quirks_my_quirks_destroy
+      description: |-
+        Delete one quirk. A quirk with a record on it is refused: make it inactive
+        or hide it instead.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/quirks/reveries/:
+    get:
+      operationId: quirks_reveries_list
+      description: '``{"held": 2, "limit": 7}`` for the active character.'
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Reveries'
+          description: ''
+  /api/quirks/tagged-checks/:
+    get:
+      operationId: quirks_tagged_checks_list
+      description: |-
+        The record of a character's entries: each time a goal, a like or a hang-up was named
+        on a roll or on an interaction (#5381 ruling 16).
+
+        - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+          the record of one entry.
+        - retrieve: one use
+        - partial_update: write the player's note on one of their own uses
+
+        A player reads their active character's record (the X-Character-ID header says which
+        character). Staff read any character's (``?character=`` narrows to one sheet), except
+        what was recorded on a very private interaction, or on one its writer has since
+        deleted: those are the player's alone. Nobody else reads a record at all, and only
+        the player writes the note.
+      parameters:
+      - in: query
+        name: character
+        schema:
+          type: integer
+      - in: query
+        name: goal
+        schema:
+          type: integer
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: quirk
+        schema:
+          type: integer
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTaggedCheckList'
+          description: ''
+  /api/quirks/tagged-checks/{id}/:
+    get:
+      operationId: quirks_tagged_checks_retrieve
+      description: |-
+        The record of a character's entries: each time a goal, a like or a hang-up was named
+        on a roll or on an interaction (#5381 ruling 16).
+
+        - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+          the record of one entry.
+        - retrieve: one use
+        - partial_update: write the player's note on one of their own uses
+
+        A player reads their active character's record (the X-Character-ID header says which
+        character). Staff read any character's (``?character=`` narrows to one sheet), except
+        what was recorded on a very private interaction, or on one its writer has since
+        deleted: those are the player's alone. Nobody else reads a record at all, and only
+        the player writes the note.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggedCheck'
+          description: ''
+    patch:
+      operationId: quirks_tagged_checks_partial_update
+      description: Write the note on one use. Only the player whose record it is may.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - quirks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTaggedCheckNoteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaggedCheck'
+          description: ''
   /api/reaction-emoji/:
     get:
       operationId: reaction_emoji_list
@@ -49262,6 +49480,7 @@ components:
             * `action` - Action-anchored (minted by play)
             * `flavor` - Player flavor (unverified)
             * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+            * `entry` - Personal entry (a like, a hang-up or a goal)
         provenance_display:
           type: string
           readOnly: true
@@ -50765,6 +50984,15 @@ components:
           type: integer
           minimum: 1
           nullable: true
+        tag_goal_id:
+          type: integer
+          nullable: true
+        tag_quirk_id:
+          type: integer
+          nullable: true
+        spend_reverie:
+          type: boolean
+          default: false
       required:
       - option_id
     BeatStagedBattle:
@@ -63247,9 +63475,6 @@ components:
     FieldEnum:
       enum:
       - background
-      - never_do
-      - protect
-      - fear
       - concept
       - real_concept
       - quote
@@ -63259,9 +63484,6 @@ components:
       type: string
       description: |-
         * `background` - Background
-        * `never_do` - What would you never do?
-        * `protect` - What would you protect at all costs?
-        * `fear` - What are you deathly afraid of?
         * `concept` - Concept
         * `real_concept` - Real concept
         * `quote` - Quote
@@ -65907,8 +66129,23 @@ components:
         ``id`` names a goal the character already holds, changed in place; a row with
         none is a new goal. Whether the ``id`` is the character's own, and whether the
         points fit the character's total and limit for one goal, is checked by
-        ``world.goals.services.set_character_goals``, which knows the character.
+        ``world.goals.services.set_character_goals``, which knows the character. The four
+        visibility fields are optional: a row that sends none keeps the visibility its goal
+        has.
       properties:
+        visibility:
+          $ref: '#/components/schemas/Visibility076Enum'
+        is_shareable:
+          type: boolean
+        public_reach:
+          oneOf:
+          - $ref: '#/components/schemas/PublicReachEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        secret_level:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SecretLevelEnum'
+          - $ref: '#/components/schemas/NullEnum'
         id:
           type: integer
           nullable: true
@@ -68227,6 +68464,39 @@ components:
             The picks waiting for the poser, shown only to the endorser, the poser, the scene's
             GM and staff (#5327), from the one builder the live frame shares.
           readOnly: true
+        check_context:
+          type: object
+          nullable: true
+          properties:
+            tagged_check_id:
+              type: integer
+              nullable: true
+            tags:
+              type: array
+              items:
+                type: object
+                properties:
+                  entry_kind:
+                    type: string
+                    enum:
+                    - like
+                    - hang_up
+                    - goal
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                required:
+                - entry_kind
+                - id
+                - name
+            reverie_spent:
+              type: boolean
+          required:
+          - tagged_check_id
+          - tags
+          - reverie_spent
+          readOnly: true
         reached_resonance:
           type: object
           additionalProperties: {}
@@ -68277,6 +68547,7 @@ components:
       - action_links
       - attributed_companion
       - availability
+      - check_context
       - check_lines
       - content
       - conversation
@@ -68714,6 +68985,39 @@ components:
             The picks waiting for the poser, shown only to the endorser, the poser, the scene's
             GM and staff (#5327), from the one builder the live frame shares.
           readOnly: true
+        check_context:
+          type: object
+          nullable: true
+          properties:
+            tagged_check_id:
+              type: integer
+              nullable: true
+            tags:
+              type: array
+              items:
+                type: object
+                properties:
+                  entry_kind:
+                    type: string
+                    enum:
+                    - like
+                    - hang_up
+                    - goal
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                required:
+                - entry_kind
+                - id
+                - name
+            reverie_spent:
+              type: boolean
+          required:
+          - tagged_check_id
+          - tags
+          - reverie_spent
+          readOnly: true
         reached_resonance:
           type: object
           additionalProperties: {}
@@ -68759,6 +69063,7 @@ components:
       - action_links
       - attributed_companion
       - availability
+      - check_context
       - check_lines
       - content
       - conversation
@@ -69959,6 +70264,14 @@ components:
         * `brand` - Brand
         * `birthmark` - Birthmark
         * `rune` - Rune
+    Kind402Enum:
+      enum:
+      - like
+      - hang_up
+      type: string
+      description: |-
+        * `like` - Like
+        * `hang_up` - Hang-up
     Kind989Enum:
       enum:
       - wall
@@ -83172,6 +83485,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TableUpdateRequest'
+    PaginatedTaggedCheckList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaggedCheck'
     PaginatedTaskOutcomeRouteList:
       type: object
       required:
@@ -85975,6 +86311,35 @@ components:
           type: string
           description: Room line when this character surges. {name} = primary-persona
             name.
+    PatchedQuirkUpdateRequest:
+      type: object
+      description: |-
+        A change to one quirk: any of its words, its status and who can see it.
+
+        A field left out keeps what the quirk has. The kind is not changed: a like does not
+        become a hang-up.
+      properties:
+        visibility:
+          $ref: '#/components/schemas/Visibility076Enum'
+        is_shareable:
+          type: boolean
+        public_reach:
+          oneOf:
+          - $ref: '#/components/schemas/PublicReachEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        secret_level:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SecretLevelEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/Status274Enum'
     PatchedRiskCalibrationRequest:
       type: object
       description: |-
@@ -86167,12 +86532,6 @@ components:
           maxLength: 255
         quote:
           type: string
-        never_do:
-          type: string
-        protect:
-          type: string
-        fear:
-          type: string
         obituary:
           type: string
         glimpse:
@@ -86271,12 +86630,6 @@ components:
         concept:
           type: string
         quote:
-          type: string
-        never_do:
-          type: string
-        protect:
-          type: string
-        fear:
           type: string
         background:
           type: string
@@ -86811,6 +87164,12 @@ components:
       properties:
         status:
           $ref: '#/components/schemas/StatusD66Enum'
+    PatchedTaggedCheckNoteRequest:
+      type: object
+      description: 'The one thing a player writes on a record: their note.'
+      properties:
+        note:
+          type: string
     PatchedTaskOutcomeRouteRequest:
       type: object
       description: Staff authoring surface for per-tier payout routes.
@@ -88491,15 +88850,6 @@ components:
         guise_quote:
           type: string
           readOnly: true
-        guise_never_do:
-          type: string
-          readOnly: true
-        guise_protect:
-          type: string
-          readOnly: true
-        guise_fear:
-          type: string
-          readOnly: true
         guise_background:
           type: string
           readOnly: true
@@ -88516,9 +88866,6 @@ components:
       - display_name
       - guise_background
       - guise_concept
-      - guise_fear
-      - guise_never_do
-      - guise_protect
       - guise_quote
       - has_portrait
       - humiliation_mark
@@ -90747,9 +91094,6 @@ components:
             Which Profile prose field this version belongs to.
 
             * `background` - Background
-            * `never_do` - What would you never do?
-            * `protect` - What would you protect at all costs?
-            * `fear` - What are you deathly afraid of?
             * `concept` - Concept
             * `real_concept` - Real concept
             * `quote` - Quote
@@ -91103,12 +91447,14 @@ components:
       - action
       - flavor
       - accusation
+      - entry
       type: string
       description: |-
         * `gm` - GM/Staff authored (canon)
         * `action` - Action-anchored (minted by play)
         * `flavor` - Player flavor (unverified)
         * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+        * `entry` - Personal entry (a like, a hang-up or a goal)
     PublicFeedItem:
       type: object
       description: One feed row — a deed or a scandal. Read-only; serializes a ``PublicFeedItem``
@@ -91153,6 +91499,14 @@ components:
         * `stature` - Stature
         * `menace` - Menace
         * `verdict` - Verdict
+    PublicReachEnum:
+      enum:
+      - rumor
+      - well_known
+      type: string
+      description: |-
+        * `rumor` - Rumor
+        * `well_known` - Well known
     PullActionContextRequest:
       type: object
       description: |-
@@ -91314,6 +91668,127 @@ components:
       - numeric_min
       - sort_order
       - stat_multiplier
+    Quirk:
+      type: object
+      description: One like or hang-up, as its own player reads it.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/Kind402Enum'
+          readOnly: true
+          description: |-
+            A Like or a Hang-up.
+
+            * `like` - Like
+            * `hang_up` - Hang-up
+        name:
+          type: string
+          readOnly: true
+          description: The quirk's name, in the player's words.
+        description:
+          type: string
+          readOnly: true
+          description: The quirk at length, in the player's words.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status274Enum'
+          readOnly: true
+          description: |-
+            Active, set aside (inactive) or hidden from the player's own list.
+
+            * `active` - Active
+            * `inactive` - Inactive
+            * `hidden` - Hidden
+        visibility:
+          allOf:
+          - $ref: '#/components/schemas/Visibility076Enum'
+          readOnly: true
+          description: |-
+            Private (the player and staff) or public.
+
+            * `private` - Private
+            * `public` - Public
+        is_shareable:
+          type: boolean
+          readOnly: true
+          description: 'A private entry the character shares with chosen others. A
+            flag only: the sharing itself is #4113.'
+        public_reach:
+          allOf:
+          - $ref: '#/components/schemas/PublicReachEnum'
+          readOnly: true
+          description: |-
+            A public entry is a rumor or well known. Blank while private.
+
+            * `rumor` - Rumor
+            * `well_known` - Well known
+        secret_level:
+          type: integer
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - description
+      - id
+      - is_shareable
+      - kind
+      - name
+      - public_reach
+      - secret_level
+      - status
+      - updated_at
+      - visibility
+    QuirkCreateRequest:
+      type: object
+      description: A new like or hang-up.
+      properties:
+        visibility:
+          $ref: '#/components/schemas/Visibility076Enum'
+        is_shareable:
+          type: boolean
+        public_reach:
+          oneOf:
+          - $ref: '#/components/schemas/PublicReachEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        secret_level:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/SecretLevelEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        kind:
+          $ref: '#/components/schemas/Kind402Enum'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          default: ''
+      required:
+      - kind
+      - name
+    QuirkList:
+      type: object
+      description: 'The response of the list endpoint: the character''s likes and
+        hang-ups.'
+      properties:
+        quirks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quirk'
+      required:
+      - quirks
     RallyRequest:
       type: object
       description: |-
@@ -93048,6 +93523,18 @@ components:
       - id
       - name
       - power_bonus
+    Reveries:
+      type: object
+      description: How many reveries the active character holds and the most they
+        may hold.
+      properties:
+        held:
+          type: integer
+        limit:
+          type: integer
+      required:
+      - held
+      - limit
     RewardGroupRuleEnum:
       enum:
       - all_equal
@@ -94529,6 +95016,15 @@ components:
           type: string
           default: ''
           maxLength: 200
+        tag_goal_id:
+          type: integer
+          nullable: true
+        tag_quirk_id:
+          type: integer
+          nullable: true
+        spend_reverie:
+          type: boolean
+          default: false
       required:
       - action_key
       - scene
@@ -95297,6 +95793,18 @@ components:
       required:
       - id
       - name
+    SecretLevelEnum:
+      enum:
+      - 1
+      - 2
+      - 3
+      - 4
+      type: integer
+      description: |-
+        * `1` - Uncommon Knowledge
+        * `2` - Whispers
+        * `3` - Carefully Kept
+        * `4` - Dangerous Secret
     SectionEnum:
       enum:
       - identity
@@ -95559,12 +96067,6 @@ components:
           type: string
           maxLength: 255
         quote:
-          type: string
-        never_do:
-          type: string
-        protect:
-          type: string
-        fear:
           type: string
         background:
           type: string
@@ -98861,6 +99363,16 @@ components:
         * `approved` - Approved
         * `denied` - Denied
         * `withdrawn` - Withdrawn
+    Status274Enum:
+      enum:
+      - active
+      - inactive
+      - hidden
+      type: string
+      description: |-
+        * `active` - Active
+        * `inactive` - Inactive
+        * `hidden` - Hidden
     Status307Enum:
       enum:
       - pending
@@ -100948,6 +101460,7 @@ components:
             * `action` - Action-anchored (minted by play)
             * `flavor` - Player flavor (unverified)
             * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
+            * `entry` - Personal entry (a like, a hang-up or a goal)
         aware:
           type: boolean
           readOnly: true
@@ -101120,6 +101633,91 @@ components:
         * `rejected` - Rejected
         * `withdrawn` - Withdrawn
         * `completed` - Completed
+    TaggedCheck:
+      type: object
+      description: |-
+        One use of an entry, as its record lists it (#5381 ruling 16): what it was about,
+        the scene, the check and its result where there was a roll, and the player's note.
+
+        A tag on an interaction with no roll has no check and no result. The entries are named
+        as they read now.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        goal:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The goal this was about, when it named one.
+        goal_title:
+          type: string
+          readOnly: true
+        quirk:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The like or hang-up this was about, when it named one.
+        quirk_name:
+          type: string
+          readOnly: true
+        quirk_kind:
+          type: string
+          readOnly: true
+        interaction:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: The interaction the roll or the tag belongs to.
+        scene_id:
+          type: integer
+          readOnly: true
+        scene_name:
+          type: string
+          readOnly: true
+        check_name:
+          type: string
+          readOnly: true
+        outcome_name:
+          type: string
+          readOnly: true
+        success_level:
+          type: integer
+          readOnly: true
+        goal_bonus:
+          type: integer
+          readOnly: true
+          description: The goal's bonus this roll drew. 0 when the day's draws were
+            used up.
+        reverie_spent:
+          type: boolean
+          readOnly: true
+          description: Whether a reverie was taken for this roll.
+        note:
+          type: string
+          readOnly: true
+          description: What the player wrote about this use, in their own words.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - check_name
+      - created_at
+      - goal
+      - goal_bonus
+      - goal_title
+      - id
+      - interaction
+      - note
+      - outcome_name
+      - quirk
+      - quirk_kind
+      - quirk_name
+      - reverie_spent
+      - scene_id
+      - scene_name
+      - success_level
     TaleRequestRequest:
       type: object
       description: POST body for the tale endpoint (#2047).
@@ -101917,6 +102515,15 @@ components:
           type: boolean
           default: false
         soulfray_consented:
+          type: boolean
+          default: false
+        tag_goal_id:
+          type: integer
+          nullable: true
+        tag_quirk_id:
+          type: integer
+          nullable: true
+        spend_reverie:
           type: boolean
           default: false
       required:
@@ -105006,6 +105613,14 @@ components:
       - can_kick
       - can_manage_ranks
       - can_request_gm
+    Visibility076Enum:
+      enum:
+      - private
+      - public
+      type: string
+      description: |-
+        * `private` - Private
+        * `public` - Public
     Visibility352Enum:
       enum:
       - default
@@ -105249,7 +105864,7 @@ components:
       - recipient
     VitalsFatigue:
       type: object
-      description: All three fatigue pools plus global flags.
+      description: All three fatigue pools.
       properties:
         physical:
           $ref: '#/components/schemas/FatiguePoolStatus'
@@ -105257,16 +105872,10 @@ components:
           $ref: '#/components/schemas/FatiguePoolStatus'
         mental:
           $ref: '#/components/schemas/FatiguePoolStatus'
-        well_rested:
-          type: boolean
-        rested_today:
-          type: boolean
       required:
       - mental
       - physical
-      - rested_today
       - social
-      - well_rested
     VolatileObject:
       type: object
       description: A detonatable object in the encounter room, for the redirect destination
