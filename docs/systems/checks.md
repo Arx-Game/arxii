@@ -351,6 +351,69 @@ result.level_points    # level_share x the level's baseline plus its tier bonus,
 result.total_points    # Final total
 ```
 
+### Outcome tiers and the lift (#5381)
+
+A roll's result is a `CheckOutcome` tier. `world/traits/constants.py` names seven:
+
+| Tier | `success_level` | Where it is defined |
+|---|---|---|
+| Critical Failure, Failure, Partial Success, Success, Critical Success | -2 to 2 | `CANONICAL_OUTCOME_LEVELS`, the tiers the seeded charts roll |
+| Spectacular Success, Inhumanly Successful | 3, 4 | `LIFTED_OUTCOME_LEVELS`, the two tiers above Critical Success |
+
+`TOP_OUTCOME_LEVEL` is 4. No seeded chart rolls the two tiers above Critical Success. A
+result reaches one when it is lifted, or on a chart staff write rows for. The checks seed and
+`ensure_canonical_check_outcome` create all seven on a dev or test database. On production
+staff add the two rows, and the Required content row `lifted-outcome-tiers` reports them
+until they exist at their levels.
+
+**The lift.** `perform_check(..., outcome_lift=0)` moves the result up that many tiers after
+it lands and after the outcome guarantees. It is 1 when the roller spent a reverie on the
+roll (`docs/systems/quirks.md`, "Reveries"); no caller passes it yet.
+
+```python
+result = perform_check(character, check_type, target_difficulty, outcome_lift=1)
+```
+
+- One tier up is the lowest `success_level` above the result's own that any `CheckOutcome`
+  row holds (`world.checks.outcome_tiers.lifted_outcome`). Where several rows share that
+  level, the named tier is taken.
+- A lift stops at the top tier and never reaches a row above level 4. A result already at
+  the top stays there.
+- The lift reads the whole tier table, never the roll's chart, so a lifted result can be a
+  tier its chart does not hold.
+- It applies on the rolled path and on the forced-outcome test path. Development points, the
+  Legend contribution and the returned `CheckResult` all see the lifted outcome.
+- `0` (the default) and anything below it lift nothing and run no query.
+- `perform_check_with_modifiers` and `start_action_resolution` take the same keyword and
+  pass it through; `PendingActionResolution.outcome_lift` keeps it for a GATED resume.
+
+**A table with no row for a tier above Critical Success.** Many tables hold one row for
+each tier (an award, a share, a pool's consequences, a mission's routes). One rule covers
+them, in `world/checks/outcome_tiers.py`:
+
+> A tier above Critical Success that has no row of its own reads the nearest lower success
+> tier that has one.
+
+It never reads a higher tier and never reads a Partial Success or a failure. A tier at or
+below Critical Success reads its own row or nothing, exactly as before the rule, so a table
+that leaves Critical Success out on purpose still gives a Critical Success nothing.
+
+| Helper | Use |
+|---|---|
+| `nearest_tier_row(rows, outcome, tier_field="outcome_tier")` | Reads a table: the tier's own row with the one query an exact lookup makes, then the nearest lower success tier's for a tier above Critical Success. |
+| `tier_read_by(outcome, tiers)` | The same rule over tiers held in memory. |
+| `level_read_by(success_level, levels)` | The same rule for a table keyed on the bare `success_level`. |
+| `tiers_needing_a_row()` | The tiers a "this table covers every result" check asks about: Critical Success and below. |
+
+The rule is applied where a lifted result can land or where a check demands a row for every
+tier: `select_consequence_from_result` and `should_spin`, mission routes
+(`_route_graded_outcome`) and their story text, `KindledDeedAward` (earning and marking),
+`FuryDegreeShare`, the cast level shift (`CastLevelTable.level_for`), `ResonanceCheckAward`,
+`DriftCorrectionOutcomeShare`, `SineatingOutcomeAward` and `WorshipRiteTierAward`. A new
+table keyed on a tier reads through `nearest_tier_row`, and its "every tier has a row" check
+through `tiers_needing_a_row`. Other tables keyed on an exact tier still use an exact
+lookup; none of their rolls takes a lift.
+
 ### extra_traits (traits added to one roll, #4450, ADR-4450)
 
 A caller can add traits to a single roll without a check type for the combination. Most terms
@@ -659,6 +722,9 @@ value), the recorded results `difficulty_points`, `resolved_difficulty` and
    capped at the chart's best outcome (vow perks with a situation context; niche botch
    immunity on every check, see "Niche botch immunity" below)
 
+7b. The lift (#5381): outcome_lift tiers up the whole tier table, stopping at the top tier;
+    0 by default (see "Outcome tiers and the lift")
+
 8. Return CheckResult dataclass
 ```
 
@@ -957,7 +1023,9 @@ outcome tier and draws among them by weight. A plain `Consequence` is wrapped as
 `WeightedConsequence`. It returns a `PendingResolution` holding the check result carrying the
 resolved success level (the selected row's tier), the selected row, `rows` (every row as passed
 in) and `hidden_ids` (the rows whose condition nobody has discovered yet). A level with no rows
-keeps a synthetic unsaved `Consequence`. When no row of the landed level is eligible, selection
+keeps a synthetic unsaved `Consequence`. A tier above Critical Success with no rows of its own
+draws among the rows of the nearest lower success tier that has some (#5381), and the check
+result keeps the tier the roll landed on. When no row of the landed level is eligible, selection
 falls back to the nearest level with an eligible row, the better level on a tie.
 `select_consequence` rolls first, then calls it and delivers the wheel to the roller alone (or
 to whoever an Interaction handed in reaches); Soulfray stage draws, mishap draws and the scene

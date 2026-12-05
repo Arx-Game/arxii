@@ -27,3 +27,11 @@ _Avoid_: history, log, usage
 **Known for**:
 The sheet's list of the likes, hang-ups and goals a viewer who is neither the character's player nor staff may read: the well known ones, and the rumors that viewer's own character has learned (`known_for`).
 _Avoid_: public quirks, reputation (that is societies' standing), traits
+
+**Reverie**:
+A small currency a character earns from likes, hang-ups and goals and spends to lift the result of one roll one tier (#5381 rulings 33 to 41). A character holds up to 7 (`reverie_limit`), a new character holds none, and a reverie is spent before the roll, in the step where the roll is set up. The count is `ReveriePool.held`; `earn_reverie` and `spend_reverie` are its only writers.
+_Avoid_: inspiration, luck point, reroll, hero point, kudos (that is an account's, never a character's)
+
+**Reverie source**:
+One of the three things that pay a reverie, each at most once in a game week before any card: a like (the first roll tagged with a like that succeeds), a hang-up (the same for a hang-up) and a goal (the first written progress on a goal). Stored as `ReverieEarning.source`, an `EntryKind`. The week's total is only ever the sum of the three sources. A source whose earning is refused because the character holds their limit is not used up.
+_Avoid_: reverie type, weekly reverie cap (there is no total cap, only each source's count)

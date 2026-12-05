@@ -8,9 +8,14 @@ visibility rule goals share.
 **API Base:** `/api/quirks/`
 
 A quirk never calls for a check of its own. A player says that a check they are already
-making is about one of their quirks. That tag, its record, reveries and the crashout arrive
-with the check context (step 3 of #5381) and are not built yet: today a quirk is written,
-changed, shown and found.
+making is about one of their quirks. That tag, its record and the crashout arrive with the
+check context (step 3 of #5381) and are not built yet: today a quirk is written, changed,
+shown and found.
+
+Reveries are built as a store and nothing spends or pays one on a roll yet. A character
+holds reveries, earns one from written progress on a goal, and the lift a reverie buys is a
+keyword on `perform_check` that no caller passes (see "Reveries" below and
+`docs/systems/checks.md`, "Outcome tiers and the lift").
 
 ---
 
@@ -20,13 +25,16 @@ changed, shown and found.
 from world.quirks.constants import QuirkKind, QuirkStatus, EntryKind
 # QuirkKind: LIKE ("like"), HANG_UP ("hang_up", shown "Hang-up")
 # QuirkStatus: ACTIVE, INACTIVE, HIDDEN
-# EntryKind: LIKE, HANG_UP, GOAL  (a row's kind where the three share one list)
+# EntryKind: LIKE, HANG_UP, GOAL  (a row's kind where the three share one column: the
+#            sheet's "known for" list, and the source of a reverie earning)
 ```
 
 | Constant | Value | Meaning |
 |---|---|---|
 | `QUIRK_NAME_MAX_LENGTH` | 200 | The longest name, on the model, in the API and in a draft. |
 | `DRAFT_QUIRKS_KEY` | `"quirks"` | The key a character creation draft holds its quirks under. |
+| `DEFAULT_REVERIE_HELD_LIMIT` | 7 | The default of `QuirkConfig.reverie_held_limit`. |
+| `DEFAULT_REVERIES_PER_WEEK` | 1 | The default of each source's weekly count on `QuirkConfig`. |
 
 The negative quirk is a Hang-up. It is never called a "struggle": #5357 owns that word for
 breaking free of a condition.
@@ -120,6 +128,74 @@ visibility columns and is shown to nobody else while it is not active.
 
 ---
 
+## Reveries
+
+A reverie is a small currency a character spends to lift the result of a roll one tier
+(rulings 33 to 41). A character holds up to 7 and a new character holds none. A character
+earns at most 3 in a game week: one from a like, one from a hang-up and one from written
+progress on a goal. A card may raise the limit or one source's weekly count.
+
+### Models
+
+| Model | Holds |
+|---|---|
+| `ReveriePool` | `character` (one-to-one with the character sheet, sharing its key) and `held`. A character who has never earned a reverie has no row. |
+| `ReverieEarning` | `character`, `game_week`, `source` (an `EntryKind`) and `count`, unique on the three. A row is written only when a reverie is paid. |
+| `QuirkConfig` | One row at pk 1 with the numbers staff tune (below). `QuirkConfig.get_singleton()` returns the row, or an unsaved row of the field defaults when the database has none, and never writes. |
+
+No column holds a weekly total. The total is only ever the sum of the three source rows
+(ruling 39), so a payment can never be booked against another source.
+
+`QuirkConfig` fields and their defaults:
+
+| Field | Default | Read by |
+|---|---|---|
+| `reverie_held_limit` | 7 | `reverie_limit` |
+| `like_reveries_per_week`, `hang_up_reveries_per_week`, `goal_reveries_per_week` | 1 each | `reveries_per_week` |
+| `goal_completion_xp` | 10 | `world.goals.services.complete_goal` |
+| `crashout_fatigue` | 10 | Nothing yet: the crashout is step 5 of #5381. |
+| `crashout_dismay` | 2 | Nothing yet: step 5. |
+| `dismay_condition` | empty | Nothing yet: step 5. A `ConditionTemplate`, set by staff. |
+| `tagged_check_first_xp` | 1 | Nothing yet: the nomination award is a later step. |
+
+### Services (services.py)
+
+| Function | Purpose |
+|---|---|
+| `reveries_held(sheet) -> int` | How many the character holds; 0 with no pool row. Reading creates nothing. |
+| `reverie_limit(sheet) -> int` | `QuirkConfig.reverie_held_limit` plus the `reverie/held_limit` lever, never below 0. |
+| `reveries_per_week(sheet, source) -> int` | The source's `QuirkConfig` count plus that source's own lever, never below 0. |
+| `earn_reverie(sheet, source) -> bool` | Pays one reverie from `source` (an `EntryKind`) when one is owed. True when one was paid. |
+| `spend_reverie(sheet) -> bool` | Takes one reverie. False when the character holds none; the count never goes below 0. |
+
+`earn_reverie` pays only when the source still has count left this game week AND the
+character holds fewer than the limit. A refusal writes nothing. While the pool is full the
+source's week row is left as it was, so the source stays open, and its next earning pays once
+the character holds fewer than the limit (ruling 41, call 108). A limit that drops below
+what a character holds takes nothing away. Both writers lock the character sheet's row, read
+the counts from the database and write whole values.
+
+The caller decides that something was earned. Today one caller exists:
+`world.goals.services.log_goal_progress` asks for the goal source's reverie when an entry
+names a goal. Paying a like or a hang-up on a tagged check that succeeds is step 3.
+
+### Levers
+
+Four targets in the `reverie` category (`world/mechanics/constants.py`, registered in
+`LEVER_TARGETS`), each read through `lever_total` and 0 until staff author its target:
+
+| Category / target | Reader | Effect |
+|---|---|---|
+| `reverie` / `held_limit` | `reverie_limit` | Adds to the 7 a character may hold |
+| `reverie` / `likes_per_week` | `reveries_per_week` | Adds to the 1 a week from likes |
+| `reverie` / `hang_ups_per_week` | `reveries_per_week` | Adds to the 1 a week from hang-ups |
+| `reverie` / `goals_per_week` | `reveries_per_week` | Adds to the 1 a week from goals |
+
+There is no lever for a weekly total. The words a player reads for each lever are in
+`world/mechanics/levers.py` and are placeholders the owner has not ruled on.
+
+---
+
 ## Service Functions (services.py)
 
 | Function | Purpose |
@@ -158,6 +234,10 @@ like or hang-up found."
 
 The goals update (`POST /api/goals/my-goals/update/`) takes the same four fields on each
 row, and a goal row carries them (see `docs/systems/goals.md`).
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/quirks/reveries/` | `{"held": 2, "limit": 7}` for the active character: what a roll's set-up shows beside its reverie checkbox. Reading creates no row. |
 
 ### The sheet
 
@@ -210,7 +290,11 @@ like list all
 ## Tests
 
 - `world/quirks/tests/` covers the services, the endpoints and the draft. It runs on the
-  SQLite tier.
+  SQLite tier. `test_reveries.py` covers the pool, the three sources, the settings row,
+  the levers and the reveries endpoint.
+- `integration_tests/fuzz/test_reverie_properties.py`: over any run of earnings, spends and
+  new game weeks a character never holds more than the limit and no source pays more in a
+  week than it allows; a lift of n moves a result up exactly n tiers and stops at the top.
 - `integration_tests/fuzz/test_entry_visibility_properties.py`: whatever a character holds,
   another viewer's sheet carries exactly the entries the rules allow and no text of any
   other.
@@ -224,3 +308,7 @@ like list all
 
 `QuirkAdmin` lists and searches quirks. The four visibility columns are read-only there and
 on `CharacterGoalAdmin`, because a rumor's secret has to be made or let go of with them.
+
+`QuirkConfigAdmin` edits the one settings row; it can be added once and never deleted.
+`ReveriePoolAdmin` lists what each character holds. `ReverieEarningAdmin` is read-only: the
+rows are the record `earn_reverie` keeps.

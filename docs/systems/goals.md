@@ -24,8 +24,10 @@ from world.goals.constants import GoalStatus, GoalHorizon
 | `DEFAULT_GOAL_POINT_LIMIT` | 30 | The most one goal may hold, before any card. |
 | `MIN_ACTIVE_GOAL_POINTS` | 1 | An active goal holds at least this many points. |
 | `GOAL_TITLE_MAX_LENGTH` | 200 | The longest title, on the model, in the API and in a draft. |
-| `GOAL_COMPLETION_XP` | 10 | Paid for the first goal completed in a calendar month. |
-| `GOAL_COMPLETION_XP_MESSAGE` | the owner's line | "You completed a goal for the month. Hurray! 10 xp awarded." |
+| `GOAL_COMPLETION_XP_MESSAGE` | the owner's line | "You completed a goal for the month. Hurray! {xp} xp awarded.", with the amount paid in the place of `{xp}`. |
+
+The XP for the first goal completed in a calendar month is `QuirkConfig.goal_completion_xp`
+(10 by default, `world/quirks/models.py`), a setting staff can change.
 | `GOAL_LOG_XP` | `[1, 1, 1]` | XP for the first three progress entries of a game week. |
 | `DEFAULT_APPLICATIONS_PER_DAY` | 1 | Draws of a goal's bonus a day, before any card. |
 | `EDITABLE_GOAL_STATUSES` | active, inactive | The statuses a player's edit may reach. |
@@ -124,11 +126,17 @@ takes its rumor's secret with it.
 against one goal (`goal=None` for a reflection that names none) and pays `GOAL_LOG_XP` for
 the first three entries of a game week. Another character's goal is refused.
 
+An entry that names a goal also asks `world.quirks.services.earn_reverie` for the goal
+source's reverie (#5381 ruling 38). The week's first such entry pays one. An entry written
+while the character holds their limit uses nothing up, so a later entry that week pays once
+they hold fewer (ruling 41). A reflection that names no goal earns none. See
+`docs/systems/quirks.md`, "Reveries".
+
 ### Completing a goal
 
 `complete_goal(goal)` marks an active goal completed. No GM signs off. The first goal a
-character completes in a calendar month of real time pays `GOAL_COMPLETION_XP` (10) through
-`award_xp`; later completions that month pay none. The month's first is read from
+character completes in a calendar month of real time pays `QuirkConfig.goal_completion_xp`
+(10 by default) through `award_xp`; later completions that month pay none. The month's first is read from
 `completed_at` on the character's other goals, and a completed goal can be neither edited
 nor deleted, so a month pays once.
 

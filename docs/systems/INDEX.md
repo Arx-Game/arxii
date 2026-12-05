@@ -1522,6 +1522,8 @@ rows, read through `world.character_creation.offers` (`offers_for`/
 ### Checks
 Check resolution engine — converts trait values to ranks and rolls against result charts.
 
+- **Outcome tiers and the lift (#5381):** two tiers above Critical Success, Spectacular Success (3) and Inhumanly Successful (4), in `LIFTED_OUTCOME_LEVELS` (`world/traits/constants.py`) beside the five of `CANONICAL_OUTCOME_LEVELS`; Required content row `lifted-outcome-tiers`. `perform_check(..., outcome_lift=0)` moves a result up that many tiers after the outcome guarantees and stops at the top tier (`perform_check_with_modifiers` and `start_action_resolution` pass it through; no caller passes it yet). `world/checks/outcome_tiers.py` holds `lifted_outcome` and the one rule for a table keyed on a tier: a tier above Critical Success with no row reads the nearest lower success tier that has one (`nearest_tier_row`, `tier_read_by`, `level_read_by`, `tiers_needing_a_row`). See [checks.md](checks.md), "Outcome tiers and the lift".
+
 - **Resisted rolls (#4418):** `ActionTemplate.resist_check_type` is the check a PC rolls when
   a story NPC uses the template on them; `mirrored_outcome(outcome)` reads that outcome from
   the NPC's side. Required content sentinel `npc-resist-checks`. See [checks.md](checks.md).
@@ -2787,7 +2789,9 @@ A character's goals with their goal points, written progress against one goal, a
 - **Details:** [goals.md](goals.md)
 
 ### Quirks (#5381)
-A character's likes and hang-ups, written by the player, and the rule for who can see a like, a hang-up or a goal. The check tag, its record, reveries and the crashout are later steps of #5381 and are not built.
+A character's likes and hang-ups, written by the player, the rule for who can see a like, a hang-up or a goal, and the store of reveries. The check tag, its record, spending a reverie on a roll and the crashout are later steps of #5381 and are not built.
+
+- **Reveries:** `ReveriePool` (shares the character sheet's key: `held`), `ReverieEarning` (character, game week, `source` like / hang-up / goal, `count`; unique on the three; no column holds a weekly total), `QuirkConfig` (one row at pk 1, `get_singleton()` falls back to unsaved field defaults: 7 held, 1 a week from each source, the crashout's numbers, the goal completion XP). `reveries_held(sheet)`, `reverie_limit(sheet)`, `reveries_per_week(sheet, source)`, `earn_reverie(sheet, source) -> bool` (pays only while the source has count left this week and the character holds fewer than the limit; a full pool writes nothing), `spend_reverie(sheet) -> bool`. Levers `reverie` / `held_limit`, `likes_per_week`, `hang_ups_per_week`, `goals_per_week`. `GET /api/quirks/reveries/` returns `{held, limit}`. Written progress on a goal earns the goal source's reverie (`log_goal_progress`). The lift a reverie buys is `perform_check(outcome_lift=)`, see Checks
 
 - **Models:** `Quirk` (character sheet, `kind` like or hang-up, `name`, `description`, `status` active / inactive / hidden, and the four visibility columns). No point value. Read off the sheet through `CharacterSheet.quirk_rows`
 - **Visibility (shared with goals):** `world/secrets/entry_visibility.py`: `VisibleEntry` (abstract base), `clean_visibility_choice`, `set_entry_visibility` (the one writer; makes, rewrites and lets go of a rumor's `Secret`), `sync_rumor_secret`, `entries_shown_to_others` (the one read rule), `rumor_levels`. A rumor is a `SecretProvenance.PERSONAL_ENTRY` secret at the level the player chose; level 1 is seeded with gossip (`gossip.seed_gossip`)
