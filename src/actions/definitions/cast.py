@@ -10,7 +10,8 @@ pose-order, and soulfray-pending machinery is telnet-only today. The action:
 1. Resolves the active scene, initiator persona, technique, and optional target.
 2. Calls ``request_technique_cast``.
 3. When ``get_soulfray_warning`` is non-None and ``confirm_soulfray_risk=False``,
-   registers a ``PendingCast`` and returns a ``success=False`` result so the
+   registers a ``PendingCast`` and returns a ``success=False`` result, with the warning in
+   its data for the web, so the
    dispatcher does NOT record anti-spam or advance the pose-order quorum. The actor
    is prompted to ``accept soulfray`` or ``decline soulfray``.
 4. On a resolved cast returns ``success=True``.
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+    from world.magic.types import SoulfrayWarning
     from world.magic.types.pull import CastPullDeclaration
     from world.scenes.types import CastResult
 
@@ -84,6 +86,38 @@ def _resolved_message(cast: CastResult) -> str:
     if cast.combat_seated:
         message = f"{message}\nYour cast reaches an embattled ally — you are drawn into the fight."
     return message
+
+
+def _soulfray_prompt(warning: SoulfrayWarning) -> ActionResult:
+    """The refusal a Soulfray warning makes: telnet's line, and the warning for the web.
+
+    The web shows it and sends the cast again with ``confirm_soulfray_risk`` (#5403).
+    """
+    return ActionResult(
+        success=False,
+        message=(
+            f"{warning.shortfall_line} {warning.stage_description} "
+            "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
+        ).lstrip(),
+        data={
+            "soulfray_warning": {
+                "stage_name": warning.stage_name,
+                "stage_description": warning.stage_description,
+                "has_death_risk": warning.has_death_risk,
+                "anima_shortfall": warning.anima_shortfall,
+                "shortfall_line": warning.shortfall_line,
+            }
+        },
+    )
+
+
+def _drop_waiting_cast(sheet_pk: int, technique_id: int) -> None:
+    """Forget the cast of ``technique_id`` waiting for ``accept soulfray``: it was confirmed."""
+    from commands.pending_actions import peek_pending, pop_pending  # noqa: PLC0415
+
+    pending = peek_pending(sheet_pk)
+    if pending is not None and pending.technique_id == technique_id:
+        pop_pending(sheet_pk)
 
 
 @dataclass
@@ -223,15 +257,10 @@ class CastTechniqueAction(Action):
                     },
                 ),
             )
-            warning = cast.soulfray_warning
-            return ActionResult(
-                success=False,
-                message=(
-                    f"{warning.shortfall_line} {warning.stage_description} "
-                    "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
-                ).lstrip(),
-            )
+            return _soulfray_prompt(cast.soulfray_warning)
 
+        if confirm_soulfray_risk:
+            _drop_waiting_cast(actor.sheet_data.pk, technique_id)  # type: ignore[union-attr]
         message = _resolved_message(cast)
         return ActionResult(success=True, message=message)
 
@@ -397,6 +426,7 @@ class CastTechniqueAction(Action):
         declaration the player then declines.
         """
         if kwargs.get("confirm_soulfray_risk"):
+            _drop_waiting_cast(ctx.participant.character_sheet.pk, technique_id)
             return None
 
         from world.magic.models import Technique  # noqa: PLC0415
@@ -437,13 +467,7 @@ class CastTechniqueAction(Action):
                 kwargs=pending_kwargs,
             ),
         )
-        return ActionResult(
-            success=False,
-            message=(
-                f"{warning.shortfall_line} {warning.stage_description} "
-                "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
-            ).lstrip(),
-        )
+        return _soulfray_prompt(warning)
 
     @staticmethod
     def _commit_combat_pull(
