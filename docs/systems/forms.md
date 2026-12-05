@@ -182,8 +182,9 @@ attempt_revert_form(sheet)                       # Player path (#4802): rolls a 
 `world/forms/services/appearance.py` answers what a character looks like to a viewer, and every
 reader of a body or a face goes through it. A face is composed in layers:
 
-1. **A worn kit disguise** (`CharacterFormState.active_fake_overlay`) lays over the persona.
-   A line the kit leaves blank shows what the persona shows.
+1. **A worn kit disguise** (`CharacterFormState.active_fake_overlay`) lays over the persona
+   being worn, and over no other persona. A line the kit leaves blank shows what the persona
+   shows.
 2. **The persona.** The primary persona reads the character sheet and the body. Any other
    persona reads its own `DetailsBox` and `PersonaTraitDescriptor` rows, and a line it never
    filled is unknown (`UNKNOWN_VALUE`, `???`). Nothing is copied from the sheet.
@@ -202,6 +203,7 @@ the strongest concealment shows nothing and lists no features.
 | `revealable_detail_keys(sheet, *, persona=None)` | What a look could still turn up (traits, box fields, `scar:<pk>`, `marking:<pk>`). Server side only, because sending the keys would say that something is hidden. |
 | `presented_traits(sheet, *, persona=None)`, `real_traits(sheet, *, through_clothing=True)` | The visible traits alone, and the real ones. |
 | `shown_claims` / `real_claims`, `shown_reading` / `real_reading` | The species, gender, age, height and pronouns presented or real, alone or with the traits. |
+| `unknown_box_lines(reading)` | The box lines a `FaceReading` leaves unfilled, the ones look reads as `???`. The web sheet sends them as `appearance.unknown_lines`. |
 | `apparent_height_inches`, `shown_species`, `face_kinds(personas)` | Height from what shows, the species presented, and the species and gender words list pages and `compose_sdesc` use. |
 | `body_values(sheet)`, `presented_form(sheet, *, pierced)` | The body now, and the one form whose markings a viewer sees (a kit until pierced, else the true form). |
 

@@ -70,6 +70,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       description: '',
       form_traits: [],
       striking_features: [],
+      unknown_lines: [],
     },
     stats: { strength: 30, charm: 20 },
     buffed_stats: {},

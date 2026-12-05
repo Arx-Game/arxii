@@ -59,10 +59,16 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
   ) =>
     editing ? <StaffEditable field={field} kind="choice" label={label} display={name} /> : name;
 
+  // A line look reads as unknown reads the same here (#5403).
+  const unknown = new Map(sheet.appearance.unknown_lines.map((line) => [line.key, line.value]));
+
   const glanceRows: GlanceRow[] = [
-    { label: 'Age', value: identity.age },
+    { label: 'Age', value: identity.age ?? unknown.get('age') },
     { label: 'Born', value: identity.birthday },
-    { label: 'Kind', value: choice('species', 'Kind', identity.species?.name) },
+    {
+      label: 'Kind',
+      value: choice('species', 'Kind', identity.species?.name ?? unknown.get('species')),
+    },
     // Beginning is the CG archetype (Caretaker, Sleeper, Misbegotten), and a character
     // may hold more than one; `origin` is the realm they are FROM, which is its own row.
     { label: 'Beginning', value: identity.beginnings.map((row) => row.name).join(', ') },
@@ -80,7 +86,10 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
       ),
     },
     { label: 'Tarot', value: choice('tarot_card', 'Tarot', identity.tarot_card?.name) },
-    { label: 'Gender', value: choice('gender', 'Gender', identity.gender?.name) },
+    {
+      label: 'Gender',
+      value: choice('gender', 'Gender', identity.gender?.name ?? unknown.get('gender')),
+    },
     { label: 'Path', value: identity.path?.name },
     { label: 'Keeps faith with', value: identity.worship?.name },
     { label: 'Lives', value: sheet.current_residence?.name },

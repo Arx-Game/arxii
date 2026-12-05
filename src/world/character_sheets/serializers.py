@@ -98,6 +98,7 @@ from world.character_sheets.types import (
     ThemingSection,
     TieCardEntry,
     TieLabelEntry,
+    UnknownLineEntry,
     VacancyRef,
     WornEntry,
 )
@@ -108,7 +109,7 @@ from world.covenants.models import CharacterCovenantRole, MentorBond
 from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import held_distinction_sort_key
 from world.forms.models import Build
-from world.forms.services.appearance import real_reading, shown_reading
+from world.forms.services.appearance import real_reading, shown_reading, unknown_box_lines
 from world.forms.services.striking import striking_features
 from world.forms.types import FaceClaims, FaceReading
 from world.game_clock.serializers import IcDateDisplayField
@@ -757,6 +758,10 @@ def _build_appearance(
         striking_features=_build_striking_features(
             sheet, reveal_identity=reveal_identity, privileged=privileged
         ),
+        unknown_lines=[
+            UnknownLineEntry(key=line.key, label=line.label, value=line.value)
+            for line in unknown_box_lines(reading)
+        ],
     )
 
 

@@ -816,6 +816,8 @@ def _appearance(plan: _Plan) -> AppearanceSection:
                 ]
             )
         ],
+        # A preview of an unfinished draft: no line is read as unknown.
+        unknown_lines=[],
     )
 
 

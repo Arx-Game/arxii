@@ -553,6 +553,7 @@ class TestAppearanceSection(TestCase):
             "description",
             "form_traits",
             "striking_features",
+            "unknown_lines",
         }
         assert set(appearance.keys()) == expected_keys
 
@@ -3079,7 +3080,8 @@ class TestCharacterSheetQueryCount(TestCase):
         # ``Path.cached_stats``. A Path is identity-mapped, so this is one query the first
         # time a process reads that Path and none after, until staff save the Path. The
         # style's skill rides the path history prefetch.
-        with self.assertNumQueries(65):
+        # +1 (#5403): the Eyes, Hair and Skin traits behind the unknown appearance lines.
+        with self.assertNumQueries(66):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3261,13 +3263,15 @@ class TestPrefetchCompleteness(TestCase):
         with self.assertNumQueries(0):
             _build_identity(sheet)
 
-    def test_appearance_five_queries(self) -> None:
-        # 5 queries, each constant whatever the form or trait count: the body's form values,
+    def test_appearance_six_queries(self) -> None:
+        # 6 queries, each constant whatever the form or trait count: the body's form values,
         # its temporary changes and the face's trait descriptors (#5403, the one appearance
         # resolver, which reads the rows fresh), the HeightBand range lookup for the coarse
-        # band label (#1325), and the striking features (#5283).
+        # band label (#1325), the striking features (#5283), and the Eyes, Hair and Skin
+        # traits behind the unknown lines (#5403). A sheet with those traits authored and
+        # a shown species pays one more for the parts that species has.
         sheet = self._get_sheet()
-        with self.assertNumQueries(5):
+        with self.assertNumQueries(6):
             _build_appearance(sheet, reveal_identity=True, privileged=True)
 
     def test_stats_zero_queries(self) -> None:

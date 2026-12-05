@@ -736,6 +736,28 @@ def _visible(filled: dict[int, _Shown], unseen: set[int] | frozenset[int]) -> li
     return [item.presented() for trait_id, item in filled.items() if trait_id not in unseen]
 
 
+def unknown_box_lines(reading: FaceReading) -> list[BoxLine]:
+    """The box lines ``reading`` leaves unfilled: the ones look reads as unknown.
+
+    The look box's own two line builders decide, so the character sheet and look agree.
+    """
+    shown = {trait.trait_name: trait for trait in reading.traits}
+    box_traits = _box_traits([])
+    box = _Reading(
+        visible={trait.pk: shown[trait.name] for trait in box_traits if trait.name in shown},
+        real={},
+        covered=set(),
+        hidden=frozenset(),
+        shows=None,
+        through_clothing=False,
+    )
+    lines = [
+        *_field_lines(reading.claims, None, None),
+        *_box_trait_lines(box_traits, _species_parts(reading.claims.species, box_traits), box),
+    ]
+    return [line for line in lines if line.value == UNKNOWN_VALUE]
+
+
 def presented_traits(
     sheet: CharacterSheet, *, persona: Persona | None = None
 ) -> list[PresentedTrait]:

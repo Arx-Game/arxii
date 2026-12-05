@@ -288,7 +288,8 @@ There is **one** resolution, used by telnet **and** web (built in #5403, ADR-540
 persona claims and one resolver shows: `world/forms/services/appearance.py`
 (`resolve_appearance`; the functions are listed in [`forms.md`](forms.md)). For a viewer **V**:
 
-1. A worn kit disguise lays over the persona being worn, and the persona lays over the body.
+1. A worn kit disguise lays over the persona being worn and over no other persona, and the
+   persona lays over the body.
 2. The primary persona reads the character sheet and the body. Any other persona reads only its
    own `DetailsBox` and `PersonaTraitDescriptor` rows, and a line it never filled reads `???`.
 3. A physical feature shows on every persona unless the persona says how it hides it, or

@@ -23,6 +23,7 @@ from world.forms.factories import (
     FormTraitOptionFactory,
     HeightBandFactory,
     PersonaTraitDescriptorFactory,
+    SpeciesFormTraitFactory,
 )
 from world.forms.models import DetailsBox, FormType, HiddenFeature, TraitType
 from world.forms.services import get_apparent_height
@@ -155,6 +156,21 @@ class MaskedReaderTests(APITestCase):
         assert data["identity"]["gender"]["name"] == "Male"
         assert data["appearance"]["height_band"] == "Claimedband"
         assert data["appearance"]["build"] is None
+
+    def test_the_sheet_reads_question_marks_on_the_lines_look_does(self) -> None:
+        """Regression for #5403. The web sheet left an unfilled line out."""
+        SpeciesFormTraitFactory(species=self.claimed_species, trait=self.eyes)
+        DetailsBox.objects.create(persona=self.mask, shown_species=self.claimed_species)
+
+        lines = self._sheet_as(self.stranger)["appearance"]["unknown_lines"]
+
+        assert [(line["label"], line["value"]) for line in lines] == [
+            ("Gender", "???"),
+            ("Age", "???"),
+            ("Height", "???"),
+            ("Eyes", "???"),
+        ]
+        assert self._sheet_as(self.owner)["appearance"]["unknown_lines"] == []
 
     def test_the_owner_reads_the_real_details(self) -> None:
         """Regression for #5403."""

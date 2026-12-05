@@ -44,6 +44,7 @@ function payload(overrides: { family: { id: number; name: string } | null }) {
       description: '',
       form_traits: [],
       striking_features: [],
+      unknown_lines: [],
     },
     stats: {},
     buffed_stats: {},
@@ -162,6 +163,21 @@ describe('SheetPanel', () => {
   it('has no fighting style block without a style (or for a stranger)', () => {
     renderSheet(payload({ family: null }));
     expect(screen.queryByText('Fighting style')).not.toBeInTheDocument();
+  });
+
+  it('reads the question marks the server sends for an unfilled line (#5403)', () => {
+    const sheet = payload({ family: null });
+    sheet.identity.age = null;
+    sheet.appearance.unknown_lines = [
+      { key: 'species', label: 'Species', value: '???' },
+      { key: 'gender', label: 'Gender', value: '???' },
+      { key: 'age', label: 'Age', value: '???' },
+    ];
+    renderSheet(sheet);
+    const row = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling;
+    expect(row('Kind')).toHaveTextContent('???');
+    expect(row('Gender')).toHaveTextContent('???');
+    expect(row('Age')).toHaveTextContent('???');
   });
 
   it('has no House row for a character without a family', () => {
