@@ -2004,8 +2004,12 @@
 .interview .stance .price .neutral {
   color: var(--cg-text-soft);
 }
-/* The personality grid (#5381) is three across, two on a narrow page and one on a
-   phone, where two would squeeze a card's name. */
+/* The personality grid (#5381) sits right under its heading: its first group heading
+   brings its own space. It is three across, two on a narrow page and one on a phone,
+   where two would squeeze a card's name. */
+.interview .field.personality {
+  margin-top: 0;
+}
 @media (max-width: 30rem) {
   .interview .personality .stances.grid {
     grid-template-columns: minmax(0, 1fr);
