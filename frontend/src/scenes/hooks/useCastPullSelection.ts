@@ -1,5 +1,6 @@
 /**
- * useCastPullSelection — manages thread-pull selection state for the cast flow.
+ * useCastPullSelection — manages thread-pull selection state for the cast flow, and for a
+ * scene action on a target (`social`, #5381).
  *
  * Extracted from ActionPanel.tsx (#895 item 1, 2, 4) so the cluster can be
  * unit-tested in isolation. ActionPanel will adopt this hook in Task 4.
@@ -10,6 +11,9 @@
  *   inline so the component owns the side-effect (brief/item 4).
  * - ``reset()`` wipes ``selectedPulls`` and ``pullNotice``; call it after a
  *   successful cast or when the dialog closes.
+ * - ``social`` is a scene action's pull (#1919): it needs no technique, its picker
+ *   leaves Gift threads out (the server charges none, ``exclude_gift``), and it burns
+ *   nothing, because the scene action request takes ``{tier, thread_ids, payers}`` only.
  */
 
 import { useCallback, useEffect, useState, useMemo } from 'react';
@@ -79,6 +83,8 @@ export interface UseCastPullSelectionParams {
   castTargetPersonaId: number | null;
   sceneId: string;
   castOpen: boolean;
+  /** A scene action's pull: no technique needed, no Gift threads, no burn (#5381). */
+  social?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -87,6 +93,7 @@ export interface UseCastPullSelectionParams {
 
 export function useCastPullSelection(params: UseCastPullSelectionParams): CastPullSelection {
   const { selectedTechnique, characterId, castTargetPersonaId, sceneId, castOpen } = params;
+  const social = params.social ?? false;
 
   // Pull selection state — thread id → committed tier (0 = unpaid).
   const [selectedPulls, setSelectedPulls] = useState<Record<number, 0 | 1 | 2 | 3>>({});
@@ -123,16 +130,18 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
   const held = useMemo(() => heldResonances(resonances ?? []), [resonances]);
 
   // Applicability context for the thread-pull picker — only while a technique
-  // is selected in the open cast section.
+  // is selected in the open cast section, or a scene action has its target.
   const pullsContext = useMemo<ApplicablePullsRequest | null>(() => {
-    if (!castOpen || !selectedTechnique || characterId === null) return null;
+    if (!castOpen || characterId === null) return null;
+    if (!social && !selectedTechnique) return null;
     return {
       character_sheet_id: characterId,
-      technique_id: selectedTechnique.id,
+      ...(selectedTechnique ? { technique_id: selectedTechnique.id } : {}),
       target_persona_id: castTargetPersonaId,
       scene_id: Number(sceneId),
+      ...(social ? { exclude_gift: true } : {}),
     };
-  }, [castOpen, selectedTechnique, characterId, castTargetPersonaId, sceneId]);
+  }, [castOpen, selectedTechnique, characterId, castTargetPersonaId, sceneId, social]);
 
   // Burn ceiling: preview the chosen pull against the selected technique.
   const pullGroup = useMemo(() => {
@@ -152,6 +161,8 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
   }, [selectedPulls, threadById, payers]);
   const pullTier = pullGroup?.tier ?? null;
   const previewRequest = useMemo<PullPreviewRequest | null>(() => {
+    // A scene action burns nothing, so it has no ceiling to preview.
+    if (social) return null;
     if (!castOpen || !selectedTechnique || characterId === null || !pullGroup) return null;
     return {
       character_sheet_id: characterId,
@@ -164,7 +175,16 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
         ? { action_context: { target_persona_id: castTargetPersonaId } }
         : {}),
     };
-  }, [castOpen, selectedTechnique, characterId, pullGroup, held, burnPoints, castTargetPersonaId]);
+  }, [
+    social,
+    castOpen,
+    selectedTechnique,
+    characterId,
+    pullGroup,
+    held,
+    burnPoints,
+    castTargetPersonaId,
+  ]);
   const { data: burnPreviewData } = usePullBurnPreview(previewRequest);
   const burnPreview = previewRequest ? (burnPreviewData?.burn ?? null) : null;
   const safeAmount = previewRequest ? (burnPreviewData?.safe ?? null) : null;
@@ -200,8 +220,9 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
       thread_ids: paid.map(([id]) => Number(id)),
     };
     if (Object.keys(pullGroup.payers).length > 0) pull.payers = pullGroup.payers;
-    // The ceiling can shrink when the pull changes; never send past it.
-    const burnToSend = effectiveBurn(burnPreview, burnPoints);
+    // The ceiling can shrink when the pull changes; never send past it. A scene action's
+    // pull carries no burn at all.
+    const burnToSend = social ? [] : effectiveBurn(burnPreview, burnPoints);
     if (burnToSend.length > 0) pull.burn = burnToSend;
     return { pull };
   }

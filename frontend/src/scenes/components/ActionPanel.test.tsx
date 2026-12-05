@@ -1943,6 +1943,14 @@ describe('ActionPanel', () => {
 
     await user.click(screen.getByRole('button', { name: /confirm/i }));
 
+    // The targets are chosen: the action's own card rolls it (#5381).
+    const setUp = await screen.findByTestId('action-set-up');
+    expect(createActionRequest).not.toHaveBeenCalled();
+    expect(within(setUp).getByTestId('action-set-up-target')).toHaveTextContent(
+      'Targets: Alice, Bob'
+    );
+    await user.click(within(setUp).getByRole('button', { name: 'Area Sweep' }));
+
     await waitFor(() => {
       expect(createActionRequest).toHaveBeenCalledWith(
         '42',
@@ -2002,8 +2010,16 @@ describe('ActionPanel', () => {
       expect(screen.getByText('Alice')).toBeInTheDocument();
     });
 
-    // Single-cardinality: clicking a candidate immediately confirms
+    // Single-cardinality: clicking a candidate chooses the target, and the action's own
+    // card rolls it (#5381).
     await user.click(screen.getByText('Alice'));
+
+    const setUp = await screen.findByTestId('action-set-up');
+    expect(createActionRequest).not.toHaveBeenCalled();
+    expect(within(setUp).getByTestId('action-set-up-target')).toHaveTextContent('Target: Alice');
+    // An action with no template rolls no template check, so it is offered no thread pull.
+    expect(within(setUp).queryByTestId('thread-pull-picker-stub')).not.toBeInTheDocument();
+    await user.click(within(setUp).getByRole('button', { name: 'Charm' }));
 
     await waitFor(() => {
       expect(createActionRequest).toHaveBeenCalledWith(
@@ -2016,6 +2032,91 @@ describe('ActionPanel', () => {
     // Multi-target form must NOT be sent for a single-target confirm
     const call = vi.mocked(createActionRequest).mock.calls[0][1];
     expect(call).not.toHaveProperty('target_persona_ids');
+    expect(call).not.toHaveProperty('pull');
+  });
+
+  // -------------------------------------------------------------------------
+  // The Context of a targeted action, with its thread pull (#5381)
+  // -------------------------------------------------------------------------
+
+  function intimidateActions(): PlayerActionsResponse {
+    return {
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        makeAction({
+          display_name: 'Intimidate',
+          action_template: { id: 4, name: 'Intimidate', default_delivery: 'pose' },
+          target_spec: {
+            kind: 'persona',
+            cardinality: 'single',
+            filters: { in_same_scene: true, exclude_self: false, must_be_conscious: false },
+          },
+          ref: {
+            backend: 'registry',
+            challenge_instance_id: null,
+            approach_id: null,
+            technique_id: null,
+            registry_key: 'intimidate',
+          },
+        }),
+      ],
+    };
+  }
+
+  async function openIntimidateOnAlice(user: ReturnType<typeof userEvent.setup>) {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(intimidateActions());
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByRole('button', { name: /intimidate/i }));
+    await user.click(await screen.findByText('Alice'));
+    return screen.findByTestId('action-set-up');
+  }
+
+  it('offers the thread pull in the Context once the target is chosen, and sends it', async () => {
+    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
+    const user = userEvent.setup();
+
+    const setUp = await openIntimidateOnAlice(user);
+
+    // One Context, open, with the pull in the block the cast uses.
+    const context = within(setUp).getByTestId('check-context');
+    expect(within(context).getByText('Thread')).toBeInTheDocument();
+    expect(within(context).getByRole('combobox', { name: 'Effort level' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('check-context')).toHaveLength(1);
+
+    await user.click(within(context).getByRole('button', { name: 'stub-pull-7-tier2' }));
+    await user.click(within(setUp).getByRole('button', { name: 'Intimidate' }));
+
+    await waitFor(() => {
+      expect(createActionRequest).toHaveBeenCalledWith(
+        '42',
+        expect.objectContaining({
+          action_key: 'intimidate',
+          target_persona_id: 100,
+          pull: { tier: 2, thread_ids: [7] },
+        })
+      );
+    });
+  });
+
+  it('sends no pull when none is picked, and Cancel returns to the actions', async () => {
+    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
+    const user = userEvent.setup();
+
+    const setUp = await openIntimidateOnAlice(user);
+    await user.click(within(setUp).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('action-set-up')).not.toBeInTheDocument();
+    expect(createActionRequest).not.toHaveBeenCalled();
+
+    await user.click(await screen.findByRole('button', { name: /intimidate/i }));
+    await user.click(await screen.findByText('Alice'));
+    const again = await screen.findByTestId('action-set-up');
+    await user.click(within(again).getByRole('button', { name: 'Intimidate' }));
+
+    await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createActionRequest).mock.calls[0][1]).not.toHaveProperty('pull');
   });
 
   // -------------------------------------------------------------------------
@@ -2150,6 +2251,10 @@ describe('ActionPanel', () => {
     await user.click(screen.getByRole('button', { name: 'A deed' }));
     await user.type(screen.getByPlaceholderText('The deed you ask of them…'), 'Guard the gate');
     await user.click(screen.getByRole('button', { name: /make the ask/i }));
+
+    // The ask is specified: the boon's own card sends it (#5381).
+    const setUp = await screen.findByTestId('action-set-up');
+    await user.click(within(setUp).getByRole('button', { name: 'Boon' }));
 
     await waitFor(() => {
       expect(toastMock).toHaveBeenCalledWith('PLACEHOLDER: they do not have that to give.');

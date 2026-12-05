@@ -155,6 +155,11 @@ export async function createActionRequest(
     invoke_being_id?: number;
     /** The player's optional one line of how the invocation shows. */
     invoke_line?: string;
+    /**
+     * A thread pull declared on the action (#1919): kept with the request and charged when
+     * the target accepts. A scene action's pull burns nothing, so `burn` is never sent here.
+     */
+    pull?: CastPullRequestBody;
   } & CheckContextFields
 ): Promise<ActionRequestResponse> {
   // Backend SceneActionRequestCreateSerializer expects:
@@ -181,6 +186,7 @@ export async function createActionRequest(
   copyDefinedField(requestBody, 'boon', body.boon);
   copyDefinedField(requestBody, 'invoke_being_id', body.invoke_being_id);
   copyDefinedField(requestBody, 'invoke_line', body.invoke_line);
+  copyDefinedField(requestBody, 'pull', body.pull);
   // The context of the action's roll (#5381): kept with the request until the target answers.
   copyDefinedField(requestBody, 'tag_goal_id', body.tag_goal_id);
   copyDefinedField(requestBody, 'tag_quirk_id', body.tag_quirk_id);
