@@ -93,11 +93,12 @@ import {
   type CharacterLook,
   readCharacterLook,
   readSightChoices,
+  readSoulfrayWarning,
   type SightChoice,
 } from '@/game/persona-menu/lookData';
 import type { VisibleWornItem } from '@/inventory/api';
 import { ANIMA_RITUAL_ACTION_KEY, createActionRequest } from '../actionQueries';
-import type { ActionAttachmentInfo, PlayerAction } from '../actionTypes';
+import type { ActionAttachmentInfo, PlayerAction, SoulfrayWarningData } from '../actionTypes';
 import type { SceneDetail } from '../types';
 import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
@@ -306,6 +307,11 @@ export function PersonaMenu({
   const [characterLook, setCharacterLook] = useState<CharacterLook | null>(null);
   const [sightChoices, setSightChoices] = useState<SightChoice[]>([]);
   const [castSight, setCastSight] = useState<{ message: string; chips: string[] } | null>(null);
+  // A sight cast waiting for the player to accept the Soulfray it would cost.
+  const [soulfrayAsk, setSoulfrayAsk] = useState<{
+    warning: SoulfrayWarningData;
+    sight: SightChoice;
+  } | null>(null);
   // Which command the open window answers: a glance has no footer (#5403).
   const [lookKind, setLookKind] = useState<'look' | 'glance'>('look');
 
@@ -357,20 +363,35 @@ export function PersonaMenu({
   function handleLook(kind: 'look' | 'glance' = 'look') {
     setLookKind(kind);
     setCastSight(null);
+    setSoulfrayAsk(null);
     runLook(kind);
   }
 
-  /** Cast the sight on oneself, then look again so the sight answers the look (#5403). */
-  function handleLookWith(sight: SightChoice) {
+  /**
+   * Cast the sight on oneself, then look again so the sight answers the look (#5403). The
+   * cast goes the way every cast does, so in a fight it is declared for the round.
+   */
+  function handleLookWith(sight: SightChoice, confirmSoulfrayRisk = false) {
+    setSoulfrayAsk(null);
     setLookLoading(true);
     dispatchSight({
-      ref: { backend: 'registry', registry_key: 'cast_technique' },
-      kwargs: { technique_id: sight.technique_id },
+      ref: { backend: 'scene_adaptive', registry_key: 'cast_technique' },
+      kwargs: {
+        technique_id: sight.technique_id,
+        ...(confirmSoulfrayRisk ? { confirm_soulfray_risk: true } : {}),
+      },
     })
       .then((result) => {
+        const warning = isDispatchFailure(result) ? readSoulfrayWarning(result.data) : null;
+        if (warning) {
+          setLookLoading(false);
+          setSoulfrayAsk({ warning, sight });
+          return;
+        }
         // A refused cast, or one held for the round, leaves the first look on screen.
         if (isDispatchFailure(result) || result.deferred) {
           setLookLoading(false);
+          if (result.deferred) refreshActionOutcome(queryClient, sceneId, characterId);
           if (result.message) toast(result.message);
           return;
         }
@@ -1016,6 +1037,14 @@ export function PersonaMenu({
         sights={sightChoices}
         onLookWith={handleLookWith}
         cast={castSight}
+        soulfray={
+          soulfrayAsk && {
+            warning: soulfrayAsk.warning,
+            techniqueName: soulfrayAsk.sight.name,
+            onConfirm: () => handleLookWith(soulfrayAsk.sight, true),
+            onCancel: () => setSoulfrayAsk(null),
+          }
+        }
         onViewSheet={lookKind === 'look' ? handleViewSheet : undefined}
       />
     </>

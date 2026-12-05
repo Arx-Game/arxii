@@ -8,6 +8,8 @@ import { FormattedContent } from '@/components/FormattedContent';
 import { TargetMenu } from '@/game/target-menu/TargetMenu';
 import type { VisibleWornItem } from '@/inventory/api';
 import { cn } from '@/lib/utils';
+import type { SoulfrayWarningData } from '@/scenes/actionTypes';
+import { SoulfrayWarning } from '@/scenes/components/SoulfrayWarning';
 
 import { CharacterLookView } from './CharacterLookView';
 import type { CharacterLook, SightChoice } from './lookData';
@@ -29,8 +31,15 @@ export interface LookDialogProps {
   /** The sights the viewer can cast and then look again with. */
   sights?: SightChoice[];
   onLookWith?: (sight: SightChoice) => void;
-  /** A sight just cast: the line it answered and the status chips, until the look arrives. */
+  /** A sight just cast: the line it answered and the status chips, kept above its look. */
   cast?: { message: string; chips: string[] } | null;
+  /** A sight cast waiting for the player to accept the Soulfray it would cost. */
+  soulfray?: {
+    warning: SoulfrayWarningData;
+    techniqueName: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+  } | null;
   /** Omitted for a glance, which has no footer. */
   onViewSheet?: () => void;
 }
@@ -71,6 +80,7 @@ export function LookDialog({
   sights = [],
   onLookWith,
   cast = null,
+  soulfray = null,
   onViewSheet,
 }: LookDialogProps) {
   const { offset, handleProps, reset } = useDraggable();
@@ -118,12 +128,7 @@ export function LookDialog({
 
   let body: ReactNode;
   if (isLoading) {
-    body = (
-      <>
-        {cast && <CastNote message={cast.message} chips={cast.chips} />}
-        Looking…
-      </>
-    );
+    body = 'Looking…';
   } else if (look) {
     body = <CharacterLookView look={look} wearing={worn} />;
   } else {
@@ -165,7 +170,15 @@ export function LookDialog({
               &times;
             </Dialog.Close>
           </div>
-          <div className="px-3 py-3 text-sm">{body}</div>
+          <div className="px-3 py-3 text-sm">
+            {soulfray && (
+              <div className="mb-3">
+                <SoulfrayWarning {...soulfray} />
+              </div>
+            )}
+            {cast && <CastNote message={cast.message} chips={cast.chips} />}
+            {body}
+          </div>
           {onViewSheet && (
             <div className="flex flex-wrap justify-end gap-2 border-t px-3 py-2">
               {onLookWith &&

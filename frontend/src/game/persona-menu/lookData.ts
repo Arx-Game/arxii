@@ -4,6 +4,8 @@
  * can cast before looking again. Both are absent for a room or an object.
  */
 
+import type { SoulfrayWarningData } from '@/scenes/actionTypes';
+
 export interface LookBoxLine {
   label: string;
   value: string;
@@ -51,4 +53,15 @@ export function readCharacterLook(
 export function readSightChoices(data: Record<string, unknown> | null | undefined): SightChoice[] {
   const sights = data?.sights;
   return Array.isArray(sights) ? (sights as SightChoice[]) : [];
+}
+
+/** The warning a refused cast carries when it would cost Soulfray; null for any other result. */
+export function readSoulfrayWarning(
+  data: Record<string, unknown> | null | undefined
+): SoulfrayWarningData | null {
+  const warning = data?.soulfray_warning;
+  if (typeof warning !== 'object' || warning === null) return null;
+  return typeof (warning as SoulfrayWarningData).stage_name === 'string'
+    ? (warning as SoulfrayWarningData)
+    : null;
 }
