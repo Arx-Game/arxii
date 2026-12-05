@@ -2267,6 +2267,48 @@ class TestDismayConditionProbe(TestCase):
         self.assertTrue(probe.resolve(None).present)
 
 
+class TestDismaySlowsMentalRegainProbe(TestCase):
+    """Dismay's rows on the mental pool's regain target (#5381 ruling 66).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_reported_until_dismay_or_a_level_of_it_has_a_row_on_the_target(self) -> None:
+        from world.conditions.factories import (
+            ConditionModifierEffectFactory,
+            ConditionStageFactory,
+            ConditionTemplateFactory,
+        )
+        from world.mechanics.constants import FATIGUE_REGAIN_CATEGORY_NAME
+        from world.mechanics.test_helpers import lever_target
+        from world.quirks.models import SINGLETON_PK, QuirkConfig
+
+        probe = _probe_for("dismay-slows-mental-regain")
+        self.assertFalse(probe.resolve(None).present)
+
+        dismay = ConditionTemplateFactory(name="Dismay")
+        QuirkConfig.objects.create(pk=SINGLETON_PK, dismay_condition=dismay)
+        self.assertFalse(probe.resolve(None).present)
+
+        mental_regain = lever_target(FATIGUE_REGAIN_CATEGORY_NAME, "mental")
+        self.assertFalse(probe.resolve(None).present)
+
+        # A row on another condition, or on another pool's target, is not Dismay's.
+        ConditionModifierEffectFactory(modifier_target=mental_regain, value=-25)
+        ConditionModifierEffectFactory(
+            condition=dismay,
+            modifier_target=lever_target(FATIGUE_REGAIN_CATEGORY_NAME, "physical"),
+            value=-25,
+        )
+        self.assertFalse(probe.resolve(None).present)
+
+        alas = ConditionStageFactory(condition=dismay, stage_order=1, severity_threshold=10)
+        ConditionModifierEffectFactory(
+            condition=None, stage=alas, modifier_target=mental_regain, value=-25
+        )
+        self.assertTrue(probe.resolve(None).present)
+
+
 class TestOpensDreamsidePropertyProbe(TestCase):
     """The property that marks a condition as opening the dream side (#5381).
 

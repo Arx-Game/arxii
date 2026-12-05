@@ -1259,6 +1259,51 @@ def _probe_dismay_condition_set() -> ProbeResult:
     return ProbeResult(present=True)
 
 
+def _probe_dismay_slows_mental_regain() -> ProbeResult:
+    """The Dismay condition carries a percent on the mental pool's regain target (#5381).
+
+    Consumer: `world/fatigue/services.py fatigue_regain_percent()`. Ruling 66: while Dismay
+    is on a character she regains 25, 50 or 100 percent less mental fatigue, at the regain
+    every 8 in-character hours and at a wipe by Sleep or Rest. The code names no condition:
+    it reads every `ConditionModifierEffect` on the target `fatigue_regain` / `mental`. So
+    this is present once that target exists and the condition `QuirkConfig.dismay_condition`
+    links, or one of its levels, has a row on it.
+    """
+    from django.db.models import Q  # noqa: PLC0415
+
+    from actions.constants import ActionCategory  # noqa: PLC0415
+    from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
+    from world.mechanics.constants import FATIGUE_REGAIN_CATEGORY_NAME  # noqa: PLC0415
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    from world.quirks.models import QuirkConfig  # noqa: PLC0415
+
+    dismay_id = QuirkConfig.get_singleton().dismay_condition_id
+    if dismay_id is None:
+        return ProbeResult(
+            present=False,
+            detail="The quirk configuration's Dismay condition field is empty.",
+        )
+    target = ModifierTarget.objects.filter(
+        category__name=FATIGUE_REGAIN_CATEGORY_NAME, name=ActionCategory.MENTAL
+    ).first()
+    if target is None:
+        return ProbeResult(
+            present=False,
+            detail='No modifier target "mental" exists in the category "fatigue_regain".',
+        )
+    if not ConditionModifierEffect.objects.filter(
+        Q(condition_id=dismay_id) | Q(stage__condition_id=dismay_id), modifier_target=target
+    ).exists():
+        return ProbeResult(
+            present=False,
+            detail=(
+                "Neither the Dismay condition nor any of its levels has a modifier effect "
+                'on the target "fatigue_regain" / "mental".'
+            ),
+        )
+    return ProbeResult(present=True)
+
+
 def _probe_condition_percent_targets_linked() -> ProbeResult:
     """Every condition percent target names its condition (#5381).
 
@@ -6565,6 +6610,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_dismay_condition_set),
             admin_model="QuirkConfig",
+        ),
+        ContentDependency(
+            key="dismay-slows-mental-regain",
+            label="Dismay's cut to mental fatigue regained",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/fatigue/services.py fatigue_regain_percent()",
+            consequence=(
+                "Dismay does not slow recovery: a character with it regains mental "
+                "fatigue in full every 8 in-character hours, and Sleep and Rest wipe it all."
+            ),
+            probe=CustomProbe(fn=_probe_dismay_slows_mental_regain),
+            admin_model="ConditionTemplate",
         ),
         ContentDependency(
             key="opens-dreamside-property",
