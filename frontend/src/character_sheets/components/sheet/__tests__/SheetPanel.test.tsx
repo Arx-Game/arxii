@@ -165,6 +165,7 @@ describe('SheetPanel', () => {
     expect(screen.queryByText('Fighting style')).not.toBeInTheDocument();
   });
 
+  // Regression for #5403.
   it('reads the question marks the server sends for an unfilled line (#5403)', () => {
     const sheet = payload({ family: null });
     sheet.identity.age = null;

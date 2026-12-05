@@ -356,6 +356,7 @@ describe('ThreadPerkBuyDialog', () => {
     );
   });
 
+  // Regression for #5403.
   it.each([
     ['Look text', 'custom_look_text'],
     ['Sight text', 'custom_sight_text'],
@@ -372,6 +373,7 @@ describe('ThreadPerkBuyDialog', () => {
     await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
   });
 
+  // Regression for #5403.
   it('heads the preview "as the Stag", lowercasing a leading "The" (#5403)', async () => {
     vi.mocked(api.previewThreadPerk).mockResolvedValue({
       persona_name: 'The Stag',

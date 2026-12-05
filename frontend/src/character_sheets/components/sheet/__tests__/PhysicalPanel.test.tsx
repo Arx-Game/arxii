@@ -25,6 +25,7 @@ const sheet = {
 } as unknown as CharacterSheetPayload;
 
 describe('PhysicalPanel', () => {
+  // Regression for #5403.
   it('reads the question marks on an unfilled height and eyes line', () => {
     render(<PhysicalPanel sheet={sheet} vitals={null} isPrivileged={false} worn={[]} />);
     const row = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling;
