@@ -48,6 +48,10 @@ _CATEGORY_DESCRIPTIONS = {
         "Percent change to the fatigue one pool gets back: at the regain every 8 "
         "in-character hours and at a wipe by Sleep or Rest. A condition can carry it too."
     ),
+    "gear_percent": (
+        "Percent change to what worn crafted pieces give one quality (allure, majesty), "
+        "on their summed total and rounded down. Cards and other bonuses are not scaled."
+    ),
 }
 
 

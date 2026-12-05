@@ -30,17 +30,24 @@ from world.checks.modifier_values import ValueTable, load_value_table
 from world.distinctions.types import held_distinction_sort_key
 from world.mechanics.constants import (
     FEATURE_SOURCE_LABEL,
+    GEAR_PERCENT_CATEGORY_NAME,
     SOURCE_TYPE_DISTINCTION,
     SOURCE_TYPE_FEATURE,
     SOURCE_TYPE_UNKNOWN,
 )
 from world.mechanics.derived_amounts import DerivedInputs
-from world.mechanics.levers import LEVER_READING_RELATIONS, lever_reading, reads_as_for
+from world.mechanics.levers import (
+    LEVER_READING_RELATIONS,
+    lever_reading,
+    lever_words,
+    reads_as_for,
+)
 from world.mechanics.models import CharacterModifier, ModifierTarget
 from world.mechanics.services import (
     DerivedAmountReader,
     equipment_walk_target_ids,
     equipment_walk_total,
+    gear_percent_bonus,
     held_effect_for,
     modifier_rank_sizes_prefetch,
     sheet_derived_reader,
@@ -326,15 +333,25 @@ def _equipment_sources(
     can reach, so neither runs on a target it cannot touch.
 
     Read through the functions ``get_modifier_total`` adds them with: the equipment
-    handler's ``crafted_modifier_by_piece`` (whose sum is ``crafted_modifier_total``) and
-    ``equipment_walk_total``.
+    handler's ``crafted_modifier_by_piece`` (whose sum is ``crafted_modifier_total``),
+    ``gear_percent_bonus`` (#5381: what a card's percent adds to that sum on allure or
+    majesty, one line under the lever's own words) and ``equipment_walk_total``.
     """
     sources: list[BonusSource] = []
     if crafted:
+        pieces = sheet.character.equipped_items.crafted_modifier_by_piece(target)
         sources.extend(
             BonusSource(label=CRAFTED_PIECE_LABEL.format(piece=piece.display_name), value=value)
-            for piece, value in sheet.character.equipped_items.crafted_modifier_by_piece(target)
+            for piece, value in pieces
         )
+        gear_bonus = gear_percent_bonus(sheet, target, sum(value for _piece, value in pieces))
+        if gear_bonus:
+            sources.append(
+                BonusSource(
+                    label=lever_words(GEAR_PERCENT_CATEGORY_NAME, target.name.lower()),
+                    value=gear_bonus,
+                )
+            )
     if walk:
         value = equipment_walk_total(sheet, target)
         if value:

@@ -55,6 +55,8 @@ from world.mechanics.constants import (
     FATIGUE_COST_TARGET_NAME,
     FATIGUE_POOL_TARGET_NAMES,
     FATIGUE_REGAIN_CATEGORY_NAME,
+    GEAR_PERCENT_CATEGORY_NAME,
+    GEAR_PERCENT_TARGET_NAMES,
     GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
     GOAL_POINTS_CATEGORY_NAME,
     GOAL_POINTS_FLAT_BONUS_TARGET_NAME,
@@ -180,6 +182,12 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
         )
         for pool in FATIGUE_POOL_TARGET_NAMES
     },
+    # The card levers of #5381 step 8, each read at the one place its constant names.
+    # Plain readings; the owner has not ruled on the words.
+    **{
+        (GEAR_PERCENT_CATEGORY_NAME, quality): LeverReading(f"{quality} from gear", ReadsAs.PERCENT)
+        for quality in GEAR_PERCENT_TARGET_NAMES
+    },
 }
 
 # Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with
@@ -190,6 +198,15 @@ if _UNWORDED_LEVERS:
     raise RuntimeError(msg)
 
 _BOTCH_IMMUNITY_WORDS = "Cannot botch {scope} checks"
+
+
+def lever_words(category_name: str, target_name: str) -> str:
+    """The words a player reads for one lever in ``LEVER_TARGETS``, by its two names.
+
+    For a line that names a lever where no ``ModifierTarget`` row is in hand: the share of
+    a bonus a gear percent adds (#5381) is listed under its lever's own words.
+    """
+    return _READINGS[(category_name, target_name)].words
 
 
 def lever_reading(target: ModifierTarget) -> LeverReading | None:

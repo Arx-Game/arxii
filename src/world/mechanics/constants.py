@@ -110,6 +110,15 @@ FATIGUE_REGAIN_CATEGORY_NAME = "fatigue_regain"
 # to one pool's capacity, or taken from it; capacity never goes below 0. Read in
 # ``world.fatigue.services.get_fatigue_capacities``; an unauthored target reads as 0.
 FATIGUE_CAPACITY_CATEGORY_NAME = "fatigue_capacity"
+# What gear gives (#5381, the card Cleans Up Well: "half again more allure and majesty from
+# gear, rounded down"). ``gear_percent`` holds one percent for each quality a card scales:
+# the lever target is named for the quality's own target (``allure``, ``majesty``), matched
+# without regard to case because staff capitalise authored names. Only what worn crafted
+# pieces give is scaled (``world.mechanics.services.gear_percent_bonus``), on the summed
+# total and rounded down, so 5 from gear is 7 at +50; a card, the equipment walk and
+# fashion are never scaled. An unauthored target reads as 0.
+GEAR_PERCENT_CATEGORY_NAME = "gear_percent"
+GEAR_PERCENT_TARGET_NAMES: tuple[str, ...] = ("allure", "majesty")
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -171,6 +180,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     *((FATIGUE_COST_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((FATIGUE_REGAIN_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((FATIGUE_CAPACITY_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
+    *((GEAR_PERCENT_CATEGORY_NAME, name) for name in GEAR_PERCENT_TARGET_NAMES),
 )
 
 # ModifierSource.source_type return values

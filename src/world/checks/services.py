@@ -2488,7 +2488,9 @@ def modifier_target_contributions(
       rewards, form profiles, unsized distinctions) keep their flat values. Rows
       immunity blocks are left out.
     * EQUIPMENT, crafted: one per worn piece (#1567, #4628), so several pieces taper
-      against each other.
+      against each other. On an allure or majesty target, what a card's gear percent
+      adds to their sum (#5381, ``gear_percent_bonus``) is one more, under its lever's
+      own words, so a roll counts the same gear the sheet shows.
     * EQUIPMENT, walk: facet, covenant-role, covenant-level, mantle and motif passive
       bonuses (Spec D section 5.5) as one contribution. The vow terms (covenant role,
       covenant level, vow stat scaling) ride as the untapered ``vow_part`` (#4628).
@@ -2501,8 +2503,11 @@ def modifier_target_contributions(
     """
     # Mechanics' get_modifier_breakdown / ModifierBreakdown are distinct from
     # this module's checks ModifierBreakdown, so the import is aliased.
+    from world.mechanics.constants import GEAR_PERCENT_CATEGORY_NAME  # noqa: PLC0415
+    from world.mechanics.levers import lever_words  # noqa: PLC0415
     from world.mechanics.services import (  # noqa: PLC0415
         equipment_walk_parts,
+        gear_percent_bonus,
         get_modifier_breakdown as get_character_modifier_breakdown,
     )
 
@@ -2535,6 +2540,17 @@ def modifier_target_contributions(
             )
             for piece, value in crafted_pieces
         )
+        gear_bonus = gear_percent_bonus(
+            character_sheet, target, sum(value for _piece, value in crafted_pieces)
+        )
+        if gear_bonus:
+            contributions.append(
+                ModifierContribution(
+                    source_kind=ModifierSourceKind.EQUIPMENT,
+                    source_label=lever_words(GEAR_PERCENT_CATEGORY_NAME, target.name.lower()),
+                    value=gear_bonus,
+                )
+            )
 
     walk = equipment_walk_parts(character_sheet, target)
     if walk.total:
