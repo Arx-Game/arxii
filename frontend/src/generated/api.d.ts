@@ -7998,7 +7998,8 @@ export interface paths {
      *     with is_visible_to_others=True. Answers the character's own player, staff, and the
      *     viewer's character (``X-Character-ID``) who can perceive the character in the same
      *     room; anyone else reads "Target not found.". A Mage Scar is listed only where the
-     *     viewer's eye reads it (#5403). A player observing their own character is not shown
+     *     viewer's eye reads it (#5403), as its filled line, and only the character's player
+     *     and staff are told its name. A player observing their own character is not shown
      *     a condition the character does not know of.
      *
      *     Query params:
@@ -50681,12 +50682,14 @@ export interface components {
       sender_tenure: number;
     };
     /**
-     * @description Frontend supplies reporter persona + reported persona name (#1279).
+     * @description Frontend supplies reporter persona + who is reported (#1279).
      *
      *     The reporter_persona is a PK (the player's own face). The reported persona is
-     *     resolved by name — players don't know persona PKs. The reported_account is
-     *     derived from the reported persona's current active tenure. If the reported
-     *     persona has no current player, the submission is rejected.
+     *     named, since a player does not know persona PKs, or given by PK where the page
+     *     was opened from that face's look window (#5403): the name a viewer reads there
+     *     may be a description no name lookup resolves. The reported_account is derived
+     *     from the reported persona's current active tenure. If the reported persona has
+     *     no current player, the submission is rejected.
      */
     PlayerReportCreate: {
       /** @description The persona the reporter was wearing when submitting. */
@@ -50712,18 +50715,22 @@ export interface components {
       interaction?: number | null;
     };
     /**
-     * @description Frontend supplies reporter persona + reported persona name (#1279).
+     * @description Frontend supplies reporter persona + who is reported (#1279).
      *
      *     The reporter_persona is a PK (the player's own face). The reported persona is
-     *     resolved by name — players don't know persona PKs. The reported_account is
-     *     derived from the reported persona's current active tenure. If the reported
-     *     persona has no current player, the submission is rejected.
+     *     named, since a player does not know persona PKs, or given by PK where the page
+     *     was opened from that face's look window (#5403): the name a viewer reads there
+     *     may be a description no name lookup resolves. The reported_account is derived
+     *     from the reported persona's current active tenure. If the reported persona has
+     *     no current player, the submission is rejected.
      */
     PlayerReportCreateRequest: {
       /** @description The persona the reporter was wearing when submitting. */
       reporter_persona: number;
+      /** @description The persona being reported, when the look window named it. */
+      reported_persona?: number;
       /** @description The name of the character/persona being reported. */
-      reported_persona_name: string;
+      reported_persona_name?: string;
       /**
        * @description Report category (#1279) — placeholder set, TBD.
        *
