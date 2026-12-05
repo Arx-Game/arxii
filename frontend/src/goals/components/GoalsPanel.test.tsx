@@ -5,6 +5,7 @@
 
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { GoalsPanel } from './GoalsPanel';
@@ -337,6 +338,24 @@ describe('GoalsPanel', () => {
       },
       expect.anything()
     );
+  });
+
+  it('says why a progress entry paid no XP: the weekly cap', async () => {
+    const { logMutate } = setupMocks();
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+    logMutate.mockImplementation(
+      (_body: unknown, handlers: { onSuccess: (entry: { xp_awarded: number }) => void }) =>
+        handlers.onSuccess({ xp_awarded: 0 })
+    );
+    renderWithProviders(<GoalsPanel />);
+
+    await userEvent.click(screen.getByTestId('goals-log-progress-trigger'));
+    await userEvent.type(screen.getByTestId('goals-log-title-input'), 'A step forward');
+    await userEvent.type(screen.getByTestId('goals-log-content-input'), 'Today I made progress.');
+    await userEvent.click(screen.getByTestId('goals-log-submit'));
+
+    expect(success).toHaveBeenCalledWith('Logged — no XP awarded (weekly cap reached).');
+    success.mockRestore();
   });
 
   it('disables submit until both title and content are filled in', async () => {
