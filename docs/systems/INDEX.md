@@ -8415,12 +8415,12 @@ holder is never notified a claim exists.
     at 0 charges
   - `is_lore_critical` — True if the item must never be auto-purged: `lore_value != 0`,
     OR has facets, OR has GIVEN/STOLEN/TRANSFERRED provenance
-- **Usable vs consumable:** `ItemTemplate.is_usable` (= `on_use_pool_id is not None`) is the
+- **Usable vs consumable:** `ItemTemplate.is_usable` (an `on_use_pool` or a disguise kit effect) is the
   canonical predicate; `use_item`, `ItemUsablePrerequisite`, and the serializer all delegate to it.
   *Consumable* is the subset where `template.is_consumable` is True; consumables spend a charge
   per use and are destroyed at 0 charges. Non-consumable usable items are reusable.
 - **Serializer field `is_usable`:** `ItemInstanceReadSerializer` exposes `is_usable` (bool,
-  `SerializerMethodField`) — `True` iff `template.on_use_pool_id is not None`. Clients gate the
+  `SerializerMethodField`) — equal to `template.is_usable`. Clients gate the
   Use button on this field.
 - **Serializer fields (#1909):** `ItemInstanceReadSerializer` additionally exposes
   `game_object_id`, `access_policy`, `is_currency_instrument` (has a

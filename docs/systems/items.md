@@ -495,9 +495,11 @@ ITEM_SOFT_DELETE_GRACE_DAYS=14
 ```
 
 ### Usable vs Consumable Items
-An item is **usable** iff its template has an `on_use_pool` FK set (`template.on_use_pool_id is not None`).
-`ItemTemplate.is_usable` is the canonical property for this predicate; `use_item`, `ItemUsablePrerequisite`,
-and `ItemInstanceReadSerializer.get_is_usable` all delegate to it.
+An item is **usable** iff its template has an `on_use_pool` FK set or a `DisguiseKitEffect` row (#5403).
+`ItemTemplate.is_usable` is the canonical property for this predicate; `ItemUsablePrerequisite`
+and `ItemInstanceReadSerializer.get_is_usable` delegate to it. The kit rows are
+`ItemTemplate.cached_disguise_kit_effects`, prefetched wherever item rows are listed and dropped by
+`DisguiseKitEffect.save`/`delete`.
 
 **Consumable** items are the *subset* of usable items where `template.is_consumable` is True:
 - Each use spends one charge (atomic `select_for_update`).
@@ -549,7 +551,8 @@ Telnet: `CmdUse` (`src/commands/evennia_overrides/items.py`), grammar:
 
 ### is_usable Serializer Field
 `ItemInstanceReadSerializer` exposes `is_usable` (a `SerializerMethodField`) equal to
-`template.is_usable` (true when the template has an `on_use_pool` **or** appearance effects).
+`template.is_usable` (true when the template has an `on_use_pool` **or** a disguise kit effect;
+appearance effects alone are not read by it).
 Clients gate the **Use** button on this field; they do not need to inspect the template directly.
 
 ---
@@ -596,7 +599,7 @@ After existing consequence/charge dispatch, `use_item` calls
   consumed/destroyed, the appearance change still applies.
 - Appearance effects are **always applied** regardless of check outcome.
 - A cosmetic item with no `on_use_pool` skips consequence dispatch but still applies
-  appearance effects (`is_usable` returns `True` for templates with appearance effects).
+  appearance effects (`ItemUsablePrerequisite` reads `appearance_effects` beside `is_usable`).
 - `NonCosmeticTraitError` is caught silently (defense-in-depth; `clean()` should prevent it).
 - `UseItemResult.appearance_changes` carries the changed pairs; `UseItemAction` surfaces
   the count in its result data.
@@ -680,6 +683,9 @@ calls `_apply_disguise_kit_effects(template, user, kit_instance)` which:
 2. Finds or creates a DISGUISE `CharacterForm` for the user.
 3. Calls `apply_disguise` for each effect, passing the `kit_instance` so its
    `QualityTier` is stamped onto `CharacterFormState.applied_kit_instance`.
+
+`UseItemResult.wears_kit_disguise` (also on the use endpoint's response and the `use_item`
+action's `data`) says the use put a disguise on; the web opens the kit editor from it (#5403).
 
 ### Kit-Quality Bonus in Identification
 

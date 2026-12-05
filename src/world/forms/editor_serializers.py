@@ -23,6 +23,7 @@ class DetailsFeatureRowSerializer(serializers.Serializer):
     label = serializers.CharField()
     how = serializers.CharField(allow_blank=True)
     species_ids = serializers.ListField(child=serializers.IntegerField())
+    hidden_beneath = serializers.BooleanField()
 
 
 class DetailsScarRowSerializer(serializers.Serializer):
@@ -52,21 +53,28 @@ class DetailsEditorSerializer(serializers.Serializer):
     scars = DetailsScarRowSerializer(many=True)
 
 
+class KitWornSerializer(serializers.Serializer):
+    """Whether the acting character wears a kit disguise it can edit."""
+
+    worn = serializers.BooleanField()
+
+
 class DetailsTraitEditSerializer(serializers.Serializer):
     trait_id = serializers.IntegerField()
     option_id = serializers.IntegerField(allow_null=True, required=False)
-    text = serializers.CharField(allow_blank=True, required=False)
+    text = serializers.CharField(allow_blank=True, allow_null=True, required=False)
 
 
 class DetailsHiddenEditSerializer(serializers.Serializer):
     trait_id = serializers.IntegerField(allow_null=True, required=False)
     marking_id = serializers.IntegerField(allow_null=True, required=False)
     scar_template_id = serializers.IntegerField(allow_null=True, required=False)
-    how = serializers.CharField(allow_blank=True)
+    how = serializers.CharField(allow_blank=True, allow_null=True, required=False)
 
 
 class DetailsEditSerializer(serializers.Serializer):
-    """A save. A claim left out is kept; null unfills the line.
+    """A save. A claim, an option, a description or a "how hidden" left out is kept; null
+    or blank clears it.
 
     Ownership, targets and lengths are checked by the write service, which the action calls.
     """

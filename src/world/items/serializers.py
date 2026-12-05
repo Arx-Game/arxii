@@ -97,6 +97,7 @@ class UseItemResultSerializer(serializers.Serializer):
     destroyed = serializers.BooleanField()
     soft_deleted = serializers.BooleanField()
     applied_effect_count = serializers.IntegerField()
+    wears_kit_disguise = serializers.BooleanField()
     check_line = serializers.SerializerMethodField()
 
     @extend_schema_field(CheckLineSerializer(allow_null=True))
@@ -600,7 +601,7 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
         return media.cloudinary_url if media else None
 
     def get_is_usable(self, obj: ItemInstance) -> bool:
-        """True iff use_item would proceed: the template has an on-use pool.
+        """True iff the row offers Use: an on-use pool or a disguise kit.
         Delegates to the canonical ``ItemTemplate.is_usable`` predicate."""
         return obj.template.is_usable
 

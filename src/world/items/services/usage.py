@@ -510,7 +510,7 @@ def use_item(  # noqa: PLR0913
         template, user, target, descriptor, chosen_option, blend=blend
     )
 
-    _apply_disguise_kit_effects(template, user, locked)
+    kit_state = _apply_disguise_kit_effects(template, user, locked)
 
     return UseItemResult(
         applied_effects=applied,
@@ -520,6 +520,7 @@ def use_item(  # noqa: PLR0913
         check_result=check_result,
         check_line=check_line,
         appearance_changes=appearance_changes,
+        wears_kit_disguise=kit_state is not None,
     )
 
 

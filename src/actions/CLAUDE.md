@@ -195,8 +195,9 @@ They do not use the command system, dispatchers, or handlers.
   `details_box.py` (#5403): `EditDetailsBoxAction` (`"edit_details_box"`, REGISTRY,
   `target_type=SELF`, web only), what a non-primary persona or the worn kit disguise shows. Kwargs:
   `persona_id` (empty for the kit); `species_id`, `gender_id`, `pronouns_id`, `age`,
-  `height_band_id` (left out is kept, empty unfills); `traits` (`trait_id`, `option_id`, `text`);
-  `hidden` (exactly one of `trait_id`, `marking_id`, `scar_template_id`, with `how`). Wraps
+  `height_band_id`; `traits` (`trait_id`, `option_id`, `text`);
+  `hidden` (exactly one of `trait_id`, `marking_id`, `scar_template_id`, with `how`). A claim,
+  `option_id`, `text` or `how` left out is kept and an empty one clears it. Wraps
   `world.forms.services.details_editor.edit_details`, which scopes every id to the actor's sheet
   and gives no new look roll. Shared by the REST editor (`/api/forms/details-box/...`);
   `personas.py` — `SetActivePersonaAction`, key `"set_active_persona"` (#1347), REGISTRY backend,

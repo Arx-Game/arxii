@@ -26,7 +26,7 @@ from core.descriptors import ReverseOneToOneOrNone
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.checks.constants import ModifierSize
 from world.contributors.models import CreditedContent
@@ -744,17 +744,23 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     @property
     def is_usable(self) -> bool:
-        """Whether this template can be used (has an on-use pool or appearance effects).
+        """Whether this template can be used (an on-use pool or a disguise kit).
 
         Canonical 'usable' predicate; consumables are the charge-spending subset.
-        A template with appearance effects but no pool is usable (cosmetic-only items).
-
-        Note: the appearance_effects check is deferred to use_item itself to avoid
-        N+1 queries in list serializers. This property returns True when the template
-        has an on_use_pool; callers that need cosmetic-only usability should check
-        appearance_effects separately.
+        A template with appearance effects but no pool is usable too (cosmetic-only
+        items), but this property does not read them: callers that need cosmetic-only
+        usability check appearance_effects separately.
         """
-        return self.on_use_pool_id is not None
+        return self.on_use_pool_id is not None or bool(self.cached_disguise_kit_effects)
+
+    @PrunedCachedProperty
+    def cached_disguise_kit_effects(self) -> list[DisguiseKitEffect]:
+        """The disguise this template puts on when used (#5403).
+
+        ``disguise_kit_prefetch`` fills it wherever item rows are listed.
+        ``DisguiseKitEffect.save`` and ``delete`` drop it.
+        """
+        return list(self.disguise_kit_effects.all())
 
     @cached_property
     def cached_slots(self) -> list[TemplateSlot]:
@@ -1565,6 +1571,26 @@ class DisguiseKitEffect(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.item_template.name}: {self.get_disguise_kind_display()}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        super().save(*args, **kwargs)
+        pop_cached_rows(ItemTemplate, self.item_template_id, "cached_disguise_kit_effects")
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        template_id = self.item_template_id
+        deleted = super().delete(*args, **kwargs)
+        pop_cached_rows(ItemTemplate, template_id, "cached_disguise_kit_effects")
+        return deleted
+
+
+def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
+    """Loads ``ItemTemplate.cached_disguise_kit_effects`` with a list of rows.
+
+    ``template_path`` leads from the listed model to its item template.
+    """
+    return models.Prefetch(
+        f"{template_path}__disguise_kit_effects", to_attr="cached_disguise_kit_effects"
+    )
 
 
 class EquippedItem(SharedMemoryModel):

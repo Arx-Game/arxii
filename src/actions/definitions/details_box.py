@@ -22,6 +22,10 @@ if TYPE_CHECKING:
     from world.forms.types import HiddenEdit, TraitEdit
 
 
+#: A trait entry's option key: sent empty it clears the option, left out it keeps it.
+_OPTION_KEY = "option_id"
+
+
 def _optional_id(value: Any) -> int | None:
     """An id kwarg that may be empty. Anything else that is no id is refused."""
     from world.forms.services.details_editor import UnknownDetail  # noqa: PLC0415
@@ -44,6 +48,13 @@ def _entries(value: Any) -> list[dict[str, Any]]:
     return value
 
 
+def _sent_words(entry: dict[str, Any], key: str) -> str | None:
+    """The words an entry sends: None when it sends none, "" when it blanks them."""
+    if key not in entry:
+        return None
+    return str(entry[key] or "")
+
+
 def _trait_edits(value: Any) -> list[TraitEdit]:
     from world.forms.types import TraitEdit  # noqa: PLC0415
 
@@ -51,7 +62,8 @@ def _trait_edits(value: Any) -> list[TraitEdit]:
         TraitEdit(
             trait_id=_optional_id(entry.get("trait_id")),
             option_id=_optional_id(entry.get("option_id")),
-            text=str(entry.get("text") or ""),
+            sends_option=_OPTION_KEY in entry,
+            text=_sent_words(entry, "text"),
         )
         for entry in _entries(value)
     ]
@@ -62,7 +74,7 @@ def _hidden_edits(value: Any) -> list[HiddenEdit]:
 
     return [
         HiddenEdit(
-            how=str(entry.get("how") or ""),
+            how=_sent_words(entry, "how"),
             trait_id=_optional_id(entry.get("trait_id")),
             marking_id=_optional_id(entry.get("marking_id")),
             scar_template_id=_optional_id(entry.get("scar_template_id")),
@@ -76,10 +88,10 @@ class EditDetailsBoxAction(Action):
     """Save what one of the actor's personas, or its worn kit disguise, shows.
 
     Kwargs: ``persona_id`` (empty for the worn kit disguise); the claims ``species_id``,
-    ``gender_id``, ``pronouns_id``, ``height_band_id`` and ``age``, where one left out is
-    kept and an empty one unfills the line; ``traits`` (``trait_id``, ``option_id``,
-    ``text``); ``hidden`` (one of ``trait_id``, ``marking_id`` or ``scar_template_id``,
-    with ``how``).
+    ``gender_id``, ``pronouns_id``, ``height_band_id`` and ``age``; ``traits``
+    (``trait_id``, ``option_id``, ``text``); ``hidden`` (one of ``trait_id``,
+    ``marking_id`` or ``scar_template_id``, with ``how``). A claim, an ``option_id``, a
+    ``text`` or a ``how`` left out is kept; an empty one clears it.
     """
 
     key: str = "edit_details_box"
@@ -97,6 +109,7 @@ class EditDetailsBoxAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from core_management.permissions import is_staff_observer  # noqa: PLC0415
         from world.forms.services.details_editor import (  # noqa: PLC0415
             CLAIM_NAMES,
             DetailsEditError,
@@ -111,6 +124,7 @@ class EditDetailsBoxAction(Action):
                 claims={name: _optional_id(kwargs[name]) for name in CLAIM_NAMES if name in kwargs},
                 traits=_trait_edits(kwargs.get("traits")),
                 hidden=_hidden_edits(kwargs.get("hidden")),
+                all_heights=is_staff_observer(actor),
             )
         except DetailsEditError as exc:
             return ActionResult(success=False, message=exc.user_message)

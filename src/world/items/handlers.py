@@ -263,6 +263,7 @@ class CharacterCarriedItemsHandler:
                 ItemInstance,
                 ItemLineage,
                 Keepsake,
+                disguise_kit_prefetch,
             )
             from world.societies.models import LegendEntry  # noqa: PLC0415
 
@@ -292,6 +293,8 @@ class CharacterCarriedItemsHandler:
                         queryset=ItemLineage.objects.select_related("source_item"),
                         to_attr="cached_lineage",
                     ),
+                    # Whether the item row offers Use for a disguise kit (#5403).
+                    disguise_kit_prefetch("template"),
                     # What the piece carries (#5125), read by the item API row.
                     "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
                     Prefetch(
@@ -355,7 +358,11 @@ class CharacterSheetOutfitsHandler:
     @property
     def _outfits(self) -> list[Outfit]:
         if self._cached is None:
-            from world.items.models import Outfit, OutfitSlot  # noqa: PLC0415
+            from world.items.models import (  # noqa: PLC0415
+                Outfit,
+                OutfitSlot,
+                disguise_kit_prefetch,
+            )
 
             qs = (
                 Outfit.objects.filter(character_sheet=self._sheet)
@@ -373,6 +380,7 @@ class CharacterSheetOutfitsHandler:
                             "item_instance__quality_tier",
                             "item_instance__currency_instrument",
                         ).prefetch_related(
+                            disguise_kit_prefetch("item_instance__template"),
                             # What each piece carries (#5125), read by the item row.
                             "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
                         ),

@@ -1147,6 +1147,7 @@ class UseItemAction(Action):
                 "destroyed": result.destroyed,
                 "applied_effect_count": len(result.applied_effects),
                 "appearance_changes": len(result.appearance_changes),
+                "wears_kit_disguise": result.wears_kit_disguise,
             },
         )
 

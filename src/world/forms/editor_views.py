@@ -1,10 +1,11 @@
 """The persona and kit disguise details editor over REST (#5403).
 
-A read and a write for one of the acting character's personas, and the same for the kit
-disguise it wears. The acting character is the ``X-Character-ID`` header's character when the
-account plays it, else the account's selected character. Every id is scoped to that character's
-sheet by ``world.forms.services.details_editor``; the write goes through the
-``edit_details_box`` action.
+A read and a write for one of the acting character's personas, the same for the kit
+disguise it wears, and whether it wears one at all. The acting character is the
+``X-Character-ID`` header's character when the account plays it, else the account's selected
+character. Every id is scoped to that character's sheet by
+``world.forms.services.details_editor``; the write goes through the ``edit_details_box``
+action.
 """
 
 from __future__ import annotations
@@ -18,12 +19,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from actions.definitions.details_box import EditDetailsBoxAction
+from core_management.permissions import is_staff_observer
 from web.api.mixins import CharacterContextMixin
-from world.forms.editor_serializers import DetailsEditorSerializer, DetailsEditSerializer
+from world.forms.editor_serializers import (
+    DetailsEditorSerializer,
+    DetailsEditSerializer,
+    KitWornSerializer,
+)
 from world.forms.services.details_editor import (
     DetailsEditError,
     NoKitDisguiseWorn,
     read_details_editor,
+    worn_kit_disguise,
 )
 from world.magic.views_actor import PuppetActorMixin
 
@@ -48,9 +55,11 @@ class _DetailsBoxView(CharacterContextMixin, PuppetActorMixin, APIView):
         except (AttributeError, ObjectDoesNotExist):
             return None, None
 
-    def _read(self, sheet, persona_id: int | None) -> Response:
+    def _read(self, actor, sheet, persona_id: int | None) -> Response:
         try:
-            state = read_details_editor(sheet, persona_id=persona_id)
+            state = read_details_editor(
+                sheet, persona_id=persona_id, all_heights=is_staff_observer(actor)
+            )
         except NoKitDisguiseWorn as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_404_NOT_FOUND)
         except DetailsEditError as exc:
@@ -58,10 +67,10 @@ class _DetailsBoxView(CharacterContextMixin, PuppetActorMixin, APIView):
         return Response(DetailsEditorSerializer(state).data)
 
     def _get(self, request: Request, persona_id: int | None) -> Response:
-        _actor, sheet = self._actor_and_sheet(request)
+        actor, sheet = self._actor_and_sheet(request)
         if sheet is None:
             return Response({"detail": NO_ACTING_CHARACTER}, status=status.HTTP_400_BAD_REQUEST)
-        return self._read(sheet, persona_id)
+        return self._read(actor, sheet, persona_id)
 
     def _post(self, request: Request, persona_id: int | None) -> Response:
         body = DetailsEditSerializer(data=request.data)
@@ -74,7 +83,20 @@ class _DetailsBoxView(CharacterContextMixin, PuppetActorMixin, APIView):
         )
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        return self._read(sheet, persona_id)
+        return self._read(actor, sheet, persona_id)
+
+
+class KitWornView(_DetailsBoxView):
+    """Whether the way back into the kit disguise editor is offered."""
+
+    http_method_names = ["get", "options"]
+
+    @extend_schema(responses=KitWornSerializer)
+    def get(self, request: Request) -> Response:
+        _actor, sheet = self._actor_and_sheet(request)
+        if sheet is None:
+            return Response({"detail": NO_ACTING_CHARACTER}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(KitWornSerializer({"worn": worn_kit_disguise(sheet) is not None}).data)
 
 
 class PersonaDetailsBoxView(_DetailsBoxView):

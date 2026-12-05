@@ -220,18 +220,25 @@ class IdentificationResult:
 
 @dataclass(frozen=True)
 class TraitEdit:
-    """What a face is to show for one trait (#5403). A kit takes no ``text``."""
+    """What a face is to show for one trait (#5403). A kit takes no ``text``.
+
+    ``sends_option`` False keeps the option; ``text`` None keeps the description.
+    """
 
     trait_id: int
     option_id: int | None = None
-    text: str = ""
+    text: str | None = None
+    sends_option: bool = False
 
 
 @dataclass(frozen=True)
 class HiddenEdit:
-    """How a face hides one thing. Exactly one target; blank ``how`` stops hiding it."""
+    """How a face hides one thing. Exactly one target.
 
-    how: str
+    Blank ``how`` stops hiding it; None changes nothing.
+    """
+
+    how: str | None
     trait_id: int | None = None
     marking_id: int | None = None
     scar_template_id: int | None = None
@@ -254,12 +261,14 @@ class DetailsTraitRow:
 
 @dataclass(frozen=True)
 class DetailsFeatureRow:
-    """One part of the body. ``species_ids`` are the species that have such a part."""
+    """One part of the body. ``species_ids`` are the species that have such a part;
+    ``hidden_beneath`` says the persona under a kit already hides it."""
 
     trait_id: int
     label: str
     how: str
     species_ids: list[int]
+    hidden_beneath: bool = False
 
 
 @dataclass(frozen=True)

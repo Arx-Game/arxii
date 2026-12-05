@@ -57,6 +57,7 @@ from world.items.models import (
     Style,
     TemplateInteraction,
     TemplateSlot,
+    disguise_kit_prefetch,
 )
 from world.items.serializers import (
     CraftableTemplateSerializer,
@@ -728,6 +729,7 @@ class ItemInstanceViewSet(viewsets.ViewSet):
                     "destroyed": result.destroyed,
                     "soft_deleted": result.soft_deleted,
                     "applied_effect_count": len(result.applied_effects),
+                    "wears_kit_disguise": result.wears_kit_disguise,
                     "check_line": (
                         rolled_check_line(result.check_result, actor.character_sheet)
                         if result.check_result is not None
@@ -1007,6 +1009,7 @@ class OutfitViewSet(viewsets.ViewSet):
                             "item_instance__quality_tier",
                             "item_instance__currency_instrument",
                         ).prefetch_related(
+                            disguise_kit_prefetch("item_instance__template"),
                             "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
                         ),
                         to_attr="cached_outfit_slots",
@@ -1162,6 +1165,7 @@ class OutfitSlotViewSet(viewsets.ViewSet):
                             "item_instance__quality_tier",
                             "item_instance__currency_instrument",
                         ).prefetch_related(
+                            disguise_kit_prefetch("item_instance__template"),
                             "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
                         ),
                         to_attr="cached_outfit_slots",

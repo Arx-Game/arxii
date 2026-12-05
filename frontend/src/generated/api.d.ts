@@ -7994,9 +7994,12 @@ export interface paths {
     /**
      * @description Get conditions visible to observers.
      *
-     *     Used when viewing another character's visible conditions.
-     *     Only returns conditions with is_visible_to_others=True. A player observing
-     *     their own character is not shown one the character does not know of.
+     *     Used when viewing another character's visible conditions. Only returns conditions
+     *     with is_visible_to_others=True. Answers the character's own player, staff, and the
+     *     viewer's character (``X-Character-ID``) who can perceive the character in the same
+     *     room; anyone else reads "Target not found.". A Mage Scar is listed only where the
+     *     viewer's eye reads it (#5403). A player observing their own character is not shown
+     *     a condition the character does not know of.
      *
      *     Query params:
      *         target_id: ID of the character being observed (via filterset)
@@ -10971,6 +10974,23 @@ export interface paths {
     put?: never;
     /** @description The kit disguise the acting character wears; 404 when none is worn. */
     post: operations['forms_details_box_kit_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/forms/details-box/kit/worn/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Whether the way back into the kit disguise editor is offered. */
+    get: operations['forms_details_box_kit_worn_retrieve'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -15749,7 +15769,7 @@ export interface paths {
     /**
      * @description The resolved Mage Scars whose spot and sight text the player may change (#5403).
      *
-     *     list: ``editable_scars`` of the characters the account plays; ``?target=`` narrows to one.
+     *     list: every Mage Scar of the characters the account plays; ``?target=`` narrows to one.
      *     look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
      */
     get: operations['magic_mage_scars_list'];
@@ -15773,7 +15793,7 @@ export interface paths {
     /**
      * @description The resolved Mage Scars whose spot and sight text the player may change (#5403).
      *
-     *     list: ``editable_scars`` of the characters the account plays; ``?target=`` narrows to one.
+     *     list: every Mage Scar of the characters the account plays; ``?target=`` narrows to one.
      *     look: set a scar's spot on the body and its sight text, through ``SetScarLookAction``.
      */
     post: operations['magic_mage_scars_look_create'];
@@ -34789,7 +34809,8 @@ export interface components {
       name: string;
     };
     /**
-     * @description A save. A claim left out is kept; null unfills the line.
+     * @description A save. A claim, an option, a description or a "how hidden" left out is kept; null
+     *     or blank clears it.
      *
      *     Ownership, targets and lengths are checked by the write service, which the action calls.
      */
@@ -34825,12 +34846,13 @@ export interface components {
       label: string;
       how: string;
       species_ids: number[];
+      hidden_beneath: boolean;
     };
     DetailsHiddenEditRequest: {
       trait_id?: number | null;
       marking_id?: number | null;
       scar_template_id?: number | null;
-      how: string;
+      how?: string | null;
     };
     DetailsScarRow: {
       marking_id: number | null;
@@ -34841,7 +34863,7 @@ export interface components {
     DetailsTraitEditRequest: {
       trait_id: number;
       option_id?: number | null;
-      text?: string;
+      text?: string | null;
     };
     DetailsTraitRow: {
       trait_id: number;
@@ -39553,7 +39575,7 @@ export interface components {
       /** @description Return the cloudinary URL for the item's display image, if any. */
       readonly display_image_url: string | null;
       /**
-       * @description True iff use_item would proceed: the template has an on-use pool.
+       * @description True iff the row offers Use: an on-use pool or a disguise kit.
        *     Delegates to the canonical ``ItemTemplate.is_usable`` predicate.
        */
       readonly is_usable: boolean;
@@ -39890,6 +39912,10 @@ export interface components {
       age: number | null;
       description: string;
     };
+    /** @description Whether the acting character wears a kit disguise it can edit. */
+    KitWorn: {
+      worn: boolean;
+    };
     /** @description One known secret, from the viewer's side, with locked layers shown as "Unknown". */
     KnownSecret: {
       readonly id: number;
@@ -40224,9 +40250,12 @@ export interface components {
      */
     MachineMatchLifecycleStateEnum: 'ALIVE' | 'CAPTURED' | 'UNKNOWN' | 'COMA' | 'RETIRED' | 'DEAD';
     /**
-     * @description A resolved Mage Scar its bearer may place on the body and write a sight text for.
+     * @description A Mage Scar its bearer may place on the body and write a sight text for.
      *
-     *     A row is the ConditionInstance the character bears.
+     *     A row is the ConditionInstance the character bears. ``body_region`` and ``sight_text``
+     *     are what this character shows: their own value, else the scar template's. The caller
+     *     passes ``character_names`` (``primary_persona_names_for``) and ``scar_looks``
+     *     (``scar_looks_for``) in the context.
      */
     MageScar: {
       readonly id: number;
@@ -58074,6 +58103,7 @@ export interface components {
       destroyed: boolean;
       soft_deleted: boolean;
       applied_effect_count: number;
+      wears_kit_disguise: boolean;
       readonly check_line: components['schemas']['CheckLine'] | null;
     };
     /** @description Full UserCategoryMute representation. */
@@ -73396,6 +73426,25 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DetailsEditor'];
+        };
+      };
+    };
+  };
+  forms_details_box_kit_worn_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KitWorn'];
         };
       };
     };
