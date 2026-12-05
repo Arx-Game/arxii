@@ -5,7 +5,7 @@ A broad grouping for modifier targets (stat, magic, affinity, resonance, goal_po
 _Avoid_: modifier group, modifier kind
 
 **ModifierTarget**:
-A single entry in the unified registry of everything that can be modified — one row per stat, capability, check type, damage resistance, resonance, or lever (goal domains were removed by #5381). Replaces the former separate Affinity/Resonance/GoalDomain models; optional FKs link it to the concrete trait, capability, check type, or damage type it represents.
+A single entry in the unified registry of everything that can be modified — one row per stat, capability, check type, damage resistance, resonance, or lever (goal domains were removed by #5381). Replaces the former separate Affinity and Resonance models; optional FKs link it to the concrete trait, capability, check type, or damage type it represents.
 _Avoid_: modifiable, affinity/resonance (as separate models), attribute
 
 **Favor categories** (`favor_invocation`, `favor_earning`, #4333):

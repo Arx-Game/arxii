@@ -103,7 +103,7 @@ holds a card with a rule. A cover story's card is not read. Rank does not multip
 
 ## How fatigue comes back
 
-Three ways (#5381 rulings 55 to 61). Nothing else recovers fatigue except an effect that
+Three ways (#5381 rulings 55 to 61, ADR-5381-G). Nothing else recovers fatigue except an effect that
 calls `recover_fatigue(sheet, category, amount)` (food and drink, a servant's ambience, a
 ritual bond).
 

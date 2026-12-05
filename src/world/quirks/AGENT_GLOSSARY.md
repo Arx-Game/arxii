@@ -21,7 +21,7 @@ Active, inactive or hidden. Only an active quirk can be named on a check or show
 _Avoid_: archived, deleted, retired
 
 **Record (of an entry)**:
-The activity on an entry: every tagged check that names it, and for a goal also its written progress. An entry with a record is never deleted (`entry_has_record`); it is made inactive or hidden. The player reads the record at `/api/quirks/tagged-checks/` and writes a note on each use.
+The activity on an entry: every tagged check that names it, and for a goal also its written progress. An entry with a record is never deleted (`entry_has_record`); it is made inactive or hidden. Its player reads the record and writes a note on each use, and staff read it too unless the use was on a very private interaction.
 _Avoid_: history, log, usage
 
 **Check context** (`CheckContext`):
@@ -40,9 +40,13 @@ _Avoid_: label, mark (a mark is a resonance mark on an act, #5327), flag
 What a failed tagged check costs the character (`run_crashout`, rulings 25 and 26): a flat amount of fatigue in the social pool for a social check and the mental pool for any other, a few points of Dismay, and each condition a card the character holds names for a crashout. It happens on a final result of Failure or worse, never on a Partial Success, and once for one stored action. The player alone is told one line, which gives no reason. "Crashout" is the owner's word and is never shown to a player.
 _Avoid_: backlash, penalty, fumble, botch (a botch is a Critical Failure tier), meltdown
 
+**Dismay**:
+The condition a crashout builds. It is counted in points and has three levels, which the owner named Alas, Alack and Woe. It is a condition staff author, and `QuirkConfig.dismay_condition` is the link that tells a crashout which condition it is. While it is on a character she regains less mental fatigue. No code names Dismay or its levels.
+_Avoid_: despair, stress, a "Dismay penalty" (the cut to recovery is a row staff author on each level), calling a level a tier (a tier is a check's result)
+
 **Crashout condition** (`DistinctionCrashoutCondition`, in `world/distinctions/`):
 One row on a card: a condition a crashout builds on the card's holder, its amount, and whether the failed roll must have been about a goal. Anger Issues and Vainglorious use it on any crashout; Hubris uses it for its 10 more Dismay on a failed goal check.
-_Avoid_: card condition (step 8's "condition given by a card" is a condition a card gives its holder all the time), crashout effect, trigger
+_Avoid_: card condition (a condition a card gives, `Distinction.granted_condition`, is a different thing: its holder has it all the time), crashout effect, trigger
 
 **Social check**:
 A check whose check type sits in a category staff have marked social (`CheckCategory.is_social`, call 96). A crashout on one lands in the social fatigue pool. It is a setting on the category, never a guess from the category's name or from an action's category.

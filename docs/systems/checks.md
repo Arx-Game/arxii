@@ -369,7 +369,8 @@ until they exist at their levels.
 
 **The lift.** `perform_check(..., outcome_lift=0)` moves the result up that many tiers after
 it lands and after the outcome guarantees. It is 1 when the roller spent a reverie on the
-roll (`docs/systems/quirks.md`, "Reveries"); no caller passes it yet.
+roll (`docs/systems/quirks.md`, "Reveries"), and the check context is the caller that
+passes it.
 
 ```python
 result = perform_check(character, check_type, target_difficulty, outcome_lift=1)
@@ -392,10 +393,11 @@ result = perform_check(character, check_type, target_difficulty, outcome_lift=1)
   `opened.extra_modifiers` (the bonus of the goal the roll is about) and
   `opened.difficulty_shift` (the tag's difficulty step), then calls
   `settle_check_context` with the result. The plain scene roll, the scene action, the
-  scene cast and the mission step do; a combat action does not yet. See
+  scene cast, the mission step and the combat action all do. See
   `docs/systems/quirks.md`, "The check context".
 
-**A table with no row for a tier above Critical Success.** Many tables hold one row for
+**A table with no row for a tier above Critical Success (ADR-5381-E; the rule awaits
+TehomCD's confirmation).** Many tables hold one row for
 each tier (an award, a share, a pool's consequences, a mission's routes). One rule covers
 them, in `world/checks/outcome_tiers.py`:
 

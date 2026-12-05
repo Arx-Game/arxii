@@ -91,7 +91,7 @@ climbed). Legendary, a third public kind above well known, is ruled and not buil
 | `rumor_levels(entries)` / `visibility_keys_of(entry, levels)` | A rumor's level for a list, in one query, and the four keys as the API sends them. |
 | `compose_rumor_content(subject, name, description)` | The rumor's text: `"<character's name>: <entry name>. <description>"`. |
 
-### A rumor is a Secret
+### A rumor is a Secret (ADR-5381-D)
 
 Making an entry a rumor authors a `Secret` about the character (`author_secret`), with
 provenance `SecretProvenance.PERSONAL_ENTRY`, at the `SecretLevel` the player chose
@@ -208,13 +208,78 @@ two in `tagged_development` and two in `tagged_resonance`
 There is no lever for a weekly total. The words a player reads for each lever are in
 `world/mechanics/levers.py` and are placeholders the owner has not ruled on.
 
-The card levers that never touch a tagged check (#5381 step 8) are read in their own
-systems and listed in `mechanics.md`, "Levers": `gear_percent` (Cleans Up Well),
-`social_defense` (Painfully Naive, Cynical, Oblivious, Trusting), `thread_cost` (Paranoid,
-Trusting, Cynical), `reputation_loss` (Shameless), `fame_gain` (Center of Attention) and
-`check_rank` (Insufferably Smug). Two cards work through a setting and not a lever: the
-random purse drain (Somehow Always Broke) and the condition a card gives (Somehow Always
-Spotless), both in `distinctions.md`.
+### Every lever #5381 added
+
+A lever is a number staff attach to a card in the admin, and the code asks for it by name
+(`lever_total(sheet, category, target)`). Each reads 0 until staff author its
+`ModifierTarget` row and put it on a card, so nothing changes on production until #5341 is
+worked through. This table lists every lever that #5381 added or first wired for the
+personality cards. For each lever it names the card the approved spec gives it to and the
+number the spec states. The cards and their numbers are the owner's content, and none is
+created by code. The
+reader of each lever is described in the document named in the last column.
+
+| Category | Target | Unit | Card in the spec | Detail |
+|---|---|---|---|---|
+| `goal_points` | `total_points` | flat goal points | Alarmingly Ambitious +30, Hubris +10 | `goals.md` |
+| `goal_points` | `per_goal_limit` | flat goal points | Hubris +10, Meek -25 (the limit becomes 5) | `goals.md` |
+| `goal_points` | `flat_bonus` | flat points on the goal named on a check | Meek +5 | `goals.md` |
+| `goal_points` | `applications_per_day` | draws of a goal's bonus a day | no card yet | `goals.md` |
+| `reverie` | `held_limit` | reveries held | Patient +3 (holds 10) | this file, "Reveries" |
+| `reverie` | `likes_per_week` | reveries a week | Hedonistic +1 | this file, "Reveries" |
+| `reverie` | `hang_ups_per_week` | reveries a week | Abstemious +1 | this file, "Reveries" |
+| `reverie` | `goals_per_week` | reveries a week | no card yet | this file, "Reveries" |
+| `tagged_check_tier` | `like` | difficulty bands | Abstemious +1 | this file, "The check context" |
+| `tagged_check_tier` | `hang_up` | difficulty bands | Hedonistic +1 | this file, "The check context" |
+| `crashout` | `fatigue_percent` | percent | Easygoing -50, Insufferably Smug +200 | this file, "The crashout" |
+| `tagged_development` | `hang_up` | development points | Real Winners Quit 20 | this file, "Rewards from a tagged check" |
+| `tagged_development` | `like` | development points | the twin of Real Winners Quit (not named yet) 20 | this file, "Rewards from a tagged check" |
+| `tagged_resonance` | `quirk` | resonance | Voracious +1 a rank | this file, "Rewards from a tagged check" |
+| `tagged_resonance` | `goal` | resonance | Rapacious +1 a rank | this file, "Rewards from a tagged check" |
+| `fatigue_cost` | `physical`, `social`, `mental` | percent | Shy +50 on `social` | `fatigue.md` |
+| `fatigue_regain` | `physical`, `social`, `mental` | percent | no card; Dismay's levels cut `mental` by 25, 50 and 100 as a condition | `fatigue.md` |
+| `fatigue_capacity` | `physical`, `social`, `mental` | flat points | no card yet (ruling 62: a card may raise capacity) | `fatigue.md` |
+| `condition_intensity_percent` | one target for each condition, linked by `target_condition` | percent on how fast the condition builds | Melodramatic +100 on Dismay; Anger Issues +100 on Angry; Vainglorious +100 on Embarrassed; Shameless -100 on Embarrassed, Humiliated and Shamed | `conditions.md` |
+| `condition_penalty_percent` | one target for each condition, linked by `target_condition` | percent on the condition's check penalties | no card yet (the spec's ledger names High Functioning Addict, which the owner ruled does nothing until #5427) | `conditions.md` |
+| `condition_control_percent` | one target for each condition, linked by `target_condition` | percent | no card; no rule reads it yet | `conditions.md` |
+| `gear_percent` | `allure`, `majesty` | percent on what worn gear gives | Cleans Up Well +50 on each | `mechanics.md` |
+| `social_defense` | `tier` | difficulty tiers on a social check against the holder | Painfully Naive -1, Cynical +1 | `checks.md` |
+| `social_defense` | `subtle_tier` | difficulty tiers, subtle actions only | Oblivious +1 | `checks.md` |
+| `social_defense` | `trusted_tier` | difficulty tiers, when the holder has a relationship thread toward the actor | Trusting -2 | `checks.md` |
+| `thread_cost` | `relationship_imbue_percent` | percent on growing a relationship thread | Paranoid +25, Trusting -10 | `magic.md` |
+| `thread_cost` | `relationship_pull_flat` | resonance on pulling a relationship thread | Cynical +1 | `magic.md` |
+| `reputation_loss` | `general` | percent on a loss of reputation | Shameless +100 | `societies.md` |
+| `fame_gain` | `general` | percent on fame gained | Center of Attention +50 | `societies.md` |
+| `check_rank` | `social` | ranks on a social check | Insufferably Smug +1 | `checks.md` |
+
+The first three condition categories existed before #5381 with no reader. #5381 wired the
+build rate and the penalty and gave all three a real link to their condition
+(ADR-5381-B, ADR-5381-C).
+
+Five things a card does in the spec are settings on the card and not levers. They are
+described in `distinctions.md`:
+
+| Setting | Card in the spec |
+|---|---|
+| `SocialFatiguePresenceRule` (a percent on social fatigue by who is present) | Extrovert, Introvert |
+| `DistinctionCrashoutCondition` (a condition a crashout builds) | Anger Issues (anger), Vainglorious (Embarrassed), Hubris (10 Dismay on a failed roll about a goal) |
+| `Distinction.granted_condition` (a condition the card gives) | Somehow Always Spotless (Spotless) |
+| `DistinctionPurseDrain.is_random` and `takes_whole_purse` | Somehow Always Broke |
+| `Distinction.mutually_exclusive_with` (cards that exclude each other) | Meek with Alarmingly Ambitious and Hubris; Hedonistic with Abstemious; Extrovert with Introvert; Trusting with Paranoid; Painfully Naive with Cynical; Shameless with Vainglorious; Oblivious with Cynical |
+
+The rest of the spec's cards use targets that existed before #5381:
+
+- Insufferably Smug, Center of Attention and Vainglorious give allure, and Center of
+  Attention also gives majesty.
+- Paranoid and Oblivious change Perception checks, Melodramatic changes Performance checks
+  and Center of Attention changes Stealth checks. Each is a bonus on one check type.
+- Secretive gives an aspect.
+- Meticulous, Tireless and Indolent use the action point targets.
+- Dangerously Overconfident changes the read of an opponent.
+
+The two addiction cards are High Functioning Addict and the card that starts a character
+with an addiction. A player can take them, and they do nothing until #5427 (owner ruling
+2026-12-05).
 
 ---
 
@@ -396,7 +461,7 @@ interaction. The act and the link are written in the roll's own transaction on e
 so a mark never runs ahead of the link. A roll in an ephemeral scene keeps no record, so
 marking its act later adds nothing.
 
-### An action declared now and rolled later
+### An action declared now and rolled later (ADR-5381-F)
 
 A scene action waits for its target's player to answer, and a combat action waits for the
 round to resolve (`combat_round_action=...`; see "A combat action" below).
@@ -420,7 +485,7 @@ back when the roll was stopped before it was made.
 | A combat action | dispatch kwargs of a focused declaration (backend `combat`) | `resolve_pc_technique` (`world/combat/services/techniques/pc_action.py`), from the round row's `StoredCheckContext` | the action's log row |
 
 A cast and a mission step store no `ConsequenceOutcome`, which is why `TaggedCheck` keeps
-`outcome` itself. A PC resisting an NPC's scene action rolls the check herself, so the
+`outcome` and `check_type` itself (ADR-5381-A). A PC resisting an NPC's scene action rolls the check herself, so the
 initiator's context is not opened there. A hostile cast that seeds or feeds a fight rolls
 nothing in the scene and its context is not carried into the fight. A mission's group pick
 and the telnet mission command pass no context.
@@ -559,19 +624,6 @@ which is the player's alone. Nobody else reads a record. The PATCH runs the regi
 `annotate_tagged_check`, which telnet's `quirk note` and `goal note` run too (see "Actions &
 Telnet").
 
-### Admin
-
-`world/quirks/admin.py` registers `Quirk`, `ReveriePool`, `ReverieEarning`, `QuirkConfig`
-and `TaggedCheck`. The tagged check list is read-only: nobody adds, edits or deletes a
-record by hand, because a hand-made row would count as a use of an entry, draw on the
-day's goal bonus and be read by the weekly rewards. It lists the records staff may read
-and no others. `readers.records_staff_may_read()` is the one filter, and the record API
-applies it to staff too, so a record on a very private interaction, or on a pose its
-writer deleted, never shows there. The list filters by reverie spent, development
-settled, the quirk's kind and the result tier, and searches the character's name, the
-goal's title and the quirk's name. The player's note shows on a record's own page, as the
-API sends it to staff. It is not a list column and is not searched.
-
 ### The sheet
 
 `GET /api/character-sheets/{id}/` carries three keys for these:
@@ -612,13 +664,16 @@ lists them.
 
 Four registry actions wrap the services (`actions/definitions/quirks.py`): `create_quirk`,
 `update_quirk`, `delete_quirk` and `annotate_tagged_check`. The web `QuirkViewSet` and
-telnet `CmdQuirk` both run the first three. `annotate_tagged_check` (kwargs
-`tagged_check_id`, `note`) writes the player's note on one use in their own record through
-`set_tagged_check_note`; the web `TaggedCheckViewSet` PATCH and telnet `quirk note` /
-`goal note` both run it, and another character's record is "No such record found.". All
-four are off-scene acts (`OFFSCREEN_ACT_KEYS`), so the off-scene gate applies to them as it
-does to the goal actions: a character who is dead, captured or unconscious is refused the
-note on both doors, as they are refused an edit to a like.
+telnet `CmdQuirk` both run the first three.
+
+`annotate_tagged_check` takes `tagged_check_id` and `note`. It writes the player's note on
+one use in their own record, through `set_tagged_check_note`. The web `TaggedCheckViewSet`
+PATCH runs it, and so do telnet `quirk note` and `goal note`. Another character's record
+is refused with "No such record found.".
+
+All four are off-scene acts (`OFFSCREEN_ACT_KEYS`), so the off-scene gate applies to them
+as it does to the goal actions. A character who is dead, captured or unconscious is
+refused the note on the web and on telnet, as that character is refused an edit to a like.
 
 `quirk` (`commands/quirks.py`) lists both kinds; typed as `like` or `hangup` it acts on that
 kind. A quirk is named by its kind and its number in the list (`like:1`, `hangup:2`), and a
@@ -637,28 +692,33 @@ like note <record number>=<text>
 
 `goal private|rumor|wellknown <goal>` does the same for one goal.
 
-`like record <n>` lists each use of one quirk, newest first, and `goal record <goal>` each
-use of one goal; with no entry named, either lists every use on the character's record.
-Both print `commands.quirks.record_lines`: a line leads with the record's number, then
-what the use was about, the check and its result ("no roll" for a tag on a pose), and
-"Reverie" when one was spent, with the note on the line under it. The list holds the 20
-newest uses and counts the rest. `like note <record number>=<text>` and `goal note` write
-the note on one use (`write_record_note`); text after the `=` replaces the note whole and
-none clears it. A player reads and annotates the record of the character they are on, a
-very private use included; nobody reads another character's record on telnet.
+`like record <n>` lists each use of one quirk, newest first. `goal record <goal>` lists
+each use of one goal. With no entry named, both commands list every use on the character's
+record. Both print `commands.quirks.record_lines`. A line leads with the record's number.
+After the number it says what the use was about, then the check and its result. A tag on
+a pose reads "no roll" there, and a roll a reverie was spent on ends with "Reverie". The
+player's note is printed on the line under its use. The list holds the 20 newest uses and
+counts the rest.
+
+`like note <record number>=<text>` and `goal note` write the note on one use
+(`write_record_note`). Text after the `=` replaces the whole note, and no text clears it.
+A player reads and annotates the record of the character they are on, a very private use
+included. Nobody reads another character's record on telnet.
 
 Telnet `sheet` shows a character's likes, hang-ups and goals to their own player and to
-staff, each line as `quirk` and `goal` print it (`quirk_list_lines`, `goal_list_lines`); a
-hidden quirk and a kind with nothing written are left out. `sheet/known [character]`
-shows what another viewer may read: it calls `character_sheets.serializers.known_for`,
-the function behind the web sheet's `known_for`, with the viewing character's sheet, so a
-rumor shows only to a character who has learned it. `known_for` takes a required
-`identity_revealed` argument and returns nothing without it, so the telnet list is empty
-exactly where the web list is: while the character presents a mask the viewer has not seen
-through, or a named alternate identity. Telnet works that answer out with
-`identity_revealed_to_viewer` (`world/scenes/persona_display.py`), the rule `look` and the
-web sheet read. An empty list reads "Nothing you know of." whatever the reason. With no
-character it reads the viewer's own as a stranger would.
+staff. Each line is printed as `quirk` and `goal` print it (`quirk_list_lines`,
+`goal_list_lines`), and a hidden quirk and a kind with nothing written are left out.
+
+`sheet/known [character]` shows what another viewer may read. It calls
+`character_sheets.serializers.known_for`, the function behind the web sheet's `known_for`,
+with the viewing character's sheet, so a rumor shows only to a character who has learned
+it. `known_for` takes a required `identity_revealed` argument and returns nothing when it
+is false. The telnet list is therefore empty exactly where the web list is: while the
+character presents a mask the viewer has not seen through, or a named alternate identity.
+Telnet works that answer out with `identity_revealed_to_viewer`
+(`world/scenes/persona_display.py`), the rule `look` and the web sheet read. An empty list
+reads "Nothing you know of." whatever the reason. With no character named it reads the
+viewer's own as a stranger would.
 
 ---
 
@@ -676,7 +736,7 @@ character it reads the viewer's own as a stranger would.
 - `integration_tests/test_likes_hang_ups_and_rumors_journeys.py`: a like and a hang-up
   written and one made a rumor; another character learns the rumor by gossip and then reads
   it on the sheet; the telnet verbs; a goal's visibility; the telnet `sheet` for its own
-  player and `sheet/known` for another.
+  player and `sheet/known` for another, which lists nothing while she wears a mask.
 - `world/character_creation/tests/test_waiting_sheet_parity.py`: a draft with quirks and
   rumors is approved, and the waiting sheet equals the in-game sheet.
 - `world/quirks/tests/test_crashout.py`: the pool by the check's category, the flat 10 and
@@ -687,8 +747,18 @@ character it reads the viewer's own as a stranger would.
   the flat 10; only a result of Failure or worse costs, and only the social or the mental
   pool pays; each condition gains the sum of the rows that apply, at its own build rate,
   once.
-- `integration_tests/test_tagged_check_journeys.py`, `ATaggedRollThatCrashesOut`: a failed
-  social roll about a hang-up through dispatch, with two others watching. PostgreSQL tier.
+- `integration_tests/test_tagged_check_journeys.py` (PostgreSQL tier):
+  `ATaggedRollThatCrashesOut` is a failed social roll about a hang-up through dispatch,
+  with two others watching. The module's other classes cover a roll about a goal and a
+  like, who is shown the tag, a scene action and a combat action that wait for their roll,
+  a tag on a pose with the record read and annotated on the web and on telnet, and the
+  nominated tagged roll paid at the weekly run.
+- `world/quirks/tests/test_record.py`: who reads a tag and a spent reverie, the record API,
+  the check a use is named by, and the two helpers behind telnet `record` and `note`.
+  `world/quirks/tests/test_admin.py`: the read-only admin list and the records it leaves
+  out. Both run on the SQLite tier.
+- `commands/account/tests/test_sheet_sections.py`, `SheetKnownSectionIdentityTests`: the
+  regression tests for `sheet/known` under a mask and under a named alternate identity.
 
 ## Admin
 
@@ -698,3 +768,13 @@ on `CharacterGoalAdmin`, because a rumor's secret has to be made or let go of wi
 `QuirkConfigAdmin` edits the one settings row; it can be added once and never deleted.
 `ReveriePoolAdmin` lists what each character holds. `ReverieEarningAdmin` is read-only: the
 rows are the record `earn_reverie` keeps.
+
+`TaggedCheckAdmin` is a read-only list of the records. Nobody adds, edits or deletes a
+record by hand, because a hand-made row would count as a use of an entry, draw on the
+day's goal bonus and be read by the weekly rewards. The list holds the records staff may
+read and no others. `readers.records_staff_may_read()` is the one filter, and the record
+API applies it to staff too. A record on a very private interaction never shows in the
+admin, and neither does a record on a pose its writer deleted. The list filters by reverie spent, development
+settled, the quirk's kind and the result tier, and searches the character's name, the
+goal's title and the quirk's name. The player's note shows on a record's own page, as the
+API sends it to staff. It is not a list column and is not searched.

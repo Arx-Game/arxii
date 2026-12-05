@@ -1527,7 +1527,7 @@ rows, read through `world.character_creation.offers` (`offers_for`/
 ### Checks
 Check resolution engine — converts trait values to ranks and rolls against result charts.
 
-- **Outcome tiers and the lift (#5381):** two tiers above Critical Success, Spectacular Success (3) and Inhumanly Successful (4), in `LIFTED_OUTCOME_LEVELS` (`world/traits/constants.py`) beside the five of `CANONICAL_OUTCOME_LEVELS`; Required content row `lifted-outcome-tiers`. `perform_check(..., outcome_lift=0)` moves a result up that many tiers after the outcome guarantees and stops at the top tier (`perform_check_with_modifiers` and `start_action_resolution` pass it through; no caller passes it yet). `world/checks/outcome_tiers.py` holds `lifted_outcome` and the one rule for a table keyed on a tier: a tier above Critical Success with no row reads the nearest lower success tier that has one (`nearest_tier_row`, `tier_read_by`, `level_read_by`, `tiers_needing_a_row`). See [checks.md](checks.md), "Outcome tiers and the lift".
+- **Outcome tiers and the lift (#5381):** two tiers above Critical Success, Spectacular Success (3) and Inhumanly Successful (4), in `LIFTED_OUTCOME_LEVELS` (`world/traits/constants.py`) beside the five of `CANONICAL_OUTCOME_LEVELS`; Required content row `lifted-outcome-tiers`. `perform_check(..., outcome_lift=0)` moves a result up that many tiers after the outcome guarantees and stops at the top tier (`perform_check_with_modifiers` and `start_action_resolution` pass it through; the check context passes 1 when the roller spent a reverie). `world/checks/outcome_tiers.py` holds `lifted_outcome` and the one rule for a table keyed on a tier: a tier above Critical Success with no row reads the nearest lower success tier that has one (`nearest_tier_row`, `tier_read_by`, `level_read_by`, `tiers_needing_a_row`). See [checks.md](checks.md), "Outcome tiers and the lift".
 
 - **Resisted rolls (#4418):** `ActionTemplate.resist_check_type` is the check a PC rolls when
   a story NPC uses the template on them; `mirrored_outcome(outcome)` reads that outcome from
@@ -2778,11 +2778,11 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
 ### Goals
 A character's goals with their goal points, written progress against one goal, a bonus on a check from one goal, and a monthly award for completing one. Goal domains were removed by #5381.
 
-- **Models:** `CharacterGoal` (`title`, `description`, `horizon` + `ordinal` numbered within short and long term, `points`, `status`; read off the sheet through the `goal_rows` handler, ADR-0278; the owner's and staff's only, #4106), `GoalJournal` (points at one `goal`). A goal used on a check is recorded by `TaggedCheck` (Quirks below); `GoalApplication` was removed by #5381
+- **Models:** `CharacterGoal` (`title`, `description`, `horizon` + `ordinal` numbered within short and long term, `points`, `status`; read off the sheet through the `goal_rows` handler, ADR-0278; who can see a goal is the goal's own since #5381, which replaced #4106's "the owner's and staff's only"), `GoalJournal` (points at one `goal`). A goal used on a check is recorded by `TaggedCheck` (Quirks below); `GoalApplication` was removed by #5381
 - **Goal points:** `get_total_goal_points` (30 plus the `goal_points/total_points` lever) and `get_goal_point_limit` (30 plus `goal_points/per_goal_limit`); `validate_goal_points` is the one check, run by play, the character creation draft's save and finalize. Only active goals count; an active goal holds at least 1 point
 - **Write services:** `set_character_goals` (no limit on how often; a row with an `id` changes that goal in place; completed goals are never touched), `log_goal_progress` (against one goal), `complete_goal` (the month's first completion pays 10 XP through `award_xp`) in `services.py`; `GoalError` user-safe exception in `types.py`
 - **Bonus:** `get_goal_bonus(goal)` is the one goal's points plus the `goal_points/flat_bonus` lever, times the `goal_percent/all` lever; a player draws it through the check context (`open_check_context`), one draw a day for the character (`get_daily_application_budget`)
-- **Action-backed (#1350, ADR-0001):** `set_character_goals` / `log_goal_progress` / `complete_goal` Actions wrap the services; web `CharacterGoalViewSet`/`GoalJournalViewSet` + telnet `CmdGoal` converge on `action.run()`
+- **Action-backed (#1350, ADR-0001):** `set_character_goals` / `log_goal_progress` / `complete_goal` Actions wrap the services; web `CharacterGoalViewSet`/`GoalJournalViewSet` + telnet `CmdGoal` converge on `action.run()`. Telnet `goal record [<goal>]` lists each use of a goal and `goal note <record number>=<text>` writes the note on one (the `annotate_tagged_check` action, see Quirks below)
 - **Web surface (#3045, #5381):** `GoalsPanel` (`frontend/src/goals/components/`), mounted on
   `XpKudosPage`, lists the goals with the points used out of the total, sets the active goals
   ("Edit Goals"), completes one ("Complete"), takes an inactive one up again ("Reactivate")
@@ -2808,7 +2808,7 @@ A character's likes and hang-ups, written by the player, the rule for who can se
 - **Who reads a tag (`readers.py`):** `check_context_payload(interaction, viewer)` feeds the scene feed's `check_context`: tags to their player and staff, "a reverie was spent" to the roller, the scene's GM and staff, a very private interaction to its player alone, nothing on the live frame
 - **API:** `GET/POST /api/quirks/my-quirks/`, `PATCH/DELETE /api/quirks/my-quirks/{id}/`, scoped to the active character by `X-Character-ID`
 - **Actions and telnet:** `create_quirk` / `update_quirk` / `delete_quirk` and `annotate_tagged_check` (the player's note on one use of their own record; the web PATCH and telnet both run it) in `actions/definitions/quirks.py`; telnet `quirk`, typed as `like` or `hangup` (`commands/quirks.py`), with `record [<n>]` and `note <record number>=<text>`, which `goal` takes too
-- **Sheet:** `quirks` (owner and staff) and `known_for` (anyone else: well known entries and learned rumors of likes, hang-ups and goals; `character_sheets.serializers.known_for` is the one read, also behind telnet `sheet/known`)
+- **Sheet:** `quirks` (owner and staff) and `known_for` (anyone else: well known entries and learned rumors of likes, hang-ups and goals; `character_sheets.serializers.known_for` is the one read, also behind telnet `sheet/known`; it takes a required `identity_revealed` and lists nothing while the character presents a mask the viewer has not seen through or a named alternate identity)
 - **Character creation:** `draft_data.quirks` and four visibility keys on each draft goal; finalize writes them in `_write_entry_visibility`
 - **Integrates with:** secrets (a rumor is a Secret; gossip finds a level 1 rumor), goals (the shared visibility base), character sheets (the payload), character creation (draft and finalize), actions
 - **Source:** `src/world/quirks/`, `src/world/secrets/entry_visibility.py`
@@ -7801,7 +7801,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
   `fatigue_cost` / `physical`, `social`, `mental` beside the general target, `fatigue_regain` /
   `<pool>` and `fatigue_capacity` / `<pool>` (`FATIGUE_POOL_TARGET_NAMES`), read in
   `world.fatigue.services`; `lever_totals` and `lever_targets` read several targets of one
-  category in one query. The card levers of #5381 step 8: `gear_percent` / `allure`,
+  category in one query. The card levers #5381 added that never touch a tagged check: `gear_percent` / `allure`,
   `majesty` (`gear_percent_bonus`), `social_defense` / `tier`, `subtle_tier`, `trusted_tier`
   (`checks.social_target.social_defense_tiers`), `thread_cost` / `relationship_imbue_percent`,
   `relationship_pull_flat` (`magic.services.threads`), `reputation_loss` / `general` and
@@ -7908,7 +7908,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
     / `free_reason`. Save rules: `world/checks/trial_rules.py`. `grant_codex_entry` now also
     announces the techniques a newly known entry opens (`codex.services.techniques_opened_by`).
 - **Integrates with:** distinctions (modifier sources), conditions (modifier sources), traits (stat modifiers),
-  action_points (AP modifiers), goals (goal domains), positioning (reshape handlers in effect_handlers.py)
+  action_points (AP modifiers), goals (the goal point levers; goal domains were removed by #5381), positioning (reshape handlers in effect_handlers.py)
 - **The effect layer is lore-authorable (#3071):** `checks.consequence`,
   `checks.consequenceeffect`, `actions.consequencepool`, `actions.consequencepoolentry` are
   registered in `CONTENT_MODELS` (`core_management/content_export.py`) — the load-bearing gap

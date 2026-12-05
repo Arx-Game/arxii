@@ -547,7 +547,7 @@ Review stage under "Background"; written at finalize as `Profile.background` wor
 word. A second face (the Officially dead door, A second face) writes its own in its door,
 "The story the world knows", to that face's own `Profile`.
 
-**The three questions are gone (#5381, owner ruling 4).** "What would you never do?",
+**The three questions are gone (#5381, owner ruling 4, ADR-5381-H).** "What would you never do?",
 "What would you protect at all costs?" and "What are you deathly afraid of?" were removed
 everywhere on the server: `Profile.never_do` / `protect` / `fear` (migration 0116; no
 profile held an answer), their `ProfileTextField` members, the draft keys and their

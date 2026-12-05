@@ -40,10 +40,10 @@ The Dream Peril consequence pool has four outcomes:
 
 ## Dreamwalking
 
-`DreamwalkAction` (key `"dreamwalk"`) — requires Sleeping/Unconscious (must be dreamside). Gated by:
+`DreamwalkAction` (key `"dreamwalk"`) requires the character to be dreamside: Unconscious, or Sleeping while a condition opens the dream side for her (#5381). Gated by:
 - RELATIONSHIP_TRACK or RELATIONSHIP_CAPSTONE thread to the target
 - Soul Tether bond (`CharacterRelationship.is_soul_tether=True`)
-- Same-room sleepers share a dreamspace automatically (no dreamwalk needed)
+- Dreamers in the same room share a dreamspace automatically (no dreamwalk needed)
 
 `DreamwalkAction` anchors the walker via `start_dreamwalk(dreamer=sheet, host=target_sheet)` — a persisted `DreamwalkPresence` row (#3003; see ADR-0198), replacing the earlier process-local `actor.ndb.dreamwalk_destination` stash. That row does more than back the escape lever: for as long as it exists, every viewer-facing perception call (`look`, the web room-state push, the wake-danger gate) routes through `dreamspace_for()` and resolves to the host's dreamspace instead of the walker's own room, so the walker actually experiences the host's dream — shares the same co-dreamer list (`co_dreamers_for`), sees the same peril, and follows the host if the host's physical body moves while the walk is active.
 
@@ -77,7 +77,7 @@ Deep dreaming uses real ObjectDB movement — standard exit traversal, scene rou
 
 | Action | Key | Purpose |
 |--------|-----|---------|
-| `SleepAction` | `sleep` | Apply Sleeping condition (voluntary dream entry). The first Sleep of an in-character day also wipes fatigue, outside a fight (#5381, `world.fatigue.services.wipe_fatigue_on_sleep`; see `fatigue.md`) |
+| `SleepAction` | `sleep` | Apply the Sleeping condition. Sleep alone is rest; it is a way into the dream only for a character who holds a condition that opens the dream side (#5381). The first Sleep of an in-character day also wipes fatigue, outside a fight (#5381, `world.fatigue.services.wipe_fatigue_on_sleep`; see `fatigue.md`) |
 | `WakeAction` | `wake` | Wake from Sleeping (voluntary) or Unconscious (#2287 wake arc). Escape lever moves body to dreamwalk destination. |
 | `DreamwalkAction` | `dreamwalk` | Thread-gated travel to bonded dreamer's dreamspace |
 | `DescendAction` | `descend` | Descend from dream reflection into deep dreaming |

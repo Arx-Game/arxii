@@ -25,12 +25,12 @@ from world.goals.constants import GoalStatus, GoalHorizon
 | `MIN_ACTIVE_GOAL_POINTS` | 1 | An active goal holds at least this many points. |
 | `GOAL_TITLE_MAX_LENGTH` | 200 | The longest title, on the model, in the API and in a draft. |
 | `GOAL_COMPLETION_XP_MESSAGE` | the owner's line | "You completed a goal for the month. Hurray! {xp} xp awarded.", with the amount paid in the place of `{xp}`. |
-
-The XP for the first goal completed in a calendar month is `QuirkConfig.goal_completion_xp`
-(10 by default, `world/quirks/models.py`), a setting staff can change.
 | `GOAL_LOG_XP` | `[1, 1, 1]` | XP for the first three progress entries of a game week. |
 | `DEFAULT_APPLICATIONS_PER_DAY` | 1 | Draws of a goal's bonus a day, before any card. |
 | `EDITABLE_GOAL_STATUSES` | active, inactive | The statuses a player's edit may reach. |
+
+The XP for the first goal completed in a calendar month is `QuirkConfig.goal_completion_xp`
+(10 by default, `world/quirks/models.py`), a setting staff can change.
 
 ---
 
@@ -59,7 +59,8 @@ The XP for the first goal completed in a calendar month is `QuirkConfig.goal_com
 `GoalRevision` (the once-a-week limit) and `GoalInstance` (an unfinished link to a roll) were
 removed by #5381.
 
-Who can see a goal is the goal's own (#5381, which replaced #4106's "never public"). A goal
+Who can see a goal is the goal's own (#5381, which replaced #4106's "never public";
+ADR-5381-D supersedes that half of ADR-0327). A goal
 is private until its player makes it a rumor or well known, by the rule a like and a hang-up
 share: `world.secrets.entry_visibility`, described in `docs/systems/quirks.md`. On the sheet
 the owner and staff read every goal in `goals`; anyone else reads the goals they may see in
@@ -150,8 +151,8 @@ budget is `get_daily_application_budget`: 1 plus the `goal_points/applications_p
 lever, one budget for the character across all goals, counted from that day's
 `TaggedCheck` rows that drew a bonus. Past the budget the tag still counts and the bonus is
 0. `GoalApplication` and `apply_goal`, the earlier ledger that nothing called, were removed
-by #5381: `TaggedCheck` is the record of a goal used on a check, and a goal with one is
-never deleted.
+by #5381: `TaggedCheck` is the record of a goal used on a check (ADR-5381-A), and a goal
+with one is never deleted.
 
 ### Levers
 
@@ -250,7 +251,9 @@ was dropped after its goals were saved cannot be submitted. The draft response c
 ## Actions & Telnet (#1350)
 
 Goal writes are Action-backed: the web ViewSets and the telnet command converge on
-`action.run()` (ADR-0001). All three keys are offscreen acts (`OFFSCREEN_ACT_KEYS`).
+`action.run()` (ADR-0001). All three keys are offscreen acts (`OFFSCREEN_ACT_KEYS`). The
+note on one use of a goal is written by a fourth action, `annotate_tagged_check`, which
+lives with the quirk actions (`docs/systems/quirks.md`, "Actions & Telnet").
 
 | Action key | Service | Notes |
 |---|---|---|
@@ -268,6 +271,9 @@ and number, as the list shows it: `short:1`, `long:2`.
 - `goal log [goal=<goal>] title=<text> content=<text> [public]`
 - `goal private <goal> [shareable]`, `goal rumor <goal> [level=<1-4>]`, `goal wellknown <goal>`
   (#5381): who can see one goal; the reply is the goal's line as the list prints it
+- `goal record [<goal>]`: each use of one goal on a roll or a pose, newest first, or every
+  use on the character's record when no goal is named; `goal note <record number>=<text>`
+  writes the player's note on one use (see `docs/systems/quirks.md`, "Actions & Telnet")
 - bare `goal` - the goals and the points used of the total; a goal that is not private is
   marked ("(Well known)", "(Rumor: Whispers)", "(Shareable)")
 

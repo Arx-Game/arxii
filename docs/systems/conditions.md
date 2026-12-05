@@ -303,7 +303,7 @@ seam: a permanent condition (e.g. a species benefit condition, see
 "math, not a boolean," per ADR-0073's tenet extended to the condition-application
 axis.
 
-### A card's percent on a condition (#5381) [BUILT & WIRED]
+### A card's percent on a condition (#5381, ADR-5381-B, ADR-5381-C) [BUILT & WIRED]
 
 A card can change two things about one condition for the character who holds the card:
 how fast the condition builds, and how hard its check penalties land. Both are percentage
