@@ -21,6 +21,7 @@ vi.mock('@/magic/api', async (importOriginal) => ({
   buyThreadPerk: vi.fn(),
   renameThreadPerk: vi.fn(),
   refundThreadPerk: vi.fn(),
+  previewThreadPerk: vi.fn(),
 }));
 
 import * as api from '@/magic/api';
@@ -353,6 +354,17 @@ describe('ThreadPerkBuyDialog', () => {
     expect(await screen.findByTestId('thread-perk-refusal')).toHaveTextContent(
       'The Motif needs the Wolf facet for this perk.'
     );
+  });
+
+  it('heads the preview "as the Stag", lowercasing a leading "The" (#5403)', async () => {
+    vi.mocked(api.previewThreadPerk).mockResolvedValue({
+      persona_name: 'The Stag',
+      look_line: 'The Stag gleams.',
+      sight_line: 'The Stag carries a slow white current.',
+    });
+    renderDialog({ kind: 'buy', perk: available({ staff_look_text: '{name} gleams.' }) });
+    expect(await screen.findByText('Look text as the Stag')).toBeInTheDocument();
+    expect(screen.getByText('Sight text as the Stag')).toBeInTheDocument();
   });
 
   it('edits a held perk: her own text starts in the fields and Save renames it', async () => {

@@ -26,6 +26,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { ApiError, extractErrorMessage } from '@/lib/errors';
+import { midSentence } from '@/lib/midSentence';
 import { pointNoun } from '../perkText';
 import { useBuyThreadPerk, usePerkPreview, useRenameThreadPerk } from '../queries';
 import { PerkTags } from './PerkChips';
@@ -139,7 +140,7 @@ export function ThreadPerkBuyDialog({
   const sightError = fieldError(error, 'custom_sight_text');
   const refusal =
     error && !nameError && !descriptionError && !lookError && !sightError
-      ? extractErrorMessage(error, 'Failed to save the perk.')
+      ? extractErrorMessage(error, 'Failed to save the perk')
       : null;
   const staff = target.perk;
 
@@ -277,11 +278,14 @@ export function ThreadPerkBuyDialog({
             </p>
           </div>
           {hasLines && preview?.look_line && (
-            <PreviewLine label={`Look text as ${preview.persona_name}`} line={preview.look_line} />
+            <PreviewLine
+              label={`Look text as ${midSentence(preview.persona_name)}`}
+              line={preview.look_line}
+            />
           )}
           {hasLines && preview?.sight_line && (
             <PreviewLine
-              label={`Sight text as ${preview.persona_name}`}
+              label={`Sight text as ${midSentence(preview.persona_name)}`}
               line={preview.sight_line}
             />
           )}

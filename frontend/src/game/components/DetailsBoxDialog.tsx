@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { extractErrorMessage } from '@/lib/errors';
+import { midSentence } from '@/lib/midSentence';
 import { PerksThatShow } from '@/magic/components/PerksThatShow';
 import { useShowThreadPerk } from '@/magic/queries';
 
@@ -235,9 +236,6 @@ function featureList(rows: FeatureRow[]): string {
   const last = names.pop();
   return names.length ? `${names.join(', ')} and ${last}` : `${last}`;
 }
-
-/** A name that starts with "The" reads "the" in the middle of a sentence. */
-const midSentence = (name: string) => name.replace(/^The /, 'the ');
 
 function DetailsFields({
   editor,

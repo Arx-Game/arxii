@@ -28,7 +28,7 @@ function SightSections({ look }: { look: CharacterLook }) {
       )}
       {look.scars.length > 0 && (
         <section>
-          <h3 className={HEADING}>Mage scars</h3>
+          <h3 className={HEADING}>Mage Scars</h3>
           <ul className="list-disc pl-5">
             {look.scars.map((scar, index) => (
               <li key={index}>
