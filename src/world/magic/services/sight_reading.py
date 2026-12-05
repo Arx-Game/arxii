@@ -4,6 +4,7 @@ A character is always read as presented now: the persona being worn, with any ki
 on it. Nothing here rolls, writes or uses a sight up. The look calls these:
 
 - ``scar_oddity_lines``: the Mage Scar lines the naked eye reads, for the Oddities heading.
+- ``scar_eye_lines``: each scar's filled eye line, for the observed-conditions list.
 - ``read_with_sight``: what the viewer's sights add to one look.
 - ``known_sight_techniques`` and ``active_sight_names``: the "Look with" buttons and the
   status chips.
@@ -72,6 +73,7 @@ class _Mark:
     """One Mage Scar a character bears, as the face worn now presents it."""
 
     key: str
+    condition_id: int
     eye_line: str
     sight_line: str
     marks_body: bool
@@ -157,6 +159,7 @@ def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]
         marks.append(
             _Mark(
                 key=scar_detail_key(template.pk),
+                condition_id=instance.condition_id,
                 eye_line=_filled(condition.observer_description, persona.name, pronouns),
                 sight_line=_filled(
                     worn_scar_sight_text(looks.get((sheet.pk, template.pk)), condition),
@@ -186,6 +189,14 @@ def scar_oddity_lines(
     """
     lines = (mark.oddity(reveal) for mark in _marks(sheet))
     return [line for line in lines if line is not None]
+
+
+def scar_eye_lines(sheet: CharacterSheet) -> dict[int, str]:
+    """The eye line of each Mage Scar ``sheet`` bears, filled for the face worn now.
+
+    Keyed by the scar's condition template id. Cover is not applied here.
+    """
+    return {mark.condition_id: mark.eye_line for mark in _marks(sheet)}
 
 
 def revealable_scar_keys(

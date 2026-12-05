@@ -404,6 +404,12 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return None
 
 
+#: Serializer context: each Mage Scar's eye line by condition id, filled for the face worn.
+SCAR_LINES_CONTEXT_KEY = "scar_lines"
+#: Serializer context: True when a scar's row must not say which scar it is.
+UNNAMED_SCARS_CONTEXT_KEY = "unnamed_scars"
+
+
 class ConditionInstanceObserverSerializer(serializers.ModelSerializer):
     """
     Serializer for conditions as seen by other characters.
@@ -438,6 +444,17 @@ class ConditionInstanceObserverSerializer(serializers.ModelSerializer):
 
     def get_name(self, obj: ConditionInstance) -> str:
         return condition_display_name(obj)
+
+    def to_representation(self, instance: ConditionInstance) -> dict:
+        """A Mage Scar reads its filled line, and an onlooker is not told its name (#5403)."""
+        row = super().to_representation(instance)
+        line = self.context.get(SCAR_LINES_CONTEXT_KEY, {}).get(instance.condition_id)
+        if line is None:
+            return row
+        row["description"] = line
+        if self.context.get(UNNAMED_SCARS_CONTEXT_KEY):
+            row.update(name="", category_name="", stage_name=None)
+        return row
 
 
 # =============================================================================

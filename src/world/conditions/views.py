@@ -37,6 +37,8 @@ from world.conditions.models import (
 )
 from world.conditions.serializers import (
     GEAR_SOURCE_CONTEXT_KEY,
+    SCAR_LINES_CONTEXT_KEY,
+    UNNAMED_SCARS_CONTEXT_KEY,
     CapabilityTypeSerializer,
     ConditionCategorySerializer,
     ConditionInstanceObserverSerializer,
@@ -59,7 +61,11 @@ from world.conditions.types import CapabilitySummary, EffectLookups
 from world.forms.services.looks import glance_reveal
 from world.forms.types import NOTHING_REVEALED
 from world.magic.models import MagicalAlterationTemplate
-from world.magic.services.sight_reading import scar_detail_key, scar_oddity_lines
+from world.magic.services.sight_reading import (
+    scar_detail_key,
+    scar_eye_lines,
+    scar_oddity_lines,
+)
 
 _NO_CHARACTER_FOUND_DETAIL = "No character found."
 
@@ -433,7 +439,8 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         with is_visible_to_others=True. Answers the character's own player, staff, and the
         viewer's character (``X-Character-ID``) who can perceive the character in the same
         room; anyone else reads "Target not found.". A Mage Scar is listed only where the
-        viewer's eye reads it (#5403). A player observing their own character is not shown
+        viewer's eye reads it (#5403), as its filled line, and only the character's player
+        and staff are told its name. A player observing their own character is not shown
         a condition the character does not know of.
 
         Query params:
@@ -480,7 +487,12 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         if not sees_all:
             shown = _without_unread_scars(shown, viewer, target)
 
-        return Response(ConditionInstanceObserverSerializer(shown, many=True).data)
+        sheet = target.character_sheet
+        context = {
+            SCAR_LINES_CONTEXT_KEY: scar_eye_lines(sheet) if sheet is not None else {},
+            UNNAMED_SCARS_CONTEXT_KEY: not sees_all,
+        }
+        return Response(ConditionInstanceObserverSerializer(shown, many=True, context=context).data)
 
 
 def _in_view(viewer: ObjectDB | None, target: ObjectDB) -> bool:  # noqa: OBJECTDB_PARAM
