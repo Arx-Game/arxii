@@ -22,7 +22,11 @@ code under test:
 - a marking or scar the persona says how it hides is not shown, a kit disguise shows its own
   markings in place of the body's, and the strongest concealment hides body scars;
 - a reveal never uncovers what only clothing covers, for a viewer with some details or for one
-  who knows who is under the mask.
+  who knows who is under the mask;
+- a mask never gives the character's real name, and only the face being worn is answered when
+  a look or glance names a persona;
+- a failed look roll reads the same as a look at a character who does not have the hidden
+  marking or scar at all.
 """
 
 from __future__ import annotations
@@ -30,15 +34,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 
+from evennia.objects.models import ObjectDB
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
-from actions.definitions.perception import GlanceAction, LookAction
+from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, GlanceAction, LookAction
 from core.testing import flush_test_caches
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory, GenderFactory
+from world.character_sheets.models import CharacterSheet
 from world.character_sheets.serializers import _build_appearance, get_character_sheet_queryset
+from world.checks.factories import CheckTypeFactory
+from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
+from world.checks.test_helpers import force_every_check_outcome
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.conditions.models import ConditionInstance
 from world.forms.constants import MarkingKind
 from world.forms.factories import (
     CharacterFormFactory,
@@ -54,6 +64,7 @@ from world.forms.factories import (
 from world.forms.models import (
     ConcealmentLevel,
     DetailsBox,
+    FormMarking,
     FormType,
     HeightBand,
     HiddenFeature,
@@ -73,7 +84,10 @@ from world.items.factories import (
 )
 from world.magic.factories import MagicalAlterationTemplateFactory
 from world.scenes.factories import PersonaFactory
+from world.scenes.services import active_persona_for_sheet
 from world.species.factories import SpeciesFactory
+from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
+from world.traits.models import CheckOutcome
 
 REGIONS = {
     "eye_color": BodyRegion.FACE,
@@ -85,6 +99,7 @@ FEATURE = "tail"
 REAL_AGE = 47
 MARKING = "Qmarkingz"
 SCAR = "Qscarz"
+REAL_NAME = "Qrealnamez"
 # Every word that stands for a value of one trait.
 VALUE_KINDS = ("real", "claim", "kit", "words", "maskwords", "shift", "temp")
 
@@ -179,6 +194,11 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
             pronoun_object="qzeobject",
             pronoun_possessive="qzepossessive",
         )
+        sheet.character.db_key = REAL_NAME
+        sheet.character.save()
+        primary = sheet.primary_persona
+        primary.name = REAL_NAME
+        primary.save(update_fields=["name"])
         true_form = CharacterFormFactory(character=sheet, form_type=FormType.TRUE)
         CharacterFormStateFactory(character=sheet, active_form=true_form)
 
@@ -365,45 +385,111 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
             kinds.add("maskwords")
         return [_token(kind, name) for kind in sorted(kinds)]
 
-    def _look_and_glance(self, sheet) -> str:
-        """What a stranger in the room, who has passed no roll, is sent by look and glance."""
+    def _in_a_room(self, character):
         room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
-        viewer = CharacterSheetFactory()
-        for character in (viewer.character, sheet.character):
-            character.location = room
-            character.save()
+        character.location = room
+        character.save()
+        return room
+
+    def _stranger_in(self, room):
+        viewer = CharacterSheetFactory().character
+        viewer.location = room
+        viewer.save()
+        return viewer
+
+    def _sent_by_look_and_glance(self, viewer, **target) -> str:
+        """Everything look and glance send ``viewer`` about the target named by ``target``."""
         sent: list[str] = []
         for action in (LookAction(), GlanceAction()):
-            result = action.run(viewer.character, target=sheet.character)
+            result = action.run(viewer, **target)
             self.assertTrue(result.success, result.message)
             sent += [result.message, json.dumps(result.data)]
             sent += [
                 f"{line['label']}|{line['value']}|{line['real']}|"
                 for line in result.data["character_look"]["box"]
             ]
-        # With no Perception check set up, nothing was rolled, so nothing was passed.
-        self.assertFalse(LookResult.objects.exists())
         return "\n".join(sent)
 
     def _check_look_and_glance(self, sheet, face: dict) -> None:
-        sent = self._look_and_glance(sheet)
+        """What a stranger in the room, who has passed no roll, is sent by look and glance."""
+        room = self._in_a_room(sheet.character)
+        viewer = self._stranger_in(room)
+        worn = active_persona_for_sheet(sheet)
+        sent = "\n".join(
+            [
+                self._sent_by_look_and_glance(viewer, target=sheet.character),
+                self._sent_by_look_and_glance(viewer, target_persona_id=worn.pk),
+            ]
+        )
+        # With no Perception check set up, nothing was rolled, so nothing was passed.
+        self.assertFalse(LookResult.objects.exists())
+
         forbidden = self._forbidden_fields(face)
         if f"|{REAL_AGE}|" in forbidden:
             forbidden += [f"Age: {REAL_AGE}", f"({REAL_AGE})"]
         for name in REGIONS:
             forbidden += self._forbidden_trait(face, name)
-        disguised = face["disguise"] is not None
-        if disguised or (face["masked"] and face["hides_marking"]):
+        if face["masked"]:
+            forbidden.append(REAL_NAME)
+        if self._marking_kept_from_a_stranger(face):
             forbidden.append(MARKING)
-        full = face["disguise"] == ConcealmentLevel.FULL
-        if full or (face["masked"] and face["hides_scar"]):
+        if self._scar_kept_from_a_stranger(face):
             forbidden.append(SCAR)
         for word in forbidden:
             self.assertNotIn(word, sent)
         # An untouched face shows its marking and its scar.
-        if not face["masked"] and not disguised:
+        if not face["masked"] and face["disguise"] is None:
             self.assertIn(MARKING, sent)
             self.assertIn(SCAR, sent)
+
+        self._check_other_faces_are_refused(viewer, sheet, face)
+        self._check_a_failed_roll_tells_nothing(room, sheet, face)
+
+    def _marking_kept_from_a_stranger(self, face: dict) -> bool:
+        return face["disguise"] is not None or (face["masked"] and face["hides_marking"])
+
+    def _scar_kept_from_a_stranger(self, face: dict) -> bool:
+        full = face["disguise"] == ConcealmentLevel.FULL
+        return full or (face["masked"] and face["hides_scar"])
+
+    def _check_other_faces_are_refused(self, viewer, sheet, face: dict) -> None:
+        """A face of the character that is not the one worn gets nothing."""
+        other = (
+            sheet.primary_persona
+            if face["masked"]
+            else PersonaFactory(character_sheet=sheet, name="Old mask", is_fake_name=True)
+        )
+        for action in (LookAction(), GlanceAction()):
+            result = action.run(viewer, target_persona_id=other.pk)
+            self.assertEqual((result.success, result.message), (False, LOOK_NOT_VISIBLE_MESSAGE))
+            self.assertFalse(result.data)
+
+    def _check_a_failed_roll_tells_nothing(self, room, sheet, face: dict) -> None:
+        """A failed roll reads the same with the hidden marking and scar as without them."""
+        CheckSystemSetupFactory.create()
+        ensure_level_ladder()
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
+        failure = CheckOutcome.objects.get(name="Failure")
+        with force_every_check_outcome(failure):
+            with_them = self._sent_by_look_and_glance(
+                self._stranger_in(room), target=sheet.character
+            )
+
+        if self._marking_kept_from_a_stranger(face):
+            marking = FormMarking.objects.get(form__character=sheet, name=MARKING)
+            HiddenFeature.objects.filter(marking=marking).delete()
+            marking.delete()
+        if self._scar_kept_from_a_stranger(face):
+            HiddenFeature.objects.filter(scar_template__isnull=False).delete()
+            for instance in ConditionInstance.objects.filter(target_id=sheet.pk):
+                instance.delete()
+        flush_test_caches()
+        character = CharacterSheet.objects.get(pk=sheet.pk).character
+        viewer = self._stranger_in(ObjectDB.objects.get(pk=room.pk))
+        with force_every_check_outcome(failure):
+            without_them = self._sent_by_look_and_glance(viewer, target=character)
+
+        self.assertEqual(with_them, without_them)
 
     @settings(max_examples=60, deadline=None)
     @given(faces)
