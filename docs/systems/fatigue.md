@@ -151,7 +151,8 @@ the character is not in a fight (`world.magic.services.perks.in_a_fight`: an act
 in a combat encounter or a battle), it wipes and stores today's date. The dates are compared
 for difference and not for "earlier", so a clock set back does not hold the wipe until the
 calendar passes the old date. A Sleep in a fight wipes nothing and does not use up the
-day's wipe. A Rest does not use it up either. On a game with no clock there is no
+day's wipe. A Rest does not use it up either, and neither does a Sleep whose Sleeping
+condition did not land (`SleepAction` calls the wipe only for a character who is asleep). On a game with no clock there is no
 in-character date and Sleep wipes nothing. A character asleep across midnight is not wiped
 by the date changing: the wipe happens when the Sleep action runs.
 

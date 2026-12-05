@@ -23,6 +23,7 @@ carrying a percent on the mental pool's regain target. Nothing in the code names
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
@@ -393,3 +394,15 @@ class SleepTheAction(RecoveryCase):
         assert second.success
         assert has_condition(self.character, sleeping)
         assert self.fatigue() == (25, 0, 0)
+
+    def test_a_sleep_that_does_not_land_wipes_nothing(self) -> None:
+        """Something keeps her awake: the Sleeping condition is prevented, so no wipe is
+        given and the day's wipe is still hers."""
+        self.tire(physical=40)
+
+        with patch("world.conditions.services.apply_condition"):
+            SleepAction().run(self.character)
+
+        assert self.fatigue() == (40, 0, 0)
+        pool = FatiguePool.objects.get(character_sheet=self.sheet)
+        assert pool.last_sleep_wipe_ic_date is None
