@@ -88,7 +88,7 @@ def ensure_scene_for_location(
     return scene
 
 
-def _broadcast_room_state_for_persona(persona: Persona) -> None:
+def broadcast_room_state_for_persona(persona: Persona) -> None:
     """Re-broadcast room_state at the persona's character's location, if any.
 
     Guards on location being set (and carrying the broadcast hook) the same way
@@ -125,7 +125,7 @@ def join_place(
         place=place,
         persona=persona,
     )
-    _broadcast_room_state_for_persona(persona)
+    broadcast_room_state_for_persona(persona)
     return presence
 
 
@@ -165,5 +165,5 @@ def leave_place(
         place=place,
         persona=persona,
     ).delete()
-    _broadcast_room_state_for_persona(persona)
+    broadcast_room_state_for_persona(persona)
     return deleted > 0

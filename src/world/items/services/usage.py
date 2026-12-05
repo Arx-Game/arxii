@@ -511,6 +511,12 @@ def use_item(  # noqa: PLR0913
     )
 
     kit_state = _apply_disguise_kit_effects(template, user, locked)
+    if kit_state is not None:
+        from world.scenes.place_services import broadcast_room_state_for_persona  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        # #5403: the others in the room read the disguise without reloading.
+        broadcast_room_state_for_persona(active_persona_for_sheet(kit_state.character))
 
     return UseItemResult(
         applied_effects=applied,

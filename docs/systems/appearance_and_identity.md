@@ -148,6 +148,8 @@ artist changes persona with an *identical* body; a curse changes the body and
   (`PersonaViewSet.set_active`) and telnet (`CmdPersona` / `wear-face` alias,
   `commands/persona.py`) route through `dispatch_player_action` → `action.run()`;
   `world.scenes.services.set_active_persona` remains the sole mutator underneath.
+  It sends the room its list again, built for each viewer, so a switch, a new mask and an
+  alternate-self swap all reach the others without a reload (#5403).
   Bare `persona`/`persona list` on telnet renders the caller's own personas and marks
   the active one; `persona <name>` or `wear-face <name>` triggers the switch.
   **Scope boundary:** the pose/sdesc read-path (`record_interaction` /
@@ -172,9 +174,11 @@ artist changes persona with an *identical* body; a curse changes the body and
   `CharacterFormValue` (`world/forms`). `TraitType` is `COLOR` / `STYLE`.
 - **Body markings (BUILT, #2985):** `FormMarking` rows on the form — tattoos, scars,
   brands, birthmarks, runes, each on a `BodyRegion`. Anchored on the FORM (not the
-  sheet) precisely so this document's composition holds: an unpierced fake overlay
-  presents the overlay form's markings (identifying marks are what a disguise exists
-  to hide); owner/staff ground truth reads the real form. Concealment rides #2846's
+  sheet) precisely so this document's composition holds: a worn fake overlay
+  presents the overlay form's markings and covers the true form's (identifying marks
+  are what a disguise exists to hide). A look that finds a covered marking reads it
+  beside the kit's, a best result reads every one, and clothing still covers what it
+  covers (#5403). Owner/staff ground truth reads the real form. Concealment rides #2846's
   skin-coverage predicate (`covered_regions`); Reveal/Cover manage a `revealed_at`
   state whose clearing path is dressing over the region. Write seam: `grant_marking`
   (CG `DraftMarking` materialization, GM grant, future combat/soulfray scar writers).
