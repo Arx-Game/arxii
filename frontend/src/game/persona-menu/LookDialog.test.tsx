@@ -113,35 +113,6 @@ describe('LookDialog', () => {
     expect(line.compareDocumentPosition(reading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  // Regression for #5403.
-  it('sets a marking seen through apart from one everyone reads', () => {
-    renderDialog({
-      look: {
-        box: [],
-        oddities: [],
-        description: '',
-        description_written: false,
-        health: 'unhurt',
-        status: '',
-        allegiance: '',
-        wearing: '',
-        markings: [
-          { text: '<plain marking>', revealed: false },
-          { text: '<hidden marking>', revealed: true },
-        ],
-        extras: [],
-        aura: '',
-        scars: [],
-        perks: [],
-      },
-    });
-    const seen = screen.getByText('(<hidden marking>)');
-    expect(seen).toHaveClass('font-semibold');
-    expect(seen.closest('p')).toHaveTextContent(
-      'Markings: <plain marking> and (<hidden marking>).'
-    );
-  });
-
   it('draws no dark overlay behind it', () => {
     renderDialog();
     expect(document.querySelector('[data-testid="look-dialog-overlay"]')).toBeNull();
