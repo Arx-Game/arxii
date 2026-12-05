@@ -1,24 +1,23 @@
 """Tests for goals API views."""
 
-from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.goals.factories import (
-    CharacterGoalFactory,
-    GoalDomainFactory,
-    GoalJournalFactory,
-    GoalRevisionFactory,
-)
+from world.goals.constants import GOAL_COMPLETION_XP_MESSAGE, GoalStatus
+from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
 from world.goals.models import CharacterGoal
-from world.goals.serializers import MAX_GOAL_POINTS
 from world.goals.views import CharacterContextMixin
+from world.mechanics.constants import (
+    GOAL_POINTS_CATEGORY_NAME,
+    GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME,
+    GOAL_POINTS_TOTAL_TARGET_NAME,
+)
+from world.mechanics.test_helpers import grant_lever
 from world.stories.tests.played_by import play_as
 
 
@@ -84,230 +83,121 @@ class CharacterContextMixinTests(TestCase):
         assert result == self.other_character
 
 
-class GoalDomainViewSetTests(TestCase):
-    """Tests for GoalDomainViewSet."""
-
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.user = AccountFactory()
-        cls.domain1 = GoalDomainFactory(name="TestStanding", display_order=1)
-        cls.domain2 = GoalDomainFactory(name="TestWealth", display_order=2)
-
-    def setUp(self):
-        """Set up test client."""
-        self.client = APIClient()
-        self.client.force_authenticate(user=self.user)
-
-    def test_list_domains_authenticated(self):
-        """Authenticated users can list goal domains."""
-        response = self.client.get("/api/goals/domains/")
-        assert response.status_code == status.HTTP_200_OK
-        # Should include test domains
-        assert len(response.data) >= 2
-        names = [d["name"] for d in response.data]
-        assert "TestStanding" in names
-        assert "TestWealth" in names
-
-    def test_list_domains_unauthenticated(self):
-        """Unauthenticated users cannot list domains."""
-        self.client.force_authenticate(user=None)
-        response = self.client.get("/api/goals/domains/")
-        assert response.status_code in (
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_403_FORBIDDEN,
-        )
-
-    def test_retrieve_domain(self):
-        """Can retrieve a single domain."""
-        response = self.client.get(f"/api/goals/domains/{self.domain1.id}/")
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data["name"] == "TestStanding"
-
-
 class CharacterGoalViewSetTests(TestCase):
     """Tests for CharacterGoalViewSet."""
 
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.user = AccountFactory()
-        cls.sheet = CharacterSheetFactory()
-        cls.character = cls.sheet.character
-        cls.standing = GoalDomainFactory(name="Standing")
-        cls.wealth = GoalDomainFactory(name="Wealth")
-        cls.knowledge = GoalDomainFactory(name="Knowledge")
-
     def setUp(self):
-        """Set up test client."""
+        self.user = AccountFactory()
+        self.sheet = CharacterSheetFactory()
+        self.character = self.sheet.character
+        play_as(self.user, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
-
-    @patch("world.goals.views.CharacterGoalViewSet._get_character")
-    def test_list_goals_with_character(self, mock_get_char):
-        """Can list character's goals."""
-        mock_get_char.return_value = self.character
-        CharacterGoalFactory(
-            character=self.sheet,
-            domain=self.standing,
-            points=15,
+        patcher = patch(
+            "world.goals.views.CharacterGoalViewSet._get_character",
+            return_value=self.character,
         )
-        response = self.client.get("/api/goals/my-goals/")
+        self.get_character = patcher.start()
+        self.addCleanup(patcher.stop)
 
-        assert response.status_code == status.HTTP_200_OK
-        assert "goals" in response.data
-        assert "total_points" in response.data
-        assert "points_remaining" in response.data
-        assert "revision" in response.data
-        assert response.data["total_points"] == 15
-        assert response.data["points_remaining"] == MAX_GOAL_POINTS - 15
+    def _update(self, goals: list[dict]):
+        return self.client.post("/api/goals/my-goals/update/", {"goals": goals}, format="json")
 
-    @patch("world.goals.views.CharacterGoalViewSet._get_character")
-    def test_list_goals_is_read_only(self, mock_get_char):
-        """The list GET creates no GoalRevision row (2026-07 audit).
-
-        It used get_or_create — a write inside a GET that also stamped a new
-        character with last_revised_at=now, locking them out of revising for a
-        week. A character who never revised should read can_revise=True with no
-        row written.
-        """
-        from world.goals.models import GoalRevision
-
-        mock_get_char.return_value = self.character
-        assert not GoalRevision.objects.filter(character=self.sheet).exists()
+    def test_list_counts_active_goals_against_the_characters_numbers(self):
+        """Used points are the active goals'; the total and the limit are the character's."""
+        CharacterGoalFactory(character=self.sheet, points=15)
+        CharacterGoalFactory(character=self.sheet, points=20, status=GoalStatus.COMPLETED)
+        grant_lever(self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME, 30)
+        grant_lever(
+            self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME, -10
+        )
 
         response = self.client.get("/api/goals/my-goals/")
 
         assert response.status_code == status.HTTP_200_OK
-        assert response.data["revision"]["can_revise"] is True
-        assert response.data["revision"]["last_revised_at"] is None
-        # The GET must not have written a revision row.
-        assert not GoalRevision.objects.filter(character=self.sheet).exists()
+        assert len(response.data["goals"]) == 2
+        assert response.data["points_used"] == 15
+        assert response.data["points_total"] == 60
+        assert response.data["points_remaining"] == 45
+        assert response.data["point_limit"] == 20
+        assert "revision" not in response.data
 
-    @patch("world.goals.views.CharacterGoalViewSet._get_character")
-    def test_list_goals_no_character(self, mock_get_char):
+    def test_list_goals_no_character(self):
         """Returns 404 when user has no character."""
-        mock_get_char.return_value = None
+        self.get_character.return_value = None
         response = self.client.get("/api/goals/my-goals/")
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
         assert "No character found" in response.data["detail"]
 
-    @patch("world.goals.views.CharacterGoalViewSet._get_character")
-    def test_update_all_creates_goals(self, mock_get_char):
-        """update_all action creates new goals."""
-        mock_get_char.return_value = self.character
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": 15, "notes": "Become Count"},
-                {"domain": self.wealth.id, "points": 10},
+    def test_update_all_creates_goals(self):
+        response = self._update(
+            [
+                {"title": "Become Count", "description": "By honest means.", "points": 15},
+                {"title": "Protect my family", "points": 10, "horizon": "long_term"},
             ]
-        }
-        response = self.client.post(
-            "/api/goals/my-goals/update/",
-            data,
-            format="json",
         )
 
-        assert response.status_code == status.HTTP_200_OK, (
-            f"Got {response.status_code}: {response.data}"
-        )
-        assert response.data["total_points"] == 25
+        assert response.status_code == status.HTTP_200_OK, response.data
+        assert response.data["points_used"] == 25
         assert response.data["points_remaining"] == 5
+        assert sorted(
+            CharacterGoal.objects.filter(character=self.sheet).values_list("title", "points")
+        ) == [("Become Count", 15), ("Protect my family", 10)]
 
-        # Verify goals were created
-        goals = CharacterGoal.objects.filter(character=self.sheet)
-        assert goals.count() == 2
+    def test_goals_can_be_changed_again_at_once(self):
+        """No weekly limit: a second save a moment later is taken."""
+        first = self._update([{"title": "First", "points": 20}])
+        goal_id = first.data["goals"][0]["id"]
 
-    @patch("world.goals.views.CharacterGoalViewSet._get_character")
-    def test_update_all_replaces_existing_goals(self, mock_get_char):
-        """update_all replaces existing goals."""
-        mock_get_char.return_value = self.character
-        # Create existing goal
-        CharacterGoalFactory(
-            character=self.sheet,
-            domain=self.standing,
-            points=20,
-        )
-        # Create revision allowing changes
-        revision = GoalRevisionFactory(character=self.sheet)
-        revision.last_revised_at = timezone.now() - timedelta(weeks=2)
-        revision.save()
-
-        data = {
-            "goals": [
-                {"domain": self.wealth.id, "points": 10},
+        second = self._update(
+            [
+                {"id": goal_id, "title": "First, reworded", "points": 5},
+                {"title": "Second", "points": 25},
             ]
-        }
-        response = self.client.post(
-            "/api/goals/my-goals/update/",
-            data,
-            format="json",
         )
 
-        assert response.status_code == status.HTTP_200_OK
-        goals = CharacterGoal.objects.filter(character=self.sheet)
-        assert goals.count() == 1
-        assert goals.first().domain.name == "Wealth"
+        assert second.status_code == status.HTTP_200_OK, second.data
+        assert CharacterGoal.objects.get(pk=goal_id).title == "First, reworded"
+        assert second.data["points_used"] == 30
 
-    @patch("world.goals.views.CharacterGoalViewSet._get_character")
-    def test_update_all_respects_revision_limit(self, mock_get_char):
-        """update_all enforces weekly revision limit."""
-        mock_get_char.return_value = self.character
-        # Create existing goal
-        CharacterGoalFactory(character=self.sheet, domain=self.standing, points=10)
-        # Create recent revision
-        GoalRevisionFactory(character=self.sheet)
-
-        data = {
-            "goals": [
-                {"domain": self.wealth.id, "points": 10},
-            ]
-        }
-        response = self.client.post(
-            "/api/goals/my-goals/update/",
-            data,
-            format="json",
-        )
+    def test_update_all_refuses_more_than_the_total(self):
+        response = self._update([{"title": "One", "points": 25}, {"title": "Two", "points": 6}])
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "Cannot revise goals yet" in response.data["detail"]
-        assert "next_revision_at" in response.data
+        assert response.data["detail"] == "Total goal points exceed the maximum of 30."
+        assert not CharacterGoal.objects.filter(character=self.sheet).exists()
 
-    @patch("world.goals.views.CharacterGoalViewSet._get_character")
-    def test_update_all_allows_first_time_setup(self, mock_get_char):
-        """update_all allows setting goals for first time without revision check."""
-        mock_get_char.return_value = self.character
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": 30},
-            ]
-        }
-        response = self.client.post(
-            "/api/goals/my-goals/update/",
-            data,
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_200_OK
-
-    @patch("world.goals.views.CharacterGoalViewSet._get_character")
-    def test_update_all_validates_points(self, mock_get_char):
-        """update_all validates point total."""
-        mock_get_char.return_value = self.character
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": 25},
-                {"domain": self.wealth.id, "points": 25},
-            ]
-        }
-        response = self.client.post(
-            "/api/goals/my-goals/update/",
-            data,
-            format="json",
-        )
+    def test_update_all_refuses_a_goal_with_no_points(self):
+        response = self._update([{"title": "Idle", "points": 0}])
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert not CharacterGoal.objects.filter(character=self.sheet).exists()
+
+    def test_completing_a_goal_pays_once_a_month(self):
+        first = CharacterGoalFactory(character=self.sheet, points=10)
+        second = CharacterGoalFactory(character=self.sheet, points=10)
+
+        response = self.client.post(f"/api/goals/my-goals/{first.pk}/complete/")
+
+        assert response.status_code == status.HTTP_200_OK, response.data
+        assert response.data["detail"] == GOAL_COMPLETION_XP_MESSAGE
+        assert response.data["xp_awarded"] == 10
+        assert response.data["points_used"] == 10
+
+        response = self.client.post(f"/api/goals/my-goals/{second.pk}/complete/")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["xp_awarded"] == 0
+        assert response.data["detail"] != GOAL_COMPLETION_XP_MESSAGE
+
+    def test_another_characters_goal_cannot_be_completed(self):
+        other = CharacterGoalFactory()
+
+        response = self.client.post(f"/api/goals/my-goals/{other.pk}/complete/")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert CharacterGoal.objects.get(pk=other.pk).status == GoalStatus.ACTIVE
 
     def test_unauthenticated_access_denied(self):
         """Unauthenticated users cannot access character goals."""
@@ -332,7 +222,7 @@ class GoalJournalViewSetTests(TestCase):
         play_as(cls.user, cls.sheet)
         cls.other_sheet = CharacterSheetFactory()
         cls.other_character = cls.other_sheet.character
-        cls.domain = GoalDomainFactory(name="JournalDomain")
+        cls.goal = CharacterGoalFactory(character=cls.sheet, title="Become Count")
 
     def setUp(self):
         """Set up test client."""
@@ -357,7 +247,7 @@ class GoalJournalViewSetTests(TestCase):
         """Can create a new journal entry."""
         mock_get_char.return_value = self.character
         data = {
-            "domain": self.domain.id,
+            "goal": self.goal.id,
             "title": "New Entry",
             "content": "Today I made progress...",
             "is_public": False,
@@ -370,11 +260,25 @@ class GoalJournalViewSetTests(TestCase):
 
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data["title"] == "New Entry"
+        assert response.data["goal"] == self.goal.id
+        assert response.data["goal_title"] == "Become Count"
         assert response.data["xp_awarded"] == 1
 
     @patch("world.goals.views.GoalJournalViewSet._get_character")
-    def test_create_journal_without_domain(self, mock_get_char):
-        """Can create journal without specifying domain."""
+    def test_create_journal_on_another_characters_goal_is_refused(self, mock_get_char):
+        mock_get_char.return_value = self.character
+        other_goal = CharacterGoalFactory(character=self.other_sheet)
+        response = self.client.post(
+            "/api/goals/journals/",
+            {"goal": other_goal.id, "title": "Not mine", "content": "..."},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    @patch("world.goals.views.GoalJournalViewSet._get_character")
+    def test_create_journal_without_goal(self, mock_get_char):
+        """Can create journal without naming a goal."""
         mock_get_char.return_value = self.character
         data = {
             "title": "General Thoughts",
@@ -387,7 +291,7 @@ class GoalJournalViewSetTests(TestCase):
         )
 
         assert response.status_code == status.HTTP_201_CREATED
-        assert response.data["domain"] is None
+        assert response.data["goal"] is None
 
     def test_public_journals_endpoint(self):
         """Public endpoint returns only public journals."""

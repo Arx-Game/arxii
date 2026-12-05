@@ -3,289 +3,104 @@
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.goals.factories import (
-    CharacterGoalFactory,
-    GoalDomainFactory,
-    GoalJournalFactory,
-    GoalRevisionFactory,
-)
+from world.goals.constants import GoalHorizon, GoalStatus
+from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
+from world.goals.models import CharacterGoal
 from world.goals.serializers import (
-    MAX_GOAL_POINTS,
     CharacterGoalSerializer,
     CharacterGoalUpdateSerializer,
-    GoalDomainSerializer,
     GoalJournalCreateSerializer,
     GoalJournalSerializer,
-    GoalRevisionSerializer,
 )
-
-
-class GoalDomainSerializerTests(TestCase):
-    """Tests for GoalDomainSerializer (ModifierTarget with category='goal')."""
-
-    def test_serializes_all_fields(self):
-        """Serializer includes all expected fields."""
-        domain = GoalDomainFactory(
-            name="TestSerializerDomain",
-            description="Social status and rank",
-            display_order=1,
-        )
-        serializer = GoalDomainSerializer(domain)
-        data = serializer.data
-
-        assert data["id"] == domain.id
-        assert data["name"] == "TestSerializerDomain"
-        assert data["description"] == "Social status and rank"
-        assert data["display_order"] == 1
-        assert data["is_optional"] is False
-
-    def test_is_optional_for_drives_domain(self):
-        """Serializer correctly identifies optional domains."""
-        # "Drives" is in OPTIONAL_GOAL_DOMAINS
-        domain = GoalDomainFactory(name="Drives")
-        serializer = GoalDomainSerializer(domain)
-        data = serializer.data
-
-        assert data["is_optional"] is True
 
 
 class CharacterGoalSerializerTests(TestCase):
-    """Tests for CharacterGoalSerializer."""
-
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.character = CharacterSheetFactory()
-        cls.domain = GoalDomainFactory(name="Wealth")
-
-    def test_serializes_goal_with_domain_info(self):
-        """Serializer includes domain name."""
+    def test_a_goal_reads_with_its_title_description_and_status(self):
         goal = CharacterGoalFactory(
-            character=self.character,
-            domain=self.domain,
-            points=15,
-            notes="Get rich",
+            title="Become Count", description="By any honest means.", points=15
         )
-        serializer = CharacterGoalSerializer(goal)
-        data = serializer.data
-
-        assert data["domain_name"] == "Wealth"
+        data = CharacterGoalSerializer(goal).data
+        assert data["id"] == goal.id
+        assert data["title"] == "Become Count"
+        assert data["description"] == "By any honest means."
         assert data["points"] == 15
-        assert data["notes"] == "Get rich"
+        assert data["status"] == GoalStatus.ACTIVE
+        assert data["horizon"] == GoalHorizon.SHORT_TERM
+        assert "domain" not in data
 
 
 class CharacterGoalUpdateSerializerTests(TestCase):
-    """Tests for CharacterGoalUpdateSerializer."""
+    def _valid(self, goals: list[dict]) -> bool:
+        return CharacterGoalUpdateSerializer(data={"goals": goals}).is_valid()
 
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.standing = GoalDomainFactory(name="Standing")
-        cls.wealth = GoalDomainFactory(name="Wealth")
-        cls.knowledge = GoalDomainFactory(name="Knowledge")
-
-    def test_valid_goals_within_limit(self):
-        """Validates goals that don't exceed point limit."""
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": 15},
-                {"domain": self.wealth.id, "points": 10},
-                {"domain": self.knowledge.id, "points": 5},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
+    def test_a_new_goal_needs_a_title_and_points(self):
+        serializer = CharacterGoalUpdateSerializer(
+            data={"goals": [{"title": "Become Count", "points": 15}]}
+        )
         assert serializer.is_valid(), serializer.errors
-        assert serializer.validated_data["goals"][0]["points"] == 15
+        goal = serializer.validated_data["goals"][0]
+        assert goal["id"] is None
+        assert goal["description"] == ""
+        assert goal["horizon"] == GoalHorizon.SHORT_TERM
 
-    def test_rejects_goals_exceeding_limit(self):
-        """Rejects goals that exceed MAX_GOAL_POINTS."""
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": 20},
-                {"domain": self.wealth.id, "points": 15},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
-        assert not serializer.is_valid()
-        assert "goals" in serializer.errors
-        assert f"exceeds maximum of {MAX_GOAL_POINTS}" in str(serializer.errors["goals"])
+    def test_a_goal_with_no_title_is_refused(self):
+        assert not self._valid([{"points": 5}])
+        assert not self._valid([{"title": "", "points": 5}])
 
-    def test_rejects_invalid_domain_id(self):
-        """Rejects goals with invalid domain IDs."""
-        data = {
-            "goals": [
-                {"domain": 99999, "points": 10},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
-        assert not serializer.is_valid()
-        # DRF's PrimaryKeyRelatedField gives a standard error for invalid PKs
-        assert "goals" in serializer.errors
+    def test_an_active_goal_with_no_points_is_refused(self):
+        assert not self._valid([{"title": "Idle", "points": 0}])
+        assert not self._valid([{"title": "Idle", "points": -3}])
 
-    def test_rejects_missing_domain(self):
-        """Rejects goals without domain."""
-        data = {
-            "goals": [
-                {"points": 10},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
-        assert not serializer.is_valid()
-        assert "goals" in serializer.errors
-
-    def test_rejects_negative_points(self):
-        """Rejects goals with negative points."""
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": -5},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
-        assert not serializer.is_valid()
-        assert "goals" in serializer.errors
-
-    def test_allows_zero_points(self):
-        """Allows goals with zero points."""
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": 0},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
-        assert serializer.is_valid()
-
-    def test_allows_notes_field(self):
-        """Allows optional notes field."""
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": 10, "notes": "Become Count"},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
-        assert serializer.is_valid()
-        assert serializer.validated_data["goals"][0]["notes"] == "Become Count"
-
-    def test_exact_max_points_allowed(self):
-        """Allows goals that exactly equal MAX_GOAL_POINTS."""
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": MAX_GOAL_POINTS},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
-        assert serializer.is_valid()
-
-    def test_accepts_many_goals_in_one_domain(self):
-        """Any number of goals may share a domain (#3621)."""
-        data = {
-            "goals": [
-                {"domain": self.standing.id, "points": 10, "horizon": "short_term"},
-                {"domain": self.standing.id, "points": 5, "horizon": "long_term"},
-            ]
-        }
-        serializer = CharacterGoalUpdateSerializer(data=data)
+    def test_a_row_may_name_the_goal_it_changes(self):
+        serializer = CharacterGoalUpdateSerializer(
+            data={"goals": [{"id": 12, "title": "Become Count", "points": 15}]}
+        )
         assert serializer.is_valid(), serializer.errors
+        assert serializer.validated_data["goals"][0]["id"] == 12
+
+    def test_an_unknown_horizon_is_refused(self):
+        assert not self._valid([{"title": "Win", "points": 5, "horizon": "someday"}])
 
 
 class GoalJournalSerializerTests(TestCase):
-    """Tests for GoalJournalSerializer."""
-
     @classmethod
     def setUpTestData(cls):
-        """Set up test data."""
         cls.character = CharacterSheetFactory()
-        cls.domain = GoalDomainFactory(name="Bonds")
+        cls.goal = CharacterGoalFactory(character=cls.character, title="Become Count")
 
-    def test_serializes_journal_with_domain_info(self):
-        """Serializer includes domain name."""
-        journal = GoalJournalFactory(
-            character=self.character,
-            domain=self.domain,
-            title="Family Ties",
-            xp_awarded=1,
+    def test_an_entry_reads_with_its_goal(self):
+        journal = GoalJournalFactory(character=self.character, goal=self.goal)
+        data = GoalJournalSerializer(journal).data
+        assert data["goal"] == self.goal.id
+        assert data["goal_title"] == "Become Count"
+
+    def test_an_entry_on_no_goal_reads_null(self):
+        journal = GoalJournalFactory(character=self.character, goal=None)
+        data = GoalJournalSerializer(journal).data
+        assert data["goal"] is None
+        assert data["goal_title"] is None
+
+    def _create(self, goal_id: int | None) -> GoalJournalCreateSerializer:
+        data = {"title": "A step", "content": "Curried favor."}
+        if goal_id is not None:
+            data["goal"] = goal_id
+        return GoalJournalCreateSerializer(
+            data=data,
+            context={"goal_queryset": CharacterGoal.objects.filter(character=self.character)},
         )
-        serializer = GoalJournalSerializer(journal)
-        data = serializer.data
 
-        assert data["domain_name"] == "Bonds"
-        assert data["title"] == "Family Ties"
-        assert data["xp_awarded"] == 1
-
-    def test_serializes_journal_without_domain(self):
-        """Serializer handles journals without a domain."""
-        journal = GoalJournalFactory(
-            character=self.character,
-            domain=None,
-            title="General Musings",
-        )
-        serializer = GoalJournalSerializer(journal)
-        data = serializer.data
-
-        assert data["domain"] is None
-        assert data["domain_name"] is None
-
-
-class GoalJournalCreateSerializerTests(TestCase):
-    """Tests for GoalJournalCreateSerializer."""
-
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.character = CharacterSheetFactory()
-        cls.domain = GoalDomainFactory(name="Mastery")
-
-    def test_creates_journal_with_valid_data(self):
-        """Validates valid data (create() is the service's job, not the serializer's)."""
-        data = {
-            "domain": self.domain.id,
-            "title": "Skill Progress",
-            "content": "Today I practiced...",
-            "is_public": False,
-        }
-        serializer = GoalJournalCreateSerializer(data=data)
+    def test_an_entry_may_name_the_writers_own_goal(self):
+        serializer = self._create(self.goal.id)
         assert serializer.is_valid(), serializer.errors
-        assert serializer.validated_data["domain"] == self.domain
-        assert serializer.validated_data["title"] == "Skill Progress"
+        assert serializer.validated_data["goal"] == self.goal
 
-    def test_creates_journal_without_domain(self):
-        """Validates data without a domain specified."""
-        data = {
-            "title": "General Thoughts",
-            "content": "Some content here...",
-            "is_public": True,
-        }
-        serializer = GoalJournalCreateSerializer(data=data)
-        assert serializer.is_valid()
-        assert serializer.validated_data.get("domain") is None
-        assert serializer.validated_data["is_public"] is True
+    def test_an_entry_may_name_no_goal(self):
+        serializer = self._create(None)
+        assert serializer.is_valid(), serializer.errors
+        assert serializer.validated_data.get("goal") is None
 
-    def test_rejects_invalid_domain_id(self):
-        """Rejects journal with invalid domain ID."""
-        data = {
-            "domain": 99999,
-            "title": "Test",
-            "content": "Content",
-        }
-        serializer = GoalJournalCreateSerializer(data=data)
+    def test_another_characters_goal_is_refused(self):
+        other = CharacterGoalFactory()
+        serializer = self._create(other.id)
         assert not serializer.is_valid()
-        assert "domain" in serializer.errors
-
-
-class GoalRevisionSerializerTests(TestCase):
-    """Tests for GoalRevisionSerializer."""
-
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.character = CharacterSheetFactory()
-
-    def test_serializes_revision_with_can_revise(self):
-        """Serializer includes computed can_revise field."""
-        revision = GoalRevisionFactory(character=self.character)
-        serializer = GoalRevisionSerializer(revision)
-        data = serializer.data
-
-        assert "last_revised_at" in data
-        assert "can_revise" in data
-        # Newly created revision should not be revisable
-        assert data["can_revise"] is False
+        assert "goal" in serializer.errors

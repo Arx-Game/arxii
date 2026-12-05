@@ -1,425 +1,251 @@
-"""Tests for goal percentage services."""
+"""Tests for goals service functions."""
 
+from datetime import timedelta
+
+from django.core.exceptions import ValidationError
 from django.test import TestCase, tag
+from django.utils import timezone
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.distinctions.models import (
-    CharacterDistinction,
-    Distinction,
-    DistinctionCategory,
-    DistinctionEffect,
+from world.goals.constants import (
+    GOAL_COMPLETION_XP,
+    GoalHorizon,
+    GoalStatus,
 )
-from world.goals.factories import CharacterGoalFactory, GoalDomainFactory
-from world.goals.models import GoalJournal
+from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
+from world.goals.models import CharacterGoal, GoalApplication, GoalJournal
 from world.goals.services import (
+    apply_goal,
+    complete_goal,
+    get_daily_application_budget,
     get_goal_bonus,
-    get_goal_bonuses_breakdown,
+    get_goal_point_limit,
     get_total_goal_points,
     log_goal_progress,
+    set_character_goals,
 )
-from world.mechanics.models import ModifierCategory, ModifierTarget
-from world.mechanics.services import create_distinction_modifiers
+from world.goals.types import GoalError
+from world.mechanics.constants import (
+    GOAL_PERCENT_ALL_TARGET_NAME,
+    GOAL_PERCENT_CATEGORY_NAME,
+    GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
+    GOAL_POINTS_CATEGORY_NAME,
+    GOAL_POINTS_FLAT_BONUS_TARGET_NAME,
+    GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME,
+    GOAL_POINTS_TOTAL_TARGET_NAME,
+)
+from world.mechanics.test_helpers import grant_lever
 from world.progression.models.rewards import ExperiencePointsData
 from world.stories.tests.played_by import play_as
 
 
-class GetGoalBonusTest(TestCase):
-    """Tests for get_goal_bonus service function."""
+class GoalBonusTests(TestCase):
+    """A goal's bonus: its own points, plus the flat lever, times the percent lever."""
 
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        # Create character with sheet
-        cls.character_sheet = CharacterSheetFactory()
-        cls.character = cls.character_sheet.character
+    def setUp(self) -> None:
+        self.sheet = CharacterSheetFactory()
+        self.goal = CharacterGoalFactory(character=self.sheet, points=10)
 
-        # Create goal percent modifier categories
-        cls.goal_percent, _ = ModifierCategory.objects.get_or_create(
-            name="goal_percent",
-            defaults={"description": "Goal percentage modifiers", "display_order": 10},
-        )
-        cls.goal_points, _ = ModifierCategory.objects.get_or_create(
-            name="goal_points",
-            defaults={"description": "Goal points modifiers", "display_order": 11},
-        )
+    def test_with_no_lever_the_bonus_is_the_goals_points(self) -> None:
+        assert get_goal_bonus(self.goal) == 10
 
-        # Create percent modifier types
-        cls.all_type, _ = ModifierTarget.objects.get_or_create(
-            category=cls.goal_percent,
-            name="all",
-            defaults={"description": "All goals percent modifier"},
-        )
-        cls.needs_type, _ = ModifierTarget.objects.get_or_create(
-            category=cls.goal_percent,
-            name="needs",
-            defaults={"description": "Needs goal percent modifier"},
-        )
-        cls.total_points_type, _ = ModifierTarget.objects.get_or_create(
-            category=cls.goal_points,
-            name="total_points",
-            defaults={"description": "Total goal points modifier"},
-        )
+    def test_goals_never_add_together(self) -> None:
+        CharacterGoalFactory(character=self.sheet, points=7)
+        assert get_goal_bonus(self.goal) == 10
 
-        # Create goal domains
-        cls.needs_domain = GoalDomainFactory(name="Needs")
-        cls.standing_domain = GoalDomainFactory(name="Standing")
+    def test_the_flat_lever_adds(self) -> None:
+        grant_lever(self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME, 5)
+        assert get_goal_bonus(self.goal) == 15
 
-        # Create personality category
-        cls.personality_category, _ = DistinctionCategory.objects.get_or_create(
-            slug="personality",
-            defaults={"name": "Personality", "display_order": 3},
-        )
+    def test_the_percent_lever_scales(self) -> None:
+        grant_lever(self.sheet, GOAL_PERCENT_CATEGORY_NAME, GOAL_PERCENT_ALL_TARGET_NAME, 50)
+        assert get_goal_bonus(self.goal) == 15
 
-        # Create Rapacious distinction
-        cls.rapacious, _ = Distinction.objects.get_or_create(
-            slug="rapacious",
-            defaults={
-                "name": "Rapacious",
-                "category": cls.personality_category,
-                "cost_per_rank": 5,
-                "max_rank": 3,
-            },
-        )
-        DistinctionEffect.objects.get_or_create(
-            distinction=cls.rapacious,
-            target=cls.all_type,
-            defaults={
-                "value_per_rank": 50,
-                "description": "+50% all goal modifiers",
-            },
-        )
+    def test_the_flat_lever_is_added_before_the_percent(self) -> None:
+        grant_lever(self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME, 5)
+        grant_lever(self.sheet, GOAL_PERCENT_CATEGORY_NAME, GOAL_PERCENT_ALL_TARGET_NAME, 50)
+        # (10 + 5) * 1.5 = 22.5, in whole points.
+        assert get_goal_bonus(self.goal) == 22
 
-        # Create Voracious distinction
-        cls.voracious, _ = Distinction.objects.get_or_create(
-            slug="voracious",
-            defaults={
-                "name": "Voracious",
-                "category": cls.personality_category,
-                "cost_per_rank": 5,
-                "max_rank": 3,
-            },
-        )
-        DistinctionEffect.objects.get_or_create(
-            distinction=cls.voracious,
-            target=cls.needs_type,
-            defaults={
-                "scaling_values": [100, 200, 300],
-                "description": "+100/200/300% Needs goal modifiers",
-            },
-        )
+    def test_a_goal_that_is_not_active_gives_nothing(self) -> None:
+        self.goal.status = GoalStatus.COMPLETED
+        self.goal.save()
+        assert get_goal_bonus(self.goal) == 0
 
-        # Create Ambitious distinction
-        cls.ambitious, _ = Distinction.objects.get_or_create(
-            slug="ambitious",
-            defaults={
-                "name": "Ambitious",
-                "category": cls.personality_category,
-                "cost_per_rank": 5,
-                "max_rank": 1,
-            },
-        )
-        DistinctionEffect.objects.get_or_create(
-            distinction=cls.ambitious,
-            target=cls.total_points_type,
-            defaults={
-                "value_per_rank": 30,
-                "description": "+30 goal points at character creation",
-            },
-        )
 
-    def test_base_bonus_no_modifiers(self):
-        """Base goal points returned without percentage modifiers."""
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.needs_domain,
-            points=10,
+class GoalPointNumbersTests(TestCase):
+    """The total of goal points and the limit for one goal, each with its lever."""
+
+    def setUp(self) -> None:
+        self.sheet = CharacterSheetFactory()
+
+    def test_both_are_30_with_no_lever(self) -> None:
+        assert get_total_goal_points(self.sheet) == 30
+        assert get_goal_point_limit(self.sheet) == 30
+
+    def test_a_card_raises_the_total(self) -> None:
+        grant_lever(self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME, 30)
+        assert get_total_goal_points(self.sheet) == 60
+        assert get_goal_point_limit(self.sheet) == 30
+
+    def test_a_card_lowers_the_limit(self) -> None:
+        grant_lever(
+            self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME, -25
+        )
+        assert get_goal_point_limit(self.sheet) == 5
+        assert get_total_goal_points(self.sheet) == 30
+
+    def test_the_limit_never_falls_below_one_point(self) -> None:
+        grant_lever(
+            self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME, -100
+        )
+        assert get_goal_point_limit(self.sheet) == 1
+
+
+class SetCharacterGoalsTests(TestCase):
+    """Setting the active goals: in place by id, records kept, points checked."""
+
+    def setUp(self) -> None:
+        self.sheet = CharacterSheetFactory()
+
+    def _active(self) -> list[tuple[str, int, str, int]]:
+        return [
+            (goal.title, goal.points, goal.horizon, goal.ordinal)
+            for goal in CharacterGoal.objects.filter(
+                character=self.sheet, status=GoalStatus.ACTIVE
+            ).order_by("horizon", "ordinal")
+        ]
+
+    def test_new_goals_are_numbered_within_their_horizon(self) -> None:
+        set_character_goals(
+            character=self.sheet,
+            goals=[
+                {"title": "Win the tourney", "points": 10},
+                {"title": "Found a house", "points": 15, "horizon": GoalHorizon.LONG_TERM},
+                {"title": "Pay the debt", "points": 5, "description": "All of it."},
+            ],
+        )
+        assert self._active() == [
+            ("Found a house", 15, GoalHorizon.LONG_TERM, 1),
+            ("Win the tourney", 10, GoalHorizon.SHORT_TERM, 1),
+            ("Pay the debt", 5, GoalHorizon.SHORT_TERM, 2),
+        ]
+
+    def test_goals_can_be_set_again_at_once(self) -> None:
+        set_character_goals(character=self.sheet, goals=[{"title": "First", "points": 10}])
+        set_character_goals(character=self.sheet, goals=[{"title": "Second", "points": 20}])
+        assert [row[0] for row in self._active()] == ["Second"]
+
+    def test_a_named_goal_is_changed_in_place_and_keeps_its_journal(self) -> None:
+        goal = CharacterGoalFactory(character=self.sheet, title="Old", points=5, ordinal=1)
+        journal = GoalJournalFactory(character=self.sheet, goal=goal)
+
+        set_character_goals(
+            character=self.sheet, goals=[{"id": goal.pk, "title": "New", "points": 12}]
         )
 
-        bonus = get_goal_bonus(self.character_sheet, self.needs_domain)
-        assert bonus == 10
+        goal = CharacterGoal.objects.get(pk=goal.pk)
+        assert (goal.title, goal.points, goal.ordinal) == ("New", 12, 1)
+        assert GoalJournal.objects.get(pk=journal.pk).goal_id == goal.pk
 
-    def test_zero_points_returns_zero(self):
-        """Zero base points returns zero regardless of multipliers."""
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.needs_domain,
-            points=0,
+    def test_a_goal_left_out_is_deleted_when_it_has_no_record(self) -> None:
+        goal = CharacterGoalFactory(character=self.sheet, points=5)
+        set_character_goals(character=self.sheet, goals=[])
+        assert not CharacterGoal.objects.filter(pk=goal.pk).exists()
+
+    def test_a_goal_left_out_is_made_inactive_when_it_has_a_record(self) -> None:
+        goal = CharacterGoalFactory(character=self.sheet, points=5)
+        GoalJournalFactory(character=self.sheet, goal=goal)
+
+        set_character_goals(character=self.sheet, goals=[{"title": "Other", "points": 30}])
+
+        assert CharacterGoal.objects.get(pk=goal.pk).status == GoalStatus.INACTIVE
+        # The inactive goal's 5 points count toward nothing: 30 on the new goal passed.
+        assert [row[0] for row in self._active()] == ["Other"]
+
+    def test_an_inactive_goal_named_in_the_list_is_taken_up_again(self) -> None:
+        goal = CharacterGoalFactory(character=self.sheet, points=5, status=GoalStatus.INACTIVE)
+        set_character_goals(
+            character=self.sheet, goals=[{"id": goal.pk, "title": goal.title, "points": 8}]
         )
+        goal = CharacterGoal.objects.get(pk=goal.pk)
+        assert (goal.status, goal.points) == (GoalStatus.ACTIVE, 8)
 
-        bonus = get_goal_bonus(self.character_sheet, self.needs_domain)
-        assert bonus == 0
-
-    def test_missing_goal_returns_zero(self):
-        """Missing CharacterGoal returns zero."""
-        bonus = get_goal_bonus(self.character_sheet, self.needs_domain)
-        assert bonus == 0
-
-    def test_rapacious_applies_all_percent(self):
-        """Rapacious +50% applies to all goal bonuses."""
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.needs_domain,
-            points=10,
+    def test_a_completed_goal_is_never_touched_and_never_counts(self) -> None:
+        done = CharacterGoalFactory(
+            character=self.sheet, points=30, status=GoalStatus.COMPLETED, ordinal=1
         )
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.standing_domain,
-            points=8,
+        set_character_goals(character=self.sheet, goals=[{"title": "Next", "points": 30}])
+
+        assert CharacterGoal.objects.get(pk=done.pk).status == GoalStatus.COMPLETED
+        # The new goal takes the next number; the record keeps its own.
+        assert self._active() == [("Next", 30, GoalHorizon.SHORT_TERM, 2)]
+
+        with self.assertRaises(GoalError):
+            set_character_goals(
+                character=self.sheet, goals=[{"id": done.pk, "title": "Again", "points": 1}]
+            )
+
+    def test_a_goal_moved_to_the_other_horizon_takes_the_next_number_there(self) -> None:
+        short = CharacterGoalFactory(character=self.sheet, points=5, ordinal=1)
+        long = CharacterGoalFactory(
+            character=self.sheet, points=5, ordinal=1, horizon=GoalHorizon.LONG_TERM
         )
-
-        # Grant Rapacious distinction
-        char_distinction = CharacterDistinction.objects.create(
-            character=self.character.sheet_data,
-            distinction=self.rapacious,
-            rank=1,
+        set_character_goals(
+            character=self.sheet,
+            goals=[
+                {"id": short.pk, "title": "A", "points": 5, "horizon": GoalHorizon.LONG_TERM},
+                {"id": long.pk, "title": "B", "points": 5, "horizon": GoalHorizon.SHORT_TERM},
+            ],
         )
-        create_distinction_modifiers(char_distinction)
+        assert self._active() == [
+            ("A", 5, GoalHorizon.LONG_TERM, 2),
+            ("B", 5, GoalHorizon.SHORT_TERM, 2),
+        ]
 
-        # 10 * 1.5 = 15
-        needs_bonus = get_goal_bonus(self.character_sheet, self.needs_domain)
-        assert needs_bonus == 15
+    def test_another_characters_goal_is_refused(self) -> None:
+        other = CharacterGoalFactory(points=5)
+        with self.assertRaises(GoalError):
+            set_character_goals(
+                character=self.sheet, goals=[{"id": other.pk, "title": "Mine now", "points": 5}]
+            )
+        assert CharacterGoal.objects.get(pk=other.pk).character_id != self.sheet.pk
 
-        # 8 * 1.5 = 12
-        standing_bonus = get_goal_bonus(self.character_sheet, self.standing_domain)
-        assert standing_bonus == 12
+    def test_a_refused_save_changes_nothing(self) -> None:
+        kept = CharacterGoalFactory(character=self.sheet, title="Kept", points=10, ordinal=1)
+        with self.assertRaises(GoalError) as caught:
+            set_character_goals(
+                character=self.sheet,
+                goals=[{"title": "One", "points": 20}, {"title": "Two", "points": 11}],
+            )
+        assert caught.exception.user_message == "Total goal points exceed the maximum of 30."
+        assert self._active() == [("Kept", 10, GoalHorizon.SHORT_TERM, kept.ordinal)]
 
-    def test_voracious_applies_needs_only(self):
-        """Voracious applies only to Needs goals."""
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.needs_domain,
-            points=10,
+    def test_the_total_and_the_limit_follow_the_characters_levers(self) -> None:
+        grant_lever(self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME, 30)
+        grant_lever(
+            self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME, -10
         )
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.standing_domain,
-            points=8,
+        with self.assertRaises(GoalError) as caught:
+            set_character_goals(character=self.sheet, goals=[{"title": "Big", "points": 21}])
+        assert caught.exception.user_message == "Points on one goal exceed the maximum of 20."
+
+        set_character_goals(
+            character=self.sheet,
+            goals=[{"title": f"Goal {n}", "points": 20} for n in range(3)],
         )
-
-        # Grant Voracious at rank 1 (+100%)
-        char_distinction = CharacterDistinction.objects.create(
-            character=self.character.sheet_data,
-            distinction=self.voracious,
-            rank=1,
-        )
-        create_distinction_modifiers(char_distinction)
-
-        # Needs: 10 * 2.0 = 20
-        needs_bonus = get_goal_bonus(self.character_sheet, self.needs_domain)
-        assert needs_bonus == 20
-
-        # Standing: no modifier, stays 8
-        standing_bonus = get_goal_bonus(self.character_sheet, self.standing_domain)
-        assert standing_bonus == 8
-
-    def test_voracious_rank_scaling(self):
-        """Voracious scales with rank: +100/200/300%."""
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.needs_domain,
-            points=10,
-        )
-
-        # Grant Voracious at rank 3 (+300%)
-        char_distinction = CharacterDistinction.objects.create(
-            character=self.character.sheet_data,
-            distinction=self.voracious,
-            rank=3,
-        )
-        create_distinction_modifiers(char_distinction)
-
-        # 10 * 4.0 = 40
-        bonus = get_goal_bonus(self.character_sheet, self.needs_domain)
-        assert bonus == 40
-
-    def test_combined_all_and_domain_modifiers(self):
-        """All percent and domain percent stack additively."""
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.needs_domain,
-            points=10,
-        )
-
-        # Grant both distinctions
-        rapacious_cd = CharacterDistinction.objects.create(
-            character=self.character.sheet_data,
-            distinction=self.rapacious,
-            rank=1,
-        )
-        create_distinction_modifiers(rapacious_cd)
-
-        voracious_cd = CharacterDistinction.objects.create(
-            character=self.character.sheet_data,
-            distinction=self.voracious,
-            rank=1,
-        )
-        create_distinction_modifiers(voracious_cd)
-
-        # Rapacious: +50%, Voracious: +100% = +150% total
-        # 10 * 2.5 = 25
-        bonus = get_goal_bonus(self.character_sheet, self.needs_domain)
-        assert bonus == 25
-
-
-class GetTotalGoalPointsTest(TestCase):
-    """Tests for get_total_goal_points service function."""
-
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.character_sheet = CharacterSheetFactory()
-        cls.character = cls.character_sheet.character
-
-        # Create goal points modifier category and type
-        cls.goal_points, _ = ModifierCategory.objects.get_or_create(
-            name="goal_points",
-            defaults={"description": "Goal points modifiers", "display_order": 11},
-        )
-        cls.total_points_type, _ = ModifierTarget.objects.get_or_create(
-            category=cls.goal_points,
-            name="total_points",
-            defaults={"description": "Total goal points modifier"},
-        )
-
-        # Create personality category and Ambitious distinction
-        cls.personality_category, _ = DistinctionCategory.objects.get_or_create(
-            slug="personality",
-            defaults={"name": "Personality", "display_order": 3},
-        )
-        cls.ambitious, _ = Distinction.objects.get_or_create(
-            slug="ambitious",
-            defaults={
-                "name": "Ambitious",
-                "category": cls.personality_category,
-                "cost_per_rank": 5,
-                "max_rank": 1,
-            },
-        )
-        DistinctionEffect.objects.get_or_create(
-            distinction=cls.ambitious,
-            target=cls.total_points_type,
-            defaults={
-                "value_per_rank": 30,
-                "description": "+30 goal points at character creation",
-            },
-        )
-
-    def test_base_points_no_modifiers(self):
-        """Base 30 points without modifiers."""
-        total = get_total_goal_points(self.character_sheet)
-        assert total == 30
-
-    def test_ambitious_adds_points(self):
-        """Ambitious adds 30 goal points."""
-        char_distinction = CharacterDistinction.objects.create(
-            character=self.character.sheet_data,
-            distinction=self.ambitious,
-            rank=1,
-        )
-        create_distinction_modifiers(char_distinction)
-
-        total = get_total_goal_points(self.character_sheet)
-        assert total == 60  # 30 base + 30 from Ambitious
-
-
-class GetGoalBonusesBreakdownTest(TestCase):
-    """Tests for get_goal_bonuses_breakdown service function."""
-
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.character_sheet = CharacterSheetFactory()
-        cls.character = cls.character_sheet.character
-
-        # Create goal percent modifier category
-        cls.goal_percent, _ = ModifierCategory.objects.get_or_create(
-            name="goal_percent",
-            defaults={"description": "Goal percentage modifiers", "display_order": 10},
-        )
-        cls.all_type, _ = ModifierTarget.objects.get_or_create(
-            category=cls.goal_percent,
-            name="all",
-            defaults={"description": "All goals percent modifier"},
-        )
-
-        # Create goal domain
-        cls.needs_domain = GoalDomainFactory(name="Needs")
-
-        # Create Rapacious distinction
-        cls.personality_category, _ = DistinctionCategory.objects.get_or_create(
-            slug="personality",
-            defaults={"name": "Personality", "display_order": 3},
-        )
-        cls.rapacious, _ = Distinction.objects.get_or_create(
-            slug="rapacious",
-            defaults={
-                "name": "Rapacious",
-                "category": cls.personality_category,
-                "cost_per_rank": 5,
-                "max_rank": 3,
-            },
-        )
-        DistinctionEffect.objects.get_or_create(
-            distinction=cls.rapacious,
-            target=cls.all_type,
-            defaults={
-                "value_per_rank": 50,
-                "description": "+50% all goal modifiers",
-            },
-        )
-
-    def test_breakdown_includes_all_domains(self):
-        """Breakdown includes all goal domains."""
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.needs_domain,
-            points=10,
-        )
-
-        breakdown = get_goal_bonuses_breakdown(self.character_sheet)
-
-        assert "Needs" in breakdown
-        assert breakdown["Needs"].base_points == 10
-        assert breakdown["Needs"].percent_modifier == 0
-        assert breakdown["Needs"].final_bonus == 10
-
-    def test_breakdown_shows_percent_modifiers(self):
-        """Breakdown shows percentage modifiers."""
-        CharacterGoalFactory(
-            character=self.character_sheet,
-            domain=self.needs_domain,
-            points=10,
-        )
-
-        char_distinction = CharacterDistinction.objects.create(
-            character=self.character.sheet_data,
-            distinction=self.rapacious,
-            rank=1,
-        )
-        create_distinction_modifiers(char_distinction)
-
-        breakdown = get_goal_bonuses_breakdown(self.character_sheet)
-
-        assert breakdown["Needs"].base_points == 10
-        assert breakdown["Needs"].percent_modifier == 50
-        assert breakdown["Needs"].final_bonus == 15
+        assert sum(row[1] for row in self._active()) == 60
 
 
 class ApplyGoalTests(TestCase):
     """Owner-claimed goal application with a per-cron-day budget (#940)."""
 
-    @classmethod
-    def setUpTestData(cls):
-        cls.character_sheet = CharacterSheetFactory()
-        cls.character = cls.character_sheet.character
-        cls.domain = GoalDomainFactory(name="vengeance")
-        cls.goal = CharacterGoalFactory(character=cls.character_sheet, domain=cls.domain, points=10)
+    def setUp(self) -> None:
+        self.sheet = CharacterSheetFactory()
+        self.goal = CharacterGoalFactory(character=self.sheet, points=10)
 
-    def test_apply_returns_bonus_and_records(self):
-        from world.goals.models import GoalApplication
-        from world.goals.services import apply_goal
-
+    def test_apply_returns_the_goals_bonus_and_records_it(self) -> None:
         bonus = apply_goal(self.goal, context="Facing the man who burned Duskshire")
 
         assert bonus == 10
@@ -427,59 +253,34 @@ class ApplyGoalTests(TestCase):
         assert application.bonus_granted == 10
         assert application.goal == self.goal
 
-    def test_second_application_same_day_rejected(self):
-        from django.core.exceptions import ValidationError
-
-        from world.goals.services import apply_goal
-
+    def test_second_application_same_day_rejected(self) -> None:
         apply_goal(self.goal)
         with self.assertRaises(ValidationError):
             apply_goal(self.goal)
 
-    def test_budget_is_per_character_across_goals(self):
-        from django.core.exceptions import ValidationError
-
-        from world.goals.services import apply_goal
-
-        other_domain = GoalDomainFactory(name="legacy")
-        other_goal = CharacterGoalFactory(
-            character=self.character_sheet, domain=other_domain, points=5
-        )
+    def test_budget_is_per_character_across_goals(self) -> None:
+        other_goal = CharacterGoalFactory(character=self.sheet, points=5)
         apply_goal(self.goal)
         with self.assertRaises(ValidationError):
             apply_goal(other_goal)  # one budget per character, not per goal
 
-    def test_distinction_raises_budget(self):
-        from world.goals.services import (
-            APPLICATIONS_PER_DAY_TARGET,
-            apply_goal,
-            get_daily_application_budget,
+    def test_a_card_raises_the_budget(self) -> None:
+        grant_lever(
+            self.sheet,
+            GOAL_POINTS_CATEGORY_NAME,
+            GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
+            1,
         )
-        from world.mechanics.constants import GOAL_POINTS_CATEGORY_NAME
-        from world.mechanics.models import CharacterModifier, ModifierSource
-
-        category, _ = ModifierCategory.objects.get_or_create(name=GOAL_POINTS_CATEGORY_NAME)
-        target, _ = ModifierTarget.objects.get_or_create(
-            name=APPLICATIONS_PER_DAY_TARGET, category=category
-        )
-        dist_category = DistinctionCategory.objects.create(name="Driven")
-        distinction = Distinction.objects.create(name="Relentless", category=dist_category)
-        effect = DistinctionEffect.objects.create(
-            distinction=distinction, target=target, value_per_rank=1
-        )
-        char_dist = CharacterDistinction.objects.create(
-            character=self.character.sheet_data, distinction=distinction
-        )
-        source = ModifierSource.objects.create(
-            distinction_effect=effect, character_distinction=char_dist
-        )
-        CharacterModifier.objects.create(
-            character=self.character_sheet, target=target, value=1, source=source
-        )
-
-        assert get_daily_application_budget(self.character_sheet) == 2
+        assert get_daily_application_budget(self.sheet) == 2
         apply_goal(self.goal)
-        apply_goal(self.goal)  # second use allowed by the distinction
+        apply_goal(self.goal)  # second use allowed by the card
+
+    def test_a_goal_that_is_not_active_spends_nothing(self) -> None:
+        self.goal.status = GoalStatus.INACTIVE
+        self.goal.save()
+        with self.assertRaises(GoalError):
+            apply_goal(self.goal)
+        assert not GoalApplication.objects.exists()
 
 
 class LogGoalProgressXPTests(TestCase):
@@ -490,10 +291,10 @@ class LogGoalProgressXPTests(TestCase):
         self.sheet = CharacterSheetFactory()
         play_as(self.account, self.sheet)
 
-    def _log(self, title: str) -> GoalJournal:
+    def _log(self, title: str, goal: CharacterGoal | None = None) -> GoalJournal:
         return log_goal_progress(
             character=self.sheet,
-            domain=None,
+            goal=goal,
             title=title,
             content="Progress notes.",
         )
@@ -534,3 +335,65 @@ class LogGoalProgressXPTests(TestCase):
         assert fresh.xp_awarded == 1
         tracker = ExperiencePointsData.objects.get(account=self.account)
         assert tracker.total_earned == 4
+
+    def test_progress_is_recorded_against_one_goal(self) -> None:
+        goal = CharacterGoalFactory(character=self.sheet)
+        journal = self._log("A step", goal)
+        assert journal.goal == goal
+
+    def test_progress_on_another_characters_goal_is_refused(self) -> None:
+        with self.assertRaises(GoalError):
+            self._log("Not mine", CharacterGoalFactory())
+        assert not GoalJournal.objects.exists()
+
+
+class CompleteGoalTests(TestCase):
+    """The first goal completed in a calendar month pays 10 XP; later ones pay none."""
+
+    def setUp(self) -> None:
+        self.account = AccountFactory()
+        self.sheet = CharacterSheetFactory()
+        play_as(self.account, self.sheet)
+
+    def _earned(self) -> int:
+        tracker = ExperiencePointsData.objects.filter(account=self.account).first()
+        return tracker.total_earned if tracker else 0
+
+    def test_the_months_first_completion_pays_and_the_second_does_not(self) -> None:
+        first = CharacterGoalFactory(character=self.sheet)
+        second = CharacterGoalFactory(character=self.sheet)
+
+        completion = complete_goal(first)
+
+        assert completion.xp_awarded == GOAL_COMPLETION_XP == 10
+        first = CharacterGoal.objects.get(pk=first.pk)
+        assert first.status == GoalStatus.COMPLETED
+        assert first.completed_at is not None
+        assert self._earned() == 10
+
+        assert complete_goal(second).xp_awarded == 0
+        assert CharacterGoal.objects.get(pk=second.pk).status == GoalStatus.COMPLETED
+        assert self._earned() == 10
+
+    def test_a_completion_in_an_earlier_month_does_not_use_this_months_award(self) -> None:
+        last_month = timezone.localtime().replace(day=1) - timedelta(days=1)
+        CharacterGoalFactory(
+            character=self.sheet, status=GoalStatus.COMPLETED, completed_at=last_month
+        )
+        assert complete_goal(CharacterGoalFactory(character=self.sheet)).xp_awarded == 10
+
+    def test_another_characters_completion_does_not_use_the_award(self) -> None:
+        CharacterGoalFactory(status=GoalStatus.COMPLETED, completed_at=timezone.now())
+        assert complete_goal(CharacterGoalFactory(character=self.sheet)).xp_awarded == 10
+
+    def test_a_goal_that_is_not_active_cannot_be_completed(self) -> None:
+        goal = CharacterGoalFactory(character=self.sheet)
+        complete_goal(goal)
+        with self.assertRaises(GoalError):
+            complete_goal(goal)
+        assert self._earned() == 10
+
+    def test_a_character_nobody_plays_completes_a_goal_for_no_award(self) -> None:
+        goal = CharacterGoalFactory()
+        assert complete_goal(goal).xp_awarded == 0
+        assert CharacterGoal.objects.get(pk=goal.pk).status == GoalStatus.COMPLETED

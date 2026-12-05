@@ -136,6 +136,7 @@ def _without_ids(value: Any, keys: tuple[str, ...]) -> Any:
 #: Per key, the fields that name a row approval creates (see ``_without_ids``).
 _CREATED_ROW_FIELDS: dict[str, tuple[str, ...]] = {
     "distinctions": ("id",),
+    "goals": ("id",),
     "personas": ("id",),
     "actor_sheet": ("id", "created_at"),
     "keyring": ("id",),
@@ -304,11 +305,9 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             skills={str(self.skill.pk): 20},
             goals=[
                 {
-                    "domain_id": ModifierTargetFactory(
-                        name="Parity Standing", category=ModifierCategoryFactory(name="goal")
-                    ).pk,
+                    "title": "Keep the door",
+                    "description": "Nobody passes unannounced.",
                     "points": 5,
-                    "notes": "Keep the door.",
                     "horizon": "short_term",
                 }
             ],

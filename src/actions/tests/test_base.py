@@ -437,6 +437,7 @@ class ActionRegistryTests(TestCase):
             "set_retort_consent",
             "set_character_goals",
             "log_goal_progress",
+            "complete_goal",
             "claim_kudos",
             "nominate",
             "withdraw_nomination",

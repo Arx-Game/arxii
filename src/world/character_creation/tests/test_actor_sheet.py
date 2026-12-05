@@ -44,7 +44,6 @@ from world.character_sheets.types import EnemyDegree, EnemyKind, EnemyPowerTier,
 from world.distinctions.factories import DistinctionFactory
 from world.distinctions.models import CharacterDistinction
 from world.goals.constants import GoalHorizon
-from world.goals.factories import GoalDomainFactory
 from world.goals.models import CharacterGoal
 from world.journals.constants import JournalKind
 from world.journals.models import JournalEntry
@@ -230,8 +229,6 @@ class ActorSheetFinalizeTests(FinalizationTestMixin, TestCase):
         self._setup_finalization_base(self, prefix="Actor Sheet", height_min=700, height_max=800)
         self.realm.name = "Arx"
         self.realm.save()
-        self.bonds = GoalDomainFactory(name="Bonds")
-        self.wealth = GoalDomainFactory(name="Wealth")
         # A start room inside a region whose dominant society is the enemy's.
         self.society = SocietyFactory(name="The Republic", realm=self.realm)
         self.region = AreaFactory(level=AreaLevel.COUNTY, dominant_society=self.society)
@@ -265,21 +262,21 @@ class ActorSheetFinalizeTests(FinalizationTestMixin, TestCase):
             "fear": "Being counted.",
             "goals": [
                 {
-                    "domain_id": self.bonds.id,
+                    "title": "Pay",
+                    "description": "Every debt.",
                     "points": 12,
-                    "notes": "Pay.",
                     "horizon": "short_term",
                 },
                 {
-                    "domain_id": self.wealth.id,
+                    "title": "A door",
+                    "description": "",
                     "points": 6,
-                    "notes": "A door.",
                     "horizon": "short_term",
                 },
                 {
-                    "domain_id": self.bonds.id,
+                    "title": "Doors",
+                    "description": "",
                     "points": 12,
-                    "notes": "Doors.",
                     "horizon": "long_term",
                 },
             ],
@@ -314,10 +311,10 @@ class ActorSheetFinalizeTests(FinalizationTestMixin, TestCase):
         assert sheet.fear == "Being counted."
 
         goals = list(CharacterGoal.objects.filter(character=sheet).order_by("horizon", "ordinal"))
-        assert [(g.horizon, g.ordinal, g.domain.name, g.points) for g in goals] == [
-            (GoalHorizon.LONG_TERM, 1, "Bonds", 12),
-            (GoalHorizon.SHORT_TERM, 1, "Bonds", 12),
-            (GoalHorizon.SHORT_TERM, 2, "Wealth", 6),
+        assert [(g.horizon, g.ordinal, g.title, g.description, g.points) for g in goals] == [
+            (GoalHorizon.LONG_TERM, 1, "Doors", "", 12),
+            (GoalHorizon.SHORT_TERM, 1, "Pay", "Every debt.", 12),
+            (GoalHorizon.SHORT_TERM, 2, "A door", "", 6),
         ]
 
         enemy = CharacterEnemy.objects.get(character=sheet)
