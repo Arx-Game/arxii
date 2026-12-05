@@ -41,6 +41,7 @@ from world.combat.constants import (
     ActionCategory,
     EncounterOutcome,
     OpponentTier,
+    ParticipantStatus,
     RiskLevel,
 )
 from world.combat.factories import (
@@ -275,13 +276,23 @@ class RedeclaringACombatAction(CombatCheckContextCase):
     """The round's row is rewritten by every declaration, and the context with it."""
 
     def test_a_redeclare_replaces_the_context(self) -> None:
+        hold(self.sheet, 1)
         self.declare(tag_goal_id=self.goal.pk, spend_reverie=True)
 
-        self.declare(tag_quirk_id=self.like.pk)
+        self.declare(tag_quirk_id=self.hang_up.pk)
 
         kept = self.stored()
-        assert (kept.goal, kept.quirk, kept.spend_reverie) == (None, self.like, False)
+        assert (kept.goal, kept.quirk, kept.spend_reverie) == (None, self.hang_up, False)
         assert StoredCheckContext.objects.count() == 1
+
+        self.resolve("Success")
+
+        record = TaggedCheck.objects.get()
+        assert (record.goal, record.quirk) == (None, self.hang_up)
+        assert record.reverie_spent is False
+        assert record.outcome == self.tiers["Success"]
+        # The reverie she first asked to spend was never taken; the hang-up's success paid one.
+        assert reveries_held(self.sheet) == 2
 
     def test_a_redeclare_with_no_context_leaves_the_action_carrying_none(self) -> None:
         hold(self.sheet, 1)
@@ -354,7 +365,7 @@ class ARoundThatEndsWithoutTheRoll(CombatCheckContextCase):
         hold(self.sheet, 1)
         self.declare(tag_goal_id=self.goal.pk, spend_reverie=True)
         # She is taken out before her action resolves: it never rolls.
-        self.participant.status = "removed"
+        self.participant.status = ParticipantStatus.REMOVED
         self.participant.save(update_fields=["status"])
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -387,22 +398,30 @@ class ATechniqueHeldOverRounds(CombatCheckContextCase):
         )
         self.strike.windup_rounds = 1
         self.strike.save(update_fields=["windup_rounds"])
+        # Gristle plans no attack (no threat pool), so nothing hits her while she holds
+        # the cast and what becomes of it is the test's to decide, not the dice's.
+        self.gristle.threat_pool = None
+        self.gristle.save(update_fields=["threat_pool"])
 
-    def test_the_context_goes_with_the_action_to_the_round_it_rolls_in(self) -> None:
+    def hold_through_the_declaring_round(self) -> SustainedAction:
+        """She declares the tagged cast and the declaring round resolves around her."""
         self.declare(tag_goal_id=self.goal.pk)
         held = SustainedAction.objects.get()
         declaring_row = self.declared()
-
-        # The declaring round rolls nothing for her, and the held action keeps its tag.
         with (
             force_every_check_outcome(self.tiers["Success"]),
             self.captureOnCommitCallbacks(execute=True),
         ):
             resolve_round(self.encounter)
+        # The declaring round rolls nothing for her, and the held action keeps its tag.
         assert self.stored().combat_round_action == declaring_row
         assert not TaggedCheck.objects.exists()
-
         self.next_round()
+        return held
+
+    def test_the_context_goes_with_the_action_to_the_round_it_rolls_in(self) -> None:
+        held = self.hold_through_the_declaring_round()
+
         self.resolve()
 
         assert not SustainedAction.objects.filter(pk=held.pk).exists()
@@ -411,3 +430,19 @@ class ATechniqueHeldOverRounds(CombatCheckContextCase):
         assert record.goal_bonus == 10
         assert record.interaction_id == self.declared().interaction_id
         assert self.stored() is None
+
+    def test_a_held_cast_that_breaks_releases_its_context(self) -> None:
+        held = self.hold_through_the_declaring_round()
+        # She was hit more often than she could absorb: the cast breaks at maturation.
+        held.downgrades = held.absorption_budget + 1
+        held.save(update_fields=["downgrades"])
+
+        with (
+            force_every_check_outcome(self.tiers["Success"]),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            resolve_round(self.encounter)
+
+        assert not SustainedAction.objects.exists()
+        assert not StoredCheckContext.objects.exists()
+        assert not TaggedCheck.objects.exists()
