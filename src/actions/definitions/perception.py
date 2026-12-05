@@ -317,23 +317,24 @@ def _render_character_look(
 ) -> ActionResult:
     """A look the player chose at a character with a sheet (#5403).
 
-    Rolls once where there is something to reveal, adds what a sight up reads, and uses up
+    Reactions get to cancel the examine first, so a cancelled look rolls nothing. Then it
+    rolls once where there is something to reveal, adds what a sight up reads, and uses up
     the cast sights once the look has been shown.
     """
     from actions.definitions.examine_extras import gather_examine_extras  # noqa: PLC0415
     from world.conditions.sight import consume_sight  # noqa: PLC0415
 
+    if validate_target is not None and not validate_target():
+        return ActionResult(success=False, message=UNAVAILABLE)
+    extras = gather_examine_extras(actor, target)
+    if extras.cancelled:
+        return ActionResult(success=True, message="")
     viewer_sheet = actor.character_sheet
     reveal, read = NOTHING_REVEALED, None
     if viewer_sheet is not None:
         reveal, read = _chosen_look_reveal(viewer_sheet, target.character_sheet)
     parts = target_state.appearance_parts(looker_state, reveal=reveal)
     assert parts is not None  # noqa: S101 - the caller sends only a character with a sheet
-    if validate_target is not None and not validate_target():
-        return ActionResult(success=False, message=UNAVAILABLE)
-    extras = gather_examine_extras(actor, target)
-    if extras.cancelled:
-        return ActionResult(success=True, message="")
     parts = replace(parts, extras=list(extras.sections))
     if read is not None:
         parts = replace(parts, aura=read.aura, scars=read.scars, perks=read.perks)
@@ -454,6 +455,7 @@ class GlanceAction(Action):
     """A short look: the details box and health (#5403).
 
     A glance never rolls and never uses a sight up. It shows what an earlier look found.
+    A reaction that cancels an examine cancels it too.
     """
 
     key: str = "glance"
@@ -477,6 +479,10 @@ class GlanceAction(Action):
         if refusal is not None:
             return refusal
         target = _dreamside_target(actor, target)
+        from actions.definitions.examine_extras import emit_examine_pre  # noqa: PLC0415
+
+        if emit_examine_pre(actor, target).cancelled:
+            return ActionResult(success=True, message="")
         sdm = context.scene_data if context else SceneDataManager()
         target_state = sdm.initialize_state_for_object(cast("ArxTypeclass", target))
         looker_state = sdm.initialize_state_for_object(cast("ArxTypeclass", actor))
