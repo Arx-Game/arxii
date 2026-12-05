@@ -41,6 +41,7 @@ from world.covenants.models import (
 )
 from world.covenants.perks.constants import SITUATION_CREATOR_FUNCTIONS, PerkBeneficiary
 from world.covenants.style_fit import style_lists_vow
+from world.magic.constants import TechniqueFunction
 from world.magic.models import (
     CharacterGift,
     CharacterTechnique,
@@ -432,11 +433,12 @@ def _style_line(sheet: CharacterSheet, role: CovenantRole) -> SphinxStyleLine | 
 
 
 def _tradition_function_pools(tradition_ids: list[int]) -> dict[int, set[str]]:
-    """Bulk: tradition id -> union of function tags over its grants' special techniques pool.
+    """Bulk: tradition id -> union of functions over its grants' special techniques pool.
 
-    One query total via the ``TraditionGiftGrant.special_techniques``
+    Two queries total via the ``TraditionGiftGrant.special_techniques``
     reverse relation (``Technique.granted_by_tradition_gifts``) — no
-    per-tradition query loop.
+    per-tradition query loop. One reads the function tags; one adds perception for a
+    technique that puts up a sight, which counts with or without a tag.
     """
     rows = TechniqueFunctionTag.objects.filter(
         technique__granted_by_tradition_gifts__tradition_id__in=tradition_ids
@@ -444,6 +446,12 @@ def _tradition_function_pools(tradition_ids: list[int]) -> dict[int, set[str]]:
     pools: dict[int, set[str]] = {}
     for tradition_id, function in rows:
         pools.setdefault(tradition_id, set()).add(function)
+    perceiving = Technique.objects.filter(
+        carries_function_q(TechniqueFunction.PERCEPTION),
+        granted_by_tradition_gifts__tradition_id__in=tradition_ids,
+    ).values_list("granted_by_tradition_gifts__tradition_id", flat=True)
+    for tradition_id in perceiving:
+        pools.setdefault(tradition_id, set()).add(TechniqueFunction.PERCEPTION)
     return pools
 
 

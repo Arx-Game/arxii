@@ -8,10 +8,11 @@ whole catalog. Both are pure reads — nothing here writes.
 from __future__ import annotations
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.conditions.factories import ConditionTemplateFactory
 from world.covenants.constants import SphinxTier
 from world.covenants.factories import (
     CovenantRoleFactory,
@@ -26,11 +27,13 @@ from world.magic.constants import TechniqueFunction
 from world.magic.factories import (
     CharacterGiftFactory,
     CharacterTechniqueFactory,
+    TechniqueAppliedConditionFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
     TraditionFactory,
     TraditionGiftGrantFactory,
 )
+from world.magic.models.techniques import ConditionTargetKind
 
 
 class JudgeVowUnauthoredRoleTests(TestCase):
@@ -358,6 +361,34 @@ class AuditVowCoverageTests(TestCase):
             row
             for row in rows
             if row.role_name == "Vanguard" and row.tradition_name == "The Sundering Path"
+        ]
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(matching[0].coverage, "full")
+        self.assertEqual(matching[0].missing_functions, [])
+
+    @tag("regression")
+    def test_an_untagged_sight_technique_covers_perception(self) -> None:
+        """Regression for #5403. A tradition's sight technique counts as perception."""
+        role = CovenantRoleFactory(name="Watcher")
+        CovenantRoleTechniqueSpecialtyFactory(
+            covenant_role=role, function=TechniqueFunction.PERCEPTION
+        )
+        tradition = TraditionFactory(name="The Open Eye")
+        grant = TraditionGiftGrantFactory(tradition=tradition)
+        technique = TechniqueFactory()
+        TechniqueAppliedConditionFactory(
+            technique=technique,
+            condition=ConditionTemplateFactory(sight_reads_aura=True),
+            target_kind=ConditionTargetKind.SELF,
+        )
+        grant.special_techniques.set([technique])
+
+        rows = audit_vow_coverage()
+
+        matching = [
+            row
+            for row in rows
+            if row.role_name == "Watcher" and row.tradition_name == "The Open Eye"
         ]
         self.assertEqual(len(matching), 1)
         self.assertEqual(matching[0].coverage, "full")
