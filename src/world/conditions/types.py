@@ -94,6 +94,16 @@ def sight_grants(template: "ConditionTemplate") -> tuple[SightGrant, ...]:
     return tuple(grant for grant, granted in flags if granted)
 
 
+def sight_condition_q(prefix: str = "") -> models.Q:
+    """``sight_grants`` as a filter: conditions with any grant, ``prefix`` leading to them."""
+    return (
+        models.Q(**{f"{prefix}sight_reads_aura": True})
+        | models.Q(**{f"{prefix}sight_reads_scars": True})
+        | models.Q(**{f"{prefix}sight_reads_perks": True})
+        | models.Q(**{f"{prefix}sight_reads_true_nature": True})
+    )
+
+
 @dataclass(frozen=True)
 class SightReading:
     """One grant a bearer holds now, with the success of the cast behind it (#5403).

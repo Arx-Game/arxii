@@ -1625,7 +1625,8 @@ resolution_participant) -> bool` is the rider service, hooked into
 `world.combat.services._resolve_pc_action` right after a focused technique
 cast resolves (`_maybe_produce_insight_for_cast`, best-effort/failure-
 isolated like the sibling `_maybe_suggest_entrance_dramatic_moment`). Fires
-when: the resolved technique carries the PERCEPTION `magic.TechniqueFunctionTag`;
+when: the resolved technique counts as PERCEPTION (tagged, or it puts up a magical sight;
+`magic.services.technique_functions.functions_of`);
 the caster has an active engaged `CharacterCovenantRole` whose role (or that
 role's parent) has `grants_insight=True`; and the participant hasn't used
 their Insight this encounter. On success: draws a weighted-random active
@@ -1746,7 +1747,7 @@ Graduation: when the adjusted party's real primary level re-enters the band,
   .PreparedGround` model (OneToOne `prepared_by` — one active prepared ground per character;
   re-preparing elsewhere MOVES it, never stacks a second row) recorded by `world.covenants
   .perks.services.record_ground_preparation_from_cast`, a RIDER (no new player verb) on an
-  out-of-combat standalone cast of a PERCEPTION-tagged technique, gated on a new
+  out-of-combat standalone cast of a perception technique, gated on a new
   `CovenantRole.prepares_ground` data-authored flag on an active engaged role and on the caster
   NOT currently being an active `CombatParticipant` anywhere. `world.combat.chosen_ground
   .compute_on_chosen_ground` stamps the new `CombatEncounter.on_chosen_ground` at CREATE time

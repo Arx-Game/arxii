@@ -23,10 +23,7 @@ from django.urls import reverse
 from web.admin.authoring.combat_styles import StyleOnVow, style_change_url, style_on_vow
 from web.admin.authoring.power_preview import PreviewFrame, preview_de, preview_frame
 from world.covenants.added_effect_summary import summarize_vow_added_effect
-from world.covenants.added_effects import (
-    function_tags_by_technique,
-    vow_added_effects_on_techniques,
-)
+from world.covenants.added_effects import vow_added_effects_on_techniques
 from world.covenants.perks.services import _SELF_BENEFICIARIES
 from world.covenants.style_fit import style_vow_ids
 from world.magic.constants import TargetKind, TechniqueFunction
@@ -34,6 +31,7 @@ from world.magic.models import CharacterGift, Technique, Thread
 from world.magic.models.perks import ThreadPerkHolding
 from world.magic.services.perks import active_perk_levels_by_sheet
 from world.magic.services.technique_effects import technique_payload_prefetches
+from world.magic.services.technique_functions import function_tags_by_technique
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet

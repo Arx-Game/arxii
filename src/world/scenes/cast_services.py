@@ -845,7 +845,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     request.action_interaction = action_interaction.stored
     request.save(update_fields=["action_interaction"])
 
-    # #2646: an out-of-combat PERCEPTION-tagged cast by a ground-preparing role
+    # #2646: an out-of-combat perception cast by a ground-preparing role
     # holder rides this resolved cast to record/refresh a PreparedGround. Pure
     # rider — no-op unless every condition holds (see the service docstring).
     from world.covenants.perks.services import (  # noqa: PLC0415

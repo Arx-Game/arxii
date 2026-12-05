@@ -121,7 +121,13 @@ from world.covenants.perks.services import (
     vow_holder_thread_levels,
 )
 from world.covenants.types import FiredVowEffect, VowEffectBonuses, VowEffectLanes
+from world.magic.constants import TechniqueFunction
 from world.magic.models.techniques import ConditionTargetKind, Technique, TechniqueFunctionTag
+from world.magic.services.technique_functions import (
+    carries_function_q,
+    function_tags_by_technique,
+    functions_of,
+)
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -168,9 +174,10 @@ def effect_rides_technique(
 def techniques_by_function(functions: Iterable[str]) -> dict[str, list[Technique]]:
     """Every catalog technique carrying each of ``functions``, by name: one query (#4880).
 
-    The function-tag half of the match, for a reader that needs many groups at once (the
+    The function half of the match, for a reader that needs many groups at once (the
     vow page's rail and its specialty rows); narrow each list with
-    ``effect_rides_technique`` for an added effect.
+    ``effect_rides_technique`` for an added effect. Perception takes one more query, for
+    the techniques that put up a sight with no tag.
     """
     wanted = set(functions)
     by_function: dict[str, list[Technique]] = {function: [] for function in wanted}
@@ -183,16 +190,22 @@ def techniques_by_function(functions: Iterable[str]) -> dict[str, list[Technique
     )
     for tag in tags:
         by_function[tag.function].append(tag.technique)
+    if TechniqueFunction.PERCEPTION in wanted:
+        by_function[TechniqueFunction.PERCEPTION] = list(
+            Technique.objects.filter(carries_function_q(TechniqueFunction.PERCEPTION))
+            .distinct()
+            .order_by("name")
+        )
     return by_function
 
 
 def techniques_ridden_by(effect: VowAddedEffect) -> QuerySet[Technique]:
     """Every catalog technique ``effect`` rides: the queryset form of the match (#4880).
 
-    Techniques carrying a function tag equal to the row's ``function``, narrowed to
+    Techniques that count as the row's ``function`` (``functions_of``), narrowed to
     the row's gift or its one technique when set. Ordered by name.
     """
-    techniques = Technique.objects.filter(function_tags__function=effect.function)
+    techniques = Technique.objects.filter(carries_function_q(effect.function))
     if effect.technique_id is not None:
         techniques = techniques.filter(pk=effect.technique_id)
     elif effect.gift_id is not None:
@@ -225,7 +238,7 @@ def vow_added_effects_for_cast(
     already in the ledger for this round, or a once-per-fight row in the ledger
     for this fight, is dropped. Last, one holder fires one row at most once.
     """
-    functions = {tag.function for tag in technique.cached_function_tags}
+    functions = functions_of(technique)
     if not functions:
         return []
 
@@ -270,28 +283,8 @@ def vow_added_effects_on_technique(
     listed only when the sheet chose that pick, since it never rides the sheet's
     casts otherwise. The one-technique form of ``vow_added_effects_on_techniques``.
     """
-    functions = {technique.pk: [tag.function for tag in technique.cached_function_tags]}
+    functions = {technique.pk: functions_of(technique)}
     return vow_added_effects_on_techniques(sheet, [technique], functions)[technique.pk]
-
-
-def function_tags_by_technique(techniques: Sequence[Technique]) -> dict[int, list[str]]:
-    """Each technique's function tag values, ordered, keyed by technique pk: one query (#4918).
-
-    Read fresh with ``values_list``, so a reader of many techniques needs no prefetch onto
-    the identity-mapped rows. A technique with no tag maps to ``[]``; no query when
-    ``techniques`` is empty.
-    """
-    by_technique: dict[int, list[str]] = {t.pk: [] for t in techniques}
-    if not by_technique:
-        return by_technique
-    rows = (
-        TechniqueFunctionTag.objects.filter(technique_id__in=by_technique)
-        .order_by("function")
-        .values_list("technique_id", "function")
-    )
-    for technique_id, function in rows:
-        by_technique[technique_id].append(function)
-    return by_technique
 
 
 def vow_added_effects_on_techniques(
@@ -558,7 +551,7 @@ def _live_rows(  # noqa: PLR0913 - the cast's gates, computed once by the caller
     check: SituationCheck,
 ) -> list[_LiveRow]:
     """Rows that pass every per-holder gate; the situation is checked last (it may query)."""
-    functions = {tag.function for tag in technique.cached_function_tags}
+    functions = functions_of(technique)
     live: list[_LiveRow] = []
     for candidate in candidates:
         level = levels.get((candidate.holder.pk, candidate.anchor_role_id), 0)

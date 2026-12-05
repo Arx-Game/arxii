@@ -5,7 +5,7 @@ Sage vow character reads a boss during combat and actualizes one of its
 authored candidate weaknesses — a standing enemy-side condition that the
 party can exploit for the rest of the encounter.
 
-Rides an existing PERCEPTION-tagged technique cast per the riding rule
+Rides an existing perception technique cast per the riding rule
 (no new button for the trigger). The player chooses which weakness to
 actualize via the ``select`` command, which resolves the PendingSelection
 this rider creates.
@@ -37,7 +37,7 @@ def maybe_create_weakness_selection(
     Conditions (all must hold, else silently returns False — this is a
     rider, never a hard requirement of the cast it rides):
 
-    - ``technique`` carries the PERCEPTION ``TechniqueFunctionTag``.
+    - ``technique`` counts as ``TechniqueFunction.PERCEPTION`` (``functions_of``).
     - ``target_opponent`` is a BOSS-tier ``CombatOpponent`` with a
       ``creature_template`` that has at least one active
       ``WeaknessPoolEntry``.
@@ -54,10 +54,9 @@ def maybe_create_weakness_selection(
     """
     from world.combat.constants import OpponentTier  # noqa: PLC0415
     from world.magic.constants import TechniqueFunction  # noqa: PLC0415
+    from world.magic.services.technique_functions import functions_of  # noqa: PLC0415
 
-    if not any(
-        tag.function == TechniqueFunction.PERCEPTION for tag in technique.cached_function_tags
-    ):
+    if TechniqueFunction.PERCEPTION not in functions_of(technique):
         return False
 
     if target_opponent is None:

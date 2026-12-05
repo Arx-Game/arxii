@@ -20,6 +20,7 @@ from world.conditions.services import (
     condition_target_contributions,
     get_condition_modifier_total,
 )
+from world.magic.services.technique_functions import functions_of
 from world.mechanics.constants import MANEUVER_EFFECT_CATEGORY_NAME, EffectKind
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.models import ManeuverEffect, ModifierTarget, ObjectProperty, Property
@@ -134,7 +135,7 @@ def technique_effect_context(
     return TechniqueEffectContext(
         technique_id=technique.pk,
         gift_ids=frozenset(gift_ids),
-        functions=frozenset(tag.function for tag in technique.cached_function_tags),
+        functions=functions_of(technique),
         resonance_ids=frozenset(
             r.pk for r in cast_working_resonances(sheet.character, technique, cast_resonance)
         ),

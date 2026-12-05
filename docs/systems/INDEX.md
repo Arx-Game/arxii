@@ -380,7 +380,10 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `constants.TechniqueFunction`, a 15-value code-defined vocabulary shared by
     Layer 2 per-vow specialties (`covenants.CovenantRoleTechniqueSpecialty`),
     Layer 4 situational perks (#2536), and the #2645 Insight rider (PERCEPTION
-    gates `covenants.insight.maybe_produce_insight`)),
+    gates `covenants.insight.maybe_produce_insight`); every reader asks
+    `services/technique_functions.py` (`functions_of`, `carries_function_q`,
+    `function_tags_by_technique`), where a technique that puts up a magical sight
+    counts as PERCEPTION with no tag (#5403)),
     `AbstractCapabilityGrant` / `AbstractDamageProfile` / `AbstractAppliedCondition`
     (abstract payload bases shared by `Technique*` and `TechniqueDraft*` rows),
     `TechniqueDraft` (one-per-CharacterSheet in-progress design workbench —
@@ -7280,8 +7283,8 @@ registering a service strategy + per-kind details model.
   is a OneToOne to `character_sheets.CharacterSheet` — one active prepared ground per
   character; re-preparing elsewhere MOVES the row rather than stacking a second one.
   Recorded/refreshed by `world.covenants.perks.services.record_ground_preparation_from_cast`
-  — a rider on an out-of-combat standalone cast of a PERCEPTION-tagged (`magic.
-  TechniqueFunction.PERCEPTION`) technique by a character holding an active engaged
+  — a rider on an out-of-combat standalone cast of a perception (`magic.
+  TechniqueFunction.PERCEPTION`, from `functions_of`) technique by a character holding an active engaged
   `CharacterCovenantRole` whose `covenant_role.prepares_ground` flag is set (data-authored;
   not every role prepares ground), called from `world.scenes.cast_services.
   _resolve_and_pose_cast` after the cast resolves — not a new player verb, an existing one's
@@ -8653,8 +8656,8 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     once-only stamp — a per-encounter row needs no reset machinery. Rider service:
     `world.covenants.insight.maybe_produce_insight(caster_sheet, technique,
     resolution_participant) -> bool` — fires when the caster's engaged
-    `grants_insight` role's technique cast carries the PERCEPTION
-    `magic.TechniqueFunctionTag` and the participant hasn't used their Insight this
+    `grants_insight` role's technique cast counts as PERCEPTION
+    (`magic` `functions_of`) and the participant hasn't used their Insight this
     encounter; draws a weighted-random active entry, resolves targets (ALLY → the
     cast's declared `CombatRoundAction.focused_ally_target`, falling back to the
     caster; TEAM → every ACTIVE `CombatParticipant` in the encounter; SELF → the

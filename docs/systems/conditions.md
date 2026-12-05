@@ -168,8 +168,9 @@ stacks and size, and cast sights of other conditions are removed. A worn or last
 cast) stays, sights that one cast puts up stay together, and a cast that applies no sight removes
 none.
 What a sight reads is composed in `world/magic/services/sight_reading.py` (see `magic.md`).
-A sight cast counts as a perception cast for covenant perks only when staff tag the technique
-with the `PERCEPTION` function.
+A technique that applies a sight is a perception technique whether or not staff tag it with the
+`PERCEPTION` function (`magic/services/technique_functions.py`), so casting it counts as a
+perception cast for vows and covenant perks.
 
 **Lines told about a persona (#5403).** `conditions/line_filler.py` is the one parser for text
 typed with words in braces: `persona_line_problem(text)` at save time,

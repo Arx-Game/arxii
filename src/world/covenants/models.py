@@ -383,7 +383,7 @@ class CovenantRole(NaturalKeyMixin, AbstractSpecializedVariant, CreditedContent,
             "#2645: the Know need's once-per-fight Insight ace. A character with an "
             "engaged membership in this role (or one of its sub-roles, which ride the "
             "parent's grant like every other role-scoped flag in this table) may "
-            "produce an Insight when their PERCEPTION-tagged technique cast resolves "
+            "produce an Insight when their perception technique cast resolves "
             "in combat — once per encounter (CombatParticipant.insight_used)."
         ),
     )
@@ -423,7 +423,7 @@ class CovenantRole(NaturalKeyMixin, AbstractSpecializedVariant, CreditedContent,
         default=False,
         help_text=(
             "Data-authored flag: engaged holders of this role prepare the ground "
-            "when casting a PERCEPTION-tagged technique out of combat — see "
+            "when casting a perception technique out of combat — see "
             "world.covenants.perks.services.record_ground_preparation_from_cast "
             "(#2646)."
         ),
@@ -434,7 +434,7 @@ class CovenantRole(NaturalKeyMixin, AbstractSpecializedVariant, CreditedContent,
             "#2665: the Sage vow's boss-reading rider. A character with an "
             "engaged membership in this role (or one of its sub-roles, which "
             "ride the parent's grant like every other role-scoped flag in this "
-            "table) may create a weakness-selection when their PERCEPTION-tagged "
+            "table) may create a weakness-selection when their perception "
             "technique cast resolves against a BOSS-tier opponent — once per "
             "encounter (CombatParticipant.weakness_reading_used)."
         ),
@@ -2743,14 +2743,19 @@ class VowAddedEffect(SituationRequirementMixin, NaturalKeyMixin, SharedMemoryMod
                 "the limit is tracked per fight."
             )
 
+    def _technique_carries_function(self) -> bool:
+        """Whether the narrowed technique counts as this row's function."""
+        from world.magic.models import Technique  # noqa: PLC0415
+        from world.magic.services.technique_functions import carries_function_q  # noqa: PLC0415
+
+        carries = carries_function_q(self.function)
+        return Technique.objects.filter(carries, pk=self.technique_id).exists()
+
     def _check_narrowing(self, errors: dict[str, str]) -> None:
         """Gift and technique never together; a technique must carry the function."""
         if self.gift_id is not None and self.technique_id is not None:
             errors["technique"] = "Narrow to a gift or to a technique, not both."
-        elif (
-            self.technique_id is not None
-            and not self.technique.function_tags.filter(function=self.function).exists()
-        ):
+        elif self.technique_id is not None and not self._technique_carries_function():
             errors["technique"] = (
                 "This technique does not carry the effect's function tag, so the effect "
                 "could never ride it."
@@ -3057,7 +3062,7 @@ class InsightTableEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """One curated entry in the Insight table (#2645 — the Know need's ace).
 
     Ratified design: `design/covenant-vows-consolidated.md` §5 (lore repo).
-    Rides an existing PERCEPTION-tagged technique cast — see
+    Rides an existing perception technique cast — see
     ``world.covenants.insight.maybe_produce_insight``. Once per encounter, a
     character with an engaged ``grants_insight`` role reads the fight and
     shares a large, narrowly-scoped, ONE-ROUND effect drawn at random from

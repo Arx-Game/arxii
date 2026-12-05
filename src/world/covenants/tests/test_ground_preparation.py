@@ -7,16 +7,21 @@ rationale as ``test_perk_evaluators.py`` / ``test_perk_resolution.py``.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia import create_object
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.conditions.factories import ConditionTemplateFactory
 from world.covenants.factories import CharacterCovenantRoleFactory, CovenantRoleFactory
 from world.covenants.perks.services import record_ground_preparation_from_cast
 from world.magic.constants import TechniqueFunction
-from world.magic.factories import TechniqueFactory, TechniqueFunctionTagFactory
+from world.magic.factories import (
+    TechniqueAppliedConditionFactory,
+    TechniqueFactory,
+    TechniqueFunctionTagFactory,
+)
 from world.room_features.models import PreparedGround
 
 
@@ -37,6 +42,17 @@ class RecordGroundPreparationFromCastTests(TestCase):
             covenant__covenant_type=role.covenant_type,
             engaged=True,
         )
+
+    @tag("regression")
+    def test_a_cast_that_puts_up_a_sight_prepares_ground_with_no_tag(self) -> None:
+        """Regression for #5403. Casting a sight counts as a perception cast."""
+        self._engage_flagged_role()
+        magesight = TechniqueFactory()
+        TechniqueAppliedConditionFactory(
+            technique=magesight, condition=ConditionTemplateFactory(sight_reads_scars=True)
+        )
+
+        self.assertTrue(record_ground_preparation_from_cast(self.sheet, magesight, self.room))
 
     def test_false_and_no_row_when_role_not_flagged(self) -> None:
         role = CovenantRoleFactory(prepares_ground=False)

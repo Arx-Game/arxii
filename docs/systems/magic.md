@@ -1361,10 +1361,11 @@ Layer 1 reads.
 For each of `character.covenant_roles.currently_engaged_roles()`, the term collects
 `covenants.CovenantRoleTechniqueSpecialty` rows from the anchor role **plus** the
 resolved sub-role's own rows when it differs (both role ids go into one lookup), filtered
-to functions the cast technique carries (`technique.cached_function_tags`), and sums
+to functions the cast technique counts as (`technique_functions.functions_of`: its staff tags,
+plus `PERCEPTION` when it applies a magical sight, #5403), and sums
 `level_width × row.multiplier_tenths / 10` per matching row, with `level_width` the CHECK
 width at the rung of the vow thread on that row's role anchor (#5093; a sub-role's row reads its
-parent's thread). Returns 0 when the technique carries no `TechniqueFunctionTag`, no role is engaged,
+parent's thread). Returns 0 when the technique counts as no function, no role is engaged,
 or no specialty row matches. **Sub-role rows ADD to the anchor's — they are never
 normalized away** — the opposite of the anchor-only rule
 the blend weights use; a promoted (specialized) member reads as
