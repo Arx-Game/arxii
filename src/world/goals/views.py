@@ -21,6 +21,7 @@ from world.goals.serializers import (
     GoalJournalSerializer,
 )
 from world.goals.services import get_goal_point_rules
+from world.secrets.entry_visibility import rumor_levels
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -37,7 +38,9 @@ def goals_payload(sheet: "CharacterSheet") -> dict[str, Any]:
     rules = get_goal_point_rules(sheet)
     points_used = sum(goal.points for goal in goals if goal.status == GoalStatus.ACTIVE)
     return {
-        "goals": CharacterGoalSerializer(goals, many=True).data,
+        "goals": CharacterGoalSerializer(
+            goals, many=True, context={"rumor_levels": rumor_levels(goals)}
+        ).data,
         "points_used": points_used,
         "points_total": rules.total,
         "points_remaining": rules.total - points_used,
@@ -96,6 +99,11 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
         A row with an ``id`` changes that goal in place; a row without one is a new
         goal; an active goal left out is removed. The server checks the points
         against the character's total and limit for one goal.
+
+        A row may also say who can see the goal (#5381): ``visibility`` (private or
+        public), ``is_shareable``, ``public_reach`` (rumor or well_known) and, for a
+        rumor, ``secret_level`` (1 to 4). A row that sends none of the four keeps the
+        visibility its goal has.
         """
         character = self._get_character(request)
         if not character:

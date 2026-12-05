@@ -14,6 +14,9 @@ class CharacterGoalAdmin(admin.ModelAdmin):
     search_fields = ["character__character__db_key", "title", "description"]
     list_select_related = ["character"]
     raw_id_fields = ["character"]
+    # Read-only (#5381): ``set_entry_visibility`` is the one writer of these columns,
+    # because a rumor's secret has to be made or let go of with them.
+    readonly_fields = ["visibility", "is_shareable", "public_reach", "rumor_secret"]
 
 
 @admin.register(GoalJournal)

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from world.goals.models import CharacterGoal
+    from world.secrets.entry_visibility import EntryVisibilityError
 
 
 class GoalInputData(TypedDict):
@@ -23,6 +24,13 @@ class GoalInputData(TypedDict):
     description: NotRequired[str]
     points: int
     horizon: NotRequired[str]  # GoalHorizon value; short term when absent (#3621)
+    # Who can see the goal (#5381): the four keys of
+    # ``world.secrets.entry_visibility.clean_visibility_choice``, read together. A row
+    # that sends none of them keeps the visibility its goal has (private for a new goal).
+    visibility: NotRequired[str]
+    is_shareable: NotRequired[bool]
+    public_reach: NotRequired[str]
+    secret_level: NotRequired[int | None]
 
 
 @dataclass(frozen=True)
@@ -76,3 +84,8 @@ class GoalError(Exception):
     @classmethod
     def not_active(cls) -> GoalError:
         return cls("That goal is not active.")
+
+    @classmethod
+    def from_visibility(cls, exc: EntryVisibilityError) -> GoalError:
+        """A visibility choice the shared rule refused, in its own words (#5381)."""
+        return cls(exc.user_message)

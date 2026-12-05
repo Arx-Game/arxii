@@ -35,6 +35,15 @@ from world.mechanics.constants import (
     GOAL_POINTS_TOTAL_TARGET_NAME,
 )
 from world.mechanics.levers import lever_total, scale_by_percent
+from world.secrets.entry_visibility import (
+    EntryVisibilityError,
+    VisibilityChoice,
+    clean_visibility_choice,
+    has_visibility_keys,
+    retire_entry_secret,
+    set_entry_visibility,
+    sync_rumor_secret,
+)
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -132,6 +141,22 @@ class _GoalRow:
     description: str
     points: int
     horizon: str
+    #: Who can see the goal, when the row says; None keeps what the goal has.
+    visibility: VisibilityChoice | None
+
+
+def _row_visibility(goal_data: "GoalInputData") -> VisibilityChoice | None:
+    """The visibility a row names, or None when it names none (#5381).
+
+    Raises:
+        GoalError: a choice the shared rule refuses.
+    """
+    if not has_visibility_keys(goal_data):
+        return None
+    try:
+        return clean_visibility_choice(goal_data)
+    except EntryVisibilityError as exc:
+        raise GoalError.from_visibility(exc) from exc
 
 
 def _clean_goal_rows(
@@ -141,7 +166,7 @@ def _clean_goal_rows(
 
     Raises:
         GoalError: for an ``id`` that is not one of the character's editable goals (or is
-            named twice), or a row with no title.
+            named twice), a row with no title, or a visibility the shared rule refuses.
     """
     rows: list[_GoalRow] = []
     named: set[int] = set()
@@ -163,6 +188,7 @@ def _clean_goal_rows(
                 description=goal_data.get("description") or "",
                 points=goal_data.get("points", 0),
                 horizon=goal_data.get("horizon") or GoalHorizon.SHORT_TERM,
+                visibility=_row_visibility(goal_data),
             )
         )
     return rows
@@ -195,6 +221,8 @@ def _retire_unlisted(held: dict[int, CharacterGoal], kept_ids: set[int]) -> None
             goal.save(update_fields=["status", "updated_at"])
         else:
             del held[goal.pk]
+            # A deleted goal's rumor goes with it (#5381).
+            retire_entry_secret(goal)
             goal.delete()
 
 
@@ -256,7 +284,14 @@ def set_character_goals(
             goal.description = row.description
             goal.points = row.points
             goal.status = GoalStatus.ACTIVE
-            goal.save()
+            if row.visibility is not None:
+                # The one writer of the visibility columns saves the goal, and with it
+                # a rumor's secret (#5381).
+                set_entry_visibility(goal, row.visibility)
+            else:
+                goal.save()
+                # A rumor repeats the goal's words, so an edit rewrites it (call 94).
+                sync_rumor_secret(goal)
 
     return list(
         CharacterGoal.objects.filter(character=character, status=GoalStatus.ACTIVE).order_by(

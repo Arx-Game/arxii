@@ -522,6 +522,7 @@ from actions.definitions.projects import (
     LaunchPropagandaCampaignAction,
     StoryContributeAction,
 )
+from actions.definitions.quirks import CreateQuirkAction, DeleteQuirkAction, UpdateQuirkAction
 from actions.definitions.relationships import (
     AdvanceLabelAwarenessAction,
     AdvanceRelationshipTierAction,
@@ -1040,6 +1041,9 @@ _ALL_ACTIONS: list[Action] = [
     SetCharacterGoalsAction(),
     LogGoalProgressAction(),
     CompleteGoalAction(),
+    CreateQuirkAction(),
+    UpdateQuirkAction(),
+    DeleteQuirkAction(),
     EngageCovenantMembershipAction(),
     DisengageCovenantMembershipAction(),
     LeaveCovenantAction(),

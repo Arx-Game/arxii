@@ -4,10 +4,19 @@ from rest_framework import serializers
 
 from world.goals.constants import GOAL_TITLE_MAX_LENGTH, MIN_ACTIVE_GOAL_POINTS, GoalHorizon
 from world.goals.models import CharacterGoal, GoalJournal
+from world.secrets.entry_visibility_serializers import (
+    VISIBILITY_FIELDS,
+    EntryVisibilityInputMixin,
+    EntryVisibilityOutputMixin,
+)
 
 
-class CharacterGoalSerializer(serializers.ModelSerializer):
-    """Serializer for CharacterGoal records."""
+class CharacterGoalSerializer(EntryVisibilityOutputMixin, serializers.ModelSerializer):
+    """Serializer for CharacterGoal records, as the goal's own player reads them.
+
+    Carries who can see the goal (#5381); ``secret_level`` needs
+    ``context["rumor_levels"]`` (see ``EntryVisibilityOutputMixin``).
+    """
 
     class Meta:
         model = CharacterGoal
@@ -19,20 +28,23 @@ class CharacterGoalSerializer(serializers.ModelSerializer):
             "ordinal",
             "points",
             "status",
+            *VISIBILITY_FIELDS,
             "completed_at",
             "updated_at",
         ]
         read_only_fields = fields
 
 
-class GoalInputSerializer(serializers.Serializer):
+class GoalInputSerializer(EntryVisibilityInputMixin):
     """
     One active goal in the update request (#5381).
 
     ``id`` names a goal the character already holds, changed in place; a row with
     none is a new goal. Whether the ``id`` is the character's own, and whether the
     points fit the character's total and limit for one goal, is checked by
-    ``world.goals.services.set_character_goals``, which knows the character.
+    ``world.goals.services.set_character_goals``, which knows the character. The four
+    visibility fields are optional: a row that sends none keeps the visibility its goal
+    has.
     """
 
     id = serializers.IntegerField(required=False, allow_null=True, default=None)

@@ -256,21 +256,35 @@ def _live_rumor_secret(entry: VisibleEntry) -> Secret | None:
     return Secret.objects.filter(pk=entry.rumor_secret_id).first()
 
 
-def secret_level_of(entry: VisibleEntry) -> int | None:
-    """The level of the entry's rumor, or None when it is not a rumor with a secret."""
-    if not entry.is_rumor or entry.rumor_secret_id is None:
-        return None
-    secret = _live_rumor_secret(entry)
-    return secret.level if secret is not None else None
+def rumor_levels(entries: Iterable[VisibleEntry]) -> dict[int, int]:
+    """Each rumor secret's level, keyed by the secret's id, for a list of entries.
+
+    One query for the whole list, and none when no entry is a rumor with a secret.
+    """
+    from world.secrets.models import Secret  # noqa: PLC0415
+
+    secret_ids = {
+        entry.rumor_secret_id
+        for entry in entries
+        if entry.is_rumor and entry.rumor_secret_id is not None
+    }
+    if not secret_ids:
+        return {}
+    return dict(Secret.objects.filter(pk__in=secret_ids).values_list("pk", "level"))
 
 
-def visibility_keys_of(entry: VisibleEntry) -> dict[str, object]:
-    """The entry's visibility as the API sends it to its own player."""
+def visibility_keys_of(entry: VisibleEntry, levels: Mapping[int, int]) -> dict[str, object]:
+    """The entry's visibility as the API sends it to its own player.
+
+    ``levels`` is ``rumor_levels`` of the list the entry is in. ``secret_level`` is None
+    for anything but a rumor that has its secret.
+    """
+    level = levels.get(entry.rumor_secret_id) if entry.is_rumor else None
     return {
         VISIBILITY_KEY: entry.visibility,
         IS_SHAREABLE_KEY: entry.is_shareable,
         PUBLIC_REACH_KEY: entry.public_reach,
-        SECRET_LEVEL_KEY: secret_level_of(entry),
+        SECRET_LEVEL_KEY: level,
     }
 
 
