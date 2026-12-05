@@ -1108,8 +1108,30 @@ export interface Power {
 
 export type GoalHorizon = 'short_term' | 'long_term';
 
-/** One goal a draft holds (#5381); every one becomes an active goal at approval. */
-export interface DraftGoal {
+/** Whether a like, a hang-up or a goal is its player's alone or public (#5381). */
+export type EntryVisibility = 'private' | 'public';
+/** The two kinds of public entry (#5381): a rumor another character has to learn, or
+ * well known and printed on the sheet. */
+export type PublicReach = 'rumor' | 'well_known';
+
+/**
+ * Who can see a like, a hang-up or a goal (#5381), the four keys the server stores on
+ * each draft entry (`world.secrets.entry_visibility.EntryVisibilityKeys`). A private
+ * entry has no reach and no level; `is_shareable` belongs to a private entry alone; a
+ * rumor names one of the four secret levels (1 to 4) and anything else has null.
+ */
+export interface DraftEntryVisibility {
+  visibility: EntryVisibility;
+  is_shareable: boolean;
+  public_reach: PublicReach | '';
+  secret_level: number | null;
+}
+
+/**
+ * One goal a draft holds (#5381); every one becomes an active goal at approval. A goal
+ * saved before the visibility keys existed has none of them and reads as private.
+ */
+export interface DraftGoal extends Partial<DraftEntryVisibility> {
   title: string;
   /** The goal at length, in the player's words. */
   description: string;
@@ -1117,6 +1139,20 @@ export interface DraftGoal {
   points: number;
   /** Short term or long term (#3621); numbered within the horizon in list order. */
   horizon: GoalHorizon;
+}
+
+/** A quirk is a like or a hang-up (#5381; `world.quirks.constants.QuirkKind`). */
+export type QuirkKind = 'like' | 'hang_up';
+
+/** Mirrors `QUIRK_NAME_MAX_LENGTH` on the server. */
+export const QUIRK_NAME_MAX_LENGTH = 200;
+
+/** One like or hang-up a draft holds (#5381), under `draft_data.quirks`: a name, a
+ * description of any length and who can see it. It has no point value. */
+export interface DraftQuirk extends DraftEntryVisibility {
+  kind: QuirkKind;
+  name: string;
+  description: string;
 }
 
 /** The draft's enemy pick (#3621): a person or a group, at a degree. */
@@ -1143,15 +1179,13 @@ export interface DraftIntroductions {
 
 /**
  * Officially dead (#4396): the face the world meets instead of the character's own. A
- * face name and the guise texts; a blank face name means the option was not taken.
+ * face name and the guise texts; a blank face name means the option was not taken. The
+ * server refuses a face that carries any other key.
  */
 export interface DraftOfficiallyDead {
   face_name: string;
   concept: string;
   quote: string;
-  never_do: string;
-  protect: string;
-  fear: string;
   background: string;
 }
 
@@ -1178,10 +1212,7 @@ export interface DraftData {
   first_name?: string;
   description?: string;
   background?: string;
-  // The Actor's Sheet (#3621): the three answers, the enemy pick, the Introductions
-  never_do?: string;
-  protect?: string;
-  fear?: string;
+  // Final Touches (#3621): the enemy pick and the Introductions
   enemy?: DraftEnemy | null;
   introductions?: DraftIntroductions;
   // Officially dead (#4396): the established face worn from day one, or null
@@ -1262,6 +1293,8 @@ export interface DraftData {
   other_parent_fate?: ParentFate | '';
   // Goals for Final Touches stage
   goals?: DraftGoal[];
+  /** The likes and hang-ups written on Final Touches (#5381). */
+  quirks?: DraftQuirk[];
   // The Family Template picked on the name path, when the Upbringing offers
   // more than one (#3648); resolveFamilyTemplate() resolves the effective one.
   // null clears the pick (the backend treats null as unset; undefined would
@@ -1375,9 +1408,6 @@ export interface DraftSummary {
   id: number;
   first_name: string;
   description: string;
-  never_do: string;
-  protect: string;
-  fear: string;
   background: string;
   species: string | null;
   area: string | null;
@@ -1746,7 +1776,7 @@ export function questionInfluence(
 // =============================================================================
 // Distinctions are offered by CG chapter (#3675), not a standalone stage:
 // each chapter (Path/Tradition, Glimpse, Lineage, Appearance, the
-// Actor's Sheet) surfaces the offers it opens via
+// personality grid on Final Touches) surfaces the offers it opens via
 // GET /api/character-creation/drafts/{id}/offers/?chapter=<OfferChapter>.
 // =============================================================================
 
@@ -1756,11 +1786,12 @@ export type OfferChapter =
   | 'glimpse'
   | 'lineage'
   | 'appearance'
-  | 'actors_sheet'
   | 'enemy'
   | 'backgrounds'
   | 'final_touches'
-  | 'identity';
+  // The personality cards (#5381), one grid on Final Touches. It replaces the Actor's
+  // Sheet chapter and the Identity chapter, which the server now answers with a 400.
+  | 'personality';
 
 /** One beat of the Backgrounds library as this draft meets it (#4124):
  * `GET /api/character-creation/drafts/{id}/beats/`. Its answers are the

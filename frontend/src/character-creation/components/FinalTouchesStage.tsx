@@ -1,30 +1,35 @@
 /**
- * Stage 10: Final Touches, the Actor's Sheet (#3621).
+ * Stage 10: Final Touches (#3621, #5381).
  *
- * Three questions about what the character does; directly under them, this
- * chapter's own offered distinctions (`ChapterOffers chapter="actors_sheet"`,
- * #3675 Task 15) - the personality-flavored ones each prompt answers, in
- * place of the retired Distinctions stage; then the goals (#5381), numbered within
- * short term and long term, each a title, a long description and its points, with
- * the points used out of the total beside the heading (both numbers and the limit
- * for one goal are the server's, `draft.goal_points`); the enemy, a
- * person priced by their power or a group by its reach at one of four degrees,
- * awarding CG points, shown only to a draft holding a card that starts the
- * character with one (#5255, owner ruling 2026-11-21: the `enemy` prompt) and
- * headed by that card's name; the Officially dead door (#4396),
- * which names the established face the world meets while the character's own
- * is believed dead, with that face's guise texts; and The Introductions, three
- * white journals in the character's own voice, each with a Skip door. Between the
- * questions and the goals, the card-unlocked chapter (#4846): the lines a held card
- * unlocks (`ChapterOffers chapter="final_touches"`) and the prompt a held card asks,
- * today Jailbird's crime (a kind from the justice list and a sentence, saved as
- * `draft_data.crime`), and the asks the grant sidecars raise (#4852, slice 6 of #4813:
- * `draft.final_touches_cards`; a prestige card's story in `draft_data.prestige_stories`,
- * an organization pick in `draft_data.organizations`, Capable Mentor's line); the whole
- * section is absent when nothing is unlocked. Nothing
- * here blocks finalize. Everything is held locally and saved in one PATCH when
- * the player leaves the stage. Copy comes from CG explanation rows; the
- * in-code twins below are the fallbacks and must stay identical to the seeds
+ * The personality cards open the page in one grid (`ChapterOffers
+ * chapter="personality"`, the Lineage stage's card grid), grouped under advantages,
+ * neutral cards and disadvantages by the sign of a card's price: an advantage costs its
+ * points and reads green, a disadvantage gives them back and reads red. The grid leads
+ * into the likes, the hang-ups and the goals, which the player writes in their own
+ * words (`finaltouches/PersonalEntries`); a card never writes one for them. Each entry
+ * is Private or Public, a private one may be marked shareable, and a public one is a
+ * rumor at one of the four secret levels or well known. The three questions the page
+ * once opened with were removed by #5381.
+ *
+ * The goals are numbered within short term and long term, each a title, a long
+ * description and its points, with the points used out of the total beside the heading
+ * (both numbers and the limit for one goal are the server's, `draft.goal_points`).
+ * Then the card-unlocked chapter (#4846): the lines a held card unlocks (`ChapterOffers
+ * chapter="final_touches"`) and the prompt a held card asks, today Jailbird's crime (a
+ * kind from the justice list and a sentence, saved as `draft_data.crime`), and the asks
+ * the grant sidecars raise (#4852, slice 6 of #4813: `draft.final_touches_cards`; a
+ * prestige card's story in `draft_data.prestige_stories`, an organization pick in
+ * `draft_data.organizations`, Capable Mentor's line); the whole section is absent when
+ * nothing is unlocked. Then the enemy, a person priced by their power or a group by
+ * its reach at one of four degrees, awarding CG points, shown only to a draft holding a
+ * card that starts the character with one (#5255, owner ruling 2026-11-21: the `enemy`
+ * prompt) and headed by that card's name; the Background; the Officially dead door
+ * (#4396), which names the established face the world meets while the character's own
+ * is believed dead, with that face's guise texts; and The Introductions, three white
+ * journals in the character's own voice, each with a Skip door. Nothing here blocks
+ * finalize. Everything but a card pick is held locally and saved in one PATCH when the
+ * player leaves the stage. Copy comes from CG explanation rows; the in-code twins
+ * below are the fallbacks and must stay identical to the seeds
  * (`world/seeds/character_creation.py`).
  */
 
@@ -46,6 +51,13 @@ import {
   stageEyebrow,
 } from '../folio';
 import { ChapterOffers } from './offers/ChapterOffers';
+import { EntryVisibilityControls, QuirkSection } from './finaltouches/PersonalEntries';
+import {
+  PRIVATE_ENTRY,
+  quirkIsWritten,
+  visibilityFromDraft,
+  type KeyedQuirk,
+} from './finaltouches/entryVisibility';
 import { useCGExplanations, useDraftOffers, useUpdateDraft } from '../queries';
 import type {
   BeforeLeave,
@@ -55,11 +67,14 @@ import type {
   DraftGoal,
   DraftIntroductions,
   DraftOfficiallyDead,
+  DraftQuirk,
   DraftTie,
   EnemyOffer,
   FinalTouchesCard,
   GoalHorizon,
+  QuirkKind,
   TieKind,
+  VisibleOffer,
 } from '../types';
 import {
   BACKGROUND_MAX_LENGTH,
@@ -69,6 +84,7 @@ import {
 } from '../types';
 import { ApiError } from '@/lib/errors';
 import { cgRecord } from '../cgRecord';
+import { useShownPicks } from '../useShownPicks';
 import { countNoun } from '../utils';
 
 interface FinalTouchesStageProps {
@@ -86,13 +102,15 @@ const MIN_GOAL_POINTS = 1;
 /** Mirrors `GOAL_TITLE_MAX_LENGTH` on the server. */
 const GOAL_TITLE_MAX_LENGTH = 200;
 
-/** A goal as the leaf holds it; a draft saved before #5381 has neither text. */
+/** A goal as the leaf holds it; a draft saved before #5381 has neither text, and one
+ * saved before the visibility keys existed is private. */
 function goalFromDraft(goal: DraftGoal): DraftGoal {
   return {
     title: goal.title ?? '',
     description: goal.description ?? '',
     points: goal.points ?? 0,
     horizon: goal.horizon ?? 'short_term',
+    ...visibilityFromDraft(goal),
   };
 }
 
@@ -112,6 +130,30 @@ function goalsToSave(goals: DraftGoal[]): DraftGoal[] {
     description: goal.description.trim(),
     points: goal.points,
     horizon: goal.horizon,
+    ...visibilityFromDraft(goal),
+  }));
+}
+
+/** A like or a hang-up as the leaf holds it, its visibility in the server's one shape. */
+function quirkFromDraft(quirk: DraftQuirk): DraftQuirk {
+  return {
+    kind: quirk.kind,
+    name: quirk.name ?? '',
+    description: quirk.description ?? '',
+    ...visibilityFromDraft(quirk),
+  };
+}
+
+/**
+ * The likes and hang-ups as the draft stores them (#5381): a row with no name and no
+ * description is no entry, and the server trims both texts.
+ */
+function quirksToSave(quirks: DraftQuirk[]): DraftQuirk[] {
+  return quirks.filter(quirkIsWritten).map((quirk) => ({
+    kind: quirk.kind,
+    name: quirk.name.trim(),
+    description: quirk.description.trim(),
+    ...visibilityFromDraft(quirk),
   }));
 }
 
@@ -121,41 +163,35 @@ function refusalText(error: unknown): string | null {
   return error.fieldErrors?.draft_data?.join(' ') ?? error.detail;
 }
 
-/** The three questions, in order: draft_data key, copy key stem, fallback prompt, example. */
-const QUESTIONS: ReadonlyArray<{
-  key: 'never_do' | 'protect' | 'fear';
-  copy: string;
-  prompt: string;
-  example: string;
-  /** The offers block under the question (#3709): its copy key stem and fallback heading. */
-  block: string;
-  blockHeading: string;
-}> = [
-  {
-    key: 'never_do',
-    copy: 'finaltouches_never_do',
-    prompt: 'What would you never do?',
-    example: 'Ex. Betray a secret. Break a vow. Make a pun.',
-    block: 'finaltouches_rules',
-    blockHeading: 'Rules',
-  },
-  {
-    key: 'protect',
-    copy: 'finaltouches_protect',
-    prompt: 'What would you protect at all costs?',
-    example: 'Ex. Family. Party members. My fortune. My stunning good looks.',
-    block: 'finaltouches_devotions',
-    blockHeading: 'Devotions',
-  },
-  {
-    key: 'fear',
-    copy: 'finaltouches_fear',
-    prompt: 'What are you deathly afraid of?',
-    block: 'finaltouches_fears',
-    blockHeading: 'Fears',
-    example:
-      'Ex. Being trapped in an unending boring conversation. Drowning. Social ruin. Turtles.',
-  },
+/**
+ * The personality grid's three groups (#5381), in the order the server sends the cards:
+ * the group's key, the copy key of its heading and the heading's fallback word.
+ * PLACEHOLDER headings: ApostateCD writes them.
+ */
+type PersonalityGroup = 'advantage' | 'neutral' | 'disadvantage';
+const PERSONALITY_GROUPS: Record<PersonalityGroup, { copy: string; label: string }> = {
+  advantage: { copy: 'finaltouches_personality_advantages', label: 'Advantages' },
+  neutral: { copy: 'finaltouches_personality_neutral', label: 'Neutral' },
+  disadvantage: { copy: 'finaltouches_personality_disadvantages', label: 'Disadvantages' },
+};
+
+/** Which group a personality card is in: an advantage costs its points, a disadvantage
+ * gives them back (a negative price), and a neutral card is free. */
+function personalityGroup(offer: VisibleOffer): PersonalityGroup {
+  if (offer.cost_per_rank > 0) return 'advantage';
+  return offer.cost_per_rank < 0 ? 'disadvantage' : 'neutral';
+}
+
+/** The legend under the grid, as the approved demo words it. */
+const LEGEND = {
+  advantage: 'Green is an advantage and costs its points.',
+  disadvantage: 'Red is a disadvantage and gives them back.',
+};
+
+/** The two kinds of quirk, in page order: the copy key of the heading and its fallback. */
+const QUIRK_SECTIONS: ReadonlyArray<{ kind: QuirkKind; copy: string; label: string }> = [
+  { kind: 'like', copy: 'finaltouches_likes_heading', label: 'Likes' },
+  { kind: 'hang_up', copy: 'finaltouches_hang_ups_heading', label: 'Hang-ups' },
 ];
 
 const HORIZONS: ReadonlyArray<{ value: GoalHorizon; copy: string; label: string }> = [
@@ -361,11 +397,22 @@ const EMPTY_FACE: DraftOfficiallyDead = {
   face_name: '',
   concept: '',
   quote: '',
-  never_do: '',
-  protect: '',
-  fear: '',
   background: '',
 };
+
+/**
+ * A face as the leaf holds it. Only the four keys a face has are read: a draft saved
+ * before #5381 may still carry the three removed answers on its face, and the server
+ * refuses a face with any key it does not know.
+ */
+function faceFromDraft(face: DraftOfficiallyDead | null | undefined): DraftOfficiallyDead {
+  return {
+    face_name: face?.face_name ?? '',
+    concept: face?.concept ?? '',
+    quote: face?.quote ?? '',
+    background: face?.background ?? '',
+  };
+}
 
 /** The guise texts in sheet order: draft key, label, and whether a textarea suits it. */
 const FACE_TEXTS: ReadonlyArray<{
@@ -375,9 +422,6 @@ const FACE_TEXTS: ReadonlyArray<{
 }> = [
   { key: 'concept', label: 'Concept', rows: 1 },
   { key: 'quote', label: 'Quote', rows: 1 },
-  { key: 'never_do', label: 'What would this face never do?', rows: 2 },
-  { key: 'protect', label: 'What would this face protect at all costs?', rows: 2 },
-  { key: 'fear', label: 'What is this face deathly afraid of?', rows: 2 },
   { key: 'background', label: 'The story the world knows', rows: 4 },
 ];
 
@@ -428,17 +472,24 @@ function offerFor(enemy: DraftEnemy | null, offers: EnemyOffer[]): EnemyOffer | 
 export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouchesStageProps) {
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
-  const record = cgRecord(draft);
+  // The points line reads the picks as the page shows them, so it moves with a click on
+  // a personality card (#5141).
+  const shown = useShownPicks(draft);
+  const record = cgRecord(draft, { points: shown });
   const draftData = draft.draft_data;
+  // The personality grid (#5381): the section is absent when staff have placed no card.
+  const { data: personalityOffers } = useDraftOffers(draft.id, 'personality');
+  const hasPersonalityCards = (personalityOffers?.offers.length ?? 0) > 0;
 
-  // --- local state: the three answers, the goals, the enemy, the Introductions -------
-  const [answers, setAnswers] = useState<Record<'never_do' | 'protect' | 'fear', string>>({
-    never_do: draftData.never_do ?? '',
-    protect: draftData.protect ?? '',
-    fear: draftData.fear ?? '',
-  });
+  // --- local state: the quirks, the goals, the enemy, the Introductions ---------------
   const [background, setBackground] = useState(draftData.background ?? '');
   const keyCounterRef = useRef(0);
+  const [keyedQuirks, setKeyedQuirks] = useState<KeyedQuirk[]>(() =>
+    (draftData.quirks ?? []).map((quirk) => ({
+      key: keyCounterRef.current++,
+      quirk: quirkFromDraft(quirk),
+    }))
+  );
   const [keyedGoals, setKeyedGoals] = useState<KeyedGoal[]>(() =>
     (draftData.goals ?? []).map((goal) => ({
       key: keyCounterRef.current++,
@@ -451,18 +502,16 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     ...EMPTY_INTRODUCTIONS,
     ...(draftData.introductions ?? {}),
   });
-  const [face, setFace] = useState<DraftOfficiallyDead>({
-    ...EMPTY_FACE,
-    ...(draftData.officially_dead ?? {}),
-  });
+  const [face, setFace] = useState<DraftOfficiallyDead>(() =>
+    faceFromDraft(draftData.officially_dead)
+  );
   const [openFace, setOpenFace] = useState(
     (draftData.officially_dead?.face_name ?? '').trim() !== ''
   );
   // The second face (#4856): the door's shape under its own key.
-  const [alterEgo, setAlterEgo] = useState<DraftOfficiallyDead>({
-    ...EMPTY_FACE,
-    ...(draftData.alter_ego ?? {}),
-  });
+  const [alterEgo, setAlterEgo] = useState<DraftOfficiallyDead>(() =>
+    faceFromDraft(draftData.alter_ego)
+  );
   const [openAlterEgo, setOpenAlterEgo] = useState(
     (draftData.alter_ego?.face_name ?? '').trim() !== ''
   );
@@ -507,6 +556,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
   }, []);
 
   const goals = useMemo(() => keyedGoals.map((kg) => kg.goal), [keyedGoals]);
+  const quirks = useMemo(() => keyedQuirks.map((kq) => kq.quirk), [keyedQuirks]);
   // The total and the most one goal may hold are the server's, after the draft's cards.
   const { total: totalPoints, limit: pointLimit } = draft.goal_points;
   const usedPoints = goals.reduce((sum, g) => sum + g.points, 0);
@@ -514,7 +564,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
 
   // --- save on leave -------------------------------------------------------------
   const payloadRef = useRef({
-    answers,
+    quirks,
     background,
     goals,
     enemy,
@@ -527,7 +577,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     ties,
   });
   payloadRef.current = {
-    answers,
+    quirks,
     background,
     goals,
     enemy,
@@ -543,29 +593,26 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
   useEffect(() => {
     const current = JSON.stringify({
       ...payloadRef.current,
+      quirks: quirksToSave(payloadRef.current.quirks),
       goals: goalsToSave(payloadRef.current.goals),
       stories: storiesToSave(payloadRef.current.stories),
     });
     const server = JSON.stringify({
-      answers: {
-        never_do: draftData.never_do ?? '',
-        protect: draftData.protect ?? '',
-        fear: draftData.fear ?? '',
-      },
+      quirks: quirksToSave((draftData.quirks ?? []).map(quirkFromDraft)),
       background: draftData.background ?? '',
       goals: goalsToSave((draftData.goals ?? []).map(goalFromDraft)),
       enemy: draftData.enemy ?? null,
       intros: { ...EMPTY_INTRODUCTIONS, ...(draftData.introductions ?? {}) },
-      face: { ...EMPTY_FACE, ...(draftData.officially_dead ?? {}) },
+      face: faceFromDraft(draftData.officially_dead),
       crime: crimeFromDraft(draftData.crime),
       stories: storiesToSave(draftData.prestige_stories ?? {}),
       orgPicks: draftData.organizations ?? {},
-      alterEgo: { ...EMPTY_FACE, ...(draftData.alter_ego ?? {}) },
+      alterEgo: faceFromDraft(draftData.alter_ego),
       ties: draftData.ties ?? {},
     });
     hasChangesRef.current = current !== server;
   }, [
-    answers,
+    quirks,
     background,
     goals,
     enemy,
@@ -587,7 +634,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         return true;
       }
       const {
-        answers: a,
+        quirks: q,
         background: b,
         goals: g,
         enemy: e,
@@ -604,8 +651,8 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           draftId: draft.id,
           data: {
             draft_data: {
-              ...a,
               background: b,
+              quirks: quirksToSave(q),
               goals: goalsToSave(g),
               enemy: e,
               introductions: i,
@@ -636,6 +683,22 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     return onRegisterBeforeLeave(save) ?? undefined;
   }, [onRegisterBeforeLeave, save]);
 
+  // --- likes and hang-ups -----------------------------------------------------------
+  const addQuirk = (kind: QuirkKind) =>
+    setKeyedQuirks((prev) => [
+      ...prev,
+      {
+        key: keyCounterRef.current++,
+        quirk: { kind, name: '', description: '', ...PRIVATE_ENTRY },
+      },
+    ]);
+  const patchQuirk = (key: number, patch: Partial<DraftQuirk>) =>
+    setKeyedQuirks((prev) =>
+      prev.map((kq) => (kq.key === key ? { key, quirk: { ...kq.quirk, ...patch } } : kq))
+    );
+  const removeQuirk = (key: number) =>
+    setKeyedQuirks((prev) => prev.filter((kq) => kq.key !== key));
+
   // --- goals ----------------------------------------------------------------------
   const applyGoals = (next: KeyedGoal[]) => {
     setKeyedGoals(next);
@@ -648,7 +711,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
       ...keyedGoals,
       {
         key: keyCounterRef.current++,
-        goal: { title: '', description: '', points: MIN_GOAL_POINTS, horizon },
+        goal: { title: '', description: '', points: MIN_GOAL_POINTS, horizon, ...PRIVATE_ENTRY },
       },
     ]);
   const patchGoal = (key: number, patch: Partial<DraftGoal>) =>
@@ -755,9 +818,9 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
       stage={Stage.FINAL_TOUCHES}
       titleKey="finaltouches_heading"
       title={copy?.finaltouches_heading ?? "Actor's Sheet"}
-      intro={
-        copy?.finaltouches_intro ?? 'Questions for the character, to flesh out their motivations.'
-      }
+      // The intro is the copy row's alone: its old in-code twin spoke of the three
+      // questions, and the new words are ApostateCD's to write.
+      intro={copy?.finaltouches_intro}
       introKey="finaltouches_intro"
       aside={rail}
     >
@@ -765,40 +828,146 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         {announce}
       </span>
 
-      {QUESTIONS.map((q) => (
-        <div key={q.key}>
-          <Field
-            id={`actor-${q.key}`}
-            label={copy?.[`${q.copy}_prompt`] ?? q.prompt}
-            hint={copy?.[`${q.copy}_example`] ?? q.example}
-          >
-            <textarea
-              id={`actor-${q.key}`}
-              rows={2}
-              value={answers[q.key]}
-              onChange={(e) => setAnswers((prev) => ({ ...prev, [q.key]: e.target.value }))}
-            />
-          </Field>
-          {/* The distinctions that answer this question (#3709): one block per prompt,
-              its first look at rest. */}
+      {hasPersonalityCards && (
+        <>
+          <h2 className="section-h">
+            <HelpWord copyKey="finaltouches_personality_heading">
+              {copy?.finaltouches_personality_heading ?? 'Personality'}
+            </HelpWord>
+          </h2>
           <ChapterOffers
             draft={draft}
-            chapter="actors_sheet"
-            filter={(o) => o.opener_key === `prompt:${q.key}`}
-            heading={copy?.[`${q.block}_heading`] ?? q.blockHeading}
-            headingTag={copy?.offers_chip_distinctions ?? 'Distinctions'}
+            chapter="personality"
             showOpener={false}
-            syncErrorHint={copy?.offers_sync_error ?? 'That pick did not save. Try again.'}
-            wordBundled={copy?.offers_word_bundled}
+            firstLook={false}
+            layout="grid"
+            pricing="toned"
+            terms={personalityOffers?.terms ?? []}
+            groupBy={personalityGroup}
+            groupHeading={(group) => {
+              const words = PERSONALITY_GROUPS[group as PersonalityGroup];
+              return <HelpWord copyKey={words.copy}>{copy?.[words.copy] ?? words.label}</HelpWord>;
+            }}
+            syncErrorHint={copy?.offers_sync_error}
             wordPerRank={copy?.offers_word_per_rank}
             wordSpent={copy?.offers_word_spent}
             wordAwards={copy?.offers_word_awards}
-            wordSeeMore={copy?.offers_word_see_more}
             wordHeld={copy?.offers_word_held}
-            className="conditional"
+            className="personality"
           />
-        </div>
+          <p className="legend">
+            <ToneSentence
+              tone="advantage"
+              text={copy?.finaltouches_personality_legend_advantage ?? LEGEND.advantage}
+            />{' '}
+            <ToneSentence
+              tone="disadvantage"
+              text={copy?.finaltouches_personality_legend_disadvantage ?? LEGEND.disadvantage}
+            />
+          </p>
+        </>
+      )}
+
+      {QUIRK_SECTIONS.map((section) => (
+        <QuirkSection
+          key={section.kind}
+          kind={section.kind}
+          heading={
+            <HelpWord copyKey={section.copy}>{copy?.[section.copy] ?? section.label}</HelpWord>
+          }
+          entries={keyedQuirks.filter((kq) => kq.quirk.kind === section.kind)}
+          onAdd={() => addQuirk(section.kind)}
+          onPatch={patchQuirk}
+          onRemove={removeQuirk}
+        />
       ))}
+
+      <h2 className="section-h">
+        <HelpWord copyKey="finaltouches_goals_heading">
+          {copy?.finaltouches_goals_heading ?? 'Goals'}
+        </HelpWord>
+        <small className={overTotal ? 'over' : undefined}>
+          {usedPoints} / {totalPoints} goal points
+        </small>
+      </h2>
+      <InstrumentFrame label="Goals">
+        {HORIZONS.map((h) => (
+          <InstrumentGroup key={h.value} title={copy?.[h.copy] ?? h.label}>
+            {goalsFor(h.value).map((kg, index) => {
+              const written = goalIsWritten(kg.goal);
+              return (
+                <div className="stat-row goal-row" key={kg.key}>
+                  <span className="stat-name" aria-hidden="true">
+                    {index + 1}.
+                  </span>
+                  <Field
+                    id={`goal-${kg.key}-title`}
+                    label={`Goal ${index + 1}`}
+                    className="goal-title"
+                  >
+                    <input
+                      id={`goal-${kg.key}-title`}
+                      type="text"
+                      maxLength={GOAL_TITLE_MAX_LENGTH}
+                      value={kg.goal.title}
+                      onChange={(e) => patchGoal(kg.key, { title: e.target.value })}
+                    />
+                  </Field>
+                  <Field
+                    id={`goal-${kg.key}-description`}
+                    label="Description"
+                    className="goal-description"
+                  >
+                    <textarea
+                      id={`goal-${kg.key}-description`}
+                      rows={3}
+                      value={kg.goal.description}
+                      onChange={(e) => patchGoal(kg.key, { description: e.target.value })}
+                    />
+                  </Field>
+                  <Field id={`goal-${kg.key}-points`} label="Points" className="goal-points">
+                    <input
+                      id={`goal-${kg.key}-points`}
+                      type="number"
+                      min={MIN_GOAL_POINTS}
+                      max={pointLimit}
+                      required={written}
+                      aria-invalid={written && kg.goal.points < MIN_GOAL_POINTS}
+                      // An emptied box holds 0 while a new number is typed into it.
+                      value={kg.goal.points === 0 ? '' : kg.goal.points}
+                      onChange={(e) =>
+                        patchGoal(kg.key, {
+                          points: Math.max(
+                            0,
+                            Math.min(pointLimit, parseInt(e.target.value, 10) || 0)
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
+                  <button type="button" className="btn-quiet" onClick={() => removeGoal(kg.key)}>
+                    Remove
+                  </button>
+                  <EntryVisibilityControls
+                    value={visibilityFromDraft(kg.goal)}
+                    onChange={(next) => patchGoal(kg.key, next)}
+                  />
+                </div>
+              );
+            })}
+            <p className="ledger-line">
+              <button type="button" className="btn-small" onClick={() => addGoal(h.value)}>
+                Add goal
+              </button>
+            </p>
+          </InstrumentGroup>
+        ))}
+      </InstrumentFrame>
+      {refusal && (
+        <p className="ledger-line" role="alert">
+          {refusal}
+        </p>
+      )}
 
       {showCards && (
         <>
@@ -988,89 +1157,6 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
             return null;
           })}
         </>
-      )}
-
-      <h2 className="section-h">
-        <HelpWord copyKey="finaltouches_goals_heading">
-          {copy?.finaltouches_goals_heading ?? 'Goals'}
-        </HelpWord>
-        <small className={overTotal ? 'over' : undefined}>
-          {usedPoints} / {totalPoints} goal points
-        </small>
-      </h2>
-      <InstrumentFrame label="Goals">
-        {HORIZONS.map((h) => (
-          <InstrumentGroup key={h.value} title={copy?.[h.copy] ?? h.label}>
-            {goalsFor(h.value).map((kg, index) => {
-              const written = goalIsWritten(kg.goal);
-              return (
-                <div className="stat-row goal-row" key={kg.key}>
-                  <span className="stat-name" aria-hidden="true">
-                    {index + 1}.
-                  </span>
-                  <Field
-                    id={`goal-${kg.key}-title`}
-                    label={`Goal ${index + 1}`}
-                    className="goal-title"
-                  >
-                    <input
-                      id={`goal-${kg.key}-title`}
-                      type="text"
-                      maxLength={GOAL_TITLE_MAX_LENGTH}
-                      value={kg.goal.title}
-                      onChange={(e) => patchGoal(kg.key, { title: e.target.value })}
-                    />
-                  </Field>
-                  <Field
-                    id={`goal-${kg.key}-description`}
-                    label="Description"
-                    className="goal-description"
-                  >
-                    <textarea
-                      id={`goal-${kg.key}-description`}
-                      rows={3}
-                      value={kg.goal.description}
-                      onChange={(e) => patchGoal(kg.key, { description: e.target.value })}
-                    />
-                  </Field>
-                  <Field id={`goal-${kg.key}-points`} label="Points" className="goal-points">
-                    <input
-                      id={`goal-${kg.key}-points`}
-                      type="number"
-                      min={MIN_GOAL_POINTS}
-                      max={pointLimit}
-                      required={written}
-                      aria-invalid={written && kg.goal.points < MIN_GOAL_POINTS}
-                      // An emptied box holds 0 while a new number is typed into it.
-                      value={kg.goal.points === 0 ? '' : kg.goal.points}
-                      onChange={(e) =>
-                        patchGoal(kg.key, {
-                          points: Math.max(
-                            0,
-                            Math.min(pointLimit, parseInt(e.target.value, 10) || 0)
-                          ),
-                        })
-                      }
-                    />
-                  </Field>
-                  <button type="button" className="btn-quiet" onClick={() => removeGoal(kg.key)}>
-                    Remove
-                  </button>
-                </div>
-              );
-            })}
-            <p className="ledger-line">
-              <button type="button" className="btn-small" onClick={() => addGoal(h.value)}>
-                Add a goal
-              </button>
-            </p>
-          </InstrumentGroup>
-        ))}
-      </InstrumentFrame>
-      {refusal && (
-        <p className="ledger-line" role="alert">
-          {refusal}
-        </p>
       )}
 
       {enemyAsked && (
@@ -1422,6 +1508,21 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         </Field>
       </IntroductionBlock>
     </ChapterLeaf>
+  );
+}
+
+/**
+ * One sentence of the grid's legend, its first word in the tone it explains. The word
+ * is coloured wherever the sentence comes from, so a reworded copy row keeps its key.
+ */
+function ToneSentence({ tone, text }: { tone: 'advantage' | 'disadvantage'; text: string }) {
+  const [lead, ...rest] = text.trim().split(' ');
+  if (!lead) return null;
+  return (
+    <>
+      <span className={tone}>{lead}</span>
+      {rest.length > 0 && ` ${rest.join(' ')}`}
+    </>
   );
 }
 

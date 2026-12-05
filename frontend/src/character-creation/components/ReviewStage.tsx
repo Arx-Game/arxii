@@ -169,9 +169,6 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
     },
     { label: 'Background', text: draftData.background, stage: Stage.FINAL_TOUCHES },
     { label: 'Description', text: draftData.description, stage: Stage.APPEARANCE },
-    { label: 'Would never', text: draftData.never_do, stage: Stage.FINAL_TOUCHES },
-    { label: 'Protects at all costs', text: draftData.protect, stage: Stage.FINAL_TOUCHES },
-    { label: 'Deathly afraid of', text: draftData.fear, stage: Stage.FINAL_TOUCHES },
   ];
   const birthday =
     draft.birthday_month && draft.birthday_day

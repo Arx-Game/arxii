@@ -728,7 +728,6 @@ export const mockEmptyDraftData: DraftData = {};
 export const mockCompleteDraftData: DraftData = {
   first_name: 'Testchar',
   description: 'A tall figure with piercing eyes.',
-  never_do: 'Bold and adventurous.',
   background: 'Born to humble origins but destined for greatness.',
   concept: 'A warrior seeking redemption.',
   quote: 'The dawn comes for all.',

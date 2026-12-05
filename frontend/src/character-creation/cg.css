@@ -40,6 +40,10 @@
    * character) prints green; a cost prints in the realm ink. */
   --cg-award: #4f8a5a;
   --cg-cost: hsl(var(--primary));
+  /* The personality grid (#5381) tones a price by what the card is. An advantage wears
+   * the green above; a disadvantage wears this red, which has a lighter twin on the dark
+   * ground below. */
+  --cg-disadvantage: #a2342c;
   --cg-btn-bg: hsl(var(--primary));
   --cg-btn-fg: hsl(var(--primary-foreground));
   --cg-btn-border: hsl(var(--primary));
@@ -63,6 +67,7 @@
   --card: 220 12% 11%;
   --popover: 220 12% 11%;
   --cg-accent-hover: color-mix(in oklab, hsl(var(--primary)) 85%, white);
+  --cg-disadvantage: #e79b93;
   --cg-btn-bg: transparent;
   --cg-btn-fg: hsl(var(--primary));
   --cg-btn-border: hsl(var(--primary));
@@ -880,6 +885,91 @@
 .interview .goal-row .goal-description {
   grid-area: 2 / 2 / auto / -1;
 }
+/* Who can see a goal (#5381) sits under its description. */
+.interview .goal-row .entry-vis {
+  grid-area: 3 / 2 / auto / -1;
+}
+/* A like or a hang-up as its player writes it (#5381): the name and the description on
+   the hairline, named by their placeholders, then who can see it and the Remove door. */
+.interview .personal-entry {
+  border-top: 1px solid var(--cg-hairline);
+  padding: 0.8rem 0 0.9rem;
+}
+.interview .personal-entry .personal-name,
+.interview .personal-entry .personal-text {
+  display: block;
+  width: 100%;
+  font-family: 'EB Garamond', Georgia, serif;
+  line-height: 1.55;
+  color: var(--cg-text);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--cg-hairline-strong);
+  padding: 0.3rem 0;
+}
+.interview .personal-entry .personal-name {
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+.interview .personal-entry .personal-name[aria-invalid='true'] {
+  border-bottom-color: var(--cg-accent);
+}
+.interview .personal-entry .personal-text {
+  margin-top: 0.4rem;
+  font-size: 1.05rem;
+  color: var(--cg-text-soft);
+  resize: vertical;
+}
+.interview .personal-entry .personal-name::placeholder,
+.interview .personal-entry .personal-text::placeholder {
+  font-style: italic;
+  color: var(--cg-muted);
+  opacity: 1;
+}
+.interview .personal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-top: 0.7rem;
+}
+/* Private or Public, then the one choice each opens (#5381): the Shareable tick on a
+   private entry, how widely a public one is known. The two words are one joined
+   control, the pressed one filled. */
+.interview .entry-vis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.interview .entry-vis .choice-row {
+  margin: 0;
+  gap: 0;
+  flex-wrap: nowrap;
+}
+.interview .entry-vis .choice-row button {
+  font-size: 0.72rem;
+  padding: 0.35rem 0.8rem;
+}
+.interview .entry-vis .choice-row button + button {
+  margin-left: -1px;
+}
+.interview .entry-vis .choice-row button[aria-pressed='true'] {
+  position: relative;
+  background: var(--cg-accent);
+  color: var(--cg-bg);
+}
+.interview .entry-vis select {
+  max-width: 100%;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 1rem;
+  color: var(--cg-text);
+  background: var(--cg-bg);
+  border: 1px solid var(--cg-hairline-strong);
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+}
 /* The points used out of the total beside the Goals heading, inked once over the total. */
 .interview .section-h small.over {
   color: var(--cg-accent);
@@ -1050,6 +1140,9 @@
   }
   .interview .goal-row > button {
     grid-area: 3 / 3;
+  }
+  .interview .goal-row .entry-vis {
+    grid-area: 4 / 2 / auto / -1;
   }
   .interview .instruments {
     padding-left: 1rem;
@@ -1899,6 +1992,36 @@
 }
 .interview .stance .price .cost {
   color: var(--cg-cost);
+}
+/* A toned price (#5381, the personality grid): green for an advantage, red for a
+   disadvantage, the soft ink for a neutral card's 0. */
+.interview .stance .price .advantage {
+  color: var(--cg-award);
+}
+.interview .stance .price .disadvantage {
+  color: var(--cg-disadvantage);
+}
+.interview .stance .price .neutral {
+  color: var(--cg-text-soft);
+}
+/* The personality grid (#5381) is three across, two on a narrow page and one on a
+   phone, where two would squeeze a card's name. */
+@media (max-width: 30rem) {
+  .interview .personality .stances.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The line under the personality grid that says what the two colours mean. */
+.interview p.legend {
+  margin: 0.6rem 0 0;
+  font-size: 0.9rem;
+  color: var(--cg-text-soft);
+}
+.interview .legend .advantage {
+  color: var(--cg-award);
+}
+.interview .legend .disadvantage {
+  color: var(--cg-disadvantage);
 }
 /* The compact mechanics line under an offer, "+Deception; -Willpower" (#3709):
    slightly smaller and set in the monospace face so it reads as a game fact. */
