@@ -5106,7 +5106,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** @description Replace the goals; the point cap holds, the weekly revision limit does not. */
+    /** @description Set the active goals; the total and the limit for one goal hold for staff too. */
     put: operations['character_sheets_staff_goals_update'];
     post?: never;
     delete?: never;
@@ -12381,50 +12381,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/goals/domains/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description ViewSet for listing goal domains.
-     *
-     *     Read-only endpoint for retrieving goal domain definitions.
-     *     Goal domains are ModifierTarget entries with category='goal'.
-     */
-    get: operations['goals_domains_list'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/goals/domains/{id}/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * @description ViewSet for listing goal domains.
-     *
-     *     Read-only endpoint for retrieving goal domain definitions.
-     *     Goal domains are ModifierTarget entries with category='goal'.
-     */
-    get: operations['goals_domains_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/goals/journals/': {
     parameters: {
       query?: never;
@@ -12442,7 +12398,7 @@ export interface paths {
      *
      *     Request body:
      *         {
-     *             "domain": 1 (optional, goal domain ModifierTarget ID),
+     *             "goal": 1 (optional, the id of one of the character's own goals),
      *             "title": "My journey to power",
      *             "content": "Today I made progress...",
      *             "is_public": false
@@ -12485,13 +12441,36 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description Get character's current goals with summary.
+     * @description Get the character's goals with the goal point numbers.
      *
-     *     Returns all goal allocations, total points, and revision status.
+     *     Returns every goal with its status, the points active goals use, the
+     *     character's total and the limit for one goal.
      */
     get: operations['goals_my_goals_retrieve'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/goals/my-goals/{id}/complete/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Mark one of the character's active goals completed.
+     *
+     *     The month's first completion pays XP; ``detail`` carries the line the
+     *     player reads and ``xp_awarded`` the amount (0 after the month's first).
+     */
+    post: operations['goals_my_goals_complete_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -12508,19 +12487,20 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description Update all goals at once.
+     * @description Set the character's active goals at once.
      *
      *     Request body:
      *         {
      *             "goals": [
-     *                 {"domain": 1, "points": 15, "notes": "Become Count"},
-     *                 {"domain": 5, "points": 10, "notes": "Protect my family"},
+     *                 {"id": 12, "title": "Become Count", "description": "...", "points": 15},
+     *                 {"title": "Protect my family", "points": 10, "horizon": "long_term"},
      *                 ...
      *             ]
      *         }
      *
-     *     Uses domain IDs (not slugs) for standard DRF PrimaryKeyRelatedField handling.
-     *     Enforces weekly revision limit unless this is the first time setting goals.
+     *     A row with an ``id`` changes that goal in place; a row without one is a new
+     *     goal; an active goal left out is removed. The server checks the points
+     *     against the character's total and limit for one goal.
      */
     post: operations['goals_my_goals_update_create'];
     delete?: never;
@@ -32630,6 +32610,7 @@ export interface components {
       readonly stats_points_remaining: number;
       /** @description Get total stat point budget (base + bonuses). */
       readonly stats_budget: number;
+      readonly goal_points: components['schemas']['DraftGoalPoints'];
       readonly starting_technique_picks: number;
       readonly resonance_creation_points: number;
       readonly magic_training: {
@@ -35095,6 +35076,14 @@ export interface components {
     };
     DraftDistinctionSyncResult: {
       distinctions: components['schemas']['DraftDistinctionEntry'][];
+    };
+    /**
+     * @description The two numbers a draft's goals are checked against (#5381): the total of goal
+     *     points and the most one goal may hold, each after the cards the draft holds.
+     */
+    DraftGoalPoints: {
+      total: number;
+      limit: number;
     };
     /** @description CG-authored body markings (#2985) — materialized at finalization. */
     DraftMarking: {
@@ -37741,28 +37730,20 @@ export interface components {
       current_episode?: number | null;
       is_active?: boolean;
     };
-    /** @description Serializer for goal domains (ModifierTarget with category='goal'). */
-    GoalDomain: {
-      readonly id: number;
-      /** @description Modifier target name */
-      readonly name: string;
-      /** @description Description of what this modifier target represents */
-      readonly description: string;
-      /** @description Order for display purposes within category (lower values appear first) */
-      readonly display_order: number;
-      /** @description Check if this domain is optional (doesn't require point allocation). */
-      readonly is_optional: boolean;
-    };
     /**
-     * @description Serializer for a single goal input in the update request.
+     * @description One active goal in the update request (#5381).
      *
-     *     Uses PrimaryKeyRelatedField for domain lookup with built-in validation.
+     *     ``id`` names a goal the character already holds, changed in place; a row with
+     *     none is a new goal. Whether the ``id`` is the character's own, and whether the
+     *     points fit the character's total and limit for one goal, is checked by
+     *     ``world.goals.services.set_character_goals``, which knows the character.
      */
     GoalInputRequest: {
-      domain: number;
-      points: number;
+      id?: number | null;
+      title: string;
       /** @default  */
-      notes: string;
+      description: string;
+      points: number;
       /** @default short_term */
       horizon: components['schemas']['HorizonEnum'];
     };
@@ -74941,47 +74922,6 @@ export interface operations {
       };
     };
   };
-  goals_domains_list: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalDomain'][];
-        };
-      };
-    };
-  };
-  goals_domains_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this modifier target. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GoalDomain'];
-        };
-      };
-    };
-  };
   goals_journals_retrieve: {
     parameters: {
       query?: never;
@@ -75041,6 +74981,26 @@ export interface operations {
       query?: never;
       header?: never;
       path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No response body */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  goals_my_goals_complete_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
       cookie?: never;
     };
     requestBody?: never;

@@ -7687,8 +7687,8 @@ paths:
   /api/character-sheets/{id}/staff-goals/:
     put:
       operationId: character_sheets_staff_goals_update
-      description: Replace the goals; the point cap holds, the weekly revision limit
-        does not.
+      description: Set the active goals; the total and the limit for one goal hold
+        for staff too.
       parameters:
       - in: path
         name: id
@@ -19552,53 +19552,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/GMTable'
           description: ''
-  /api/goals/domains/:
-    get:
-      operationId: goals_domains_list
-      description: |-
-        ViewSet for listing goal domains.
-
-        Read-only endpoint for retrieving goal domain definitions.
-        Goal domains are ModifierTarget entries with category='goal'.
-      tags:
-      - goals
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/GoalDomain'
-          description: ''
-  /api/goals/domains/{id}/:
-    get:
-      operationId: goals_domains_retrieve
-      description: |-
-        ViewSet for listing goal domains.
-
-        Read-only endpoint for retrieving goal domain definitions.
-        Goal domains are ModifierTarget entries with category='goal'.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this modifier target.
-        required: true
-      tags:
-      - goals
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GoalDomain'
-          description: ''
   /api/goals/journals/:
     get:
       operationId: goals_journals_retrieve
@@ -19619,7 +19572,7 @@ paths:
 
         Request body:
             {
-                "domain": 1 (optional, goal domain ModifierTarget ID),
+                "goal": 1 (optional, the id of one of the character's own goals),
                 "title": "My journey to power",
                 "content": "Today I made progress...",
                 "is_public": false
@@ -19650,9 +19603,31 @@ paths:
     get:
       operationId: goals_my_goals_retrieve
       description: |-
-        Get character's current goals with summary.
+        Get the character's goals with the goal point numbers.
 
-        Returns all goal allocations, total points, and revision status.
+        Returns every goal with its status, the points active goals use, the
+        character's total and the limit for one goal.
+      tags:
+      - goals
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/goals/my-goals/{id}/complete/:
+    post:
+      operationId: goals_my_goals_complete_create
+      description: |-
+        Mark one of the character's active goals completed.
+
+        The month's first completion pays XP; ``detail`` carries the line the
+        player reads and ``xp_awarded`` the amount (0 after the month's first).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
       tags:
       - goals
       security:
@@ -19664,19 +19639,20 @@ paths:
     post:
       operationId: goals_my_goals_update_create
       description: |-
-        Update all goals at once.
+        Set the character's active goals at once.
 
         Request body:
             {
                 "goals": [
-                    {"domain": 1, "points": 15, "notes": "Become Count"},
-                    {"domain": 5, "points": 10, "notes": "Protect my family"},
+                    {"id": 12, "title": "Become Count", "description": "...", "points": 15},
+                    {"title": "Protect my family", "points": 10, "horizon": "long_term"},
                     ...
                 ]
             }
 
-        Uses domain IDs (not slugs) for standard DRF PrimaryKeyRelatedField handling.
-        Enforces weekly revision limit unless this is the first time setting goals.
+        A row with an ``id`` changes that goal in place; a row without one is a new
+        goal; an active goal left out is removed. The server checks the points
+        against the character's total and limit for one goal.
       tags:
       - goals
       security:
@@ -54731,6 +54707,10 @@ components:
           type: integer
           description: Get total stat point budget (base + bonuses).
           readOnly: true
+        goal_points:
+          allOf:
+          - $ref: '#/components/schemas/DraftGoalPoints'
+          readOnly: true
         starting_technique_picks:
           type: integer
           readOnly: true
@@ -54835,6 +54815,7 @@ components:
       - family
       - final_touches_cards
       - final_touches_prompts
+      - goal_points
       - has_existing_characters
       - height_band
       - height_bands
@@ -60288,6 +60269,19 @@ components:
             $ref: '#/components/schemas/DraftDistinctionEntry'
       required:
       - distinctions
+    DraftGoalPoints:
+      type: object
+      description: |-
+        The two numbers a draft's goals are checked against (#5381): the total of goal
+        points and the most one goal may hold, each after the cards the draft holds.
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+      required:
+      - limit
+      - total
     DraftMarking:
       type: object
       description: CG-authored body markings (#2985) — materialized at finalization.
@@ -65905,58 +65899,36 @@ components:
           type: boolean
       required:
       - story
-    GoalDomain:
-      type: object
-      description: Serializer for goal domains (ModifierTarget with category='goal').
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-          description: Modifier target name
-        description:
-          type: string
-          readOnly: true
-          description: Description of what this modifier target represents
-        display_order:
-          type: integer
-          readOnly: true
-          description: Order for display purposes within category (lower values appear
-            first)
-        is_optional:
-          type: boolean
-          description: Check if this domain is optional (doesn't require point allocation).
-          readOnly: true
-      required:
-      - description
-      - display_order
-      - id
-      - is_optional
-      - name
     GoalInputRequest:
       type: object
       description: |-
-        Serializer for a single goal input in the update request.
+        One active goal in the update request (#5381).
 
-        Uses PrimaryKeyRelatedField for domain lookup with built-in validation.
+        ``id`` names a goal the character already holds, changed in place; a row with
+        none is a new goal. Whether the ``id`` is the character's own, and whether the
+        points fit the character's total and limit for one goal, is checked by
+        ``world.goals.services.set_character_goals``, which knows the character.
       properties:
-        domain:
+        id:
           type: integer
-        points:
-          type: integer
-          minimum: 0
-        notes:
+          nullable: true
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
           type: string
           default: ''
+        points:
+          type: integer
+          minimum: 1
         horizon:
           allOf:
           - $ref: '#/components/schemas/HorizonEnum'
           default: short_term
       required:
-      - domain
       - points
+      - title
     GossipActionActionEnum:
       enum:
       - plant
