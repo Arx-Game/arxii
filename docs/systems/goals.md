@@ -1,207 +1,245 @@
 # Goals System
 
-Goal domain allocation and journal-based XP progression with percentage-based bonus modifiers.
+A character's goals, each with a title, a description and goal points; written progress
+against one goal; a bonus on a check from one goal; and a monthly award for completing one.
 
 **Source:** `src/world/goals/`
 **API Base:** `/api/goals/`
 
+Goal domains are gone (#5381). A goal is the player's own text and nothing else groups it.
+
 ---
 
-## Enums (constants.py)
+## Enums and numbers (constants.py)
 
 ```python
-from world.goals.constants import GoalStatus
-# ACTIVE    - Currently pursuing
-# INACTIVE  - Paused
-# COMPLETED - Successfully achieved
-# FAILED    - Did not achieve
-# ABANDONED - Gave up
+from world.goals.constants import GoalStatus, GoalHorizon
+# GoalStatus: ACTIVE, INACTIVE, COMPLETED, FAILED, ABANDONED
+# GoalHorizon: SHORT_TERM, LONG_TERM
 ```
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `DEFAULT_GOAL_POINTS` | 30 | The goal points a character may place, before any card. |
+| `DEFAULT_GOAL_POINT_LIMIT` | 30 | The most one goal may hold, before any card. |
+| `MIN_ACTIVE_GOAL_POINTS` | 1 | An active goal holds at least this many points. |
+| `GOAL_TITLE_MAX_LENGTH` | 200 | The longest title, on the model, in the API and in a draft. |
+| `GOAL_COMPLETION_XP` | 10 | Paid for the first goal completed in a calendar month. |
+| `GOAL_COMPLETION_XP_MESSAGE` | the owner's line | "You completed a goal for the month. Hurray! 10 xp awarded." |
+| `GOAL_LOG_XP` | `[1, 1, 1]` | XP for the first three progress entries of a game week. |
+| `DEFAULT_APPLICATIONS_PER_DAY` | 1 | Draws of a goal's bonus a day, before any card. |
+| `EDITABLE_GOAL_STATUSES` | active, inactive | The statuses a player's edit may reach. |
 
 ---
 
 ## Types (types.py)
 
-```python
-from world.goals.types import GoalInputData, GoalBonusBreakdown
-
-# GoalInputData (TypedDict) - Input shape for a single goal allocation
-#   domain: int (ModifierTarget PK), points: int, notes: NotRequired[str]
-
-# GoalBonusBreakdown (dataclass) - Breakdown of goal bonus calculation
-#   base_points: int, percent_modifier: int, final_bonus: int
-```
+- `GoalInputData` (TypedDict): one active goal in a save. `id` (optional; names a goal the
+  character already holds), `title`, `description` (optional), `points`, `horizon` (optional).
+- `GoalPointRules` (dataclass): `total` and `limit`, the two numbers a set of goals is
+  checked against.
+- `GoalCompletion` (dataclass): `goal` and `xp_awarded`.
+- `GoalError`: the user-safe exception of every goal write. It is built by its class methods
+  (`over_total`, `over_limit`, `under_minimum`, `title_required`, `unknown_goal`,
+  `not_active`) and carries `user_message`; responses surface that, never `str(exc)`.
 
 ---
 
 ## Models
 
-### Character Goals
-
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CharacterGoal` | One goal, in a domain, with the points placed on it | `character` (ObjectDB), `domain` (ModifierTarget with category='goal'), `horizon` (`GoalHorizon`: short term / long term, #3621), `ordinal` (the number within its horizon, unique per character and horizon), `points`, `notes` (the goal in the player's words), `status` (GoalStatus), `completed_at`, `updated_at`. Goals are the owner's and staff's only (#4106: the sheet carries no `goals_visibility` tier any more, because showing a private part of a sheet to a chosen reader is a per-viewer grant still to be designed, not a tier opened to everyone at once). Goals are read off the sheet through `CharacterSheet.goal_rows`, a cached handler a goal's own save or delete clears (ADR-0278); the old `Prefetch(to_attr=)` onto the identity-mapped sheet was never re-fetched once set |
-| `GoalRevision` | Tracks when goals were last revised (weekly limit) | `character` (OneToOne ObjectDB), `last_revised_at` |
-| `GoalInstance` | Records each time a goal was applied to a roll | `goal` (CharacterGoal), `roll_story`, `created_at` |
+| `CharacterGoal` | One goal a character holds | `character` (CharacterSheet), `title`, `description`, `horizon`, `ordinal` (the number within its horizon, unique per character and horizon), `points`, `status`, `completed_at`, `updated_at` |
+| `GoalJournal` | A journal entry about progress, which awards XP | `character`, `goal` (CharacterGoal, nullable, SET_NULL), `title`, `content`, `is_public`, `xp_awarded`, `game_week`, `created_at` |
+| `GoalApplication` | One use of a goal's bonus on a check (#940); the daily budget's ledger | `goal`, `bonus_granted`, `context`, `created_at`. The check context of #5381 replaces it with `TaggedCheck` |
 
-### Journals
+`GoalRevision` (the once-a-week limit) and `GoalInstance` (an unfinished link to a roll) were
+removed by #5381.
 
-| Model | Purpose | Key Fields |
-|-------|---------|------------|
-| `GoalJournal` | Journal entries about goal progress that award XP | `character` (ObjectDB), `domain` (ModifierTarget, nullable), `title`, `content`, `is_public`, `xp_awarded`, `created_at` |
+Goals are the owner's and staff's only on the sheet (#4106). They are read off the sheet
+through `CharacterSheet.goal_rows`, a cached list a goal's own save or delete clears
+(ADR-0278). The list carries every goal with its status.
 
-**Design note:** Goal domains are stored as `ModifierTarget` entries with `category='goal'`, not as a separate model. The `OPTIONAL_GOAL_DOMAINS` set (currently `{"Drives"}`) identifies domains that do not require point allocation.
+### Which goals count
 
-Characters distribute 30 points (`MAX_GOAL_POINTS`) across their goals. Any number of goals may sit in any domain (#3621: the one-goal-per-domain key is gone); the domain's situational bonus is the sum of points across the goals sharing it (`get_goal_bonus`). Goals are numbered within short term and long term in the order given (`set_character_goals`, CG finalize), so play can name "my third short term goal"; resolving or retiring uses `status`, and the numbers close up on the next replace.
+Only ACTIVE goals count toward the total of goal points. An inactive, completed, failed or
+abandoned goal is a record: it keeps its points and its number, and counts toward nothing.
+A goal with a record on it (a journal entry or a use on a check) is never deleted by a
+player's save; it is made inactive, and naming it in a later save takes it up again. A
+completed, failed or abandoned goal cannot be edited.
 
 ---
 
-## Key Methods
-
-### GoalRevision
-
-```python
-from world.goals.models import GoalRevision
-
-revision, _ = GoalRevision.objects.get_or_create(character=character)
-
-# Check if a week has passed since last revision
-if revision.can_revise():
-    # ... update goals ...
-    revision.mark_revised()  # Sets last_revised_at to now
-```
-
-### Service Functions (services.py)
+## Service Functions (services.py)
 
 ```python
 from world.goals.services import (
-    get_goal_bonus,
-    get_total_goal_points,
-    get_goal_bonuses_breakdown,
+    get_total_goal_points,     # 30 + the goal_points/total_points lever, never below 0
+    get_goal_point_limit,      # 30 + the goal_points/per_goal_limit lever, never below 1
+    get_goal_point_rules,      # both, as GoalPointRules
+    validate_goal_points,      # the one check
     set_character_goals,
     log_goal_progress,
+    complete_goal,
+    get_goal_bonus,
+    get_daily_application_budget,
+    apply_goal,
 )
-
-# Get final goal bonus for a domain (base * percentage modifiers)
-bonus = get_goal_bonus(character_sheet, "Standing")
-# Formula: base_points * (1 + percent_modifiers/100)
-
-# Get total distributable points (base 30 + modifier bonuses)
-total = get_total_goal_points(character_sheet)
-
-# Get full breakdown for all domains
-breakdown = get_goal_bonuses_breakdown(character_sheet)
-# Returns dict[str, GoalBonusBreakdown] mapping domain name to breakdown
-# Each GoalBonusBreakdown has: base_points, percent_modifier, final_bonus
-
-# Replace a character's goal allocations (weekly revision-gated). First-time
-# setup skips the revision gate. Raises GoalError on revision-too-soon /
-# over-cap (MAX_GOAL_POINTS=30). Goals may share a domain (#3621).
-created = set_character_goals(character=character, goals=[{"domain": 1, "points": 10, "notes": ""}])
-
-# Create a goal-progress journal entry and grant weekly-capped XP to the
-# character's account. The first 3 entries each game week grant 1 XP each
-# (GOAL_LOG_XP); entries past the cap record xp_awarded=0. GoalJournal.game_week
-# (FK to GameWeek) records which week the entry counted against.
-journal = log_goal_progress(character=character, domain=None, title="T", content="...", is_public=False)
 ```
 
-`GoalError` (`world/goals/types.py`) is the user-safe exception class for the
-write services — class-level message constants (`REVISION_TOO_SOON`,
-`OVER_POINT_CAP`) + a `user_message` property, mirroring
-`world.journals.types.JournalError`. Responses surface `exc.user_message`,
-never `str(exc)`.
+### The one check on goal points
 
-**Percentage modifiers** come from `CharacterModifier` entries linked to distinction effects:
-- `goal_percent/all` - applies to all goal bonuses
-- `goal_percent/<domain_name>` - applies to a specific domain
+`validate_goal_points(active_points, *, total, limit)` is run by every save path: play
+(`set_character_goals`), the character creation draft's save, and finalize. Every active
+goal holds at least 1 point and at most `limit`; together they hold at most `total`. It
+raises `GoalError` naming the first rule broken. Goals that are not active are left out of
+`active_points`.
 
-**Point modifiers** come from:
-- `goal_points/total_points` - adds to the base 30 distributable points
+A draft has no sheet, so its two numbers come from the cards approval will write:
+`world.character_creation.validators.draft_goal_point_rules(draft)` reads them through
+`sheet_preview.draft_lever_totals`. `total_goal_points_for(lever)` and
+`goal_point_limit_for(lever)` are the arithmetic both the sheet and the draft use.
+
+### Setting goals
+
+`set_character_goals(*, character, goals)` sets the character's active goals, with no limit
+on how often. A row with an `id` changes that goal in place (its journal entries stay with
+it) and makes an inactive goal active again. A row without one is a new goal. An active goal
+left out is deleted, or made inactive when it has a record. A goal keeps its number; a new
+goal, or one moved to the other horizon, takes the next number there.
+
+### Written progress
+
+`log_goal_progress(*, character, goal, title, content, is_public=False)` records an entry
+against one goal (`goal=None` for a reflection that names none) and pays `GOAL_LOG_XP` for
+the first three entries of a game week. Another character's goal is refused.
+
+### Completing a goal
+
+`complete_goal(goal)` marks an active goal completed. No GM signs off. The first goal a
+character completes in a calendar month of real time pays `GOAL_COMPLETION_XP` (10) through
+`award_xp`; later completions that month pay none. The month's first is read from
+`completed_at` on the character's other goals, and a completed goal can be neither edited
+nor deleted, so a month pays once.
+
+### The bonus on a check
+
+`get_goal_bonus(goal)` is that one goal's points, plus the `goal_points/flat_bonus` lever,
+then scaled by the `goal_percent/all` lever, in whole points. Goals are never added
+together, and a goal that is not active gives nothing. `apply_goal(goal, *, context="")`
+spends one of the day's draws (`get_daily_application_budget`: 1 plus the
+`goal_points/applications_per_day` lever, one budget for the character across all goals)
+and returns the bonus. Nothing calls `apply_goal` yet; the check context of #5381 will.
+
+### Levers
+
+Staff author these `ModifierTarget` rows; the code reads each by name through
+`world.mechanics.levers.lever_total`, and a row that is not authored reads as 0. The names
+are constants in `world/mechanics/constants.py`.
+
+| Category / target | Read by | Effect |
+|---|---|---|
+| `goal_points` / `total_points` | `get_total_goal_points` | Adds to the 30 goal points |
+| `goal_points` / `per_goal_limit` | `get_goal_point_limit` | Adds to the 30 one goal may hold |
+| `goal_points` / `flat_bonus` | `get_goal_bonus` | Adds to the goal named on a check |
+| `goal_points` / `applications_per_day` | `get_daily_application_budget` | Adds draws of the bonus a day |
+| `goal_percent` / `all` | `get_goal_bonus` | Percent on the bonus |
+
+The four `goal_points` targets are in `LEVER_TARGETS`, so `ensure_lever_targets` authors
+them on a dev or E2E database and `lever_reading` gives the words a card's effect reads in.
 
 ---
 
 ## API Endpoints
 
-### Domains
-- `GET /api/goals/domains/` - List goal domains (ModifierTarget with category='goal')
-- `GET /api/goals/domains/{id}/` - Get domain detail
-
-Response includes `is_optional` flag for domains that don't require point allocation.
+All require the `X-Character-ID` header.
 
 ### Character Goals
-- `GET /api/goals/my-goals/` - Get character's goals, total points, and revision status
-- `POST /api/goals/my-goals/update/` - Update all goals at once (bulk replace)
+- `GET /api/goals/my-goals/` - every goal with its status, and the goal point numbers
+- `POST /api/goals/my-goals/update/` - set the active goals at once
+- `POST /api/goals/my-goals/{id}/complete/` - mark one active goal completed
 
-Requires `X-Character-ID` header. Weekly revision limit enforced (first-time setting is exempt).
+**Response (list, update and complete):**
+```json
+{
+    "goals": [{"id": 12, "title": "Become Count", "description": "...", "horizon": "short_term",
+               "ordinal": 1, "points": 15, "status": "active", "completed_at": null,
+               "updated_at": "..."}],
+    "points_used": 15,
+    "points_total": 30,
+    "points_remaining": 15,
+    "point_limit": 30
+}
+```
+
+`points_used` counts active goals only. `points_total` and `point_limit` are the
+character's own, after any card. The complete endpoint adds `detail` (the line the player
+reads) and `xp_awarded` (10 for the month's first, else 0).
 
 **Update request body:**
 ```json
 {
     "goals": [
-        {"domain": 1, "points": 15, "notes": "Become Count"},
-        {"domain": 5, "points": 10, "notes": "Protect my family"}
+        {"id": 12, "title": "Become Count", "description": "By honest means.", "points": 15},
+        {"title": "Protect my family", "points": 10, "horizon": "long_term"}
     ]
 }
 ```
-
-**Validation:**
-- Total points cannot exceed `MAX_GOAL_POINTS` (30)
-- Any number of goals may share a domain (#3621); they are numbered in order
-- Domain IDs must be valid ModifierTarget entries with category='goal'
 
 ### Journals
 - `GET /api/goals/journals/` - List character's journal entries
 - `POST /api/goals/journals/` - Create journal entry (awards 1 XP for the first three entries each game week)
 - `GET /api/goals/journals/public/` - List public journal entries (paginated)
 
-**Public journals query params:**
-- `character_id` - Filter by character (for roster viewing)
-- `page`, `page_size` - Pagination (default 20, max 100)
-
-**Create request body:**
+**Create request body:** `goal` is optional and must be one of the writer's own goals.
 ```json
 {
-    "domain": 1,
+    "goal": 12,
     "title": "My journey to power",
     "content": "Today I made progress...",
     "is_public": false
 }
 ```
 
+### Character creation
+
+A draft goal is `{title, description, points, horizon}` in `draft_data["goals"]`. The draft
+serializer's save runs `validate_goal_points`; the Final Touches stage errors
+(`get_goal_point_errors`) and `_build_and_create_goals` run it again, so a draft whose card
+was dropped after its goals were saved cannot be submitted. The draft response carries
+`goal_points: {total, limit}`.
+
+### Staff
+
+`PUT /api/character-sheets/{id}/staff-goals/` takes the same `goals` list and calls
+`set_character_goals`; the total and the limit hold for staff too.
+
 ---
 
 ## Actions & Telnet (#1350)
 
-Goal writes are Action-backed — both the web ViewSets and the telnet command
-converge on `action.run()` (ADR-0001). The write services above are reached via
-these REGISTRY Actions in `actions/definitions/goals.py`:
+Goal writes are Action-backed: the web ViewSets and the telnet command converge on
+`action.run()` (ADR-0001). All three keys are offscreen acts (`OFFSCREEN_ACT_KEYS`).
 
 | Action key | Service | Notes |
 |---|---|---|
-| `set_character_goals` | `set_character_goals` | Replaces all allocations; revision-gated. `GoalError` → `ActionResult(success=False, message=exc.user_message)`. |
-| `log_goal_progress` | `log_goal_progress` | Records a goal-progress journal row. |
+| `set_character_goals` | `set_character_goals` | `goals` is the list above; an empty list drops every active goal. |
+| `log_goal_progress` | `log_goal_progress` | `goal` is a `CharacterGoal` or None. |
+| `complete_goal` | `complete_goal` | `goal_id`; the message is the owner's line when XP was paid. |
 
-The web `CharacterGoalViewSet.update_all` / `GoalJournalViewSet.create`
-dispatch through these Actions rather than calling the services directly.
+**Telnet** - `CmdGoal` (`src/commands/goals.py`, key `goal`). A goal is named by its horizon
+and number, as the list shows it: `short:1`, `long:2`.
 
-**Telnet** — `CmdGoal` (`src/commands/goals.py`, key `goal`) is the thin
-authoring surface:
-
-- `goal add domain=<id|name> points=<n> [notes=<text>]` — revise one allocation (weekly-gated; merges with the rest)
-- `goal set domain=<id>:points=<n>[,...]` — bulk replace (weekly revision-gated)
-- `goal log [domain=<id|name>] title=<text> content=<text> [public]`
-- bare `goal` — current allocations + points remaining
-
-Both `goal set` and `goal add` share the weekly revision limit (they route
-through the same `set_character_goals` service the web `update_all` uses).
+- `goal add title=<text> points=<n> [description=<text>] [horizon=short|long]`
+- `goal set <goal> [title=<text>] [points=<n>] [description=<text>]`
+- `goal drop <goal>`
+- `goal complete <goal>`
+- `goal log [goal=<goal>] title=<text> content=<text> [public]`
+- bare `goal` - the goals and the points used of the total
 
 ---
 
 ## Admin
 
-Goal domains are managed through the `mechanics.ModifierTargetAdmin` (not in the goals app).
-
-- `CharacterGoalAdmin` - Goal allocations with `list_select_related` for performance, filterable by domain
-- `GoalJournalAdmin` - Journal entries with date hierarchy, filterable by public/domain/date
-- `GoalRevisionAdmin` - Revision tracking with boolean `can_revise` display column
+- `CharacterGoalAdmin` - goals, filterable by status and horizon, searchable by title
+- `GoalJournalAdmin` - journal entries with date hierarchy

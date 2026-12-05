@@ -86,8 +86,8 @@ Target FKs to be added when their systems are built:
 | action_points | via modifier name lookup | **DONE** (World Clock PR) |
 | development | target system TBD | Blocked on Progression system |
 | height_band | target system TBD | Blocked on Height band system |
-| goal_percent | target_goal_domain? | Blocked on Goal modifier system |
-| goal_points | target system TBD | Blocked on Goal modifier system |
+| goal_percent | by name (`all`) | **DONE** (#5381): read through `lever_total` in `world.goals.services`; goal domains are removed, so no typed FK is wanted |
+| goal_points | by name | **DONE** (#5381): four named levers in `LEVER_TARGETS`, read through `lever_total` |
 | condition_control_percent | target_condition? | Blocked on Condition modifier system |
 | condition_intensity_percent | target_condition? | Unread: its never-wired lookup was deleted (#4739); a condition's per-round intensity is now `ConditionStage.intensity_per_round`. Wire a percent later via a condition FK if wanted |
 | condition_penalty_percent | target_condition? | Blocked on Condition modifier system |

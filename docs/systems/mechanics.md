@@ -13,9 +13,9 @@ Game engine for modifier collection, stacking, amplification, immunity, and sour
 from world.mechanics.constants import (
     ResonanceAffinity,          # CELESTIAL, ABYSSAL, PRIMAL
     STAT_CATEGORY_NAME,         # "stat"
-    GOAL_CATEGORY_NAME,         # "goal"
-    GOAL_PERCENT_CATEGORY_NAME, # "goal_percent"
-    GOAL_POINTS_CATEGORY_NAME,  # "goal_points"
+    GOAL_PERCENT_CATEGORY_NAME, # "goal_percent" (target "all"; see goals.md, "Levers")
+    GOAL_POINTS_CATEGORY_NAME,  # "goal_points" (total_points, per_goal_limit, flat_bonus,
+                                # applications_per_day; goal domains were removed by #5381)
     RESONANCE_CATEGORY_NAME,    # "resonance"
     INCOME_CATEGORY_NAME,       # "income" (#4394, the five levers; see "Levers" below)
     REPUTATION_GAIN_CATEGORY_NAME, RELATIONSHIP_GAIN_CATEGORY_NAME,
@@ -338,7 +338,8 @@ bonus once (`covenant_role_base_total`) instead of once per equipped item. See
 | `development` | Category + `_skill_development_rate` | `physical_skill_development_rate`, `all_skill_development_rate` |
 | `height_band` | Descriptive name | `max_height_band_bonus` |
 | `resonance` | Resonance name | Uses `affiliated_affinity`, `opposite`, `resonance_affinity` fields |
-| `goal` / `goal_percent` / `goal_points` | Goal domain names | Standing, Wealth, Knowledge, etc. |
+| `goal_points` | The lever's code name (#5381) | `total_points`, `per_goal_limit`, `flat_bonus`, `applications_per_day` |
+| `goal_percent` | The lever's code name | `all` (goal domains and their per-domain percents were removed by #5381) |
 | `favor_invocation` / `favor_earning` | `<being> favor invocation` / `<being> favor earning`; one `Any being ...` target each | `target_being` names the being; null = any being (#4333) |
 | `income` / `reputation_gain` / `relationship_gain` / `comfort` / `fatigue_cost` | The category's own name; `reputation_gain` also `reputation_gain_society` and `reputation_gain_organization` | The five levers (#4394); see "Levers" |
 | `disguise_sight` | `mundane`, `magical` (one per `DisguiseKind` value) | Sight through a mask (#4396, a check bonus since #5337); see "Levers" |

@@ -76,7 +76,7 @@ class ModifierCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """
     Categories for organizing modifier targets.
 
-    Examples: stat, magic, affinity, resonance, goal, roll
+    Examples: stat, magic, affinity, resonance, goal_points, roll
     These are broad groupings that help organize the unified modifier target registry.
     """
 

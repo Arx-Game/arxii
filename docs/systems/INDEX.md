@@ -2769,21 +2769,16 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
 - **Details:** [houses.md](houses.md)
 
 ### Goals
-Goal domain allocation and journal-based XP progression.
+A character's goals with their goal points, written progress against one goal, a bonus on a check from one goal, and a monthly award for completing one. Goal domains were removed by #5381.
 
-- **Models:** `CharacterGoal` (with `horizon` + `ordinal`, #3621: any number per domain, numbered within short and long term, bonus summed; read off the sheet through the `goal_rows` handler, ADR-0278; the owner's and staff's only, #4106 dropped the `goals_visibility` tier), `GoalJournal`, `GoalRevision`
-- **Goal Domains:** Stored as `ModifierTarget(category='goal')` in mechanics system
-- **Six Domains:** Standing, Wealth, Knowledge, Mastery, Bonds, Needs
-- **Write services:** `set_character_goals` (revision-gated replace) + `log_goal_progress` in `services.py`; `GoalError` user-safe exception in `types.py`
-- **Action-backed (#1350, ADR-0001):** `set_character_goals` / `log_goal_progress` Actions wrap the services; web `CharacterGoalViewSet`/`GoalJournalViewSet` + telnet `CmdGoal` converge on `action.run()`
-- **Web surface (#3045):** `GET /api/goals/my-goals/` and `POST /api/goals/journals/` had zero
-  frontend callers until now — `GoalsPanel` (`frontend/src/goals/components/`), mounted on
-  `XpKudosPage`, shows current goal allocations and a "Log Progress" dialog that awards the
-  weekly-capped XP. No "current goals" display existed to extend (only the one-time
-  character-creation allocator, `FinalTouchesStage`), so this is a small new component, not
-  an extension of pre-existing UI. Goal *allocation* (`CharacterGoalViewSet.update_all`) is
-  still telnet/CG-only — out of scope for #3045, which only closed the journal-log gap.
-- **Integrates with:** progression (XP rewards), mechanics (goal domains use ModifierTarget), actions (write paths Action-backed)
+- **Models:** `CharacterGoal` (`title`, `description`, `horizon` + `ordinal` numbered within short and long term, `points`, `status`; read off the sheet through the `goal_rows` handler, ADR-0278; the owner's and staff's only, #4106), `GoalJournal` (points at one `goal`), `GoalApplication` (a use of the bonus on a check, #940)
+- **Goal points:** `get_total_goal_points` (30 plus the `goal_points/total_points` lever) and `get_goal_point_limit` (30 plus `goal_points/per_goal_limit`); `validate_goal_points` is the one check, run by play, the character creation draft's save and finalize. Only active goals count; an active goal holds at least 1 point
+- **Write services:** `set_character_goals` (no limit on how often; a row with an `id` changes that goal in place; completed goals are never touched), `log_goal_progress` (against one goal), `complete_goal` (the month's first completion pays 10 XP through `award_xp`) in `services.py`; `GoalError` user-safe exception in `types.py`
+- **Bonus:** `get_goal_bonus(goal)` is the one goal's points plus the `goal_points/flat_bonus` lever, times the `goal_percent/all` lever; `apply_goal(goal)` spends a daily draw
+- **Action-backed (#1350, ADR-0001):** `set_character_goals` / `log_goal_progress` / `complete_goal` Actions wrap the services; web `CharacterGoalViewSet`/`GoalJournalViewSet` + telnet `CmdGoal` converge on `action.run()`
+- **Web surface (#3045):** `GoalsPanel` (`frontend/src/goals/components/`), mounted on
+  `XpKudosPage`, shows the goals and a "Log Progress" dialog that awards the weekly-capped XP.
+- **Integrates with:** progression (XP rewards), mechanics (the goal levers, read through `lever_total`), character creation (draft goals run the same check), actions (write paths Action-backed)
 - **Source:** `src/world/goals/`
 - **Details:** [goals.md](goals.md)
 ### Journals

@@ -1,11 +1,11 @@
 # Mechanics glossary
 
 **ModifierCategory**:
-A broad grouping for modifier targets (stat, magic, affinity, resonance, goal). A cached lookup table that organizes the unified target registry for display and filtering.
+A broad grouping for modifier targets (stat, magic, affinity, resonance, goal_points). A cached lookup table that organizes the unified target registry for display and filtering.
 _Avoid_: modifier group, modifier kind
 
 **ModifierTarget**:
-A single entry in the unified registry of everything that can be modified — one row per stat, capability, check type, damage resistance, resonance, or goal domain. Replaces the former separate Affinity/Resonance/GoalDomain models; optional FKs link it to the concrete trait, capability, check type, or damage type it represents.
+A single entry in the unified registry of everything that can be modified — one row per stat, capability, check type, damage resistance, resonance, or lever (goal domains were removed by #5381). Replaces the former separate Affinity/Resonance/GoalDomain models; optional FKs link it to the concrete trait, capability, check type, or damage type it represents.
 _Avoid_: modifiable, affinity/resonance (as separate models), attribute
 
 **Favor categories** (`favor_invocation`, `favor_earning`, #4333):
