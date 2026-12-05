@@ -17,6 +17,7 @@ from world.forms.types import OddityLine
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.forms.services.appearance import FaceRead
     from world.forms.types import AppearanceReveal, BoxLine
     from world.magic.types.perks import PerkSightLine
     from world.magic.types.sight import SightScarLine
@@ -60,27 +61,24 @@ class CharacterLookParts:
 
 
 def read_details(
-    sheet: CharacterSheet, *, reveal: AppearanceReveal
+    sheet: CharacterSheet, *, reveal: AppearanceReveal, face: FaceRead | None = None
 ) -> tuple[list[BoxLine], list[OddityLine]]:
     """The details box and the Oddities lines a viewer with ``reveal`` reads of ``sheet``.
 
     Oddities are, in order: body parts the shown species lacks, Mage Scars the eye reads,
     and the eye lines of perks switched on for the persona worn. The strongest concealment
-    hides the perk lines, as it hides the rest of the body.
+    hides the perk lines, as it hides the rest of the body. ``face`` is the face worn now,
+    from a caller that has read it.
     """
     from world.forms.models import ConcealmentLevel  # noqa: PLC0415
-    from world.forms.services.appearance import resolve_appearance  # noqa: PLC0415
+    from world.forms.services.appearance import FaceRead  # noqa: PLC0415
     from world.magic.services.perks import shown_perk_text  # noqa: PLC0415
     from world.magic.services.sight_reading import scar_oddity_lines  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    try:
-        persona = active_persona_for_sheet(sheet)
-    except Persona.DoesNotExist:
-        persona = None
-    appearance = resolve_appearance(sheet, reveal=reveal, persona=persona)
-    oddities = [*appearance.oddities, *scar_oddity_lines(sheet, reveal=reveal)]
+    face = face or FaceRead(sheet)
+    persona = face.persona
+    appearance = face.appearance(reveal)
+    oddities = [*appearance.oddities, *scar_oddity_lines(sheet, reveal=reveal, face=face)]
 
     state = sheet.form_state_or_none
     concealed = (
@@ -89,7 +87,7 @@ def read_details(
         and state.active_fake_overlay.concealment_level == ConcealmentLevel.FULL
     )
     if persona is not None and not concealed:
-        perks = shown_perk_text(persona, persona.name)
+        perks = shown_perk_text(persona, persona.name, pronouns=face.pronouns)
         oddities.extend(OddityLine(_PERK_LINE_KEY, line) for line in perks.look_lines)
     return appearance.box, oddities
 

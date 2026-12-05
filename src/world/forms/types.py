@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from world.character_sheets.models import Gender
+    from world.character_sheets.types import PronounsData
     from world.forms.models import HeightBand
     from world.scenes.models import PersonaDiscovery
     from world.species.models import Species
@@ -72,6 +73,10 @@ class ShownPronouns:
     subject: str
     object: str
     possessive: str
+
+    def for_lines(self) -> PronounsData:
+        """The shape ``fill_persona_line`` reads."""
+        return {"subject": self.subject, "object": self.object, "possessive": self.possessive}
 
 
 @dataclass(frozen=True)

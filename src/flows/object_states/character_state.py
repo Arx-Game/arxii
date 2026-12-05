@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from commands.types import Kwargs
     from world.character_sheets.models import CharacterSheet
     from world.conditions.models import ConditionInstance
+    from world.forms.services.appearance import FaceRead
 
 
 class CharacterState(BaseState):
@@ -371,22 +372,28 @@ class CharacterState(BaseState):
         *,
         mode: str = "look",
         reveal: AppearanceReveal | None = None,
+        face: "FaceRead | None" = None,
     ) -> CharacterLookParts | None:
         """What ``looker`` is shown of this character, or None for one with no sheet.
 
         ``reveal`` is what this viewer turned up. Left None, it is what an earlier look
         found, so reading a character here never rolls (#5403). A glance (``GLANCE_MODE``)
-        holds the name, the details box and health alone.
+        holds the name, the details box and health alone. ``face`` is the face a caller has
+        already read for this look.
         """
+        from world.forms.services.appearance import FaceRead  # noqa: PLC0415
         from world.forms.services.looks import glance_reveal  # noqa: PLC0415
 
         sheet = self.obj.character_sheet
         if sheet is None:
             return None
+        face = face or FaceRead(sheet)
         if reveal is None:
             viewer = looker.obj.character_sheet if isinstance(looker, BaseState) else None
-            reveal = glance_reveal(viewer, sheet) if viewer is not None else NOTHING_REVEALED
-        box, oddities = read_details(sheet, reveal=reveal)
+            reveal = (
+                glance_reveal(viewer, sheet, face=face) if viewer is not None else NOTHING_REVEALED
+            )
+        box, oddities = read_details(sheet, reveal=reveal, face=face)
         name = self.get_display_name(looker=looker)
         health = self.get_display_health()
         if mode == GLANCE_MODE:

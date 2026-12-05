@@ -200,6 +200,7 @@ the strongest concealment shows nothing and lists no features.
 | Function | Purpose |
 |----------|---------|
 | `resolve_appearance(sheet, *, reveal=NOTHING_REVEALED, persona=None) -> Appearance` | The details box, the Oddities, the visible traits and the claims a viewer reads. `AppearanceReveal(keys, everything)` says what the viewer turned up. |
+| `FaceRead(sheet, persona=None)` | One reading of a face for one render: `appearance(reveal)`, `revealable_keys`, `scar_marks`, `claims`, `pronouns`, each read at most once. Look and glance make one and pass it as `face=` to the reveal functions, `read_with_sight`, `scar_oddity_lines` and `read_details`. Never stored (ADR-0260). |
 | `revealable_detail_keys(sheet, *, persona=None)` | What a look could still turn up (traits, box fields, `scar:<pk>`, `marking:<pk>`). Server side only, because sending the keys would say that something is hidden. |
 | `presented_traits(sheet, *, persona=None)`, `real_traits(sheet, *, through_clothing=True)` | The visible traits alone, and the real ones. |
 | `shown_claims` / `real_claims`, `shown_reading` / `real_reading` | The species, gender, age, height and pronouns presented or real, alone or with the traits. |
@@ -219,7 +220,8 @@ viewer gets one roll against a face per scene, or per day where there is no scen
   something to reveal and no roll is stored: Perception at Normal for the target's Path level,
   eased by `disguise_sight_ease`, silently. When a new roll shows something the target rolls to
   notice, and on a success is told privately that the viewer's persona is looking closely.
-- `glance_reveal(...)`: every other read. Never rolls and writes nothing.
+- `glance_reveal(...)`: every other read. Never rolls and writes nothing, and reads nothing of
+  the face when the stored roll shows nothing.
 - `sight_reveal(..., success_level, draw_seed)`: the one look a cast sight answers. No roll and
   nothing stored; the cast's success sets what shows.
 - The owner and staff read everything (`SEES_EVERYTHING`).

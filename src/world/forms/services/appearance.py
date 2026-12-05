@@ -24,6 +24,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from django.db.models import Q
+from django.utils.functional import cached_property
 
 from world.forms.constants import BOX_TRAIT_LABELS, DEFAULT_PRONOUNS, UNKNOWN_VALUE, BoxField
 from world.forms.models import (
@@ -61,6 +62,8 @@ from world.species.models import Species
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.character_sheets.types import PronounsData
+    from world.magic.services.sight_reading import _Mark
     from world.scenes.models import Persona
 
 
@@ -612,55 +615,6 @@ def _feature_lines(
     return box, oddities
 
 
-def _view(
-    sheet: CharacterSheet,
-    persona: Persona | None,
-    *,
-    shows: Callable[[str], bool] | None,
-    through_clothing: bool,
-) -> Appearance:
-    """Compose one face. ``shows`` None means the viewer revealed nothing."""
-    body = body_values(sheet)
-    face = _face(sheet, persona)
-    filled = _fill_all(face, body)
-    claims = _claims(sheet, face, body)
-    real: dict[int, _Shown] = {}
-    real_claimed: FaceClaims | None = None
-    if shows is not None:
-        real = _fill_all(_real_face(_primary_rows(sheet)), body)
-        clothed = set() if through_clothing else _tall_covered(sheet, body) - face.hidden
-        real_claimed = _sheet_claims(sheet, body, clothed)
-
-    traits = {item.trait.pk: item.trait for item in (*real.values(), *filled.values())}
-    ordered = sorted(traits.values(), key=lambda trait: (trait.sort_order, trait.pk))
-    covered = _covered_traits(sheet, ordered)
-    box_traits = _box_traits(ordered)
-    parts = _species_parts(claims.species, [*ordered, *box_traits])
-    reading = _Reading(
-        visible={
-            trait_id: item.presented()
-            for trait_id, item in filled.items()
-            if trait_id not in face.hidden and trait_id not in covered
-        },
-        real=real,
-        covered=covered,
-        hidden=face.hidden,
-        shows=shows,
-        through_clothing=through_clothing,
-    )
-    extras, oddities = _feature_lines(ordered, parts, reading)
-    return Appearance(
-        box=[
-            *_field_lines(claims, real_claimed, shows),
-            *_box_trait_lines(box_traits, parts, reading),
-            *extras,
-        ],
-        oddities=oddities,
-        traits=list(reading.visible.values()),
-        claims=claims,
-    )
-
-
 def _box_traits(known: list[FormTrait]) -> list[FormTrait]:
     """The Eyes, Hair and Skin traits in box order, read only when ``known`` lacks one."""
     by_name = {trait.name: trait for trait in known}
@@ -673,6 +627,149 @@ def _box_traits(known: list[FormTrait]) -> list[FormTrait]:
 # --- Public reads ---
 
 
+@dataclass(frozen=True)
+class _Layout:
+    """The traits one face is composed over, with the real ones when it is compared."""
+
+    real: dict[int, _Shown]
+    ordered: list[FormTrait]
+    covered: set[int]
+    box_traits: list[FormTrait]
+    parts: dict[int, int]
+
+
+class FaceRead:
+    """One character's face as one look or glance reads it, each part read at most once.
+
+    The caller makes one for a single render and passes it down as an argument, so what a
+    look could turn up, the details box, the oddities and a sight all come from the same
+    reading. It is never kept on a model, a view or the character: the next look reads
+    afresh (ADR-0260).
+
+    Args:
+        sheet: the character looked at.
+        persona: the face being looked at; the character's active persona when None.
+    """
+
+    def __init__(self, sheet: CharacterSheet, persona: Persona | None = None) -> None:
+        self.sheet = sheet
+        self.persona = persona or _active_persona(sheet)
+        self._layouts: dict[bool, _Layout] = {}
+
+    @cached_property
+    def _body(self) -> dict[int, BodyValue]:
+        return body_values(self.sheet)
+
+    @cached_property
+    def _layers(self) -> _Face:
+        return _face(self.sheet, self.persona)
+
+    @cached_property
+    def _filled(self) -> dict[int, _Shown]:
+        return _fill_all(self._layers, self._body)
+
+    @cached_property
+    def claims(self) -> FaceClaims:
+        """The species, gender, age, height and pronouns the face presents."""
+        return _claims(self.sheet, self._layers, self._body)
+
+    @property
+    def pronouns(self) -> PronounsData:
+        """The pronouns the face goes by, for filling a line told about it."""
+        return self.claims.pronouns.for_lines()
+
+    @cached_property
+    def _real_claims_under_clothing(self) -> FaceClaims:
+        clothed = _tall_covered(self.sheet, self._body) - self._layers.hidden
+        return _sheet_claims(self.sheet, self._body, clothed)
+
+    def _layout(self, *, compared: bool) -> _Layout:
+        # A layout that holds the real traits composes an uncompared read to the same lines.
+        layout = self._layouts.get(True) or (None if compared else self._layouts.get(False))
+        if layout is None:
+            real: dict[int, _Shown] = {}
+            if compared:
+                real = _fill_all(_real_face(_primary_rows(self.sheet)), self._body)
+            traits = {
+                item.trait.pk: item.trait for item in (*real.values(), *self._filled.values())
+            }
+            ordered = sorted(traits.values(), key=lambda trait: (trait.sort_order, trait.pk))
+            box_traits = _box_traits(ordered)
+            layout = self._layouts[compared] = _Layout(
+                real=real,
+                ordered=ordered,
+                covered=_covered_traits(self.sheet, ordered),
+                box_traits=box_traits,
+                parts=_species_parts(self.claims.species, [*ordered, *box_traits]),
+            )
+        return layout
+
+    def _compose(
+        self, shows: Callable[[str], bool] | None, *, through_clothing: bool
+    ) -> Appearance:
+        """The face for one reveal. ``shows`` None means the viewer revealed nothing."""
+        face = self._layers
+        layout = self._layout(compared=shows is not None)
+        real_claimed: FaceClaims | None = None
+        if shows is not None:
+            real_claimed = (
+                _sheet_claims(self.sheet, self._body, set())
+                if through_clothing
+                else self._real_claims_under_clothing
+            )
+        reading = _Reading(
+            visible={
+                trait_id: item.presented()
+                for trait_id, item in self._filled.items()
+                if trait_id not in face.hidden and trait_id not in layout.covered
+            },
+            real=layout.real if shows is not None else {},
+            covered=layout.covered,
+            hidden=face.hidden,
+            shows=shows,
+            through_clothing=through_clothing,
+        )
+        extras, oddities = _feature_lines(layout.ordered, layout.parts, reading)
+        return Appearance(
+            box=[
+                *_field_lines(self.claims, real_claimed, shows),
+                *_box_trait_lines(layout.box_traits, layout.parts, reading),
+                *extras,
+            ],
+            oddities=oddities,
+            traits=list(reading.visible.values()),
+            claims=self.claims,
+        )
+
+    def appearance(self, reveal: AppearanceReveal = NOTHING_REVEALED) -> Appearance:
+        """What a viewer who revealed ``reveal`` reads of the face."""
+        asked = reveal.everything or bool(reveal.keys)
+        return self._compose(reveal.shows if asked else None, through_clothing=reveal.everything)
+
+    @cached_property
+    def scar_marks(self) -> list[_Mark]:
+        """The Mage Scars and corruption marks the face bears."""
+        from world.magic.services.sight_reading import read_marks  # noqa: PLC0415
+
+        return read_marks(self.sheet, self.persona, read_pronouns=lambda: self.pronouns)
+
+    @cached_property
+    def revealable_keys(self) -> frozenset[str]:
+        """The detail keys a look could still turn up (``revealable_detail_keys``)."""
+        from world.forms.services.markings import revealable_marking_keys  # noqa: PLC0415
+        from world.magic.services.sight_reading import revealable_scar_keys  # noqa: PLC0415
+
+        appearance = self._compose(lambda _key: True, through_clothing=False)
+        return (
+            revealable_scar_keys(self.sheet, marks=self.scar_marks)
+            | revealable_marking_keys(self.sheet, persona=self.persona)
+            | frozenset(
+                [line.key for line in appearance.box if line.real]
+                + [line.key for line in appearance.oddities if line.revealed]
+            )
+        )
+
+
 def resolve_appearance(
     sheet: CharacterSheet,
     *,
@@ -681,19 +778,14 @@ def resolve_appearance(
 ) -> Appearance:
     """What a viewer who revealed ``reveal`` reads of this character.
 
+    A caller that also asks what a look could turn up uses one ``FaceRead`` for both.
+
     Args:
         sheet: the character looked at.
         reveal: what this viewer turned up. The default is a viewer who passed nothing.
         persona: the face being looked at; the character's active persona when None.
     """
-    persona = persona or _active_persona(sheet)
-    asked = reveal.everything or bool(reveal.keys)
-    return _view(
-        sheet,
-        persona,
-        shows=reveal.shows if asked else None,
-        through_clothing=reveal.everything,
-    )
+    return FaceRead(sheet, persona).appearance(reveal)
 
 
 def revealable_detail_keys(
@@ -704,19 +796,7 @@ def revealable_detail_keys(
     Server side only: sending the keys to a viewer would say that something is hidden.
     A hidden Mage Scar counts, and so does a hidden marking.
     """
-    from world.forms.services.markings import revealable_marking_keys  # noqa: PLC0415
-    from world.magic.services.sight_reading import revealable_scar_keys  # noqa: PLC0415
-
-    face = persona or _active_persona(sheet)
-    appearance = _view(sheet, face, shows=lambda _key: True, through_clothing=False)
-    return (
-        revealable_scar_keys(sheet, persona=face)
-        | revealable_marking_keys(sheet, persona=face)
-        | frozenset(
-            [line.key for line in appearance.box if line.real]
-            + [line.key for line in appearance.oddities if line.revealed]
-        )
-    )
+    return FaceRead(sheet, persona).revealable_keys
 
 
 def shown_claims(sheet: CharacterSheet, *, persona: Persona | None = None) -> FaceClaims:

@@ -6,7 +6,8 @@ which details a success shows is drawn from that row, so reading it again gives 
 answer.
 
 For whoever shows a character to someone (look, glance, the sheet), pass the returned
-``AppearanceReveal`` to ``resolve_appearance``:
+``AppearanceReveal`` to ``resolve_appearance``. Pass them the ``FaceRead`` the render
+composes from, so the face is read once:
 
 - ``look_reveal`` for a look the player chose: rolls once, when there is something to reveal.
 - ``glance_reveal`` for every other read: never rolls and writes nothing.
@@ -31,7 +32,7 @@ from core_management.permissions import is_staff_observer
 from world.checks.perception_services import perception_check_type, resolve_perception_check
 from world.forms.constants import LookResultKind
 from world.forms.models import CharacterForm, LookOutcomeAward, LookResult
-from world.forms.services.appearance import revealable_detail_keys
+from world.forms.services.appearance import FaceRead
 from world.forms.services.identification import disguise_sight_ease, presented_disguise_kind
 from world.forms.types import NOTHING_REVEALED, AppearanceReveal
 from world.progression.services.skill_development import get_character_path_level
@@ -131,7 +132,10 @@ def drawn_detail_keys(keys: Iterable[str], *, success_level: int, seed: str) -> 
     Each key is drawn on its own from ``seed``, so the same roll always shows the same
     details, in any process, and a higher chance only adds to them.
     """
-    chance = chance_for_success_level(success_level)
+    return _draw(keys, chance=chance_for_success_level(success_level), seed=seed)
+
+
+def _draw(keys: Iterable[str], *, chance: int, seed: str) -> frozenset[str]:
     if not chance:
         return frozenset()
     return frozenset(
@@ -152,8 +156,17 @@ def _stored_reveal(result: LookResult, keys: Iterable[str]) -> AppearanceReveal:
     )
 
 
-def glance_reveal(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> AppearanceReveal:
-    """What an earlier look found about the face worn now. Never rolls (call 89)."""
+def glance_reveal(
+    viewer_sheet: CharacterSheet,
+    target_sheet: CharacterSheet,
+    *,
+    face: FaceRead | None = None,
+) -> AppearanceReveal:
+    """What an earlier look found about the face worn now. Never rolls (call 89).
+
+    ``face`` is the target's face worn now, from a caller that renders it. A roll that
+    shows nothing reads nothing of the face.
+    """
     if sees_everything(viewer_sheet, target_sheet):
         return SEES_EVERYTHING
     key = look_key(viewer_sheet, target_sheet)
@@ -162,10 +175,21 @@ def glance_reveal(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) ->
     stored = key.stored(LookResultKind.LOOK)
     if stored is None:
         return NOTHING_REVEALED
-    return _stored_reveal(stored, revealable_detail_keys(target_sheet, persona=key.persona))
+    chance = chance_for_success_level(stored.success_level)
+    if not chance:
+        return NOTHING_REVEALED
+    face = face or FaceRead(target_sheet, key.persona)
+    return AppearanceReveal(
+        keys=_draw(face.revealable_keys, chance=chance, seed=f"look:{stored.pk}")
+    )
 
 
-def look_reveal(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> AppearanceReveal:
+def look_reveal(
+    viewer_sheet: CharacterSheet,
+    target_sheet: CharacterSheet,
+    *,
+    face: FaceRead | None = None,
+) -> AppearanceReveal:
     """What a look shows ``viewer_sheet``, rolling once if there is something to reveal.
 
     The roll is Perception at Normal for the target's level, eased by the viewer's eye for
@@ -177,7 +201,8 @@ def look_reveal(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> A
     key = look_key(viewer_sheet, target_sheet)
     if key is None:
         return NOTHING_REVEALED
-    revealable = revealable_detail_keys(target_sheet, persona=key.persona)
+    face = face or FaceRead(target_sheet, key.persona)
+    revealable = face.revealable_keys
     if not revealable:
         return NOTHING_REVEALED
     stored = key.stored(LookResultKind.LOOK)
@@ -208,6 +233,7 @@ def sight_reveal(
     *,
     success_level: int,
     draw_seed: int,
+    face: FaceRead | None = None,
 ) -> AppearanceReveal:
     """What the one look a cast sight answers shows (calls 90, 91).
 
@@ -220,18 +246,19 @@ def sight_reveal(
         success_level: how well the cast succeeded (``ConditionInstance.cast_success_level``).
         draw_seed: a number that stays the same for this sight, such as the pk of its
             ``ConditionInstance``, so asking twice draws the same details.
+        face: the target's face worn now, from a caller that renders it.
     """
-    earlier = glance_reveal(viewer_sheet, target_sheet)
+    face = face or FaceRead(target_sheet)
+    earlier = glance_reveal(viewer_sheet, target_sheet, face=face)
     if earlier.everything:
         return earlier
     key = look_key(viewer_sheet, target_sheet)
     if key is None:
         return earlier
-    drawn = drawn_detail_keys(
-        revealable_detail_keys(target_sheet, persona=key.persona),
-        success_level=success_level,
-        seed=f"sight:{draw_seed}:{key.persona.pk}",
-    )
+    chance = chance_for_success_level(success_level)
+    if not chance:
+        return earlier
+    drawn = _draw(face.revealable_keys, chance=chance, seed=f"sight:{draw_seed}:{key.persona.pk}")
     return AppearanceReveal(keys=earlier.keys | drawn)
 
 

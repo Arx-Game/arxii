@@ -26,7 +26,9 @@ whole; true nature draws hidden details by the success level (``sight_reveal``).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache, partial
 from typing import TYPE_CHECKING
 
 from django.db.models import Q
@@ -36,6 +38,7 @@ from world.conditions.services import active_condition_instances_by_sheet
 from world.conditions.sight import active_sight, cast_sights
 from world.conditions.types import ActiveSight, SightGrant, sight_grants
 from world.forms.models import ConcealmentLevel, HiddenFeature
+from world.forms.services.appearance import FaceRead, worn_overlay
 from world.forms.services.looks import glance_reveal, sight_reveal
 from world.forms.types import NOTHING_REVEALED, AppearanceReveal, OddityLine
 from world.items.services.appearance import covered_regions
@@ -96,9 +99,11 @@ class _Mark:
         return OddityLine(self.key, self.eye_line, revealed=self.hidden or self.covered)
 
 
-def _filled(text: str, name: str, pronouns: PronounsData) -> str:
-    """``text`` filled for the persona; as typed when it cannot be filled."""
-    line = fill_persona_line(text, name, pronouns)
+def _filled(text: str, name: str, read_pronouns: Callable[[], PronounsData]) -> str:
+    """``text`` filled for the persona; as typed when it cannot be filled or has no slot."""
+    if "{" not in text and "}" not in text:
+        return text.strip()
+    line = fill_persona_line(text, name, read_pronouns())
     return text.strip() if line is None else line
 
 
@@ -109,10 +114,16 @@ def _presented_persona(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
-def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]:
+def read_marks(
+    sheet: CharacterSheet,
+    persona: Persona | None = None,
+    *,
+    read_pronouns: Callable[[], PronounsData] | None = None,
+) -> list[_Mark]:
     """The Mage Scars and corruption marks ``sheet`` bears, oldest first.
 
-    ``persona`` is the face read; without one it is the face worn now.
+    ``persona`` is the face read; without one it is the face worn now. ``read_pronouns``
+    gives the pronouns the face goes by; they are asked for only when a line has a slot.
     """
     instances = sorted(
         (i for i in active_condition_instances_by_sheet([sheet.pk]) if i.resolved_at is None),
@@ -131,8 +142,6 @@ def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]
     if not templates or persona is None:
         return []
 
-    from world.forms.services.appearance import worn_overlay  # noqa: PLC0415
-
     overlay = worn_overlay(sheet, persona)
     boxes = Q(box__persona=persona)
     if overlay is not None:
@@ -149,7 +158,8 @@ def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]
         for condition_id, template in templates.items()
     }
     covered = covered_regions(sheet.character) if any(spots.values()) else set()
-    pronouns = persona_pronouns(persona)
+    # Asked at most once, and only if some line has a slot to fill.
+    pronouns = cache(read_pronouns or partial(persona_pronouns, persona))
 
     marks = []
     for instance in instances:
@@ -181,14 +191,19 @@ def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]
 
 
 def scar_oddity_lines(
-    sheet: CharacterSheet, *, reveal: AppearanceReveal = NOTHING_REVEALED
+    sheet: CharacterSheet,
+    *,
+    reveal: AppearanceReveal = NOTHING_REVEALED,
+    face: FaceRead | None = None,
 ) -> list[OddityLine]:
     """The Mage Scar lines the eye of a viewer with ``reveal`` reads of ``sheet``.
 
     ``revealed`` marks a line only that viewer's reveal shows. The owner and staff pass a
     reveal with ``everything``; a scar that marks no body still reads nothing to them.
+    ``face`` is the face worn now, from a caller that has read it.
     """
-    lines = (mark.oddity(reveal) for mark in _marks(sheet))
+    marks = face.scar_marks if face is not None else read_marks(sheet)
+    lines = (mark.oddity(reveal) for mark in marks)
     return [line for line in lines if line is not None]
 
 
@@ -197,21 +212,25 @@ def scar_eye_lines(sheet: CharacterSheet) -> dict[int, str]:
 
     Keyed by the scar's condition template id. Cover is not applied here.
     """
-    return {mark.condition_id: mark.eye_line for mark in _marks(sheet)}
+    return {mark.condition_id: mark.eye_line for mark in read_marks(sheet)}
 
 
 def revealable_scar_keys(
-    sheet: CharacterSheet, *, persona: Persona | None = None
+    sheet: CharacterSheet,
+    *,
+    persona: Persona | None = None,
+    marks: list[_Mark] | None = None,
 ) -> frozenset[str]:
     """The keys of the scars a look could still turn up: those the face hides.
 
-    ``persona`` is the face looked at; without one it is the face worn now.
+    ``persona`` is the face looked at; without one it is the face worn now. ``marks`` are
+    that face's marks, from a caller that has read them.
 
     Server side only: sending the keys to a viewer would say that something is hidden.
     """
     return frozenset(
         mark.key
-        for mark in _marks(sheet, persona)
+        for mark in (read_marks(sheet, persona) if marks is None else marks)
         if mark.hidden and mark.seen_unaided and mark.eye_line
     )
 
@@ -235,14 +254,16 @@ def reads_perks(sight: ActiveSight) -> bool:
     return _source(sight, SightGrant.PERKS) is not None
 
 
-def _reveal(
-    sight: ActiveSight, viewer_sheet: CharacterSheet, target_sheet: CharacterSheet
-) -> AppearanceReveal:
+def _reveal(sight: ActiveSight, viewer_sheet: CharacterSheet, face: FaceRead) -> AppearanceReveal:
     source = _source(sight, SightGrant.TRUE_NATURE)
     if source is None:
-        return glance_reveal(viewer_sheet, target_sheet)
+        return glance_reveal(viewer_sheet, face.sheet, face=face)
     return sight_reveal(
-        viewer_sheet, target_sheet, success_level=_level(source), draw_seed=source.pk
+        viewer_sheet,
+        face.sheet,
+        success_level=_level(source),
+        draw_seed=source.pk,
+        face=face,
     )
 
 
@@ -251,10 +272,12 @@ def read_with_sight(
     target_sheet: CharacterSheet,
     *,
     sight: ActiveSight | None = None,
+    face: FaceRead | None = None,
 ) -> SightRead | None:
     """What the sights up on the viewer add to a look at ``target_sheet``; None with none up.
 
-    Pass ``sight`` when ``active_sight`` was already read. The caller has established that
+    Pass ``sight`` when ``active_sight`` was already read, and ``face`` to share one reading
+    of the target's face with the rest of the look. The caller has established that
     the viewer can see the target, and calls ``consume_sight`` after it has rendered, and
     only for a look the player chose at a character. A viewer with no cast sight up who
     also makes a look roll calls this after the roll, so ``reveal`` includes it.
@@ -263,7 +286,8 @@ def read_with_sight(
         sight = active_sight(viewer_sheet)
     if not sight:
         return None
-    reveal = _reveal(sight, viewer_sheet, target_sheet)
+    face = face or FaceRead(target_sheet)
+    reveal = _reveal(sight, viewer_sheet, face)
 
     aura = ""
     if _source(sight, SightGrant.AURA) is not None:
@@ -274,15 +298,14 @@ def read_with_sight(
     if _source(sight, SightGrant.SCAR_DETAIL) is not None:
         scars = [
             SightScarLine(eye_line=mark.eye_line, sight_line=mark.sight_line)
-            for mark in _marks(target_sheet)
+            for mark in face.scar_marks
             if not mark.kept_from(reveal) and (mark.eye_line or mark.sight_line)
         ]
 
     perks = []
-    if reads_perks(sight):
-        persona = _presented_persona(target_sheet)
-        if persona is not None:
-            perks = shown_perk_text(persona, persona.name).sight_lines
+    persona = face.persona
+    if reads_perks(sight) and persona is not None:
+        perks = shown_perk_text(persona, persona.name, pronouns=face.pronouns).sight_lines
 
     return SightRead(
         reveal=reveal,

@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from flows.object_states.base_state import BaseState
     from typeclasses.types import ArxTypeclass
     from world.character_sheets.models import CharacterSheet
+    from world.forms.services.appearance import FaceRead
     from world.items.models import ItemInstance
     from world.magic.types.sight import SightRead
 
@@ -234,7 +235,7 @@ def _character_look_data(parts: CharacterLookParts) -> dict[str, Any]:
 
 
 def _chosen_look_reveal(
-    viewer_sheet: CharacterSheet, target_sheet: CharacterSheet
+    viewer_sheet: CharacterSheet, face: FaceRead
 ) -> tuple[AppearanceReveal, SightRead | None]:
     """What a look the player chose shows, and what a sight up adds to it.
 
@@ -247,13 +248,14 @@ def _chosen_look_reveal(
     from world.forms.services.looks import look_reveal, sees_everything  # noqa: PLC0415
     from world.magic.services.sight_reading import read_with_sight  # noqa: PLC0415
 
+    target_sheet = face.sheet
     sight = active_sight(viewer_sheet)
     if sees_everything(viewer_sheet, target_sheet):
         sight = lasting_sight(sight)
     rolled = NOTHING_REVEALED
     if not cast_sights(sight):
-        rolled = look_reveal(viewer_sheet, target_sheet)
-    read = read_with_sight(viewer_sheet, target_sheet, sight=sight)
+        rolled = look_reveal(viewer_sheet, target_sheet, face=face)
+    read = read_with_sight(viewer_sheet, target_sheet, sight=sight, face=face)
     if read is None:
         return rolled, None
     if read.replaces_roll:
@@ -326,6 +328,7 @@ def _render_character_look(
     """
     from actions.definitions.examine_extras import gather_examine_extras  # noqa: PLC0415
     from world.conditions.sight import consume_sight  # noqa: PLC0415
+    from world.forms.services.appearance import FaceRead  # noqa: PLC0415
 
     if validate_target is not None and not validate_target():
         return ActionResult(success=False, message=UNAVAILABLE)
@@ -333,10 +336,12 @@ def _render_character_look(
     if extras.cancelled:
         return ActionResult(success=True, message="")
     viewer_sheet = actor.character_sheet
+    # One reading of the face for this look: the roll, the sight and the render share it.
+    face = FaceRead(target.character_sheet)
     reveal, read = NOTHING_REVEALED, None
     if viewer_sheet is not None:
-        reveal, read = _chosen_look_reveal(viewer_sheet, target.character_sheet)
-    parts = target_state.appearance_parts(looker_state, reveal=reveal)
+        reveal, read = _chosen_look_reveal(viewer_sheet, face)
+    parts = target_state.appearance_parts(looker_state, reveal=reveal, face=face)
     assert parts is not None  # noqa: S101 - the caller sends only a character with a sheet
     parts = replace(parts, extras=list(extras.sections))
     if read is not None:

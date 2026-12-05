@@ -1939,7 +1939,8 @@ shapeshift lifecycle.
   `switch_form(character, target_form)`, `revert_to_true_form(character)`,
   `get_presented_appearance(character)` (a thin name over the one appearance resolver),
   `resolve_appearance(sheet, *, reveal, persona)` / `revealable_detail_keys` / `presented_traits`
-  / `real_traits` (`services/appearance.py`, #5403, ADR-5403-A), `look_reveal` / `glance_reveal`
+  / `real_traits` / `FaceRead` (one reading of a face per render)
+  (`services/appearance.py`, #5403, ADR-5403-A), `look_reveal` / `glance_reveal`
   / `sight_reveal` (`services/looks.py`, one roll per face per scene or day), `edit_details` /
   `read_details_editor` (`services/details_editor.py`, `/api/forms/details-box/`),
   `change_appearance(..., blend=)` (#2632 — blend ADDS the color: composite value +
