@@ -2475,7 +2475,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         if quirks is not None:
             value[DRAFT_QUIRKS_KEY] = self._validate_quirks(quirks)
 
-        self._validate_actor_sheet(value)
+        self._validate_final_touches_answers(value)
         return value
 
     @staticmethod
@@ -2626,13 +2626,9 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                 {TECHNIQUE_PERSONALIZATIONS_KEY: exc.user_message}
             ) from exc
 
-    def _validate_actor_sheet(self, data: dict) -> None:
-        """The Actor's Sheet keys (#3621): three answers, the enemy pick, the Introductions."""
-        from world.character_creation.constants import ACTOR_SHEET_QUESTIONS  # noqa: PLC0415
-
-        for key, _copy_key in ACTOR_SHEET_QUESTIONS:
-            if key in data and not isinstance(data[key], str):
-                raise serializers.ValidationError({key: "Must be text."})
+    def _validate_final_touches_answers(self, data: dict) -> None:
+        """The Final Touches keys (#3621): the enemy pick, the Introductions and the
+        answers the held cards ask for."""
         if data.get("enemy") is not None:
             self._validate_enemy_pick(data["enemy"])
         if data.get("introductions") is not None:
@@ -3268,9 +3264,6 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
                 "id": None,
                 "first_name": obj.character_name or "Unknown",
                 "description": "",
-                "never_do": "",
-                "protect": "",
-                "fear": "",
                 "background": "",
                 "species": None,
                 "area": None,
@@ -3284,9 +3277,6 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             "id": draft.id,
             "first_name": draft.draft_data.get("first_name", ""),
             "description": draft.draft_data.get("description", ""),
-            "never_do": draft.draft_data.get("never_do", ""),
-            "protect": draft.draft_data.get("protect", ""),
-            "fear": draft.draft_data.get("fear", ""),
             "background": draft.draft_data.get("background", ""),
             "species": draft.selected_species.name if draft.selected_species else None,
             "area": draft.selected_area.name if draft.selected_area else None,

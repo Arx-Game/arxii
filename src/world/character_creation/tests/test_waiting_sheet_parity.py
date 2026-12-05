@@ -277,7 +277,6 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
             concept="A doorwarden with a past",
             quote="Mind the step.",
             background="Raised over a tavern.",
-            never_do="Betray a guest",
             form_traits={hair.name: hair_option.pk, eyes.name: eyes_option.pk},
             # The hair is described and the eyes are not.
             form_trait_descriptors={hair.name: "red as a fox"},

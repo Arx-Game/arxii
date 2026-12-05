@@ -100,9 +100,6 @@ class ProfileAdmin(admin.ModelAdmin):
         "concept",
         "real_concept",
         "quote",
-        "never_do",
-        "protect",
-        "fear",
         "background",
         "obituary",
         # Lineage moved to Profile (#1270 slice 3) — edit it here.

@@ -1753,9 +1753,6 @@ class TestStorySection(TestCase):
         cls.sheet = CharacterSheetFactory(
             character=cls.character,
             background="Born under a blood moon.",
-            never_do="Speak first.",
-            protect="The archive.",
-            fear="Open water.",
         )
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
         RosterTenureFactory(
@@ -1788,15 +1785,15 @@ class TestStorySection(TestCase):
         story = self._get_story()
         assert story["background"] == "Born under a blood moon."
 
-    def test_actor_sheet_answers(self) -> None:
-        """The three answers come from the presented profile (#3621)."""
+    def test_actor_sheet_block(self) -> None:
+        """The block carries the enemy and the Introductions, and no longer the three
+        answers (#3621, #5381)."""
         url = f"/api/character-sheets/{self.character.pk}/"
         response = self.client.get(url)
         assert response.status_code == 200
         block = response.data["actor_sheet"]
-        assert block["never_do"] == "Speak first."
-        assert block["protect"] == "The archive."
-        assert block["fear"] == "Open water."
+        assert set(block) == {"enemy_public_line", "enemy", "introductions"}
+        assert block["enemy_public_line"] == ""
         assert block["enemy"] is None
         assert block["introductions"] == []
 
@@ -1811,7 +1808,6 @@ class TestStoryEmpty(TestCase):
         CharacterSheetFactory(
             character=cls.character,
             background="",
-            never_do="",
         )
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
         RosterTenureFactory(
@@ -1831,7 +1827,6 @@ class TestStoryEmpty(TestCase):
         assert response.status_code == 200
         story = response.data["story"]
         assert story["background"] == ""
-        assert response.data["actor_sheet"]["never_do"] == ""
 
 
 class TestGoalsSection(TestCase):
@@ -2791,7 +2786,6 @@ class TestCharacterSheetQueryCount(TestCase):
             true_height_inches=68,
             additional_desc="Fully described.",
             background="Full background.",
-            never_do="Full never.",
         )
 
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)
@@ -3145,7 +3139,6 @@ class TestPrefetchCompleteness(TestCase):
             true_height_inches=70,
             additional_desc="Described.",
             background="PF background.",
-            never_do="PF never.",
         )
 
         cls.roster_entry = RosterEntryFactory(character_sheet__character=cls.character)

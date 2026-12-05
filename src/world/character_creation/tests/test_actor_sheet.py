@@ -1,10 +1,9 @@
 """The Actor's Sheet (#3621): pricing, offers, and what finalize writes.
 
-Three answers on the profile, numbered goals with a horizon, one priced enemy (a person
-by power or a group by reach, at a degree) that seeds the group's opinion, marks the
-character at the worst two degrees, and seeds heat where the character starts; and the
-three Introductions as white journals, the Whispers' lines as Level-1 secrets with
-gossip heat.
+Numbered goals with a horizon, one priced enemy (a person by power or a group by reach,
+at a degree) that seeds the group's opinion, marks the character at the worst two
+degrees, and seeds heat where the character starts; and the three Introductions as
+white journals, the Whispers' lines as Level-1 secrets with gossip heat.
 """
 
 from django.test import TestCase
@@ -257,9 +256,6 @@ class ActorSheetFinalizeTests(FinalizationTestMixin, TestCase):
 
     def _full_draft(self, **extra):
         data = {
-            "never_do": "Tell a house what its servants say about it.",
-            "protect": "Tessaline.",
-            "fear": "Being counted.",
             "goals": [
                 {
                     "title": "Pay",
@@ -305,10 +301,6 @@ class ActorSheetFinalizeTests(FinalizationTestMixin, TestCase):
         draft = self._full_draft()
         character = finalize_character(draft, add_to_roster=True)
         sheet = character.sheet_data
-
-        assert sheet.never_do == "Tell a house what its servants say about it."
-        assert sheet.protect == "Tessaline."
-        assert sheet.fear == "Being counted."
 
         goals = list(CharacterGoal.objects.filter(character=sheet).order_by("horizon", "ordinal"))
         assert [(g.horizon, g.ordinal, g.title, g.description, g.points) for g in goals] == [
@@ -396,7 +388,7 @@ class ActorSheetFinalizeTests(FinalizationTestMixin, TestCase):
         draft = self._create_base_draft()
         character = finalize_character(draft, add_to_roster=True)
         sheet = character.sheet_data
-        assert sheet.never_do == ""
+        assert not CharacterGoal.objects.filter(character=sheet).exists()
         assert not CharacterEnemy.objects.filter(character=sheet).exists()
         assert not JournalEntry.objects.filter(author=sheet).exists()
         assert not Secret.objects.filter(subject_sheet=sheet).exists()

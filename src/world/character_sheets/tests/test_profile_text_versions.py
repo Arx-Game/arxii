@@ -33,13 +33,13 @@ class UpdateProfileTextTests(TestCase):
         assert self.profile.background == "Reforged by the siege."
 
     def test_empty_original_creates_single_version(self):
-        self.profile.fear = ""
-        self.profile.save(update_fields=["fear"])
+        self.profile.obituary = ""
+        self.profile.save(update_fields=["obituary"])
 
-        update_profile_text(self.profile, ProfileTextField.FEAR, "Newly warm.")
+        update_profile_text(self.profile, ProfileTextField.OBITUARY, "Newly warm.")
 
         count = ProfileTextVersion.objects.filter(
-            profile=self.profile, field=ProfileTextField.FEAR
+            profile=self.profile, field=ProfileTextField.OBITUARY
         ).count()
         assert count == 1
 

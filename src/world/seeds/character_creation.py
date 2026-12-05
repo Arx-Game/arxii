@@ -453,27 +453,11 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     "identity_name_heading": "Name",
     "identity_concept_heading": "Concept",
     "identity_quote_heading": "Quote",
-    # The cards picked on Identity (#5255): the block's heading, between quote and worship.
-    "identity_personality_heading": "Personality",
     "identity_worship_heading": "Worship",
-    # The Actor's Sheet (#3621): the three questions and their example lines, the
-    # reviewer's own wording. The set is fixed in code (ACTOR_SHEET_QUESTIONS); the
-    # words are content.
-    # The Actor's Sheet's own offered distinctions (#3675 Task 15, #3709): one block
-    # under each question, headed by the plural noun for what it holds.
-    "finaltouches_rules_heading": "Rules",
-    "finaltouches_devotions_heading": "Devotions",
-    "finaltouches_fears_heading": "Fears",
-    "finaltouches_never_do_prompt": "What would you never do?",
-    "finaltouches_never_do_example": "Ex. Betray a secret. Break a vow. Make a pun.",
-    "finaltouches_protect_prompt": "What would you protect at all costs?",
-    "finaltouches_protect_example": (
-        "Ex. Family. Party members. My fortune. My stunning good looks."
-    ),
-    "finaltouches_fear_prompt": "What are you deathly afraid of?",
-    "finaltouches_fear_example": (
-        "Ex. Being trapped in an unending boring conversation. Drowning. Social ruin. Turtles."
-    ),
+    # The personality cards (#5381): the heading of the one grid on Final Touches. The
+    # word is the one the Identity stage's block carried (#5255) before the cards moved;
+    # the three questions the stage asked, and their copy, were removed by #5381.
+    "finaltouches_personality_heading": "Personality",
     "finaltouches_goals_heading": "Goals",
     "finaltouches_short_term_heading": "Short term goals",
     "finaltouches_long_term_heading": "Long term goals",

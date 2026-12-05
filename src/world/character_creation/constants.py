@@ -576,17 +576,9 @@ ENEMY_HEAT_PIN_DAYS = 30  # at destroy the heat is pinned (decay-exempt) this lo
 # with a like, a hang-up or a goal made a rumor (#5381).
 WHISPERS_SEED_HEAT = PLAYER_RUMOR_SEED_HEAT
 
-# The three questions of the Actor's Sheet, in order: (draft_data key, copy key stem).
 #: A ``CGExplanation`` key with this ending is a heading. A heading finds its help entry by
 #: its own words (#5346), so rewording one renames that entry.
 CG_HEADING_KEY_SUFFIX = "_heading"
-
-# The wording lives in CG copy (CG_EXPLANATION_COPY / CGExplanation rows); the set is fixed.
-ACTOR_SHEET_QUESTIONS: tuple[tuple[str, str], ...] = (
-    ("never_do", "finaltouches_never_do"),
-    ("protect", "finaltouches_protect"),
-    ("fear", "finaltouches_fear"),
-)
 
 # The Introductions (#3621): three white journals in the character's own voice. Frames and
 # questions are world-level copy; the defaults here seed CG_EXPLANATION_COPY and are the
@@ -604,9 +596,6 @@ OFFICIALLY_DEAD_FACE_NAME = "face_name"
 OFFICIALLY_DEAD_TEXT_FIELDS: tuple[str, ...] = (
     "concept",
     "quote",
-    "never_do",
-    "protect",
-    "fear",
     "background",
 )
 # Jailbird's crime (#4846, slice 5 of #4813): the answer to ``FinalTouchesPrompt.CRIME``. The

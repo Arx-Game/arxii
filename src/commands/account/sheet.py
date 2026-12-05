@@ -195,8 +195,8 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         # Quote
         output.extend(self._build_quote_section(sheet_data))
 
-        # The Actor's Sheet answers and Background
-        output.extend(self._build_actor_sheet_background(sheet_data))
+        # Background
+        output.extend(self._build_background(sheet_data))
 
         # Staff-only sections
         if self._account().is_staff:
@@ -328,24 +328,10 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         output.append("")
         return output
 
-    def _build_actor_sheet_background(self, sheet_data: Any) -> list[str]:
-        """Build the Actor's Sheet answers (#3621) and the background section."""
+    def _build_background(self, sheet_data: Any) -> list[str]:
+        """Build the background section."""
         output = []
         TRUNCATE_SUFFIX_LENGTH = 3  # "..."
-
-        # The three answers, each on its own line under its question.
-        answers = (
-            ("Would never", sheet_data.never_do),
-            ("Protects at all costs", sheet_data.protect),
-            ("Deathly afraid of", sheet_data.fear),
-        )
-        present = [(label, text) for label, text in answers if text]
-        if present:
-            output.append("|wActor's Sheet|n")
-            output.append("-" * 13)
-            for label, text in present:
-                output.extend(self._wrap_text(f"{label}: {text}", width=78))
-            output.append("")
 
         # Background (condensed view)
         if sheet_data.background:

@@ -1618,24 +1618,19 @@ _ACTOR_SHEET_PREFETCH_RELATED: tuple[str | Prefetch, ...] = ()
 def _build_actor_sheet(
     sheet: CharacterSheet,
     *,
-    bio_profile: Profile | None,
     reveal_identity: bool,
     privileged: bool,
 ) -> ActorSheetSection:
     """The Actor's Sheet block (#3621).
 
-    The three answers read from the presented face's profile, so a cover persona shows
-    its own. The enemy and the Introductions are the real sheet's: the public line and
-    the entries show only when the presented identity is revealed (a mask must not leak
+    The enemy and the Introductions are the real sheet's: the public line and the
+    entries show only when the presented identity is revealed (a mask must not leak
     them), and the full enemy row only to the owner, staff and the assigned GM.
     """
     enemies = sheet.enemy_rows
     enemy = enemies[0] if enemies else None
     entries = sheet.introductions
     return ActorSheetSection(
-        never_do=bio_profile.never_do if bio_profile is not None else "",
-        protect=bio_profile.protect if bio_profile is not None else "",
-        fear=bio_profile.fear if bio_profile is not None else "",
         enemy_public_line=enemy.public_line if enemy is not None and reveal_identity else "",
         enemy=(
             EnemyEntry(
@@ -2675,7 +2670,6 @@ class CharacterSheetSerializer(serializers.Serializer):
             ),
             "actor_sheet": _build_actor_sheet(
                 sheet,
-                bio_profile=bio_profile,
                 reveal_identity=reveal_identity,
                 privileged=privileged,
             ),
@@ -2921,7 +2915,7 @@ def _staff_estate_rows(sheet: CharacterSheet) -> dict[str, Any]:
 
 
 #: The cover-bio fields a guise carries, in the order the editor shows them.
-GUISE_FIELDS = ("concept", "quote", "never_do", "protect", "fear", "background")
+GUISE_FIELDS = ("concept", "quote", "background")
 
 
 def _staff_group_rows(sheet: CharacterSheet) -> dict[str, Any]:
@@ -3097,9 +3091,6 @@ class StaffEditSerializer(serializers.Serializer):
     concept = serializers.CharField(allow_blank=True, required=False, max_length=255)
     real_concept = serializers.CharField(allow_blank=True, required=False, max_length=255)
     quote = serializers.CharField(allow_blank=True, required=False)
-    never_do = serializers.CharField(allow_blank=True, required=False)
-    protect = serializers.CharField(allow_blank=True, required=False)
-    fear = serializers.CharField(allow_blank=True, required=False)
     obituary = serializers.CharField(allow_blank=True, required=False)
     glimpse = serializers.CharField(allow_blank=True, required=False)
     name = serializers.CharField(required=False, max_length=255)

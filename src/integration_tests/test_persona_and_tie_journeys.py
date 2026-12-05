@@ -33,7 +33,7 @@ from world.societies.membership_services import active_membership_for_persona
 from world.societies.models import OrganizationMembership, OrganizationReputation
 from world.societies.types import FAVORED_FLOOR, ReputationTier
 
-FACE = {"face_name": "Cambria", "concept": "A widow lately arrived", "quote": "", "never_do": ""}
+FACE = {"face_name": "Cambria", "concept": "A widow lately arrived", "quote": ""}
 SOBRIQUET = {"face_name": "The Lamplighter", "background": "Known in three cellars."}
 
 

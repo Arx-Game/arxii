@@ -50,7 +50,6 @@ from typing import TYPE_CHECKING, Any, cast
 from django.utils import timezone
 
 from world.character_creation.constants import (
-    ACTOR_SHEET_QUESTIONS,
     ALTER_EGO_KEY,
     BACKGROUND_KEY,
     ENEMY_REPUTATION_SEED,
@@ -1393,16 +1392,13 @@ def _quirks(plan: _Plan) -> list[QuirkEntry]:
 
 
 def _actor_sheet(plan: _Plan) -> ActorSheetSection:
-    """Mirrors ``_build_actor_sheet`` for the owner: the three answers, the enemy
-    ``resolve_enemy`` prices (``_create_enemy``) and the Introductions
-    (``planned_introductions``)."""
+    """Mirrors ``_build_actor_sheet`` for the owner: the enemy ``resolve_enemy`` prices
+    (``_create_enemy``) and the Introductions (``planned_introductions``)."""
     from world.character_creation.enemies import resolve_enemy  # noqa: PLC0415
     from world.character_creation.services import planned_introductions  # noqa: PLC0415
     from world.character_sheets.types import EnemyKind  # noqa: PLC0415
     from world.societies.models import Organization  # noqa: PLC0415
 
-    data = plan.draft.draft_data
-    answers = {key: str(data.get(key) or "") for key, _copy in ACTOR_SHEET_QUESTIONS}
     resolved = resolve_enemy(plan.draft)
     enemy = None
     if resolved is not None:
@@ -1428,9 +1424,6 @@ def _actor_sheet(plan: _Plan) -> ActorSheetSection:
         )
     now = timezone.now().isoformat()
     return ActorSheetSection(
-        never_do=answers.get("never_do", ""),
-        protect=answers.get("protect", ""),
-        fear=answers.get("fear", ""),
         enemy_public_line=enemy["public_line"] if enemy is not None else "",
         enemy=enemy,
         introductions=[

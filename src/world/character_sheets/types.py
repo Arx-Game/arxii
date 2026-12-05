@@ -512,12 +512,10 @@ class IntroductionEntry(TypedDict):
 
 
 class ActorSheetSection(TypedDict):
-    """The Actor's Sheet block (#3621): three answers, the enemy's public line, the
-    Introductions. ``enemy`` is the full row for a privileged viewer, else None."""
+    """The Actor's Sheet block (#3621): the enemy's public line and the Introductions.
+    ``enemy`` is the full row for a privileged viewer, else None. The three answers the
+    block once carried were removed by #5381."""
 
-    never_do: str
-    protect: str
-    fear: str
     enemy_public_line: str
     enemy: EnemyEntry | None
     introductions: list[IntroductionEntry]
@@ -810,14 +808,11 @@ class ProfileTextField(models.TextChoices):
     new member must match its Profile field name exactly. The one exception is
     ``DESCRIPTION``, the physical description, which lives on the sheet that owns
     the profile (``CharacterSheet.additional_desc``); ``update_profile_text`` routes
-    it there. Table update requests still offer only the four the player may ask
-    to change (``PLAYER_REQUESTABLE``).
+    it there. Table update requests still offer only the one the player may ask
+    to change (``PLAYER_REQUESTABLE_TEXT_FIELDS``).
     """
 
     BACKGROUND = "background", "Background"
-    NEVER_DO = "never_do", "What would you never do?"
-    PROTECT = "protect", "What would you protect at all costs?"
-    FEAR = "fear", "What are you deathly afraid of?"
     CONCEPT = "concept", "Concept"
     REAL_CONCEPT = "real_concept", "Real concept"
     QUOTE = "quote", "Quote"
@@ -829,14 +824,7 @@ class ProfileTextField(models.TextChoices):
 
 #: The prose fields a player may ask to change through a table update request (#2631);
 #: the rest are staff's to edit in place (#3988).
-PLAYER_REQUESTABLE_TEXT_FIELDS: frozenset[str] = frozenset(
-    {
-        ProfileTextField.BACKGROUND,
-        ProfileTextField.NEVER_DO,
-        ProfileTextField.PROTECT,
-        ProfileTextField.FEAR,
-    }
-)
+PLAYER_REQUESTABLE_TEXT_FIELDS: frozenset[str] = frozenset({ProfileTextField.BACKGROUND})
 
 
 class EnemyKind(models.TextChoices):

@@ -24,7 +24,6 @@ from rest_framework import serializers
 from evennia_extensions.cached_property import pop_cached_rows
 from evennia_extensions.models import PlayerData
 from world.character_creation.constants import (
-    ACTOR_SHEET_QUESTIONS,
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
     AGE_MIN,
@@ -534,8 +533,8 @@ def _write_actor_sheet(
     persona: Persona,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the placed character, for its start room
 ) -> None:
-    """The Actor's Sheet's finalize writes beyond the profile answers and goals (#3621),
-    then the likes and hang-ups and who can see each goal (#5381)."""
+    """The Actor's Sheet's finalize writes beyond the goals (#3621): the enemy and the
+    Introductions, then the likes and hang-ups and who can see each goal (#5381)."""
     _create_enemy(draft, sheet, persona, character)
     _write_introductions(draft, sheet, persona, character)
     _write_entry_visibility(draft, sheet)
@@ -1700,11 +1699,8 @@ def _set_descriptive_text(sheet: CharacterSheet, draft: CharacterDraft) -> bool:
     background = draft_data.get(BACKGROUND_KEY)
     if isinstance(background, str) and background.strip():
         profile.background = background.strip()
-    # The Actor's Sheet answers (#3621), like concept and quote: set directly at CG; the
-    # versioned write path takes over on the first post-CG edit.
-    for key, _copy_key in ACTOR_SHEET_QUESTIONS:
-        if draft_data.get(key):
-            setattr(profile, key, draft_data[key])
+    # Concept and quote are set directly at CG; the versioned write path takes over on
+    # the first post-CG edit.
     if draft_data.get("concept"):
         profile.concept = draft_data["concept"]
     if draft_data.get("quote"):
@@ -1730,7 +1726,7 @@ def _apply_sheet_demographics(sheet: CharacterSheet, draft: CharacterDraft) -> N
     from a CharacterDraft and save it.
 
     Covers: gender/pronouns, age, species, family, tarot, heritage, origin realm,
-    descriptive text (description/background/the Actor's Sheet answers/concept/quote), and
+    descriptive text (description/background/concept/quote), and
     physical characteristics (height/build/weight).
     """
     _set_demographics(sheet, draft)
