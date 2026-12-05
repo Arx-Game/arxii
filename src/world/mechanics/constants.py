@@ -173,6 +173,18 @@ FAME_GAIN_TARGET_NAME = "general"
 # the points of the roll are not changed.
 CHECK_RANK_CATEGORY_NAME = "check_rank"
 CHECK_RANK_SOCIAL_TARGET_NAME = "social"
+# Development from a tagged check (#5381 ruling 53, the card Real Winners Quit and its
+# unnamed twin for a like: "The character gains development on a skill or specialization
+# they successfully check for a Hang-up. Each interaction gives 20 times (its nominations
+# plus 1), up to 100 times the character's level a week"). ``tagged_development`` holds one
+# flat number of development points for each kind of quirk: the points a successful roll
+# about that kind pays, once for the roll and once more for each player who nominated its
+# interaction. Paid in the weekly run, never at the roll, by
+# ``world.quirks.rewards.process_weekly_tagged_development``; an unauthored target reads
+# as 0 and pays nothing.
+TAGGED_DEVELOPMENT_CATEGORY_NAME = "tagged_development"
+TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME = "hang_up"
+TAGGED_DEVELOPMENT_LIKE_TARGET_NAME = "like"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -241,6 +253,8 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME),
     (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME),
     (CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME),
+    (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME),
+    (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_LIKE_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values

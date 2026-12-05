@@ -52,6 +52,13 @@ DRAFT_QUIRKS_KEY = "quirks"
 DEFAULT_REVERIE_HELD_LIMIT = 7
 DEFAULT_REVERIES_PER_WEEK = 1
 
+# Development from a tagged check (#5381 ruling 53; the card Real Winners Quit: "up to 100
+# times the character's level a week"). The default of
+# ``QuirkConfig.tagged_development_cap_per_level``: the most development the cards pay one
+# character in a game week, for each level of the character, across likes and hang-ups
+# together.
+DEFAULT_TAGGED_DEVELOPMENT_CAP_PER_LEVEL = 100
+
 # The crashout (#5381 rulings 25 and 26). The line is the owner's own wording and the only
 # thing a player is told: "You become more socially fatigued. <New state>." The new state
 # is the fatigue zone's own name (``FatigueZone``), and the word is "mentally" for the
@@ -68,3 +75,10 @@ CRASHOUT_POOL_WORDS: dict[str, str] = {
 # "hang-up", "goal"). It never names the entry itself, because staff read the XP record and
 # may not read a tag on a very private interaction (call 89).
 TAGGED_NOMINATION_DESCRIPTION = "Nominated for good RP about a {entry}"
+
+# What a card's development for a successful check about a like or a hang-up reads as in
+# the character's development record (#5381 ruling 53). ``{entry}`` is the quirk's kind in
+# small letters; a payment to a specialization also names it, because the record's own
+# column holds the parent skill.
+TAGGED_DEVELOPMENT_DESCRIPTION = "Successful check about a {entry}"
+TAGGED_DEVELOPMENT_SPECIALIZATION_DESCRIPTION = "Successful check about a {entry}: {name}"

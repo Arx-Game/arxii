@@ -25,6 +25,7 @@ from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.quirks.constants import (
     DEFAULT_REVERIE_HELD_LIMIT,
     DEFAULT_REVERIES_PER_WEEK,
+    DEFAULT_TAGGED_DEVELOPMENT_CAP_PER_LEVEL,
     QUIRK_NAME_MAX_LENGTH,
     EntryKind,
     QuirkKind,
@@ -160,7 +161,8 @@ SINGLETON_PK = 1
 
 
 class QuirkConfig(SharedMemoryModel):
-    """Singleton: the numbers behind reveries, the crashout and the two XP awards (#5381).
+    """Singleton: the numbers behind reveries, the crashout, the two XP awards and the
+    weekly cap on development from a tagged check (#5381).
 
     One row at pk 1, read through ``get_singleton``, which falls back to the field
     defaults (without saving them) on a database that has no row, as ``FatigueConfig``
@@ -208,6 +210,13 @@ class QuirkConfig(SharedMemoryModel):
         default=1,
         help_text="XP for the first nomination of a check tagged with a like, hang-up or goal.",
     )
+    tagged_development_cap_per_level = models.PositiveIntegerField(
+        default=DEFAULT_TAGGED_DEVELOPMENT_CAP_PER_LEVEL,
+        help_text=(
+            "The most development a character's cards pay in a game week for successful "
+            "checks about a like or a hang-up, for each level of the character."
+        ),
+    )
 
     class Meta:
         verbose_name = "Quirk config"
@@ -245,10 +254,16 @@ class TaggedCheck(SharedMemoryModel):
     The roll itself is not copied here. ``consequence_outcome`` is the stored roll (its
     check, its modifiers), and ``recorded_act`` is the act the same roll wrote for a
     resonance mark, when it wrote one. Not every roll path stores its roll (a cast in a
-    scene stores none), and a stored roll can be deleted, so the row keeps the one fact
-    every reader of a record needs: ``outcome``, the roll's final result tier. A tag with
-    no roll has none of the three, and holds its own link to the interaction. A row with
-    neither a goal nor a quirk records a reverie spent on a roll that carried no tag.
+    scene and a mission step store none), and a stored roll can be deleted, so the row
+    keeps the two facts its readers need: ``outcome``, the roll's final result tier, for
+    every reader of a record, and ``check_type``, the check that was rolled, for the weekly
+    run that pays development to the skill a successful roll checked
+    (``world.quirks.rewards``). A tag with no roll has none of the four, and holds its own
+    link to the interaction. A row with neither a goal nor a quirk records a reverie spent
+    on a roll that carried no tag.
+
+    ``development_settled`` is set by that weekly run on every row of the week it has
+    read, whether or not the row paid anything, so a second run pays nothing.
 
     Nothing is written in an ephemeral scene, whose interactions are never stored. Who may
     read a row is decided in ``world.quirks.readers``: the player, and staff unless the
@@ -298,6 +313,18 @@ class TaggedCheck(SharedMemoryModel):
             "interaction with no roll, and for a roll that found no result chart."
         ),
     )
+    check_type = models.ForeignKey(
+        "arxii.CheckType",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text=(
+            "The check the roll made. Its skills and specializations are what a card's "
+            "development for a successful check is paid to. Empty for a tag on an "
+            "interaction with no roll."
+        ),
+    )
     # Interaction is partitioned with a composite primary key, so the database holds no
     # constraint on this link; the timestamp companion is the other half of that key, as
     # on ``ConsequenceOutcome``. The link goes NULL if the writer deletes the pose, and the
@@ -341,6 +368,13 @@ class TaggedCheck(SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="tagged_checks",
         help_text="The game week it happened in, for the weekly run.",
+    )
+    development_settled = models.BooleanField(
+        default=False,
+        help_text=(
+            "Set by the weekly run once it has read this row for the development a card "
+            "pays, whether or not the row paid any."
+        ),
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

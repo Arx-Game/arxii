@@ -270,6 +270,17 @@ def _stored_outcome_for(
     return max(rows, key=lambda row: row.pk) if rows else None
 
 
+def _rolled_check_type(opened: OpenedCheckContext, check_result: CheckResult) -> CheckType | None:
+    """The check the roll made, for the record: the result's own, else the one the context
+    was opened for. A hand-built result may name none, and then the record keeps none."""
+    from world.checks.models import CheckType  # noqa: PLC0415
+
+    for candidate in (check_result.check_type, opened.check_type):
+        if isinstance(candidate, CheckType):
+            return candidate
+    return None
+
+
 # --- The crashout -----------------------------------------------------------------------
 
 
@@ -440,7 +451,9 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
     Call it once the roll has its final result and, where the path stores one, the roll's
     ``ConsequenceOutcome`` and interaction exist.
 
-    - Writes one ``TaggedCheck``, pointing at the stored roll and the interaction. With no
+    - Writes one ``TaggedCheck``, pointing at the stored roll and the interaction, and
+      keeping the result tier and the check that was rolled (the weekly run pays a card's
+      development to that check's skills, ``world.quirks.rewards``). With no
       ``consequence_outcome`` given, the roller's newest recorded roll on ``interaction``
       is used, and with no ``recorded_act`` given, the act the roller recorded since the
       context opened. A path whose award runs after this calls ``link_recorded_act_on``.
@@ -469,6 +482,7 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
             None if unstored else consequence_outcome or _stored_outcome_for(sheet, linked)
         ),
         outcome=check_result.outcome,
+        check_type=_rolled_check_type(opened, check_result),
         interaction=linked,
         interaction_timestamp=linked.timestamp if linked is not None else None,
         recorded_act=None if unstored else recorded_act or _act_recorded_since(opened),

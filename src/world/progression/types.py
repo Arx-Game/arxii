@@ -39,6 +39,8 @@ class DevelopmentSource(models.TextChoices):
     COMBAT = "combat", "Combat Encounter"
     SOCIAL = "social", "Social Activity"
     RUST = "rust", "Skill Rust"
+    # A card's development for a successful check about a like or a hang-up (#5381).
+    TAGGED_CHECK = "tagged_check", "Like or Hang-up"
     OTHER = "other", "Other Activity"
 
 

@@ -39,7 +39,7 @@ from django.db import transaction
 from django.db.models import Count, QuerySet
 
 from world.game_clock.models import GameWeek
-from world.game_clock.week_services import get_current_game_week
+from world.game_clock.week_services import get_previous_game_week
 from world.progression.constants import (
     BEST_IN_SCENE_FIRST_XP,
     MOST_NOMINATED_JOURNAL_XP,
@@ -220,13 +220,7 @@ def process_weekly_nominations(game_week: GameWeek) -> None:
 
 def weekly_nomination_processing_task() -> None:
     """Cron wrapper: settle the week that just ended."""
-    current = get_current_game_week()
-    previous = (
-        GameWeek.objects.filter(ended_at__isnull=False)
-        .exclude(pk=current.pk)
-        .order_by("-started_at")
-        .first()
-    )
+    previous = get_previous_game_week()
     if previous is None:
         logger.info("No previous game week found; skipping nomination settlement.")
         return

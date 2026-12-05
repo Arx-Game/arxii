@@ -77,11 +77,12 @@ def weekly_rollover_task() -> None:
     This is the single orchestrator for all weekly systems. It:
     1. Advances the GameWeek (closes current, creates next)
     2. Processes votes → XP for the closed week
-    3. Generates new random scene targets
-    4. Processes skill development audit + rust
-    5. Resets journal weekly XP trackers
-    6. Turns ties' weekly AP allocations into depth (#3957)
-    7. Applies weekly AP regeneration
+    3. Pays the development a card gives for the closed week's tagged checks (#5381)
+    4. Generates new random scene targets
+    5. Processes skill development audit + rust
+    6. Resets journal weekly XP trackers
+    7. Turns ties' weekly AP allocations into depth (#3957)
+    8. Applies weekly AP regeneration
 
     Individual weekly tasks are kept registered as fallbacks but this
     orchestrator is the primary entry point.
@@ -100,6 +101,8 @@ def weekly_rollover_task() -> None:
     # failure doesn't block the others.
     processors = [
         ("nomination XP", _run_nomination_processing),
+        # After the nominations: a card's development counts the week's nominations.
+        ("tagged check development", _run_tagged_development),
         ("random scene generation", _run_random_scene_generation),
         ("skill development", _run_skill_development),
         ("journal weekly reset", batch_journal_weekly_reset),
@@ -218,6 +221,14 @@ def _run_nomination_processing() -> None:
     )
 
     weekly_nomination_processing_task()
+
+
+def _run_tagged_development() -> None:
+    """Pay the development a card gives for the week's successful rolls about a like or a
+    hang-up (#5381 ruling 53)."""
+    from world.quirks.rewards import weekly_tagged_development_task
+
+    weekly_tagged_development_task()
 
 
 def _run_random_scene_generation() -> None:

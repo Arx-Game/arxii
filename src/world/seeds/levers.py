@@ -70,6 +70,11 @@ _CATEGORY_DESCRIPTIONS = {
         "Ranks added to the roller's rank on a check whose category is social, before the "
         "rank is compared with the difficulty."
     ),
+    "tagged_development": (
+        "Development points a successful check about a hang-up, or about a like, pays the "
+        "skill it checked: once for the roll and once more for each player who nominated "
+        "its interaction. Paid in the weekly run, up to a weekly cap by level."
+    ),
 }
 
 

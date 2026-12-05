@@ -58,7 +58,8 @@ class ReverieEarningAdmin(admin.ModelAdmin):
 
 @admin.register(QuirkConfig)
 class QuirkConfigAdmin(admin.ModelAdmin):
-    """The numbers behind reveries, the crashout and the two XP awards (#5381).
+    """The numbers behind reveries, the crashout, the two XP awards and the weekly cap on
+    development from a tagged check (#5381).
 
     A singleton at pk 1: one row, never added twice or deleted. Until the row is added
     the game reads the field defaults.
@@ -73,6 +74,7 @@ class QuirkConfigAdmin(admin.ModelAdmin):
         "crashout_dismay",
         "goal_completion_xp",
         "tagged_check_first_xp",
+        "tagged_development_cap_per_level",
     ]
     autocomplete_fields = ["dismay_condition"]
 

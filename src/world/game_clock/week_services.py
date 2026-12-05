@@ -42,6 +42,21 @@ def get_current_game_week() -> GameWeek:
         return GameWeek.objects.get(is_current=True)
 
 
+def get_previous_game_week() -> GameWeek | None:
+    """The game week that most recently ended, or None when none has.
+
+    What a weekly processor settles: the rollover advances the week first, so the week
+    that just closed is the newest one with an end that is not the current week.
+    """
+    current = get_current_game_week()
+    return (
+        GameWeek.objects.filter(ended_at__isnull=False)
+        .exclude(pk=current.pk)
+        .order_by("-started_at")
+        .first()
+    )
+
+
 @transaction.atomic
 def advance_game_week() -> GameWeek:
     """Close the current week and create the next one.
