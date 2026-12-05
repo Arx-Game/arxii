@@ -233,7 +233,39 @@ def _claim_values(
     return values
 
 
-def _checked_traits(traits: Sequence[TraitEdit], *, kit: bool) -> list[tuple[FormTrait, TraitEdit]]:
+def _shown_traits(
+    *, persona: Persona | None, kit: CharacterForm | None
+) -> dict[int, tuple[int | None, str]]:
+    """The option and words this face shows now, by trait id."""
+    if persona is not None:
+        return {
+            row.trait_id: (row.option_id, row.text)
+            for row in PersonaTraitDescriptor.objects.filter(persona=persona)
+        }
+    return {
+        row.trait_id: (row.option_id, "") for row in CharacterFormValue.objects.filter(form=kit)
+    }
+
+
+def _unlearned_option_ids(sheet: CharacterSheet) -> set[int]:
+    """The options that must be taught (#2632) and this character has not learned."""
+    return set(
+        FormTraitOption.objects.filter(requires_teaching=True)
+        .exclude(knowers__character_sheet_id=sheet.pk)
+        .values_list("pk", flat=True)
+    )
+
+
+def _checked_traits(
+    sheet: CharacterSheet,
+    traits: Sequence[TraitEdit],
+    *,
+    persona: Persona | None,
+    kit: CharacterForm | None,
+) -> list[tuple[FormTrait, TraitEdit]]:
+    """Each entry with its trait. An unlearned option stays only where the face shows it."""
+    shown = _shown_traits(persona=persona, kit=kit)
+    unlearned = _unlearned_option_ids(sheet)
     limit = PersonaTraitDescriptor._meta.get_field("text").max_length  # noqa: SLF001
     box_names = {name for name, _ in BOX_TRAIT_LABELS}
     checked = []
@@ -244,8 +276,11 @@ def _checked_traits(traits: Sequence[TraitEdit], *, kit: bool) -> list[tuple[For
         option = _catalog_row(FormTraitOption, edit.option_id)
         if option is not None and option.trait_id != trait.pk:
             raise OptionOfAnotherTrait
+        showing = shown.get(trait.pk, (None, ""))[0]
+        if option is not None and option.pk in unlearned and option.pk != showing:
+            raise UnknownDetail
         text = None if edit.text is None else edit.text.strip()
-        if kit and text:
+        if kit is not None and text:
             raise KitTakesNoDescription
         if text is not None and len(text) > limit:
             raise DetailTextTooLong
@@ -388,7 +423,7 @@ def edit_details(  # noqa: PLR0913 - the one write: whose face, and each part of
     # Everything is checked before the shared box instance is touched.
     existing = _box_for(persona, kit)
     values = _claim_values(claims, existing, all_heights=all_heights)
-    checked_traits = _checked_traits(traits, kit=kit is not None)
+    checked_traits = _checked_traits(sheet, traits, persona=persona, kit=kit)
     checked_hidden = _checked_hidden(sheet, hidden, existing)
 
     owner = {"persona": persona} if persona is not None else {"disguise_form": kit}
@@ -421,28 +456,24 @@ def _choices(rows: Sequence[Model], label: str) -> list[DetailsChoice]:
     return [DetailsChoice(row.pk, getattr(row, label)) for row in rows]
 
 
-def _trait_rows(*, persona: Persona | None, kit: CharacterForm | None) -> list[DetailsTraitRow]:
-    """Eyes, Hair and Skin, with what this face shows now."""
+def _trait_rows(
+    sheet: CharacterSheet, *, persona: Persona | None, kit: CharacterForm | None
+) -> list[DetailsTraitRow]:
+    """Eyes, Hair and Skin, with what this face shows now and what it may be set to."""
     by_name = {
         trait.name: trait
         for trait in FormTrait.objects.filter(name__in=[name for name, _ in BOX_TRAIT_LABELS])
     }
+    shown = _shown_traits(persona=persona, kit=kit)
+    withheld = _unlearned_option_ids(sheet) - {option_id for option_id, _text in shown.values()}
     options: dict[int, list[DetailsChoice]] = {}
     for option in FormTraitOption.objects.filter(trait__in=by_name.values()).order_by(
         "sort_order", "display_name"
     ):
-        options.setdefault(option.trait_id, []).append(
-            DetailsChoice(option.pk, option.display_name)
-        )
-    if persona is not None:
-        shown = {
-            row.trait_id: (row.option_id, row.text)
-            for row in PersonaTraitDescriptor.objects.filter(persona=persona)
-        }
-    else:
-        shown = {
-            row.trait_id: (row.option_id, "") for row in CharacterFormValue.objects.filter(form=kit)
-        }
+        if option.pk not in withheld:
+            options.setdefault(option.trait_id, []).append(
+                DetailsChoice(option.pk, option.display_name)
+            )
     rows = []
     for name, label in BOX_TRAIT_LABELS:
         trait = by_name.get(name)
@@ -584,7 +615,7 @@ def read_details_editor(
             for row in Pronouns.objects.order_by("display_name")
         ],
         height_bands=_choices(_offered_height_bands(box, all_heights=all_heights), "display_name"),
-        traits=_trait_rows(persona=persona, kit=kit),
+        traits=_trait_rows(sheet, persona=persona, kit=kit),
         features=_feature_rows(sheet, hidden, species, hidden_beneath),
         scars=_scar_rows(sheet, hidden, kit=kit is not None),
     )
