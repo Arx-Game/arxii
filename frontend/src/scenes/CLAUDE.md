@@ -41,8 +41,8 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   true and the line is not read-only. Mounted by `PoseUnit` after the prose.
 - **The Context of a roll** (#5381, `frontend/src/quirks/`): `components/CheckContext.tsx` is the one
   menu every roll set-up mounts. It reads the active character's own active goals
-  (`GET /api/goals/my-goals/`), likes and hang-ups (`GET /api/quirks/my-quirks/`) and reveries
-  (`GET /api/quirks/reveries/`), and offers one goal, one quirk under Likes and Hang-ups, and one
+  (`GET /api/goals/my-goals/`), likes and struggles (`GET /api/quirks/my-quirks/`) and reveries
+  (`GET /api/quirks/reveries/`), and offers one goal, one quirk under Likes and Struggles, and one
   "Reverie" checkbox with held/limit, disabled at 0 held. It shows no select it has no rows for, and
   nothing at all for a character with no entries, no reverie held and no control from the set-up. A
   set-up places its own controls for the same roll in it as children (`ContextField`: "Effort",
@@ -67,7 +67,7 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   frame the server sends when the request is made or answered reads the row again, so the line appears
   and goes without a reload. The result is its own row.
 - **`quirks/components/CheckContextChips.tsx`** (#5381): the chips of a tagged roll, "Goal: <name>",
-  "Like: <name>", "Hang-up: <name>" and "Reverie", drawn by `PoseUnit` beside the check lines from the
+  "Like: <name>", "Struggle: <name>" and "Reverie", drawn by `PoseUnit` beside the check lines from the
   row's `check_context`. It draws what the server sent this viewer and works nothing out: the server
   sends the tags to the entry's own player and staff, the reverie to the roller, the scene's GM and
   staff, and null to everyone else. A live frame never carries the field, so `handleInteractionPayload`

@@ -1,10 +1,10 @@
 /**
  * The entries a player writes about their own character on Final Touches (#5381): a
- * like, a hang-up and a goal. Each is Private or Public. A private entry may be marked
+ * like, a struggle and a goal. Each is Private or Public. A private entry may be marked
  * shareable; a public one is a rumor at one of the four secret levels or well known.
  *
  * `EntryVisibilityControls` is that choice, used by a quirk's row here and by a goal's
- * row on the stage. `QuirkSection` is the list of likes or of hang-ups: each entry is
+ * row on the stage. `QuirkSection` is the list of likes or of struggles: each entry is
  * written in place (a name, a description, who can see it), and the stage saves them
  * all with its one PATCH on leave, as it saves the goals. A card never writes an entry
  * for the player (ruling 7), so the list starts empty. The plain values behind the
@@ -12,6 +12,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { ENTRY_LABELS } from '@/quirks/labels';
 import { SECRET_LEVELS } from '@/secrets/types';
 import { ChoiceRow } from '../../folio';
 import type { DraftEntryVisibility, DraftQuirk, EntryVisibility, QuirkKind } from '../../types';
@@ -98,12 +99,6 @@ export function EntryVisibilityControls({ value, onChange }: EntryVisibilityCont
   );
 }
 
-/** The words for one kind of quirk: what names a row, and what its add door reads. */
-const QUIRK_WORDS: Record<QuirkKind, { one: string; add: string }> = {
-  like: { one: 'Like', add: 'Add like' },
-  hang_up: { one: 'Hang-up', add: 'Add hang-up' },
-};
-
 interface QuirkSectionProps {
   kind: QuirkKind;
   /** The section's heading, the stage's own `h2` contents. */
@@ -115,7 +110,7 @@ interface QuirkSectionProps {
 }
 
 /**
- * The likes, or the hang-ups: the heading, each entry written in place, and the door
+ * The likes, or the struggles: the heading, each entry written in place, and the door
  * that adds one. An entry's name and description are named by their placeholders; the
  * entry itself is a group named for its kind and place ("Like 1").
  */
@@ -127,7 +122,8 @@ export function QuirkSection({
   onPatch,
   onRemove,
 }: QuirkSectionProps) {
-  const words = QUIRK_WORDS[kind];
+  // What names a row and what its add door reads, from the kind's own row of labels.
+  const words = ENTRY_LABELS[kind];
   return (
     <>
       <h2 className="section-h">{heading}</h2>

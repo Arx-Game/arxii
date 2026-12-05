@@ -358,7 +358,7 @@ export function CommandInput({
   // makes it a mark). Cleared once the pose lands.
   const [reach, setReach] = useState<ReachDraft>(NO_REACH);
   const refreshRecordedActs = useRefreshRecordedActs(characterSheetId ?? null);
-  // #5381 — the goal and the like or hang-up this pose is about and, with an action attached,
+  // #5381 — the goal and the like or struggle this pose is about and, with an action attached,
   // the reverie spent on its roll. Cleared once the pose lands.
   const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
   // The Context holds the resonance mark too (call 95); with no resonance to reach for, and
@@ -1093,7 +1093,7 @@ export function CommandInput({
       const reachRequest = reachFields(reach);
       // The Context (#5381). With an action attached it belongs to that action's roll and
       // goes with the action, so the roll is recorded once; with none, the goal and the like
-      // or hang-up go with the pose itself.
+      // or struggle go with the pose itself.
       const rollContext = checkContextFields(checkContext);
       const poseTags = attachedAction ? {} : entryTagFields(checkContext);
       function settleContext(response: SubmitPoseResult | undefined) {
@@ -1653,7 +1653,7 @@ export function CommandInput({
                 className="m-2"
               />
               {/* The Context of the pose (#5381, call 95): the resonance mark, a goal, a
-                  like or a hang-up and, with an action attached, the reverie for its roll.
+                  like or a struggle and, with an action attached, the reverie for its roll.
                   The entries ride the scene pose endpoint, so they show only in a scene. */}
               <CheckContext
                 characterId={

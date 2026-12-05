@@ -22,7 +22,7 @@ export type SecretCategoryOption = components['schemas']['SecretCategory'];
  * The four secret levels, lowest first. PLACEHOLDER labels: they mirror `SecretLevel` in
  * `world/secrets/constants.py` (also marked PLACEHOLDER there pending a workshop pass
  * with Apostate). The API sends a level as its number and no endpoint lists the names,
- * so these pairs are hand-kept in sync. A rumor about a like, a hang-up or a goal is a
+ * so these pairs are hand-kept in sync. A rumor about a like, a struggle or a goal is a
  * secret at one of these levels (#5381).
  */
 export const SECRET_LEVELS = [

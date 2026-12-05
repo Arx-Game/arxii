@@ -1127,7 +1127,7 @@ export function ActionDeclarationCard({
         </Section>
       )}
 
-      {/* The Context of the focused action's roll (#5381): a goal, a like or a hang-up and a
+      {/* The Context of the focused action's roll (#5381): a goal, a like or a struggle and a
           reverie, beside the pull. Only the focused slot's declaration takes one. */}
       {!leadingPicked && hasTechnique && actionContext.slot === 'focused' && (
         <CheckContext

@@ -1,5 +1,5 @@
 /**
- * React Query hooks for the active character's likes, hang-ups and reveries (#5381).
+ * React Query hooks for the active character's likes, struggles and reveries (#5381).
  */
 
 import { useQuery, type QueryClient } from '@tanstack/react-query';
@@ -11,7 +11,7 @@ export const quirkKeys = {
   reveries: (characterId: number) => ['reveries', characterId] as const,
 };
 
-/** The character's own likes and hang-ups; nothing is asked while no character is known. */
+/** The character's own likes and struggles; nothing is asked while no character is known. */
 export function useMyQuirksQuery(characterId: number | null) {
   return useQuery({
     queryKey: quirkKeys.mine(characterId ?? 0),
@@ -36,7 +36,7 @@ export function useReveriesQuery(characterId: number | null, enabled = true) {
 
 /**
  * Read the reveries again after a roll: a roll may have spent one, and a roll about a like
- * or a hang-up that succeeds may have earned one. A set-up that is not mounted fetches
+ * or a struggle that succeeds may have earned one. A set-up that is not mounted fetches
  * nothing.
  */
 export function refreshReveries(queryClient: QueryClient): void {

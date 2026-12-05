@@ -590,7 +590,7 @@ export interface Interaction {
   /** Actions the writer is trying, not yet answered by their target (#5381); absent is none. */
   pending_actions?: PendingAction[];
   /**
-   * What this viewer may read of the goal, like or hang-up the row's roll (or the pose itself)
+   * What this viewer may read of the goal, like or struggle the row's roll (or the pose itself)
    * was about, and whether a reverie was spent on it (#5381). Null for a viewer the server
    * sends nothing to, and absent on a live frame, which never carries it: the row is read
    * again for the people it concerns.

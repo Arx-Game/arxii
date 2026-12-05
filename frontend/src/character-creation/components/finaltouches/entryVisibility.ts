@@ -1,5 +1,5 @@
 /**
- * Who can see a like, a hang-up or a goal on a draft (#5381), as plain values: the
+ * Who can see a like, a struggle or a goal on a draft (#5381), as plain values: the
  * private shape an entry starts in, and the one shape the server stores for each
  * choice. `PersonalEntries.tsx` draws the controls.
  */

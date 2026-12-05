@@ -220,7 +220,7 @@ character-creation/
     │                        #   picked on Final Touches (#5381), and the server answers
     │                        #   `?chapter=identity` with a 400
     ├── FinalTouchesStage.tsx # Stage 10: Final Touches (#3621, #5381). In page order: the
-    │                        #   personality grid, Likes, Hang-ups, Goals, what the held
+    │                        #   personality grid, Likes, Struggles, Goals, what the held
     │                        #   cards ask, the priced enemy, the Background, the faces'
     │                        #   doors and The Introductions. The three questions the page
     │                        #   once opened with are removed everywhere (#5381 ruling 4).
@@ -241,8 +241,8 @@ character-creation/
     │                        #   The section is absent when staff have placed no card. No
     │                        #   card wears a "Not Yet Implemented" mark. The side panel's
     │                        #   points line reads `useShownPicks`, so it moves with a click.
-    │                        #   Likes and Hang-ups (copy `finaltouches_likes_heading` /
-    │                        #   `finaltouches_hang_ups_heading`, each a `HelpWord`) are
+    │                        #   Likes and Struggles (copy `finaltouches_likes_heading` /
+    │                        #   `finaltouches_struggles_heading`, each a `HelpWord`) are
     │                        #   `finaltouches/PersonalEntries`' `QuirkSection`, saved as
     │                        #   draft_data.quirks in the stage's one PATCH. A card never
     │                        #   writes an entry for the player.
@@ -300,10 +300,10 @@ character-creation/
     │                        #   server refuses any other key, so a face read from an older
     │                        #   draft keeps only those four (`faceFromDraft`)
     ├── finaltouches/        # The entries a player writes on Final Touches (#5381)
-    │   ├── PersonalEntries.tsx  # `QuirkSection`: the likes, or the hang-ups. Each entry
+    │   ├── PersonalEntries.tsx  # `QuirkSection`: the likes, or the struggles. Each entry
     │   │                        #   is written in place (a name and a description, named
     │   │                        #   by their placeholders, in a group named "Like 1") with
-    │   │                        #   a Remove door, and "Add like" / "Add hang-up" adds an
+    │   │                        #   a Remove door, and "Add like" / "Add struggle" adds an
     │   │                        #   empty one; a row with no name and no description is
     │   │                        #   not saved. `EntryVisibilityControls`, also on a goal's
     │   │                        #   row: Private or Public as one joined `ChoiceRow`; a

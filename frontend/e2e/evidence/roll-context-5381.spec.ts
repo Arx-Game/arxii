@@ -8,7 +8,7 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
  * `/api/**` call answered by fixtures shaped like the serializers and the socket mocked.
  *
  * Screen 2: a roll's set-up holds one Context menu with a thread pull, a goal, a like or a
- * hang-up and one "Reverie" checkbox reading held/limit. It is shown here on the scene action
+ * struggle and one "Reverie" checkbox reading held/limit. It is shown here on the scene action
  * panel, where the Context of a targeted action opens once the target is chosen (the pull
  * needs the target), and on the composer with an action attached to a pose. What is expected
  * of the request comes from the server's fields (`pull {tier, thread_ids}`, `tag_goal_id`,
@@ -66,7 +66,7 @@ const GOALS = {
   point_limit: 30,
 };
 
-const quirk = (id: number, kind: 'like' | 'hang_up', name: string) => ({
+const quirk = (id: number, kind: 'like' | 'struggle', name: string) => ({
   id,
   kind,
   name,
@@ -83,8 +83,8 @@ const QUIRKS = {
   quirks: [
     quirk(11, 'like', 'Risking herself'),
     quirk(12, 'like', 'A crowd watching'),
-    quirk(13, 'hang_up', 'Taking the bait'),
-    quirk(14, 'hang_up', 'Being told to wait'),
+    quirk(13, 'struggle', 'Taking the bait'),
+    quirk(14, 'struggle', 'Being told to wait'),
   ],
 };
 
@@ -175,7 +175,7 @@ const PULL_PREVIEW = {
 
 const TAGS = [
   { entry_kind: 'goal', id: 3, name: 'Win the summer tourney' },
-  { entry_kind: 'hang_up', id: 13, name: 'Taking the bait' },
+  { entry_kind: 'struggle', id: 13, name: 'Taking the bait' },
 ];
 
 type Reader = 'bystander' | 'staff' | 'own';
@@ -397,7 +397,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
           'true'
         );
 
-        // One goal select, one quirk select under Likes and Hang-ups, one Reverie checkbox.
+        // One goal select, one quirk select under Likes and Struggles, one Reverie checkbox.
         const goal = panel.getByRole('combobox', { name: 'Goal' });
         await expect(goal.locator('option')).toHaveText([
           'None',
@@ -410,7 +410,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
           await quirkSelect
             .locator('optgroup')
             .evaluateAll((groups) => groups.map((group) => group.getAttribute('label')))
-        ).toEqual(['Likes', 'Hang-ups']);
+        ).toEqual(['Likes', 'Struggles']);
         await expect(panel.getByRole('checkbox', { name: 'Reverie' })).toHaveCount(1);
         await expect(panel.getByTestId('check-context-reveries')).toHaveText('2/7');
         // Effort sits in the same menu, and the actor sets no difficulty.
@@ -501,7 +501,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         await expect(line).toHaveText('Kathryn is trying Intimidate on Ser Aldric.');
         await expect(page.getByTestId('check-line')).toHaveCount(0);
         await expect(page.getByTestId('check-context-chips')).toHaveCount(0);
-        await expect(page.getByText(/Goal:|Hang-up:|Reverie|Failure|Success/)).toHaveCount(0);
+        await expect(page.getByText(/Goal:|Struggle:|Reverie|Failure|Success/)).toHaveCount(0);
         // The line sits under the pose it was made with.
         const body = page.getByTestId('pose-body').first();
         const bodyBox = await body.boundingBox();
@@ -533,13 +533,13 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
           if (reader === 'bystander') {
             // Another player reads the result alone: no tag, no reverie mark.
             await expect(chips).toHaveCount(0);
-            await expect(page.getByText(/Goal:|Hang-up:/)).toHaveCount(0);
+            await expect(page.getByText(/Goal:|Struggle:/)).toHaveCount(0);
           } else {
             await expect(chips.getByTestId('check-context-tag-goal')).toHaveText(
               'Goal: Win the summer tourney'
             );
-            await expect(chips.getByTestId('check-context-tag-hang_up')).toHaveText(
-              'Hang-up: Taking the bait'
+            await expect(chips.getByTestId('check-context-tag-struggle')).toHaveText(
+              'Struggle: Taking the bait'
             );
             const reverie = chips.getByTestId('check-context-reverie-spent');
             await expect(reverie).toHaveText('Reverie');

@@ -13,7 +13,7 @@
  * lines and the favor roll as a check line.
  *
  * A beat with an option that rolls shows the Context of that roll (#5381): a goal, a like or
- * a hang-up and a reverie, sent with whichever rolled option she picks.
+ * a struggle and a reverie, sent with whichever rolled option she picks.
  */
 import { useState } from 'react';
 

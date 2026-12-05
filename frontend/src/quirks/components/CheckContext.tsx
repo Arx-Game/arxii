@@ -2,7 +2,7 @@
  * CheckContext (#5381): the one Context menu every roll set-up shows.
  *
  * It holds what a player may add to a check, in one place (ruling 29): one of the active
- * character's goals, one of their likes or hang-ups, and one "Reverie" checkbox with how many
+ * character's goals, one of their likes or struggles, and one "Reverie" checkbox with how many
  * are held out of the most the character may hold. A set-up puts its own controls for the
  * same roll in front of them as children: the thread pull, the effort, the resonance mark.
  * A pose with no roll shows it with `rolls={false}`, which leaves the reverie out.
@@ -23,6 +23,7 @@ import { goalName, inListOrder } from '@/goals/goalName';
 import { useMyGoalsQuery } from '@/goals/queries';
 import type { CharacterGoal } from '@/goals/types';
 import { hasCheckContext } from '../checkContext';
+import { ENTRY_LABELS } from '../labels';
 import { useMyQuirksQuery, useReveriesQuery } from '../queries';
 import type { CheckContextDraft, Quirk } from '../types';
 
@@ -83,7 +84,7 @@ export function CheckContext({
     [quirksData]
   );
   const likes = quirks.filter((quirk) => quirk.kind === 'like');
-  const hangUps = quirks.filter((quirk) => quirk.kind === 'hang_up');
+  const struggles = quirks.filter((quirk) => quirk.kind === 'struggle');
   const held = reveries?.held ?? 0;
   const showReverie = rolls && reveries !== undefined;
 
@@ -141,7 +142,7 @@ export function CheckContext({
               {goals.length > 0 && (
                 <span className="flex min-w-[11rem] flex-1 items-center gap-2">
                   <label htmlFor={`${bodyId}-goal`} className="shrink-0 text-muted-foreground">
-                    Goal
+                    {ENTRY_LABELS.goal.one}
                   </label>
                   <select
                     id={`${bodyId}-goal`}
@@ -185,7 +186,7 @@ export function CheckContext({
                   >
                     <option value="">None</option>
                     {likes.length > 0 && (
-                      <optgroup label="Likes">
+                      <optgroup label={ENTRY_LABELS.like.many}>
                         {likes.map((quirk) => (
                           <option key={quirk.id} value={quirk.id}>
                             {quirk.name}
@@ -193,9 +194,9 @@ export function CheckContext({
                         ))}
                       </optgroup>
                     )}
-                    {hangUps.length > 0 && (
-                      <optgroup label="Hang-ups">
-                        {hangUps.map((quirk) => (
+                    {struggles.length > 0 && (
+                      <optgroup label={ENTRY_LABELS.struggle.many}>
+                        {struggles.map((quirk) => (
                           <option key={quirk.id} value={quirk.id}>
                             {quirk.name}
                           </option>

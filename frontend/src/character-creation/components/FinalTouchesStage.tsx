@@ -5,7 +5,7 @@
  * chapter="personality"`, the Lineage stage's card grid), grouped under advantages,
  * neutral cards and disadvantages by the sign of a card's price: an advantage costs its
  * points and reads green, a disadvantage gives them back and reads red. The grid leads
- * into the likes, the hang-ups and the goals, which the player writes in their own
+ * into the likes, the struggles and the goals, which the player writes in their own
  * words (`finaltouches/PersonalEntries`); a card never writes one for them. Each entry
  * is Private or Public, a private one may be marked shareable, and a public one is a
  * rumor at one of the four secret levels or well known. The three questions the page
@@ -34,6 +34,7 @@
  */
 
 import { HelpWord } from '@/help/HelpWord';
+import { ENTRY_LABELS } from '@/quirks/labels';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChapterLeaf,
@@ -134,7 +135,7 @@ function goalsToSave(goals: DraftGoal[]): DraftGoal[] {
   }));
 }
 
-/** A like or a hang-up as the leaf holds it, its visibility in the server's one shape. */
+/** A like or a struggle as the leaf holds it, its visibility in the server's one shape. */
 function quirkFromDraft(quirk: DraftQuirk): DraftQuirk {
   return {
     kind: quirk.kind,
@@ -145,7 +146,7 @@ function quirkFromDraft(quirk: DraftQuirk): DraftQuirk {
 }
 
 /**
- * The likes and hang-ups as the draft stores them (#5381): a row with no name and no
+ * The likes and struggles as the draft stores them (#5381): a row with no name and no
  * description is no entry, and the server trims both texts.
  */
 function quirksToSave(quirks: DraftQuirk[]): DraftQuirk[] {
@@ -188,10 +189,13 @@ const LEGEND = {
   disadvantage: 'Red is a disadvantage and gives them back.',
 };
 
-/** The two kinds of quirk, in page order: the copy key of the heading and its fallback. */
-const QUIRK_SECTIONS: ReadonlyArray<{ kind: QuirkKind; copy: string; label: string }> = [
-  { kind: 'like', copy: 'finaltouches_likes_heading', label: 'Likes' },
-  { kind: 'hang_up', copy: 'finaltouches_hang_ups_heading', label: 'Hang-ups' },
+/**
+ * The two kinds of quirk, in page order, each with the copy key of its heading. Until the
+ * copy loads the heading reads the kind's own name for several (`ENTRY_LABELS`).
+ */
+const QUIRK_SECTIONS: ReadonlyArray<{ kind: QuirkKind; copy: string }> = [
+  { kind: 'like', copy: 'finaltouches_likes_heading' },
+  { kind: 'struggle', copy: 'finaltouches_struggles_heading' },
 ];
 
 const HORIZONS: ReadonlyArray<{ value: GoalHorizon; copy: string; label: string }> = [
@@ -683,7 +687,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     return onRegisterBeforeLeave(save) ?? undefined;
   }, [onRegisterBeforeLeave, save]);
 
-  // --- likes and hang-ups -----------------------------------------------------------
+  // --- likes and struggles -----------------------------------------------------------
   const addQuirk = (kind: QuirkKind) =>
     setKeyedQuirks((prev) => [
       ...prev,
@@ -873,7 +877,9 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           key={section.kind}
           kind={section.kind}
           heading={
-            <HelpWord copyKey={section.copy}>{copy?.[section.copy] ?? section.label}</HelpWord>
+            <HelpWord copyKey={section.copy}>
+              {copy?.[section.copy] ?? ENTRY_LABELS[section.kind].many}
+            </HelpWord>
           }
           entries={keyedQuirks.filter((kq) => kq.quirk.kind === section.kind)}
           onAdd={() => addQuirk(section.kind)}
@@ -957,7 +963,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
             })}
             <p className="ledger-line">
               <button type="button" className="btn-small" onClick={() => addGoal(h.value)}>
-                Add goal
+                {ENTRY_LABELS.goal.add}
               </button>
             </p>
           </InstrumentGroup>

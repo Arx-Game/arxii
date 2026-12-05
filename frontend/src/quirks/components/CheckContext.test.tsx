@@ -73,9 +73,9 @@ const KATHRYN_QUIRKS: MyQuirksResponse = {
   quirks: [
     quirk({ id: 11, name: 'Risking herself' }),
     quirk({ id: 12, name: 'A crowd watching' }),
-    quirk({ id: 13, kind: 'hang_up', name: 'Taking the bait' }),
-    quirk({ id: 14, kind: 'hang_up', name: 'Being told to wait' }),
-    quirk({ id: 15, kind: 'hang_up', name: 'A hang-up she set aside', status: 'inactive' }),
+    quirk({ id: 13, kind: 'struggle', name: 'Taking the bait' }),
+    quirk({ id: 14, kind: 'struggle', name: 'Being told to wait' }),
+    quirk({ id: 15, kind: 'struggle', name: 'A struggle she set aside', status: 'inactive' }),
     quirk({ id: 16, name: 'A like she hid', status: 'hidden' }),
   ],
 };
@@ -134,7 +134,7 @@ describe('CheckContext', () => {
     expect(fetchReveries).toHaveBeenCalledWith(42);
   });
 
-  it('lists active goals, and active quirks under Likes and Hang-ups', async () => {
+  it('lists active goals, and active quirks under Likes and Struggles', async () => {
     renderContext();
     await openContext();
 
@@ -147,7 +147,7 @@ describe('CheckContext', () => {
 
     const quirks = screen.getByRole('combobox', { name: 'Quirk' });
     const groups = within(quirks).getAllByRole('group');
-    expect(groups.map((group) => group.getAttribute('label'))).toEqual(['Likes', 'Hang-ups']);
+    expect(groups.map((group) => group.getAttribute('label'))).toEqual(['Likes', 'Struggles']);
     expect(
       within(groups[0])
         .getAllByRole('option')
@@ -207,14 +207,16 @@ describe('CheckContext', () => {
 
   it('shows no empty select: only the kinds of entry the character has', async () => {
     fetchMyGoals.mockResolvedValue(goalsOf([]));
-    fetchMyQuirks.mockResolvedValue({ quirks: [quirk({ id: 13, kind: 'hang_up', name: 'Bait' })] });
+    fetchMyQuirks.mockResolvedValue({
+      quirks: [quirk({ id: 13, kind: 'struggle', name: 'Bait' })],
+    });
     renderContext();
     await openContext();
 
     expect(await screen.findByRole('combobox', { name: 'Quirk' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Goal' })).not.toBeInTheDocument();
     const groups = within(screen.getByRole('combobox', { name: 'Quirk' })).getAllByRole('group');
-    expect(groups.map((group) => group.getAttribute('label'))).toEqual(['Hang-ups']);
+    expect(groups.map((group) => group.getAttribute('label'))).toEqual(['Struggles']);
   });
 
   it('leaves the reverie out where nothing is rolled, and never asks for it', async () => {

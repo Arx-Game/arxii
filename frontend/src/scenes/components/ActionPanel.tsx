@@ -221,7 +221,7 @@ export function ActionPanel({ sceneId }: Props) {
   const [effortLevel, setEffortLevel] = useState<string>(DEFAULT_EFFORT);
   // #4333: a Call on favor choice for the next action's check; rolls when it resolves.
   const [invocation, setInvocation] = useState<InvocationChoice | null>(null);
-  // The context of the next roll from this panel (#5381): a goal, a like or a hang-up and a
+  // The context of the next roll from this panel (#5381): a goal, a like or a struggle and a
   // reverie. An action and a cast share it, and a roll that goes out clears it.
   const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
   // The targeted action being set up (#5381): its Context, with the thread pull, shows once
@@ -812,7 +812,7 @@ export function ActionPanel({ sceneId }: Props) {
 
             {/* A targeted action being set up (#5381): the action and its target are chosen,
                 and its Context holds the thread pull (which needs the target) with the
-                effort, the goal, the like or hang-up and the reverie. It rolls from here. */}
+                effort, the goal, the like or struggle and the reverie. It rolls from here. */}
             {actionSetUp && (
               <div
                 className="space-y-2 rounded border border-muted p-2"
@@ -877,7 +877,7 @@ export function ActionPanel({ sceneId }: Props) {
             )}
 
             {/* The Context of the next action's roll (#5381): how hard the initiator pushes
-                (#1275), a goal, a like or a hang-up, and a reverie. A targeted action shows
+                (#1275), a goal, a like or a struggle, and a reverie. A targeted action shows
                 it again in its own card once the target is chosen, with the thread pull. */}
             {!actionSetUp && (
               <CheckContext
@@ -1296,7 +1296,7 @@ export function ActionPanel({ sceneId }: Props) {
 
                       {/* The Context of the cast's roll (#5381). The thread pull, an optional
                           resonance surge on this cast, sits in it with the goal, the like or
-                          hang-up and the reverie. */}
+                          struggle and the reverie. */}
                       <CheckContext
                         characterId={characterId}
                         value={checkContext}

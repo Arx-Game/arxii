@@ -889,7 +889,7 @@
 .interview .goal-row .entry-vis {
   grid-area: 3 / 2 / auto / -1;
 }
-/* A like or a hang-up as its player writes it (#5381): the name and the description on
+/* A like or a struggle as its player writes it (#5381): the name and the description on
    the hairline, named by their placeholders, then who can see it and the Remove door. */
 .interview .personal-entry {
   border-top: 1px solid var(--cg-hairline);

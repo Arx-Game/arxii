@@ -16,7 +16,7 @@ export const NO_CHECK_CONTEXT: CheckContextDraft = {
   spendReverie: false,
 };
 
-/** The fields a pose with no roll carries for the draft: the goal and the like or hang-up. */
+/** The fields a pose with no roll carries for the draft: the goal and the like or struggle. */
 export function entryTagFields(draft: CheckContextDraft): EntryTagFields {
   return {
     ...(draft.goalId !== null ? { tag_goal_id: draft.goalId } : {}),

@@ -1108,14 +1108,14 @@ export interface Power {
 
 export type GoalHorizon = 'short_term' | 'long_term';
 
-/** Whether a like, a hang-up or a goal is its player's alone or public (#5381). */
+/** Whether a like, a struggle or a goal is its player's alone or public (#5381). */
 export type EntryVisibility = 'private' | 'public';
 /** The two kinds of public entry (#5381): a rumor another character has to learn, or
  * well known and printed on the sheet. */
 export type PublicReach = 'rumor' | 'well_known';
 
 /**
- * Who can see a like, a hang-up or a goal (#5381), the four keys the server stores on
+ * Who can see a like, a struggle or a goal (#5381), the four keys the server stores on
  * each draft entry (`world.secrets.entry_visibility.EntryVisibilityKeys`). A private
  * entry has no reach and no level; `is_shareable` belongs to a private entry alone; a
  * rumor names one of the four secret levels (1 to 4) and anything else has null.
@@ -1141,13 +1141,13 @@ export interface DraftGoal extends Partial<DraftEntryVisibility> {
   horizon: GoalHorizon;
 }
 
-/** A quirk is a like or a hang-up (#5381; `world.quirks.constants.QuirkKind`). */
-export type QuirkKind = 'like' | 'hang_up';
+/** A quirk is a like or a struggle (#5381; `world.quirks.constants.QuirkKind`). */
+export type QuirkKind = 'like' | 'struggle';
 
 /** Mirrors `QUIRK_NAME_MAX_LENGTH` on the server. */
 export const QUIRK_NAME_MAX_LENGTH = 200;
 
-/** One like or hang-up a draft holds (#5381), under `draft_data.quirks`: a name, a
+/** One like or struggle a draft holds (#5381), under `draft_data.quirks`: a name, a
  * description of any length and who can see it. It has no point value. */
 export interface DraftQuirk extends DraftEntryVisibility {
   kind: QuirkKind;
@@ -1293,7 +1293,7 @@ export interface DraftData {
   other_parent_fate?: ParentFate | '';
   // Goals for Final Touches stage
   goals?: DraftGoal[];
-  /** The likes and hang-ups written on Final Touches (#5381). */
+  /** The likes and struggles written on Final Touches (#5381). */
   quirks?: DraftQuirk[];
   // The Family Template picked on the name path, when the Upbringing offers
   // more than one (#3648); resolveFamilyTemplate() resolves the effective one.

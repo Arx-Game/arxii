@@ -1116,7 +1116,7 @@ describe('PoseUnit check lines', () => {
           tagged_check_id: 91,
           tags: [
             { entry_kind: 'goal', id: 3, name: 'Win the summer tourney' },
-            { entry_kind: 'hang_up', id: 13, name: 'Taking the bait' },
+            { entry_kind: 'struggle', id: 13, name: 'Taking the bait' },
           ],
           reverie_spent: true,
         },
@@ -1126,7 +1126,7 @@ describe('PoseUnit check lines', () => {
     expect(screen.getAllByTestId('check-line')).toHaveLength(1);
     const chips = screen.getByTestId('check-context-chips');
     expect(chips).toHaveTextContent('Goal: Win the summer tourney');
-    expect(chips).toHaveTextContent('Hang-up: Taking the bait');
+    expect(chips).toHaveTextContent('Struggle: Taking the bait');
     expect(screen.getByTestId('check-context-reverie-spent')).toBeInTheDocument();
   });
 
@@ -1136,7 +1136,7 @@ describe('PoseUnit check lines', () => {
 
     expect(screen.getAllByTestId('check-line')).toHaveLength(1);
     expect(screen.queryByTestId('check-context-chips')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Goal:|Like:|Hang-up:|Reverie/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Goal:|Like:|Struggle:|Reverie/)).not.toBeInTheDocument();
   });
 
   it('shows the chips of a pose that was tagged with no roll', () => {

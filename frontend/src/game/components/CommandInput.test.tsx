@@ -239,7 +239,7 @@ vi.mock('@/magic/api', () => ({
   getRecordedActs: () => getRecordedActsMock(),
 }));
 
-// #5381 — the composer's Context reads the active character's goals, likes and hang-ups and,
+// #5381 — the composer's Context reads the active character's goals, likes and struggles and,
 // with an action attached, their reveries. A character with none is the default.
 const fetchMyGoalsMock = vi.fn((): Promise<unknown> => Promise.resolve({ goals: [] }));
 const fetchMyQuirksMock = vi.fn((): Promise<unknown> => Promise.resolve({ quirks: [] }));
@@ -2950,7 +2950,7 @@ describe('the Context of a pose (#5381)', () => {
     fetchMyQuirksMock.mockReset().mockResolvedValue({
       quirks: [
         { id: 11, kind: 'like', name: 'Risking herself', status: 'active' },
-        { id: 13, kind: 'hang_up', name: 'Taking the bait', status: 'active' },
+        { id: 13, kind: 'struggle', name: 'Taking the bait', status: 'active' },
       ],
     });
     fetchReveriesMock.mockReset().mockResolvedValue({ held: 2, limit: 7 });

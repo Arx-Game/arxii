@@ -2938,7 +2938,7 @@ describe('ActionPanel', () => {
         quirks: [
           {
             id: 13,
-            kind: 'hang_up',
+            kind: 'struggle',
             name: 'Taking the bait',
             description: '',
             status: 'active',

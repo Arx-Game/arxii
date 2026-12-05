@@ -12,7 +12,7 @@ const OWN_PLAYER: CheckContextPayload = {
   tagged_check_id: 91,
   tags: [
     { entry_kind: 'goal', id: 3, name: 'Win the summer tourney' },
-    { entry_kind: 'hang_up', id: 13, name: 'Taking the bait' },
+    { entry_kind: 'struggle', id: 13, name: 'Taking the bait' },
   ],
   reverie_spent: true,
 };
@@ -24,8 +24,8 @@ describe('CheckContextChips', () => {
     expect(screen.getByTestId('check-context-tag-goal')).toHaveTextContent(
       'Goal: Win the summer tourney'
     );
-    expect(screen.getByTestId('check-context-tag-hang_up')).toHaveTextContent(
-      'Hang-up: Taking the bait'
+    expect(screen.getByTestId('check-context-tag-struggle')).toHaveTextContent(
+      'Struggle: Taking the bait'
     );
     expect(screen.getByTestId('check-context-reverie-spent')).toHaveTextContent('Reverie');
   });
@@ -51,7 +51,7 @@ describe('CheckContextChips', () => {
     );
 
     expect(screen.getByTestId('check-context-reverie-spent')).toBeInTheDocument();
-    expect(screen.queryByText(/Goal:|Like:|Hang-up:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Goal:|Like:|Struggle:/)).not.toBeInTheDocument();
   });
 
   it('draws nothing for a viewer the server sent nothing to', () => {

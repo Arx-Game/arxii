@@ -1,6 +1,6 @@
 /**
  * FinalTouchesStage Component Tests (#3621, #5381): the personality grid, the likes, the
- * hang-ups and the goals, then what the held cards ask, the enemy, the Background, the
+ * struggles and the goals, then what the held cards ask, the enemy, the Background, the
  * faces and The Introductions.
  */
 
@@ -490,9 +490,9 @@ describe('FinalTouchesStage', () => {
     // ChapterOffers's rank-control and pressed-stance markup both render.
     await user.click(screen.getByRole('button', { name: 'Raise Voracious' }));
     await user.click(screen.getByRole('button', { name: /Hedonistic/ }));
-    // A like, a hang-up and a public goal emit the entries' hooks (#5381).
+    // A like, a struggle and a public goal emit the entries' hooks (#5381).
     await user.click(screen.getByRole('button', { name: 'Add like' }));
-    await user.click(screen.getByRole('button', { name: 'Add hang-up' }));
+    await user.click(screen.getByRole('button', { name: 'Add struggle' }));
     await user.click(screen.getAllByRole('button', { name: 'Public' })[0]);
     // App-wide utilities and pre-existing folio-chassis classes with no rule
     // reaching the bare element (only a descendant selector) - not created by
@@ -538,7 +538,7 @@ describe('FinalTouchesStage', () => {
     expect(within(legend as HTMLElement).getByText('Red')).toHaveClass('disadvantage');
   });
 
-  it('leads from the grid into Likes, Hang-ups and Goals, then what the cards ask (#5381)', () => {
+  it('leads from the grid into Likes, Struggles and Goals, then what the cards ask (#5381)', () => {
     finalTouchesOffers = {
       offers: [{ ...hedonistic, offer_id: 501, name: 'Escape Artist', chapter: 'final_touches' }],
       terms: [],
@@ -554,7 +554,7 @@ describe('FinalTouchesStage', () => {
     expect(order.slice(0, 5)).toEqual([
       'Personality',
       'Likes',
-      'Hang-ups',
+      'Struggles',
       'Goals',
       'What the cards leave to settle',
     ]);
@@ -571,7 +571,7 @@ describe('FinalTouchesStage', () => {
     expect(screen.getByRole('heading', { name: 'Likes' })).toBeInTheDocument();
   });
 
-  it('writes a like and a hang-up in place, and removes one (#5381)', async () => {
+  it('writes a like and a struggle in place, and removes one (#5381)', async () => {
     const user = userEvent.setup();
     let leave: (() => Promise<boolean>) | null = null;
     renderWithCharacterCreationProviders(
@@ -584,19 +584,19 @@ describe('FinalTouchesStage', () => {
     );
     // A card never writes an entry: both lists start empty.
     expect(screen.queryByRole('group', { name: 'Like 1' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Hang-up 1' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Struggle 1' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Add like' }));
     await user.click(screen.getByRole('button', { name: 'Add like' }));
-    await user.click(screen.getByRole('button', { name: 'Add hang-up' }));
+    await user.click(screen.getByRole('button', { name: 'Add struggle' }));
     const like = screen.getByRole('group', { name: 'Like 1' });
     await user.type(within(like).getByRole('textbox', { name: 'Name' }), ' Being admired ');
     await user.type(
       within(like).getByRole('textbox', { name: 'Description' }),
       'A room that turns to look.'
     );
-    const hangUp = screen.getByRole('group', { name: 'Hang-up 1' });
-    await user.type(within(hangUp).getByRole('textbox', { name: 'Name' }), 'Flattery');
+    const struggle = screen.getByRole('group', { name: 'Struggle 1' });
+    await user.type(within(struggle).getByRole('textbox', { name: 'Name' }), 'Flattery');
     // The second like is written, then removed; a row left empty would not be saved either.
     const second = screen.getByRole('group', { name: 'Like 2' });
     await user.type(within(second).getByRole('textbox', { name: 'Name' }), 'Wine');
@@ -616,7 +616,7 @@ describe('FinalTouchesStage', () => {
                 description: 'A room that turns to look.',
                 ...PRIVATE,
               },
-              { kind: 'hang_up', name: 'Flattery', description: '', ...PRIVATE },
+              { kind: 'struggle', name: 'Flattery', description: '', ...PRIVATE },
             ],
           }),
         },
@@ -624,12 +624,12 @@ describe('FinalTouchesStage', () => {
     );
   });
 
-  it('opens on the likes and hang-ups the draft holds, and edits one (#5381)', async () => {
+  it('opens on the likes and struggles the draft holds, and edits one (#5381)', async () => {
     const user = userEvent.setup();
     let leave: (() => Promise<boolean>) | null = null;
     const held = [
       {
-        kind: 'hang_up' as const,
+        kind: 'struggle' as const,
         name: 'The sight of the poor',
         description: 'She does not hide it well.',
         ...PRIVATE,
@@ -662,8 +662,8 @@ describe('FinalTouchesStage', () => {
     expect(within(like).getByRole('combobox', { name: 'How widely known' })).toHaveValue(
       'well_known'
     );
-    const hangUp = screen.getByRole('group', { name: 'Hang-up 1' });
-    expect(within(hangUp).getByRole('button', { name: 'Shareable' })).toHaveAttribute(
+    const struggle = screen.getByRole('group', { name: 'Struggle 1' });
+    expect(within(struggle).getByRole('button', { name: 'Shareable' })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
@@ -671,7 +671,7 @@ describe('FinalTouchesStage', () => {
     await leave!();
     expect(mutateAsync).not.toHaveBeenCalled();
 
-    await user.type(within(hangUp).getByRole('textbox', { name: 'Description' }), ' At all.');
+    await user.type(within(struggle).getByRole('textbox', { name: 'Description' }), ' At all.');
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -695,11 +695,11 @@ describe('FinalTouchesStage', () => {
         }}
       />
     );
-    for (const name of ['Add like', 'Add like', 'Add like', 'Add hang-up']) {
+    for (const name of ['Add like', 'Add like', 'Add like', 'Add struggle']) {
       await user.click(screen.getByRole('button', { name }));
     }
     const entry = (name: string) => screen.getByRole('group', { name });
-    const names = ['Like 1', 'Like 2', 'Like 3', 'Hang-up 1'];
+    const names = ['Like 1', 'Like 2', 'Like 3', 'Struggle 1'];
     for (const name of names) {
       await user.type(within(entry(name)).getByRole('textbox', { name: 'Name' }), name);
     }
@@ -740,10 +740,10 @@ describe('FinalTouchesStage', () => {
       'Rumor: Carefully Kept'
     );
 
-    const hangUp = entry('Hang-up 1');
-    await user.click(within(hangUp).getByRole('button', { name: 'Public' }));
+    const struggle = entry('Struggle 1');
+    await user.click(within(struggle).getByRole('button', { name: 'Public' }));
     await user.selectOptions(
-      within(hangUp).getByRole('combobox', { name: 'How widely known' }),
+      within(struggle).getByRole('combobox', { name: 'How widely known' }),
       'Well known'
     );
 
@@ -758,8 +758,8 @@ describe('FinalTouchesStage', () => {
               { kind: 'like', name: 'Like 2', description: '', ...rumor, secret_level: 1 },
               { kind: 'like', name: 'Like 3', description: '', ...rumor, secret_level: 3 },
               {
-                kind: 'hang_up',
-                name: 'Hang-up 1',
+                kind: 'struggle',
+                name: 'Struggle 1',
                 description: '',
                 visibility: 'public',
                 is_shareable: false,

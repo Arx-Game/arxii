@@ -8,7 +8,7 @@ import { BEGINNING, CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
  * `/api/**` call answered by fixtures shaped like the serializers.
  *
  * Final Touches opens with the personality cards in one grid under three headings, an
- * advantage's price green and a disadvantage's red, then Likes, Hang-ups and Goals, each
+ * advantage's price green and a disadvantage's red, then Likes, Struggles and Goals, each
  * entry Private or Public. The cards and the entries are the approved demo's own, so the
  * pictures can be laid beside it. The spec asserts that a rule reaches the page (a colour
  * the browser computed), never that a class name is in the markup.
@@ -119,14 +119,14 @@ const DRAFT_DATA = {
       secret_level: null,
     },
     {
-      kind: 'hang_up',
+      kind: 'struggle',
       name: 'The sight of the poor',
       description: 'She is uncomfortable around poor people and does not hide it well.',
       ...PRIVATE,
       is_shareable: true,
     },
     {
-      kind: 'hang_up',
+      kind: 'struggle',
       name: 'Cheap cloth and roughing it',
       description: 'Asked to wear poor clothing, she has a tantrum.',
       visibility: 'public',
@@ -135,7 +135,7 @@ const DRAFT_DATA = {
       secret_level: 1,
     },
     {
-      kind: 'hang_up',
+      kind: 'struggle',
       name: 'Flattery',
       description: 'She finds it hard not to be won over by it.',
       ...PRIVATE,
@@ -209,7 +209,7 @@ const colorOf = (page: Page, selector: string) =>
     .first()
     .evaluate((el) => getComputedStyle(el).color);
 
-test.describe('Final Touches: the personality grid, likes, hang-ups and goals (#5381)', () => {
+test.describe('Final Touches: the personality grid, likes, struggles and goals (#5381)', () => {
   for (const theme of ['light', 'dark'] as const) {
     for (const at of [
       { width: 1366, height: 900 },
@@ -249,11 +249,11 @@ test.describe('Final Touches: the personality grid, likes, hang-ups and goals (#
         expect(await colorOf(page, '.interview .legend .advantage')).toBe(advantage);
         expect(await colorOf(page, '.interview .legend .disadvantage')).toBe(disadvantage);
 
-        // The sections run Personality, Likes, Hang-ups, Goals.
+        // The sections run Personality, Likes, Struggles, Goals.
         const order = await page
           .locator('.interview h2.section-h')
           .evaluateAll((headings) => headings.map((h) => h.firstChild?.textContent?.trim()));
-        expect(order.slice(0, 4)).toEqual(['Personality', 'Likes', 'Hang-ups', 'Goals']);
+        expect(order.slice(0, 4)).toEqual(['Personality', 'Likes', 'Struggles', 'Goals']);
         await expect(page.getByRole('heading', { name: /^Goals/ })).toContainText(
           '10 / 30 goal points'
         );

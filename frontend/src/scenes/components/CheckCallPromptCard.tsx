@@ -11,7 +11,7 @@
  * shape for a GM-initiated prompt.
  *
  * Answering is a roll the player makes, so each prompt carries the Context of that roll
- * (#5381): a goal, a like or a hang-up and a reverie, sent with `answer_check_call`.
+ * (#5381): a goal, a like or a struggle and a reverie, sent with `answer_check_call`.
  */
 
 import { toast } from 'sonner';

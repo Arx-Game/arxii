@@ -1,5 +1,5 @@
 /**
- * Types for a character's likes and hang-ups, their reveries and the context of a check
+ * Types for a character's likes and struggles, their reveries and the context of a check
  * (#5381).
  *
  * `Quirk`, `Reveries` and the feed row's `check_context` are the generated shapes
@@ -9,7 +9,7 @@
 
 import type { components } from '@/generated/api';
 
-/** One like or hang-up as its own player reads it. */
+/** One like or struggle as its own player reads it. */
 export type Quirk = components['schemas']['Quirk'];
 
 /** `GET /api/quirks/my-quirks/`: every quirk the character holds, whatever its status. */
@@ -19,7 +19,7 @@ export type MyQuirksResponse = components['schemas']['QuirkList'];
 export type Reveries = components['schemas']['Reveries'];
 
 /**
- * What this viewer may read of the goal, like or hang-up a roll or a pose was about, and
+ * What this viewer may read of the goal, like or struggle a roll or a pose was about, and
  * whether a reverie was spent on it. Null for a viewer the server sends nothing to.
  */
 export type CheckContextPayload = NonNullable<
@@ -31,7 +31,7 @@ export type EntryTag = CheckContextPayload['tags'][number];
 
 /**
  * The context a roll's set-up holds before it is sent: at most one goal, at most one like or
- * hang-up, and whether a reverie is spent on the roll.
+ * struggle, and whether a reverie is spent on the roll.
  */
 export interface CheckContextDraft {
   goalId: number | null;
