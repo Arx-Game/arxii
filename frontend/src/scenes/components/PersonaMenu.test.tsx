@@ -364,6 +364,74 @@ describe('PersonaMenu', () => {
     });
   });
 
+  // Regression for #5403.
+  it('asks before a sight that would cost Soulfray, then casts it with the consent', async () => {
+    const user = userEvent.setup();
+    const look = {
+      box: [],
+      oddities: [],
+      description: '',
+      description_written: false,
+      health: 'unhurt',
+      status: '',
+      allegiance: '',
+      wearing: '',
+      markings: '',
+      extras: [],
+      aura: '',
+      scars: [],
+      perks: [],
+    };
+    const sights = [{ technique_id: 5, name: '<sight>', chips: ['<sight>'] }];
+    const warning = {
+      stage_name: '<stage>',
+      stage_description: '<stage description>',
+      has_death_risk: false,
+    };
+    const mutateAsync = vi.fn(
+      ({ ref, kwargs }: { ref: { registry_key: string }; kwargs: Record<string, unknown> }) => {
+        const reply = { backend: ref.registry_key, deferred: false, success: true };
+        if (ref.registry_key === 'look') {
+          return Promise.resolve({
+            ...reply,
+            message: '',
+            data: { character_look: look, sights },
+          });
+        }
+        if (!kwargs.confirm_soulfray_risk) {
+          return Promise.resolve({
+            ...reply,
+            success: false,
+            message: '<telnet instruction>',
+            data: { soulfray_warning: warning },
+          });
+        }
+        return Promise.resolve({ ...reply, message: '<cast line>' });
+      }
+    );
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    mockMenu({ items: [item('look')] });
+    renderMenu();
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
+    await user.click(await screen.findByRole('button', { name: 'Look with <sight>' }));
+
+    expect(await screen.findByText('<stage description>')).toBeInTheDocument();
+    expect(screen.queryByText('<telnet instruction>')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Proceed' }));
+
+    expect(mutateAsync).toHaveBeenCalledWith({
+      ref: { backend: 'scene_adaptive', registry_key: 'cast_technique' },
+      kwargs: { technique_id: 5, confirm_soulfray_risk: true },
+    });
+    expect(await screen.findByText('<cast line>')).toBeInTheDocument();
+    expect(screen.queryByText('<stage description>')).not.toBeInTheDocument();
+  });
+
   it('View sheet calls openCharacterCard from context', async () => {
     const user = userEvent.setup();
     const openCharacterCard = vi.fn();

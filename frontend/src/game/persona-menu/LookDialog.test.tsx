@@ -87,6 +87,32 @@ describe('LookDialog', () => {
     expect(screen.getByRole('dialog').style.transform).toContain('60px');
   });
 
+  // Regression for #5403.
+  it('keeps the cast line and its chips above the look that follows', () => {
+    renderDialog({
+      cast: { message: '<cast line>', chips: ['<sight chip>'] },
+      look: {
+        box: [],
+        oddities: [],
+        description: '',
+        description_written: false,
+        health: 'unhurt',
+        status: '',
+        allegiance: '',
+        wearing: '',
+        markings: '',
+        extras: [],
+        aura: '<aura reading>',
+        scars: [],
+        perks: [],
+      },
+    });
+    const line = screen.getByText('<cast line>');
+    const reading = screen.getByText('<aura reading>');
+    expect(screen.getByText('<sight chip>')).toBeInTheDocument();
+    expect(line.compareDocumentPosition(reading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('draws no dark overlay behind it', () => {
     renderDialog();
     expect(document.querySelector('[data-testid="look-dialog-overlay"]')).toBeNull();
