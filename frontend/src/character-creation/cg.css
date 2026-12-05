@@ -936,29 +936,34 @@
 }
 /* Private or Public, then the one choice each opens (#5381): the Shareable tick on a
    private entry, how widely a public one is known. The two words are one joined
-   control, the pressed one filled. */
+   control, the pressed one filled. The `div` in each selector outranks the instrument
+   frame's own choice row further down, so a goal's control is a like's. */
 .interview .entry-vis {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
 }
-.interview .entry-vis .choice-row {
+.interview div.entry-vis .choice-row {
   margin: 0;
   gap: 0;
   flex-wrap: nowrap;
 }
-.interview .entry-vis .choice-row button {
+.interview div.entry-vis .choice-row button {
   font-size: 0.72rem;
   padding: 0.35rem 0.8rem;
 }
-.interview .entry-vis .choice-row button + button {
+.interview div.entry-vis .choice-row button + button {
   margin-left: -1px;
 }
-.interview .entry-vis .choice-row button[aria-pressed='true'] {
+.interview div.entry-vis .choice-row button[aria-pressed='true'] {
   position: relative;
   background: var(--cg-accent);
   color: var(--cg-bg);
+}
+.interview .entry-vis .entry-mark {
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 1.05rem;
 }
 .interview .entry-vis select {
   max-width: 100%;
