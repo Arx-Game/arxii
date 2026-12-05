@@ -150,6 +150,33 @@ function CompanionTell({ interaction }: { interaction: Interaction }) {
 }
 
 // ---------------------------------------------------------------------------
+// Pending action lines (#5381)
+// ---------------------------------------------------------------------------
+
+/**
+ * One line for each action the pose's writer is trying on someone and whose target has
+ * not answered yet. The sentence is the server's, written for this viewer; the line goes
+ * when the row is read again after the answer, and the result arrives as its own row.
+ */
+function PendingActionLines({ interaction }: { interaction: Interaction }) {
+  const pending = interaction.pending_actions ?? [];
+  if (pending.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-col items-start gap-0.5" data-testid="pending-action-lines">
+      {pending.map((action, index) => (
+        <p
+          key={`${action.action_name}-${action.target_name}-${index}`}
+          className="text-sm italic text-muted-foreground"
+          data-testid="pending-action-line"
+        >
+          {action.line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Check lines (#5373)
 // ---------------------------------------------------------------------------
 
@@ -631,6 +658,8 @@ export function PoseUnit({
       </div>
 
       <CompanionTell interaction={interaction} />
+
+      <PendingActionLines interaction={interaction} />
 
       <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
 

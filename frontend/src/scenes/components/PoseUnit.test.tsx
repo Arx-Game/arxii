@@ -1157,6 +1157,48 @@ describe('PoseUnit check lines', () => {
   });
 });
 
+describe('PoseUnit pending action lines (#5381)', () => {
+  function renderPose(interaction: Interaction) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <PoseUnit interaction={interaction} sceneId="1" readOnly />
+        </QueryClientProvider>
+      </Provider>
+    );
+  }
+
+  it('shows the sentence the server sent under the pose, and no result', () => {
+    renderPose(
+      makeInteraction({
+        content: 'Kathryn sets her cup down very carefully.',
+        pending_actions: [
+          {
+            action_name: 'Intimidate',
+            target_name: 'Ser Aldric',
+            line: 'Kathryn is trying Intimidate on Ser Aldric.',
+          },
+        ],
+      })
+    );
+
+    expect(screen.getByTestId('pending-action-line')).toHaveTextContent(
+      'Kathryn is trying Intimidate on Ser Aldric.'
+    );
+    expect(screen.queryByTestId('check-line')).not.toBeInTheDocument();
+  });
+
+  it('shows no line on a pose with no pending action, or with the field absent', () => {
+    const { unmount } = renderPose(makeInteraction({ pending_actions: [] }));
+    expect(screen.queryByTestId('pending-action-lines')).not.toBeInTheDocument();
+    unmount();
+
+    renderPose(makeInteraction());
+    expect(screen.queryByTestId('pending-action-lines')).not.toBeInTheDocument();
+  });
+});
+
 describe('PoseUnit narrator outcome while a wheel spins (#5373)', () => {
   const WHEEL: CheckWheelPayload = {
     title: '<Wheel>',
