@@ -38,7 +38,7 @@ from world.mechanics.constants import (
 from world.mechanics.levers import lever_total
 from world.quirks.constants import QuirkKind, QuirkStatus
 from world.quirks.models import Quirk, StoredCheckContext, TaggedCheck
-from world.quirks.services import earn_reverie, spend_reverie
+from world.quirks.services import earn_reverie, return_reverie, spend_reverie
 from world.quirks.types import CheckContext, OpenedCheckContext, QuirkError
 from world.scenes.action_constants import DIFFICULTY_BAND_STEP
 
@@ -202,6 +202,7 @@ def open_check_context(
         quirk=context.quirk,
         goal_bonus=_draw_goal_bonus(sheet, context.goal),
         difficulty_shift=_tag_difficulty_shift(sheet, context.quirk),
+        reverie_requested=context.spend_reverie,
         reverie_spent=context.spend_reverie and spend_reverie(sheet),
     )
 
@@ -304,14 +305,36 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
     return None if unstored else tagged_check
 
 
-def link_recorded_act(tagged_check: TaggedCheck | None, recorded_act: RecordedAct | None) -> None:
-    """Point a tagged check at the act the same roll recorded for a resonance mark.
+def link_recorded_act_on(sheet: CharacterSheet, interaction: Interaction) -> None:
+    """Point ``sheet``'s tagged check on ``interaction`` at the act the same roll recorded
+    for a resonance mark, when it recorded one (call 89).
 
-    A roll path that learns of the act only after it has settled calls this (call 89).
+    A roll path calls this after its kindled deed award, which runs after the roll has
+    settled. The act is the character's newest one written at or after the tagged check;
+    a roll that earned no award row wrote none, and the link stays empty.
     """
-    if tagged_check is None or recorded_act is None or tagged_check.pk is None:
+    from world.magic.models import RecordedAct  # noqa: PLC0415
+
+    tagged_check = next(
+        (
+            row
+            for row in reversed(interaction.cached_tagged_checks)
+            if row.character_id == sheet.pk
+            and row.consequence_outcome_id is not None
+            and row.recorded_act_id is None
+        ),
+        None,
+    )
+    if tagged_check is None:
         return
-    tagged_check.recorded_act = recorded_act
+    act = (
+        RecordedAct.objects.filter(character_sheet=sheet, created_at__gte=tagged_check.created_at)
+        .order_by("-pk")
+        .first()
+    )
+    if act is None:
+        return
+    tagged_check.recorded_act = act
     tagged_check.save(update_fields=["recorded_act"])
 
 
@@ -418,3 +441,32 @@ def open_stored_check_context(
     if context.is_empty:
         return None
     return open_check_context(sheet, context, check_type=check_type)
+
+
+def release_check_context(
+    opened: OpenedCheckContext,
+    *,
+    scene_action_request: SceneActionRequest | None = None,
+    combat_round_action: CombatRoundAction | None = None,
+) -> None:
+    """Undo ``open_check_context`` for a roll that was stopped before it was made.
+
+    A reverie is taken when the roll happens, so a roll that does not happen takes none:
+    the reverie goes back. Nothing else was written by the open (the goal's draw is only
+    counted from a ``TaggedCheck``). When a stored action is given, the context goes back
+    onto it for the action's next roll.
+    """
+    if opened.reverie_spent:
+        return_reverie(opened.sheet)
+    if scene_action_request is None and combat_round_action is None:
+        return
+    store_check_context(
+        CheckContext(
+            goal=opened.goal,
+            quirk=opened.quirk,
+            # What the player asked for, not what was held: the next roll asks again.
+            spend_reverie=opened.reverie_requested,
+        ),
+        scene_action_request=scene_action_request,
+        combat_round_action=combat_round_action,
+    )

@@ -290,6 +290,7 @@ if TYPE_CHECKING:
     from world.magic.types import SoulfrayReveal
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration, ResolvedPullEffect
+    from world.quirks.types import CheckContext, OpenedCheckContext
     from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
     from world.scenes.place_models import Place
@@ -604,6 +605,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     thread_used: Thread | None = None,
     boon: BoonAsk | None = None,
     invoke: InvocationChoice | None = None,
+    check_context: CheckContext | None = None,
 ) -> SceneActionRequest:
     """Create a pending action request for consent.
 
@@ -662,6 +664,10 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             invocation rolls when the action's check does, and its bonus joins
             that check's contributions. Refused for an action with no check of
             its own (a standalone cast, a custom-resolved action).
+        check_context: Optional goal, like or hang-up the initiator says the action's
+            roll is about, and a reverie to spend on it (#5381). The caller has checked
+            the entries; it is kept with the request (``StoredCheckContext``) BEFORE NPC
+            auto-resolve, and nothing is drawn or taken until the roll happens.
 
     Returns:
         The created SceneActionRequest. Status is PENDING when the primary
@@ -754,6 +760,12 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         from world.scenes.boon_services import create_boon_for_request  # noqa: PLC0415
 
         create_boon_for_request(request, boon)
+    # #5381: keep the check context with the request BEFORE auto-resolving NPC targets,
+    # so the roll an NPC target answers at once finds it.
+    if check_context is not None:
+        from world.quirks.check_context import store_check_context  # noqa: PLC0415
+
+        store_check_context(check_context, scene_action_request=request)
     # #2214: always attempt auto-resolve — a lone NPC primary target (no additional
     # rows) must resolve too, not just the multi-target case. The result is stashed as
     # a transient attribute (mirrors interaction_services.py's _active_scene_cache
@@ -1485,6 +1497,51 @@ def _finish_uncast_pull(
     )
 
 
+def _open_request_check_context(
+    action_request: SceneActionRequest, check_type: CheckType | None
+) -> OpenedCheckContext | None:
+    """Open the check context the request carries, as its roll happens (#5381).
+
+    None when the request carries none, which is every request made before #5381 and
+    every later target of a request whose first roll already used it. The goal's bonus is
+    drawn and the reverie taken here, never when the action was declared.
+    """
+    from world.quirks.check_context import open_stored_check_context  # noqa: PLC0415
+
+    return open_stored_check_context(
+        action_request.initiator_persona.character_sheet,
+        check_type=check_type,
+        scene_action_request=action_request,
+    )
+
+
+def _settle_request_check_context(
+    opened: OpenedCheckContext | None,
+    action_request: SceneActionRequest,
+    result: EnhancedSceneActionResult,
+    interaction: Interaction | None,
+) -> None:
+    """Record the roll an opened check context rode, once its result line exists (#5381).
+
+    A resolution whose main check never rolled (a gate aborted it, or it paused) hands the
+    context back to the request, with the reverie, for the action's next roll.
+    """
+    if opened is None:
+        return
+    from world.quirks.check_context import (  # noqa: PLC0415
+        release_check_context,
+        settle_check_context,
+    )
+
+    main = result.action_resolution.main_result
+    if main is None:
+        release_check_context(opened, scene_action_request=action_request)
+        return
+    settle_check_context(
+        opened, main.check_result, interaction=interaction, ephemeral=interaction is None
+    )
+
+
 def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, keyword after two
     action_request: SceneActionRequest,
     target_persona: Persona,
@@ -1577,6 +1634,16 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     favor = _scene_action_favor(action_request, pc_resists)
     pull_rolls = pull_rolls or SocialPullRolls()
     _finish_uncast_pull(action_request, pull_rolls, pc_resists=pc_resists)
+    # #5381: what the initiator says this roll is about, opened as the roll happens. A PC
+    # resisting an NPC's action rolls the check herself, so the initiator's context waits.
+    opened = (
+        None
+        if pc_resists
+        else _open_request_check_context(action_request, action_template.check_type)
+    )
+    context_bonus = opened.extra_modifiers if opened is not None else 0
+    rolled_difficulty = difficulty + (opened.difficulty_shift if opened is not None else 0)
+    outcome_lift = opened.outcome_lift if opened is not None else 0
     if pc_resists:
         result = _resolve_pc_resisting(
             action_request,
@@ -1607,9 +1674,11 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             technique=action_request.technique,
             action_template=action_template,
             action_key=action_request.action_key,
-            difficulty=difficulty,
+            difficulty=rolled_difficulty,
             context=context,
-            effort_modifier=(fatigue_penalty + (favor.value if favor else 0) + pull_flat_bonus),
+            effort_modifier=(
+                fatigue_penalty + (favor.value if favor else 0) + pull_flat_bonus + context_bonus
+            ),
             effort_level=effort_level,
             strain_commitment=action_request.strain_commitment,
             fury_commitment=action_request.fury_commitment,
@@ -1617,6 +1686,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             extra_traits=technique_terms,
             collect_modifiers=collect_modifiers,
             pull_rolls=pull_rolls,
+            outcome_lift=outcome_lift,
         )
     else:
         # Plain (non-technique) actions do not use the fury lever; fury is a
@@ -1655,11 +1725,14 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         action_resolution = start_action_resolution(
             character=character,
             template=action_template,
-            target_difficulty=difficulty,
+            target_difficulty=rolled_difficulty,
             context=context,
-            extra_modifiers=fatigue_penalty + breakdown.extra_modifiers_total + pull_flat_bonus,
+            extra_modifiers=(
+                fatigue_penalty + breakdown.extra_modifiers_total + pull_flat_bonus + context_bonus
+            ),
             effort_level=effort_level,
             breakdown=breakdown,
+            outcome_lift=outcome_lift,
         )
         # Same rule as the technique branch.
         spend_or_defer_condition_uses(action_resolution, breakdown)
@@ -1707,6 +1780,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         target_persona=target_persona,
         fury_committed=result.fury_committed,
     )
+    _settle_request_check_context(opened, action_request, result, result_interaction)
     # #3771: after the result line, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
     return result, result_interaction, difficulty
@@ -1740,6 +1814,19 @@ def _award_kindled_deeds_for_action(
     )
 
 
+def _link_recorded_act_to_tagged_check(
+    action_request: SceneActionRequest, result_interaction: Interaction | None
+) -> None:
+    """Point the roll's tagged check at the act the same roll recorded (#5381 call 89)."""
+    if result_interaction is None or result_interaction.is_unstored:
+        return
+    if not result_interaction.cached_tagged_checks:
+        return
+    from world.quirks.check_context import link_recorded_act_on  # noqa: PLC0415
+
+    link_recorded_act_on(action_request.initiator_persona.character_sheet, result_interaction)
+
+
 def _resolve_standard_action(
     action_request: SceneActionRequest,
     *,
@@ -1759,6 +1846,7 @@ def _resolve_standard_action(
             pull_rolls=pull_rolls,
         )
         _award_kindled_deeds_for_action(action_request, result)
+        _link_recorded_act_to_tagged_check(action_request, result_interaction)
         action_request.status = ActionRequestStatus.RESOLVED
         action_request.resolved_at = timezone.now()
         action_request.resolved_difficulty = difficulty
@@ -2078,6 +2166,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     extra_traits: Sequence[ExtraTraitTerm] = (),
     collect_modifiers: Callable[[], ModifierBreakdown] | None = None,
     pull_rolls: SocialPullRolls | None = None,
+    outcome_lift: int = 0,
 ) -> EnhancedSceneActionResult:
     """Resolve a technique-enhanced social action via use_technique().
 
@@ -2112,6 +2201,8 @@ def _resolve_enhanced_action(  # noqa: PLR0913
             its roll collects and spends nothing.
         pull_rolls: What the action's pull rolled as it was paid (#3771): its resists of a
             place and its affinity checks, which the cast shares.
+        outcome_lift: Tiers the main check's result is lifted (#5381): 1 when the
+            initiator spent a reverie on this roll. Passed to start_action_resolution.
 
     Returns:
         EnhancedSceneActionResult with both action_resolution and technique_result.
@@ -2158,6 +2249,7 @@ def _resolve_enhanced_action(  # noqa: PLR0913
             effort_level=effort_level,
             extra_traits=extra_traits,
             breakdown=breakdown,
+            outcome_lift=outcome_lift,
         )
         # Spend when the main check rolled; a resolution that paused before it carries
         # the ids and its resume spends them, one a failed gate aborted spends nothing (#4584).

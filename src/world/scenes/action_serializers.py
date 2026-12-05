@@ -915,6 +915,12 @@ class SceneActionRequestCreateSerializer(serializers.Serializer):
     invoke_line = serializers.CharField(
         max_length=FAVOR_INVOCATION_LINE_MAX_LENGTH, required=False, allow_blank=True, default=""
     )
+    # #5381: what the initiator says this action's roll is about, and a reverie to spend
+    # on it. The same three fields on every roll path; the view checks the entries are the
+    # initiator's own and active, and nothing is taken until the roll happens.
+    tag_goal_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    tag_quirk_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    spend_reverie = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs: dict) -> dict:
         """Normalize target fields into ``target_ids``; cap strain and fury.

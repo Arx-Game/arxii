@@ -48,6 +48,8 @@ class OpenedCheckContext:
     goal_bonus: int = 0
     #: Points added to the roll's target difficulty by the tag's lever.
     difficulty_shift: int = 0
+    #: Whether the player asked to spend a reverie on this roll.
+    reverie_requested: bool = False
     #: Whether a reverie was taken. False when one was asked for and none was held.
     reverie_spent: bool = False
 

@@ -16,21 +16,33 @@ this step; the paths' own test modules prove that, and each class here says it o
 from unittest.mock import patch
 
 from django.test import TestCase
+from rest_framework import status
+from rest_framework.test import APIClient
 
 from actions.definitions.scene_checks import SceneSelfCheckAction
-from evennia_extensions.factories import RoomProfileFactory
-from world.checks.factories import CheckTypeFactory
+from evennia_extensions.factories import AccountFactory, RoomProfileFactory
+from world.checks.factories import CheckTypeFactory, create_social_action_templates
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
 from world.goals.factories import CharacterGoalFactory
+from world.progression.seeds import seed_social_engagement_kudos_category
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
-from world.quirks.models import TaggedCheck
+from world.quirks.models import StoredCheckContext, TaggedCheck
 from world.quirks.services import reveries_held
 from world.quirks.tests.roll_setup import hold, make_player, make_room, outcome_tiers
+from world.quirks.types import CheckContext
+from world.scenes.action_constants import DIFFICULTY_VALUES, ConsentDecision
+from world.scenes.action_models import SceneActionRequest
+from world.scenes.action_services import (
+    create_action_request,
+    respond_to_action_request,
+    respond_to_action_target,
+)
 from world.scenes.constants import ScenePrivacyMode
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.models import Interaction
+from world.traits.factories import CheckSystemSetupFactory
 
 CRASHOUT = "world.quirks.check_context.run_crashout"
 
@@ -162,3 +174,199 @@ class APlainRoll(RollCase):
         assert not TaggedCheck.objects.exists()
         # The reverie was spent and the success earned one back.
         assert reveries_held(self.sheet) == 1
+
+
+class ASceneAction(TestCase):
+    """A social action on another player's character: declared now, rolled when the
+    target's player answers (the roll set-up ruling of 2026-12-05)."""
+
+    def setUp(self) -> None:
+        patcher = patch("world.scenes.action_services.accrue")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        seed_social_engagement_kudos_category()
+        CheckSystemSetupFactory.create()
+        self.tiers = outcome_tiers()
+        templates = create_social_action_templates()
+        self.template = next(t for t in templates if t.name == "Intimidate")
+        self.scene = SceneFactory()
+        self.ysmay = self.player()
+        self.hobb = self.player()
+        self.sheet = self.ysmay.character_sheet
+        self.goal = CharacterGoalFactory(character=self.sheet, points=10)
+        self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
+        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+
+    @staticmethod
+    def player():
+        """A persona whose character a player holds, so a request waits for an answer."""
+        persona = PersonaFactory()
+        character = persona.character_sheet.character
+        character.db_account = AccountFactory()
+        character.save(update_fields=["db_account"])
+        return persona
+
+    def declare(self, context: CheckContext | None = None, **kwargs):
+        request = create_action_request(
+            scene=self.scene,
+            initiator_persona=self.ysmay,
+            target_persona=self.hobb,
+            action_key="intimidate",
+            check_context=context,
+            **kwargs,
+        )
+        request.action_template = self.template
+        request.save(update_fields=["action_template"])
+        return request
+
+    def accept(self, request, landing: str):
+        with force_check_outcome(self.tiers[landing]) as capture:
+            result = respond_to_action_request(
+                action_request=request, decision=ConsentDecision.ACCEPT
+            )
+        return result, capture
+
+    def test_a_request_with_no_context_rolls_as_before(self) -> None:
+        request = self.declare()
+
+        result, capture = self.accept(request, "Success")
+
+        assert result.action_resolution.main_result.check_result.outcome == self.tiers["Success"]
+        assert capture.calls[-1].extra_modifiers == 0
+        assert not StoredCheckContext.objects.exists()
+        assert not TaggedCheck.objects.exists()
+
+    def test_nothing_is_taken_while_the_target_has_not_answered(self) -> None:
+        hold(self.sheet, 1)
+
+        self.declare(CheckContext(goal=self.goal, quirk=self.like, spend_reverie=True))
+
+        assert reveries_held(self.sheet) == 1
+        assert not TaggedCheck.objects.exists()
+        assert StoredCheckContext.objects.count() == 1
+
+    def test_the_answer_rolls_with_the_goal_and_records_the_roll(self) -> None:
+        # Her first action of the day, so nothing else is on the roll: a fresh character
+        # with no card, no condition and no fatigue adds 0 (the test above), at the
+        # difficulty the request carries.
+        request = self.declare(CheckContext(goal=self.goal, quirk=self.like))
+
+        _result, capture = self.accept(request, "Success")
+
+        main = capture.calls[-1]
+        assert main.extra_modifiers == 10
+        assert main.target_difficulty == DIFFICULTY_VALUES[request.difficulty_choice]
+        record = TaggedCheck.objects.get()
+        request.refresh_from_db()
+        assert (record.goal, record.quirk, record.goal_bonus) == (self.goal, self.like, 10)
+        assert record.interaction_id == request.result_interaction_id
+        assert record.consequence_outcome.outcome == self.tiers["Success"]
+        assert record.consequence_outcome.character == self.sheet
+        assert reveries_held(self.sheet) == 1
+        assert not StoredCheckContext.objects.exists()
+
+    def test_a_failed_answer_crashes_out_once(self) -> None:
+        request = self.declare(CheckContext(quirk=self.hang_up))
+
+        with patch(CRASHOUT) as crashout:
+            self.accept(request, "Failure")
+
+        (call,) = crashout.call_args_list
+        assert call.args[1] == TaggedCheck.objects.get()
+        assert reveries_held(self.sheet) == 0
+
+    def test_the_reverie_is_taken_at_the_roll_and_lifts_it(self) -> None:
+        hold(self.sheet, 1)
+        request = self.declare(CheckContext(spend_reverie=True))
+
+        result, _capture = self.accept(request, "Success")
+
+        landed = result.action_resolution.main_result.check_result.outcome
+        assert landed == self.tiers["Critical Success"]
+        assert TaggedCheck.objects.get().reverie_spent is True
+        assert reveries_held(self.sheet) == 0
+
+    def test_a_reverie_gone_by_the_roll_leaves_it_unlifted(self) -> None:
+        hold(self.sheet, 1)
+        request = self.declare(CheckContext(quirk=self.like, spend_reverie=True))
+        hold(self.sheet, 0)
+
+        result, _capture = self.accept(request, "Success")
+
+        landed = result.action_resolution.main_result.check_result.outcome
+        assert landed == self.tiers["Success"]
+        assert TaggedCheck.objects.get().reverie_spent is False
+
+    def test_a_refused_action_takes_nothing_and_records_nothing(self) -> None:
+        hold(self.sheet, 1)
+        request = self.declare(CheckContext(goal=self.goal, spend_reverie=True))
+
+        respond_to_action_request(action_request=request, decision=ConsentDecision.DENY)
+
+        assert reveries_held(self.sheet) == 1
+        assert not TaggedCheck.objects.exists()
+
+    def test_one_action_on_two_targets_is_one_tagged_check(self) -> None:
+        nell = self.player()
+        request = self.declare(CheckContext(quirk=self.hang_up), additional_target_personas=[nell])
+        row = request.additional_targets.get()
+
+        with patch(CRASHOUT) as crashout:
+            self.accept(request, "Failure")
+            with force_check_outcome(self.tiers["Failure"]):
+                respond_to_action_target(action_target=row, decision=ConsentDecision.ACCEPT)
+
+        assert TaggedCheck.objects.count() == 1
+        assert crashout.call_count == 1
+
+
+class ASceneActionOverTheAPI(TestCase):
+    """The request a browser sends: three fields beside the action."""
+
+    def setUp(self) -> None:
+        self.room = make_room("The Test Room")
+        self.ysmay = make_player("Ysmay", room=self.room)
+        self.hobb = make_player("Hobb", room=self.room)
+        self.sheet = self.ysmay.sheet_data
+        self.scene = SceneFactory()
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.ysmay.db_account)
+
+    def post(self, **fields):
+        return self.client.post(
+            "/api/action-requests/",
+            {
+                "scene": self.scene.pk,
+                "initiator_persona": self.sheet.primary_persona.pk,
+                "target_persona": self.hobb.sheet_data.primary_persona.pk,
+                "action_key": "intimidate",
+                **fields,
+            },
+            format="json",
+        )
+
+    def test_the_three_fields_are_kept_with_the_request(self) -> None:
+        goal = CharacterGoalFactory(character=self.sheet, points=10)
+        like = QuirkFactory(character=self.sheet)
+
+        response = self.post(tag_goal_id=goal.pk, tag_quirk_id=like.pk, spend_reverie=True)
+
+        assert response.status_code == status.HTTP_201_CREATED, response.data
+        stored = StoredCheckContext.objects.get()
+        assert stored.scene_action_request_id == response.data["id"]
+        assert (stored.goal, stored.quirk, stored.spend_reverie) == (goal, like, True)
+
+    def test_a_request_with_none_of_them_keeps_nothing(self) -> None:
+        response = self.post()
+
+        assert response.status_code == status.HTTP_201_CREATED, response.data
+        assert not StoredCheckContext.objects.exists()
+
+    def test_another_characters_goal_is_refused_and_no_request_is_made(self) -> None:
+        theirs = CharacterGoalFactory(character=self.hobb.sheet_data)
+
+        response = self.post(tag_goal_id=theirs.pk)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == ["No such goal found."]
+        assert not SceneActionRequest.objects.exists()

@@ -290,3 +290,19 @@ def spend_reverie(sheet: CharacterSheet) -> bool:
             return False
         ReveriePool.objects.update_or_create(character=sheet, defaults={"held": held - 1})
     return True
+
+
+def return_reverie(sheet: CharacterSheet) -> None:
+    """Give back a reverie taken for a roll that then did not happen (#5381 step 3).
+
+    Only ``world.quirks.check_context.release_check_context`` calls this, for a context
+    that was opened and whose roll was stopped before it was made. It is no earning: no
+    source's week row is touched, and the limit is not asked, because the character held
+    this reverie a moment ago.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    with transaction.atomic():
+        CharacterSheet.objects.select_for_update().filter(pk=sheet.pk).exists()
+        held = reveries_held(sheet)
+        ReveriePool.objects.update_or_create(character=sheet, defaults={"held": held + 1})

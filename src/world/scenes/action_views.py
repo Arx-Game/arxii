@@ -54,6 +54,7 @@ from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
     from world.magic.models import Technique
+    from world.quirks.types import CheckContext
     from world.scenes.boon_services import BoonAsk
     from world.worship.types import InvocationChoice
 
@@ -94,6 +95,28 @@ def _build_invoke_from_validated(validated_data: dict) -> InvocationChoice | Non
     from world.worship.types import InvocationChoice  # noqa: PLC0415
 
     return InvocationChoice(being_id=being_id, player_line=validated_data.get("invoke_line", ""))
+
+
+def _check_context_or_error(
+    validated_data: dict, initiator_persona: Persona
+) -> CheckContext | Response | None:
+    """The check context a request names (#5381), or a 400 naming the entry it refused.
+
+    ``tag_goal_id``, ``tag_quirk_id`` and ``spend_reverie`` are read for the initiator's
+    own character. None when the request names none of them.
+    """
+    from world.quirks.check_context import check_context_from_ids  # noqa: PLC0415
+    from world.quirks.types import QuirkError  # noqa: PLC0415
+
+    try:
+        return check_context_from_ids(
+            initiator_persona.character_sheet,
+            goal_id=validated_data.get("tag_goal_id"),
+            quirk_id=validated_data.get("tag_quirk_id"),
+            spend_reverie=validated_data.get("spend_reverie", False),
+        )
+    except QuirkError as exc:
+        return Response({"detail": [exc.user_message]}, status=status.HTTP_400_BAD_REQUEST)
 
 
 def _build_boon_from_validated(validated_data: dict) -> BoonAsk | None:
@@ -576,6 +599,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
             pull=_build_pull_from_validated(serializer.validated_data),
             boon=_build_boon_from_validated(serializer.validated_data),
             invoke=_build_invoke_from_validated(serializer.validated_data),
+            validated_data=serializer.validated_data,
             treat_condition_kwargs=treat_condition_kwargs,
         )
         if isinstance(action_request_or_error, Response):
@@ -609,6 +633,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         pull: CastPullDeclaration | None,
         boon: BoonAsk | None,
         invoke: InvocationChoice | None,
+        validated_data: dict[str, Any],
         treat_condition_kwargs: dict[str, Any],
     ) -> SceneActionRequest | Response:
         """Call ``create_action_request``, mapping its two failure exceptions to a
@@ -622,9 +647,15 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         success flow rather than its error flow — unlike the payload-less-boon guard's
         400 (which the ask UI has no visible error surface for today). Any other
         ``ValidationError`` maps to the existing 400 shape unchanged.
+
+        ``validated_data`` carries the check context's three fields (#5381); an entry
+        that is not the initiator's own, or is not active, is a 400 before any row exists.
         """
         from world.scenes.boon_services import BoonUnavailable  # noqa: PLC0415
 
+        check_context = _check_context_or_error(validated_data, initiator_persona)
+        if isinstance(check_context, Response):
+            return check_context
         try:
             return create_action_request(
                 scene=scene,
@@ -640,6 +671,7 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 pull=pull,
                 boon=boon,
                 invoke=invoke,
+                check_context=check_context,
                 **treat_condition_kwargs,
             )
         except BoonUnavailable as exc:
