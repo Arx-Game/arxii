@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia import create_object
 from evennia.utils.idmapper import models as idmapper_models
 
@@ -250,6 +250,50 @@ class CastTechniqueActionTests(TestCase):
             after_count,
             "No SceneActionRequest must be created when soulfray gate fires (cast did not happen)",
         )
+
+    @tag("regression")
+    def test_soulfray_gate_carries_the_warning_for_the_web(self) -> None:
+        """Regression for #5403.
+
+        The web client asks for consent itself, so the refusal carries the warning.
+        """
+        warning = self._make_soulfray_warning()
+
+        with patch(
+            "world.magic.services.soulfray.get_soulfray_warning",
+            return_value=warning,
+        ):
+            result = CastTechniqueAction().run(actor=self.character, technique_id=self.technique.pk)
+
+        self.assertEqual(
+            (result.data or {}).get("soulfray_warning"),
+            {
+                "stage_name": "Fraying",
+                "stage_description": "Your soul fringes with soulfray.",
+                "has_death_risk": False,
+                "anima_shortfall": 0,
+                "shortfall_line": "",
+            },
+        )
+
+    @tag("regression")
+    def test_a_confirmed_cast_clears_the_waiting_one(self) -> None:
+        """Regression for #5403.
+
+        Confirmed on the web, the cast must not wait for a later ``accept soulfray``.
+        """
+        with patch(
+            "world.magic.services.soulfray.get_soulfray_warning",
+            return_value=self._make_soulfray_warning(),
+        ):
+            CastTechniqueAction().run(actor=self.character, technique_id=self.technique.pk)
+            CastTechniqueAction().run(
+                actor=self.character,
+                technique_id=self.technique.pk,
+                confirm_soulfray_risk=True,
+            )
+
+        self.assertIsNone(peek_pending(self.persona.character_sheet.pk))
 
     # -------------------------------------------------------------------------
     # (c) accept soulfray → re-dispatch with confirm=True resolves the cast.
