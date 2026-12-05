@@ -92,7 +92,9 @@ calls `POST /api/roster/entries/{pk}/set_profile_picture/`, and the owner's **Ad
 opens the Add a look flow (pick or upload a picture, crop it). There is no instruction
 line on the plate. `viewer_is_friend` (owner, staff, or the owner's allow list, and only where the real face shows) decides
 whether the Gallery veils NSFW pictures. `plate_ink` (`PlateInk`: ember / verdigris / rose / night) is OOC chrome, ungated,
-and picked in settings rather than on the sheet.
+and picked in settings rather than on the sheet. `theming.aura`, the raw aura shares, goes to
+the owner and staff only (null for anyone else): another character's aura is read only with a
+sight (#5403).
 
 **The Gallery (#4151)** is a public section laid out after its approved demo: looks as a
 4:5 grid on the left, every other picture one at a time in a tall frame with thumbnails

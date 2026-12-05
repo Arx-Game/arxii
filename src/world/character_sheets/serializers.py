@@ -2583,7 +2583,8 @@ class CharacterSheetSerializer(serializers.Serializer):
                 active_display_name=display_name,
                 active_revealed=reveal_identity,
             ),
-            "theming": _build_theming(sheet),
+            # #5403: the raw aura. Another character's is read only with a sight.
+            "theming": _build_theming(sheet) if privileged else ThemingSection(aura=None),
             "profile_picture": _build_profile_picture(sheet, active, shows_real_face),
             **_build_face_details(sheet, user, privileged, access, shows_real_face),
             "plate_ink": sheet.plate_ink,

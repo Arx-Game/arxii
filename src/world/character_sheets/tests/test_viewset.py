@@ -2088,6 +2088,43 @@ class TestThemingSection(TestCase):
         assert _aura_percents(aura)["abyssal"] == Decimal("30.00")
 
 
+@tag("regression")
+class TestThemingForAnotherViewer(TestCase):
+    """Regression for #5403.
+
+    The sheet sent the character's real aura shares to every viewer, through a mask too.
+    Another character's aura is read only with a sight.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.sheet = CharacterSheetFactory()
+        RosterTenureFactory(
+            player_data=PlayerDataFactory(),
+            roster_entry=RosterEntryFactory(character_sheet=cls.sheet),
+            player_number=1,
+        )
+        CharacterAuraFactory(
+            character=cls.sheet,
+            celestial=Decimal("20.00"),
+            primal=Decimal("50.00"),
+            abyssal=Decimal("30.00"),
+        )
+
+    def _theming_for(self, account) -> dict:
+        client = APIClient()
+        client.force_authenticate(user=account)
+        response = client.get(f"/api/character-sheets/{self.sheet.pk}/")
+        assert response.status_code == 200
+        return response.data["theming"]
+
+    def test_another_player_is_sent_no_aura(self) -> None:
+        assert self._theming_for(PlayerDataFactory().account)["aura"] is None
+
+    def test_staff_are_sent_the_aura(self) -> None:
+        assert self._theming_for(AccountFactory(is_staff=True))["aura"] is not None
+
+
 class TestThemingNulls(TestCase):
     """Tests for the theming section when optional data is missing."""
 
