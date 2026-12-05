@@ -37,8 +37,16 @@ The link from one roll or one interaction to the goal or the quirk it is about. 
 _Avoid_: label, mark (a mark is a resonance mark on an act, #5327), flag
 
 **Crashout**:
-What a failed tagged check costs the character: extra fatigue and Dismay (ruling 25). `run_crashout` is the hook; it does nothing until step 5 of #5381.
-_Avoid_: backlash, penalty, fumble, botch (a botch is a Critical Failure tier)
+What a failed tagged check costs the character (`run_crashout`, rulings 25 and 26): a flat amount of fatigue in the social pool for a social check and the mental pool for any other, a few points of Dismay, and each condition a card the character holds names for a crashout. It happens on a final result of Failure or worse, never on a Partial Success, and once for one stored action. The player alone is told one line, which gives no reason. "Crashout" is the owner's word and is never shown to a player.
+_Avoid_: backlash, penalty, fumble, botch (a botch is a Critical Failure tier), meltdown
+
+**Crashout condition** (`DistinctionCrashoutCondition`, in `world/distinctions/`):
+One row on a card: a condition a crashout builds on the card's holder, its amount, and whether the failed roll must have been about a goal. Anger Issues and Vainglorious use it on any crashout; Hubris uses it for its 10 more Dismay on a failed goal check.
+_Avoid_: card condition (step 8's "condition given by a card" is a condition a card gives its holder all the time), crashout effect, trigger
+
+**Social check**:
+A check whose check type sits in a category staff have marked social (`CheckCategory.is_social`, call 96). A crashout on one lands in the social fatigue pool. It is a setting on the category, never a guess from the category's name or from an action's category.
+_Avoid_: social action (an action's `ActionCategory` is a different thing), social roll
 
 **Known for**:
 The sheet's list of the likes, hang-ups and goals a viewer who is neither the character's player nor staff may read: the well known ones, and the rumors that viewer's own character has learned (`known_for`).

@@ -11,7 +11,7 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 ## Key Files
 
 ### `models.py`
-- **`CheckCategory`**: Groups check types (Social, Combat, Exploration, Magic). SharedMemoryModel.
+- **`CheckCategory`**: Groups check types (Social, Combat, Exploration, Magic). SharedMemoryModel. `is_social` (#5381) is the one place that says a check is social: staff tick it, and a crashout on a check in such a category pays from the social fatigue pool (`world.quirks.check_context.crashout_pool`). Read the setting, never the category's name.
 - **`CheckType`**: Named check definition with trait weights and aspect weights. SharedMemoryModel.
 - **`CheckTypeTrait`**: Links CheckType to Trait with a weight multiplier. SharedMemoryModel.
 - **`CheckTypeAspect`**: Links CheckType to Aspect (from classes app) with a weight multiplier. SharedMemoryModel.

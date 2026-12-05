@@ -8,9 +8,9 @@ visibility rule goals share.
 **API Base:** `/api/quirks/`
 
 A quirk never calls for a check of its own. A player says that a check they are already
-making is about one of their quirks. That tag, its record and the crashout arrive with the
-check context (step 3 of #5381) and are not built yet: today a quirk is written, changed,
-shown and found.
+making is about one of their quirks. That tag and its record are the check context (see
+"The check context" below), and a tagged roll that fails is a crashout (see "The
+crashout").
 
 Reveries are built as a store and nothing spends or pays one on a roll yet. A character
 holds reveries, earns one from written progress on a goal, and the lift a reverie buys is a
@@ -155,9 +155,9 @@ No column holds a weekly total. The total is only ever the sum of the three sour
 | `reverie_held_limit` | 7 | `reverie_limit` |
 | `like_reveries_per_week`, `hang_up_reveries_per_week`, `goal_reveries_per_week` | 1 each | `reveries_per_week` |
 | `goal_completion_xp` | 10 | `world.goals.services.complete_goal` |
-| `crashout_fatigue` | 10 | Nothing yet: the crashout is step 5 of #5381. |
-| `crashout_dismay` | 2 | Nothing yet: step 5. |
-| `dismay_condition` | empty | Nothing yet: step 5. A `ConditionTemplate`, set by staff. |
+| `crashout_fatigue` | 10 | `crashout_fatigue_for`: the flat fatigue a crashout adds, before the crashout lever. |
+| `crashout_dismay` | 2 | `run_crashout`: the points of Dismay a crashout adds, before the bearer's build rate. |
+| `dismay_condition` | empty | `run_crashout`: the `ConditionTemplate` that is Dismay, set by staff. While it is empty a crashout adds no Dismay, and the Required content page lists it (`dismay-condition`). |
 | `tagged_check_first_xp` | 1 | Nothing yet: the nomination award is a later step. |
 
 ### Services (services.py)
@@ -183,8 +183,9 @@ names a goal. Paying a like or a hang-up on a tagged check that succeeds is step
 
 ### Levers
 
-Four targets in the `reverie` category (`world/mechanics/constants.py`, registered in
-`LEVER_TARGETS`), each read through `lever_total` and 0 until staff author its target:
+Four targets in the `reverie` category, two in `tagged_check_tier` and one in `crashout`
+(`world/mechanics/constants.py`, registered in `LEVER_TARGETS`), each read through
+`lever_total` and 0 until staff author its target:
 
 | Category / target | Reader | Effect |
 |---|---|---|
@@ -194,6 +195,7 @@ Four targets in the `reverie` category (`world/mechanics/constants.py`, register
 | `reverie` / `goals_per_week` | `reveries_per_week` | Adds to the 1 a week from goals |
 | `tagged_check_tier` / `like` | `open_check_context` | Difficulty bands added to a check about a like (a negative total makes it easier) |
 | `tagged_check_tier` / `hang_up` | `open_check_context` | The same for a check about a hang-up |
+| `crashout` / `fatigue_percent` | `crashout_fatigue_for` | Percent more or less of the fatigue a crashout adds (Easygoing -50, Insufferably Smug +200; percentages add) |
 
 There is no lever for a weekly total. The words a player reads for each lever are in
 `world/mechanics/levers.py` and are placeholders the owner has not ruled on.
@@ -215,7 +217,7 @@ from world.quirks.check_context import (
     check_context_from_ids,     # the three request fields -> CheckContext | None
     open_check_context,         # before the roll
     settle_check_context,       # after it
-    run_crashout,               # the hook settle calls on a tagged failure (does nothing yet)
+    run_crashout,               # what settle runs on a tagged failure (see "The crashout")
     store_check_context,        # an action declared now and rolled later
     open_stored_check_context,  # ... opened as its roll happens
     release_check_context,      # ... or handed back when the roll never happened
@@ -233,7 +235,7 @@ from world.quirks.check_context import (
 | `check_context_from_ids(sheet, *, goal_id, quirk_id, spend_reverie)` | Reads the three request fields every path names the same way (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`). None when the request names nothing. Raises `QuirkError` for an entry that is not the roller's own or is not active. |
 | `open_check_context(sheet, context, *, check_type) -> OpenedCheckContext` | Checks the entries again, draws the goal's bonus, reads the tag's difficulty lever and takes the reverie. The caller adds `opened.extra_modifiers` to the roll's modifiers and `opened.difficulty_shift` to its difficulty, and passes `opened.outcome_lift` to `perform_check`. |
 | `settle_check_context(opened, check_result, *, interaction=None, consequence_outcome=None, recorded_act=None, ephemeral=False) -> TaggedCheck \| None` | Writes the `TaggedCheck`, pays a reverie earning, and calls `run_crashout`. |
-| `run_crashout(sheet, tagged_check, check_result)` | The crashout hook. It does nothing yet; step 5 of #5381 fills it. `tagged_check` is unsaved (`pk` None) in an ephemeral scene. |
+| `run_crashout(sheet, tagged_check, check_result)` | The crashout: fatigue, Dismay, the conditions the roller's cards name, and one line to the player alone (see "The crashout"). `tagged_check` is unsaved (`pk` None) in an ephemeral scene. |
 
 **The goal's bonus** is `get_goal_bonus(goal)`, drawn when the day's budget allows: one
 draw a day for the character across all goals (`get_daily_application_budget`, the
@@ -252,14 +254,64 @@ lift and the record says no reverie was spent.
 **Success and failure** are judged on the final result, after any lift (ruling 28). At
 Success or better (`SUCCESS_TIER_MIN_LEVEL`) a like or a hang-up asks `earn_reverie` for
 its source's reverie; a goal earns from written progress, never from a roll. At Failure or
-worse (`FAILURE_TIER_MAX_LEVEL`) a tagged roll runs the crashout. A Partial Success
-neither earns nor costs.
+worse (`FAILURE_TIER_MAX_LEVEL`) a tagged roll runs the crashout (below). A Partial
+Success neither earns nor costs.
 
 **Nothing is stored in an ephemeral scene** (call 89): the role-play is not kept, so no
 `TaggedCheck` is written there. The roll still counts: the reverie is spent, a success
 earns and a failure crashes out. Because the day's draws are counted from stored rows, a
 goal's bonus drawn in an ephemeral scene does not use up the day's budget. That is an open
 question for the owner, not a decision.
+
+### The crashout
+
+A crashout is what a failed roll about a goal, a like or a hang-up costs (rulings 25 and
+26). `settle_check_context` calls `run_crashout(sheet, tagged_check, check_result)` once,
+for a tagged roll whose final result is Failure or worse. A Partial Success, a success and
+a roll with no tag never reach it, and one stored action reaches it at most once, because
+its stored context is deleted when its first roll opens it. It runs in an ephemeral scene
+too, on a record that is never saved. In order:
+
+1. **Fatigue.** `crashout_fatigue_for(sheet)` is `QuirkConfig.crashout_fatigue` (a flat
+   10, never a share of capacity) scaled by the lever `crashout` / `fatigue_percent`
+   through `scale_by_percent`. Percentages add: -50 makes it 5, +200 makes it 30, both
+   together 25. A part of a point is dropped, and a total of -100 or lower makes it 0.
+   `crashout_pool(check_type)` names the pool: social when the check type's category has
+   `CheckCategory.is_social`, mental for any other check, never physical. The points go
+   in through `add_fatigue_points`, with no cost scaling and no collapse check.
+2. **Conditions.** `QuirkConfig.crashout_dismay` points (2) of the condition
+   `QuirkConfig.dismay_condition` links, and nothing for Dismay while no condition is
+   linked. Then each `DistinctionCrashoutCondition` row (`world/distinctions/`) of a card
+   the character holds: its condition and its amount, and a row with `needs_goal_tag`
+   only when the failed roll was about a goal. A cover story's card is not read. Amounts
+   for one condition are added together and built once, so Hubris's row, which names
+   Dismay itself, makes 12 of the 2. Each condition is added as a dose of drink is
+   (`imbibe`): `apply_condition` at the amount when the character has no instance,
+   `advance_condition_severity` by the amount when she has one. Either way the bearer's
+   build rate for that condition applies once (Melodramatic at +100 doubles Dismay), and
+   an application that lands nothing (a rate of -100 or lower, a resist, a prevention) is
+   left alone. The crashout lever does not scale a condition.
+3. **The line.** `crashout_line(pool, zone)` is the owner's wording and the only thing the
+   player is told: "You become more socially fatigued. <New state>.", with "mentally" for
+   the mental pool and the fatigue zone's own name (`FatigueZone`: Fresh, Strained, Tired,
+   Overexerted, Exhausted) as the new state. It is sent whether or not the zone changed,
+   and only when fatigue was added. It goes through `tell_player`
+   (`world/magic/services/gain_fatigue.py`): a SYSTEM narrative message with one
+   delivery, to the roller's character sheet, pushed to that character's own sessions
+   once the roll's transaction commits and kept for a player who is not connected. No
+   note is stored beside it.
+
+**Nobody else is told.** A crashout writes nothing to the room, to the interaction or to
+any frame another player receives, and the line names no goal, no quirk and no reason
+(ruling 26). The fatigue and the conditions show through their own surfaces.
+
+**How a new condition is staged is the conditions system's rule, not this one's.** A
+character with no Dismay has it applied by `apply_condition`, which starts a new instance
+of a template with "Has progression" ticked at its first stage whatever the points, and of
+a template with it unticked at no stage. Later gains and the daily fade place the stage by
+the stages' thresholds. So the first crashout of a character with no Dismay, 2 points
+against Alas's threshold of 10, lands at Alas when the template is ticked. This is an open
+question for the owner and TehomCD, not a decision.
 
 ### An action declared now and rolled later
 
@@ -484,6 +536,16 @@ like list all
   it on the sheet; the telnet verbs; a goal's visibility.
 - `world/character_creation/tests/test_waiting_sheet_parity.py`: a draft with quirks and
   rumors is approved, and the waiting sheet equals the in-game sheet.
+- `world/quirks/tests/test_crashout.py`: the pool by the check's category, the flat 10 and
+  the lever at -50, +200 and both, Dismay with and without a linked condition and at a
+  build rate of +100 and -100, a card's row with and without the goal requirement, nothing
+  for a Partial Success, and the line stored and sent to the roller alone. SQLite tier.
+- `integration_tests/fuzz/test_crashout_properties.py`: the lever's percents add and scale
+  the flat 10; only a result of Failure or worse costs, and only the social or the mental
+  pool pays; each condition gains the sum of the rows that apply, at its own build rate,
+  once.
+- `integration_tests/test_tagged_check_journeys.py`, `ATaggedRollThatCrashesOut`: a failed
+  social roll about a hang-up through dispatch, with two others watching. PostgreSQL tier.
 
 ## Admin
 

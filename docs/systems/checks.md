@@ -51,7 +51,7 @@ result.standing_text  # str: "<roller> against <target>", each with band positio
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CheckCategory` | Groups check types (Social, Combat, Exploration, Magic) | `name` (unique), `description`, `display_order` |
+| `CheckCategory` | Groups check types (Social, Combat, Exploration, Magic) | `name` (unique), `description`, `display_order`, `is_social` (#5381, call 96: off by default, ticked by staff; a check is social when its category says so. A crashout on a social check adds its fatigue to the social pool and on any other check to the mental pool, `world.quirks.check_context.crashout_pool`; see `docs/systems/quirks.md`, "The crashout") |
 | `CheckType` | Named check definition with trait/aspect composition | `name`, `category` (FK CheckCategory), `description`, `is_active`, `display_order`, `owner_sheet` (nullable FK `character_sheets.CharacterSheet`, related_name `owned_check_types` — NULL = staff/lore-authored; set on the per-character check `ensure_character_magic_check_type` synthesizes, #2724, which her anima ritual rolls and no magic check does, #5394) |
 | `CheckTypeTrait` | Weighted trait contribution to a check type | `check_type` (FK CheckType), `trait` (FK Trait), `weight` (Decimal, default 1.0) |
 | `CheckTypeAspect` | Weighted aspect relevance for a check type | `check_type` (FK CheckType), `aspect` (FK Aspect), `weight` (Decimal, default 1.0) |
@@ -1246,7 +1246,7 @@ _get_outcome_for_roll(chart, roll) -> CheckOutcome | None
 
 All models registered with appropriate admin interfaces:
 
-- `CheckCategoryAdmin` - List with editable `display_order`, inline `CheckType` editing, search by name
+- `CheckCategoryAdmin` - List with editable `display_order` and `is_social` (and a filter on it), inline `CheckType` editing, search by name
 - `CheckTypeAdmin` - List/filter by `category` and `is_active`, editable `is_active` and `display_order`, inline `CheckTypeTrait` and `CheckTypeAspect` editing with autocomplete fields
 - **Trial effects and save rules (#4501, spec #4343).** `GRANT_CODEX` with `grants_known` calls `grant_codex_entry` (KNOWN, not a lead); `TECHNIQUE_TRAINING` (`technique`, `training_points`, `training_meter_size`, `grants_technique_outright`) trains or grants a technique; `MAGICAL_SCARS` with `scar_is_cosmetic` queues a reward scar. `Consequence.deliberately_free` + `free_reason` lift the cost rule on purpose. The rules live in `world/checks/trial_rules.py`: `effect_trial_errors` (run by `ConsequenceEffect.clean`: known only at Success+, no technique-gating entry or training on a Failure, outright only at Critical Success, no ultimate, a cosmetic scar only at Success+) and `consequence_trial_errors` / `Consequence.trial_rule_errors` (the whole set: a consequence that opens a technique carries a real cost - a non-cosmetic scar or a condition on the actor - unless deliberately free; training runs after the known-grant). The Consequence page's effect inline (`ConsequenceEffectFormSet`) runs the set rule; the Trial builder (slice 2) reuses it.
 - **Trial builder (#4513).** `web/admin/trial_builder/` edits a mission option's whole trial on one page and asks `effect_trial_errors` / `Consequence.trial_rule_errors` over unsaved copies, so the page and the stock admin refuse the same things. `MAGICAL_SCARS` no longer requires `condition_template` (not read by its handler).

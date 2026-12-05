@@ -19,6 +19,7 @@ from world.mechanics.constants import (
     REVERIE_CATEGORY_NAME,      # "reverie" (held_limit, likes_per_week, hang_ups_per_week,
                                 # goals_per_week; see quirks.md, "Reveries")
     TAGGED_CHECK_TIER_CATEGORY_NAME,  # "tagged_check_tier" (like, hang_up; see quirks.md)
+    CRASHOUT_CATEGORY_NAME,     # "crashout" (fatigue_percent; see quirks.md, "The crashout")
     RESONANCE_CATEGORY_NAME,    # "resonance"
     INCOME_CATEGORY_NAME,       # "income" (#4394, the five levers; see "Levers" below)
     REPUTATION_GAIN_CATEGORY_NAME, RELATIONSHIP_GAIN_CATEGORY_NAME,
@@ -344,6 +345,7 @@ bonus once (`covenant_role_base_total`) instead of once per equipped item. See
 | `goal_points` | The lever's code name (#5381) | `total_points`, `per_goal_limit`, `flat_bonus`, `applications_per_day` |
 | `reverie` | The lever's code name (#5381) | `held_limit`, `likes_per_week`, `hang_ups_per_week`, `goals_per_week` |
 | `tagged_check_tier` | The kind of quirk the check is about (#5381) | `like`, `hang_up` (difficulty bands; see quirks.md, "The check context") |
+| `crashout` | The lever's code name (#5381) | `fatigue_percent` (percent more or less of the fatigue a crashout adds; percentages add; see quirks.md, "The crashout") |
 | `goal_percent` | The lever's code name | `all` (goal domains and their per-domain percents were removed by #5381) |
 | `favor_invocation` / `favor_earning` | `<being> favor invocation` / `<being> favor earning`; one `Any being ...` target each | `target_being` names the being; null = any being (#4333) |
 | `income` / `reputation_gain` / `relationship_gain` / `comfort` / `fatigue_cost` | The category's own name; `reputation_gain` also `reputation_gain_society` and `reputation_gain_organization` | The five levers (#4394); see "Levers" |

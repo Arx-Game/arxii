@@ -103,7 +103,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [beta_reset](src/world/beta_reset/AGENT_GLOSSARY.md)
 - [achievements](src/world/achievements/AGENT_GLOSSARY.md)
 - [goals](src/world/goals/AGENT_GLOSSARY.md)
-- [quirks](src/world/quirks/AGENT_GLOSSARY.md) - Quirk, Like, Hang-up, and Entry, the word for a like, a hang-up or a goal where the three share a rule (#5381); also Reverie and Reverie source, and Check context, Tagged check, Tag and Crashout; the visibility terms are in the secrets glossary
+- [quirks](src/world/quirks/AGENT_GLOSSARY.md) - Quirk, Like, Hang-up, and Entry, the word for a like, a hang-up or a goal where the three share a rule (#5381); also Reverie and Reverie source, and Check context, Tagged check, Tag, Crashout, Crashout condition and Social check; the visibility terms are in the secrets glossary
 - [game_clock](src/world/game_clock/AGENT_GLOSSARY.md) - Clock jump, Age handling, Birth-year shift (#5248, ADR-5248)
 - [items](src/world/items/AGENT_GLOSSARY.md) - also holds Keepsake and Trophy (#4530), and natural weapon (#4898), and also protects against and can be thrown (#5026), and item template family (#5041), and Primum item and Carried substance (#5125), and Worn condition (#5074)
 - [traits](src/world/traits/AGENT_GLOSSARY.md)

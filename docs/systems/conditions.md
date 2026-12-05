@@ -328,7 +328,10 @@ later one). `decay_condition_severity` never reads it. The result rounds up
 rate above -100 lands at 1 or more. At a total of -100 or lower the gain is 0: an
 application fires no `CONDITION_PRE_APPLY`, rolls no resist, makes no instance and
 returns `success=False` with `message="does not build"`, and an advance adds nothing.
-A bearer with no character sheet has no cards and takes the full amount.
+A bearer with no character sheet has no cards and takes the full amount. A caller that
+reads `result.instance` handles the case where there is none: Soulfray's first accrual
+returns a result that adds nothing (`_handle_soulfray_accumulation`), and a crashout
+(`world.quirks.check_context.run_crashout`) builds the next condition.
 
 A caller that sets the severity to an exact value worked out elsewhere passes
 `apply_build_rate=False` to `apply_condition` or `advance_condition_severity`. No caller
