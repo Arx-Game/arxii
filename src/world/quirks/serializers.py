@@ -3,7 +3,7 @@
 from rest_framework import serializers
 
 from world.quirks.constants import QUIRK_NAME_MAX_LENGTH, QuirkKind, QuirkStatus
-from world.quirks.models import Quirk
+from world.quirks.models import Quirk, TaggedCheck
 from world.secrets.entry_visibility_serializers import (
     VISIBILITY_FIELDS,
     EntryVisibilityInputMixin,
@@ -60,3 +60,55 @@ class ReveriesSerializer(serializers.Serializer):
 
     held = serializers.IntegerField()
     limit = serializers.IntegerField()
+
+
+class TaggedCheckSerializer(serializers.ModelSerializer):
+    """One use of an entry, as its record lists it (#5381 ruling 16): what it was about,
+    the scene, the check and its result where there was a roll, and the player's note.
+
+    A tag on an interaction with no roll has no check and no result. The entries are named
+    as they read now.
+    """
+
+    goal_title = serializers.CharField(source="goal.title", read_only=True, default=None)
+    quirk_name = serializers.CharField(source="quirk.name", read_only=True, default=None)
+    quirk_kind = serializers.CharField(source="quirk.kind", read_only=True, default=None)
+    scene_id = serializers.IntegerField(source="interaction.scene_id", read_only=True, default=None)
+    scene_name = serializers.CharField(
+        source="interaction.scene.name", read_only=True, default=None
+    )
+    check_name = serializers.CharField(
+        source="consequence_outcome.check_type.name", read_only=True, default=None
+    )
+    outcome_name = serializers.CharField(source="outcome.name", read_only=True, default=None)
+    success_level = serializers.IntegerField(
+        source="outcome.success_level", read_only=True, default=None
+    )
+
+    class Meta:
+        model = TaggedCheck
+        fields = [
+            "id",
+            "goal",
+            "goal_title",
+            "quirk",
+            "quirk_name",
+            "quirk_kind",
+            "interaction",
+            "scene_id",
+            "scene_name",
+            "check_name",
+            "outcome_name",
+            "success_level",
+            "goal_bonus",
+            "reverie_spent",
+            "note",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class TaggedCheckNoteSerializer(serializers.Serializer):
+    """The one thing a player writes on a record: their note."""
+
+    note = serializers.CharField(allow_blank=True, trim_whitespace=False)

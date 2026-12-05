@@ -2,24 +2,32 @@
 
 from typing import TYPE_CHECKING, Any
 
+from django.db.models import Q, QuerySet
+from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
-from rest_framework import status, viewsets
+from rest_framework import mixins, status, viewsets
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
 from web.api.mixins import CharacterContextMixin
-from world.quirks.filters import QuirkFilterSet
-from world.quirks.models import Quirk
+from world.quirks.check_context import set_tagged_check_note
+from world.quirks.filters import QuirkFilterSet, TaggedCheckFilterSet
+from world.quirks.models import Quirk, TaggedCheck
 from world.quirks.serializers import (
     QuirkCreateSerializer,
     QuirkListSerializer,
     QuirkSerializer,
     QuirkUpdateSerializer,
     ReveriesSerializer,
+    TaggedCheckNoteSerializer,
+    TaggedCheckSerializer,
 )
 from world.quirks.services import reverie_limit, reveries_held
+from world.quirks.types import QuirkError
+from world.scenes.constants import InteractionVisibility
 from world.secrets.entry_visibility import rumor_levels
 
 if TYPE_CHECKING:
@@ -142,3 +150,79 @@ class ReverieViewSet(CharacterContextMixin, viewsets.ViewSet):
             return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
         sheet = character.sheet_data
         return Response({"held": reveries_held(sheet), "limit": reverie_limit(sheet)})
+
+
+class TaggedCheckPagination(PageNumberPagination):
+    """Pagination for an entry's record."""
+
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+@extend_schema(tags=["quirks"])
+class TaggedCheckViewSet(
+    CharacterContextMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    """
+    The record of a character's entries: each time a goal, a like or a hang-up was named
+    on a roll or on an interaction (#5381 ruling 16).
+
+    - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+      the record of one entry.
+    - retrieve: one use
+    - partial_update: write the player's note on one of their own uses
+
+    A player reads their active character's record (the X-Character-ID header says which
+    character). Staff read any character's (``?character=`` narrows to one sheet), except
+    what was recorded on a very private interaction, or on one its writer has since
+    deleted: those are the player's alone. Nobody else reads a record at all, and only
+    the player writes the note.
+    """
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = TaggedCheckSerializer
+    pagination_class = TaggedCheckPagination
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = TaggedCheckFilterSet
+
+    def _own_sheet_id(self) -> int | None:
+        character = self._get_character(self.request)
+        return character.sheet_data.pk if character is not None else None
+
+    def get_queryset(self) -> QuerySet[TaggedCheck]:
+        rows = TaggedCheck.objects.select_related(
+            "goal",
+            "quirk",
+            "outcome",
+            "consequence_outcome__check_type",
+            "interaction__scene",
+        )
+        own = Q(character_id=self._own_sheet_id())
+        if not self.request.user.is_staff:
+            return rows.filter(own)
+        # Staff: everything but the records that are their player's alone. A record that
+        # was linked to an interaction and has lost it (the writer deleted the pose) can
+        # no longer say whether it was very private, so it is treated as if it was.
+        readable_by_staff = Q(interaction_timestamp__isnull=True) | (
+            Q(interaction__isnull=False)
+            & ~Q(interaction__visibility=InteractionVisibility.VERY_PRIVATE)
+        )
+        return rows.filter(own | readable_by_staff)
+
+    @extend_schema(request=TaggedCheckNoteSerializer, responses=TaggedCheckSerializer)
+    def partial_update(self, request: Request, pk: int | None = None) -> Response:
+        """Write the note on one use. Only the player whose record it is may."""
+        tagged_check = self.get_object()
+        if tagged_check.character_id != self._own_sheet_id():
+            return Response(
+                {"detail": QuirkError.unknown_record().user_message},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        serializer = TaggedCheckNoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        set_tagged_check_note(tagged_check, serializer.validated_data["note"])
+        return Response(self.get_serializer(tagged_check).data)

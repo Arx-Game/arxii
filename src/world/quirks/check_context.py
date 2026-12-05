@@ -499,3 +499,14 @@ def release_check_context(
         scene_action_request=scene_action_request,
         combat_round_action=combat_round_action,
     )
+
+
+# --- The player's own writing on a record -------------------------------------------------
+
+
+def set_tagged_check_note(tagged_check: TaggedCheck, note: str) -> TaggedCheck:
+    """Write the player's note on one use of an entry (ruling 16): free text of any length,
+    replaced whole. The caller has checked the record is the player's own."""
+    tagged_check.note = note.strip()
+    tagged_check.save(update_fields=["note"])
+    return tagged_check

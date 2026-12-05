@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from world.quirks.views import QuirkViewSet, ReverieViewSet
+from world.quirks.views import QuirkViewSet, ReverieViewSet, TaggedCheckViewSet
 
 app_name = "quirks"
 
@@ -21,5 +21,15 @@ urlpatterns = [
         "reveries/",
         ReverieViewSet.as_view({"get": "list"}),
         name="reveries",
+    ),
+    path(
+        "tagged-checks/",
+        TaggedCheckViewSet.as_view({"get": "list"}),
+        name="tagged-checks-list",
+    ),
+    path(
+        "tagged-checks/<int:pk>/",
+        TaggedCheckViewSet.as_view({"get": "retrieve", "patch": "partial_update"}),
+        name="tagged-checks-detail",
     ),
 ]

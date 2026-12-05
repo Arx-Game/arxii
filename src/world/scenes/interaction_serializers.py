@@ -162,6 +162,32 @@ class InteractionReceiverSerializer(serializers.ModelSerializer):
         fields = ["id", "persona_name", "persona_id"]
 
 
+#: The shape of ``InteractionListSerializer.check_context`` (#5381), written out here so the
+#: scenes serializers hold no import of the quirks package (FK direction: quirks depends on
+#: scenes). It mirrors ``world.quirks.types.CheckContextPayload``.
+CHECK_CONTEXT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "nullable": True,
+    "properties": {
+        "tagged_check_id": {"type": "integer", "nullable": True},
+        "tags": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "entry_kind": {"type": "string", "enum": ["like", "hang_up", "goal"]},
+                    "id": {"type": "integer"},
+                    "name": {"type": "string"},
+                },
+                "required": ["entry_kind", "id", "name"],
+            },
+        },
+        "reverie_spent": {"type": "boolean"},
+    },
+    "required": ["tagged_check_id", "tags", "reverie_spent"],
+}
+
+
 class InteractionListSerializer(serializers.ModelSerializer):
     persona = serializers.SerializerMethodField()
     is_favorited = serializers.SerializerMethodField()
@@ -182,6 +208,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
     endorsable_resonances = serializers.SerializerMethodField()
     act_marks = serializers.SerializerMethodField()
     pending_picks = serializers.SerializerMethodField()
+    check_context = serializers.SerializerMethodField()
     reached_resonance = serializers.SerializerMethodField()
     pose_endorsers = serializers.SerializerMethodField()
     my_pose_endorsement = serializers.SerializerMethodField()
@@ -239,6 +266,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
             "endorsable_resonances",
             "act_marks",
             "pending_picks",
+            "check_context",
             "reached_resonance",
             "pose_endorsers",
             "my_pose_endorsement",
@@ -1048,6 +1076,21 @@ class InteractionListSerializer(serializers.ModelSerializer):
         GM and staff (#5327), from the one builder the live frame shares."""
         return pending_picks_payload(obj, self._pose_viewer())
 
+    @extend_schema_field(CHECK_CONTEXT_SCHEMA)
+    def get_check_context(self, obj: Interaction) -> dict[str, Any] | None:
+        """What this viewer reads of the row's check context (#5381), or None.
+
+        The goal and the like or hang-up the row, or a roll on it, is about are sent to
+        their own player and to staff; that a reverie was spent is sent to the roller,
+        the scene's GM and staff; a very private row's record is its player's alone.
+        Everyone else, and the room-wide live frame, gets None. One builder decides
+        (``world.quirks.readers.check_context_payload``); never read
+        ``cached_tagged_checks`` into a payload anywhere else.
+        """
+        from world.quirks.readers import check_context_payload  # noqa: PLC0415
+
+        return cast("dict[str, Any] | None", check_context_payload(obj, self._pose_viewer()))
+
     def get_reached_resonance(self, obj: Interaction) -> dict | None:
         """The resonance the poser said this pose reaches for (#5308), or None."""
         reached = obj.cached_resonance_reach
@@ -1215,6 +1258,11 @@ class PoseSubmitSerializer(ReflectionFieldsMixin, SineatingFieldsMixin, ReachFie
             "reaction window (#904) when the pose belongs to a scene."
         ),
     )
+    # #5381 (call 95): what the writer says this pose is about, with no roll. The same
+    # field names as every roll path; the view checks the entries are the writer's own and
+    # active. It earns nothing and costs nothing, so there is no reverie field here.
+    tag_goal_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    tag_quirk_id = serializers.IntegerField(required=False, allow_null=True, default=None)
 
     target_names = serializers.ListField(
         child=serializers.CharField(),
