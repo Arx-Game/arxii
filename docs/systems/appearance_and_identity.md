@@ -505,8 +505,10 @@ an already-linked pair short-circuits to `ALREADY_KNOWN` before rolling.
 plain failure, so it never names a new person. The look roll (`world/forms/services/looks.py`:
 `look_reveal`, `glance_reveal`, `sight_reveal`) keeps its rows the same way. A failed look
 shows nothing; a Partial Success or better follows the staff's `LookOutcomeAward` chances, and
-the target's notice roll needs a success. Putting on a kit disguise drops the rows for the
-shared disguise form, so each viewer rolls once more; using the kit already worn drops none.
+the target's notice roll needs a success. A target who blocked or IC-muted the looker's face is
+told nothing (`account_ids_hiding_ic_rows`, as for a sight's perk line). Putting on a kit
+disguise drops the rows for the shared disguise form, so each viewer rolls once more; using the
+kit already worn drops none.
 
 **Oracle rules.** Three structural guarantees keep this check from leaking more than
 the fiction allows: (1) **roller-only** — `IdentifyAction.execute` returns

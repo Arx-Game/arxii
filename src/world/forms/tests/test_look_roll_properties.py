@@ -17,6 +17,7 @@ The rules, from the spec and its calls:
 
 from __future__ import annotations
 
+from django.test import TestCase, tag
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
@@ -48,9 +49,12 @@ from world.forms.services.appearance import revealable_detail_keys
 from world.forms.services.looks import NOTICED_LINE, glance_reveal, look_reveal
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.services.usage import use_item
+from world.roster.factories import RosterTenureFactory
+from world.scenes.block_services import create_block
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction
+from world.scenes.mute_services import set_mute
 from world.scenes.services import create_mask
 from world.societies.constants import RenownRisk
 from world.societies.models import LegendContribution
@@ -205,3 +209,57 @@ class OneRollPerFace(HypothesisTestCase):
             perform_check_with_modifiers(viewer.character, perception)
         self.assertEqual(LegendContribution.objects.count(), 1)
         self.assertEqual(held.count(), 1)
+
+
+@tag("regression")
+class NoticeNamesNoHiddenLookerTests(TestCase):
+    """Regression for #5403.
+
+    The "looking at you very closely" line named a looker the target had blocked or
+    IC-muted.
+    """
+
+    def setUp(self) -> None:
+        ensure_level_ladder()
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
+        self.success = CheckOutcomeFactory(name="<look success>", success_level=1)
+        LookOutcomeAward.objects.create(outcome_tier=self.success, detail_chance_percent=100)
+        self.viewer, self.viewer_tenure = self._played()
+        self.target, self.target_tenure = self._played()
+        self.viewer_mask = create_mask(self.viewer, name="Heron Mask")
+        self.target_mask = create_mask(self.target, name="Stag Mask")
+
+    def _played(self):
+        sheet = CharacterSheetFactory(matured_years=47, withered_years=0)
+        tenure = RosterTenureFactory(roster_entry__character_sheet__character=sheet.character)
+        return sheet, tenure
+
+    def _notices_after_a_look(self) -> list[str]:
+        with force_every_check_outcome(self.success):
+            self.assertTrue(look_reveal(self.viewer, self.target).keys)
+        return [
+            row.content
+            for row in Interaction.objects.all()
+            if row.content.endswith(NOTICED_LINE.format(name=""))
+        ]
+
+    def test_a_target_who_hid_nobody_is_told(self) -> None:
+        self.assertEqual(self._notices_after_a_look(), [NOTICED_LINE.format(name="Heron Mask")])
+
+    def test_a_target_who_blocked_the_looker_is_not_told(self) -> None:
+        create_block(
+            blocker_account=self.target_tenure.player_data.account,
+            blocker_persona=self.target_mask,
+            blocked_persona=self.viewer_mask,
+            reason="<why>",
+        )
+        self.assertEqual(self._notices_after_a_look(), [])
+
+    def test_a_target_who_ic_muted_the_looker_is_not_told(self) -> None:
+        set_mute(
+            owner=self.target_tenure.player_data,
+            muted_persona=self.viewer_mask,
+            ic=True,
+            ooc=False,
+        )
+        self.assertEqual(self._notices_after_a_look(), [])

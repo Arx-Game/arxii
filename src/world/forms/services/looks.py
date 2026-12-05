@@ -265,15 +265,25 @@ def sight_reveal(
 def _target_may_notice(key: LookKey, target_sheet: CharacterSheet) -> None:
     """The target rolls Perception against a look that saw through (call 86).
 
-    Silent like the look. A viewer the target cannot perceive is never named.
+    Silent like the look. A viewer the target cannot perceive is never named, and neither
+    is one whose face the target blocked or IC-muted.
     """
     from world.conditions.services import can_perceive  # noqa: PLC0415
+    from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
     from world.scenes.interaction_services import narrate_privately  # noqa: PLC0415
+    from world.scenes.mute_services import account_ids_hiding_ic_rows  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     viewer = key.viewer.character
     target = target_sheet.character
     if not can_perceive(target, viewer):
+        return
+    looker = active_persona_for_sheet(key.viewer)
+    # The line is kept, so the target's player is asked about as well as whoever is
+    # puppeting the target now.
+    player = current_player_of(target_sheet)
+    readers = {target.db_account_id, player.pk if player is not None else None} - {None}
+    if readers & account_ids_hiding_ic_rows(looker):
         return
     result = resolve_perception_check(
         target_sheet,
@@ -283,5 +293,4 @@ def _target_may_notice(key: LookKey, target_sheet: CharacterSheet) -> None:
     )
     if result.success_level <= 0:
         return
-    name = active_persona_for_sheet(key.viewer).name
-    narrate_privately(target, NOTICED_LINE.format(name=name), scene=key.scene)
+    narrate_privately(target, NOTICED_LINE.format(name=looker.name), scene=key.scene)
