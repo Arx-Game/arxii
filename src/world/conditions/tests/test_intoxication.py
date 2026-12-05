@@ -66,6 +66,8 @@ class ImbibeTest(TestCase):
             patch("world.conditions.services.apply_condition") as apply,
             patch("world.conditions.services.get_active_conditions", return_value=[]),
         ):
+            # The dose reports the severity that landed, read off the instance (#5381).
+            apply.return_value.instance.severity = 2
             result = imbibe(self.character, potency=2)
         self.assertTrue(result.applied)
         self.assertEqual(result.severity, 2)
@@ -224,6 +226,7 @@ class SubstanceLaddersTest(TestCase):
             patch("world.conditions.services.apply_condition") as apply,
             patch("world.conditions.services.get_active_conditions", return_value=[]),
         ):
+            apply.return_value.instance.severity = 3
             result = imbibe(self.character, potency=3, condition_template=dusted)
         self.assertTrue(result.applied)
         self.assertEqual(apply.call_args.args[1], dusted)

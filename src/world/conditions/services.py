@@ -114,8 +114,13 @@ from world.conditions.types import (
     TreatmentOutcome,
 )
 from world.game_clock.services import get_ic_now
+from world.mechanics.constants import (
+    CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
+    CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
+    CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
+)
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
-from world.mechanics.models import CharacterModifier
+from world.mechanics.models import CharacterModifier, ModifierTarget
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -130,7 +135,6 @@ if TYPE_CHECKING:
     from world.magic.models.techniques import TechniqueCapabilityGrant
     from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.pull import PullActionContext
-    from world.mechanics.models import ModifierTarget
     from world.scenes.models import Scene
     from world.traits.models import CheckOutcome
 
@@ -1173,6 +1177,17 @@ def _handle_refresh(
     )
 
 
+def _never_built_result() -> ApplyConditionResult:
+    """The result of an application the bearer's build rate took to nothing (#5381)."""
+    return ApplyConditionResult(
+        success=False,
+        instance=None,
+        message="does not build",
+        removed_conditions=[],
+        applied_conditions=[],
+    )
+
+
 @transaction.atomic
 def apply_condition(  # noqa: PLR0913
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
@@ -1185,8 +1200,16 @@ def apply_condition(  # noqa: PLR0913
     source_description: str = "",
     source_item: "ItemInstance | None" = None,
     discovery_fallback: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
+    apply_build_rate: bool = True,
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
+
+    ``severity`` is scaled by the bearer's build rate for this condition (#5381,
+    ``_built_severity``). A rate that takes it to 0 means nothing is applied: no event
+    fires, no resist is rolled and no instance is made. ``apply_build_rate=False`` is for
+    a caller that sets the severity to an exact value worked out elsewhere (a condition
+    that mirrors another counter, such as hunger or a place's stage), where scaling would
+    break the mirror.
 
     ``source_item`` is the worn item that gives the condition (#5074); only
     ``reconcile_worn_conditions`` passes it.
@@ -1202,6 +1225,11 @@ def apply_condition(  # noqa: PLR0913
     - CONDITION_PRE_APPLY (cancellable)
     - CONDITION_APPLIED (post-save, frozen)
     """
+    if apply_build_rate:
+        built = _built_severity(target, condition, severity)
+        if built <= 0 < severity:
+            return _never_built_result()
+        severity = built
     source = source_character or source_technique
     target_location = target.location
     pre_payload = ConditionPreApplyPayload(
@@ -1311,8 +1339,12 @@ def _bulk_apply_one(  # noqa: PLR0913
     Runs the pre-apply trigger, resist check, single-target apply, and its
     side-effect fan-out (story notify, reactive install, unseen-observer,
     cast-position stamp, CONDITION_APPLIED emit) for exactly one
-    (target, template) pair.
+    (target, template) pair. The severity is scaled by the bearer's build rate first,
+    exactly as ``apply_condition`` scales it (#5381).
     """
+    built_severity = _built_severity(app.target, app.template, app.severity)
+    if built_severity <= 0 < app.severity:
+        return _never_built_result()
     source = source_character or source_technique
     target_location = app.target.location
     pre_payload = ConditionPreApplyPayload(
@@ -1350,7 +1382,7 @@ def _bulk_apply_one(  # noqa: PLR0913
 
     params = _ApplyConditionParams(
         target=app.target,
-        severity=_landed_severity(app.severity, lands_percent),
+        severity=_landed_severity(built_severity, lands_percent),
         duration_rounds=app.duration_rounds,
         stack_count=app.stack_count,
         source_character=source_character,
@@ -3355,11 +3387,13 @@ def _check_modifier_for_target(
     """
     Get the total modifier for a check type from active conditions on *target*.
 
-    Purely ObjectDB-keyed — no CharacterSheet dependency. This is the extracted
-    core of ``get_check_modifier`` (#3384): every line below already operated
-    only on the ObjectDB, so this helper is the reusable seam both
+    ObjectDB-keyed: it needs no CharacterSheet. This is the extracted
+    core of ``get_check_modifier`` (#3384), the reusable seam both
     ``get_check_modifier`` (sheet-owning bearer, own roll) and
     ``opponent_condition_opposition`` (ephemeral opponent, no sheet) delegate to.
+    The one thing read off a sheet is the bearer's penalty percent for a condition
+    (#5381), and only when a lever exists for that condition; a bearer with no sheet
+    takes every penalty as authored.
 
     A place condition (#3771) counts only inside ``place_cast_scope`` for ``target``'s own
     cast of the matching affinity; every other condition counts on every roll.
@@ -3391,7 +3425,18 @@ def _check_modifier_for_target(
     for instance in active_instances:
         if instance.condition_id in withheld:
             continue
-        for mod in _instance_check_modifiers(instance, check_type):
+        mods = _instance_check_modifiers(instance, check_type)
+        # #5381: the bearer's penalty percent for this condition scales each penalty it
+        # gives her (a card that halves, doubles or lifts them). Read once per instance,
+        # and only for an instance that reaches this check; 0 for a bearer with no sheet.
+        penalty_percent = (
+            _bearer_condition_percent(
+                target, CONDITION_PENALTY_PERCENT_CATEGORY_NAME, instance.condition
+            )
+            if mods
+            else 0
+        )
+        for mod in mods:
             modifier_value = mod.modifier_value
             vow_part = 0
             priced = _priced_sized_modifier(instance, mod.modifier_value, value_table)
@@ -3409,6 +3454,9 @@ def _check_modifier_for_target(
                 modifier_value = int(modifier_value * instance.effective_severity)
             elif instance.current_stage:
                 modifier_value = int(modifier_value * instance.current_stage.severity_multiplier)
+
+            modifier_value = scaled_check_penalty(modifier_value, penalty_percent)
+            vow_part = scaled_check_penalty(vow_part, penalty_percent)
 
             result.total_modifier += modifier_value
             result.breakdown.append((instance, modifier_value, vow_part))
@@ -4332,79 +4380,169 @@ def has_death_deferred(character: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
 def _get_condition_percent_modifier(
     character_sheet: "CharacterSheet",
     category_name: str,
-    condition_name: str,
+    condition: ConditionTemplate,
 ) -> int:
-    """
-    Get total percentage modifier for a condition effect category.
+    """A character's total percent on one condition, in one condition percent category.
 
-    Queries CharacterModifier for modifiers targeting the specified
-    condition percentage category and condition name.
+    The lever is the ``ModifierTarget`` in ``category_name`` whose ``target_condition`` is
+    ``condition`` (#5381): a link, never the target's name, so renaming a condition keeps
+    its lever. The total is ``get_modifier_total`` on that target, the one walk every lever
+    reads, so every source of a modifier on it counts and percentages add.
+    0 when no target in the category names the condition.
 
     Args:
-        target: The ObjectDB instance (character)
-        category_name: Modifier category (e.g., "condition_control_percent")
-        condition_name: Condition name to match (e.g., "anger")
+        character_sheet: The character whose modifiers are read
+        category_name: One of ``CONDITION_PERCENT_CATEGORY_NAMES``
+        condition: The condition the percent is for
 
     Returns:
         Total percentage modifier (e.g., 100 means +100%)
     """
-    target = character_sheet.character
-    try:
-        sheet = target.sheet_data
-    except AttributeError:
+    lever = ModifierTarget.get_for_condition(category_name, condition.pk)
+    if lever is None:
         return 0
+    # world.mechanics.services imports this module.
+    from world.mechanics.services import get_modifier_total  # noqa: PLC0415
 
-    modifiers = CharacterModifier.objects.filter(
-        character=sheet,
-        target__category__name=category_name,
-        target__name__iexact=condition_name,
-    )
+    return get_modifier_total(character_sheet, lever)
 
-    return sum(m.value for m in modifiers)
+
+def _bearer_condition_percent(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - any bearer; only one with a sheet has levers
+    category_name: str,
+    condition: ConditionTemplate,
+) -> int:
+    """``_get_condition_percent_modifier`` for whoever bears the condition.
+
+    The condition seams hold an ObjectDB, and most bearers and most conditions have no
+    lever. The lever is looked up first (a cached map, no query), so a condition nobody
+    authored a lever for costs nothing here, and only then is the bearer's sheet read.
+    A bearer with no sheet (an opponent, a room) has no cards, so its percent is 0.
+    """
+    if ModifierTarget.get_for_condition(category_name, condition.pk) is None:
+        return 0
+    sheet = _resolve_character_sheet_for_target(target)
+    if sheet is None:
+        return 0
+    return _get_condition_percent_modifier(sheet, category_name, condition)
 
 
 def get_condition_control_percent_modifier(
     character_sheet: "CharacterSheet",
-    condition_name: str,
+    condition: ConditionTemplate,
 ) -> int:
     """
     Get percentage modifier to control loss rate for a condition.
 
-    Used by emotional conditions like anger to determine how quickly
-    a character loses control. A +100% modifier doubles the control loss rate.
+    Meant for emotional conditions like anger: how quickly a character loses control.
+    A +100% modifier doubles the control loss rate. No rule reads it yet (#5381 wired
+    the build rate and the penalty only); it finds its lever by the same link.
 
     Args:
-        target: The character ObjectDB instance
-        condition_name: Condition name (e.g., "anger")
+        character_sheet: The character whose modifiers are read
+        condition: The condition the percent is for
 
     Returns:
         Total percentage modifier (e.g., 100 for Wrathful)
     """
     return _get_condition_percent_modifier(
-        character_sheet, "condition_control_percent", condition_name
+        character_sheet, CONDITION_CONTROL_PERCENT_CATEGORY_NAME, condition
+    )
+
+
+def get_condition_build_rate_percent_modifier(
+    character_sheet: "CharacterSheet",
+    condition: ConditionTemplate,
+) -> int:
+    """
+    Get percentage modifier to how fast a condition builds on a character (#5381).
+
+    The ``condition_intensity_percent`` category. Every amount of severity the condition
+    gains on the character is scaled by it (``_built_severity``): +100 doubles the gain,
+    and a total of -100 or lower means the condition gains nothing and never lands.
+
+    Args:
+        character_sheet: The character whose modifiers are read
+        condition: The condition the percent is for
+
+    Returns:
+        Total percentage modifier (e.g., -100 for a character the condition never lands on)
+    """
+    return _get_condition_percent_modifier(
+        character_sheet, CONDITION_INTENSITY_PERCENT_CATEGORY_NAME, condition
     )
 
 
 def get_condition_penalty_percent_modifier(
     character_sheet: "CharacterSheet",
-    condition_name: str,
+    condition: ConditionTemplate,
 ) -> int:
     """
     Get percentage modifier to check penalties for a condition.
 
-    Used by conditions like humbled to determine how severe the check
-    penalties are. A +100% modifier doubles all check penalties.
+    Every check penalty the condition gives the character is scaled by it
+    (``_check_modifier_for_target``). A +100% modifier doubles the penalties, -50 halves
+    them and a total of -100 or lower leaves none. A bonus the condition gives is not a
+    penalty and is never scaled.
 
     Args:
-        target: The character ObjectDB instance
-        condition_name: Condition name (e.g., "humbled")
+        character_sheet: The character whose modifiers are read
+        condition: The condition the percent is for
 
     Returns:
         Total percentage modifier (e.g., 100 for Hubris)
     """
     return _get_condition_percent_modifier(
-        character_sheet, "condition_penalty_percent", condition_name
+        character_sheet, CONDITION_PENALTY_PERCENT_CATEGORY_NAME, condition
     )
+
+
+def _built_severity(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - any bearer; only one with a sheet has levers
+    condition: ConditionTemplate,
+    amount: int,
+) -> int:
+    """``amount`` of severity as it lands on ``target`` at the bearer's build rate (#5381).
+
+    The one place the build rate is applied. Three callers reach it, each once for one
+    gain: ``apply_condition`` and ``bulk_apply_conditions`` for an application, and
+    ``advance_condition_severity`` for a later gain. Decay never does.
+
+    Percentages add, and ``severity_at_build_rate`` does the arithmetic. An ``amount`` of
+    0 or less is returned untouched (the caller asked for nothing), and the lever is not
+    read for it.
+    """
+    if amount <= 0:
+        return amount
+    percent = _bearer_condition_percent(
+        target, CONDITION_INTENSITY_PERCENT_CATEGORY_NAME, condition
+    )
+    return severity_at_build_rate(amount, percent)
+
+
+def severity_at_build_rate(amount: int, percent: int) -> int:
+    """A positive ``amount`` of severity at a build rate of ``percent`` more or less (#5381).
+
+    The result rounds up, the rule ``_landed_severity`` already uses for a resisted share:
+    a gain at any rate above -100 lands at 1 or more, so only a total of -100 or lower
+    takes a gain to 0. This is still math, not a switch: -100 is the point where the sum
+    reaches nothing, and a +50 card on the same character brings the gain back. A rate of
+    0 returns ``amount`` untouched.
+    """
+    if percent == 0:
+        return amount
+    return max(0, _landed_severity(amount, 100 + percent))
+
+
+def scaled_check_penalty(value: int, percent: int) -> int:
+    """A check penalty (``value`` below 0) at ``percent`` more or less; a bonus untouched.
+
+    Rounds toward zero, as the severity and stage multipliers beside it do. At -100 or
+    lower the penalty is 0 and never turns into a bonus.
+    """
+    if value >= 0 or percent == 0:
+        return value
+    return int(value * max(0, 100 + percent) / 100)
 
 
 # =============================================================================
@@ -4511,11 +4649,19 @@ def _fire_stage_entry_triggers(instance: ConditionInstance) -> None:
 def advance_condition_severity(
     instance: ConditionInstance,
     amount: int,
+    *,
+    apply_build_rate: bool = True,
 ) -> SeverityAdvanceResult:
     """Increment a condition's severity and advance stage if threshold crossed.
 
     Used for conditions like Soulfray where severity accumulates from
     external events rather than being set once at creation.
+
+    ``amount`` is scaled by the bearer's build rate for this condition (#5381,
+    ``_built_severity``); at a rate of -100 or lower nothing is added and the stage stays
+    where it is. ``apply_build_rate=False`` is for a caller that moves the severity to an
+    exact value worked out elsewhere (a mirror of another counter), where scaling would
+    overshoot the value it mirrors.
 
     Stages with severity_threshold=None are ignored (time-based only).
     Can skip multiple stages if the severity jump is large enough.
@@ -4530,6 +4676,8 @@ def advance_condition_severity(
     # hook fires exactly once, on the edge, not on every call (#1225 - ADR-0083
     # promises this for any future duration/decay-based concealment producer).
     was_resolved = instance.resolved_at is not None
+    if apply_build_rate:
+        amount = _built_severity(instance.target, instance.condition, amount)
     instance.severity += amount
 
     new_stage = _new_stage_for_severity(instance)

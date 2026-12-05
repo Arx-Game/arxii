@@ -1279,7 +1279,18 @@ class StageSpecificEffectsTest(TestCase):
 
 
 class ConditionPercentageModifiersTest(TestCase):
-    """Tests for condition percentage modifier service functions."""
+    """Tests for condition percentage modifier service functions.
+
+    A lever names its condition through ``ModifierTarget.target_condition`` (#5381); the
+    target names below differ from the condition names on purpose.
+    """
+
+    def setUp(self):
+        from world.mechanics.models import ModifierTarget
+
+        # The lever map is a class-level cache; drop rows another test class built.
+        ModifierTarget.clear_trait_cache()
+        self.addCleanup(ModifierTarget.clear_trait_cache)
 
     @classmethod
     def setUpTestData(cls):
@@ -1318,21 +1329,34 @@ class ConditionPercentageModifiersTest(TestCase):
             },
         )
 
-        # Create percentage modifier types
+        # The conditions the percents are for
+        cls.anger = ConditionTemplateFactory(name="Anger")
+        cls.humbled = ConditionTemplateFactory(name="Humbled")
+
+        # Create percentage modifier types, each linked to its condition
         cls.anger_control, _ = ModifierTarget.objects.get_or_create(
             category=cls.control_percent,
-            name="anger",
-            defaults={"description": "Anger control loss percent"},
+            name="anger control",
+            defaults={
+                "description": "Anger control loss percent",
+                "target_condition": cls.anger,
+            },
         )
         cls.anger_intensity, _ = ModifierTarget.objects.get_or_create(
             category=cls.intensity_percent,
-            name="anger",
-            defaults={"description": "Anger intensity gain percent"},
+            name="anger build rate",
+            defaults={
+                "description": "Anger intensity gain percent",
+                "target_condition": cls.anger,
+            },
         )
         cls.humbled_penalty, _ = ModifierTarget.objects.get_or_create(
             category=cls.penalty_percent,
-            name="humbled",
-            defaults={"description": "Humbled penalty percent"},
+            name="humbled penalties",
+            defaults={
+                "description": "Humbled penalty percent",
+                "target_condition": cls.humbled,
+            },
         )
 
         # Create personality category
@@ -1394,8 +1418,8 @@ class ConditionPercentageModifiersTest(TestCase):
             get_condition_penalty_percent_modifier,
         )
 
-        control = get_condition_control_percent_modifier(self.target.sheet_data, "anger")
-        penalty = get_condition_penalty_percent_modifier(self.target.sheet_data, "humbled")
+        control = get_condition_control_percent_modifier(self.target.sheet_data, self.anger)
+        penalty = get_condition_penalty_percent_modifier(self.target.sheet_data, self.humbled)
 
         assert control == 0
         assert penalty == 0
@@ -1414,7 +1438,7 @@ class ConditionPercentageModifiersTest(TestCase):
         )
         create_distinction_modifiers(char_distinction)
 
-        modifier = get_condition_control_percent_modifier(self.target.sheet_data, "anger")
+        modifier = get_condition_control_percent_modifier(self.target.sheet_data, self.anger)
 
         assert modifier == 100
 
@@ -1432,12 +1456,12 @@ class ConditionPercentageModifiersTest(TestCase):
         )
         create_distinction_modifiers(char_distinction)
 
-        modifier = get_condition_penalty_percent_modifier(self.target.sheet_data, "humbled")
+        modifier = get_condition_penalty_percent_modifier(self.target.sheet_data, self.humbled)
 
         assert modifier == 100
 
-    def test_modifier_case_insensitive(self):
-        """Test condition name matching is case-insensitive."""
+    def test_modifier_follows_the_link_not_the_name(self):
+        """A lever is found by its link, so a renamed condition keeps it (#5381)."""
         from world.conditions.services import get_condition_control_percent_modifier
         from world.distinctions.models import CharacterDistinction
         from world.mechanics.services import create_distinction_modifiers
@@ -1449,9 +1473,14 @@ class ConditionPercentageModifiersTest(TestCase):
         )
         create_distinction_modifiers(char_distinction)
 
-        # Should match regardless of case
-        assert get_condition_control_percent_modifier(self.target.sheet_data, "ANGER") == 100
-        assert get_condition_control_percent_modifier(self.target.sheet_data, "Anger") == 100
+        self.anger.name = "Wrath"
+        self.anger.save()
+        try:
+            assert get_condition_control_percent_modifier(self.target.sheet_data, self.anger) == 100
+        finally:
+            # setUpTestData rows are shared by the class and identity-mapped.
+            self.anger.name = "Anger"
+            self.anger.save()
 
     def test_modifiers_stack_from_multiple_sources(self):
         """Test that percentage modifiers from multiple sources stack."""
@@ -1497,7 +1526,7 @@ class ConditionPercentageModifiersTest(TestCase):
         )
         create_distinction_modifiers(other_cd)
 
-        modifier = get_condition_control_percent_modifier(self.target.sheet_data, "anger")
+        modifier = get_condition_control_percent_modifier(self.target.sheet_data, self.anger)
 
         assert modifier == 125  # 100 + 25
 
