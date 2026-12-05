@@ -1,33 +1,20 @@
 """Models for the goals system.
 
-Characters distribute 30 points across goal domains, gaining bonuses
-when pursuing those goals. Goal weights add as situational modifiers
-when making checks that align with the goal.
+A character holds goals, each with a title, a description and points placed on
+it. A goal's points add as a bonus when its owner says a check is about that
+goal. Only active goals count toward the character's total of goal points; a
+completed or retired goal is kept as the record.
 
-Goal domains are stored as ModifierTarget entries with category='goal'.
-Journals track progress and award XP.
+Journals track progress against one goal and award XP.
 """
 
-from datetime import timedelta
 from typing import ClassVar
 
 from django.db import models
-from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.mixins import RelatedCacheClearingMixin
-from world.goals.constants import GoalHorizon, GoalStatus
-
-# Goal domain names for reference (stored as ModifierTarget with category='goal'):
-# - Standing: Social status, reputation, political power
-# - Wealth: Material resources, financial security
-# - Knowledge: Learning, secrets, understanding
-# - Mastery: Personal skill, excellence, achievement
-# - Bonds: Relationships, loyalty, connections
-# - Drives: (Optional) Survival, basic necessities
-
-# Optional domains don't require point allocation
-OPTIONAL_GOAL_DOMAINS = {"Drives"}
+from world.goals.constants import GOAL_TITLE_MAX_LENGTH, GoalHorizon, GoalStatus
 
 # Lazy model references (Django app_label.ModelName), extracted to satisfy S1192.
 CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
@@ -35,14 +22,15 @@ CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
 
 class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
     """
-    One goal a character holds, in a domain, with the points placed on it (#3621).
+    One goal a character holds, with the points placed on it (#3621, #5381).
 
-    Characters have 30 points total to distribute across their goals; any number
-    of goals may sit in any domain, numbered within short term and long term.
-    Points in a domain add as a situational bonus when making checks that align
-    with the goal, summed across the goals sharing that domain.
-
-    Domain is a ModifierTarget with category='goal'.
+    A character has a total of goal points (30 before any card changes it) to place
+    on active goals, and one goal may hold at most the limit for one goal
+    (``world.goals.services.validate_goal_points`` checks both). Goals are numbered
+    within short term and long term. The bonus on a check is the points of the one
+    goal the player names (``world.goals.services.get_goal_bonus``); goals never
+    add together. A goal that is not active holds its points as a record and counts
+    toward nothing.
     """
 
     #: Saving or deleting a goal clears the sheet's cached rows
@@ -56,12 +44,9 @@ class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="goals",
     )
-    domain = models.ForeignKey(
-        "arxii.ModifierTarget",
-        on_delete=models.PROTECT,
-        related_name="character_goals",
-        limit_choices_to={"category__name": "goal"},
-        help_text="Goal domain (ModifierTarget with category='goal')",
+    title = models.CharField(
+        max_length=GOAL_TITLE_MAX_LENGTH,
+        help_text="The goal's name, in the player's words.",
     )
     horizon = models.CharField(
         max_length=10,
@@ -76,9 +61,9 @@ class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
         ),
     )
     points = models.PositiveIntegerField(default=0)
-    notes = models.TextField(
+    description = models.TextField(
         blank=True,
-        help_text="The goal itself, in the player's words.",
+        help_text="The goal at length, in the player's words.",
     )
     status = models.CharField(
         max_length=20,
@@ -105,7 +90,7 @@ class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
     def __str__(self) -> str:
         return (
             f"{self.character} - {self.get_horizon_display()} {self.ordinal} "
-            f"({self.domain.name}): {self.points}"
+            f"({self.title}): {self.points}"
         )
 
 
@@ -115,7 +100,8 @@ class GoalJournal(SharedMemoryModel):
 
     Writing journal entries awards XP and helps players reflect on
     their character's motivations. For roster characters, journals
-    provide continuity for new players.
+    provide continuity for new players. An entry records progress on one
+    goal (#5381); an entry that names none is a reflection on no goal.
     """
 
     character = models.ForeignKey(
@@ -123,14 +109,13 @@ class GoalJournal(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="goal_journals",
     )
-    domain = models.ForeignKey(
-        "arxii.ModifierTarget",
-        on_delete=models.PROTECT,
-        related_name="goal_journals",
+    goal = models.ForeignKey(
+        CharacterGoal,
+        on_delete=models.SET_NULL,
+        related_name="journal_entries",
         null=True,
         blank=True,
-        limit_choices_to={"category__name": "goal"},
-        help_text="Optional: specific goal domain this entry relates to.",
+        help_text="The one goal this entry records progress on, when it names one.",
     )
     title = models.CharField(max_length=200)
     content = models.TextField()
@@ -154,64 +139,6 @@ class GoalJournal(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.character} - {self.title}"
-
-
-class GoalRevision(SharedMemoryModel):
-    """
-    Tracks when characters revise their goals.
-
-    Characters can revise goals once per week. This model tracks
-    the last revision to enforce that limit.
-    """
-
-    character = models.OneToOneField(
-        CHARACTER_SHEET_MODEL,
-        on_delete=models.CASCADE,
-        related_name="goal_revision",
-    )
-    last_revised_at = models.DateTimeField(default=timezone.now)
-
-    def can_revise(self) -> bool:
-        """Check if a week has passed since last revision."""
-        return timezone.now() >= self.last_revised_at + timedelta(weeks=1)
-
-    def mark_revised(self) -> None:
-        """Mark goals as revised now."""
-        self.last_revised_at = timezone.now()
-        self.save(update_fields=["last_revised_at"])
-
-    def __str__(self) -> str:
-        return f"{self.character} - Last revised: {self.last_revised_at}"
-
-
-class GoalInstance(SharedMemoryModel):
-    """
-    Tracks each time a goal was applied to a roll.
-
-    Used for Legend claims when goal is completed. The check FK
-    is nullable until the Check model is implemented.
-    """
-
-    goal = models.ForeignKey(
-        CharacterGoal,
-        on_delete=models.CASCADE,
-        related_name="instances",
-    )
-    # TODO: Add check FK when Check model exists
-    # check = models.ForeignKey(
-    #     "arxii.Check",
-    #     on_delete=models.SET_NULL,
-    #     null=True,
-    #     blank=True,
-    #     related_name="goal_instances",
-    # )
-    roll_story = models.TextField(
-        help_text="Player's narrative of how this goal applied to the roll",
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    def __str__(self) -> str:
-        return f"{self.goal} instance at {self.created_at}"
 
 
 class GoalApplication(SharedMemoryModel):
