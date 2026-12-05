@@ -7,12 +7,16 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
  * Review evidence for #5381, demo screens 2 and 3, on the production bundle with every
  * `/api/**` call answered by fixtures shaped like the serializers and the socket mocked.
  *
- * Screen 2: a roll's set-up holds one Context menu with a goal, a like or a hang-up and one
- * "Reverie" checkbox reading held/limit. It is shown here on the scene action panel, and on
- * the composer with an action attached to a pose. What is expected of the request comes from
- * the server's three fields (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`).
+ * Screen 2: a roll's set-up holds one Context menu with a thread pull, a goal, a like or a
+ * hang-up and one "Reverie" checkbox reading held/limit. It is shown here on the scene action
+ * panel, where the Context of a targeted action opens once the target is chosen (the pull
+ * needs the target), and on the composer with an action attached to a pose. What is expected
+ * of the request comes from the server's fields (`pull {tier, thread_ids}`, `tag_goal_id`,
+ * `tag_quirk_id`, `spend_reverie`).
  *
- * Screen 3: the same feed row as three kinds of reader. The fixtures are the three payloads
+ * Screen 3: the pose while the target has not answered, as a bystander reads it (the
+ * sentence the server writes in `pending_actions`, and no result), and then the same feed row
+ * as three kinds of reader. The fixtures are the three payloads
  * `world.quirks.readers.check_context_payload` sends: nothing to another player, the tags and
  * the reverie to staff, and the same with the record's id to the roll's own player.
  *
@@ -102,7 +106,7 @@ const INTIMIDATE = {
   prerequisite_met: true,
   prerequisite_reasons: [],
   check_type: { id: 1, name: 'Intimidation' },
-  action_template: null,
+  action_template: { id: 4, name: 'Intimidate', default_delivery: 'pose' },
   ref: {
     backend: 'registry',
     challenge_instance_id: null,
@@ -134,15 +138,55 @@ const SCENE = {
   is_ephemeral: false,
 };
 
+/** One thread the character may pull on an action aimed at Ser Aldric. */
+const THREAD = {
+  id: 7,
+  owner: CHARACTER.character_id,
+  resonance: 1,
+  resonance_name: 'Fury',
+  resonances: [],
+  target_kind: 'RELATIONSHIP_TRACK',
+  target_trait_id: null,
+  target_technique_id: null,
+  name: 'Her rivalry with Ser Aldric',
+  display_name: 'Her rivalry with Ser Aldric',
+  description: '',
+  level: 20,
+  developed_points: 0,
+  level_cap: 30,
+  anchor_cap: 30,
+  effective_cap: 30,
+  retired_at: null,
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+};
+
+const PULL_PREVIEW = {
+  resonance_cost: 1,
+  anima_cost: 0,
+  affordable: true,
+  capped_intensity: false,
+  resolved_effects: [],
+  per_thread: [],
+  burn: null,
+  safe: null,
+  power: null,
+};
+
 const TAGS = [
   { entry_kind: 'goal', id: 3, name: 'Win the summer tourney' },
   { entry_kind: 'hang_up', id: 13, name: 'Taking the bait' },
 ];
 
 type Reader = 'bystander' | 'staff' | 'own';
+/** Whether the target has answered: before it, the feed holds the pose alone. */
+type Stage = 'pending' | 'answered';
 
-/** The pose and the result row of one tagged roll, as the server sends them to `reader`. */
-function feedRows(reader: Reader) {
+/**
+ * The pose and, once the target has answered, the result row of one tagged roll, as the
+ * server sends them to `reader`. While it is pending the pose carries the server's sentence.
+ */
+function feedRows(reader: Reader, stage: Stage = 'answered') {
   const roller =
     reader === 'own'
       ? { id: CHARACTER.active_persona_id, name: CHARACTER.name }
@@ -174,6 +218,28 @@ function feedRows(reader: Reader) {
     own: { tagged_check_id: 91, tags: TAGS, reverie_spent: true },
   };
   const pose = `${roller.name} sets her cup down very carefully. "Say that again," she says, already standing.`;
+  const poseRow = {
+    ...row,
+    id: 900,
+    mode: 'pose',
+    content: pose,
+    line: pose,
+    timestamp: when(10),
+    target_persona_ids: [],
+    check_lines: [],
+    check_context: null,
+    pending_actions:
+      stage === 'pending'
+        ? [
+            {
+              action_name: 'Intimidate',
+              target_name: 'Ser Aldric',
+              line: `${roller.name} is trying Intimidate on Ser Aldric.`,
+            },
+          ]
+        : [],
+  };
+  if (stage === 'pending') return [poseRow];
   return [
     {
       ...row,
@@ -198,24 +264,17 @@ function feedRows(reader: Reader) {
         },
       ],
       check_context: context[reader],
+      pending_actions: [],
     },
-    {
-      ...row,
-      id: 900,
-      mode: 'pose',
-      content: pose,
-      line: pose,
-      timestamp: when(10),
-      target_persona_ids: [],
-      check_lines: [],
-      check_context: null,
-    },
+    poseRow,
   ];
 }
 
 interface Sent {
   actionRequests: Record<string, unknown>[];
   poses: Record<string, unknown>[];
+  /** What the pull picker asked about: which threads apply to this action and target. */
+  applicablePulls: Record<string, unknown>[];
 }
 
 /**
@@ -227,9 +286,9 @@ async function openScene(
   page: Page,
   theme: (typeof THEMES)[number],
   at: (typeof SIZES)[number],
-  options: { reader?: Reader } = {}
+  options: { reader?: Reader; stage?: Stage } = {}
 ): Promise<Sent> {
-  const sent: Sent = { actionRequests: [], poses: [] };
+  const sent: Sent = { actionRequests: [], poses: [], applicablePulls: [] };
   await page.addInitScript((value) => window.localStorage.setItem('theme', value), theme);
   await mockRestRoutes(page, { staff: options.reader === 'staff' });
   await page.route('**/api/**', async (route: Route) => {
@@ -250,6 +309,24 @@ async function openScene(
       await route.fulfill({ json: { held: 2, limit: 7 } });
     } else if (p === '/api/action-requests/castable-techniques/') {
       await route.fulfill({ json: [] });
+    } else if (p === '/api/magic/threads/') {
+      await route.fulfill({ json: { count: 1, next: null, previous: null, results: [THREAD] } });
+    } else if (p === '/api/magic/applicable-pulls/') {
+      sent.applicablePulls.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({
+        json: [
+          {
+            thread_id: THREAD.id,
+            applicable: true,
+            inapplicable_reason: null,
+            inapplicable_reason_label: null,
+          },
+        ],
+      });
+    } else if (p === '/api/magic/thread-pull-preview/') {
+      await route.fulfill({ json: PULL_PREVIEW });
+    } else if (p === '/api/magic/character-resonances/') {
+      await route.fulfill({ json: [] });
     } else if (p === '/api/action-requests/' && method === 'POST') {
       sent.actionRequests.push(route.request().postDataJSON() as Record<string, unknown>);
       await route.fulfill({ json: { id: 5, status: 'pending' } });
@@ -259,7 +336,7 @@ async function openScene(
       sent.poses.push(route.request().postDataJSON() as Record<string, unknown>);
       await route.fulfill({ json: { id: 950 } });
     } else if (p === '/api/interactions/' && url.searchParams.get('mode') === null) {
-      const results = options.reader ? feedRows(options.reader) : [];
+      const results = options.reader ? feedRows(options.reader, options.stage) : [];
       await route.fulfill({ json: { results, next: null } });
     } else {
       await route.fallback();
@@ -283,15 +360,42 @@ async function expectNoSidewaysScroll(page: Page) {
 test.describe('The Context of a roll and what the feed shows of it (#5381)', () => {
   for (const theme of THEMES) {
     for (const at of SIZES) {
-      test(`${theme} at ${at.width}px: the scene action panel with Context open`, async ({
+      test(`${theme} at ${at.width}px: the scene action panel, its Context with a thread pull`, async ({
         page,
       }) => {
         const sent = await openScene(page, theme, at);
 
+        // The owner's order: the action on the target first, then its Context.
         await page.locator('.play-action-fab button').first().click();
-        const panel = panelOf(page);
-        await expect(panel.getByText('Actions', { exact: true })).toBeVisible();
-        await panel.getByRole('button', { name: 'Context' }).click();
+        await expect(panelOf(page).getByText('Actions', { exact: true })).toBeVisible();
+        await panelOf(page)
+          .getByRole('button', { name: /Intimidate/ })
+          .click();
+        await expect(page.locator('p', { hasText: 'Select target' })).toBeVisible();
+        await page.screenshot({ path: shot(`panel-target-${theme}-${at.width}.png`) });
+        await page.getByRole('button', { name: 'Ser Aldric' }).click();
+        // Choosing the target sends nothing: the action's own card does.
+        const panel = page.getByTestId('action-set-up');
+        await expect(panel).toBeVisible();
+        expect(sent.actionRequests).toHaveLength(0);
+        await expect(panel.getByTestId('action-set-up-target')).toHaveText('Target: Ser Aldric');
+        // One Context on the panel, already open, and it belongs to this action and target.
+        await expect(panelOf(page).getByTestId('check-context')).toHaveCount(1);
+
+        // The thread pull, in the "Thread" block the cast uses, asked about this target.
+        await expect(panel.getByText('Thread', { exact: true })).toBeVisible();
+        await expect(panel.getByText('Her rivalry with Ser Aldric')).toBeVisible();
+        expect(sent.applicablePulls.at(-1)).toMatchObject({
+          character_sheet_id: CHARACTER.character_id,
+          target_persona_id: 99,
+          scene_id: 1,
+          exclude_gift: true,
+        });
+        await panel.getByTestId(`tier-btn-${THREAD.id}-1`).click();
+        await expect(panel.getByTestId(`tier-btn-${THREAD.id}-1`)).toHaveAttribute(
+          'aria-checked',
+          'true'
+        );
 
         // One goal select, one quirk select under Likes and Hang-ups, one Reverie checkbox.
         const goal = panel.getByRole('combobox', { name: 'Goal' });
@@ -324,7 +428,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         expect(await border('check-context-goal')).toBe('1px');
 
         // The panel stays inside the screen with the Context open.
-        const box = await panel.boundingBox();
+        const box = await panelOf(page).boundingBox();
         expect(box).not.toBeNull();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(at.width);
@@ -333,16 +437,14 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         await expectNoSidewaysScroll(page);
         await page.screenshot({ path: shot(`panel-context-${theme}-${at.width}.png`) });
 
-        // The action, then the target, and the request carries the three fields.
-        await panel.getByRole('button', { name: /Intimidate/ }).click();
-        await expect(page.locator('p', { hasText: 'Select target' })).toBeVisible();
-        await page.screenshot({ path: shot(`panel-target-${theme}-${at.width}.png`) });
-        await page.getByRole('button', { name: 'Ser Aldric' }).click();
+        // The card's own button sends it, with the pull and the three fields.
+        await panel.getByRole('button', { name: 'Intimidate', exact: true }).click();
         await expect.poll(() => sent.actionRequests.length).toBe(1);
         expect(sent.actionRequests[0]).toMatchObject({
           scene: 1,
           action_key: 'intimidate',
           target_persona: 99,
+          pull: { tier: 1, thread_ids: [THREAD.id] },
           tag_goal_id: 3,
           tag_quirk_id: 13,
           spend_reverie: true,
@@ -388,6 +490,30 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         });
       });
 
+      test(`${theme} at ${at.width}px: the pose while the target has not answered, as a bystander`, async ({
+        page,
+      }) => {
+        await openScene(page, theme, at, { reader: 'bystander', stage: 'pending' });
+
+        // The owner's ruling: the scene sees that she is trying it, and no result.
+        const line = page.getByTestId('pending-action-line');
+        await expect(line).toHaveCount(1, { timeout: 15000 });
+        await expect(line).toHaveText('Kathryn is trying Intimidate on Ser Aldric.');
+        await expect(page.getByTestId('check-line')).toHaveCount(0);
+        await expect(page.getByTestId('check-context-chips')).toHaveCount(0);
+        await expect(page.getByText(/Goal:|Hang-up:|Reverie|Failure|Success/)).toHaveCount(0);
+        // The line sits under the pose it was made with.
+        const body = page.getByTestId('pose-body').first();
+        const bodyBox = await body.boundingBox();
+        const lineBox = await line.boundingBox();
+        expect(lineBox!.y).toBeGreaterThanOrEqual(bodyBox!.y + bodyBox!.height - 1);
+        // A rule reaches the line: it is set apart from the pose's own text.
+        expect(await line.evaluate((el) => getComputedStyle(el).fontStyle)).toBe('italic');
+        await expectNoSidewaysScroll(page);
+        await line.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: shot(`feed-pending-bystander-${theme}-${at.width}.png`) });
+      });
+
       test(`${theme} at ${at.width}px: the same feed row as three kinds of reader`, async ({
         browser,
       }) => {
@@ -399,9 +525,10 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
 
           const line = page.getByTestId('check-line');
           await expect(line).toHaveCount(1, { timeout: 15000 });
-          // Everyone reads the result.
+          // Everyone reads the result, and the "is trying" line is gone.
           await expect(line).toContainText('Intimidation');
           await expect(line).toContainText('Failure');
+          await expect(page.getByTestId('pending-action-line')).toHaveCount(0);
           const chips = page.getByTestId('check-context-chips');
           if (reader === 'bystander') {
             // Another player reads the result alone: no tag, no reverie mark.
