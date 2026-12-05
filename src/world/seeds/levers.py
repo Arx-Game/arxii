@@ -66,6 +66,10 @@ _CATEGORY_DESCRIPTIONS = {
         "never becomes a gain."
     ),
     "fame_gain": "Percent change to fame a character gains. Fame lost is never scaled.",
+    "check_rank": (
+        "Ranks added to the roller's rank on a check whose category is social, before the "
+        "rank is compared with the difficulty."
+    ),
 }
 
 

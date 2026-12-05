@@ -507,6 +507,8 @@ class _CheckBreakdown(NamedTuple):
     rank_difference: int
     chart: "ResultChart | None"
     standing: CheckStanding
+    #: Whole ranks a card added to the roller's rank (#5381); ``standing`` already has them.
+    rank_shift: int = 0
 
 
 # A level's width is the step to the next row, so a lane needs two rows to have one.
@@ -730,7 +732,8 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
         + fatigue_penalty
     )
 
-    standing = resolve_standing(total_points, target_difficulty)
+    rank_shift = social_rank_shift(character, check_type)
+    standing = resolve_standing(total_points, target_difficulty, roller_rank_shift=rank_shift)
 
     return _CheckBreakdown(
         trait_points=trait_points,
@@ -744,7 +747,37 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
         rank_difference=standing.chart_difference,
         chart=standing.chart,
         standing=standing,
+        rank_shift=rank_shift,
     )
+
+
+def social_rank_shift(character: "ObjectDB", check_type: "CheckType") -> int:
+    """Whole ranks a card adds to the ROLLER's rank on a social check (#5381 call 102).
+
+    The one reader of the lever ``check_rank`` / ``social`` (Insufferably Smug is +1: the
+    character "makes every social check one rank higher", and "the rank is raised before
+    it is compared with the difficulty"). A check is social when its category says so
+    (``CheckCategory.is_social``), never by the category's name. 0, with no query, for
+    any other check, for a roller with no sheet, and for a mocked check type (combat
+    resolver tests pass a MagicMock, as ``_niche_botch_immune`` notes). On a social check
+    it costs one query to find the target, and nothing more while staff have not
+    authored it.
+    """
+    from django.db.models import Model as _DjangoModel  # noqa: PLC0415
+
+    if not isinstance(check_type, _DjangoModel) or not check_type.category.is_social:
+        return 0
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.mechanics.constants import (  # noqa: PLC0415
+        CHECK_RANK_CATEGORY_NAME,
+        CHECK_RANK_SOCIAL_TARGET_NAME,
+    )
+    from world.mechanics.levers import lever_total  # noqa: PLC0415
+
+    sheet = _sheet_or_none(character)
+    if not isinstance(sheet, CharacterSheet):
+        return 0
+    return lever_total(sheet, CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME)
 
 
 def _situational_perk_check_bonus(

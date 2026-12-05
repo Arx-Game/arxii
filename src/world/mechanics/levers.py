@@ -44,6 +44,8 @@ from typing import TYPE_CHECKING
 
 from world.mechanics.constants import (
     BOTCH_IMMUNITY_CATEGORY_NAME,
+    CHECK_RANK_CATEGORY_NAME,
+    CHECK_RANK_SOCIAL_TARGET_NAME,
     COMFORT_CATEGORY_NAME,
     COMFORT_TARGET_NAME,
     CRASHOUT_CATEGORY_NAME,
@@ -222,6 +224,9 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
         "reputation lost", ReadsAs.PERCENT
     ),
     (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME): LeverReading("fame gained", ReadsAs.PERCENT),
+    (CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME): LeverReading(
+        "rank on social checks", ReadsAs.NUMBER
+    ),
 }
 
 # Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with

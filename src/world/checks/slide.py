@@ -205,6 +205,33 @@ def band_position(points: int, ranks: Sequence[RankStep] | None = None) -> BandP
     return BandPosition(points=points, rank=rank, next_rank=next_rank, share=share)
 
 
+def shifted_position(position: BandPosition, ranks: Sequence[RankStep], shift: int) -> BandPosition:
+    """``position`` moved ``shift`` whole ranks along the ladder, its share kept (#5381).
+
+    For a rule that raises or lowers a roller's RANK and leaves the points alone (a card's
+    rank on social checks): the rank number moves by ``shift`` and the share through the
+    band stays what the points earned. The result is held on the ladder: at or past the
+    top rank it is the top rank with no share, and below the lowest it has no rank. A
+    shift of 0, or a ladder with no ranks, returns ``position`` itself. ``points`` stays
+    the true total.
+    """
+    if shift == 0 or not ranks:
+        return position
+    number = (position.rank.rank if position.rank else 0) + shift
+    by_number = {step.rank: index for index, step in enumerate(ranks)}
+    if number < ranks[0].rank:
+        return BandPosition(points=position.points, rank=None, next_rank=ranks[0], share=0.0)
+    if number >= ranks[-1].rank:
+        return BandPosition(points=position.points, rank=ranks[-1], next_rank=None, share=0.0)
+    index = by_number[number]
+    return BandPosition(
+        points=position.points,
+        rank=ranks[index],
+        next_rank=ranks[index + 1],
+        share=position.share,
+    )
+
+
 @dataclass(frozen=True)
 class SlidBand:
     """One outcome's share of the slid chart, as a continuous span of the roll.
@@ -370,13 +397,16 @@ def resolve_standing(
     target_points: int,
     *,
     ranks: Sequence[RankStep] | None = None,
+    roller_rank_shift: int = 0,
 ) -> CheckStanding:
     """Band positions, the slide and the chart for one check, without rolling.
 
     ``roller_points`` and ``target_points`` count everything, modifiers included.
+    ``roller_rank_shift`` (#5381) moves the roller that many whole ranks before the two
+    sides are compared (``shifted_position``); 0, the default, changes nothing.
     """
     ranks = load_ranks() if ranks is None else ranks
-    roller = band_position(roller_points, ranks)
+    roller = shifted_position(band_position(roller_points, ranks), ranks, roller_rank_shift)
     target = band_position(target_points, ranks)
     difference = roller.value - target.value
 

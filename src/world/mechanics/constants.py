@@ -164,6 +164,15 @@ REPUTATION_LOSS_TARGET_NAME = "general"
 # fame display. Fame that goes down (decay, a humble report) is never scaled.
 FAME_GAIN_CATEGORY_NAME = "fame_gain"
 FAME_GAIN_TARGET_NAME = "general"
+# The roller's rank on a social check (#5381 call 102, the card Insufferably Smug: "makes
+# every social check one rank higher"; the owner: "It's a benefit, they roll better").
+# ``check_rank`` / ``social`` is a flat number of ranks added to the ROLLER's rank, before
+# it is compared with the difficulty, on a check whose category is social
+# (``CheckCategory.is_social``, never the category's name). Read in
+# ``world.checks.services.social_rank_shift`` where a check works out the roller's rank;
+# the points of the roll are not changed.
+CHECK_RANK_CATEGORY_NAME = "check_rank"
+CHECK_RANK_SOCIAL_TARGET_NAME = "social"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -231,6 +240,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME),
     (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME),
     (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME),
+    (CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values
