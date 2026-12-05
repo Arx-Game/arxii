@@ -35,6 +35,14 @@ REVERIE_HELD_LIMIT_TARGET_NAME = "held_limit"
 REVERIE_LIKES_PER_WEEK_TARGET_NAME = "likes_per_week"
 REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME = "hang_ups_per_week"
 REVERIE_GOALS_PER_WEEK_TARGET_NAME = "goals_per_week"
+# A check its player says is about a like or a hang-up (#5381 step 3). ``tagged_check_tier``
+# holds two flat numbers a card moves for one character: how many difficulty tiers
+# (``DIFFICULTY_BAND_STEP`` points each) such a check is harder, or with a negative total
+# easier. Read in ``world.quirks.check_context.open_check_context`` through ``lever_total``;
+# each reads as 0 until staff author its target.
+TAGGED_CHECK_TIER_CATEGORY_NAME = "tagged_check_tier"
+TAGGED_CHECK_TIER_LIKE_TARGET_NAME = "like"
+TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME = "hang_up"
 RESONANCE_CATEGORY_NAME = "resonance"
 CHECK_CATEGORY_NAME = "check"
 POWER_CATEGORY_NAME = "power"
@@ -109,6 +117,8 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME),
     (REVERIE_CATEGORY_NAME, REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME),
     (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME),
+    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME),
+    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values

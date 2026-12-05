@@ -2,10 +2,95 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.checks.models import CheckType
+    from world.goals.models import CharacterGoal
+    from world.quirks.models import Quirk
     from world.secrets.entry_visibility import EntryVisibilityError
+
+
+@dataclass(frozen=True)
+class CheckContext:
+    """What a player adds to one roll (#5381 rulings 22, 29 and 35): the goal it is about,
+    the like or hang-up it is about, and whether to spend a reverie on it.
+
+    Effort and a thread pull are not here: each roll path keeps its own parameters for
+    them. A context that names nothing is the same as no context.
+    """
+
+    goal: CharacterGoal | None = None
+    quirk: Quirk | None = None
+    spend_reverie: bool = False
+
+    @property
+    def is_empty(self) -> bool:
+        return self.goal is None and self.quirk is None and not self.spend_reverie
+
+
+@dataclass(frozen=True)
+class OpenedCheckContext:
+    """A check context made ready for its roll by ``open_check_context`` (#5381).
+
+    The caller adds ``extra_modifiers`` to the roll's modifiers and ``difficulty_shift`` to
+    its target difficulty, passes ``outcome_lift`` to ``perform_check``, and hands this
+    back to ``settle_check_context`` with the result.
+    """
+
+    sheet: CharacterSheet
+    check_type: CheckType | None
+    goal: CharacterGoal | None = None
+    quirk: Quirk | None = None
+    #: The goal's bonus drawn for this roll; 0 when the day's draws were used up.
+    goal_bonus: int = 0
+    #: Points added to the roll's target difficulty by the tag's lever.
+    difficulty_shift: int = 0
+    #: Whether a reverie was taken. False when one was asked for and none was held.
+    reverie_spent: bool = False
+
+    @property
+    def extra_modifiers(self) -> int:
+        """Points the context adds to the roll: the goal's bonus."""
+        return self.goal_bonus
+
+    @property
+    def outcome_lift(self) -> int:
+        """Tiers the result is lifted: 1 for a reverie taken, else 0 (ruling 36)."""
+        return 1 if self.reverie_spent else 0
+
+    @property
+    def is_tagged(self) -> bool:
+        """Whether the roll is about a goal, a like or a hang-up."""
+        return self.goal is not None or self.quirk is not None
+
+    @property
+    def has_record(self) -> bool:
+        """Whether there is anything for a ``TaggedCheck`` to say."""
+        return self.is_tagged or self.reverie_spent
+
+
+class EntryTagPayload(TypedDict):
+    """One entry a roll or an interaction is about, as its own player reads it."""
+
+    entry_kind: str
+    id: int
+    name: str
+
+
+class CheckContextPayload(TypedDict):
+    """What one viewer reads of the check context on an interaction (#5381 rulings 27, 42).
+
+    ``tags`` is for the writer and staff (the writer alone on a very private interaction);
+    ``reverie_spent`` is for the roller, the scene's GM and staff. A viewer who may read
+    neither gets no payload at all.
+    """
+
+    tagged_check_id: int | None
+    tags: list[EntryTagPayload]
+    reverie_spent: bool
 
 
 class QuirkError(Exception):
@@ -43,6 +128,22 @@ class QuirkError(Exception):
     @classmethod
     def has_record(cls) -> QuirkError:
         return cls("It has a record and cannot be deleted. Make it inactive or hide it.")
+
+    @classmethod
+    def unknown_goal(cls) -> QuirkError:
+        return cls("No such goal found.")
+
+    @classmethod
+    def goal_not_active(cls) -> QuirkError:
+        return cls("That goal is not active.")
+
+    @classmethod
+    def quirk_not_active(cls) -> QuirkError:
+        return cls("That like or hang-up is not active.")
+
+    @classmethod
+    def unknown_record(cls) -> QuirkError:
+        return cls("No such record found.")
 
     @classmethod
     def unknown_reverie_source(cls) -> QuirkError:

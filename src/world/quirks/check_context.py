@@ -1,0 +1,420 @@
+"""The check context: saying which goal or quirk a roll is about, and spending a reverie
+on it (#5381 step 3).
+
+A quirk or a goal never calls for a check of its own. The player is already making a check,
+and says it is about one goal, one like or hang-up, or both (ruling 22), and may spend a
+reverie on it (ruling 35). Every roll path calls the same pair:
+
+1. ``open_check_context`` before the roll. It checks the entries are the roller's own and
+   active, draws the goal's bonus within the day's budget, reads the tag's difficulty
+   lever, and takes the reverie. The caller adds the three numbers it returns to its roll.
+2. ``settle_check_context`` after the roll, with the result. It writes the ``TaggedCheck``,
+   pays a reverie earning on a success, and runs the crashout on a failure.
+
+A roll with no context calls neither, and behaves exactly as it did before.
+
+An action declared now and rolled later (a scene action waiting for its target, a combat
+action waiting for the round) keeps its context in a ``StoredCheckContext``:
+``store_check_context`` when it is declared, ``open_stored_check_context`` when it rolls.
+
+For every rule here a roll succeeds when its FINAL result, after any lift, is Success or
+better and fails when it is Failure or worse. A Partial Success neither earns nor costs
+(ruling 28).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from django.utils import timezone
+
+from world.checks.constants import FAILURE_TIER_MAX_LEVEL, SUCCESS_TIER_MIN_LEVEL
+from world.goals.constants import GoalStatus
+from world.mechanics.constants import (
+    TAGGED_CHECK_TIER_CATEGORY_NAME,
+    TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
+    TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
+)
+from world.mechanics.levers import lever_total
+from world.quirks.constants import QuirkKind, QuirkStatus
+from world.quirks.models import Quirk, StoredCheckContext, TaggedCheck
+from world.quirks.services import earn_reverie, spend_reverie
+from world.quirks.types import CheckContext, OpenedCheckContext, QuirkError
+from world.scenes.action_constants import DIFFICULTY_BAND_STEP
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.checks.models import CheckType
+    from world.checks.outcome_models import ConsequenceOutcome
+    from world.checks.types import CheckResult
+    from world.combat.models import CombatRoundAction
+    from world.goals.models import CharacterGoal
+    from world.magic.models import RecordedAct
+    from world.scenes.action_models import SceneActionRequest
+    from world.scenes.models import Interaction
+
+#: The three fields every roll path's request names the same way.
+TAG_GOAL_FIELD = "tag_goal_id"
+TAG_QUIRK_FIELD = "tag_quirk_id"
+SPEND_REVERIE_FIELD = "spend_reverie"
+
+#: Each quirk kind's difficulty lever target.
+_TIER_LEVER_TARGET: dict[str, str] = {
+    QuirkKind.LIKE: TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
+    QuirkKind.HANG_UP: TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
+}
+
+
+# --- Reading a request ------------------------------------------------------------------
+
+
+def _entry_id(raw: object) -> int | None:
+    """An id as a request sends it: an int on the web, a string on telnet, or nothing."""
+    if raw in (None, ""):
+        return None
+    try:
+        return int(raw)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return -1
+
+
+def check_context_from_ids(
+    sheet: CharacterSheet,
+    *,
+    goal_id: object = None,
+    quirk_id: object = None,
+    spend_reverie: bool = False,
+) -> CheckContext | None:
+    """The context a request names, or None when it names nothing.
+
+    Reads the three request fields every roll path shares (``tag_goal_id``,
+    ``tag_quirk_id``, ``spend_reverie``) for ``sheet``, the character rolling.
+
+    Raises:
+        QuirkError: the goal or the quirk is not this character's, or is not active.
+    """
+    from world.goals.models import CharacterGoal  # noqa: PLC0415
+
+    goal_pk = _entry_id(goal_id)
+    quirk_pk = _entry_id(quirk_id)
+    goal = None
+    if goal_pk is not None:
+        goal = CharacterGoal.objects.filter(pk=goal_pk, character=sheet).first()
+        if goal is None:
+            raise QuirkError.unknown_goal()
+    quirk = None
+    if quirk_pk is not None:
+        quirk = Quirk.objects.filter(pk=quirk_pk, character=sheet).first()
+        if quirk is None:
+            raise QuirkError.unknown_quirk()
+    context = CheckContext(goal=goal, quirk=quirk, spend_reverie=bool(spend_reverie))
+    if context.is_empty:
+        return None
+    validate_check_context(sheet, context)
+    return context
+
+
+def validate_check_context(sheet: CharacterSheet, context: CheckContext) -> None:
+    """Refuse a context whose goal or quirk is not the roller's own, or is not active.
+
+    Raises:
+        QuirkError: naming the first entry that fails.
+    """
+    goal = context.goal
+    if goal is not None:
+        if goal.character_id != sheet.pk:
+            raise QuirkError.unknown_goal()
+        if goal.status != GoalStatus.ACTIVE:
+            raise QuirkError.goal_not_active()
+    quirk = context.quirk
+    if quirk is not None:
+        if quirk.character_id != sheet.pk:
+            raise QuirkError.unknown_quirk()
+        if quirk.status != QuirkStatus.ACTIVE:
+            raise QuirkError.quirk_not_active()
+
+
+# --- Before the roll --------------------------------------------------------------------
+
+
+def goal_bonus_draws_today(sheet: CharacterSheet) -> int:
+    """How many times the character has drawn a goal's bonus this server date (call 92).
+
+    One budget for the character across all goals, counted from the day's ``TaggedCheck``
+    rows that drew a bonus. A tag made after the budget is used holds a bonus of 0 and is
+    not counted.
+    """
+    return TaggedCheck.objects.filter(
+        character=sheet,
+        goal_bonus__gt=0,
+        created_at__date=timezone.now().date(),
+    ).count()
+
+
+def _draw_goal_bonus(sheet: CharacterSheet, goal: CharacterGoal | None) -> int:
+    """The bonus the named goal gives this roll: its own, while the day has a draw left."""
+    from world.goals.services import get_daily_application_budget, get_goal_bonus  # noqa: PLC0415
+
+    if goal is None:
+        return 0
+    if goal_bonus_draws_today(sheet) >= get_daily_application_budget(sheet):
+        return 0
+    return get_goal_bonus(goal)
+
+
+def _tag_difficulty_shift(sheet: CharacterSheet, quirk: Quirk | None) -> int:
+    """Points a tagged quirk adds to the roll's difficulty: one band for each tier of the
+    kind's lever (``tagged_check_tier/like`` or ``/hang_up``). 0 with no card."""
+    if quirk is None:
+        return 0
+    tiers = lever_total(sheet, TAGGED_CHECK_TIER_CATEGORY_NAME, _TIER_LEVER_TARGET[quirk.kind])
+    return DIFFICULTY_BAND_STEP * tiers
+
+
+def open_check_context(
+    sheet: CharacterSheet,
+    context: CheckContext,
+    *,
+    check_type: CheckType | None,
+) -> OpenedCheckContext:
+    """Make ``context`` ready for ``sheet``'s roll, and take what it costs (#5381 step 3).
+
+    Call it immediately before the roll, in the roll's own transaction, and pass the
+    result to ``settle_check_context`` after it.
+
+    - The goal and the quirk must be the roller's own and active.
+    - The goal's bonus (``get_goal_bonus``) is drawn when the day's budget allows: one
+      draw a day for the character across all goals, moved by the
+      ``goal_points/applications_per_day`` lever. With the budget used the tag still
+      counts, and the bonus is 0 (call 92).
+    - A like or a hang-up moves the difficulty one band for each tier of its lever.
+    - A reverie is taken now, when the roll happens. If the character holds none the roll
+      goes ahead without the lift, and the record says no reverie was spent.
+
+    Raises:
+        QuirkError: the goal or the quirk is not the roller's own, or is not active.
+    """
+    validate_check_context(sheet, context)
+    return OpenedCheckContext(
+        sheet=sheet,
+        check_type=check_type,
+        goal=context.goal,
+        quirk=context.quirk,
+        goal_bonus=_draw_goal_bonus(sheet, context.goal),
+        difficulty_shift=_tag_difficulty_shift(sheet, context.quirk),
+        reverie_spent=context.spend_reverie and spend_reverie(sheet),
+    )
+
+
+# --- After the roll ---------------------------------------------------------------------
+
+
+def _stored_outcome_for(
+    sheet: CharacterSheet, interaction: Interaction | None
+) -> ConsequenceOutcome | None:
+    """The roll most recently recorded for ``sheet`` against ``interaction``.
+
+    A roll path records its main step last, so the newest row of the roller on the
+    interaction is the roll the context rode.
+    """
+    if interaction is None:
+        return None
+    rows = [
+        row
+        for row in (
+            *interaction.cached_combat_check_outcomes,
+            *interaction.cached_action_check_outcomes,
+        )
+        if row.character_id == sheet.pk
+    ]
+    return max(rows, key=lambda row: row.pk) if rows else None
+
+
+def run_crashout(
+    sheet: CharacterSheet,
+    tagged_check: TaggedCheck,
+    check_result: CheckResult,
+) -> None:
+    """The crashout: what a failed roll about a goal, a like or a hang-up costs (ruling 25).
+
+    A hook that does nothing yet; step 5 of #5381 fills it (fatigue, Dismay, the conditions
+    a card applies). ``settle_check_context`` calls it once for a tagged roll whose final
+    result is Failure or worse, never for a Partial Success and never twice for one stored
+    action. ``tagged_check`` holds the goal and the quirk; in an ephemeral scene it is an
+    unsaved row (``pk`` is None), because nothing is stored there. ``check_result`` is the
+    final result, and its ``check_type`` says whether the roll was social.
+    """
+
+
+def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path may hold
+    opened: OpenedCheckContext,
+    check_result: CheckResult,
+    *,
+    interaction: Interaction | None = None,
+    consequence_outcome: ConsequenceOutcome | None = None,
+    recorded_act: RecordedAct | None = None,
+    ephemeral: bool = False,
+) -> TaggedCheck | None:
+    """Record a roll made with an opened context, and pay or charge for its result.
+
+    Call it once the roll has its final result and, where the path stores one, the roll's
+    ``ConsequenceOutcome`` and interaction exist.
+
+    - Writes one ``TaggedCheck``, pointing at the stored roll and the interaction. With no
+      ``consequence_outcome`` given, the roller's newest recorded roll on ``interaction``
+      is used. Nothing is written in an ephemeral scene (``ephemeral``, or an interaction
+      that is never stored): the role-play is not kept, so neither is its record (call 89).
+    - Pays ``earn_reverie`` for a like or a hang-up when the final result is Success or
+      better (rulings 28, 38 and 40). A goal earns from written progress, never here.
+    - Calls ``run_crashout`` when the roll was tagged and the final result is Failure or
+      worse.
+
+    Returns:
+        The row written, or None when nothing was stored.
+    """
+    from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
+
+    if not opened.has_record:
+        return None
+    sheet = opened.sheet
+    unstored = ephemeral or (interaction is not None and interaction.is_unstored)
+    linked = None if unstored or interaction is None else interaction
+    tagged_check = TaggedCheck(
+        character=sheet,
+        goal=opened.goal,
+        quirk=opened.quirk,
+        consequence_outcome=(
+            None if unstored else consequence_outcome or _stored_outcome_for(sheet, linked)
+        ),
+        interaction=linked,
+        interaction_timestamp=linked.timestamp if linked is not None else None,
+        recorded_act=recorded_act,
+        goal_bonus=opened.goal_bonus,
+        reverie_spent=opened.reverie_spent,
+        game_week=get_current_game_week(),
+    )
+    if not unstored:
+        tagged_check.save(force_insert=True)
+
+    level = check_result.success_level
+    if opened.quirk is not None and level >= SUCCESS_TIER_MIN_LEVEL:
+        earn_reverie(sheet, opened.quirk.kind)
+    if opened.is_tagged and level <= FAILURE_TIER_MAX_LEVEL:
+        run_crashout(sheet, tagged_check, check_result)
+    return None if unstored else tagged_check
+
+
+def link_recorded_act(tagged_check: TaggedCheck | None, recorded_act: RecordedAct | None) -> None:
+    """Point a tagged check at the act the same roll recorded for a resonance mark.
+
+    A roll path that learns of the act only after it has settled calls this (call 89).
+    """
+    if tagged_check is None or recorded_act is None or tagged_check.pk is None:
+        return
+    tagged_check.recorded_act = recorded_act
+    tagged_check.save(update_fields=["recorded_act"])
+
+
+# --- A tag with no roll -----------------------------------------------------------------
+
+
+def tag_interaction(
+    sheet: CharacterSheet, context: CheckContext, interaction: Interaction | None
+) -> TaggedCheck | None:
+    """Record that an interaction with no roll is about a goal, a like or a hang-up.
+
+    It rides the pose submit (call 95). The row has no stored roll: it shows in the entry's
+    record with no result, draws no bonus, takes no reverie, earns nothing and costs
+    nothing. Nothing is written for an interaction that is never stored.
+
+    Raises:
+        QuirkError: the goal or the quirk is not the writer's own, or is not active.
+    """
+    from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
+
+    validate_check_context(sheet, context)
+    if context.goal is None and context.quirk is None:
+        return None
+    if interaction is None or interaction.is_unstored:
+        return None
+    return TaggedCheck.objects.create(
+        character=sheet,
+        goal=context.goal,
+        quirk=context.quirk,
+        interaction=interaction,
+        interaction_timestamp=interaction.timestamp,
+        game_week=get_current_game_week(),
+    )
+
+
+# --- An action declared now and rolled later --------------------------------------------
+
+
+def store_check_context(
+    context: CheckContext | None,
+    *,
+    scene_action_request: SceneActionRequest | None = None,
+    combat_round_action: CombatRoundAction | None = None,
+) -> StoredCheckContext | None:
+    """Keep ``context`` with a stored action until its roll happens.
+
+    Exactly one stored action is given. A new declaration replaces the whole action, so
+    whatever the action carried before is replaced, and None or an empty context leaves it
+    carrying nothing. The caller has already checked the entries
+    (``check_context_from_ids``); nothing is drawn or taken until the roll.
+    """
+    if (scene_action_request is None) == (combat_round_action is None):
+        msg = "store_check_context takes exactly one stored action."
+        raise ValueError(msg)
+    lookup = (
+        {"scene_action_request": scene_action_request}
+        if scene_action_request is not None
+        else {"combat_round_action": combat_round_action}
+    )
+    if context is None or context.is_empty:
+        StoredCheckContext.objects.filter(**lookup).delete()
+        return None
+    stored, _ = StoredCheckContext.objects.update_or_create(
+        **lookup,
+        defaults={
+            "goal": context.goal,
+            "quirk": context.quirk,
+            "spend_reverie": context.spend_reverie,
+        },
+    )
+    return stored
+
+
+def open_stored_check_context(
+    sheet: CharacterSheet,
+    *,
+    check_type: CheckType | None,
+    scene_action_request: SceneActionRequest | None = None,
+    combat_round_action: CombatRoundAction | None = None,
+) -> OpenedCheckContext | None:
+    """Open the context a stored action carries, as its roll happens. None when it has none.
+
+    The stored row is deleted here, in the roll's transaction, so one stored action is one
+    tagged check on its first roll: a second target of the same action finds nothing and
+    rolls plain. An entry that was made inactive, or deleted, between the declaration and
+    the roll is dropped without a refusal: the target has already answered, and the roll
+    must go ahead.
+    """
+    lookup = (
+        {"scene_action_request": scene_action_request}
+        if scene_action_request is not None
+        else {"combat_round_action": combat_round_action}
+    )
+    stored = StoredCheckContext.objects.filter(**lookup).select_related("goal", "quirk").first()
+    if stored is None:
+        return None
+    goal, quirk = stored.goal, stored.quirk
+    if goal is not None and (goal.character_id != sheet.pk or goal.status != GoalStatus.ACTIVE):
+        goal = None
+    if quirk is not None and (quirk.character_id != sheet.pk or quirk.status != QuirkStatus.ACTIVE):
+        quirk = None
+    context = CheckContext(goal=goal, quirk=quirk, spend_reverie=stored.spend_reverie)
+    stored.delete()
+    if context.is_empty:
+        return None
+    return open_check_context(sheet, context, check_type=check_type)

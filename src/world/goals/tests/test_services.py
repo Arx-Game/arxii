@@ -2,7 +2,6 @@
 
 from datetime import timedelta
 
-from django.core.exceptions import ValidationError
 from django.test import TestCase, tag
 from django.utils import timezone
 
@@ -13,9 +12,8 @@ from world.goals.constants import (
     GoalStatus,
 )
 from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
-from world.goals.models import CharacterGoal, GoalApplication, GoalJournal
+from world.goals.models import CharacterGoal, GoalJournal
 from world.goals.services import (
-    apply_goal,
     complete_goal,
     get_daily_application_budget,
     get_goal_bonus,
@@ -239,49 +237,22 @@ class SetCharacterGoalsTests(TestCase):
         assert sum(row[1] for row in self._active()) == 60
 
 
-class ApplyGoalTests(TestCase):
-    """Owner-claimed goal application with a per-cron-day budget (#940)."""
+class DailyBonusBudgetTests(TestCase):
+    """How many times a day a goal's bonus may be drawn (#940). The draws themselves are
+    made by the check context (``world.quirks.tests.test_check_context``)."""
 
-    def setUp(self) -> None:
-        self.sheet = CharacterSheetFactory()
-        self.goal = CharacterGoalFactory(character=self.sheet, points=10)
-
-    def test_apply_returns_the_goals_bonus_and_records_it(self) -> None:
-        bonus = apply_goal(self.goal, context="Facing the man who burned Duskshire")
-
-        assert bonus == 10
-        application = GoalApplication.objects.get()
-        assert application.bonus_granted == 10
-        assert application.goal == self.goal
-
-    def test_second_application_same_day_rejected(self) -> None:
-        apply_goal(self.goal)
-        with self.assertRaises(ValidationError):
-            apply_goal(self.goal)
-
-    def test_budget_is_per_character_across_goals(self) -> None:
-        other_goal = CharacterGoalFactory(character=self.sheet, points=5)
-        apply_goal(self.goal)
-        with self.assertRaises(ValidationError):
-            apply_goal(other_goal)  # one budget per character, not per goal
+    def test_one_draw_a_day_before_any_card(self) -> None:
+        assert get_daily_application_budget(CharacterSheetFactory()) == 1
 
     def test_a_card_raises_the_budget(self) -> None:
+        sheet = CharacterSheetFactory()
         grant_lever(
-            self.sheet,
+            sheet,
             GOAL_POINTS_CATEGORY_NAME,
             GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
             1,
         )
-        assert get_daily_application_budget(self.sheet) == 2
-        apply_goal(self.goal)
-        apply_goal(self.goal)  # second use allowed by the card
-
-    def test_a_goal_that_is_not_active_spends_nothing(self) -> None:
-        self.goal.status = GoalStatus.INACTIVE
-        self.goal.save()
-        with self.assertRaises(GoalError):
-            apply_goal(self.goal)
-        assert not GoalApplication.objects.exists()
+        assert get_daily_application_budget(sheet) == 2
 
 
 class LogGoalProgressXPTests(TestCase):

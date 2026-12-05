@@ -9,11 +9,16 @@ A reverie is a small currency a character earns from likes, hang-ups and goals a
 to lift the result of a roll one tier. ``ReveriePool`` is how many a character holds,
 ``ReverieEarning`` is what each source has paid in a game week, and the one-row
 ``QuirkConfig`` holds the numbers staff tune.
+
+A tagged check is one roll, or one interaction with no roll, that its player said is about
+a goal, a like or a hang-up (``TaggedCheck``). An action that is declared now and rolled
+later keeps what its player chose in a ``StoredCheckContext`` until the roll happens.
 """
 
 from typing import ClassVar
 
 from django.db import models
+from django.db.models import Q
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.mixins import RelatedCacheClearingMixin
@@ -226,3 +231,208 @@ class QuirkConfig(SharedMemoryModel):
             f"Quirk config ({self.reverie_held_limit} reveries held, "
             f"crashout {self.crashout_fatigue} fatigue)"
         )
+
+
+class TaggedCheck(SharedMemoryModel):
+    """One roll, or one interaction with no roll, its player said is about an entry (#5381).
+
+    Written by ``world.quirks.check_context.settle_check_context`` once a roll has its
+    result, and by ``tag_interaction`` for an interaction that rolled nothing (rulings 22
+    and 52, calls 89 and 95). It is the record of an entry: a goal or a quirk finds every
+    interaction it was used on through it, and an entry with one is never deleted
+    (``entry_has_record``).
+
+    The roll itself is not copied here. ``consequence_outcome`` is the stored roll (its
+    check, its result, its modifiers), and ``recorded_act`` is the act the same roll wrote
+    for a resonance mark, when it wrote one. A tag with no roll has neither, so the row
+    holds its own link to the interaction. A row with neither a goal nor a quirk records a
+    reverie spent on a roll that carried no tag.
+
+    Nothing is written in an ephemeral scene, whose interactions are never stored. Who may
+    read a row is decided in ``world.quirks.readers``: the player, and staff unless the
+    interaction is very private.
+    """
+
+    character = models.ForeignKey(
+        CHARACTER_SHEET_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tagged_checks",
+        help_text="The character who rolled, or who wrote the interaction.",
+    )
+    # RESTRICT, not CASCADE: an entry with a record is never deleted. Not PROTECT either,
+    # so deleting a character (whose entries and records go together) works.
+    goal = models.ForeignKey(
+        "arxii.CharacterGoal",
+        null=True,
+        blank=True,
+        on_delete=models.RESTRICT,
+        related_name="tagged_checks",
+        help_text="The goal this was about, when it named one.",
+    )
+    quirk = models.ForeignKey(
+        Quirk,
+        null=True,
+        blank=True,
+        on_delete=models.RESTRICT,
+        related_name="tagged_checks",
+        help_text="The like or hang-up this was about, when it named one.",
+    )
+    consequence_outcome = models.ForeignKey(
+        "arxii.ConsequenceOutcome",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tagged_checks",
+        help_text="The stored roll. Empty for a tag on an interaction with no roll.",
+    )
+    # Interaction is partitioned with a composite primary key, so the database holds no
+    # constraint on this link; the timestamp companion is the other half of that key, as
+    # on ``ConsequenceOutcome``. The link goes NULL if the writer deletes the pose, and the
+    # record stays.
+    interaction = models.ForeignKey(
+        "arxii.Interaction",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        db_constraint=False,
+        related_name="tagged_checks",
+        help_text="The interaction the roll or the tag belongs to.",
+    )
+    interaction_timestamp = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="The interaction's timestamp, the other half of its partition key.",
+    )
+    recorded_act = models.ForeignKey(
+        "arxii.RecordedAct",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="tagged_checks",
+        help_text="The act the same roll recorded for a resonance mark, when it did.",
+    )
+    goal_bonus = models.PositiveIntegerField(
+        default=0,
+        help_text="The goal's bonus this roll drew. 0 when the day's draws were used up.",
+    )
+    reverie_spent = models.BooleanField(
+        default=False,
+        help_text="Whether a reverie was taken for this roll.",
+    )
+    note = models.TextField(
+        blank=True,
+        help_text="What the player wrote about this use, in their own words.",
+    )
+    game_week = models.ForeignKey(
+        "arxii.GameWeek",
+        on_delete=models.PROTECT,
+        related_name="tagged_checks",
+        help_text="The game week it happened in, for the weekly run.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            # The day's goal bonus draws and a character's record, newest first.
+            models.Index(fields=["character", "created_at"], name="tagged_check_sheet_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                check=Q(goal__isnull=False) | Q(quirk__isnull=False) | Q(reverie_spent=True),
+                name="tagged_check_records_something",
+            ),
+            models.CheckConstraint(
+                check=Q(interaction__isnull=True) | Q(interaction_timestamp__isnull=False),
+                name="tagged_check_interaction_has_timestamp",
+            ),
+            # A bonus is only ever a goal's.
+            models.CheckConstraint(
+                check=Q(goal_bonus=0) | Q(goal__isnull=False),
+                name="tagged_check_bonus_needs_goal",
+            ),
+        ]
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        super().save(*args, **kwargs)
+        self._clear_interaction_cache(self.interaction_id)
+
+    def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
+        interaction_id = self.interaction_id
+        result = super().delete(*args, **kwargs)
+        self._clear_interaction_cache(interaction_id)
+        return result
+
+    @staticmethod
+    def _clear_interaction_cache(interaction_id: int | None) -> None:
+        """Drop the linked Interaction's cached records, so its next read reloads them."""
+        from evennia_extensions.cached_property import pop_cached_rows  # noqa: PLC0415
+        from world.scenes.models import Interaction  # noqa: PLC0415
+
+        pop_cached_rows(Interaction, interaction_id, "cached_tagged_checks")
+
+    def __str__(self) -> str:
+        about = ", ".join(str(part) for part in (self.goal_id, self.quirk_id) if part is not None)
+        return f"TaggedCheck(sheet={self.character_id}, about={about or 'a reverie'})"
+
+
+class StoredCheckContext(SharedMemoryModel):
+    """What a player chose for a roll that has not happened yet (#5381 step 3).
+
+    A scene action waits for its target to answer and a combat action waits for the round
+    to resolve. This row carries the goal, the like or hang-up and "spend a reverie" from
+    the declaration to the roll. ``world.quirks.check_context.open_stored_check_context``
+    reads it when the roll happens and deletes it, so one stored action is one tagged
+    check, on its first roll, however many targets it has. The reverie is taken then, not
+    when the action is declared.
+
+    Exactly one of the two stored actions is set. The row lives here and points at them,
+    so neither scenes nor combat depends on quirks.
+    """
+
+    scene_action_request = models.OneToOneField(
+        "arxii.SceneActionRequest",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="stored_check_context",
+    )
+    combat_round_action = models.OneToOneField(
+        "arxii.CombatRoundAction",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="stored_check_context",
+    )
+    # CASCADE: an entry deleted before the roll takes its waiting tag with it. Only a
+    # ``TaggedCheck`` is a record.
+    goal = models.ForeignKey(
+        "arxii.CharacterGoal",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    quirk = models.ForeignKey(
+        Quirk,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    spend_reverie = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    Q(scene_action_request__isnull=False, combat_round_action__isnull=True)
+                    | Q(scene_action_request__isnull=True, combat_round_action__isnull=False)
+                ),
+                name="stored_check_context_one_action",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        action = self.scene_action_request_id or self.combat_round_action_id
+        return f"StoredCheckContext(action={action})"

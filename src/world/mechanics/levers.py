@@ -67,6 +67,9 @@ from world.mechanics.constants import (
     REVERIE_LIKES_PER_WEEK_TARGET_NAME,
     SELF_TEACHING_CATEGORY_NAME,
     SELF_TEACHING_TARGET_NAME,
+    TAGGED_CHECK_TIER_CATEGORY_NAME,
+    TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
+    TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
     ReadsAs,
 )
 from world.mechanics.types import LeverReading
@@ -135,6 +138,14 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     ),
     (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME): LeverReading(
         "reveries a week from goals", ReadsAs.NUMBER
+    ),
+    # A check about a like or a hang-up (#5381), read in ``world.quirks.check_context``.
+    # Plain readings; the owner has not ruled on the words.
+    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME): LeverReading(
+        "difficulty tiers on a check about a like", ReadsAs.NUMBER
+    ),
+    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME): LeverReading(
+        "difficulty tiers on a check about a hang-up", ReadsAs.NUMBER
     ),
 }
 

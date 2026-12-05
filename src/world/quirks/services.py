@@ -43,18 +43,20 @@ def entry_has_record(entry: VisibleEntry) -> bool:
     """Whether a like, a hang-up or a goal has activity on it (#5381 ruling 15, call 90).
 
     An entry with a record is never deleted: it can be made inactive or hidden, so a
-    later player of the character can take it up again. A goal's record today is its
-    written progress and its draws on a check. A quirk has no record yet: the record of
-    checks tagged with an entry arrives with the check context (step 3 of #5381), which
-    adds its own test here and nothing else.
+    later player of the character can take it up again. The record is every
+    ``TaggedCheck`` that names the entry (a roll, or an interaction with no roll), and
+    for a goal also its written progress.
     """
-    from world.goals.models import CharacterGoal, GoalApplication, GoalJournal  # noqa: PLC0415
+    from world.goals.models import CharacterGoal, GoalJournal  # noqa: PLC0415
+    from world.quirks.models import TaggedCheck  # noqa: PLC0415
 
     if isinstance(entry, CharacterGoal):
         return (
             GoalJournal.objects.filter(goal=entry).exists()
-            or GoalApplication.objects.filter(goal=entry).exists()
+            or TaggedCheck.objects.filter(goal=entry).exists()
         )
+    if isinstance(entry, Quirk):
+        return TaggedCheck.objects.filter(quirk=entry).exists()
     return False
 
 

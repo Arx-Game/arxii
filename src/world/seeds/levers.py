@@ -32,6 +32,10 @@ _CATEGORY_DESCRIPTIONS = {
         "Flat changes to reveries: the most a character holds, and how many likes, "
         "hang-ups and goals each pay in a game week."
     ),
+    "tagged_check_tier": (
+        "Difficulty tiers added to a check its player says is about a like or about a "
+        "hang-up. A negative total makes the check easier."
+    ),
 }
 
 

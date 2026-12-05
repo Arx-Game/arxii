@@ -22,7 +22,7 @@ from world.goals.constants import (
     GoalHorizon,
     GoalStatus,
 )
-from world.goals.models import CharacterGoal, GoalApplication, GoalJournal
+from world.goals.models import CharacterGoal, GoalJournal
 from world.goals.types import GoalCompletion, GoalError, GoalPointRules
 from world.mechanics.constants import (
     GOAL_PERCENT_ALL_TARGET_NAME,
@@ -208,12 +208,12 @@ def _retire_unlisted(held: dict[int, CharacterGoal], kept_ids: set[int]) -> None
     ]
     if not dropped:
         return
+    from world.quirks.models import TaggedCheck  # noqa: PLC0415
+
     dropped_ids = [goal.pk for goal in dropped]
     with_record = set(
         GoalJournal.objects.filter(goal_id__in=dropped_ids).values_list("goal_id", flat=True)
-    ) | set(
-        GoalApplication.objects.filter(goal_id__in=dropped_ids).values_list("goal_id", flat=True)
-    )
+    ) | set(TaggedCheck.objects.filter(goal_id__in=dropped_ids).values_list("goal_id", flat=True))
     for goal in dropped:
         if goal.pk in with_record:
             goal.status = GoalStatus.INACTIVE
@@ -464,40 +464,13 @@ def get_goal_bonus(goal: CharacterGoal) -> int:
 
 
 def get_daily_application_budget(character: "CharacterSheet") -> int:
-    """How many times a day this character may draw a goal's bonus (#940)."""
+    """How many times a day this character may draw a goal's bonus (#940, #5381 call 92).
+
+    One budget for the character across all goals: ``DEFAULT_APPLICATIONS_PER_DAY`` (1)
+    plus the ``goal_points/applications_per_day`` lever. The draws themselves are made and
+    counted by the check context (``world.quirks.check_context.open_check_context``), from
+    the day's ``TaggedCheck`` rows that drew a bonus.
+    """
     return DEFAULT_APPLICATIONS_PER_DAY + lever_total(
         character, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME
     )
-
-
-def apply_goal(goal: CharacterGoal, *, context: str = "") -> int:
-    """Owner-claimed goal application (#940): spend one daily use, get the bonus.
-
-    The owner decides the goal applies; the system only enforces the
-    per-cron-day budget (1 + distinction modifiers), which is one budget for the
-    character across all goals. Returns the bonus of the one goal named, for
-    the caller to feed into ``perform_check``'s ``extra_modifiers``.
-    The "cron day" boundary is the server date — adequate until the #932
-    scheduler grows an authoritative day tick.
-
-    Raises:
-        GoalError: the goal is not active.
-        ValidationError: the day's budget is spent.
-    """
-    from django.core.exceptions import ValidationError  # noqa: PLC0415
-
-    if goal.status != GoalStatus.ACTIVE:
-        raise GoalError.not_active()
-
-    sheet = goal.character
-    used_today = GoalApplication.objects.filter(
-        goal__character=goal.character,
-        created_at__date=timezone.now().date(),
-    ).count()
-    if used_today >= get_daily_application_budget(sheet):
-        msg = "You have already drawn on your goals today."
-        raise ValidationError(msg)
-
-    bonus = get_goal_bonus(goal)
-    GoalApplication.objects.create(goal=goal, bonus_granted=bonus, context=context)
-    return bonus
