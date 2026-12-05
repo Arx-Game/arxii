@@ -48,6 +48,9 @@ import { CheckCard } from '@/checks/CheckCard';
 import { DifficultyWord } from '@/checks/DifficultyWord';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
+import { CheckContext, ContextField } from '@/quirks/components/CheckContext';
+import { NO_CHECK_CONTEXT, checkContextFields } from '@/quirks/checkContext';
+import type { CheckContextDraft, CheckContextFields } from '@/quirks/types';
 import {
   BOON_ACTION_KEYS,
   type PlayerAction,
@@ -197,6 +200,9 @@ export function ActionPanel({ sceneId }: Props) {
   const [effortLevel, setEffortLevel] = useState<string>(DEFAULT_EFFORT);
   // #4333: a Call on favor choice for the next action's check; rolls when it resolves.
   const [invocation, setInvocation] = useState<InvocationChoice | null>(null);
+  // The context of the next roll from this panel (#5381): a goal, a like or a hang-up and a
+  // reverie. An action and a cast share it, and a roll that goes out clears it.
+  const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
 
   // Cast section state
   const [castOpen, setCastOpen] = useState(false);
@@ -280,19 +286,22 @@ export function ActionPanel({ sceneId }: Props) {
   });
 
   const performCast = useMutation({
-    mutationFn: (params: {
-      technique_id: number;
-      target_persona?: number | null;
-      target_persona_ids?: number[];
-      strain_commitment?: number;
-      pull?: CastPullRequestBody;
-    }) =>
+    mutationFn: (
+      params: {
+        technique_id: number;
+        target_persona?: number | null;
+        target_persona_ids?: number[];
+        strain_commitment?: number;
+        pull?: CastPullRequestBody;
+      } & CheckContextFields
+    ) =>
       castTechnique(sceneId, {
         initiator_persona: initiatorPersonaId!,
         ...params,
       }),
     onSuccess: (data) => {
       invalidateActionOutcomeQueries();
+      setCheckContext(NO_CHECK_CONTEXT);
       // The option she cast in: her pick, else her usual one, read before the picks reset.
       const castIn =
         chosenResonanceId === null
@@ -329,20 +338,22 @@ export function ActionPanel({ sceneId }: Props) {
   });
 
   const performAction = useMutation({
-    mutationFn: (params: {
-      action_key: string;
-      target_persona_id?: number;
-      /** Multi-target dispatch (#572). */
-      target_persona_ids?: number[];
-      technique_id?: number;
-      strain_commitment?: number;
-      effort_level?: string;
-      /** Structured-ask payload (#2540) — boon dispatches only. */
-      boon?: BoonAskPayload;
-      /** Call on favor (#4333): the being and the optional line. */
-      invoke_being_id?: number;
-      invoke_line?: string;
-    }) =>
+    mutationFn: (
+      params: {
+        action_key: string;
+        target_persona_id?: number;
+        /** Multi-target dispatch (#572). */
+        target_persona_ids?: number[];
+        technique_id?: number;
+        strain_commitment?: number;
+        effort_level?: string;
+        /** Structured-ask payload (#2540) — boon dispatches only. */
+        boon?: BoonAskPayload;
+        /** Call on favor (#4333): the being and the optional line. */
+        invoke_being_id?: number;
+        invoke_line?: string;
+      } & CheckContextFields
+    ) =>
       createActionRequest(sceneId, {
         ...params,
         initiator_persona: initiatorPersonaId ?? undefined,
@@ -371,6 +382,7 @@ export function ActionPanel({ sceneId }: Props) {
       setTargetingAction(null);
       setStrainByAction({});
       setInvocation(null);
+      setCheckContext(NO_CHECK_CONTEXT);
     },
   });
 
@@ -423,6 +435,7 @@ export function ActionPanel({ sceneId }: Props) {
       strain_commitment: strain && strain > 0 ? strain : undefined,
       effort_level: effortLevel !== DEFAULT_EFFORT ? effortLevel : undefined,
       ...(invocation ? { invoke_being_id: invocation.beingId, invoke_line: invocation.line } : {}),
+      ...checkContextFields(checkContext),
     });
   }
 
@@ -489,6 +502,7 @@ export function ActionPanel({ sceneId }: Props) {
       action_key: pendingWarning.actionKey,
       technique_id: pendingWarning.techniqueId,
       effort_level: effortLevel !== DEFAULT_EFFORT ? effortLevel : undefined,
+      ...checkContextFields(checkContext),
     });
     setPendingWarning(null);
   }
@@ -622,6 +636,7 @@ export function ActionPanel({ sceneId }: Props) {
         ...resonanceSelection(chosenResonanceId),
         ...payload,
         ...soulfrayKwarg,
+        ...checkContextFields(checkContext),
       });
     } else {
       // SELF, SINGLE, AREA — pass the single target persona (or null for self/area/no-target).
@@ -632,6 +647,7 @@ export function ActionPanel({ sceneId }: Props) {
         ...resonanceSelection(chosenResonanceId),
         ...payload,
         ...soulfrayKwarg,
+        ...checkContextFields(checkContext),
       });
     }
   }
@@ -688,22 +704,29 @@ export function ActionPanel({ sceneId }: Props) {
           <div className="space-y-4">
             <h3 className="text-sm font-semibold">Actions</h3>
 
-            {/* Effort level picker — controls how hard the initiator pushes (#1275) */}
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 text-xs text-muted-foreground">Effort:</span>
-              <Select value={effortLevel} onValueChange={setEffortLevel}>
-                <SelectTrigger className="h-7 text-xs" aria-label="Effort level">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {EFFORT_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value} className="text-xs">
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {/* The Context of the next action's roll (#5381): how hard the initiator pushes
+                (#1275), a goal, a like or a hang-up, and a reverie. */}
+            <CheckContext
+              characterId={characterId}
+              value={checkContext}
+              onChange={setCheckContext}
+              disabled={performAction.isPending}
+            >
+              <ContextField label="Effort">
+                <Select value={effortLevel} onValueChange={setEffortLevel}>
+                  <SelectTrigger className="h-7 text-xs" aria-label="Effort level">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EFFORT_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </ContextField>
+            </CheckContext>
 
             {/* Call on favor (#4333): applies to the next action's own check. */}
             <div className="flex flex-wrap items-center gap-2" data-testid="action-panel-favor">
@@ -1116,48 +1139,58 @@ export function ActionPanel({ sceneId }: Props) {
                         );
                       })()}
 
-                      {/* Thread pulls — optional resonance surge on this cast */}
-                      {pull.pullsContext && characterId !== null && (
-                        <div className="border-t border-border/50 pt-2">
-                          <ThreadPullPicker
-                            characterSheetId={characterId}
-                            actionContext={pull.pullsContext}
-                            selectedPulls={pull.selectedPulls}
-                            onPullsChange={pull.handlePullsChange}
-                            showInapplicable={pull.showInapplicable}
-                            onToggleInapplicable={pull.setShowInapplicable}
-                            onAutoRevertNotice={pull.setPullNotice}
-                            balanceByResonanceId={pull.balanceByResonanceId}
-                            payers={pull.payerPicks}
-                            onPayerChange={pull.setPayer}
-                            onPayerResolve={pull.resolvePayer}
-                          />
-                          {pull.pullNotice && (
-                            <p className="mt-1 text-xs text-amber-400">{pull.pullNotice}</p>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Strain (#4736): the scene cast has no anima strain control, so
-                          the pull's resonance burn is its whole Strain area. */}
-                      {pull.pullTier !== null &&
-                        (pull.burnPreview?.available || pull.castPower) && (
-                          <div
-                            className="space-y-1 border-t border-border/50 pt-2"
-                            data-testid="cast-strain"
-                          >
-                            <span className="text-xs font-medium">Strain</span>
-                            <PullBurnInput
-                              preview={pull.burnPreview}
-                              safe={pull.safeAmount}
-                              power={pull.castPower}
-                              held={pull.heldResonances}
-                              points={pull.burnPoints}
-                              onChange={pull.setBurnPoint}
-                              tier={pull.pullTier}
+                      {/* The Context of the cast's roll (#5381). The thread pull, an optional
+                          resonance surge on this cast, sits in it with the goal, the like or
+                          hang-up and the reverie. */}
+                      <CheckContext
+                        characterId={characterId}
+                        value={checkContext}
+                        onChange={setCheckContext}
+                        disabled={performCast.isPending}
+                        defaultOpen
+                      >
+                        {pull.pullsContext && characterId !== null && (
+                          <ContextField label="Thread">
+                            <ThreadPullPicker
+                              characterSheetId={characterId}
+                              actionContext={pull.pullsContext}
+                              selectedPulls={pull.selectedPulls}
+                              onPullsChange={pull.handlePullsChange}
+                              showInapplicable={pull.showInapplicable}
+                              onToggleInapplicable={pull.setShowInapplicable}
+                              onAutoRevertNotice={pull.setPullNotice}
+                              balanceByResonanceId={pull.balanceByResonanceId}
+                              payers={pull.payerPicks}
+                              onPayerChange={pull.setPayer}
+                              onPayerResolve={pull.resolvePayer}
                             />
-                          </div>
+                            {pull.pullNotice && (
+                              <p className="mt-1 text-xs text-amber-400">{pull.pullNotice}</p>
+                            )}
+                          </ContextField>
                         )}
+
+                        {/* Strain (#4736): the scene cast has no anima strain control, so
+                            the pull's resonance burn is its whole Strain area. */}
+                        {pull.pullTier !== null &&
+                          (pull.burnPreview?.available || pull.castPower) && (
+                            <div
+                              className="space-y-1 border-t border-border/50 pt-2"
+                              data-testid="cast-strain"
+                            >
+                              <span className="text-xs font-medium">Strain</span>
+                              <PullBurnInput
+                                preview={pull.burnPreview}
+                                safe={pull.safeAmount}
+                                power={pull.castPower}
+                                held={pull.heldResonances}
+                                points={pull.burnPoints}
+                                onChange={pull.setBurnPoint}
+                                tier={pull.pullTier}
+                              />
+                            </div>
+                          )}
+                      </CheckContext>
 
                       {selectedTechnique.cast_preview?.soulfray_warning && (
                         <SoulfrayAcceptGate

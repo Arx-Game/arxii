@@ -9,6 +9,7 @@ import type {
   TechniqueEffectSummary,
   TechniqueForm,
 } from '@/magic/types';
+import type { CheckContextFields } from '@/quirks/types';
 
 export interface TechniqueOption {
   id: number;
@@ -709,7 +710,7 @@ export interface CastPullRequestBody {
   burn?: { resonance_id: number; points: number }[];
 }
 
-export interface CastRequestBody {
+export interface CastRequestBody extends CheckContextFields {
   scene: number;
   initiator_persona: number;
   technique_id: number;

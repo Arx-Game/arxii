@@ -108,6 +108,23 @@ vi.mock('@/magic/queries', async (importOriginal) => {
   };
 });
 
+// The Context (#5381) reads the active character's goals, quirks and reveries. A character
+// with none is the default, so every other test here sees the panel as it was.
+const NO_GOALS = {
+  goals: [],
+  points_used: 0,
+  points_total: 30,
+  points_remaining: 30,
+  point_limit: 30,
+};
+vi.mock('@/goals/api', () => ({
+  fetchMyGoals: vi.fn(),
+}));
+vi.mock('@/quirks/api', () => ({
+  fetchMyQuirks: vi.fn(),
+  fetchReveries: vi.fn(),
+}));
+
 // Stub ThreadPullPicker (mirrors ActionDeclarationCard.test.tsx) — but expose
 // onPullsChange via a button so tests can drive pull selection.
 vi.mock('@/magic/components/threads/ThreadPullPicker', () => ({
@@ -150,6 +167,8 @@ import {
   fetchBoonOptions,
 } from '../actionQueries';
 import { useThreads, usePullBurnPreview } from '@/magic/queries';
+import { fetchMyGoals } from '@/goals/api';
+import { fetchMyQuirks, fetchReveries } from '@/quirks/api';
 import type { Thread } from '@/magic/types';
 import { ActionPanel } from './ActionPanel';
 
@@ -271,6 +290,9 @@ describe('ActionPanel', () => {
         results: [{ id: 7, resonance: 4 } as Thread, { id: 9, resonance: 4 } as Thread],
       },
     } as unknown as ReturnType<typeof useThreads>);
+    vi.mocked(fetchMyGoals).mockResolvedValue(NO_GOALS);
+    vi.mocked(fetchMyQuirks).mockResolvedValue({ quirks: [] });
+    vi.mocked(fetchReveries).mockResolvedValue({ held: 0, limit: 7 });
   });
 
   // -------------------------------------------------------------------------
@@ -2782,6 +2804,136 @@ describe('ActionPanel', () => {
           queryKey: ['scenes', 'pending-unlinked-actions'],
         });
       });
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // The Context of a roll (#5381): the action list and the cast each show the
+  // one shared control, and what it holds rides the request the panel sends.
+  // -------------------------------------------------------------------------
+  describe('ActionPanel Context (#5381)', () => {
+    function mockKathrynEntries() {
+      vi.mocked(fetchMyGoals).mockResolvedValue({
+        ...NO_GOALS,
+        goals: [
+          {
+            id: 3,
+            title: 'Win the summer tourney',
+            description: '',
+            horizon: 'short_term',
+            ordinal: 1,
+            points: 10,
+            status: 'active',
+            completed_at: null,
+            updated_at: '2026-12-01T00:00:00Z',
+          },
+        ],
+      });
+      vi.mocked(fetchMyQuirks).mockResolvedValue({
+        quirks: [
+          {
+            id: 13,
+            kind: 'hang_up',
+            name: 'Taking the bait',
+            description: '',
+            status: 'active',
+            visibility: 'private',
+            is_shareable: false,
+            public_reach: '',
+            secret_level: null,
+            created_at: '2026-12-01T00:00:00Z',
+            updated_at: '2026-12-01T00:00:00Z',
+          },
+        ],
+      } as unknown as Awaited<ReturnType<typeof fetchMyQuirks>>);
+      vi.mocked(fetchReveries).mockResolvedValue({ held: 2, limit: 7 });
+    }
+
+    it('keeps the effort in the Context and sends nothing more for a character with no entries', async () => {
+      vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+      vi.mocked(createActionRequest).mockResolvedValue({ status: 'resolved' });
+      const user = userEvent.setup();
+      render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+      await user.click(screen.getByRole('button'));
+
+      // Effort sits in the Context now, so it shows once the Context is opened.
+      expect(screen.queryByRole('combobox', { name: 'Effort level' })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: 'Context' }));
+      expect(screen.getByRole('combobox', { name: 'Effort level' })).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Goal' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Quirk' })).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'Reverie' })).toBeDisabled();
+
+      await user.click(await screen.findByText('Perform'));
+      await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(1));
+      const sent = vi.mocked(createActionRequest).mock.calls[0][1];
+      expect(sent).not.toHaveProperty('tag_goal_id');
+      expect(sent).not.toHaveProperty('tag_quirk_id');
+      expect(sent).not.toHaveProperty('spend_reverie');
+    });
+
+    it('sends the goal, the quirk and the reverie with the action, for the active character', async () => {
+      mockKathrynEntries();
+      vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+      vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
+      const user = userEvent.setup();
+      render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+      await user.click(screen.getByRole('button'));
+
+      await user.click(await screen.findByRole('button', { name: 'Context' }));
+      await user.selectOptions(await screen.findByRole('combobox', { name: 'Goal' }), '3');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Quirk' }), '13');
+      await user.click(screen.getByRole('checkbox', { name: 'Reverie' }));
+      expect(screen.getByTestId('check-context-reveries')).toHaveTextContent('2/7');
+      // The roster's active character (character_id 42) is the one whose entries are read.
+      expect(fetchMyGoals).toHaveBeenCalledWith(42);
+      expect(fetchMyQuirks).toHaveBeenCalledWith(42);
+      expect(fetchReveries).toHaveBeenCalledWith(42);
+
+      await user.click(screen.getByText('Intimidate'));
+      await waitFor(() =>
+        expect(createActionRequest).toHaveBeenCalledWith(
+          '42',
+          expect.objectContaining({
+            action_key: 'intimidate',
+            tag_goal_id: 3,
+            tag_quirk_id: 13,
+            spend_reverie: true,
+          })
+        )
+      );
+    });
+
+    it('holds the thread pull in the cast Context and sends the three fields with the cast', async () => {
+      mockKathrynEntries();
+      vi.mocked(castTechnique).mockResolvedValue({ id: 99, status: 'pending' });
+      const user = userEvent.setup();
+      await openCastDialogWithEmberTouch(user);
+
+      // The cast's Context is open: the pull picker is inside it, beside the entries.
+      const picker = await screen.findByTestId('thread-pull-picker-stub');
+      const castContext = picker.closest('[data-testid="check-context"]') as HTMLElement;
+      expect(castContext).not.toBeNull();
+      expect(within(castContext).getByText('Thread')).toBeInTheDocument();
+      await user.selectOptions(
+        await within(castContext).findByRole('combobox', { name: 'Goal' }),
+        '3'
+      );
+      await user.selectOptions(within(castContext).getByRole('combobox', { name: 'Quirk' }), '13');
+      await user.click(within(castContext).getByRole('checkbox', { name: 'Reverie' }));
+
+      await user.click(screen.getByRole('button', { name: /cast ember touch/i }));
+      await waitFor(() =>
+        expect(castTechnique).toHaveBeenCalledWith(
+          '42',
+          expect.objectContaining({
+            technique_id: 10,
+            tag_goal_id: 3,
+            tag_quirk_id: 13,
+            spend_reverie: true,
+          })
+        )
+      );
     });
   });
 });
