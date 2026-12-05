@@ -18,10 +18,12 @@ from actions.definitions.room_target_helpers import (
     emit_room_intent,
     room_target,
 )
+from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.target_resolution import resolve_menu_target, resolve_persona_pk_to_character
 from actions.types import ActionContext, ActionResult, TargetType
+from core_management.permissions import is_staff_observer
 from flows.consts import GLANCE_MODE
 from flows.object_states.character_look import CharacterLookParts, format_character_look
 from flows.object_states.character_state import CharacterState
@@ -62,6 +64,39 @@ def look_target_visible(actor: ObjectDB, target: ObjectDB) -> bool:
     from world.conditions.services import can_perceive  # noqa: PLC0415
 
     return can_perceive(actor, target)
+
+
+def persona_answers_for(actor: ObjectDB, persona_id: object) -> bool:
+    """Whether a look or glance at this persona may show ``actor`` the character (#5403).
+
+    Only the face being worn is answered, so a click on an old pose never connects one face
+    to another. The character, staff, and a viewer whose ``PersonaDiscovery`` already links
+    the two faces are answered for any of them. An id that names no persona answers True:
+    there is no one behind it to give away.
+    """
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import (  # noqa: PLC0415
+        active_persona_for_sheet,
+        persona_discovery_between,
+    )
+
+    pk = id_kwarg(persona_id)
+    persona = None if pk is None else Persona.objects.filter(pk=pk).first()
+    if persona is None:
+        return True
+    sheet = persona.character_sheet
+    if sheet.pk == actor.pk or is_staff_observer(actor):
+        return True
+    try:
+        worn = active_persona_for_sheet(sheet)
+    except Persona.DoesNotExist:
+        return False
+    if worn.pk == persona.pk:
+        return True
+    viewer_sheet = actor.character_sheet
+    return viewer_sheet is not None and (
+        persona_discovery_between(persona, worn, viewer_sheet) is not None
+    )
 
 
 def _resolve_look_target(kwargs: dict[str, Any]) -> ObjectDB | None:
@@ -143,19 +178,18 @@ def _with_primum_line(actor: ObjectDB, target: ObjectDB, description: str) -> st
 def _unseen_refusal(
     actor: ObjectDB, target: ObjectDB, kwargs: dict[str, Any]
 ) -> ActionResult | None:
-    """The refusal for a look or glance at a target the actor cannot see, or None (#1225)."""
-    if look_target_visible(actor, target):
+    """The refusal for a look or glance the actor is not answered, or None (#1225, #5403).
+
+    One message for every reason, and it never names the target: the caller may hold only
+    a mask, or a number. Telnet rewrites it to the not-found line with what was typed
+    (``commands.evennia_overrides.perception``).
+    """
+    by_persona = kwargs.get("target") is None
+    if look_target_visible(actor, target) and not (
+        by_persona and not persona_answers_for(actor, kwargs.get("target_persona_id"))
+    ):
         return None
-    if kwargs.get("target") is None:
-        # #4030: a ``target_persona_id`` dispatch (the persona menu) never had a real
-        # ObjectDB/pk on the wire, only the persona the viewer sees, which may be a
-        # mask. Never name the real character key behind it: concealed or simply not
-        # co-located, the identity must stay hidden.
-        return ActionResult(success=False, message=LOOK_NOT_VISIBLE_MESSAGE)
-    # Deliberately the same not-found idiom ``CmdLook`` uses for a failed search
-    # (``f"Could not find '{args}'."``): a concealed-and-undetected target must be
-    # indistinguishable from a genuinely absent one.
-    return ActionResult(success=False, message=f"Could not find '{target.key}'.")
+    return ActionResult(success=False, message=LOOK_NOT_VISIBLE_MESSAGE)
 
 
 def _dreamside_target(actor: ObjectDB, target: ObjectDB) -> ObjectDB:

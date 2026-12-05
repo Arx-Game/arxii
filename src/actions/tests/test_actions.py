@@ -14,7 +14,11 @@ from actions.definitions.movement import (
     TravelAction,
     TraverseExitAction,
 )
-from actions.definitions.perception import InventoryAction, LookAction
+from actions.definitions.perception import (
+    LOOK_NOT_VISIBLE_MESSAGE,
+    InventoryAction,
+    LookAction,
+)
 from evennia_extensions.factories import (
     AccountFactory,
     CharacterFactory,
@@ -181,11 +185,11 @@ class LookActionConcealmentTests(TestCase):
 
     def test_direct_look_at_concealed_and_undetected_character_fails_generic(self):
         """Bypassing the room list by naming the target directly must still be
-        blocked (#1225 review gap) — and with the same not-found idiom the
-        genuinely-absent case uses, so the two are indistinguishable."""
+        blocked (#1225 review gap) — with the one refusal that names nobody; telnet
+        rewrites it to the not-found line."""
         result = LookAction().run(self.actor, target=self.concealed)
         assert result.success is False
-        assert result.message == f"Could not find '{self.concealed.key}'."
+        assert result.message == LOOK_NOT_VISIBLE_MESSAGE
 
     def test_direct_look_at_detected_concealed_character_succeeds(self):
         register_detection(self.actor_sheet, self.concealed)
