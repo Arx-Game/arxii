@@ -1,27 +1,56 @@
 /**
- * React Query hooks for the goal-log affordance (#3045).
+ * React Query hooks for the goals panel (#3045, #5381).
  */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchGoalDomains } from '@/character-creation/goals/api';
-import { useAccount } from '@/store/hooks';
-import { createGoalJournalEntry, fetchMyGoals } from './api';
-import type { CreateGoalJournalRequest } from './types';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { completeGoal, createGoalJournalEntry, fetchMyGoals, updateMyGoals } from './api';
+import type { CreateGoalJournalRequest, GoalInput, MyGoalsResponse } from './types';
 
-export function useGoalDomainsQuery() {
-  const account = useAccount();
-  return useQuery({
-    queryKey: ['goal-domains'],
-    queryFn: fetchGoalDomains,
-    enabled: !!account,
-  });
-}
+const myGoalsKey = (characterId: number) => ['my-goals', characterId] as const;
 
 export function useMyGoalsQuery(characterId: number) {
   return useQuery({
-    queryKey: ['my-goals', characterId],
+    queryKey: myGoalsKey(characterId),
     queryFn: () => fetchMyGoals(characterId),
     enabled: characterId > 0,
+  });
+}
+
+/**
+ * The save and the completion both answer with the goals as they now stand, so the
+ * answer is written into the cache as it is; the sheet shows goals too, so it is
+ * asked for again.
+ */
+function writeGoals(queryClient: QueryClient, characterId: number, data: MyGoalsResponse) {
+  queryClient.setQueryData<MyGoalsResponse>(myGoalsKey(characterId), {
+    goals: data.goals,
+    points_used: data.points_used,
+    points_total: data.points_total,
+    points_remaining: data.points_remaining,
+    point_limit: data.point_limit,
+  });
+  queryClient.invalidateQueries({ queryKey: ['character-sheets'] });
+}
+
+/** Set the character's active goals at once (`POST /api/goals/my-goals/update/`). */
+export function useUpdateGoalsMutation(characterId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (goals: GoalInput[]) => updateMyGoals(characterId, goals),
+    onSuccess: (data) => writeGoals(queryClient, characterId, data),
+  });
+}
+
+/** Mark one goal completed (`POST /api/goals/my-goals/{id}/complete/`). */
+export function useCompleteGoalMutation(characterId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (goalId: number) => completeGoal(characterId, goalId),
+    onSuccess: (data) => {
+      writeGoals(queryClient, characterId, data);
+      // The month's first completion pays XP.
+      queryClient.invalidateQueries({ queryKey: ['account-progression'] });
+    },
   });
 }
 
@@ -30,7 +59,7 @@ export function useCreateGoalJournalMutation(characterId: number) {
   return useMutation({
     mutationFn: (body: CreateGoalJournalRequest) => createGoalJournalEntry(characterId, body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['my-goals', characterId] });
+      queryClient.invalidateQueries({ queryKey: myGoalsKey(characterId) });
       queryClient.invalidateQueries({ queryKey: ['account-progression'] });
     },
   });
