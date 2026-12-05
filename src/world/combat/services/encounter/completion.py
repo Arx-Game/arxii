@@ -48,6 +48,13 @@ def cleanup_completed_encounter(encounter: CombatEncounter) -> None:
     """
     _break_pending_sustained_actions(encounter)
 
+    # #5381: a check context still stored on a round row belonged to an action the fight
+    # ended before it rolled (declared and never resolved, or held and broken just above).
+    # Nothing was taken for it, so it is only dropped.
+    from world.quirks.check_context import release_unrolled_combat_contexts  # noqa: PLC0415
+
+    release_unrolled_combat_contexts(encounter)
+
     # Sweep covenant rite buffs for this encounter (stamps completed_at on the
     # rite instances in addition to removing their granted condition).
     from world.covenants.services import complete_rites_for_encounter  # noqa: PLC0415

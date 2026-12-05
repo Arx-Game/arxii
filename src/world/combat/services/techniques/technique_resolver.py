@@ -84,6 +84,7 @@ if TYPE_CHECKING:
     from world.magic.types.power_ledger import PowerLedger
     from world.mechanics.models import ModifierTarget
     from world.mechanics.types import TechniqueEffectContext
+    from world.quirks.types import OpenedCheckContext
 
     PerformCheckFn = Callable[..., CheckResult]
 
@@ -265,10 +266,27 @@ class CombatTechniqueResolver:
     # The one resonance the cast is worked in (#5231), so a resonance-scoped damage or
     # condition modifier matches only it. None: the cast is not worked in a resonance.
     cast_resonance: Resonance | None = None
+    # The player's check context for this action, opened by the caller (#5381): the goal,
+    # like or hang-up the roll is about and a spent reverie. None: the roll has none.
+    check_context: OpenedCheckContext | None = None
 
     def _roll_check(self) -> CheckResult:
         """Roll the offense check with effort + pull-bonus modifiers."""
         return self.roll_check_with_breakdown()[0]
+
+    def _check_context_terms(self) -> tuple[int, int, dict[str, int]]:
+        """What the player's check context adds to the offense roll (#5381).
+
+        The goal's bonus in points, the points a tagged like or hang-up moves the
+        difficulty, and the keyword that lifts the result one tier for a spent reverie.
+        The keyword is left out when nothing is lifted, so a roll with no lift calls the
+        check function exactly as it did before.
+        """
+        opened = self.check_context
+        if opened is None:
+            return 0, 0, {}
+        lift = {"outcome_lift": opened.outcome_lift} if opened.outcome_lift else {}
+        return opened.extra_modifiers, opened.difficulty_shift, lift
 
     def _weapon_archetype(self, character: Character) -> str | None:
         """The gear kind this roll is made with: the Strike's chosen weapon, else the
@@ -461,7 +479,11 @@ class CombatTechniqueResolver:
         # A strained compulsion resist (#4802) lands its penalty on this roll.
         from world.combat.compulsion import attack_compulsion_penalty  # noqa: PLC0415
 
-        extra_modifiers = breakdown.extra_modifiers_total - attack_compulsion_penalty(self.action)
+        # #5381: the goal's bonus, the tag's difficulty step and the reverie's lift.
+        context_bonus, context_difficulty, context_lift = self._check_context_terms()
+        extra_modifiers = (
+            breakdown.extra_modifiers_total - attack_compulsion_penalty(self.action) + context_bonus
+        )
 
         # #2536 Task 5: thread the live round context so CHECK_BONUS situational
         # perks can fire on the technique's own offense check — the check-side
@@ -495,7 +517,7 @@ class CombatTechniqueResolver:
             )
             if focused is not None
             else 0
-        )
+        ) + context_difficulty
         stat_override = self._stat_override(character, style_fit)
         # A Strike's hit roll is its own (#5026): a technique cast into it never floors it.
         ultimate_source = None if self.strike_weapon is not None else self.action.focused_action
@@ -509,6 +531,7 @@ class CombatTechniqueResolver:
             situation_ctx=situation_ctx,
             stat_override=stat_override,
             extra_traits=offense_traits,
+            **context_lift,
         )
         spend_contributing_conditions(breakdown)
         from world.magic.services.ultimates import floor_ultimate_check  # noqa: PLC0415

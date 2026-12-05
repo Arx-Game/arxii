@@ -99,6 +99,11 @@ def _mature_sustained_technique(sustained: SustainedAction, round_number: int) -
     fields["rally_target_id"] = None
     fields["rally_resonance_id"] = None
     clone = CombatRoundAction.objects.create(**fields)
+    # #5381: the check context the player gave this cast when declaring it goes with the
+    # row that rolls it.
+    from world.quirks.check_context import move_stored_check_context  # noqa: PLC0415
+
+    move_stored_check_context(source=original, target=clone)
 
     if extra_target_opponent_ids:
         CombatRoundActionTarget.objects.bulk_create(

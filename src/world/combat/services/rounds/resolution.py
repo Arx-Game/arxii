@@ -360,6 +360,12 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # affect this round's completion check. ---
     _resolve_sent_flying_markers(enc)
 
+    # --- Check contexts whose action never rolled this round (#5381): the target left
+    # reach, or the character was taken out first. Nothing was taken for them. ---
+    from world.quirks.check_context import release_unrolled_combat_contexts  # noqa: PLC0415
+
+    release_unrolled_combat_contexts(enc)
+
     # --- Boss phase transitions ---
     result.phase_transitions = _check_boss_transitions(encounter)
 
