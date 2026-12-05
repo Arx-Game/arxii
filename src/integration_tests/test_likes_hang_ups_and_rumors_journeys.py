@@ -1,0 +1,327 @@
+"""Journeys through likes, hang-ups and who can see them (#5381, rulings 9 to 21, call 94).
+
+Kathryn writes what she likes and what rattles her, and says who may know. Hobb is the
+other player: he reads her sheet, and learns a rumor about her the way any rumor is
+learned, by listening at a social hub. Each journey sends what the web sends or types
+what a player types, and asserts what was told and what the rows and the sheet hold.
+"""
+
+from __future__ import annotations
+
+from django.test import override_settings
+from evennia.utils.ansi import strip_ansi
+
+from evennia_extensions.factories import RoomProfileFactory
+from integration_tests.harness import JourneyCase
+from world.areas.constants import AreaLevel
+from world.areas.factories import AreaFactory
+from world.character_creation.factories import RealmFactory
+from world.checks.test_helpers import force_check_outcome
+from world.goals.models import CharacterGoal
+from world.quirks.constants import QuirkKind, QuirkStatus
+from world.quirks.models import Quirk
+from world.secrets.constants import PLAYER_RUMOR_SEED_HEAT, SecretLevel, SecretProvenance
+from world.secrets.models import Secret, SecretGossip, SecretKnowledge
+from world.seeds.checks import seed_check_resolution_tables
+from world.seeds.social_checks import seed_social_check_content
+from world.skills.factories import CharacterSpecializationValueFactory
+from world.skills.models import Specialization
+from world.societies.factories import SocietyFactory
+from world.traits.factories import CheckOutcomeFactory
+
+QUIRKS = "/api/quirks/my-quirks/"
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)  # the Gossip check's content gates on it
+class LikesHangUpsAndRumors(JourneyCase):
+    """Kathryn and Hobb stand in the Bazaar, a social hub in a street of the Low Ward."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_check_resolution_tables()
+        seed_social_check_content()
+        realm = RealmFactory()
+        SocietyFactory(realm=realm)
+        self.ward = AreaFactory(name="Low Ward", level=AreaLevel.WARD, realm=realm)
+        street = AreaFactory(
+            name="Bazaar Street", level=AreaLevel.NEIGHBORHOOD, parent=self.ward, realm=realm
+        )
+        self.bazaar = RoomProfileFactory(area=street, is_social_hub=True).objectdb
+        self.kathryn = self.make_player("Kathryn", room=self.bazaar)
+        self.hobb = self.make_player("Hobb", room=self.bazaar)
+        self.wat = self.make_player("Wat", room=self.bazaar)
+        gossip = Specialization.objects.get(name="Gossip", parent_skill__name="Persuasion")
+        CharacterSpecializationValueFactory(
+            character=self.hobb.sheet_data, specialization=gossip, value=10
+        )
+        self.heard = CheckOutcomeFactory(name="gossip heard", success_level=2)
+        self.name = self.kathryn.sheet_data.primary_persona.name
+
+    # -- what the web sends ----------------------------------------------------
+
+    def _as_kathryn(self, method: str, url: str = QUIRKS, **data: object):
+        client = self.api(self.account_of(self.kathryn))
+        send = getattr(client, method)
+        headers = {"X-Character-ID": str(self.kathryn.pk)}
+        if method in {"get", "delete"}:
+            return send(url, headers=headers)
+        return send(url, data, format="json", headers=headers)
+
+    def _sheet(self, viewer) -> dict:
+        response = self.api(self.account_of(viewer)).get(
+            f"/api/character-sheets/{self.kathryn.pk}/"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.data
+
+    def _known_for(self, viewer) -> list[tuple[str, str, str]]:
+        return [
+            (row["entry_kind"], row["name"], row["public_reach"])
+            for row in self._sheet(viewer)["known_for"]
+        ]
+
+    def test_a_like_and_a_hang_up_are_written_and_one_is_made_a_rumor(self) -> None:
+        like = self._as_kathryn(
+            "post", kind="like", name="Being admired", description="A room that turns to look."
+        )
+        self.assertEqual(like.status_code, 201, like.data)
+        hang_up = self._as_kathryn(
+            "post", kind="hang_up", name="Taking the bait", description="She never refuses a dare."
+        )
+        self.assertEqual(hang_up.status_code, 201, hang_up.data)
+        self.assertEqual(
+            (hang_up.data["visibility"], hang_up.data["public_reach"], hang_up.data["status"]),
+            ("private", "", "active"),
+        )
+        self.assertFalse(Secret.objects.filter(subject_sheet=self.kathryn.sheet_data).exists())
+
+        # Nobody else is sent a private entry, and she reads both.
+        self.assertEqual(self._known_for(self.hobb), [])
+        self.assertEqual(self._sheet(self.hobb)["quirks"], [])
+        self.assertEqual(
+            [(q["kind"], q["name"], q["visibility"]) for q in self._sheet(self.kathryn)["quirks"]],
+            [("hang_up", "Taking the bait", "private"), ("like", "Being admired", "private")],
+        )
+
+        # She makes the hang-up a rumor and names no level: it is Uncommon Knowledge.
+        rumor = self._as_kathryn(
+            "patch",
+            f"{QUIRKS}{hang_up.data['id']}/",
+            visibility="public",
+            public_reach="rumor",
+        )
+        self.assertEqual(rumor.status_code, 200, rumor.data)
+        self.assertEqual(
+            (rumor.data["visibility"], rumor.data["public_reach"], rumor.data["secret_level"]),
+            ("public", "rumor", SecretLevel.UNCOMMON_KNOWLEDGE),
+        )
+        secret = Secret.objects.get(subject_sheet=self.kathryn.sheet_data)
+        self.assertEqual(
+            (secret.level, secret.provenance, secret.content),
+            (
+                SecretLevel.UNCOMMON_KNOWLEDGE,
+                SecretProvenance.PERSONAL_ENTRY,
+                f"{self.name}: Taking the bait. She never refuses a dare.",
+            ),
+        )
+        # Heard from the first day: seeded at her street, and its heat carries it to the ward.
+        row = SecretGossip.objects.get(secret=secret)
+        self.assertEqual((row.area, row.heat), (self.ward, PLAYER_RUMOR_SEED_HEAT))
+        # The rumor is one of her own secrets on her sheet, and still not Hobb's to read.
+        self.assertIn(secret.content, [s["content"] for s in self._sheet(self.kathryn)["secrets"]])
+        self.assertEqual(self._known_for(self.hobb), [])
+
+        # The like is made well known, and now everyone reads it on her sheet.
+        known = self._as_kathryn(
+            "patch", f"{QUIRKS}{like.data['id']}/", visibility="public", public_reach="well_known"
+        )
+        self.assertEqual(known.status_code, 200, known.data)
+        for viewer in (self.hobb, self.wat):
+            self.assertEqual(self._known_for(viewer), [("like", "Being admired", "well_known")])
+        # Her own sheet keeps the full lists and sends her no "known for".
+        self.assertEqual(self._known_for(self.kathryn), [])
+
+        # Hidden, it is nobody else's to read; deleted, it is gone.
+        self._as_kathryn("patch", f"{QUIRKS}{like.data['id']}/", status="hidden")
+        self.assertEqual(self._known_for(self.hobb), [])
+        deleted = self._as_kathryn("delete", f"{QUIRKS}{like.data['id']}/")
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(
+            list(
+                Quirk.objects.filter(character=self.kathryn.sheet_data).values_list("kind", "name")
+            ),
+            [(QuirkKind.HANG_UP, "Taking the bait")],
+        )
+
+        listed = self._as_kathryn("get")
+        self.assertEqual([q["name"] for q in listed.data["quirks"]], ["Taking the bait"])
+
+        refused = self._as_kathryn("post", kind="like", name="Flattery", visibility="public")
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(refused.data["detail"], "A public entry is a rumor or well known.")
+
+    def test_another_character_learns_the_rumor_by_gossip_and_then_sees_it_on_the_sheet(
+        self,
+    ) -> None:
+        self.assertIn(
+            "Hang-up added: Taking the bait.",
+            self.telnet(
+                self.kathryn,
+                "hangup add name=Taking the bait description=She never refuses a dare.",
+            ),
+        )
+        told = strip_ansi(self.telnet(self.kathryn, "hangup rumor 1"))
+        self.assertIn("Hang-up changed: Taking the bait.", told)
+        secret = Secret.objects.get(subject_sheet=self.kathryn.sheet_data)
+        self.assertEqual(self._known_for(self.hobb), [])
+
+        # Hobb listens at the hub and overhears it, named and in her own words.
+        with force_check_outcome(self.heard):
+            overheard = strip_ansi(self.telnet(self.hobb, "gossip seek"))
+        self.assertIn(
+            f"You overhear a rumor: {self.name}: Taking the bait. She never refuses a dare.",
+            overheard,
+        )
+        self.assertTrue(
+            SecretKnowledge.objects.filter(
+                roster_entry=self.hobb.sheet_data.roster_entry, secret=secret
+            ).exists()
+        )
+        # Now it is on her sheet for him, and for nobody who has not learned it.
+        self.assertEqual(self._known_for(self.hobb), [("hang_up", "Taking the bait", "rumor")])
+        self.assertEqual(self._known_for(self.wat), [])
+        self.assertEqual(self._sheet(self.hobb)["quirks"], [])
+
+        # She rewords it: the rumor follows, and he still knows it.
+        self.telnet(self.kathryn, "hangup set 1 name=Rising to a dare")
+        self.assertEqual(
+            Secret.objects.get(pk=secret.pk).content,
+            f"{self.name}: Rising to a dare. She never refuses a dare.",
+        )
+        self.assertEqual(self._known_for(self.hobb), [("hang_up", "Rising to a dare", "rumor")])
+
+        # She takes it back: private again, the secret is let go and he is sent nothing.
+        self.telnet(self.kathryn, "hangup private 1")
+        self.assertFalse(Secret.objects.filter(pk=secret.pk).exists())
+        self.assertEqual(self._known_for(self.hobb), [])
+        hang_up = Quirk.objects.get(character=self.kathryn.sheet_data)
+        self.assertEqual((hang_up.visibility, hang_up.rumor_secret_id), ("private", None))
+
+    # -- what a player types ---------------------------------------------------
+
+    def test_likes_and_hang_ups_are_kept_from_telnet(self) -> None:
+        told = strip_ansi(self.telnet(self.kathryn, "quirk"))
+        self.assertIn("Likes", told)
+        self.assertIn("Hang-ups", told)
+        self.assertEqual(told.count("None written."), 2)
+
+        self.assertIn(
+            "Like added: Being admired.",
+            self.telnet(
+                self.kathryn, "like add name=Being admired description=A room that turns to look."
+            ),
+        )
+        self.assertIn(
+            "Hang-up added: Flattery.",
+            self.telnet(self.kathryn, "quirk add kind=hangup name=Flattery"),
+        )
+        told = strip_ansi(self.telnet(self.kathryn, "quirks"))
+        self.assertIn("[like:1] Being admired", told)
+        self.assertIn("A room that turns to look.", told)
+        self.assertIn("[hangup:1] Flattery", told)
+        # ``like`` lists the likes alone.
+        told = strip_ansi(self.telnet(self.kathryn, "like"))
+        self.assertIn("[like:1] Being admired", told)
+        self.assertNotIn("Flattery", told)
+
+        # Who can see each, and the list's mark for anything that is not private.
+        self.telnet(self.kathryn, "like wellknown 1")
+        self.telnet(self.kathryn, "quirk rumor hangup:1 level=3")
+        told = strip_ansi(self.telnet(self.kathryn, "quirk"))
+        self.assertIn("[like:1] Being admired (Well known)", told)
+        self.assertIn("[hangup:1] Flattery (Rumor: Carefully Kept)", told)
+        flattery = Quirk.objects.get(character=self.kathryn.sheet_data, kind=QuirkKind.HANG_UP)
+        self.assertEqual(
+            Secret.objects.get(pk=flattery.rumor_secret_id).level, SecretLevel.CAREFULLY_KEPT
+        )
+        # Above level 1 a rumor is not gossiped.
+        self.assertFalse(SecretGossip.objects.filter(secret_id=flattery.rumor_secret_id).exists())
+        self.telnet(self.kathryn, "hangup private 1 shareable")
+        self.assertIn(
+            "[hangup:1] Flattery (Shareable)", strip_ansi(self.telnet(self.kathryn, "hangup"))
+        )
+
+        # Set aside, hidden and taken up again; a hidden quirk keeps its number.
+        self.telnet(self.kathryn, "like inactive 1")
+        self.assertIn(
+            "[like:1] Being admired (Well known) (Inactive)",
+            strip_ansi(self.telnet(self.kathryn, "like")),
+        )
+        self.telnet(self.kathryn, "like hide 1")
+        self.assertNotIn("Being admired", strip_ansi(self.telnet(self.kathryn, "like")))
+        self.assertIn(
+            "[like:1] Being admired (Well known) (Hidden)",
+            strip_ansi(self.telnet(self.kathryn, "like list all")),
+        )
+        self.telnet(self.kathryn, "like active 1")
+        like = Quirk.objects.get(character=self.kathryn.sheet_data, kind=QuirkKind.LIKE)
+        self.assertEqual(like.status, QuirkStatus.ACTIVE)
+
+        self.assertIn("Like deleted: Being admired.", self.telnet(self.kathryn, "like drop 1"))
+        self.assertFalse(Quirk.objects.filter(pk=like.pk).exists())
+
+        # What she is told when a line cannot be read.
+        self.assertIn("name is required.", self.telnet(self.kathryn, "like add"))
+        self.assertIn(
+            "kind must be like or hangup.", self.telnet(self.kathryn, "quirk add name=Rest")
+        )
+        self.assertIn("No quirk '9' found.", self.telnet(self.kathryn, "hangup set 9 name=Rest"))
+        self.assertIn(
+            "Name a quirk as like:<n> or hangup:<n>.",
+            self.telnet(self.kathryn, "quirk rumor flattery"),
+        )
+        self.assertIn(
+            "A rumor's level must be one of the four secret levels.",
+            self.telnet(self.kathryn, "hangup rumor 1 level=9"),
+        )
+        self.assertIn(
+            "level must be a number from 1 to 4.",
+            self.telnet(self.kathryn, "hangup rumor 1 level=deep"),
+        )
+        self.assertIn(
+            "Usage: like or hangup, then one of: list [all] | add",
+            self.telnet(self.kathryn, "quirk frobnicate"),
+        )
+
+    def test_a_goal_is_made_a_rumor_and_well_known_from_telnet(self) -> None:
+        self.telnet(self.kathryn, "goal add title=Keep the favorites close points=10")
+        told = strip_ansi(self.telnet(self.kathryn, "goal rumor short:1 level=2"))
+        self.assertIn("[short:1] Keep the favorites close - 10 pts (Rumor: Whispers)", told)
+        goal = CharacterGoal.objects.get(character=self.kathryn.sheet_data)
+        secret = Secret.objects.get(pk=goal.rumor_secret_id)
+        self.assertEqual(
+            (secret.level, secret.content),
+            (SecretLevel.WHISPERS, f"{self.name}: Keep the favorites close"),
+        )
+        self.assertEqual(self._known_for(self.hobb), [])
+
+        told = strip_ansi(self.telnet(self.kathryn, "goal wellknown short:1"))
+        self.assertIn("[short:1] Keep the favorites close - 10 pts (Well known)", told)
+        self.assertFalse(Secret.objects.filter(pk=secret.pk).exists())
+        self.assertEqual(
+            self._known_for(self.hobb), [("goal", "Keep the favorites close", "well_known")]
+        )
+        # Her own list of goals still goes to her alone.
+        self.assertEqual(self._sheet(self.hobb)["goals"], [])
+        self.assertEqual(len(self._sheet(self.kathryn)["goals"]), 1)
+
+        # An edit that says nothing about who can see it keeps it well known.
+        self.telnet(self.kathryn, "goal set short:1 points=12")
+        self.assertIn(
+            "[short:1] Keep the favorites close - 12 pts (Well known)",
+            strip_ansi(self.telnet(self.kathryn, "goal")),
+        )
+        told = strip_ansi(self.telnet(self.kathryn, "goal private short:1 shareable"))
+        self.assertIn("[short:1] Keep the favorites close - 12 pts (Shareable)", told)
+        self.assertEqual(self._known_for(self.hobb), [])
+        self.assertIn("Usage: goal rumor <goal>", self.telnet(self.kathryn, "goal rumor"))

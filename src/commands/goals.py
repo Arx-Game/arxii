@@ -11,6 +11,8 @@ A goal is named by its horizon and its number there, as the list shows it:
 - ``goal drop <goal>``                          — remove one goal
 - ``goal complete <goal>``                      — mark one goal completed
 - ``goal log [goal=<goal>] title=<text> content=<text> [public]``
+- ``goal private <goal> [shareable]`` / ``goal rumor <goal> [level=<1-4>]`` /
+  ``goal wellknown <goal>``                     — who can see one goal (#5381)
 - bare ``goal``                                 — the goals + points used of the total
 """
 
@@ -21,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
+from commands.quirks import VISIBILITY_SUBVERBS, visibility_kwargs, visibility_mark
 
 if TYPE_CHECKING:
     from world.goals.models import CharacterGoal
@@ -31,8 +34,11 @@ _SUBVERB_DROP = "drop"
 _SUBVERB_COMPLETE = "complete"
 _SUBVERB_LOG = "log"
 _SUBVERB_LIST = "list"
-_VALID_SUBVERBS = frozenset(
-    {_SUBVERB_ADD, _SUBVERB_SET, _SUBVERB_DROP, _SUBVERB_COMPLETE, _SUBVERB_LOG, _SUBVERB_LIST}
+_VALID_SUBVERBS = (
+    frozenset(
+        {_SUBVERB_ADD, _SUBVERB_SET, _SUBVERB_DROP, _SUBVERB_COMPLETE, _SUBVERB_LOG, _SUBVERB_LIST}
+    )
+    | VISIBILITY_SUBVERBS
 )
 
 _KEY_GOAL = "goal"
@@ -94,6 +100,16 @@ def _goal_ref(goal: CharacterGoal) -> str:
     return f"{word}:{goal.ordinal}"
 
 
+def _goal_line(goal: CharacterGoal, levels: dict[int, int]) -> str:
+    """One goal as the list prints it: its name, its points, who can see it when that is
+    not private (#5381), and its status when that is not active."""
+    from world.goals.constants import GoalStatus  # noqa: PLC0415
+
+    status = "" if goal.status == GoalStatus.ACTIVE else f" ({goal.get_status_display()})"
+    seen_by = visibility_mark(goal, levels)
+    return f"  [{_goal_ref(goal)}] {goal.title} - {goal.points} pts{seen_by}{status}"
+
+
 def _goal_row(goal: CharacterGoal) -> dict[str, Any]:
     return {
         "id": goal.pk,
@@ -115,12 +131,17 @@ class CmdGoal(ArxCommand):
         goal drop <goal>
         goal complete <goal>
         goal log [goal=<goal>] title=<text> content=<text> [public]
+        goal private <goal> [shareable]
+        goal rumor <goal> [level=<1-4>]
+        goal wellknown <goal>
 
     A goal is named by its horizon and number, as the list shows it: short:1,
     long:2. Every write routes through the same actions the web uses: ``goal
     add``, ``goal set`` and ``goal drop`` change one goal and keep the rest;
     the server checks the points against your total and the most one goal may
-    hold. Goals can be changed as often as you like.
+    hold. Goals can be changed as often as you like. A goal is private until
+    you make it a rumor or well known; ``likes`` and ``hangups`` are written
+    with the ``like`` and ``hangup`` commands.
     """
 
     key = "goal"
@@ -150,6 +171,8 @@ class CmdGoal(ArxCommand):
                 self._complete(rest)
             elif subverb == _SUBVERB_LOG:
                 self._log(rest)
+            elif subverb in VISIBILITY_SUBVERBS:
+                self._visibility(subverb, rest)
         except CommandError as err:
             self.msg(str(err))
 
@@ -198,6 +221,31 @@ class CmdGoal(ArxCommand):
         goal = self._resolve_goal(rest, active)
         self._dispatch_set([_goal_row(held) for held in active if held.pk != goal.pk])
 
+    def _visibility(self, subverb: str, rest: str) -> None:
+        """``goal private|rumor|wellknown <goal> [...]``: who can see one goal (#5381).
+        The other goals are sent as they are, and a row that names no visibility keeps
+        the one its goal has."""
+        ref, _, options = rest.partition(" ")
+        if not ref:
+            msg = f"Usage: goal {subverb} <goal>"
+            raise CommandError(msg)
+        active = self._active_goals()
+        goal = self._resolve_goal(ref, active)
+        chosen = visibility_kwargs(subverb, options)
+        goals = []
+        for held in active:
+            row = _goal_row(held)
+            if held.pk == goal.pk:
+                row.update(chosen)
+            goals.append(row)
+        if self._dispatch_set(goals):
+            # Say what the goal now reads as, in the list's own line.
+            from world.goals.models import CharacterGoal  # noqa: PLC0415
+            from world.secrets.entry_visibility import rumor_levels  # noqa: PLC0415
+
+            saved = CharacterGoal.objects.get(pk=goal.pk)
+            self.msg(_goal_line(saved, rumor_levels([saved])))
+
     def _complete(self, rest: str) -> None:
         from actions.registry import get_action  # noqa: PLC0415
 
@@ -226,18 +274,21 @@ class CmdGoal(ArxCommand):
         if result.message:
             self.msg(result.message)
 
-    def _dispatch_set(self, goals: list[dict[str, Any]]) -> None:
+    def _dispatch_set(self, goals: list[dict[str, Any]]) -> bool:
+        """Save the goals and say what the action said; True when the save was taken."""
         from actions.registry import get_action  # noqa: PLC0415
 
         result = get_action("set_character_goals").run(actor=self.caller, goals=goals)
         if result.message:
             self.msg(result.message)
+        return result.success
 
     # -- read -----------------------------------------------------------------
 
     def _show_goals(self) -> None:
         from world.goals.constants import GoalStatus  # noqa: PLC0415
         from world.goals.services import get_total_goal_points  # noqa: PLC0415
+        from world.secrets.entry_visibility import rumor_levels  # noqa: PLC0415
 
         goals = self._all_goals()
         used = sum(g.points for g in goals if g.status == GoalStatus.ACTIVE)
@@ -246,11 +297,9 @@ class CmdGoal(ArxCommand):
         if not goals:
             lines.append("No goals set.")
         else:
+            levels = rumor_levels(goals)
             for goal in goals:
-                status = (
-                    "" if goal.status == GoalStatus.ACTIVE else f" ({goal.get_status_display()})"
-                )
-                lines.append(f"  [{_goal_ref(goal)}] {goal.title} - {goal.points} pts{status}")
+                lines.append(_goal_line(goal, levels))
                 if goal.description:
                     lines.append(f"      {goal.description}")
         self.msg("\n".join(lines))
@@ -281,10 +330,13 @@ class CmdGoal(ArxCommand):
         raise CommandError(msg)
 
     def _usage(self) -> str:
+        # Spaces around every separator: a bare ``|a`` or ``|s`` is an Evennia colour
+        # code, and the unspaced line lost those letters on telnet.
         return (
-            "Usage: goal [list|"
-            "add title=<text> points=<n> [description=<text>] [horizon=short|long]|"
-            "set <goal> [title=<text>] [points=<n>] [description=<text>]|"
-            "drop <goal>|complete <goal>|"
-            "log [goal=<goal>] title=<text> content=<text> [public]]"
+            "Usage: goal [list | "
+            "add title=<text> points=<n> [description=<text>] [horizon=<short or long>] | "
+            "set <goal> [title=<text>] [points=<n>] [description=<text>] | "
+            "drop <goal> | complete <goal> | "
+            "log [goal=<goal>] title=<text> content=<text> [public] | "
+            "private <goal> [shareable] | rumor <goal> [level=<1-4>] | wellknown <goal>]"
         )

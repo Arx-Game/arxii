@@ -351,7 +351,7 @@ class SettingGoals(JourneyCase):
             self.telnet(self.ysmay, "goal set tourney points=5"),
         )
         self.assertIn("No goal 'long:9' found.", self.telnet(self.ysmay, "goal complete long:9"))
-        self.assertIn("Usage: goal [list|add", self.telnet(self.ysmay, "goal frobnicate"))
+        self.assertIn("Usage: goal [list | add", self.telnet(self.ysmay, "goal frobnicate"))
 
     def test_the_total_and_the_limit_for_one_goal_hold(self) -> None:
         self.assertIn(
