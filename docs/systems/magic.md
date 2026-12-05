@@ -3335,7 +3335,11 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     transaction: lock the act, refuse a second mark of it or of the writing, take `mark_base_amount` (the
     act's `KindledDeedAward` for its result tier times the earn share of the strength a situation reached
     for that resonance, or of the lowest strength when none suggested it, rounded down, at least 1), apply
-    `weekly_percent_paid`, charge the gain's fatigue, then `grant_resonance(source=GainSource.MARKED_ACT,
+    `weekly_percent_paid`, add what a card gives for a roll about a like, a hang-up or a goal
+    (`_tagged_check_bonus`, #5381: the levers `tagged_resonance` / `quirk` and `goal`, Voracious and
+    Rapacious, read through `world.quirks.rewards.tagged_resonance_bonus` when the roll's `TaggedCheck`
+    points at this act; once for the act, only for a mark that pays, 0 with no card or no tag; see
+    `quirks.md`, "Rewards from a tagged check"), charge the gain's fatigue, then `grant_resonance(source=GainSource.MARKED_ACT,
     act_stat=recorded_act_stat(act), deed_label=<the act's label>)` (the stat the act stored, else its
     check type's heaviest stat, #5394) and write the mark onto
     the act. A mark that would pay nothing (the weekly row pays 0 percent, the payer has no room, the tier

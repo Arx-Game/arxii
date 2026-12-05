@@ -10,12 +10,13 @@ visibility rule goals share.
 A quirk never calls for a check of its own. A player says that a check they are already
 making is about one of their quirks. That tag and its record are the check context (see
 "The check context" below), and a tagged roll that fails is a crashout (see "The
-crashout").
+crashout"). What a tagged roll pays later, in the weekly run and when its act is marked,
+is in "Rewards from a tagged check".
 
-Reveries are built as a store and nothing spends or pays one on a roll yet. A character
-holds reveries, earns one from written progress on a goal, and the lift a reverie buys is a
-keyword on `perform_check` that no caller passes (see "Reveries" below and
-`docs/systems/checks.md`, "Outcome tiers and the lift").
+A character holds reveries, earns one from written progress on a goal and from the first
+successful roll of the week about a like and about a hang-up, and spends one on a roll
+through the check context, which passes the lift to `perform_check` (see "Reveries" below
+and `docs/systems/checks.md`, "Outcome tiers and the lift").
 
 ---
 
@@ -46,7 +47,7 @@ breaking free of a condition.
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `Quirk` | One like or hang-up a character holds | `character` (CharacterSheet), `kind`, `name`, `description`, `status`, `created_at`, `updated_at`, and the four visibility columns below |
-| `TaggedCheck` | One roll, or one interaction with no roll, its player said is about an entry: the record of a goal or a quirk | `character`, `goal` and `quirk` (nullable, RESTRICT), `outcome` (the final result tier), `consequence_outcome` (the stored roll, when the path stores one), `interaction` with `interaction_timestamp`, `recorded_act`, `goal_bonus`, `reverie_spent`, `note`, `game_week`, `created_at` |
+| `TaggedCheck` | One roll, or one interaction with no roll, its player said is about an entry: the record of a goal or a quirk | `character`, `goal` and `quirk` (nullable, RESTRICT), `outcome` (the final result tier), `check_type` (the check the roll made, nullable, SET_NULL), `consequence_outcome` (the stored roll, when the path stores one), `interaction` with `interaction_timestamp`, `recorded_act`, `goal_bonus`, `reverie_spent`, `note`, `game_week`, `development_settled` (set by the weekly run), `created_at` |
 | `StoredCheckContext` | What a player chose for a roll that has not happened yet | `scene_action_request` or `combat_round_action` (exactly one, one-to-one), `goal`, `quirk`, `spend_reverie` |
 
 A quirk has no point value. Quirks are read off the sheet through
@@ -158,7 +159,8 @@ No column holds a weekly total. The total is only ever the sum of the three sour
 | `crashout_fatigue` | 10 | `crashout_fatigue_for`: the flat fatigue a crashout adds, before the crashout lever. |
 | `crashout_dismay` | 2 | `run_crashout`: the points of Dismay a crashout adds, before the bearer's build rate. |
 | `dismay_condition` | empty | `run_crashout`: the `ConditionTemplate` that is Dismay, set by staff. While it is empty a crashout adds no Dismay, and the Required content page lists it (`dismay-condition`). What Dismay does to recovery is content on the condition, read by the fatigue system and never by this app: a modifier effect on each level, on the target `fatigue_regain` / `mental` (25, 50 and 100 percent less mental fatigue regained; Required content row `dismay-slows-mental-regain`; see `fatigue.md`). |
-| `tagged_check_first_xp` | 1 | Nothing yet: the nomination award is a later step. |
+| `tagged_check_first_xp` | 1 | `tagged_entry_awards`: the first tier of the XP a nominated tagged roll pays for each entry (see "Rewards from a tagged check"). |
+| `tagged_development_cap_per_level` | 100 | `tagged_development_weekly_cap`: the most development the cards pay a character in a game week, for each level of the character. |
 
 ### Services (services.py)
 
@@ -177,15 +179,17 @@ the character holds fewer than the limit (ruling 41, call 108). A limit that dro
 what a character holds takes nothing away. Both writers lock the character sheet's row, read
 the counts from the database and write whole values.
 
-The caller decides that something was earned. Today one caller exists:
+The caller decides that something was earned. Two callers exist:
 `world.goals.services.log_goal_progress` asks for the goal source's reverie when an entry
-names a goal. Paying a like or a hang-up on a tagged check that succeeds is step 3.
+names a goal, and `settle_check_context` asks for a like's or a hang-up's when a roll about
+one ends in Success or better.
 
 ### Levers
 
-Four targets in the `reverie` category, two in `tagged_check_tier` and one in `crashout`
+Four targets in the `reverie` category, two in `tagged_check_tier`, one in `crashout`,
+two in `tagged_development` and two in `tagged_resonance`
 (`world/mechanics/constants.py`, registered in `LEVER_TARGETS`), each read through
-`lever_total` and 0 until staff author its target:
+`lever_total` or `lever_totals` and 0 until staff author its target:
 
 | Category / target | Reader | Effect |
 |---|---|---|
@@ -196,6 +200,10 @@ Four targets in the `reverie` category, two in `tagged_check_tier` and one in `c
 | `tagged_check_tier` / `like` | `open_check_context` | Difficulty bands added to a check about a like (a negative total makes it easier) |
 | `tagged_check_tier` / `hang_up` | `open_check_context` | The same for a check about a hang-up |
 | `crashout` / `fatigue_percent` | `crashout_fatigue_for` | Percent more or less of the fatigue a crashout adds (Easygoing -50, Insufferably Smug +200; percentages add) |
+| `tagged_development` / `hang_up` | `process_weekly_tagged_development` | Development a successful roll about a hang-up pays in the weekly run (Real Winners Quit is 20) |
+| `tagged_development` / `like` | `process_weekly_tagged_development` | The same for a roll about a like (the twin of Real Winners Quit, not named yet) |
+| `tagged_resonance` / `quirk` | `tagged_resonance_bonus` | Resonance added when the act of a roll about a like or a hang-up is marked (Voracious is +1 a rank) |
+| `tagged_resonance` / `goal` | `tagged_resonance_bonus` | The same for a roll about a goal (Rapacious is +1 a rank) |
 
 There is no lever for a weekly total. The words a player reads for each lever are in
 `world/mechanics/levers.py` and are placeholders the owner has not ruled on.
@@ -323,6 +331,70 @@ So the first crashout of a character with no Dismay, 2 points against Alas's thr
 10, is at no level, and a first failed goal check with Hubris, 12 points, is at Alas. With
 a silent first level authored at 1 point, the 2 points are at that level. Only the
 crashout calls it: `apply_condition` is unchanged for every other caller.
+
+### Rewards from a tagged check (rewards.py)
+
+Three things a tagged roll pays after it has settled (rulings 50 to 53, call 93). Each is
+read by the system that pays it, and nothing here is shown to anyone but the roll's own
+player.
+
+| Function | Read by | What it pays |
+|---|---|---|
+| `tagged_entry_awards(people_by_piece) -> list[TaggedEntryAward]` | The weekly nomination settlement (`progression.services.nomination_processing._pay_tagged_entries`) | XP to the writer for each entry a nominated roll was about |
+| `process_weekly_tagged_development(game_week) -> int`, `weekly_tagged_development_task()` | The weekly rollover (`game_clock.tasks._run_tagged_development`, straight after the nomination settlement) | Development a card gives for a successful roll about a like or a hang-up |
+| `tagged_resonance_bonus(act) -> int` | Marking an act (`magic.services.marking.record_pending_mark`) | Resonance a card adds when the roll's act is marked |
+
+**XP for a nominated tagged roll.** A nomination of an interaction that carries a tag is a
+vote for the interaction and a vote for the entry, tracked as separate XP awards (call 93
+as extended on 2026-12-05). The nomination's own four awards are unchanged. For each
+nominated interaction that has a `TaggedCheck` with a rolled result (`outcome` set), the
+writer earns one more award for each entry the roll was about:
+`stepped_xp(people, QuirkConfig.tagged_check_first_xp)`, where `people` is the players who
+nominated that one interaction. A roll about a goal and a like is two entries and two
+awards. A tag on a pose with no roll earns nothing (call 95), a record that only says a
+reverie was spent earns nothing, and no weekly limit is added. Each award is an
+`XPTransaction` with the reason `ProgressionReason.TAGGED_NOMINATION` and the line
+"Nominated for good RP about a like" (or "a hang-up", "a goal"); the line never names the
+entry, because staff read the XP record and may not read a tag on a very private
+interaction. It is paid inside the transaction that marks the nominations processed, so a
+second run pays nothing. The nominator is paid nothing and nothing a nominator reads
+changes.
+
+**Development from a tagged roll** (Real Winners Quit for a hang-up, its twin for a like).
+The lever `tagged_development` / `hang_up` or `like` is the points one roll pays. In the
+weekly run, never at the roll (ruling 53), each of the ended week's rolls about a like or a
+hang-up whose final result is Success or better pays the lever once for the roll and once
+more for each player who nominated its interaction: the card's "20 times (its nominations
+plus 1)". A Partial Success pays nothing, and a roll nobody nominated pays the lever once.
+One interaction pays a kind once.
+
+- **What is paid.** `developed_by_check(sheet, check_type)` reads what the roll checked
+  from the check type the record keeps (`TaggedCheck.check_type`): each skill among its
+  trait rows, heaviest first and never a stat, then each specialization among its rows
+  that the character holds. The interaction's points are shared among them as evenly as
+  whole points allow, the earlier ones taking the odd points. A skill is paid through
+  `award_development_points` and a specialization through
+  `skills.services.develop_specialization`, both with the source
+  `DevelopmentSource.TAGGED_CHECK`. A check type that weighs no skill pays nothing. A
+  skill a roll added at call time (a cast's Path skill) is on no row and is not paid.
+- **The weekly cap.** `tagged_development_weekly_cap(sheet)` is
+  `QuirkConfig.tagged_development_cap_per_level` (100) times the character's level
+  (`get_character_path_level`: the primary class level, 1 with none), for likes and
+  hang-ups together. Rolls are paid oldest first and the roll that reaches the cap is paid
+  what is left.
+- **A second run pays nothing.** Every `TaggedCheck` of the week that the run reads is
+  marked `development_settled` in the same transaction, whether or not it paid, so a card
+  gained after the run pays nothing for a settled week either.
+
+**Resonance from a tagged roll** (Voracious for a quirk, Rapacious for a goal). A roll
+gives resonance when its player marks the act it recorded. When the roll's record points at
+that act (`TaggedCheck.recorded_act`), `tagged_resonance_bonus(act)` is the character's
+`tagged_resonance` / `quirk` lever when the roll was about a like or a hang-up, plus the
+`goal` lever when it was about a goal. `record_pending_mark` adds it once, after the
+weekly table and only to a mark that pays. An act is marked once, so it is once for the
+interaction. The act and the link are written in the roll's own transaction on every path,
+so a mark never runs ahead of the link. A roll in an ephemeral scene keeps no record, so
+marking its act later adds nothing.
 
 ### An action declared now and rolled later
 
