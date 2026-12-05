@@ -34,9 +34,13 @@ export function handleInteractionPayload(
     // An entrance carries the endorsers of the whole entry only on a re-read, and a
     // disguised pose's endorsee is hidden on the frame though a viewer who has
     // discovered the disguise sees it on the re-read (#4508).
+    // A roll's row is read again for the people the server tells more than the room (#5381):
+    // its roller reads what it was about, and staff read that and the reverie. The frame
+    // itself carries neither.
     if (
       payload.entry_endorsers?.length ||
-      (payload.mode === 'pose' && payload.endorsee_sheet_id === null)
+      (payload.mode === 'pose' && payload.endorsee_sheet_id === null) ||
+      carriesRollToReadAgain(character, payload)
     ) {
       refreshSceneFeedRow(queryClient, {
         interactionId: payload.id,
@@ -102,6 +106,22 @@ const MAX_TOASTED_WHISPER_IDS = 500;
 function ownPersonaId(character: MyRosterEntry['name']): number | null {
   const rosterEntries = queryClient.getQueryData<MyRosterEntry[]>(['my-roster-entries']);
   return actingPersonaId(rosterEntries?.find((entry) => entry.name === character));
+}
+
+/**
+ * Whether a live row carries a roll this viewer reads more of than the room does (#5381): one
+ * rolled under the receiving character's own face, or any roll for a staff account. The
+ * server decides what the re-read holds; a player who is neither gets no second request.
+ */
+function carriesRollToReadAgain(
+  character: MyRosterEntry['name'],
+  payload: InteractionWsPayload
+): boolean {
+  const lines = payload.check_lines ?? [];
+  if (lines.length === 0) return false;
+  if (store.getState().auth.account?.is_staff) return true;
+  const mine = ownPersonaId(character);
+  return mine != null && lines.some((line) => line.roller_persona_id === mine);
 }
 
 function maybeToastWhisperAttention(

@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useViewerPersonaId } from '@/roster/persona';
 import { CheckLine } from '@/checks/CheckLine';
+import { CheckContextChips } from '@/quirks/components/CheckContextChips';
 import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { useResultHeld } from '@/checks/wheelHold';
 import { excerptOf } from '@/lib/formatParser';
@@ -164,18 +165,26 @@ function CheckLines({
   interaction: Interaction;
   viewerPersonaIds: ReadonlySet<number>;
 }) {
-  if (interaction.check_lines.length === 0) return null;
+  // The chips of what the roll, or a pose with no roll, was about (#5381): only what the
+  // server sent this viewer, beside the result.
+  const context = interaction.check_context ?? null;
+  if (interaction.check_lines.length === 0 && context === null) return null;
   return (
-    <div className="mt-1 flex flex-col items-start gap-1" data-testid="check-lines">
-      {interaction.check_lines.map((line) => (
-        <CheckLine
-          key={line.outcome_id}
-          line={line}
-          who={line.roller_name}
-          isMine={isOwnRoll(line.roller_persona_id, viewerPersonaIds)}
-          interactionId={interaction.id}
-        />
-      ))}
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+      {interaction.check_lines.length > 0 && (
+        <div className="flex flex-col items-start gap-1" data-testid="check-lines">
+          {interaction.check_lines.map((line) => (
+            <CheckLine
+              key={line.outcome_id}
+              line={line}
+              who={line.roller_name}
+              isMine={isOwnRoll(line.roller_persona_id, viewerPersonaIds)}
+              interactionId={interaction.id}
+            />
+          ))}
+        </div>
+      )}
+      <CheckContextChips context={context} />
     </div>
   );
 }

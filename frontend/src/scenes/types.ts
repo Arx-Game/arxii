@@ -1,5 +1,6 @@
 import type { CheckLineData } from '@/checks/types';
 import type { components } from '@/generated/api';
+import type { CheckContextPayload } from '@/quirks/types';
 
 export interface RosterEntryRef {
   id: number;
@@ -579,6 +580,13 @@ export interface Interaction {
   act_marks?: ActMark[];
   /** Picks waiting for the poser's answer, for the people who may see them (#5327). */
   pending_picks?: PendingPick[];
+  /**
+   * What this viewer may read of the goal, like or hang-up the row's roll (or the pose itself)
+   * was about, and whether a reverie was spent on it (#5381). Null for a viewer the server
+   * sends nothing to, and absent on a live frame, which never carries it: the row is read
+   * again for the people it concerns.
+   */
+  check_context?: CheckContextPayload | null;
   pose_endorsers: EndorserBadge[];
   my_pose_endorsement: {
     id: number;

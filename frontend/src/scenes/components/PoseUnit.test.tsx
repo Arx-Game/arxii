@@ -1103,6 +1103,58 @@ describe('PoseUnit check lines', () => {
     expect(screen.getByText('A quiet pose.')).toBeInTheDocument();
     expect(screen.queryByTestId('check-lines')).not.toBeInTheDocument();
   });
+
+  // #5381 rulings 27 and 42: the row shows what the server sent this viewer of what the roll
+  // was about, and nothing where the server sent nothing.
+  it('shows the chips of a tagged roll beside its result, from the payload', () => {
+    renderAs(
+      7,
+      makeInteraction({
+        mode: 'outcome',
+        check_lines: [rolled()],
+        check_context: {
+          tagged_check_id: 91,
+          tags: [
+            { entry_kind: 'goal', id: 3, name: 'Win the summer tourney' },
+            { entry_kind: 'hang_up', id: 13, name: 'Taking the bait' },
+          ],
+          reverie_spent: true,
+        },
+      })
+    );
+
+    expect(screen.getAllByTestId('check-line')).toHaveLength(1);
+    const chips = screen.getByTestId('check-context-chips');
+    expect(chips).toHaveTextContent('Goal: Win the summer tourney');
+    expect(chips).toHaveTextContent('Hang-up: Taking the bait');
+    expect(screen.getByTestId('check-context-reverie-spent')).toBeInTheDocument();
+  });
+
+  it('shows no chip on a roll whose check_context is null, the roller included', () => {
+    // The page works nothing out: the viewer rolled this line, and the server sent no context.
+    renderAs(7, makeInteraction({ mode: 'outcome', check_lines: [rolled()], check_context: null }));
+
+    expect(screen.getAllByTestId('check-line')).toHaveLength(1);
+    expect(screen.queryByTestId('check-context-chips')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Goal:|Like:|Hang-up:|Reverie/)).not.toBeInTheDocument();
+  });
+
+  it('shows the chips of a pose that was tagged with no roll', () => {
+    renderAs(
+      7,
+      makeInteraction({
+        content: 'A quiet pose.',
+        check_context: {
+          tagged_check_id: 92,
+          tags: [{ entry_kind: 'like', id: 11, name: 'Risking herself' }],
+          reverie_spent: false,
+        },
+      })
+    );
+
+    expect(screen.queryByTestId('check-lines')).not.toBeInTheDocument();
+    expect(screen.getByTestId('check-context-chips')).toHaveTextContent('Like: Risking herself');
+  });
 });
 
 describe('PoseUnit narrator outcome while a wheel spins (#5373)', () => {
