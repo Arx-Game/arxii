@@ -1079,7 +1079,7 @@ actions, backends, and service functions.
   <name>` (durable ESTABLISHED) and `persona mask <name>` (TEMPORARY anonymous mask, worn on
   creation) call the validated `scenes.services.create_persona`/`create_mask` directly (#1127) — the
   same services the web `create-established`/`create-mask` actions use; staff bypass the
-  ESTABLISHED cap. `persona profile <name> [concept=… quote=… personality=… background=…]` (#1270)
+  ESTABLISHED cap. `persona profile <name> [concept=… quote=… background=…]` (#1270)
   views or authors a non-primary persona's **Guise Sheet** (its own fabricated bio) via
   `scenes.services.set_persona_profile` (sole mutator; PRIMARY rejected); values run free to the
   next key. Pose/sdesc reflection of the presented persona is #1109's scope, not this command.
@@ -1159,8 +1159,8 @@ actions, backends, and service functions.
   `hide`/`unhide` with their paging consequences, the unrostered refusal and the `afk` toggle
   are typed through the handler in `integration_tests/test_faces_silences_and_the_floor_journeys.py`
   (#3657 tranches 3 and 10; the hand-built `tests/test_cmd_presence.py` is gone).
-- **`fatigue.py`**: `CmdRest` (`rest`, #1491) — telnet face of `RestAction`. Spend AP to become
-  Well-Rested; thin REGISTRY command that delegates directly to `actions.definitions.fatigue.RestAction`.
+- **`fatigue.py`**: `CmdRest` (`rest`, #1491) — telnet face of `RestAction`. Spend AP to wipe
+  fatigue (#5381; it no longer makes the character Well-Rested); thin REGISTRY command that delegates directly to `actions.definitions.fatigue.RestAction`.
   Typed at home and away, short of AP and twice in
   `integration_tests/test_earning_your_keep_journeys.py` (`ClaimingRewards`, #3657 tranche
   12); the hand-built `tests/test_fatigue_command.py` went in tranche 14.
@@ -1681,6 +1681,12 @@ actions, backends, and service functions.
   standings, covenant, magic) hang off it. Add a section: write a renderer in `sheet_sections.py`
   and register it in `SHEET_SECTIONS` — **don't** add a standalone `+command`.
 - **`sheet_sections.py`**: the `sheet/<section>` renderers + `SHEET_SECTIONS` registry. Sections:
+  `known` (`sheet/known [character]`, #5381 — the likes, hang-ups and goals a character is
+  known for, read through `character_sheets.serializers.known_for`, the web sheet's own
+  list: well known entries, and a rumor only when the viewing character has learned its
+  secret; a player's own entries, private ones included, are on bare `sheet`, printed by
+  `quirks.quirk_list_lines` and `goals.goal_list_lines`, the renderers `quirk` and `goal`
+  use; typed in `integration_tests/test_likes_hang_ups_and_rumors_journeys.py`);
   `secret` (`sheet/secret [character]`, #1334 — your own secrets, or the ones you know about a
   character; locked layers "Unknown"); `renown` (`sheet/renown`, #676 — your prestige / fame tier /
   society standing, via `build_renown_payload`, mirroring the web `RenownPanel`); `relationship`

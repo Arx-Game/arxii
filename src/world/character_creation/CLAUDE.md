@@ -57,16 +57,18 @@ Character creation is a multi-stage process that guides players through creating
    `striking_qualities`. Finalize turns each row into a modifier on allure, menace or
    majesty (`_create_striking_features`). A colour option carries
    `forms.FormTraitOption.color_hex` for the page's swatches
-9. **Identity** - Name (shown; asked on Origin), concept, quote, the Personality cards
-   (#5255, ADR-5255: `OfferChapter.IDENTITY` lines, a chapter that takes no opener, so
-   every active line shows, a line is always a choice and a card has one; staff place
-   cards there on the Distinction Builder, or many at once with the Distinction list's
-   "Offer on the Identity stage" action), worship
+9. **Identity** - Name (shown; asked on Origin), concept, quote, worship. The
+   Personality cards it held (#5255) moved to Final Touches (#5381)
 10. **Final Touches** - The Background (#5178, ADR-5178: one free text,
     `draft_data.background`, written to `Profile.background` word for word at finalize;
     it replaced the per-stage notes and Recent History, whose keys the draft serializer
-    refuses) and the Actor's Sheet (#3621): three questions, each with the
-    distinctions that answer it under it (#3709), numbered goals, the likes and hang-ups
+    refuses) and the Actor's Sheet (#3621): the personality cards in one grid (#5381:
+    `OfferChapter.PERSONALITY` lines, a chapter that takes no opener, so every active
+    line shows, a line is always a choice and a card has one; listed as advantages, then
+    neutral cards, then disadvantages by the sign of the price; staff place cards there
+    on the Distinction Builder, or many at once with the Distinction list's "Offer in the
+    personality grid" action; the three questions the stage asked are removed), numbered
+    goals, the likes and hang-ups
     (#5381: `draft_data.quirks`, and four visibility keys on each goal and quirk; finalize
     writes them in `_write_entry_visibility` once the character stands in its start room, and
     a rumor becomes a Secret there; see `docs/systems/quirks.md`), one priced enemy whose

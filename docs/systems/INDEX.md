@@ -2808,7 +2808,7 @@ A character's likes and hang-ups, written by the player, the rule for who can se
 - **Who reads a tag (`readers.py`):** `check_context_payload(interaction, viewer)` feeds the scene feed's `check_context`: tags to their player and staff, "a reverie was spent" to the roller, the scene's GM and staff, a very private interaction to its player alone, nothing on the live frame
 - **API:** `GET/POST /api/quirks/my-quirks/`, `PATCH/DELETE /api/quirks/my-quirks/{id}/`, scoped to the active character by `X-Character-ID`
 - **Actions and telnet:** `create_quirk` / `update_quirk` / `delete_quirk` (`actions/definitions/quirks.py`); telnet `quirk`, typed as `like` or `hangup` (`commands/quirks.py`)
-- **Sheet:** `quirks` (owner and staff) and `known_for` (anyone else: well known entries and learned rumors of likes, hang-ups and goals)
+- **Sheet:** `quirks` (owner and staff) and `known_for` (anyone else: well known entries and learned rumors of likes, hang-ups and goals; `character_sheets.serializers.known_for` is the one read, also behind telnet `sheet/known`)
 - **Character creation:** `draft_data.quirks` and four visibility keys on each draft goal; finalize writes them in `_write_entry_visibility`
 - **Integrates with:** secrets (a rumor is a Secret; gossip finds a level 1 rumor), goals (the shared visibility base), character sheets (the payload), character creation (draft and finalize), actions
 - **Source:** `src/world/quirks/`, `src/world/secrets/entry_visibility.py`
@@ -3508,9 +3508,9 @@ Character identity, appearance, demographics, and guise system.
 - **Owner editing (#4418):** `can_edit_npc_sheet` (staff, or the GM who owns the story NPC)
   gates seven staff-edit actions (`staff-edit`, `-stats`, `-skills`, `-path`, `-magic`,
   `-magic-options`, `-options`); `can_staff_edit_sheet` stays staff-only.
-- **Models:** `CharacterSheet`, `Profile` (bio + lineage, #1270; the Actor's Sheet answers `never_do`/`protect`/`fear` replaced `personality`, #3621; `beginnings`, an M2M to `character_creation.Beginnings` through `ProfileBeginnings` (`source`, `note`, `gained_at`), every origin the character holds, #3775, ADR-0303), `ProfileBeginnings` (the through row; `source` is `character_creation`/`recovered_memory`/`past_life`, one `character_creation` row per profile), `CharacterEnemy` (the priced enemy, #3621, ADR-0279), `ProfileTextVersion`
+- **Models:** `CharacterSheet`, `Profile` (bio + lineage, #1270; the three Actor's Sheet answers that replaced `personality` in #3621 were removed by #5381; `beginnings`, an M2M to `character_creation.Beginnings` through `ProfileBeginnings` (`source`, `note`, `gained_at`), every origin the character holds, #3775, ADR-0303), `ProfileBeginnings` (the through row; `source` is `character_creation`/`recovered_memory`/`past_life`, one `character_creation` row per profile), `CharacterEnemy` (the priced enemy, #3621, ADR-0279), `ProfileTextVersion`
   (#2631 — snapshot-on-write history for `ProfileTextField` prose; since #3988 every
-  prose field: background, the Actor's Sheet answers, concept, real_concept, quote,
+  prose field: background, concept, real_concept, quote,
   obituary and the physical description (`CharacterSheet.additional_desc`, versioned on
   the true profile; `set_physical_description` writes through it): full text per version, stamped with IC datetime + active `stories.Era`;
   written ONLY through `services.update_profile_text`, which also captures the CG
@@ -3710,8 +3710,9 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   while the character's own is believed dead (`draft_data.officially_dead`, `_write_officially_dead`:
   `create_persona` + `set_persona_profile` + `set_active_persona`, `believed_deceased` on the
   PRIMARY and the kin node); see `character_creation.md` "The Actor's Sheet".
-- **Actor's Sheet (#3621, ADR-0279):** Final Touches replaced personality with three questions
-  (`Profile.never_do`/`protect`/`fear`), goals with a horizon and number, one priced enemy
+- **Actor's Sheet (#3621, ADR-0279):** Final Touches holds the personality cards in one grid
+  (#5381: `OfferChapter.PERSONALITY`; the three questions it once asked, `Profile.never_do`/
+  `protect`/`fear`, are removed), likes and hang-ups, goals with a horizon and number, one priced enemy
   (asked only of a draft holding a card whose `final_touches_prompt` is `enemy`, #5255, ADR-5255:
   `enemy_is_open`, `enemy_answer`; `character_creation/enemies.py`: `enemy_price`, `enemy_offers`, `resolve_enemy`;
   `BeginningEnemyOffer` rows; `CharacterEnemy` written at finalize with reputation and heat
@@ -3719,7 +3720,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   on `OfferChapter.ENEMY`) and The Introductions (white journals by `JournalKind`; Whispers
   lines as Level-1 secrets with gossip heat). See character_creation.md's "The Actor's Sheet".
 - **Offers hang off the question and the reason (#3709, ADR-0282):** every chapter's offer line
-  names its opener (`ActorSheetPrompt` on the Actor's Sheet; an `EnemyReason` row or a marking
+  names its opener (an `EnemyReason` row or a marking
   degree on the enemy chapter; an `AppearanceSection` row on Appearance), the Beginning pins a
   first look (`OfferFirstLook`; its `preselected` flag is the beginning's suggested life, #4865:
   `offers.load_default_life` / `clear_life` behind the draft's `load-default-life` and
@@ -3736,10 +3737,10 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   no contributor is linked and credited on the spot. Details: `src/web/admin/CLAUDE.md`.
 - **Distinctions are offered by CG chapter, not gated by a stage (#3675, ADR-0280):** the
   Distinctions stage is retired; `character_creation.DistinctionOffer` (`distinction`,
-  `chapter` [`OfferChapter`: tradition_step/glimpse/lineage/appearance/actors_sheet/enemy/backgrounds/final_touches/identity;
-  an `identity` line, the Identity stage's Personality cards, takes no opener, #5255],
+  `chapter` [`OfferChapter`: tradition_step/glimpse/lineage/appearance/personality/enemy/backgrounds/final_touches;
+  a `personality` line, a card in the one grid on Final Touches, takes no opener, #5381],
   `arrives_as` [`OfferArrival`: choice/bundled/carried], `name`, `player_line`, exactly one opener
-  of its chapter's kind [`schooling_line`/`glimpse_tag`/`origin_choice`/`prompt`/`enemy_reason`/
+  of its chapter's kind [`schooling_line`/`glimpse_tag`/`origin_choice`/`enemy_reason`/
   `enemy_degree`/`appearance_section`/`beat`/`unlocked_by` (#4846: the Final Touches chapter, the card a draft must hold for the line to show; `Distinction.final_touches_prompt` is the optional question a held card asks there, `final_touches_prompts`), #3709], `first_look` [M2M `Beginnings` through
   `OfferFirstLook`, #3709]) is the one row that says where a distinction is shown, what opens
   it there and how it arrives, read by `world.character_creation

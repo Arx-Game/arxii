@@ -2,7 +2,7 @@
 
 Character advantages and disadvantages that mechanically modify stats, rolls, and abilities.
 No CG stage of its own -- since #3675 each CG chapter (the Gift tradition step, the
-Glimpse, Lineage answers, Appearance, the Actor's Sheet, since #3709 the enemy, and
+Glimpse, Lineage answers, Appearance, the personality grid on Final Touches (#5381), since #3709 the enemy, and
 since #4124 the beats of a life) offers the distinctions that belong to it, each line
 hanging off the thing the player is answering (a tag, an answer, a schooling line, a
 question, an enemy reason or degree, an Appearance section, a beat) with a first look

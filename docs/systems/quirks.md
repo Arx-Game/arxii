@@ -601,6 +601,14 @@ like list all
 
 `goal private|rumor|wellknown <goal>` does the same for one goal.
 
+Telnet `sheet` shows a character's likes, hang-ups and goals to their own player and to
+staff, each line as `quirk` and `goal` print it (`quirk_list_lines`, `goal_list_lines`); a
+hidden quirk and a kind with nothing written are left out. `sheet/known [character]`
+shows what another viewer may read: it calls `character_sheets.serializers.known_for`,
+the function behind the web sheet's `known_for`, with the viewing character's sheet, so a
+rumor shows only to a character who has learned it. With no character it reads the
+viewer's own as a stranger would.
+
 ---
 
 ## Tests
@@ -616,7 +624,8 @@ like list all
   other.
 - `integration_tests/test_likes_hang_ups_and_rumors_journeys.py`: a like and a hang-up
   written and one made a rumor; another character learns the rumor by gossip and then reads
-  it on the sheet; the telnet verbs; a goal's visibility.
+  it on the sheet; the telnet verbs; a goal's visibility; the telnet `sheet` for its own
+  player and `sheet/known` for another.
 - `world/character_creation/tests/test_waiting_sheet_parity.py`: a draft with quirks and
   rumors is approved, and the waiting sheet equals the in-game sheet.
 - `world/quirks/tests/test_crashout.py`: the pool by the check's category, the flat 10 and
