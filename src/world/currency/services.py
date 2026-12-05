@@ -2004,9 +2004,9 @@ def fund_fame_display(persona: Persona, *, amount: int) -> int:
     The classic churn sink: fashion, events, displays — money leaves the
     world, fame_points rise at FAME_COPPERS_PER_POINT (calibration
     starting point), and the existing decay crons grind it back down.
-    Returns fame points gained.
+    Returns fame points gained, after the character's fame lever (#5381).
     """
-    from world.societies.renown import set_persona_fame  # noqa: PLC0415
+    from world.societies.renown import fame_gain_for, set_persona_fame  # noqa: PLC0415
 
     if amount <= 0:
         msg = "Spend something to be seen."
@@ -2020,8 +2020,9 @@ def fund_fame_display(persona: Persona, *, amount: int) -> int:
         reason="fame display",
         from_purse=get_or_create_purse(persona.character_sheet),
     )
-    set_persona_fame(persona, persona.fame_points + points)
-    return points
+    gained = fame_gain_for(persona, points)
+    set_persona_fame(persona, persona.fame_points + gained)
+    return gained
 
 
 # --- Somehow Always Broke: weekly purse drain (#2613) ---

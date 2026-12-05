@@ -157,6 +157,13 @@ THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME = "relationship_pull_flat"
 # pre-scale their own changes. A staff edit, a creation seed and a ripple are not scaled.
 REPUTATION_LOSS_CATEGORY_NAME = "reputation_loss"
 REPUTATION_LOSS_TARGET_NAME = "general"
+# Fame gained (#5381, the card Center of Attention: "accumulates fame half again faster").
+# ``fame_gain`` / ``general`` is a percent on fame a persona GAINS, any part of a point
+# dropped. One helper reads it, ``world.societies.renown.fame_gain_for``, called at the
+# four places fame is added: a renown award, a spread deed, a mission report and a paid
+# fame display. Fame that goes down (decay, a humble report) is never scaled.
+FAME_GAIN_CATEGORY_NAME = "fame_gain"
+FAME_GAIN_TARGET_NAME = "general"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -223,6 +230,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME),
     (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME),
     (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME),
+    (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values

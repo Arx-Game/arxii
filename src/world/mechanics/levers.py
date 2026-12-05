@@ -50,6 +50,8 @@ from world.mechanics.constants import (
     CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
     DISGUISE_SIGHT_CATEGORY_NAME,
     DISGUISE_SIGHT_TARGET_NAMES,
+    FAME_GAIN_CATEGORY_NAME,
+    FAME_GAIN_TARGET_NAME,
     FATIGUE_CAPACITY_CATEGORY_NAME,
     FATIGUE_COST_CATEGORY_NAME,
     FATIGUE_COST_TARGET_NAME,
@@ -219,6 +221,7 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME): LeverReading(
         "reputation lost", ReadsAs.PERCENT
     ),
+    (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME): LeverReading("fame gained", ReadsAs.PERCENT),
 }
 
 # Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with

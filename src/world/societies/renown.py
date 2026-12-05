@@ -27,6 +27,8 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.mechanics.constants import (
+    FAME_GAIN_CATEGORY_NAME,
+    FAME_GAIN_TARGET_NAME,
     REPUTATION_GAIN_CATEGORY_NAME,
     REPUTATION_GAIN_ORGANIZATION_TARGET_NAME,
     REPUTATION_GAIN_SOCIETY_TARGET_NAME,
@@ -111,6 +113,22 @@ def set_persona_fame(persona: Persona, new_fame_points: int) -> bool:
 # the canonical 3:1 IC:OOC time ratio). The percentage term dominates at
 # high fame; the flat term drains the residue at low fame.
 # ---------------------------------------------------------------------------
+
+
+def fame_gain_for(persona: Persona, amount: int) -> int:
+    """Fame ``persona`` gains from ``amount`` after the character's fame lever (#5381).
+
+    The one reader of ``fame_gain`` / ``general`` (Center of Attention is +50: "accumulates
+    fame half again faster"), called at each of the four places fame is added. Only a gain
+    is scaled, any part of a point dropped and never below 0; an amount of 0 or less comes
+    back untouched with no query, so decay and a humble report's loss are never scaled.
+    """
+    if amount <= 0:
+        return amount
+    from world.mechanics.levers import lever_total, scale_by_percent  # noqa: PLC0415
+
+    percent = lever_total(persona.character_sheet, FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME)
+    return scale_by_percent(amount, percent, floor=0)
 
 
 def apply_persona_fame_decay(persona: Persona) -> bool:
@@ -570,11 +588,17 @@ def _resolve_award_inputs(  # noqa: PLR0913
 
 
 def _apply_magnitude_writes(inputs: _AwardInputs) -> bool:
-    """Apply fame + prestige_from_deeds writes. Returns whether the fame tier changed."""
+    """Apply fame + prestige_from_deeds writes. Returns whether the fame tier changed.
+
+    The persona's own fame takes the character's fame lever (#5381, ``fame_gain_for``).
+    ``inputs.fame_awarded`` stays the deed's own amount: it is what the award reports and
+    what the persona's organizations take their share of.
+    """
     fame_tier_changed = False
     if inputs.fame_awarded > 0:
         fame_tier_changed = set_persona_fame(
-            inputs.persona, inputs.persona.fame_points + inputs.fame_awarded
+            inputs.persona,
+            inputs.persona.fame_points + fame_gain_for(inputs.persona, inputs.fame_awarded),
         )
     if inputs.prestige_awarded != 0:
         _bump_prestige_from_deeds(inputs.persona, inputs.prestige_awarded)
@@ -1322,7 +1346,7 @@ def apply_spread_fame_bump(
     if bump <= 0 or deed.persona_id is None:
         return False
     subject = deed.persona
-    return set_persona_fame(subject, subject.fame_points + bump)
+    return set_persona_fame(subject, subject.fame_points + fame_gain_for(subject, bump))
 
 
 def apply_spread_prestige_bump(

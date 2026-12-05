@@ -65,6 +65,7 @@ _CATEGORY_DESCRIPTIONS = {
         "Percent change to reputation lost with societies and organizations. A loss "
         "never becomes a gain."
     ),
+    "fame_gain": "Percent change to fame a character gains. Fame lost is never scaled.",
 }
 
 
