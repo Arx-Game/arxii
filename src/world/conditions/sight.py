@@ -7,6 +7,7 @@ at a character, calls ``consume_sight`` after it has rendered. ``consume_sight``
 cast sights only.
 """
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -21,25 +22,35 @@ if TYPE_CHECKING:
 
 
 def active_sight(sheet: "CharacterSheet") -> ActiveSight:
-    """The sights up on ``sheet`` now. A pure read: nothing is removed.
+    """The sights up on ``sheet`` now. A pure read: nothing is removed."""
+    return active_sights([sheet.pk]).get(sheet.pk, ActiveSight())
 
-    Suppressed, resolved and expired instances are left out. An expired sight stays in
-    the table until the scheduler removes it, so the expiry is checked here.
+
+def active_sights(sheet_ids: Iterable[int]) -> dict[int, ActiveSight]:
+    """The sights up on each of ``sheet_ids`` now, in one query. A pure read.
+
+    Only a sheet with a sight up is in the answer. Suppressed, resolved and expired
+    instances are left out. An expired sight stays in the table until the scheduler
+    removes it, so the expiry is checked here.
     """
     now = timezone.now()
-    instances = []
-    best: dict[SightGrant, int | None] = {}
-    for instance in active_condition_instances_by_sheet([sheet.pk]):
+    up: dict[int, list[ConditionInstance]] = {}
+    for instance in active_condition_instances_by_sheet(sheet_ids):
         if instance.resolved_at is not None:
             continue
         if instance.expires_at is not None and instance.expires_at <= now:
             continue
-        grants = sight_grants(instance.condition)
-        if not grants:
-            continue
-        instances.append(instance)
+        if sight_grants(instance.condition):
+            up.setdefault(instance.target_id, []).append(instance)
+    return {sheet_id: _sight_of(instances) for sheet_id, instances in up.items()}
+
+
+def _sight_of(instances: list["ConditionInstance"]) -> ActiveSight:
+    """One character's sight conditions, read at the best success level per grant."""
+    best: dict[SightGrant, int | None] = {}
+    for instance in instances:
         level = instance.cast_success_level
-        for grant in grants:
+        for grant in sight_grants(instance.condition):
             held = best.get(grant)
             if grant not in best or (level is not None and (held is None or level > held)):
                 best[grant] = level

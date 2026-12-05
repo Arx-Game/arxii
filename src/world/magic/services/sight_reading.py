@@ -218,6 +218,11 @@ def _source(sight: ActiveSight, grant: SightGrant) -> ConditionInstance | None:
     return best
 
 
+def reads_perks(sight: ActiveSight) -> bool:
+    """Whether a sight up reads the perks a persona shows."""
+    return _source(sight, SightGrant.PERKS) is not None
+
+
 def _reveal(
     sight: ActiveSight, viewer_sheet: CharacterSheet, target_sheet: CharacterSheet
 ) -> AppearanceReveal:
@@ -262,7 +267,7 @@ def read_with_sight(
         ]
 
     perks = []
-    if _source(sight, SightGrant.PERKS) is not None:
+    if reads_perks(sight):
         persona = _presented_persona(target_sheet)
         if persona is not None:
             perks = shown_perk_text(persona, persona.name, persona_pronouns(persona)).sight_lines

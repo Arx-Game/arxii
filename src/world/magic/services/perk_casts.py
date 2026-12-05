@@ -18,10 +18,9 @@ both reach the cast:
 appends them to the technique's own before resolving damage. There is no cast-time damage seam
 (standalone casts deal no damage).
 
-The cosmetic "- <snippet>" clause of the cast line is :func:`resolve_perk_snippet`, shared by
-the non-combat cast pose (``world/scenes/cast_services.py``) and the combat OUTCOME narration
-(``pc_broadcast``). It is the staff ``sight_text`` of the costliest perk, never the
-player's own text, because the whole room reads it.
+No perk text is on the cast line the room reads (#5403). :func:`tell_perk_sights_of_cast`
+tells it privately to each onlooker whose magical sight reads perks, from the non-combat cast
+(``world/scenes/cast_services.py``) and the combat action line (``pc_broadcast``).
 
 A perk is active under the rule in ``world.magic.services.perks``; a refunded, inactive or
 retired-thread perk adds nothing. The thread is found through the cached ``character.threads``
@@ -31,14 +30,18 @@ the next cast.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
+
+from django.db import transaction
 
 from world.conditions.consent import NudgeOffer
 from world.conditions.constants import NudgeSource
+from world.conditions.sight import active_sights
 from world.magic.constants import TargetKind
 from world.magic.models.perks import ThreadPerkAppliedCondition, ThreadPerkDamageProfile
 from world.magic.services.condition_application import apply_technique_conditions
-from world.magic.services.perks import active_perk_holdings
+from world.magic.services.perks import active_perk_holdings, persona_pronouns, shown_perk_text
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -46,6 +49,9 @@ if TYPE_CHECKING:
     from world.conditions.types import AppliedConditionResult, CastApplied
     from world.magic.models.perks import ThreadPerkHolding
     from world.magic.models.techniques import Technique
+    from world.magic.services.cast_observation import CastAudience
+    from world.magic.types.perks import PerkSightLine
+    from world.scenes.models import Persona, Scene
 
 
 def _active_holdings(character, technique: Technique) -> list[ThreadPerkHolding]:
@@ -110,22 +116,75 @@ def perk_damage_profiles(character, technique: Technique) -> list:
     return [row for h in holdings for row in by_perk.get(h.perk_id, ())]
 
 
-def resolve_perk_snippet(character, technique: Technique) -> str | None:
-    """Return the staff narration snippet of the costliest active perk that has one, or None.
+def tell_perk_sights_of_cast(
+    *,
+    caster_persona: Persona,
+    technique: Technique,
+    audience: CastAudience,
+    location: ObjectDB | None,  # noqa: OBJECTDB_PARAM - any room may host a cast
+    scene: Scene | None,
+) -> None:
+    """Tell each onlooker whose sight reads perks what this cast's perks show (#5403).
 
-    Cost is ``points_spent``; a tie goes to the perk whose name sorts first. The snippet is the
-    perk's staff ``sight_text`` and never the player's custom text, since the room reads
-    it. Shared by both cast paths: non-combat (``world/scenes/cast_services.py``) and combat
-    (``pc_broadcast``).
+    Only the perks on the technique's thread that are active and switched on for
+    ``caster_persona`` are told, under their staff names. Only a viewer who can attribute the
+    cast is told: everyone in ``location`` for an overt cast, ``audience.full`` for a
+    concealed one. The caster is not told, and no sight is used up.
+
+    Each viewer gets one private line after the cast commits, so it follows the cast's own
+    line. The player's words are joined as plain text and never run or formatted. A technique
+    with no thread costs no query.
 
     Args:
-        character: The casting game Character (not CharacterSheet).
-        technique: The technique being cast.
+        caster_persona: The persona the cast line names.
+        technique: The technique that was cast.
+        audience: Who perceived the cast, from ``resolve_cast_audience``.
+        location: The room the cast line was heard in.
+        scene: The scene the cast line belongs to.
     """
-    with_snippet = [h for h in _active_holdings(character, technique) if h.perk.sight_text]
-    if not with_snippet:
-        return None
-    return min(with_snippet, key=lambda h: (-h.points_spent, h.perk.name)).perk.sight_text
+    lines = _cast_sight_lines(caster_persona, technique)
+    if not lines:
+        return
+    if audience.concealed:
+        onlookers = [persona.character_sheet.character for persona in audience.full]
+    elif location is not None:
+        onlookers = location.contents
+    else:
+        return
+    # CharacterSheet shares ObjectDB's pk; an object with no sheet bears no condition.
+    viewers = {obj.pk: obj for obj in onlookers if obj.pk != caster_persona.character_sheet_id}
+    from world.magic.services.sight_reading import reads_perks  # noqa: PLC0415
+    from world.scenes.interaction_services import narrate_privately  # noqa: PLC0415
+
+    text = _sight_message(caster_persona.name, lines)
+    for sheet_id, sight in active_sights(viewers).items():
+        if reads_perks(sight):
+            transaction.on_commit(partial(narrate_privately, viewers[sheet_id], text, scene=scene))
+
+
+def _cast_sight_lines(caster_persona: Persona, technique: Technique) -> list[PerkSightLine]:
+    """What a sight reads of the perks this cast carries, for the persona the cast shows."""
+    holdings = _active_holdings(caster_persona.character_sheet.character, technique)
+    if not holdings:
+        return []
+    return shown_perk_text(
+        caster_persona,
+        caster_persona.name,
+        persona_pronouns(caster_persona),
+        thread_id=holdings[0].thread_id,
+    ).sight_lines
+
+
+def _sight_message(name: str, lines: list[PerkSightLine]) -> str:
+    """The persona's name, then each perk as a look with a sight lists it."""
+    from flows.object_states.character_look import SIGHT_TEXT_LABEL  # noqa: PLC0415
+
+    rows = [name]
+    for perk in lines:
+        rows.append(perk.staff_name)
+        if perk.line:
+            rows.append(f"{SIGHT_TEXT_LABEL} {perk.line}")
+    return "\n".join(rows)
 
 
 def perk_offering_condition(character, technique: Technique, condition_id: int) -> str | None:

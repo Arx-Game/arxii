@@ -810,9 +810,11 @@ gate on which perks open at which thread depth.
 - **Combat damage seam (#1728):** `perk_damage_profiles(character, technique)` returns the
   active perks' `ThreadPerkDamageProfile` rows; `CombatTechniqueResolver._apply_damage`
   (`world/combat/services.py`) appends them to the technique's own profiles before resolving.
-- **Narration:** `resolve_perk_snippet(character, technique)` is the cosmetic clause of the
-  costliest active perk with a `sight_text`, shared by the non-combat cast pose
-  (`render_cast_outcome_narration`, `narration.py`) and the combat OUTCOME narration.
+- **What a sight reads of a cast (#5403):** the cast line carries no perk text.
+  `tell_perk_sights_of_cast` (called by the non-combat cast and by the combat action line)
+  privately tells each onlooker whose magical sight reads perks the staff name and sight text
+  of the perks on the technique's thread that are switched on for the persona shown. A viewer
+  who cannot attribute the cast is told nothing, and the sight is not used up.
   `costliest_active_perk` names that perk beside the technique on the spellbook and the sheet
   (`technique_signature_payload`, `services/technique_forms.py`; the payload keys keep the
   word signature).

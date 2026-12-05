@@ -4,10 +4,12 @@ Two readers move from the older picks and signatures to the perks a thread holds
 
 * The cast. Ysmay's technique thread holds two perks and Hobb's holds none. Each casts the
   same technique on themself through the web cast endpoint. Ysmay's cast adds up both perks'
-  intensity (3 and 4, so her cast opens 7 above Hobb's), lands both perks' conditions on
-  her, and ends its pose with the staff snippet of the costlier perk (the one that cost 5
-  points), never the other perk's snippet and never the words she wrote for her own perk.
-  Hobb's cast is the technique's own intensity and carries no snippet.
+  intensity (3 and 4, so her cast opens 7 above Hobb's) and lands both perks' conditions on
+  her. Neither pose carries any perk text.
+* What a sight reads of a cast (#5403). Wren casts a sight that reads perks; Hobb casts none.
+  Ysmay has switched one of her two perks on for the persona she shows. When she casts, Wren
+  alone is privately told that perk's staff name and sight text, and the sight stays up, so
+  the next cast tells Wren again. A cast Wren cannot attribute tells Wren nothing.
 * A vow's added effect. Ysmay and Hobb hold one Durance vow with a base row that dazes a held
   enemy and a row on the perk "Binding Grip" that also slows it. The row on the perk applies
   only while Ysmay's thread holds Binding Grip and it is active: the row is off while the
@@ -38,7 +40,9 @@ from world.magic.factories import (
     CharacterResonanceFactory,
     GiftFactory,
     ResonanceFactory,
+    TechniqueAppliedConditionFactory,
     TechniqueFactory,
+    TechniqueStyleFactory,
     ThreadFactory,
     ThreadPerkAppliedConditionFactory,
     ThreadPerkFactory,
@@ -93,9 +97,9 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
             level=10,
             name="Strand",
         )
-        costly = self.perk("<costly perk>", delta=3, snippet="<costly snippet>", mark=self.mark_a)
-        cheap = self.perk("<cheap perk>", delta=4, snippet="<cheap snippet>", mark=self.mark_b)
-        ThreadPerkHoldingFactory(
+        costly = self.perk("<costly perk>", delta=3, sight="<costly sight>", mark=self.mark_a)
+        cheap = self.perk("<cheap perk>", delta=4, sight="<cheap sight>", mark=self.mark_b)
+        self.costly_holding = ThreadPerkHoldingFactory(
             thread=thread,
             perk=costly,
             points_spent=5,
@@ -119,8 +123,8 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
         return character
 
     @staticmethod
-    def perk(name: str, *, delta: int, snippet: str, mark):
-        perk = ThreadPerkFactory(name=name, flat_intensity_delta=delta, sight_text=snippet)
+    def perk(name: str, *, delta: int, sight: str, mark):
+        perk = ThreadPerkFactory(name=name, flat_intensity_delta=delta, sight_text=sight)
         ThreadPerkAppliedConditionFactory(
             perk=perk,
             condition=mark,
@@ -131,7 +135,7 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
         )
         return perk
 
-    def cast(self, character) -> dict:
+    def cast(self, character, technique=None) -> dict:
         with (
             force_check_outcome(CheckOutcome.objects.get(name="Success")),
             self.captureOnCommitCallbacks(execute=True),
@@ -141,7 +145,7 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
                 {
                     "scene": self.scene.pk,
                     "initiator_persona": character.sheet_data.primary_persona.pk,
-                    "technique_id": self.technique.pk,
+                    "technique_id": (technique or self.technique).pk,
                 },
                 format="json",
             )
@@ -169,17 +173,75 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
         for mark in (self.mark_a, self.mark_b):
             self.assertFalse(get_active_conditions(self.hobb, condition=mark).exists())
 
-    def test_the_pose_carries_the_costlier_perks_snippet_and_none_of_her_own_words(self) -> None:
+    def test_the_pose_carries_no_perk_text(self) -> None:
         cast = self.cast(self.ysmay)
         pose = Interaction.objects.get(pk=cast["outcome_interaction"]).content
 
-        self.assertIn("<costly snippet>", pose)
-        self.assertNotIn("<cheap snippet>", pose)
-        self.assertNotIn("<her own words>", pose)
-        self.assertNotIn("<her own name>", pose)
+        for hidden in ("sight>", "perk>", "<her own words>", "<her own name>"):
+            self.assertNotIn(hidden, pose)
 
-        hobbs = Interaction.objects.get(pk=self.cast(self.hobb)["outcome_interaction"]).content
-        self.assertNotIn("snippet>", hobbs)
+    def sight_holder(self):
+        """Wren, who has cast a sight that reads perks."""
+        wren = self.caster("Wren")
+        sight = TechniqueFactory(
+            gift=GiftFactory(),
+            intensity=20,
+            control=40,
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(),
+        )
+        TechniqueAppliedConditionFactory(
+            technique=sight,
+            condition=ConditionTemplateFactory(name="<perk sight>", sight_reads_perks=True),
+            target_kind=ConditionTargetKind.SELF,
+            minimum_success_level=0,
+        )
+        grant_technique(wren.sheet_data.primary_persona, sight)
+        self.cast(wren, sight)
+        return wren
+
+    def switch_the_costly_perk_on(self) -> None:
+        result = self.web(
+            self.ysmay,
+            "show_thread_perk",
+            holding_id=self.costly_holding.pk,
+            persona_id=self.ysmay.sheet_data.primary_persona.pk,
+            shown=True,
+        ).detail
+        self.assertTrue(result.success, result.message)
+
+    def test_a_perk_sight_reads_the_switched_on_perk_in_private_each_cast(self) -> None:
+        wren = self.sight_holder()
+        self.switch_the_costly_perk_on()
+        self.watch(wren, self.hobb, self.ysmay)
+        name = self.ysmay.sheet_data.primary_persona.name
+        told = f"{name}\n<costly perk>\nSight text: <costly sight>"
+
+        self.cast(self.ysmay)
+        self.assertEqual(self.shown_rows(wren, "<costly perk>"), [told])
+        for other in (self.hobb, self.ysmay):
+            self.assertNotShownRow(other, "<costly sight>")
+        for hidden in ("<cheap", "<her own"):
+            self.assertNotShownRow(wren, hidden)
+
+        # Reading the cast does not use the sight up.
+        self.cast(self.ysmay)
+        self.assertEqual(self.shown_rows(wren, "<costly perk>"), [told, told])
+
+    def test_a_cast_the_sight_holder_cannot_attribute_tells_nothing(self) -> None:
+        wren = self.sight_holder()
+        self.switch_the_costly_perk_on()
+        # A concealing style and no detection check authored: nobody can name the caster.
+        gift = self.technique.gift
+        gift.style = TechniqueStyleFactory(name="<veiled>", cast_concealment=3)
+        gift.save(update_fields=["style"])
+        self.watch(wren)
+
+        self.cast(self.ysmay)
+
+        self.assertNotShownRow(wren, "<costly")
 
 
 class AVowEffectRowAppliesOnlyWhileItsPerkIsActive(VowHoldFixture):

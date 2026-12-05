@@ -22,20 +22,18 @@ def render_cast_outcome_narration(  # noqa: PLR0913 - stable caller signature
     success_level: int,  # noqa: ARG001  (reserved for future verb tuning)
     power_ledger: PowerLedger | None = None,
     fizzle_note: str | None = None,
-    signature_snippet: str | None = None,
     price_snippet: str | None = None,
 ) -> str:
     """One-line deterministic narration for a standalone scene cast. Pure.
 
     ``price_snippet`` (#4099), when supplied, appends the caster's chosen price's
-    cosmetic "— <snippet>" clause after the signature clause.
+    cosmetic "— <snippet>" clause after the power clause.
     """
     clause = power_outcome_clause(power_ledger)
-    sig = signature_clause(signature_snippet)
-    price = signature_clause(price_snippet)  # the same cosmetic "(em dash) <line>" clause shape
+    price = signature_clause(price_snippet)
     target_part = f" at {target_label}" if target_label else ""
     head = f"{actor_label} casts {technique_name}{target_part}: {outcome_label}"
-    suffix_parts = [c for c in (clause, sig, price) if c]
+    suffix_parts = [c for c in (clause, price) if c]
     base = f"{head} {' '.join(suffix_parts)}." if suffix_parts else f"{head}."
     return f"{base} {fizzle_note}" if fizzle_note else base
 
@@ -75,10 +73,10 @@ def render_vague_cast_narration(effect_line: str = "") -> str:
 
 
 def signature_clause(snippet: str | None) -> str:
-    """Build a cosmetic em-dash clause from an already-resolved signature snippet.
+    """Build a cosmetic em-dash clause from an already-resolved snippet.
 
     Returns ``""`` when ``snippet`` is falsy. The snippet is pre-resolved by the
-    caller (``create_cast_outcome_pose``) so this function stays pure / ORM-free.
+    caller (a chosen price's line) so this function stays pure / ORM-free.
 
     Examples::
 

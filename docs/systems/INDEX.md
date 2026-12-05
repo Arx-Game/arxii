@@ -433,7 +433,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     (the only writer of perk conditions), `perk_points`, `resonance_points`,
     `active_perk_holdings`, `thread_perk_listing`, `held_perks_for_sheet`. Cast wiring
     (`services/perk_casts.py`): `perk_intensity_delta`, `apply_perk_conditions` (shared
-    `apply_technique_conditions` seam), `perk_damage_profiles`, `resolve_perk_snippet`.
+    `apply_technique_conditions` seam), `perk_damage_profiles`, `tell_perk_sights_of_cast`
+    (the private line a perk-reading sight gets on a cast, #5403).
     Effect lines: `services/perk_effects.py` `perk_effect_lines`. Requirements: a fifth unlock
     target `thread_perk`, `check_requirements_for_thread_perk`. Actions: `buy_thread_perk` /
     `refund_thread_perk` / `rename_thread_perk` (`actions/definitions/thread_perks.py`).

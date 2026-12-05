@@ -1104,7 +1104,13 @@ def _upgraded_chain(
     return chain
 
 
-def shown_perk_text(persona: Persona, name: str, pronouns: PronounsData | None) -> ShownPerkText:
+def shown_perk_text(
+    persona: Persona,
+    name: str,
+    pronouns: PronounsData | None,
+    *,
+    thread_id: int | None = None,
+) -> ShownPerkText:
     """What the perks switched on for ``persona`` add to a look and to a magical sight.
 
     Only held and active perks switched on for this persona count. Each line is the player's,
@@ -1114,20 +1120,20 @@ def shown_perk_text(persona: Persona, name: str, pronouns: PronounsData | None) 
     never the player's name or description.
 
     ``name`` is the persona's presented name and ``pronouns`` those it goes by (None means
-    they/them/their). A persona with nothing switched on costs one query.
+    they/them/their). ``thread_id`` keeps only the perks held on that thread. A persona with
+    nothing switched on costs one query.
     """
     shown = set(
         ThreadPerkShown.objects.filter(persona=persona).values_list("holding_id", flat=True)
     )
     if not shown:
         return ShownPerkText()
-    holdings = list(
-        ThreadPerkHolding.objects.filter(
-            thread__owner_id=persona.character_sheet_id, thread__retired_at__isnull=True
-        )
-        .held()
-        .select_related("thread__resonance", "perk")
+    held = ThreadPerkHolding.objects.filter(
+        thread__owner_id=persona.character_sheet_id, thread__retired_at__isnull=True
     )
+    if thread_id is not None:
+        held = held.filter(thread_id=thread_id)
+    holdings = list(held.held().select_related("thread__resonance", "perk"))
     active = {
         (rows[0].thread_id, perk_id)
         for rows, perk_ids in _active_by_thread_batched(holdings)

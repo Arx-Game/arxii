@@ -101,10 +101,7 @@ class PerkCombatDamageE2ETests(TestCase):
 
 
 class PerkCombatNarrationE2ETests(TestCase):
-    """The combat OUTCOME narration surfaces a held perk's cosmetic clause.
-
-    #1728, Task 3.
-    """
+    """The combat OUTCOME narration carries no perk text (#5403)."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -112,8 +109,8 @@ class PerkCombatNarrationE2ETests(TestCase):
             min_success_level=2, multiplier=Decimal("1.00"), label="Full"
         )
 
-    def test_held_perk_appends_its_clause_to_combat_narration(self) -> None:
-        """A cast with a held perk has a combat OUTCOME broadcast that ends with "— <snippet>"."""
+    def test_held_perk_adds_no_text_to_combat_narration(self) -> None:
+        """A cast with a held perk has a combat OUTCOME broadcast without its sight text."""
         from world.combat.services import _resolve_pc_action
 
         participant, action, opponent, _anima, technique, _room = _setup_pc_attacking_mook(
@@ -151,9 +148,8 @@ class PerkCombatNarrationE2ETests(TestCase):
             persona__name="Narrator", mode=InteractionMode.OUTCOME
         ).latest("timestamp")
 
-        self.assertIn(
-            "— webs of shimmering silk unfurl",
+        self.assertNotIn(
+            "webs of shimmering silk unfurl",
             narration.content,
-            "Combat OUTCOME narration must surface the perk's cosmetic snippet, "
-            f"got: {narration.content!r}",
+            f"Combat OUTCOME narration must carry no perk text, got: {narration.content!r}",
         )

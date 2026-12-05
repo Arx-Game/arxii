@@ -2015,7 +2015,7 @@ and `VowStatScaling` stayed valid; natural key is `name`; credited content; disc
 | `value`, `ThreadPerkLimit` rows | The cost is `perk_cost(perk)`, never stored: `price_for(value, limits)`, the same formula vow picks used. A perk with no limits costs its value. |
 | `requires` (self FK, PROTECT) | A perk the thread must already hold. An upgrade names the earlier perk here; staff set the upgrade's value to the extra it adds. A perk cannot require itself. |
 | `condition_template` (one-to-one) | The condition put on the holder while the perk is active. One perk per template. |
-| `flat_intensity_delta`, `sight_text`, `ThreadPerkDamageProfile`, `ThreadPerkAppliedCondition` | The cast payload a perk on a technique thread carries. `sight_text` (was `narrative_snippet`, #5403) is staff text a cast line still shows the room. |
+| `flat_intensity_delta`, `sight_text`, `ThreadPerkDamageProfile`, `ThreadPerkAppliedCondition` | The cast payload a perk on a technique thread carries. `sight_text` (was `narrative_snippet`, #5403) is staff text a magical sight reads, on a look and privately on a cast; no cast line shows it. |
 | `look_text`, `ThreadPerkHolding.custom_look_text` / `custom_sight_text`, `ThreadPerkShown` | Storage for how a perk looks (#5403): staff and player lines for the eye and for magical sight, and the personas a held perk is switched on for. |
 | `creation_point_cost`, `discovery_achievement`, `codex_entry` | Creation points to take it in character creation (blank means not offered there), the achievement fired for the first holder, and the codex entry a holder learns of. |
 | Requirement rows | `AbstractUnlockRequirement` has a fifth target, `thread_perk`, so every requirement kind can gate a perk (see `docs/systems/progression.md`). A perk with an unmet requirement is hidden from the player. |
@@ -2119,9 +2119,13 @@ technique's thread (see "Thread perks' cast payload" in `src/world/magic/CLAUDE.
 profiles, `apply_perk_conditions` applies every applied condition through the shared
 `apply_technique_conditions` seam (so the consent check still runs, and the offer line reads
 "Their perk {name} also offers ..." via `NudgeSource.THREAD_PERK`), `perk_offering_condition`
-reads back which perk offered a held condition, and `resolve_perk_snippet` returns the staff
-`sight_text` of the costliest active perk (cost is `points_spent`; never her own text,
-because the room reads the cast line). Effect rows authored on a sub-role with no `focus_pick`
+reads back which perk offered a held condition. `tell_perk_sights_of_cast` (#5403) puts no
+perk text on the cast line: after the cast commits it sends one private line
+(`narrate_privately`) to each onlooker who can attribute the cast and whose sight reads perks
+(`sight_reading.reads_perks`, over `conditions.sight.active_sights`), holding the persona's
+name and, for each perk on the technique's thread that is switched on for that persona, the
+staff name and the filled sight text (`shown_perk_text(..., thread_id=)`). The caster is not
+told and no sight is used up. Effect rows authored on a sub-role with no `focus_pick`
 already reach every member who holds that sub-role, which is how staff give a perk outright.
 
 **Requirements.** `check_requirements_for_thread_perk(character, perk)`
@@ -6961,8 +6965,8 @@ No observer receives more than one pose, and no tier is told strictly less than 
 that rolled worse — the `vague` line folds the effect in rather than replacing it.
 `render_unattributed_action_narration` / `render_unattributed_cast_narration` build the
 unattributed line, and deliberately carry **none** of the attributed line's suffix
-clauses: the perk clause (`resolve_perk_snippet`) is the caster's personal flourish (#1728) and the single
-strongest attribution tell there is, the power clause names "the working"/"the ward"
+clauses: the price clause is the cost the caster chose for the technique (#4099), a personal
+attribution tell, the power clause names "the working"/"the ward"
 (telling an `effect_only` observer that magic was involved), and the synergy clause
 narrates condition interplay that reads as authored magic.
 

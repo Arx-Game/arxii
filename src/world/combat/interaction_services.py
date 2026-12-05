@@ -451,7 +451,6 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
     target_label: str | None,
     outcome: ActionOutcome,
     power_ledger: PowerLedger | None = None,
-    signature_snippet: str | None = None,
     price_snippet: str | None = None,
     interaction_result: DamageInteractionResult | None = None,
     hit_text: str = "",
@@ -472,11 +471,6 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
     for clean penetration, or "— the place’s resonance swells the working" for
     an environment amplification. Combo and non-magic paths pass ``None`` and
     get no clause, preserving backward compatibility.
-
-    When ``signature_snippet`` is supplied (the caster's technique thread holds
-    an active thread perk with a snippet, #1728, #4458), its cosmetic "— <snippet>" clause is
-    appended alongside the power clause — the combat-narration sibling of
-    ``render_cast_outcome_narration``'s signature handling.
 
     When ``price_snippet`` is supplied (the caster's hold carries a chosen PRICE,
     #4099), its cosmetic "— <snippet>" clause is appended alongside the others —
@@ -519,10 +513,9 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
         return f"{actor_label} uses {technique_name}."
 
     power_clause = power_outcome_clause(power_ledger)
-    sig_clause = signature_clause(signature_snippet)
     price_clause_text = signature_clause(price_snippet)
     synergy = synergy_clause(interaction_result)
-    suffix_parts = [c for c in (power_clause, sig_clause, price_clause_text, synergy) if c]
+    suffix_parts = [c for c in (power_clause, price_clause_text, synergy) if c]
     suffix = " ".join(suffix_parts)
 
     # Targeted action with no damage and no wounds → miss (or warded bounce).
@@ -591,8 +584,8 @@ def render_unattributed_action_narration(
     Deliberately carries **none** of the three suffix clauses the attributed line
     appends, each of which would give the game away:
 
-    * the signature clause is the caster's personal flourish — the single strongest
-      attribution tell there is (#1728);
+    * the price clause is the cost this caster chose for the technique — a personal
+      attribution tell (#4099);
     * the power clause names "the working" / "the ward", telling an observer at this
       tier that magic was involved when the whole point is that they cannot tell;
     * the synergy clause narrates condition interplay that reads as authored magic.

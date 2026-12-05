@@ -526,10 +526,11 @@ def _probe_perks_that_do_nothing() -> ProbeResult:
     * its condition has a mechanic ``inspect_condition_template`` recognises (a modifier,
       capability, resistance, damage, check or resonance effect, a stage, a trigger and so
       on), which ``sync_thread_perks`` puts on the holder while the perk is active;
-    * it carries a cast payload (a non-zero intensity change, a cast line, a damage profile
-      or an applied condition), counted only for a perk that can sit on a technique thread
-      (a perk with no thread kind, or the technique kind), since a cast payload is read for
-      technique threads alone (``perk_casts._active_holdings``).
+    * it carries a cast payload (a non-zero intensity change, a sight text a magical sight
+      reads off the cast, a damage profile or an applied condition), counted only for a perk
+      that can sit on a technique thread (a perk with no thread kind, or the technique kind),
+      since a cast payload is read for technique threads alone
+      (``perk_casts._active_holdings``).
 
     A condition with no recognised mechanic does not count. The prefetches and the vow
     checks are a fixed number of queries however many perks there are.

@@ -9,7 +9,7 @@ on top of the technique's own payload:
   path);
 - the perk's ``flat_intensity_delta`` folds into the resolved cast intensity via
   ``use_technique(power_intensity_bonus=...)``;
-- the perk's staff ``sight_text`` ends the outcome pose.
+- the perk's staff ``sight_text`` is never on the outcome pose (#5403).
 
 The landing test forces a deterministic successful resolution (the per-character
 magic check otherwise botches ~half the time — see ``test_dispel_cast_e2e``). It
@@ -188,10 +188,10 @@ class PerkCastFastTests(PerkCastMixin):
 
 
 class PerkCastNarrationTests(PerkCastMixin):
-    """Cosmetic perk narration on the cast outcome pose (SQLite-fast, deterministic)."""
+    """No perk text on the cast outcome pose (SQLite-fast, deterministic)."""
 
-    def test_perk_narration_contains_snippet(self):
-        """The cast outcome pose text contains the perk's sight_text."""
+    def test_the_pose_carries_no_sight_text(self):
+        """The cast outcome pose never carries the perk's sight_text."""
         technique, _perk = self._hold_perk(sight_text="spectral webs shimmer through the air")
         cast = request_technique_cast(
             scene=self.scene,
@@ -199,10 +199,10 @@ class PerkCastNarrationTests(PerkCastMixin):
             technique=technique,
         )
         self.assertIsNotNone(cast.outcome_interaction)
-        self.assertIn(
+        self.assertNotIn(
             "spectral webs shimmer through the air",
             cast.outcome_interaction.content,
-            "The outcome pose must contain the perk's sight_text.",
+            "The outcome pose must not contain the perk's sight_text.",
         )
 
     def test_technique_without_a_perk_has_no_perk_snippet_in_pose(self):

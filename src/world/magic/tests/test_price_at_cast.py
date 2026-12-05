@@ -108,18 +108,17 @@ class PriceDecisionTests(TestCase):
 
 
 class PriceNarrationRenderTests(TestCase):
-    def test_price_clause_follows_the_signature_clause(self) -> None:
+    def test_price_clause_follows_the_outcome(self) -> None:
         line = render_cast_outcome_narration(
             actor_label="Kira",
             technique_name="Winterbite",
             target_label=None,
             outcome_label="Success",
             success_level=1,
-            signature_snippet="a chill rides her voice",
             price_snippet="frost blooms white across her hand",
         )
         self.assertIn("Kira casts Winterbite", line)
-        self.assertLess(line.index("a chill rides"), line.index("frost blooms white"))
+        self.assertLess(line.index("Success"), line.index("frost blooms white"))
 
 
 class PriceCombatNarrationRenderTests(TestCase):

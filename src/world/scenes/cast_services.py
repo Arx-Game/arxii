@@ -378,12 +378,6 @@ def create_cast_outcome_pose(  # noqa: PLR0913 - all params describe one pose; c
     outcome_label = check_result.outcome_name if check_result is not None else "Unknown"
     success_level = check_result.success_level if check_result is not None else 0
 
-    # Thread perk cosmetic (#4458): append the costliest active perk's staff narrative snippet
-    # to the cast-outcome narration.
-    from world.magic.services.perk_casts import resolve_perk_snippet  # noqa: PLC0415
-
-    signature_snippet = resolve_perk_snippet(caster_persona.character_sheet.character, technique)
-
     # Price clause (#4099): the authored cast-narration line of the price THIS cast
     # paid (use_technique's one decision), never the hold's price — a cast that
     # lacked the price's component narrates no cost.
@@ -404,7 +398,6 @@ def create_cast_outcome_pose(  # noqa: PLR0913 - all params describe one pose; c
         success_level=success_level,
         power_ledger=power_ledger,
         fizzle_note=fizzle_note,
-        signature_snippet=signature_snippet,
         price_snippet=price_snippet,
     )
 
@@ -819,6 +812,16 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     )
     request.result_interaction = pose.stored
     request.save(update_fields=["result_interaction"])
+    # #5403: after the pose, so a sight holder reads the cast first.
+    from world.magic.services.perk_casts import tell_perk_sights_of_cast  # noqa: PLC0415
+
+    tell_perk_sights_of_cast(
+        caster_persona=caster_persona,
+        technique=technique,
+        audience=audience,
+        location=scene.room,
+        scene=scene,
+    )
     # #3771: after the pose, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
 
