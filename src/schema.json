@@ -68464,6 +68464,36 @@ components:
             The picks waiting for the poser, shown only to the endorser, the poser, the scene's
             GM and staff (#5327), from the one builder the live frame shares.
           readOnly: true
+        pending_actions:
+          type: array
+          items:
+            type: object
+            description: |-
+              An action a pose's writer is trying on someone, waiting for the target's answer (#5381).
+
+              The action's name and the target as this viewer knows them, and ``line``, the sentence
+              a reader is shown. Nothing else of the request is here: no difficulty and nothing of
+              its check context. Built by ``world.scenes.pending_actions.pending_actions_payload``.
+            properties:
+              action_name:
+                type: string
+              target_name:
+                type: string
+              line:
+                type: string
+            required:
+            - action_name
+            - line
+            - target_name
+          description: |-
+            The actions this pose's writer is trying on someone, still unanswered (#5381).
+
+            One line each, "<Actor> is trying <Action> on <target>.", with the target named as
+            this viewer knows them and the actor as this row names them. It says nothing else
+            of the request. A request whose result is not posed to the room is never listed,
+            and a reader who is not signed in gets none. One builder decides
+            (``world.scenes.pending_actions``).
+          readOnly: true
         check_context:
           type: object
           nullable: true
@@ -68565,6 +68595,7 @@ components:
       - line
       - my_pose_endorsement
       - narrates
+      - pending_actions
       - pending_picks
       - persona
       - place_name
@@ -68985,6 +69016,36 @@ components:
             The picks waiting for the poser, shown only to the endorser, the poser, the scene's
             GM and staff (#5327), from the one builder the live frame shares.
           readOnly: true
+        pending_actions:
+          type: array
+          items:
+            type: object
+            description: |-
+              An action a pose's writer is trying on someone, waiting for the target's answer (#5381).
+
+              The action's name and the target as this viewer knows them, and ``line``, the sentence
+              a reader is shown. Nothing else of the request is here: no difficulty and nothing of
+              its check context. Built by ``world.scenes.pending_actions.pending_actions_payload``.
+            properties:
+              action_name:
+                type: string
+              target_name:
+                type: string
+              line:
+                type: string
+            required:
+            - action_name
+            - line
+            - target_name
+          description: |-
+            The actions this pose's writer is trying on someone, still unanswered (#5381).
+
+            One line each, "<Actor> is trying <Action> on <target>.", with the target named as
+            this viewer knows them and the actor as this row names them. It says nothing else
+            of the request. A request whose result is not posed to the room is never listed,
+            and a reader who is not signed in gets none. One builder decides
+            (``world.scenes.pending_actions``).
+          readOnly: true
         check_context:
           type: object
           nullable: true
@@ -69081,6 +69142,7 @@ components:
       - line
       - my_pose_endorsement
       - narrates
+      - pending_actions
       - pending_picks
       - persona
       - place_name
@@ -101640,7 +101702,9 @@ components:
         the scene, the check and its result where there was a roll, and the player's note.
 
         A tag on an interaction with no roll has no check and no result. The entries are named
-        as they read now.
+        as they read now. The check is named from ``TaggedCheck.rolled_check``: the record's
+        own check, because a cast in a scene and a mission step store no roll, and the stored
+        roll's check where the record names none.
       properties:
         id:
           type: integer

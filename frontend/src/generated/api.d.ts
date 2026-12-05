@@ -38938,6 +38938,20 @@ export interface components {
         mine: boolean;
         can_answer: boolean;
       }[];
+      /**
+       * @description The actions this pose's writer is trying on someone, still unanswered (#5381).
+       *
+       *     One line each, "<Actor> is trying <Action> on <target>.", with the target named as
+       *     this viewer knows them and the actor as this row names them. It says nothing else
+       *     of the request. A request whose result is not posed to the room is never listed,
+       *     and a reader who is not signed in gets none. One builder decides
+       *     (``world.scenes.pending_actions``).
+       */
+      readonly pending_actions: {
+        action_name: string;
+        target_name: string;
+        line: string;
+      }[];
       readonly check_context: {
         tagged_check_id: number | null;
         tags: {
@@ -39215,6 +39229,20 @@ export interface components {
         endorser_name: string;
         mine: boolean;
         can_answer: boolean;
+      }[];
+      /**
+       * @description The actions this pose's writer is trying on someone, still unanswered (#5381).
+       *
+       *     One line each, "<Actor> is trying <Action> on <target>.", with the target named as
+       *     this viewer knows them and the actor as this row names them. It says nothing else
+       *     of the request. A request whose result is not posed to the room is never listed,
+       *     and a reader who is not signed in gets none. One builder decides
+       *     (``world.scenes.pending_actions``).
+       */
+      readonly pending_actions: {
+        action_name: string;
+        target_name: string;
+        line: string;
       }[];
       readonly check_context: {
         tagged_check_id: number | null;
@@ -56059,7 +56087,9 @@ export interface components {
      *     the scene, the check and its result where there was a roll, and the player's note.
      *
      *     A tag on an interaction with no roll has no check and no result. The entries are named
-     *     as they read now.
+     *     as they read now. The check is named from ``TaggedCheck.rolled_check``: the record's
+     *     own check, because a cast in a scene and a mission step store no roll, and the stored
+     *     roll's check where the record names none.
      */
     TaggedCheck: {
       readonly id: number;
