@@ -1,9 +1,12 @@
 """Somehow Always Broke: weekly purse-drain snapshot + drain (#2613)."""
 
+from unittest import mock
+
 from django.test import TestCase
 from django.utils import timezone
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.currency import services as currency_services
 from world.currency.models import (
     CurrencyInstrumentDetails,
     CurrencyTransfer,
@@ -11,6 +14,7 @@ from world.currency.models import (
     PurseDrainWeek,
 )
 from world.currency.services import (
+    draw_drain_percent,
     get_or_create_purse,
     run_purse_drains,
     snapshot_purse_drains,
@@ -209,3 +213,175 @@ class PurseDrainTests(TestCase):
             self._make_holder(balance=500)
         with self.assertNumQueries(7):
             snapshot_purse_drains()
+
+
+class RandomWholePurseDrainTests(TestCase):
+    """The two settings of #5381 on a drain.
+
+    The card table's note: "Somehow Always Broke takes a random 1 to 100% each week from the
+    whole purse, that week's income included."
+
+    U-keep: module tests of the weekly drain's two settings; the cron's own journey covers
+    the week.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.season = GameSeason.objects.create(number=1, name="Season 1")
+        cls.week = GameWeek.objects.create(
+            number=1, season=cls.season, is_current=True, started_at=timezone.now()
+        )
+
+    def _make_holder(
+        self,
+        *,
+        balance: int,
+        percent: int = 100,
+        floor: int = 0,
+        is_random: bool = False,
+        takes_whole_purse: bool = False,
+    ):
+        sheet = CharacterSheetFactory()
+        distinction = DistinctionFactory(cost_per_rank=-50, max_rank=1)
+        DistinctionPurseDrain.objects.create(
+            distinction=distinction,
+            drain_percent=percent,
+            floor_coppers=floor,
+            is_random=is_random,
+            takes_whole_purse=takes_whole_purse,
+        )
+        CharacterDistinctionFactory(character=sheet, distinction=distinction)
+        purse = get_or_create_purse(sheet)
+        purse.balance = balance
+        purse.save(update_fields=["balance"])
+        return sheet, purse
+
+    def _balance(self, purse) -> int:
+        purse.refresh_from_db()
+        return purse.balance
+
+    def _row(self, sheet) -> PurseDrainWeek:
+        return PurseDrainWeek.objects.get(character_sheet=sheet, game_week=self.week)
+
+    def _draws(self, *percents: int):
+        """Pin the weekly dice to ``percents``, in order."""
+        return mock.patch.object(currency_services._DRAIN_RNG, "randint", side_effect=percents)
+
+    # --- neither setting: the drain it always was ---
+
+    def test_with_neither_setting_only_the_carried_over_part_is_drained(self) -> None:
+        sheet, purse = self._make_holder(balance=500)
+        snapshot_purse_drains()
+        transfer(amount=300, reason="wages", to_purse=purse)
+        with self._draws() as dice:
+            run_purse_drains()
+
+        self.assertEqual(self._balance(purse), 300)
+        self.assertIsNone(self._row(sheet).percent_drawn)
+        dice.assert_not_called()
+
+    # --- the whole purse ---
+
+    def test_the_whole_purse_includes_the_weeks_income(self) -> None:
+        # 500 carried over and 300 of wages: all 800 goes, where the plain drain left 300.
+        _, purse = self._make_holder(balance=500, takes_whole_purse=True)
+        snapshot_purse_drains()
+        transfer(amount=300, reason="wages", to_purse=purse)
+        run_purse_drains()
+
+        self.assertEqual(self._balance(purse), 0)
+
+    def test_the_whole_purse_at_a_fixed_percent(self) -> None:
+        _, purse = self._make_holder(balance=500, percent=25, takes_whole_purse=True)
+        snapshot_purse_drains()
+        transfer(amount=300, reason="wages", to_purse=purse)
+        run_purse_drains()
+
+        # A quarter of the 800 held: 200.
+        self.assertEqual(self._balance(purse), 600)
+
+    def test_the_floor_still_holds_for_the_whole_purse(self) -> None:
+        _, purse = self._make_holder(balance=500, floor=100, takes_whole_purse=True)
+        snapshot_purse_drains()
+        transfer(amount=300, reason="wages", to_purse=purse)
+        run_purse_drains()
+
+        self.assertEqual(self._balance(purse), 100)
+
+    # --- the random share ---
+
+    def test_a_random_week_takes_the_percent_it_drew(self) -> None:
+        sheet, purse = self._make_holder(balance=500, is_random=True)
+        snapshot_purse_drains()
+        with self._draws(37) as dice:
+            run_purse_drains()
+
+        self.assertEqual(self._balance(purse), 500 - 500 * 37 // 100)
+        self.assertEqual(self._row(sheet).percent_drawn, 37)
+        dice.assert_called_once_with(1, 100)
+
+    def test_the_draw_runs_from_one_to_the_configs_percent(self) -> None:
+        self._make_holder(balance=500, percent=40, is_random=True)
+        snapshot_purse_drains()
+        with self._draws(12) as dice:
+            run_purse_drains()
+
+        dice.assert_called_once_with(1, 40)
+
+    def test_each_holder_draws_their_own_percent(self) -> None:
+        first_sheet, first = self._make_holder(balance=1000, is_random=True)
+        second_sheet, second = self._make_holder(balance=1000, is_random=True)
+        snapshot_purse_drains()
+        with self._draws(10, 90):
+            run_purse_drains()
+
+        drawn = {self._row(first_sheet).percent_drawn, self._row(second_sheet).percent_drawn}
+        self.assertEqual(drawn, {10, 90})
+        self.assertEqual(sorted([self._balance(first), self._balance(second)]), [100, 900])
+
+    def test_a_second_run_of_the_week_does_not_draw_again(self) -> None:
+        _, purse = self._make_holder(balance=500, is_random=True)
+        snapshot_purse_drains()
+        with self._draws(20):
+            run_purse_drains()
+        with self._draws() as dice:
+            run_purse_drains()
+
+        dice.assert_not_called()
+        self.assertEqual(self._balance(purse), 400)
+
+    def test_a_week_that_failed_after_its_draw_keeps_the_percent_it_drew(self) -> None:
+        sheet, purse = self._make_holder(balance=500, is_random=True)
+        snapshot_purse_drains()
+        # The first run draws 20 and then fails before anything is taken.
+        with (
+            self._draws(20),
+            mock.patch.object(currency_services, "transfer", side_effect=RuntimeError("down")),
+        ):
+            run_purse_drains()
+        self.assertEqual(self._balance(purse), 500)
+        self.assertIsNone(self._row(sheet).drained_at)
+
+        with self._draws() as dice:
+            run_purse_drains()
+
+        dice.assert_not_called()
+        self.assertEqual(self._balance(purse), 400)
+        self.assertEqual(self._row(sheet).percent_drawn, 20)
+
+    # --- both: Somehow Always Broke ---
+
+    def test_somehow_always_broke_takes_a_random_share_of_everything(self) -> None:
+        _, purse = self._make_holder(balance=500, is_random=True, takes_whole_purse=True)
+        snapshot_purse_drains()
+        transfer(amount=300, reason="wages", to_purse=purse)
+        with self._draws(50):
+            run_purse_drains()
+
+        # Half of the 800 held, the week's 300 included.
+        self.assertEqual(self._balance(purse), 400)
+
+    def test_a_draw_is_a_whole_percent_from_one_to_the_cap(self) -> None:
+        for cap in (1, 2, 50, 100):
+            for _ in range(50):
+                self.assertIn(draw_drain_percent(cap), range(1, cap + 1))

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+import random
 import time
 from typing import TYPE_CHECKING
 
@@ -70,7 +71,11 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from world.character_sheets.models import CharacterSheet
-    from world.currency.models import DistinctionPurseDrain, DistinctionStartingGrant
+    from world.currency.models import (
+        DistinctionPurseDrain,
+        DistinctionStartingGrant,
+        PurseDrainWeek,
+    )
     from world.distinctions.models import CharacterDistinction, Distinction
     from world.items.models import ItemInstance, MaterialCategory
     from world.scenes.models import Persona
@@ -2131,6 +2136,34 @@ def _holder_drain_configs() -> dict[int, DistinctionPurseDrain]:
     return configs
 
 
+#: The dice of the weekly random drain (#5381). The module's other weekly draw uses a
+#: ``SystemRandom`` too; this one is module-level so a test can pin ``randint`` on it.
+_DRAIN_RNG = random.SystemRandom()
+
+
+def draw_drain_percent(cap: int) -> int:
+    """A random whole percent from 1 to ``cap`` for one holder's week (#5381).
+
+    ``cap`` is the config's ``drain_percent``; a cap below 1 still draws 1.
+    """
+    return _DRAIN_RNG.randint(1, max(1, cap))
+
+
+def _week_drain_percent(row: PurseDrainWeek, config: DistinctionPurseDrain) -> int:
+    """The percent this holder's week takes: the config's own, or a random draw (#5381).
+
+    A random drain draws once for each holder and week and keeps the number on the week's
+    row before anything is taken, so a week that is run again (after a failure part way
+    through) takes the share it first drew and never draws a second time.
+    """
+    if not config.is_random:
+        return config.drain_percent
+    if row.percent_drawn is None:
+        row.percent_drawn = draw_drain_percent(config.drain_percent)
+        row.save(update_fields=["percent_drawn"])
+    return row.percent_drawn
+
+
 def run_purse_drains() -> int:
     """DRAIN band: empty each holder's purse down to this week's income (#2613).
 
@@ -2140,6 +2173,11 @@ def run_purse_drains() -> int:
     below ``floor_coppers``. Because the snapshot ran before income and this
     runs after obligations, the holder is left with exactly the week's fresh
     income (see ADR-0150 for the band ordering that makes that true).
+
+    Two settings on the config change that (#5381, Somehow Always Broke). With
+    ``takes_whole_purse`` the drainable amount is the whole balance, the week's
+    income included. With ``is_random`` the percent is a whole number drawn once
+    from 1 to ``drain_percent`` (``_week_drain_percent``). The floor holds either way.
 
     Every drain is an audited ``transfer`` sink, never a silent balance write.
     Per-row failure isolation: one broken holder never wedges the rest.
@@ -2186,8 +2224,11 @@ def run_purse_drains() -> int:
                 ).aggregate(total=models.Sum("amount"))["total"]
                 or 0
             )
-            drainable = min(max(0, row.opening_balance - outflows), purse.balance)
-            amount = drainable * config.drain_percent // 100
+            if config.takes_whole_purse:
+                drainable = purse.balance
+            else:
+                drainable = min(max(0, row.opening_balance - outflows), purse.balance)
+            amount = drainable * _week_drain_percent(row, config) // 100
             floor_room = max(0, purse.balance - config.floor_coppers)
             amount = min(amount, floor_room)
 

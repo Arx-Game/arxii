@@ -122,3 +122,68 @@ class ALossOfReputationIsScaledOnce(HypothesisTestCase):
         _held(sheet, REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME, cards)
 
         assert bump_society_reputation(sheet.primary_persona, society, gain) == gain
+
+
+class TheRandomDrainTakesAShareWithinItsCap(HypothesisTestCase):
+    """Somehow Always Broke: a random whole percent from 1 to the cap, of the whole purse."""
+
+    @given(
+        carried=st.integers(0, 5000),
+        income=st.integers(0, 5000),
+        cap=st.integers(1, 100),
+        floor=st.integers(0, 500),
+    )
+    @example(carried=500, income=300, cap=100, floor=0)
+    @example(carried=0, income=1, cap=1, floor=0)
+    @settings(max_examples=40)
+    def test_the_week_takes_between_one_percent_and_the_cap_of_everything_held(
+        self, carried: int, income: int, cap: int, floor: int
+    ) -> None:
+        from django.utils import timezone
+
+        from world.currency.models import DistinctionPurseDrain, PurseDrainWeek
+        from world.currency.services import (
+            get_or_create_purse,
+            run_purse_drains,
+            snapshot_purse_drains,
+            transfer,
+        )
+        from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
+        from world.game_clock.models import GameSeason, GameWeek
+
+        GameWeek.flush_instance_cache(force=True)
+        season = GameSeason.objects.create(number=1, name="Season 1")
+        GameWeek.objects.create(number=1, season=season, is_current=True, started_at=timezone.now())
+        sheet = CharacterSheetFactory()
+        card = DistinctionFactory(cost_per_rank=-50, max_rank=1)
+        DistinctionPurseDrain.objects.create(
+            distinction=card,
+            drain_percent=cap,
+            floor_coppers=floor,
+            is_random=True,
+            takes_whole_purse=True,
+        )
+        CharacterDistinctionFactory(character=sheet, distinction=card)
+        purse = get_or_create_purse(sheet)
+        purse.balance = carried
+        purse.save(update_fields=["balance"])
+
+        snapshot_purse_drains()
+        if income:
+            transfer(amount=income, reason="wages", to_purse=purse)
+        run_purse_drains()
+
+        purse.refresh_from_db()
+        held = carried + income
+        taken = held - purse.balance
+        row = PurseDrainWeek.objects.get(character_sheet=sheet)
+        if held == 0:
+            assert taken == 0
+            return
+        # The draw is a whole percent from 1 to the cap.
+        assert 1 <= row.percent_drawn <= cap
+        # What was taken is that share of everything held, a part of a copper dropped,
+        # and never more than leaves the floor.
+        share = held * row.percent_drawn // 100
+        assert taken == min(share, max(0, held - floor))
+        assert 0 <= taken <= held * cap // 100
