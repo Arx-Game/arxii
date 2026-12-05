@@ -45,6 +45,7 @@ from world.quirks.check_context import (
     check_context_from_ids,
     open_check_context,
     open_stored_check_context,
+    release_check_context,
     settle_check_context,
     store_check_context,
     tag_interaction,
@@ -467,6 +468,36 @@ class AStoredAction(CheckContextCase):
 
         store_check_context(None, scene_action_request=self.request)
         assert not StoredCheckContext.objects.exists()
+
+    def test_a_roll_that_never_happened_hands_the_context_and_the_reverie_back(self) -> None:
+        hold(self.sheet, 1)
+        store_check_context(
+            CheckContext(goal=self.goal, quirk=self.like, spend_reverie=True),
+            scene_action_request=self.request,
+        )
+        opened = self.open_stored()
+        assert reveries_held(self.sheet) == 0
+
+        release_check_context(opened, scene_action_request=self.request)
+
+        assert reveries_held(self.sheet) == 1
+        assert not TaggedCheck.objects.exists()
+        # The action's next roll finds it again, and may still draw the day's bonus.
+        again = self.open_stored()
+        assert (again.goal, again.quirk, again.reverie_spent) == (self.goal, self.like, True)
+        assert again.goal_bonus == 10
+
+    def test_releasing_returns_no_reverie_that_was_never_taken(self) -> None:
+        store_check_context(
+            CheckContext(quirk=self.like, spend_reverie=True), scene_action_request=self.request
+        )
+        opened = self.open_stored()
+
+        release_check_context(opened, scene_action_request=self.request)
+
+        assert reveries_held(self.sheet) == 0
+        # What she asked for is kept, so the next roll asks again.
+        assert StoredCheckContext.objects.get().spend_reverie is True
 
     def test_it_takes_exactly_one_stored_action(self) -> None:
         with self.assertRaises(ValueError):
