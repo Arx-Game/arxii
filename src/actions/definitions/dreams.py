@@ -11,11 +11,12 @@ _NO_SHEET_MSG = "You have no character sheet."
 
 @dataclass
 class SleepAction(Action):
-    """Voluntarily sleep to enter the dream realm.
+    """Voluntarily sleep.
 
     Applies the Sleeping condition (capability-zeroing, same as Unconscious
-    but voluntary). The character's perception relocates to the dream space
-    via ``perceives_dreamside()``.
+    but voluntary). Sleep alone is rest: the character's perception relocates
+    to the dream space only while she also holds a condition marked as opening
+    the dream side (#5381, ``perceives_dreamside()``).
     """
 
     key: str = "sleep"
@@ -59,7 +60,8 @@ class DescendAction(Action):
     """Descend from a dream reflection into the deep dreaming (#2290).
 
     Moves the character's ObjectDB to the dream reflection's descent_target
-    room. Requires the character to be dreamside (Sleeping/Unconscious).
+    room. Requires the character to be dreamside (Unconscious, or Sleeping while
+    a condition opens the dream side for her, #5381).
     """
 
     key: str = "descend"

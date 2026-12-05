@@ -30,7 +30,10 @@ from world.vitals.constants import (
 from world.vitals.models import CharacterVitals
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from actions.models.consequence_pools import ConsequencePool
+    from world.conditions.models import ConditionInstance
 
 # Re-export pool constants so existing callers of factories.POOL_* keep working.
 __all__ = [
@@ -46,7 +49,12 @@ __all__ = [
     "create_bleed_out_terminal_pool",
     "create_dream_peril_pool",
     "ensure_surrounded_content",
+    "grant_dreamside_opening",
 ]
+
+#: The test condition ``grant_dreamside_opening`` gives. Not content: on a real database
+#: staff put the ``opens_dreamside`` property on the conditions that open the dream side.
+DREAMSIDE_OPENING_TEST_CONDITION_NAME = "Dreamside Opening (test)"
 
 # ---------------------------------------------------------------------------
 # Outcome-tier label constants used across all peril pools.
@@ -355,6 +363,34 @@ def create_dream_peril_pool():
     )
 
     return pool
+
+
+def grant_dreamside_opening(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a test's sleeper, as apply_condition takes it
+) -> ConditionInstance:
+    """Give ``character`` a condition marked as opening the dream side (#5381), for tests.
+
+    A sleeper perceives the dream side only while holding such a condition
+    (``world.vitals.services.perceives_dreamside``), so a test about a sleeper who dreams
+    calls this beside applying Sleeping. The condition lasts until removed and carries the
+    ``opens_dreamside`` property on its template.
+    """
+    from world.conditions.constants import DurationType
+    from world.conditions.factories import ConditionTemplateFactory
+    from world.conditions.services import apply_condition
+    from world.mechanics.factories import OpensDreamsidePropertyFactory
+
+    template = ConditionTemplateFactory(
+        name=DREAMSIDE_OPENING_TEST_CONDITION_NAME,
+        default_duration_type=DurationType.UNTIL_CURED,
+        default_duration_value=0,
+    )
+    template.properties.add(OpensDreamsidePropertyFactory())
+    instance = apply_condition(character, template).instance
+    if instance is None:
+        msg = "The dreamside opening condition did not land."
+        raise RuntimeError(msg)
+    return instance
 
 
 def ensure_surrounded_content() -> dict[str, object]:

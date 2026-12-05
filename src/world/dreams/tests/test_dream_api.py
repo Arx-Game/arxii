@@ -17,6 +17,7 @@ from world.relationships.factories import CharacterRelationshipFactory
 from world.roster.factories import RosterTenureFactory
 from world.scenes.models import SceneRound
 from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import grant_dreamside_opening
 from world.vitals.seeds import (
     ensure_dream_room,
     ensure_foundational_capabilities,
@@ -88,6 +89,28 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["wake_blocked"])
 
+    def test_a_sleeper_who_is_not_dreaming_is_never_wake_blocked(self) -> None:
+        """A round in her room's dream space cannot hold a sleeper who is not in the
+        dream: with no condition that opens the dream side she wakes freely (#5381)."""
+        from actions.definitions.vitals import WakeAction
+        from world.conditions.models import ConditionTemplate as Template
+        from world.conditions.services import has_condition, remove_condition
+        from world.vitals.factories import DREAMSIDE_OPENING_TEST_CONDITION_NAME
+
+        dream_room = dreamspace_for(self.sheet)
+        SceneRound.objects.create(room_id=dream_room.pk, status="DECLARING")
+        opening = Template.objects.get(name=DREAMSIDE_OPENING_TEST_CONDITION_NAME)
+        remove_condition(self.sheet.character, opening)
+
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data["is_dreamside"])
+        self.assertFalse(response.data["wake_blocked"])
+
+        result = WakeAction().run(self.sheet.character)
+        self.assertTrue(result.success)
+        self.assertFalse(has_condition(self.sheet.character, self.template))
+
     def test_co_dreamers_lists_dreamwalk_host(self) -> None:
         """Dreamwalking to a host anchors co-dreamer listing on the host (#2290)."""
         host = self._sleeping_sheet("Host")
@@ -111,6 +134,7 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
         roommate_char.location = self.sheet.character.location
         roommate_char.save()
         apply_condition(target=roommate_char, condition=self.template)
+        grant_dreamside_opening(roommate_char)
 
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -136,6 +160,7 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
         roommate_char.location = unreflected_room
         roommate_char.save()
         apply_condition(target=roommate_char, condition=self.template)
+        grant_dreamside_opening(roommate_char)
 
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -154,6 +179,24 @@ class CharacterDreamStateViewTests(DreamSleeperTestMixin, APITestCase):
         candidate_ids = {entry["id"] for entry in response.data["dreamwalk_candidates"]}
         self.assertIn(bonded.pk, candidate_ids)
         self.assertNotIn(unbonded.pk, candidate_ids)
+
+    def test_dreamwalk_candidates_leave_out_a_bonded_sleeper_who_is_not_dreaming(self) -> None:
+        """A sleeper with no condition that opens the dream side is not dreaming (#5381),
+        and the dreamwalk action would refuse her, so she is not offered."""
+        char, plain_sleeper, _ = create_character_with_sheet(
+            character_key="PlainSleeper",
+            primary_persona_name="PlainSleeper",
+        )
+        apply_condition(target=char, condition=self.template)
+        CharacterRelationshipFactory(
+            source=self.sheet,
+            target=plain_sleeper,
+            is_soul_tether=True,
+        )
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        candidate_ids = {entry["id"] for entry in response.data["dreamwalk_candidates"]}
+        self.assertNotIn(plain_sleeper.pk, candidate_ids)
 
     def test_dreamwalk_candidates_includes_lapsed_suppression(self) -> None:
         """A Sleeping condition whose suppression window has passed still counts (#3003).

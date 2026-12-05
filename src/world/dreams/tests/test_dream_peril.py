@@ -10,7 +10,7 @@ from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_colla
 from world.fatigue.constants import ActionCategory
 from world.fatigue.services import resolve_fatigue_collapse
 from world.vitals.constants import SLEEPING_CONDITION_NAME
-from world.vitals.factories import create_dream_peril_pool
+from world.vitals.factories import create_dream_peril_pool, grant_dreamside_opening
 from world.vitals.seeds import (
     seed_survivability_content,
 )
@@ -99,6 +99,7 @@ class DreamPerilNarrationTests(TestCase):
         )
         template = ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
         apply_condition(target=char, condition=template)
+        grant_dreamside_opening(char)
         return sheet
 
     def _awake_sheet_at_physical_collapse(self):

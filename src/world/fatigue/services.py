@@ -380,7 +380,8 @@ def resolve_fatigue_collapse(
     endurance check the strain computed by attempt_power_through is applied to
     health via apply_exhaustion_damage regardless of the power-through outcome.
 
-    #2290: when the character is dreamside (Sleeping/Unconscious) and the
+    #2290: when the character is dreamside (``perceives_dreamside``: Unconscious, or
+    Sleeping while a condition opens the dream side, #5381) and the
     collapsing category is mental, the collapse routes through the Dream Peril
     consequence pool instead of the standard exhaustion damage path.
     """

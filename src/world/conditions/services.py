@@ -4372,6 +4372,29 @@ def has_death_deferred(character: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM
     ).exists()
 
 
+def has_condition_property(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - any bearer of conditions
+    property_name: str,
+) -> bool:
+    """Whether an active condition on ``target`` carries the named ``Property`` (#5381).
+
+    A condition carries a property on its template or on the stage the instance is at
+    now, the two places staff put one (``death_deferred`` sits on templates,
+    ``blocks_anima_regen`` on stages). Active means what ``get_active_conditions`` means
+    (not suppressed, not lapsed) and not resolved by decay. A property nobody authored is
+    on no condition, so the answer is False.
+    """
+    return (
+        get_active_conditions(target)
+        .filter(resolved_at__isnull=True)
+        .filter(
+            Q(condition__properties__name=property_name)
+            | Q(current_stage__properties__name=property_name)
+        )
+        .exists()
+    )
+
+
 # =============================================================================
 # Percentage Modifier Queries (from Distinctions)
 # =============================================================================

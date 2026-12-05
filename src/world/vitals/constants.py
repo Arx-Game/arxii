@@ -166,6 +166,14 @@ DREAM_ROOM_TAG: str = "dream_liminal"
 
 SLEEPING_CONDITION_NAME: str = "Sleeping"
 
+# The ``Property`` that marks a condition (or one stage of it) as opening the dream side
+# (#5381, owner ruling 58: "A sleeper enters the dream world only with a gift for it or a
+# magical condition that lets them in"). A Sleeping character perceives the dream side
+# only while an active condition carries it; an Unconscious character needs nothing.
+# Staff author the row and put it on the conditions a gift or a magical effect gives,
+# the way ``blocks_anima_regen`` and ``death_deferred`` are put on theirs.
+OPENS_DREAMSIDE_PROPERTY_NAME: str = "opens_dreamside"
+
 # Dream Peril consequence pool natural key
 POOL_DREAM_PERIL: str = "dream_peril"
 DREAM_ROOM_TAG_CATEGORY: str = "system"

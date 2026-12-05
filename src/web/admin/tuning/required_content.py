@@ -1241,6 +1241,40 @@ def _probe_lifted_outcome_tiers() -> ProbeResult:
     return ProbeResult(present=False, missing=missing, detail=detail)
 
 
+def _probe_condition_percent_targets_linked() -> ProbeResult:
+    """Every condition percent target names its condition (#5381).
+
+    Consumer: `world/conditions/services.py _get_condition_percent_modifier()`. A target
+    in the condition build rate, control or penalty category is found by its
+    `target_condition` link, never by its name. A target with no link reaches no
+    condition, so the card that grants a percent on it changes nothing.
+    """
+    from django.urls import reverse  # noqa: PLC0415
+
+    from world.mechanics.constants import CONDITION_PERCENT_CATEGORY_NAMES  # noqa: PLC0415
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+
+    unlinked = ModifierTarget.objects.filter(
+        category__name__in=CONDITION_PERCENT_CATEGORY_NAMES, target_condition__isnull=True
+    ).select_related("category")
+    rows = tuple(
+        FlaggedRow(
+            text=f"{target.name} ({target.category.name})",
+            url=reverse("admin:arxii_modifiertarget_change", args=[target.pk]),
+        )
+        for target in unlinked.order_by("category__name", "name")
+    )
+    if not rows:
+        return ProbeResult(present=True)
+    detail = (
+        f"{len(rows)} condition percent target(s) name no condition: a card that grants "
+        "a percent on one changes nothing."
+    )
+    return ProbeResult(
+        present=False, missing=tuple(row.text for row in rows), detail=detail, flagged=rows
+    )
+
+
 def _probe_fury_degree_shares() -> ProbeResult:
     """Every CheckOutcome tier that needs one must have a FuryDegreeShare row (#4738).
 
@@ -3564,6 +3598,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
     from world.room_features.seeds import SANCTUM_KIND_NAME  # noqa: PLC0415
     from world.secrets.constants import GOSSIP_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.traits.models import TraitType  # noqa: PLC0415
+    from world.vitals.constants import OPENS_DREAMSIDE_PROPERTY_NAME  # noqa: PLC0415
 
     return (
         # --- ConditionTemplate: single-feature conditions --------------------------------
@@ -6488,6 +6523,29 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_lifted_outcome_tiers),
             admin_model="CheckOutcome",
+        ),
+        ContentDependency(
+            key="condition-percent-targets-linked",
+            label="Condition percent targets that name their condition",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/conditions/services.py _get_condition_percent_modifier()",
+            consequence=(
+                "A card's build rate, control or penalty percent on a condition changes "
+                "nothing: its target names no condition, so no rule finds it."
+            ),
+            probe=CustomProbe(fn=_probe_condition_percent_targets_linked),
+            admin_model="ModifierTarget",
+        ),
+        ContentDependency(
+            key="opens-dreamside-property",
+            label="Opens the dream side property",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/vitals/services.py perceives_dreamside()",
+            consequence=(
+                "No sleeping character ever perceives the dream side: no condition can be "
+                "marked as opening it. An unconscious character still does."
+            ),
+            probe=NamedRowsProbe(label="Property", names=(OPENS_DREAMSIDE_PROPERTY_NAME,)),
         ),
         ContentDependency(
             key="fury-degree-shares",

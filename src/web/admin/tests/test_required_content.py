@@ -2209,6 +2209,58 @@ class TestFuryTradeProbes(TestCase):
         self.assertTrue(_probe_for("fury-degree-shares").resolve(None).present)
 
 
+class TestConditionPercentTargetsLinkedProbe(TestCase):
+    """A condition percent target with no condition is an authored row no rule reads (#5381).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_present_with_no_such_target(self) -> None:
+        self.assertTrue(_probe_for("condition-percent-targets-linked").resolve(None).present)
+
+    def test_reports_each_target_that_names_no_condition(self) -> None:
+        from world.conditions.factories import ConditionTemplateFactory
+        from world.mechanics.constants import (
+            CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
+            CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
+        )
+        from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+
+        build = ModifierCategoryFactory(name=CONDITION_INTENSITY_PERCENT_CATEGORY_NAME)
+        penalty = ModifierCategoryFactory(name=CONDITION_PENALTY_PERCENT_CATEGORY_NAME)
+        ModifierTargetFactory(
+            category=build,
+            name="linked build rate",
+            target_condition=ConditionTemplateFactory(name="Probe Test Embarrassed"),
+        )
+        unlinked = ModifierTargetFactory(category=penalty, name="humiliated")
+        ModifierTargetFactory(category=ModifierCategoryFactory(name="stat"), name="humiliated")
+
+        result = _probe_for("condition-percent-targets-linked").resolve(None)
+
+        self.assertFalse(result.present)
+        self.assertEqual(result.missing, ("humiliated (condition_penalty_percent)",))
+        self.assertEqual(
+            [row.url for row in result.flagged],
+            [f"/admin/arxii/modifiertarget/{unlinked.pk}/change/"],
+        )
+
+
+class TestOpensDreamsidePropertyProbe(TestCase):
+    """The property that marks a condition as opening the dream side (#5381).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_reported_until_staff_author_the_name_the_code_reads(self) -> None:
+        from world.vitals.constants import OPENS_DREAMSIDE_PROPERTY_NAME
+
+        probe = _probe_for("opens-dreamside-property")
+        self.assertEqual(probe.model_label(), "Property")
+        self.assertEqual(probe.resolve(frozenset()).missing, (OPENS_DREAMSIDE_PROPERTY_NAME,))
+        self.assertTrue(probe.resolve(frozenset({OPENS_DREAMSIDE_PROPERTY_NAME})).present)
+
+
 class TestLiftedOutcomeTiersProbe(TestCase):
     """The two tiers a reverie lifts a Critical Success to (#5381).
 

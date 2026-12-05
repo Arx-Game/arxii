@@ -1758,21 +1758,32 @@ def perceives_dreamside(character_sheet: CharacterSheet | None) -> bool:
     room (the ghost interlude), so death always wins over any lingering
     Unconscious instance.
 
-    Sleeping characters also dream (#2290) — voluntary sleep applies the
-    Sleeping condition, which broadens dreamside perception.
+    A Sleeping character (#2290, voluntary sleep) dreams only while holding a condition
+    marked as opening the dream side (#5381): an active condition whose template, or the
+    stage it is at, carries the ``opens_dreamside`` Property. A gift or a magical effect
+    gives such a condition. Plain sleep is rest: the sleeper's perception stays with the
+    waking room. An Unconscious character needs no such condition.
     """
     if character_sheet is None or is_dead(character_sheet):
         return False
     if unconscious_instance(character_sheet) is not None:
         return True
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
-    from world.conditions.services import has_condition  # noqa: PLC0415
-    from world.vitals.constants import SLEEPING_CONDITION_NAME  # noqa: PLC0415
+    from world.conditions.services import (  # noqa: PLC0415
+        has_condition,
+        has_condition_property,
+    )
+    from world.vitals.constants import (  # noqa: PLC0415
+        OPENS_DREAMSIDE_PROPERTY_NAME,
+        SLEEPING_CONDITION_NAME,
+    )
 
     sleeping_template = ConditionTemplate.objects.filter(name=SLEEPING_CONDITION_NAME).first()
     if sleeping_template is None:
         return False
-    return has_condition(character_sheet.character, sleeping_template)
+    if not has_condition(character_sheet.character, sleeping_template):
+        return False
+    return has_condition_property(character_sheet.character, OPENS_DREAMSIDE_PROPERTY_NAME)
 
 
 def calculate_wake_difficulty(*, health_pct: float, rounds_elapsed: int) -> int:
