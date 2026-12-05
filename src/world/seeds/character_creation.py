@@ -458,6 +458,21 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     # word is the one the Identity stage's block carried (#5255) before the cards moved;
     # the three questions the stage asked, and their copy, were removed by #5381.
     "finaltouches_personality_heading": "Personality",
+    # The grid's three groups and the line under it that says what the two price
+    # colours mean (#5381). The owner has not written these yet: each is the plain
+    # word or sentence the page falls back to when it has no row.
+    "finaltouches_personality_advantages": "Advantages",  # PLACEHOLDER: Apostate rewrite
+    "finaltouches_personality_neutral": "Neutral",  # PLACEHOLDER: Apostate rewrite
+    "finaltouches_personality_disadvantages": "Disadvantages",  # PLACEHOLDER: Apostate rewrite
+    "finaltouches_personality_legend_advantage": (
+        "Green is an advantage and costs its points."
+    ),  # PLACEHOLDER: Apostate rewrite
+    "finaltouches_personality_legend_disadvantage": (
+        "Red is a disadvantage and gives them back."
+    ),  # PLACEHOLDER: Apostate rewrite
+    # The two kinds of quirk (#5381 rulings 9 and 10): the owner's names for them.
+    "finaltouches_likes_heading": "Likes",
+    "finaltouches_hang_ups_heading": "Hang-ups",
     "finaltouches_goals_heading": "Goals",
     "finaltouches_short_term_heading": "Short term goals",
     "finaltouches_long_term_heading": "Long term goals",

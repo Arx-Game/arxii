@@ -556,7 +556,14 @@ keeps the enemy and the Introductions) and of the waiting sheet, the telnet `she
 lines, and the same three fields of a cover persona's guise sheet
 (`set_persona_profile` takes concept, quote and background). The owner may bring them
 back later. In their place Final Touches offers the personality cards in one grid (see
-"Distinction offers" above), under the copy key `finaltouches_personality_heading`.
+"Distinction offers" above), under the copy key `finaltouches_personality_heading`. The
+grid's three group headings are `finaltouches_personality_advantages`, `_neutral` and
+`_disadvantages`, the line under it that says what the two price colours mean is
+`finaltouches_personality_legend_advantage` and `_legend_disadvantage`, and the two quirk
+sections are headed by `finaltouches_likes_heading` and `finaltouches_hang_ups_heading`.
+All seven are seeded in `CG_EXPLANATION_COPY` (`world/seeds/character_creation.py`) with
+the words the page falls back to. The three group headings and the two legend sentences
+carry the seed's `PLACEHOLDER: Apostate rewrite` mark.
 
 **Goals.** `draft_data.goals` rows are `{title, description, points, horizon}` (`GoalHorizon`:
 short term, long term) and the four visibility keys (#5381); finalize numbers them within
