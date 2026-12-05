@@ -48,8 +48,6 @@ const VITALS: CharacterVitalsData = {
     physical: { current: 2, capacity: 10, percentage: 20, zone: 'strained' },
     social: { current: 0, capacity: 8, percentage: 0, zone: 'fresh' },
     mental: { current: 0, capacity: 8, percentage: 0, zone: 'tired' },
-    well_rested: false,
-    rested_today: false,
   },
   held_breath: [],
 };

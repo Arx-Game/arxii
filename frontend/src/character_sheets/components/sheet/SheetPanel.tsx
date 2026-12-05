@@ -2,7 +2,7 @@
  * The Sheet section (#3898) — the front of the character sheet.
  *
  * Three short columns, then the folding bands, then the prose. The columns are kept
- * short deliberately: an earlier draft ran the actor's-sheet answers down the middle
+ * short deliberately: an earlier draft ran the goals and guidelines down the middle
  * column and the other two ended in dead space beside it, so everything tall now lives
  * in a full-width band instead.
  *
@@ -88,10 +88,7 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
   ];
 
   const goals = sheet.goals;
-  const hasGuidelines =
-    Boolean(actorSheet.never_do || actorSheet.protect || actorSheet.fear) ||
-    goals.length > 0 ||
-    Boolean(actorSheet.enemy_public_line);
+  const hasGuidelines = goals.length > 0 || Boolean(actorSheet.enemy_public_line);
   const hasAbilities = Object.keys(sheet.stats).length > 0 || sheet.skills.length > 0;
 
   // The private sheet (#4124): the owner's and staff's own reading of the character,

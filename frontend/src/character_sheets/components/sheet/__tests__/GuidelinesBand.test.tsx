@@ -7,9 +7,6 @@ import type { CharacterSheetActorSheet, CharacterSheetGoal } from '@/character_s
 import { GuidelinesBand } from '../GuidelinesBand';
 
 const block: CharacterSheetActorSheet = {
-  never_do: '',
-  protect: '',
-  fear: '',
   enemy_public_line: '',
   enemy: null,
   introductions: [],

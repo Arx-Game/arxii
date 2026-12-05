@@ -274,9 +274,6 @@ export interface CharacterSheetIntroduction {
 
 /** Mirrors `world.character_sheets.types.ActorSheetSection` (#3621). */
 export interface CharacterSheetActorSheet {
-  never_do: string;
-  protect: string;
-  fear: string;
   enemy_public_line: string;
   enemy: CharacterSheetEnemy | null;
   introductions: CharacterSheetIntroduction[];
@@ -441,16 +438,7 @@ export type PlateInk = 'ember' | 'verdigris' | 'rose' | 'night';
 
 /** The prose fields staff edit mode versions (`world.character_sheets.types.ProfileTextField`). */
 export type StaffProseField =
-  | 'description'
-  | 'background'
-  | 'concept'
-  | 'real_concept'
-  | 'quote'
-  | 'never_do'
-  | 'protect'
-  | 'fear'
-  | 'obituary'
-  | 'glimpse';
+  'description' | 'background' | 'concept' | 'real_concept' | 'quote' | 'obituary' | 'glimpse';
 
 /**
  * Mirrors `world.character_sheets.types.StaffEditFields` (#3988): the stored values
@@ -496,14 +484,7 @@ export interface CharacterSheetStaffRows {
 }
 
 /** The cover-bio fields a guise carries (#1270), in the order the editor shows them. */
-export const GUISE_FIELDS = [
-  'concept',
-  'quote',
-  'never_do',
-  'protect',
-  'fear',
-  'background',
-] as const;
+export const GUISE_FIELDS = ['concept', 'quote', 'background'] as const;
 export type GuiseField = (typeof GUISE_FIELDS)[number];
 
 /** A face of the character other than their own (#4229). */

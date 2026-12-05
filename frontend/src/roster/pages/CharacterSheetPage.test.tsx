@@ -181,9 +181,6 @@ function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterShe
     magic: null,
     story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
     actor_sheet: {
-      never_do: '',
-      protect: '',
-      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],
@@ -319,15 +316,12 @@ describe('CharacterSheetPage', () => {
     expect(screen.queryByText(/^Abilities$/)).not.toBeInTheDocument();
   });
 
-  it('shows the guidelines band when the viewer is allowed the answers', () => {
+  it('shows the guidelines band when the payload carries an enemy line', () => {
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
       data: makeSheet({
         actor_sheet: {
-          never_do: 'Sell a secret she was given freely.',
-          protect: '',
-          fear: '',
-          enemy_public_line: '',
+          enemy_public_line: 'The Rouault want her ruined.',
           enemy: null,
           introductions: [],
         },
@@ -335,7 +329,7 @@ describe('CharacterSheetPage', () => {
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
     expect(screen.getByText(/Goals and guidelines/i)).toBeInTheDocument();
-    expect(screen.getByText(/Sell a secret she was given freely/i)).toBeInTheDocument();
+    expect(screen.getByText(/The Rouault want her ruined/i)).toBeInTheDocument();
   });
 
   it("speaks the active character's languages, and nobody else's", async () => {

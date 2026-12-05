@@ -115,9 +115,6 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
     },
     story: { background: '', origin_story_state: 'not_started', origin_slots: [] },
     actor_sheet: {
-      never_do: '',
-      protect: '',
-      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],

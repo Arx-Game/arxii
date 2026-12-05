@@ -54,9 +54,6 @@ function payload(overrides: { family: { id: number; name: string } | null }) {
     magic: null,
     story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
     actor_sheet: {
-      never_do: '',
-      protect: '',
-      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],

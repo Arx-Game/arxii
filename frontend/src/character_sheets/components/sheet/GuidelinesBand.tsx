@@ -1,15 +1,14 @@
 /**
- * Goals and guidelines (#3898) — the actor's-sheet answers, gated.
+ * Goals and guidelines (#3898): the goals, the enemy's public line and the
+ * Introductions, gated.
  *
- * These are the likes/dislikes/fears block every OC reference sheet carries, and Dan
- * ruled them private: a stranger should learn what a character would never do by
- * playing with them, or hear a version of it as rumor, not read it off a page. The
- * server already enforces that — `goals` arrives empty for anyone but the owner and
- * staff (#4106) — so this component renders whatever it is handed and never
- * re-implements the gate client-side.
+ * The server decides who reads them: `goals` arrives empty for anyone but the owner
+ * and staff (#4106), so this component renders whatever it is handed and never
+ * re-implements the gate client-side. The three answers the band once opened with
+ * (what the character would never do, protects, fears) were removed by #5381.
  *
- * Six prompts in a three-column grid keeps the band short even when every one is
- * answered, which is why they moved out of the front page's middle column.
+ * The prompts sit in a three-column grid, which keeps the band short even when every
+ * one is answered.
  */
 
 import type { CharacterSheetActorSheet, CharacterSheetGoal } from '@/character_sheets/api';
@@ -73,9 +72,6 @@ export function GuidelinesBand({ block, goals }: GuidelinesBandProps) {
   return (
     <Band title="Goals and guidelines">
       <div className="refsheet-columns-3">
-        <Prompt question="They would never" answer={block.never_do} />
-        <Prompt question="Protects at all costs" answer={block.protect} />
-        <Prompt question="Deathly afraid of" answer={block.fear} />
         <GoalsPrompt question="Wants, soon" goals={shortTerm} />
         <GoalsPrompt question="Wants, someday" goals={longTerm} />
         <Prompt question="Against them" answer={block.enemy_public_line} />
