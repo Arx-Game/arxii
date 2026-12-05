@@ -219,6 +219,9 @@ from world.quirks.check_context import (
     store_check_context,        # an action declared now and rolled later
     open_stored_check_context,  # ... opened as its roll happens
     release_check_context,      # ... or handed back when the roll never happened
+    read_stored_check_context,  # a combat row's context, left where it is
+    move_stored_check_context,  # ... carried to the row a held technique rolls from
+    release_unrolled_combat_contexts,  # ... dropped when its action never rolled
     tag_interaction,            # a tag on an interaction with no roll
     link_recorded_act_on,       # point a tagged check at the act the same roll recorded
     set_tagged_check_note,      # the player's note on one use
@@ -260,7 +263,9 @@ question for the owner, not a decision.
 
 ### An action declared now and rolled later
 
-A scene action waits for its target's player to answer. `store_check_context(context,
+A scene action waits for its target's player to answer, and a combat action waits for the
+round to resolve (`combat_round_action=...`; see "A combat action" below).
+`store_check_context(context,
 scene_action_request=...)` keeps the context in a `StoredCheckContext` row, which lives in
 this package and points at the stored action, so neither scenes nor combat depends on
 quirks. `open_stored_check_context` reads it as the roll happens and deletes it, so one
@@ -277,15 +282,55 @@ back when the roll was stopped before it was made.
 | A scene action | `POST /api/action-requests/` body | `_resolve_action_against_persona` (`world/scenes/action_services.py`), from the request's `StoredCheckContext` | the action's result line |
 | A cast in a scene | `POST /api/action-requests/cast/` body | `_resolve_and_pose_cast` (`world/scenes/cast_services.py`) | the cast's attributed outcome pose |
 | A mission step | `POST /api/missions/{id}/resolve/` body | `_resolve_check_option` (`world/missions/services/resolution.py`) | no interaction; the row holds the result |
-| A combat action | not wired | not wired | not wired |
+| A combat action | dispatch kwargs of a focused declaration (backend `combat`) | `resolve_pc_technique` (`world/combat/services/techniques/pc_action.py`), from the round row's `StoredCheckContext` | the action's log row |
 
 A cast and a mission step store no `ConsequenceOutcome`, which is why `TaggedCheck` keeps
 `outcome` itself. A PC resisting an NPC's scene action rolls the check herself, so the
 initiator's context is not opened there. A hostile cast that seeds or feeds a fight rolls
 nothing in the scene and its context is not carried into the fight. A mission's group pick
-and the telnet mission command pass no context. The combat action is the one path of
-ruling 30 that is not wired: `StoredCheckContext.combat_round_action` is the column its
-declaration will write.
+and the telnet mission command pass no context.
+
+### A combat action
+
+A combat action is declared in one call and rolled when the round resolves, and the
+round's row (`CombatRoundAction`) is rewritten by every declaration. Combat calls into
+this package through function-local imports only.
+
+- **Declared.** `CombatRoundContext` (`world/combat/round_context.py`) reads the three
+  fields on the focused slot before the pull is committed. A refused entry raises
+  `ActionDispatchError(CHECK_CONTEXT_REFUSED)` carrying the `QuirkError` line, and nothing
+  is recorded or charged. Once the declaration is accepted the context is stored with the
+  row. Nothing is drawn or taken.
+- **Rolled.** `resolve_pc_technique` opens the stored context just before the cast
+  pipeline and passes the `OpenedCheckContext` through `_run_combat_technique_pipeline`
+  and `resolve_combat_technique` to `CombatTechniqueResolver`. Its offense roll
+  (`roll_check_with_breakdown`) adds the goal's bonus to the roll's modifiers, the tag's
+  step to the difficulty, and passes `outcome_lift` to `perform_check` when a reverie was
+  taken. The roll is settled after the action's log row is written, so the `TaggedCheck`
+  points at that row and at the `ConsequenceOutcome` recorded against it. In a scene that
+  is not stored, no record is written.
+- **One declared action is one tagged check, on its first roll.** The stored row is
+  deleted as it opens. An area cast rolls its offense check once for all its targets. A
+  technique held over rounds is declared on one row and rolled from a copy of it;
+  `move_stored_check_context` carries the context to the copy.
+- **A redeclare replaces the context.** `upsert_round_action`, the one write every
+  declaration makes, drops what the replaced action carried, so a new cast or a maneuver
+  declared after a tagged cast starts with none. A passive arrives as its own call that
+  rewrites the same row; it reads the focused action's context first
+  (`read_stored_check_context`) and stores it again.
+- **A compelled action carries none.** A compulsion that wins deletes the player's row,
+  and the context with it, before it declares its own attack. `resolve_pc_technique`
+  opens nothing for a row marked `declared_by_compulsion`.
+- **An action that never rolls only loses its tag.** A cast stopped before its roll (the
+  Soulfray gate, a pre-cast trigger) hands the reverie back (`release_check_context`).
+  `release_unrolled_combat_contexts(encounter)` drops every context still stored when a
+  round has resolved (`resolve_round`) and when the fight ends
+  (`cleanup_completed_encounter`): the target left reach, the character was taken out
+  first, or the fight ended while she was declaring. A technique still being held keeps
+  its context. Nothing was taken for a context that never opened, so nothing is given back.
+
+Not wired in combat: a Strike and the other maneuvers, a clash contribution, and the
+telnet `cast` verb in a fight (its declaration kwargs are filtered and name no context).
 
 ### A tag with no roll
 

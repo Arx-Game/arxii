@@ -17,6 +17,9 @@ looking on and Wren running the scene:
 - She intimidates Hobb through the request API. "The result (and the crashout, the
   record's outcome) exists only after the target's player has answered" (the roll set-up
   ruling of 2026-12-05), and the reverie is taken then.
+- She declares a strike at Gristle in a fight, from the web's declaration card. The
+  context waits with the declaration until the round resolves; declaring again replaces
+  it.
 - She poses with a tag and no roll (call 95), reads her record of the like and writes a
   note on one use (ruling 16).
 
@@ -34,18 +37,41 @@ from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_the_wheel_journeys import persona_of
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.combat.constants import (
+    ActionCategory as CombatActionCategory,
+    OpponentTier,
+    RiskLevel,
+)
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatOpponentFactory,
+    ThreatPoolEntryFactory,
+    ThreatPoolFactory,
+)
+from world.combat.models import CombatRoundAction
+from world.combat.services import add_participant, begin_declaration_phase, resolve_round
 from world.consent.factories import SocialConsentCategoryFactory
 from world.goals.factories import CharacterGoalFactory
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    EffectTypeFactory,
+    GiftFactory,
+    TechniqueFactory,
+)
+from world.magic.seeds_cast import ensure_technique_cast_content
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import ReveriePool, StoredCheckContext, TaggedCheck
 from world.quirks.services import reveries_held
+from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
+from world.scenes.tests.cast_test_helpers import grant_technique
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import ResultChart
 from world.traits.services import ensure_canonical_check_outcome
+from world.vitals.models import CharacterVitals
 
 GOAL_TITLE = "Take the seat on the council"
 LIKE_NAME = "A good argument"
@@ -286,6 +312,127 @@ class ASceneActionWaitsForItsAnswer(_TheLanternWithEntries):
 
         self.assertEqual(asked.status_code, 400, asked.content)
         self.assertEqual(asked.json()["detail"], ["No such goal found."])
+
+
+class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
+    """She declares Ember Lash at Gristle from the web's declaration card, and the round
+    resolves later. The context is kept with the declaration and used when the round rolls
+    it: "a combat action" is one of the checks ruling 30 lists."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CharacterAnimaFactory(character=self.sheet, current=50, maximum=50)
+        CharacterVitals.objects.create(
+            character_sheet=self.sheet, health=50, max_health=50, base_max_health=50
+        )
+        self.strike = TechniqueFactory(
+            name="Ember Lash",
+            gift=GiftFactory(),
+            intensity=20,
+            control=40,
+            anima_cost=1,
+            effect_type=EffectTypeFactory(name="Ember Lash effect", base_power=5),
+            action_category=CombatActionCategory.PHYSICAL,
+            action_template=ensure_technique_cast_content(),
+        )
+        grant_technique(persona_of(self.ysmay), self.strike)
+        self.encounter = CombatEncounterFactory(
+            status=RoundStatus.BETWEEN_ROUNDS,
+            round_number=0,
+            risk_level=RiskLevel.MODERATE,
+            room=self.room,
+        )
+        pool = ThreatPoolFactory()
+        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        self.gristle = CombatOpponentFactory(
+            encounter=self.encounter,
+            name="Gristle",
+            tier=OpponentTier.MOOK,
+            health=5000,
+            max_health=5000,
+            threat_pool=pool,
+        )
+        add_participant(self.encounter, self.sheet)
+        begin_declaration_phase(self.encounter)
+        self.encounter.refresh_from_db()
+
+    def declare(self, **kwargs: Any) -> Any:
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.api(self.account_of(self.ysmay)).post(
+                f"/api/actions/characters/{self.ysmay.pk}/dispatch/",
+                {
+                    "ref": {
+                        "backend": "combat",
+                        "technique_id": self.strike.pk,
+                        "action_slot": "focused",
+                    },
+                    "kwargs": {
+                        "effort_level": "medium",
+                        "focused_opponent_target_id": self.gristle.pk,
+                        **kwargs,
+                    },
+                },
+                format="json",
+            )
+
+    def resolve(self, landing: str) -> None:
+        with (
+            force_every_check_outcome(self.tiers[landing]),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            resolve_round(self.encounter)
+
+    def test_nothing_is_taken_until_the_round_rolls_and_then_one_roll_is_recorded(self) -> None:
+        self.hold(1)
+
+        declared = self.declare(
+            tag_goal_id=self.goal.pk, tag_quirk_id=self.like.pk, spend_reverie=True
+        )
+
+        self.assertEqual(declared.status_code, 200, declared.content)
+        self.assertEqual(declared.json()["message"], "Action declared for round resolution.")
+        self.assertEqual(reveries_held(self.sheet), 1)
+        self.assertFalse(TaggedCheck.objects.exists())
+        self.assertEqual(StoredCheckContext.objects.count(), 1)
+
+        self.resolve("Success")
+
+        record = TaggedCheck.objects.get()
+        self.assertEqual((record.goal, record.quirk), (self.goal, self.like))
+        self.assertEqual(record.goal_bonus, 10)
+        self.assertTrue(record.reverie_spent)
+        self.assertEqual(record.outcome, self.tiers["Critical Success"])
+        action = CombatRoundAction.objects.get(participant__character_sheet=self.sheet)
+        self.assertIsNotNone(action.interaction_id)
+        self.assertEqual(record.interaction_id, action.interaction_id)
+        self.assertFalse(StoredCheckContext.objects.exists())
+        # One spent at the roll, one earned by the like's success.
+        self.assertEqual(reveries_held(self.sheet), 1)
+
+    def test_declaring_again_replaces_what_the_action_is_about(self) -> None:
+        self.hold(1)
+        self.declare(tag_goal_id=self.goal.pk, spend_reverie=True)
+
+        again = self.declare(tag_quirk_id=self.hang_up.pk)
+
+        self.assertEqual(again.status_code, 200, again.content)
+        self.resolve("Success")
+        record = TaggedCheck.objects.get()
+        self.assertEqual((record.goal, record.quirk), (None, self.hang_up))
+        self.assertFalse(record.reverie_spent)
+        self.assertEqual(record.outcome, self.tiers["Success"])
+        # The reverie she first asked to spend was never taken; the hang-up's success paid one.
+        self.assertEqual(reveries_held(self.sheet), 2)
+
+    def test_a_quirk_that_is_not_hers_is_refused_and_nothing_is_declared(self) -> None:
+        theirs = QuirkFactory(character=self.hobb.sheet_data)
+
+        declared = self.declare(tag_quirk_id=theirs.pk)
+
+        self.assertEqual(declared.status_code, 400, declared.content)
+        self.assertEqual(declared.json()["detail"], "No such like or hang-up found.")
+        self.assertFalse(CombatRoundAction.objects.exists())
+        self.assertFalse(StoredCheckContext.objects.exists())
 
 
 class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
