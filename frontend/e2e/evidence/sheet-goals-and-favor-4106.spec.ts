@@ -67,18 +67,22 @@ const ENTRY = {
 };
 
 const HOUSE_GOAL = {
-  domain: 'Ambition',
+  id: 1,
+  title: 'Prove worthy of my house',
+  description: '',
   horizon: 'long_term',
   ordinal: 1,
   points: 5,
-  notes: 'Prove worthy of my house',
+  status: 'active',
 };
 const FAMILY_GOAL = {
-  domain: 'Family',
+  id: 2,
+  title: 'Find out what happened to my sister',
+  description: '',
   horizon: 'short_term',
   ordinal: 1,
   points: 5,
-  notes: 'Find out what happened to my sister',
+  status: 'active',
 };
 
 /** A `CharacterSheetPayload`, as the owner (goals) or as a friend (none). */

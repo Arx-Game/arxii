@@ -31,7 +31,19 @@ function Prompt({ question, answer }: { question: string; answer: string }) {
   );
 }
 
-/** A horizon's goals, numbered as the player numbered them. */
+/** The server's own labels (`GoalStatus`) for a goal that is no longer active. */
+const RECORD_LABEL: Record<string, string> = {
+  inactive: 'Inactive',
+  completed: 'Completed',
+  failed: 'Failed',
+  abandoned: 'Abandoned',
+};
+
+/**
+ * A horizon's goals, each under the number the player's list gives it (#5381): the
+ * title, then the description. The list carries the records too, and one of those
+ * reads its status after the title; an active goal carries no mark.
+ */
 function GoalsPrompt({ question, goals }: { question: string; goals: CharacterSheetGoal[] }) {
   if (goals.length === 0) return null;
   return (
@@ -39,7 +51,15 @@ function GoalsPrompt({ question, goals }: { question: string; goals: CharacterSh
       <span className="refsheet-prompt-q">{question}</span>
       <ol className="refsheet-prompt-a m-0 list-decimal pl-5">
         {goals.map((goal) => (
-          <li key={`${goal.horizon}-${goal.ordinal}`}>{goal.notes || goal.domain}</li>
+          <li key={goal.id} value={goal.ordinal}>
+            {goal.title}
+            {RECORD_LABEL[goal.status] && (
+              <span className="refsheet-soft"> · {RECORD_LABEL[goal.status]}</span>
+            )}
+            {goal.description && (
+              <p className="refsheet-soft m-0 whitespace-pre-wrap text-base">{goal.description}</p>
+            )}
+          </li>
         ))}
       </ol>
     </div>

@@ -13,11 +13,11 @@ import type {
 } from '../api';
 
 interface GoalRow {
-  domain: string;
+  title: string;
+  description: string;
   horizon: string;
   ordinal: number;
   points: number;
-  notes: string;
 }
 
 interface ActorSheetSectionProps {
@@ -89,7 +89,12 @@ export function ActorSheetSection({ block, goals }: ActorSheetSectionProps) {
             <dd className="m-0">
               {shortTerm.map((g) => (
                 <div key={`${g.horizon}-${g.ordinal}`}>
-                  {g.ordinal}. {g.notes || g.domain}
+                  {g.ordinal}. {g.title}
+                  {g.description && (
+                    <p className="m-0 whitespace-pre-wrap text-sm text-muted-foreground">
+                      {g.description}
+                    </p>
+                  )}
                 </div>
               ))}
             </dd>
@@ -101,7 +106,12 @@ export function ActorSheetSection({ block, goals }: ActorSheetSectionProps) {
             <dd className="m-0">
               {longTerm.map((g) => (
                 <div key={`${g.horizon}-${g.ordinal}`}>
-                  {g.ordinal}. {g.notes || g.domain}
+                  {g.ordinal}. {g.title}
+                  {g.description && (
+                    <p className="m-0 whitespace-pre-wrap text-sm text-muted-foreground">
+                      {g.description}
+                    </p>
+                  )}
                 </div>
               ))}
             </dd>

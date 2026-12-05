@@ -295,16 +295,20 @@ export interface CharacterSheetPersona {
 }
 
 /**
- * Mirrors `world.character_sheets.types.GoalEntry` (#3621) — one numbered goal.
+ * Mirrors `world.character_sheets.types.GoalEntry` (#3621, #5381) — one numbered goal.
  * The list arrives empty for anyone but the owner and staff (#4106), which is
- * indistinguishable from "wrote none"; both render as no goals.
+ * indistinguishable from "wrote none"; both render as no goals. It carries the
+ * records (completed, inactive) beside the active goals; `status` is a `GoalStatus`
+ * value, and only active goals count toward goal points.
  */
 export interface CharacterSheetGoal {
-  domain: string;
+  id: number;
+  title: string;
+  description: string;
   horizon: string;
   ordinal: number;
   points: number;
-  notes: string;
+  status: string;
 }
 
 /** Mirrors `world.character_sheets.types.IdNameRef`. */
