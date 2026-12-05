@@ -77,7 +77,7 @@ Deep dreaming uses real ObjectDB movement — standard exit traversal, scene rou
 
 | Action | Key | Purpose |
 |--------|-----|---------|
-| `SleepAction` | `sleep` | Apply Sleeping condition (voluntary dream entry) |
+| `SleepAction` | `sleep` | Apply Sleeping condition (voluntary dream entry). The first Sleep of an in-character day also wipes fatigue, outside a fight (#5381, `world.fatigue.services.wipe_fatigue_on_sleep`; see `fatigue.md`) |
 | `WakeAction` | `wake` | Wake from Sleeping (voluntary) or Unconscious (#2287 wake arc). Escape lever moves body to dreamwalk destination. |
 | `DreamwalkAction` | `dreamwalk` | Thread-gated travel to bonded dreamer's dreamspace |
 | `DescendAction` | `descend` | Descend from dream reflection into deep dreaming |

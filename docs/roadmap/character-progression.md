@@ -321,14 +321,20 @@ in `honor_deed` checks life-state.
 - Five effort levels (very low/low/medium/high/extreme) with cost multiplier and check modifier
 - Two-stage collapse mechanic via unified check system (endurance check → willpower power-through)
   - Medium collapses at exhausted only, high/extreme at overexerted+, very low/low never
-- IC dawn fatigue reset cron (~8h real time) with scene deferral
-- Rest command (10 AP, once per IC day, grants Well Rested +50% capacity)
+- Fatigue recovery (#5381): the dawn wipe and its scene deferral are removed. Each pool
+  regains 30% of capacity every 8 in-character hours (`fatigue.regain`, an in-character
+  task); the first Sleep of an in-character day wipes fatigue, outside a fight; Rest costs
+  25 AP, wipes fatigue, has no daily limit and no longer raises capacity. A condition or a
+  card can cut what a pool gets back (Dismay cuts mental recovery by 25, 50 and 100%), a
+  card can change what one pool costs (Shy) or by who is present (Extrovert, Introvert), and
+  a card can raise capacity. See `docs/systems/fatigue.md`
 - Action fatigue pipeline (execute_action_with_fatigue orchestrates full cycle)
 - (Vote budget retired in #3738; nominations have none)
 - Frontend: fatigue status display, effort selector with color gradient, rest button
 
 **Fatigue — remaining work:**
-- **"At home" location check for rest** — currently rest works anywhere; needs room/residence system
+- ~~"At home" location check for rest~~ — built: `CanRestPrerequisite` requires the
+  character's own home and no combat
 - **Social action conditions** — map each contested action (intimidate, seduce, persuade, etc.) to
   its applied condition on success, with target consent and kudos rewards
 - **Aura farming / making an entrance / flourishing** — uncontested actions that affect resonance

@@ -104,6 +104,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [achievements](src/world/achievements/AGENT_GLOSSARY.md)
 - [goals](src/world/goals/AGENT_GLOSSARY.md)
 - [quirks](src/world/quirks/AGENT_GLOSSARY.md) - Quirk, Like, Hang-up, and Entry, the word for a like, a hang-up or a goal where the three share a rule (#5381); also Reverie and Reverie source, and Check context, Tagged check, Tag, Crashout, Crashout condition and Social check; the visibility terms are in the secrets glossary
+- [fatigue](src/world/fatigue/AGENT_GLOSSARY.md) - Fatigue pool, Capacity, Endurance, Regain, Wipe, Sleep wipe, Regain percent, Others present (#5381)
 - [game_clock](src/world/game_clock/AGENT_GLOSSARY.md) - Clock jump, Age handling, Birth-year shift (#5248, ADR-5248)
 - [items](src/world/items/AGENT_GLOSSARY.md) - also holds Keepsake and Trophy (#4530), and natural weapon (#4898), and also protects against and can be thrown (#5026), and item template family (#5041), and Primum item and Carried substance (#5125), and Worn condition (#5074)
 - [traits](src/world/traits/AGENT_GLOSSARY.md)
@@ -117,7 +118,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [forms](src/world/forms/AGENT_GLOSSARY.md) - also holds Audere alternate self (#4731); and feature, striking feature and quality (#5283, replacing distinctive, feature quality tier and feature points)
 - [ships](src/world/ships/AGENT_GLOSSARY.md)
 - [assets](src/world/assets/AGENT_GLOSSARY.md)
-- [distinctions](src/world/distinctions/AGENT_GLOSSARY.md) - also holds rank size, the size a sized effect steps to at a rank (#4660)
+- [distinctions](src/world/distinctions/AGENT_GLOSSARY.md) - also holds rank size, the size a sized effect steps to at a rank (#4660), and Presence rule (#5381)
 - [narrative](src/world/narrative/AGENT_GLOSSARY.md)
 - [boards](src/world/boards/AGENT_GLOSSARY.md)
 - [messengers](src/world/messengers/AGENT_GLOSSARY.md) - IC missives (#3289): Missive, Transmission method, Messenger, Undeliverable, Attachment resolution (_Avoid_: letter, mail for an IC missive)

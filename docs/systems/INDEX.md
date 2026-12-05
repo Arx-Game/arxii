@@ -1475,7 +1475,10 @@ rows, read through `world.character_creation.offers` (`offers_for`/
 - **Models:** `DistinctionCategory`, `Distinction`, `DistinctionEffect`,
   `DistinctionEffectRankSize` (#4660: an effect's size from one rank up),
   `DistinctionCrashoutCondition` (#5381: a condition, an amount and `needs_goal_tag`, read by
-  `world.quirks.check_context.run_crashout` for every card the roller holds), `CharacterDistinction`
+  `world.quirks.check_context.run_crashout` for every card the roller holds),
+  `SocialFatiguePresenceRule` (#5381: one row for a card, four signed percents on social fatigue
+  cost by how many other played characters are present, `percent_for(others)`; read by
+  `world.fatigue.services.social_presence_percent`), `CharacterDistinction`
   (`from_glimpse` nullable FK → `magic.CharacterAura`, SET_NULL, #2427 — FK presence is
   the Glimpse-provenance state, mirroring `.secret`; set via
   `world.magic.services.glimpse.link_distinction_to_glimpse`/`unlink_distinction_from_glimpse`)
@@ -2886,6 +2889,16 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   `rewarded_posts_per_week`.
 - **Source:** `src/world/journals/` (no dedicated `docs/systems/journals.md`; see the app's
   `CLAUDE.md` and `AGENT_GLOSSARY.md`)
+### Fatigue
+Three pools of fatigue for each character (physical, social, mental), what an action costs them, and how it comes back (#5381). See [fatigue.md](fatigue.md).
+
+- **Models:** `FatiguePool` (shares the character sheet's key: `physical_current`, `social_current`, `mental_current`, `last_sleep_wipe_ic_date`), `FatigueConfig` (singleton: `stat_multiplier`, `willpower_multiplier`, `regain_percent` 30, `rest_ap_cost` 25; `get_singleton()`). `well_rested`, `rested_today`, `dawn_deferred` and `well_rested_percent` are removed.
+- **Capacity:** `get_fatigue_capacity(sheet, category)`, `get_fatigue_capacities(sheet, categories)`: stat terms, the level bonus lane, and a flat lever `fatigue_capacity` / `physical`, `social`, `mental`. Reads no pool. `get_fatigue_zone`, `get_fatigue_zone_readonly`, `get_fatigue_penalty`, `fatigue_room`, `get_full_status(sheet, *, pool)`.
+- **Cost:** `fatigue_cost_for(sheet, category, base_cost, effort_level)`, `apply_fatigue(sheet, category, base_cost, effort_level)`, `add_fatigue_points`; `fatigue_cost_percent(sheet, category)` adds the general lever `fatigue_cost` / `fatigue_cost`, the pool's lever `fatigue_cost` / `<pool>` and, for the social pool, `social_presence_percent(sheet)` (the `distinctions.SocialFatiguePresenceRule` of each card held, at `others_present(sheet)`: `roster.services.npc_lending.played_sheets_in_room(room)` less herself).
+- **Recovery:** `regain_fatigue(sheet)` (30 percent of capacity; task `fatigue.regain`, `FrequencyType.IC`, every 8 in-character hours, `tasks.fatigue_regain_task`), `wipe_fatigue(sheet)`, `wipe_fatigue_on_sleep(sheet) -> bool` (first Sleep of an in-character day, not in a fight; called by `SleepAction`), `rest(sheet) -> RestResult` (called by `RestAction`), `recover_fatigue(sheet, category, amount)`. `fatigue_regain_percent(sheet, category)` (lever `fatigue_regain` / `<pool>` plus conditions carrying a `ConditionModifierEffect` on it) and `recovered_fatigue(amount, percent, current)` scale all three. Required content row `dismay-slows-mental-regain`.
+- **Removed (#5381):** `reset_fatigue`, `fatigue_dawn_reset_task` (`fatigue.dawn_reset`), `process_deferred_fatigue_resets`, `REST_AP_COST`, the `well_rested` argument of the capacity readers.
+- **Source:** `src/world/fatigue/`
+
 ### Action Points
 Time/effort resource economy with regeneration via cron. The most complete gate pattern in the codebase.
 
@@ -4855,7 +4868,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
     - `actor_can_administer_scene(actor, scene) -> bool` — permission gate; True for GM/Staff characters (`is_story_runner`), staff accounts, or scene co-owners (`is_owner=True`).
     - `resolve_actor_account(actor) -> AccountDB | None` — controlling account for a PC actor; None for GM/Staff/NPC.
     - `add_present_as_co_owners(scene, room)` — mark every present character with a controlling account as a co-owner at scene creation (anti-grab: latecomers are non-owners).
-    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → deferred fatigue resets → `broadcast_scene_message(END)`. Idempotent.
+    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → `broadcast_scene_message(END)`. Idempotent. (The deferred fatigue reset went with the dawn wipe, #5381.)
     - `set_scene_round_mode(scene_round, *, mode, advance_quorum_pct, max_actions_per_round, per_target_repeat_lock) -> SceneRound` (`round_services.py`) — apply mode/knob changes in-place; raises `RoundModeError` on STRICT-exit with pending declarations (#1466 removed the DANGER-immutable block — danger rounds are ordinary STRICT rounds). #1480: after applying, re-checks completion on a DECLARING STRICT round so a quorum change takes effect immediately.
     - `ensure_round_for_acute_condition(character_sheet) -> SceneRound | None` (`round_services.py`) — ensure an active scene round for the room (enrolling everyone present); creates a STRICT `SceneRound(start_reason=DANGER)` when none active, else the peril rides the existing round (#1466; renamed from `auto_start_or_extend_danger_round`).
 - **Read-visibility surface (canonical):**
@@ -7782,7 +7795,11 @@ Unified modifier system — categories, types, sources, and per-character modifi
   same way on a card and on the sheet. See `mechanics.md` "The Bonuses band".
 - **Levers (#4394):** five `ModifierCategory` rows (`income`, `reputation_gain`,
   `relationship_gain`, `comfort`, `fatigue_cost`) read at one seam each through
-  `world/mechanics/levers.py`; see `mechanics.md` "Levers".
+  `world/mechanics/levers.py`; see `mechanics.md` "Levers". Fatigue by pool (#5381):
+  `fatigue_cost` / `physical`, `social`, `mental` beside the general target, `fatigue_regain` /
+  `<pool>` and `fatigue_capacity` / `<pool>` (`FATIGUE_POOL_TARGET_NAMES`), read in
+  `world.fatigue.services`; `lever_totals` and `lever_targets` read several targets of one
+  category in one query.
 - **Models:** `ModifierCategory`, `ModifierTarget`, `ModifierSource`, `CharacterModifier`, `ConsequenceEffect`, `ObjectProperty`, `ChallengeTemplateProperty`, `PropertyDamageModifier` (#1793), `PropertyDetonation` (#2210; `amplify_percent`, #4154), `SituationTemplate`, `SituationChallengeLink`, `SituationTrapLink` (#1625), `SituationInstance`
 - **Key Functions:**
   - `instantiate_situation(template, location) -> SituationInstance` (#1625) — mints
@@ -11705,7 +11722,7 @@ Self-contained game actions that own prerequisites, execution, and events.
 - **Key Classes:** `Action` (base dataclass), `Prerequisite`, `ActionResult`, `ActionAvailability`
 - **Registry:** `get_action(key)`, `get_actions_for_target_type(target_type)`, `ACTIONS_BY_KEY`
 - **Target Types:** `SELF`, `SINGLE`, `AREA`, `FILTERED_GROUP`
-- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest — spend AP to gain `well_rested`; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the room's active scene GM/owner or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
+- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest: spend `FatigueConfig.rest_ap_cost` action points to wipe fatigue, no daily limit, #5381; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the room's active scene GM/owner or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
 - **WORLD_INTERACTION backend (#2503):** a fifth `ActionBackend` (alongside CHALLENGE, COMBAT,
   REGISTRY, SCENE_ADAPTIVE) for bare-object affordances synthesized by `get_available_actions`'s
   second source (see the Mechanics section). `ActionRef` carries `application_id` +

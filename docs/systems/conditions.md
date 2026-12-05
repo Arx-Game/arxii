@@ -765,6 +765,15 @@ modifier, priced by the shared `_priced_sized_modifier` and carried
 as the contribution's untapered `vow_part`; `CheckModifierResult.breakdown` rows are
 `(instance, value, vow_part)` so all three read paths (check, opponent, stat lane) carry it.
 
+**A condition that slows fatigue recovery (#5381).** A `ConditionModifierEffect` on a target
+in the category `fatigue_regain` (one target named for each fatigue pool: `physical`, `social`,
+`mental`) is a percent on what that pool gets back at the regain every 8 in-character hours
+and at a wipe by Sleep or Rest. `world.fatigue.services.fatigue_regain_percent` reads it
+through `get_condition_modifier_total` and adds the bearer's card lever on the same target.
+Dismay's three levels carry -25, -50 and -100 on `mental` this way; no code names Dismay. A
+row on a stage is scaled by that stage's `severity_multiplier`, so a level whose row is meant
+as written keeps 1.0. See `fatigue.md`.
+
 **Batched reads for many sheets at once (#4090).** `active_condition_instances_by_sheet
 (sheet_ids)` is the pure-read sibling of `get_active_conditions`: the same canonical active
 predicate plus skipping an in-game-time instance whose `expires_at` has passed, but across many

@@ -128,9 +128,10 @@ check, not a database constraint). A thread level with no row at or below it ear
 (`perks._earned` reads that config gap as "nothing earned" rather than raising
 `ModifierConfigError`).
 Fatigue capacity is `endurance stat x stat_multiplier + willpower x willpower_multiplier + the
-level bonus`, then times `well_rested_percent` / 100 when rested; the three multipliers are the
-`FatigueConfig` singleton (`world/fatigue/models.py`, defaults 10, 3 and 150, per 10 points of a
-stat), read without saving a row when a database has none.
+level bonus + the pool's flat capacity lever`; the two multipliers are the `FatigueConfig`
+singleton (`world/fatigue/models.py`, defaults 10 and 3, per 10 points of a stat), read without
+saving a row when a database has none. Resting no longer changes capacity (#5381; see
+`fatigue.md`).
 
 | Model | Purpose | Key fields |
 |-------|---------|------------|

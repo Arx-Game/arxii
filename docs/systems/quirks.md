@@ -157,7 +157,7 @@ No column holds a weekly total. The total is only ever the sum of the three sour
 | `goal_completion_xp` | 10 | `world.goals.services.complete_goal` |
 | `crashout_fatigue` | 10 | `crashout_fatigue_for`: the flat fatigue a crashout adds, before the crashout lever. |
 | `crashout_dismay` | 2 | `run_crashout`: the points of Dismay a crashout adds, before the bearer's build rate. |
-| `dismay_condition` | empty | `run_crashout`: the `ConditionTemplate` that is Dismay, set by staff. While it is empty a crashout adds no Dismay, and the Required content page lists it (`dismay-condition`). |
+| `dismay_condition` | empty | `run_crashout`: the `ConditionTemplate` that is Dismay, set by staff. While it is empty a crashout adds no Dismay, and the Required content page lists it (`dismay-condition`). What Dismay does to recovery is content on the condition, read by the fatigue system and never by this app: a modifier effect on each level, on the target `fatigue_regain` / `mental` (25, 50 and 100 percent less mental fatigue regained; Required content row `dismay-slows-mental-regain`; see `fatigue.md`). |
 | `tagged_check_first_xp` | 1 | Nothing yet: the nomination award is a later step. |
 
 ### Services (services.py)
