@@ -211,8 +211,8 @@ function renderMenu(
 /**
  * Opens the scene_actions delivery submenu for a single "Intimidate" action
  * (#903). Radix submenu interaction is keyboard-driven in jsdom (hover
- * grace-area math needs real pointer coordinates): ArrowDown three times
- * reaches the SubTrigger (past Look, View sheet), ArrowRight opens it with
+ * grace-area math needs real pointer coordinates): ArrowDown four times
+ * reaches the SubTrigger (past Look, Glance, View sheet), ArrowRight opens it with
  * "Default" focused. `sceneActionOverrides` lets a caller mutate the single
  * scene_action fixture (e.g. `prerequisite_met: false`).
  */
@@ -228,7 +228,7 @@ async function openIntimidateSubmenu(sceneActionOverrides: Record<string, unknow
   const queryClient = renderMenu({ personaId: 10 });
   fireEvent.contextMenu(screen.getByText('Cassia Vell'));
   await screen.findByRole('menu');
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
   await screen.findByText(/^Default/);
   return { user, queryClient };
 }
@@ -745,7 +745,7 @@ describe('PersonaMenu', () => {
     renderMenu({ personaId: 10 });
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
     await screen.findByRole('menu');
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
     await user.click(await screen.findByText(/^Default/));
 
     await waitFor(() => {
@@ -961,7 +961,7 @@ describe('PersonaMenu', () => {
     renderMenu({ personaId: 10 }, null, queryClient);
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
     await screen.findByRole('menu');
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
     await screen.findByText(/^Default/);
 
     const chooseListeners = await screen.findByText('Subtly (choose listeners…)');
