@@ -16,6 +16,10 @@ A roll with no context calls neither, and behaves exactly as it did before.
 An action declared now and rolled later (a scene action waiting for its target, a combat
 action waiting for the round) keeps its context in a ``StoredCheckContext``:
 ``store_check_context`` when it is declared, ``open_stored_check_context`` when it rolls.
+A combat round row is rewritten by every declaration, so combat also reads a context to
+keep it across a passive call (``read_stored_check_context``), carries it to the row a
+held technique rolls from (``move_stored_check_context``), and drops what a resolved round
+or an ended fight left unrolled (``release_unrolled_combat_contexts``).
 
 For every rule here a roll succeeds when its FINAL result, after any lift, is Success or
 better and fails when it is Failure or worse. A Partial Success neither earns nor costs
@@ -47,7 +51,7 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType
     from world.checks.outcome_models import ConsequenceOutcome
     from world.checks.types import CheckResult
-    from world.combat.models import CombatRoundAction
+    from world.combat.models import CombatEncounter, CombatRoundAction
     from world.goals.models import CharacterGoal
     from world.magic.models import RecordedAct
     from world.scenes.action_models import SceneActionRequest
@@ -435,6 +439,57 @@ def store_check_context(
         },
     )
     return stored
+
+
+def read_stored_check_context(*, combat_round_action: CombatRoundAction) -> CheckContext | None:
+    """The context a stored combat action carries, left where it is. None when it has none.
+
+    A combat declaration arrives as several calls that each rewrite the round's row (the
+    focused action, then each passive), and a rewrite drops the row's context. A passive
+    call reads it here first and stores it again, so the focused action keeps the context
+    the player gave it. Nothing is checked, drawn or taken.
+    """
+    stored = (
+        StoredCheckContext.objects.filter(combat_round_action=combat_round_action)
+        .select_related("goal", "quirk")
+        .first()
+    )
+    if stored is None:
+        return None
+    return CheckContext(goal=stored.goal, quirk=stored.quirk, spend_reverie=stored.spend_reverie)
+
+
+def move_stored_check_context(*, source: CombatRoundAction, target: CombatRoundAction) -> None:
+    """Carry a stored context from one combat round row to the row that will roll it.
+
+    A technique held over several rounds is declared on one round's row and rolled from a
+    copy of it in a later round. The context was given to that one action, so it goes with
+    the copy: still one tagged check, on the action's first roll.
+    """
+    stored = StoredCheckContext.objects.filter(combat_round_action=source).first()
+    if stored is None:
+        return
+    stored.combat_round_action = target
+    stored.save(update_fields=["combat_round_action"])
+
+
+def release_unrolled_combat_contexts(encounter: CombatEncounter) -> None:
+    """Drop every context still stored on ``encounter``'s round rows: their rolls never came.
+
+    A stored context is deleted as its roll opens it, so one that is left when a round has
+    resolved, or when the fight has ended, belonged to an action that did not roll (the
+    target left reach, the character was taken out first, the fight ended). Nothing was
+    drawn or taken for it, so there is nothing to give back. A technique still being held
+    for a later round keeps its context.
+    """
+    from world.combat.models import SustainedAction  # noqa: PLC0415
+
+    held = SustainedAction.objects.filter(
+        encounter=encounter, declared_action__isnull=False
+    ).values("declared_action_id")
+    StoredCheckContext.objects.filter(
+        combat_round_action__participant__encounter=encounter
+    ).exclude(combat_round_action__in=held).delete()
 
 
 def open_stored_check_context(
