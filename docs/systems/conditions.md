@@ -770,7 +770,11 @@ instance.effective_severity # severity * stage.severity_multiplier
   answers the character's owner, staff, and a viewer in the same room who can perceive her
   (#5403, the viewer is the `X-Character-ID` character); anyone else gets "Target not found."
   A Mage Scar the viewer has not found behind clothing or a persona is left out, scar lines are
-  filled with the persona's words, and an onlooker does not get a scar's name, category or stage.
+  filled with the persona's words, and an onlooker does not get a scar's name, category, stage,
+  icon or colour. The rule is `magic.services.sight_reading.scars_the_eye_reads`, and the combat
+  encounter payload applies it too: a viewer who may not see a fighter's hidden conditions (not
+  the owner, GM or staff) reads that fighter's scars the same way, with the viewer's one
+  character in the fight as the eye.
 
 The character reads leave out a condition the bearer does not know of (see "Unaware conditions are
 hidden from their bearer").

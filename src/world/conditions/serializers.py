@@ -210,6 +210,29 @@ def condition_display_name(instance: ConditionInstance) -> str:
     )
 
 
+#: Serializer context for ``ConditionInstanceSerializer``: the eye line of each Mage Scar
+#: shown to somebody who is not told which scar it is, by condition id.
+SCAR_EYE_ROWS_CONTEXT_KEY = "scar_eye_rows"
+#: What a condition row says that tells which scar it is, with the blank sent in its place.
+_SCAR_NAMING_BLANKS = {
+    "name": "",
+    "condition_name": "",
+    "icon": "",
+    "color_hex": "",
+    "category_name": "",
+    "stage_name": None,
+    "source_character_name": None,
+    "source_technique_name": None,
+    "source_vow_name": None,
+    "source_description": "",
+}
+
+
+def _unname_scar_row(row: dict) -> None:
+    """Blank whatever ``row`` carries that tells which scar it is."""
+    row.update({field: blank for field, blank in _SCAR_NAMING_BLANKS.items() if field in row})
+
+
 class ConditionInstanceSerializer(serializers.ModelSerializer):
     """
     Serializer for active condition instances.
@@ -310,6 +333,15 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
             "condition_name",
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance: ConditionInstance) -> dict:
+        """A Mage Scar another character reads is its eye line, and is not named (#5403)."""
+        row = super().to_representation(instance)
+        line = self.context.get(SCAR_EYE_ROWS_CONTEXT_KEY, {}).get(instance.condition_id)
+        if line is not None:
+            row["description"] = line
+            _unname_scar_row(row)
+        return row
 
     def get_name(self, obj: ConditionInstance) -> str:
         return condition_display_name(obj)
@@ -453,7 +485,7 @@ class ConditionInstanceObserverSerializer(serializers.ModelSerializer):
             return row
         row["description"] = line
         if self.context.get(UNNAMED_SCARS_CONTEXT_KEY):
-            row.update(name="", category_name="", stage_name=None)
+            _unname_scar_row(row)
         return row
 
 

@@ -58,13 +58,9 @@ from world.conditions.services import (
     scaled_resistance_value,
 )
 from world.conditions.types import CapabilitySummary, EffectLookups
-from world.forms.services.looks import glance_reveal
-from world.forms.types import NOTHING_REVEALED
-from world.magic.models import MagicalAlterationTemplate
 from world.magic.services.sight_reading import (
-    scar_detail_key,
     scar_eye_lines,
-    scar_oddity_lines,
+    scars_the_eye_reads,
 )
 
 _NO_CHARACTER_FOUND_DETAIL = "No character found."
@@ -485,7 +481,9 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
             conditions = conditions.filter(is_aware=True)
         shown = list(conditions)
         if not sees_all:
-            shown = _without_unread_scars(shown, viewer, target)
+            shown, _lines = scars_the_eye_reads(
+                shown, viewer_sheet=viewer.character_sheet, target=target
+            )
 
         sheet = target.character_sheet
         context = {
@@ -500,35 +498,6 @@ def _in_view(viewer: ObjectDB | None, target: ObjectDB) -> bool:  # noqa: OBJECT
     if viewer is None or target.location is None:
         return False
     return can_perceive(viewer, target)
-
-
-def _without_unread_scars(
-    instances: list[ConditionInstance],
-    viewer: ObjectDB,  # noqa: OBJECTDB_PARAM
-    target: ObjectDB,  # noqa: OBJECTDB_PARAM
-) -> list[ConditionInstance]:
-    """``instances`` less the Mage Scars the viewer's eye does not read.
-
-    The same cover rule as the Oddities lines of a look: clothing, a persona or a kit can
-    keep a scar from sight until an earlier look turned it up.
-    """
-    templates = dict(
-        MagicalAlterationTemplate.objects.filter(
-            condition_template_id__in=[instance.condition_id for instance in instances]
-        ).values_list("condition_template_id", "pk")
-    )
-    sheet = target.character_sheet
-    if not templates or sheet is None:
-        return instances
-    viewer_sheet = viewer.character_sheet
-    reveal = glance_reveal(viewer_sheet, sheet) if viewer_sheet is not None else NOTHING_REVEALED
-    read = {line.key for line in scar_oddity_lines(sheet, reveal=reveal)}
-    return [
-        instance
-        for instance in instances
-        if instance.condition_id not in templates
-        or scar_detail_key(templates[instance.condition_id]) in read
-    ]
 
 
 # =============================================================================

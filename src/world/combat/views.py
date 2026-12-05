@@ -69,6 +69,7 @@ from world.combat.permissions import (
 from world.combat.serializers import (
     ACTIVE_CONDITIONS_CONTEXT_KEY,
     HARVEST_OFFERS_CONTEXT_KEY,
+    MAGE_SCARS_CONTEXT_KEY,
     AddOpponentSerializer,
     AddParticipantSerializer,
     ConsiderReadingSerializer,
@@ -115,6 +116,7 @@ from world.covenants.models import CovenantRole
 from world.gm.permissions import IsGMOrStaff
 from world.items.models import ItemInstance
 from world.magic.services.harvest import harvest_offers
+from world.magic.services.sight_reading import mage_scar_ids
 from world.mechanics.models import Property
 from world.scenes.constants import RoundStatus
 from world.scenes.models import Persona, Scene
@@ -516,7 +518,7 @@ class CombatEncounterViewSet(ModelViewSet):
         # request's active conditions in context.
         encounter = self.get_object()
         context = self.get_serializer_context()
-        context[ACTIVE_CONDITIONS_CONTEXT_KEY] = self._active_conditions_by_object_id(encounter)
+        self._add_active_conditions(context, encounter)
         context[HARVEST_OFFERS_CONTEXT_KEY] = self._harvest_offers_by_opponent(request, encounter)
         return Response(self.get_serializer_class()(encounter, context=context).data)
 
@@ -1611,10 +1613,18 @@ class CombatEncounterViewSet(ModelViewSet):
         if request.user.is_authenticated and not request.user.is_staff and encounter.scene:
             is_gm = encounter.scene.is_gm(request.user)
         context["is_gm"] = bool(request.user.is_authenticated and request.user.is_staff) or is_gm
-        context[ACTIVE_CONDITIONS_CONTEXT_KEY] = self._active_conditions_by_object_id(encounter)
+        self._add_active_conditions(context, encounter)
         context[HARVEST_OFFERS_CONTEXT_KEY] = self._harvest_offers_by_opponent(request, encounter)
 
         return context
+
+    def _add_active_conditions(self, context: dict, encounter: CombatEncounter) -> None:
+        """Put every fighter's active conditions, and which of them are Mage Scars, in context."""
+        by_object_id = self._active_conditions_by_object_id(encounter)
+        context[ACTIVE_CONDITIONS_CONTEXT_KEY] = by_object_id
+        context[MAGE_SCARS_CONTEXT_KEY] = mage_scar_ids(
+            row.condition_id for rows in by_object_id.values() for row in rows
+        )
 
     def _harvest_offers_by_opponent(
         self, request: Request, encounter: CombatEncounter

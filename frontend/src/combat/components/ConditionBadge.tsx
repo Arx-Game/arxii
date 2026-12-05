@@ -18,9 +18,17 @@ export interface ConditionBadgeProps {
   condition: ConditionInstance;
 }
 
+/**
+ * What the chip is called: the condition's name, or the line the eye reads where the server
+ * sends no name, as for another fighter's Mage Scar (#5403).
+ */
+function label(condition: ConditionInstance): string {
+  return condition.name || condition.description;
+}
+
 /** Build the tooltip text: name plus stage/stacks, then the source note on its own line. */
 function buildTooltip(condition: ConditionInstance): string {
-  const parts: string[] = [condition.name];
+  const parts: string[] = [label(condition)];
   if (condition.stage_name) {
     parts.push(`(${condition.stage_name})`);
   }
@@ -32,12 +40,12 @@ function buildTooltip(condition: ConditionInstance): string {
 }
 
 /**
- * What the chip shows: the authored icon, else the name's initial (the chip is one
- * glyph wide, so the full name lives in the tooltip). Never empty (#4802 Ruling 42).
+ * What the chip shows: the authored icon, else the label's initial (the chip is one
+ * glyph wide, so the full label lives in the tooltip). Never empty (#4802 Ruling 42).
  */
 function chipGlyph(condition: ConditionInstance): string {
   const icon = condition.icon.trim();
-  return icon || condition.name.trim().charAt(0).toUpperCase();
+  return icon || label(condition).trim().charAt(0).toUpperCase();
 }
 
 export function ConditionBadge({ condition }: ConditionBadgeProps) {

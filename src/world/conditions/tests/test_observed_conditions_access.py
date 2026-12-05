@@ -97,6 +97,8 @@ class ObservedConditionsAccessTests(APITestCase):
             name="<seen scar>",
             is_visible_to_others=True,
             observer_description="{name} bears <seen eye>",
+            icon="flame",
+            color_hex="#112233",
         )
         MagicalAlterationTemplateFactory(condition_template=scar)
         ConditionInstanceFactory(target=self.sheet.character, condition=scar)
@@ -109,6 +111,8 @@ class ObservedConditionsAccessTests(APITestCase):
         [row] = [row for row in response.data if row["name"] != "Known Fever"]
         self.assertEqual(row["description"], f"{self.sheet.primary_persona.name} bears <seen eye>")
         self.assertEqual((row["name"], row["category_name"]), ("", ""))
+        # A scar's icon and colour tell which one it is as well as its name does.
+        self.assertEqual((row["icon"], row["color_hex"]), ("", ""))
 
     def test_her_own_player_and_staff_read_all_of_it(self) -> None:
         both = ["<covered scar>", "Known Fever"]

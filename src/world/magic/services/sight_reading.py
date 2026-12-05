@@ -26,7 +26,7 @@ whole; true nature draws hidden details by the success level (``sight_reveal``).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache, partial
 from typing import TYPE_CHECKING
@@ -61,6 +61,8 @@ from world.scenes.models import Persona
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.character_sheets.types import PronounsData
     from world.conditions.models import ConditionInstance
@@ -213,6 +215,53 @@ def scar_eye_lines(sheet: CharacterSheet) -> dict[int, str]:
     Keyed by the scar's condition template id. Cover is not applied here.
     """
     return {mark.condition_id: mark.eye_line for mark in read_marks(sheet)}
+
+
+def mage_scar_ids(condition_ids: Iterable[int]) -> dict[int, int]:
+    """The Mage Scar id of each condition template here that is a scar, in one query."""
+    return dict(
+        MagicalAlterationTemplate.objects.filter(
+            condition_template_id__in=set(condition_ids)
+        ).values_list("condition_template_id", "pk")
+    )
+
+
+def scars_the_eye_reads(
+    instances: list[ConditionInstance],
+    *,
+    viewer_sheet: CharacterSheet | None,
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM - a PC's or an NPC's game object
+    scars: Mapping[int, int] | None = None,
+) -> tuple[list[ConditionInstance], dict[int, str]]:
+    """``instances`` less the Mage Scars the viewer's eye does not read, and the lines read.
+
+    The one rule for a list of ``target``'s conditions shown to somebody else: the cover
+    rule of a look's Oddities, where clothing, a persona or a kit can keep a scar from
+    sight until an earlier look turned it up. The lines are each read scar's eye line by
+    condition template id. ``scars`` is ``mage_scar_ids`` for these conditions, from a
+    caller that asked once for many targets.
+    """
+    if scars is None:
+        scars = mage_scar_ids(instance.condition_id for instance in instances)
+    if not any(instance.condition_id in scars for instance in instances):
+        return instances, {}
+    sheet = target.character_sheet
+    if sheet is None:
+        return instances, {}
+    reveal = glance_reveal(viewer_sheet, sheet) if viewer_sheet is not None else NOTHING_REVEALED
+    read = {line.key: line.text for line in scar_oddity_lines(sheet, reveal=reveal)}
+    kept: list[ConditionInstance] = []
+    lines: dict[int, str] = {}
+    for instance in instances:
+        scar_id = scars.get(instance.condition_id)
+        if scar_id is None:
+            kept.append(instance)
+            continue
+        line = read.get(scar_detail_key(scar_id))
+        if line is not None:
+            kept.append(instance)
+            lines[instance.condition_id] = line
+    return kept, lines
 
 
 def revealable_scar_keys(

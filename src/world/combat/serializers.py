@@ -54,6 +54,7 @@ from world.combat.models import (
 )
 from world.conditions.serializers import (
     GEAR_SOURCE_CONTEXT_KEY,
+    SCAR_EYE_ROWS_CONTEXT_KEY,
     CompulsionSerializer,
     ConditionInstanceSerializer,
     condition_display_name,
@@ -66,6 +67,7 @@ from world.magic.constants import AudereCeremony
 from world.magic.models import CharacterTechnique, Technique
 from world.magic.serializers_primum import OpponentHarvestOfferSerializer
 from world.magic.serializers_substance import CallUpOfferSerializer
+from world.magic.services.sight_reading import mage_scar_ids, scars_the_eye_reads
 from world.scenes.constants import RoundStatus
 from world.standoffs.serializers import (
     GMStandoffViewSerializer,
@@ -80,6 +82,7 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.combat.types import ComboSlotFill
     from world.mechanics.engagement import CharacterEngagement
     from world.scenes.models import Persona
@@ -100,6 +103,10 @@ ACTIVE_CONDITIONS_CONTEXT_KEY = "active_conditions_by_object_id"
 # without it (websocket push, tests) reports no offers.
 HARVEST_OFFERS_CONTEXT_KEY = "harvest_offers_by_opponent_id"
 
+# Serializer-context key holding ``mage_scar_ids`` for every condition in the payload, asked
+# once per request. A serializer built without it asks for each target.
+MAGE_SCARS_CONTEXT_KEY = "mage_scar_ids"
+
 
 def _context_active_conditions(target: ObjectDB, context: dict[str, Any]) -> list | None:
     """The request's preloaded active ConditionInstances on ``target``, or None.
@@ -118,6 +125,7 @@ def _serialize_active_conditions(
     *,
     can_view_hidden: bool,
     context: dict[str, Any],
+    encounter: CombatEncounter,
     hide_unaware: bool = False,
 ) -> list[dict[str, Any]]:
     """Serialize a target's active conditions, filtered by visibility.
@@ -127,6 +135,8 @@ def _serialize_active_conditions(
     Results are ordered by the template's ``display_priority`` (highest
     first). Reuses ``ConditionInstanceSerializer``. ``hide_unaware`` leaves out
     the ones the target does not know of, for a viewer reading as its bearer.
+    A viewer who may not see hidden ones reads a Mage Scar only where the eye does,
+    as its eye line and without its name (#5403).
 
     Prefers the viewset's per-request ``ACTIVE_CONDITIONS_CONTEXT_KEY`` dict
     (built with the same select_related + suppression filter as
@@ -151,7 +161,41 @@ def _serialize_active_conditions(
     # A worn item's name shows only to those who may see hidden conditions (the owner, GM,
     # staff), never to another participant (#5074).
     shown = {**context, GEAR_SOURCE_CONTEXT_KEY: can_view_hidden}
+    if not can_view_hidden:
+        scars = context.get(MAGE_SCARS_CONTEXT_KEY)
+        if scars is None:
+            scars = mage_scar_ids(inst.condition_id for inst in instances)
+        if any(inst.condition_id in scars for inst in instances):
+            instances, shown[SCAR_EYE_ROWS_CONTEXT_KEY] = scars_the_eye_reads(
+                instances,
+                viewer_sheet=_viewer_sheet_in_fight(encounter, context),
+                target=target,
+                scars=scars,
+            )
     return ConditionInstanceSerializer(instances, many=True, context=shown).data
+
+
+def _viewer_sheet_in_fight(
+    encounter: CombatEncounter, context: dict[str, Any]
+) -> CharacterSheet | None:
+    """The viewer's own character in this fight, whose eye reads the others (#5403).
+
+    None for a viewer with no character in it, or with two: what one character has seen
+    through is not another's.
+    """
+    viewer_ids = context.get("viewer_character_ids")
+    if viewer_ids is None:
+        request = context.get("request")
+        try:
+            viewer_ids = request.user.played_character_sheet_ids
+        except AttributeError:
+            return None
+    mine = [
+        participant.character_sheet
+        for participant in encounter.participants_cached
+        if participant.character_sheet.character_id in viewer_ids
+    ]
+    return mine[0] if len(mine) == 1 else None
 
 
 def _audere_state(
@@ -398,6 +442,7 @@ class OpponentSerializer(serializers.ModelSerializer):
             target,
             can_view_hidden=self._is_gm_or_staff(),
             context=self.context,
+            encounter=obj.encounter,
         )
 
     def get_thumbnail_url(self, obj: CombatOpponent) -> str | None:
@@ -1109,6 +1154,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             character_sheet.character,
             can_view_hidden=self._can_view_vitals(obj),
             context=self.context,
+            encounter=obj.encounter,
             hide_unaware=self._reads_as_bearer(obj),
         )
 

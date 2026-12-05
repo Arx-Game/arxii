@@ -2237,6 +2237,8 @@ uses a sight up. The sight itself is a condition (see `conditions.md` "Magical s
 |----------|---------|
 | `scar_oddity_lines(sheet, *, reveal, face=None)` | The Mage Scar and corruption mark lines the naked eye reads, under Oddities. |
 | `scar_eye_lines(sheet)` | Each scar's filled eye line, for the observed-conditions list. |
+| `scars_the_eye_reads(instances, *, viewer_sheet, target, scars=None)` | A condition list less the scars the viewer's eye does not read, with each read scar's eye line. The one rule for the observed-conditions list and the combat payload. |
+| `mage_scar_ids(condition_ids)` | Which of these conditions are Mage Scars, in one query for a whole payload. |
 | `revealable_scar_keys(sheet, *, persona=None, marks=None)` | The scars a look could still turn up (`scar:<template pk>`), server side only. |
 | `read_with_sight(viewer_sheet, target_sheet, *, sight=None, face=None) -> SightRead \| None` | What the viewer's sights add to one look: `reveal`, `replaces_roll` (a cast sight is up, so the look makes no roll of its own), `aura`, `scars`, `perks`. |
 | `reads_perks(sight)` | Whether a sight up reads perks (also read by the cast seam). |
