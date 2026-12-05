@@ -524,25 +524,25 @@ could name a goal or a quirk, and the feed had nothing to show for it.
 
 - **Built:** one shared Context menu (`frontend/src/quirks/components/CheckContext.tsx`)
   holds the active character's goals, likes and hang-ups and one "Reverie" checkbox with
-  the count held and the limit. It is mounted on the scene action panel, the plain roll
-  panel, a GM's called check, the mission step, the combat action card and the cast, and
-  each sends the same three fields (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`). The
+  the count held and the limit. Six set-ups mount it: the scene action panel, the plain
+  roll panel, a GM's called check, the mission step, the combat action card and the cast.
+  Each sends the same three fields (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`). The
   composer's Context holds the resonance mark, a goal and a like or hang-up, so a pose with
   no roll can carry a tag. The server stores a scene action's and a combat action's
   Context with the stored action and takes the reverie and the goal's bonus when the roll
   happens (ADR-5381-F).
 - **The feed:** a row's `check_context` is drawn beside its result as chips (Goal, Like,
-  Hang-up) and a Reverie mark, to the readers the server sends it to. The roll's own
+  Hang-up) and a Reverie mark. Only the readers the server sends it to see them. The roll's own
   player reads the tags and the reverie, staff read both, the scene's GM reads only that a
   reverie was spent, and nobody else reads anything. A record on a very private
   interaction is its player's alone. The live frame carries no tag, so the roller's own
   client reads the row again.
-- **Open for the owner's review of the pages:** a scene action's Context is set before its
-  target is picked, so it offers no thread pull; the room sees nothing of an action before
-  its target answers (the owner's ruling is that the scene sees the character is trying
-  it); the crashout's fatigue line arrives as its own narrative line; the persona menu's
-  direct actions send no Context; and the pages were checked against mocked API responses,
-  not a live server.
+- **Open for the owner's review of the pages.** A scene action's Context is set before its
+  target is picked, so it offers no thread pull. The room sees nothing of an action before
+  its target answers, and the owner's ruling is that the scene sees the character is
+  trying it. The crashout's fatigue line arrives as its own narrative line. The persona
+  menu's direct actions send no Context. The pages were checked against mocked API
+  responses and not against a live server.
 - **Docs:** `docs/systems/quirks.md`, "The check context" and "Who reads it";
   `docs/systems/scenes.md`.
 
