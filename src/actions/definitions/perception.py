@@ -294,6 +294,7 @@ def _render_character_look(
     if viewer_sheet is not None:
         reveal, read = _chosen_look_reveal(viewer_sheet, target.character_sheet)
     parts = target_state.appearance_parts(looker_state, reveal=reveal)
+    assert parts is not None  # noqa: S101 - the caller sends only a character with a sheet
     if validate_target is not None and not validate_target():
         return ActionResult(success=False, message=UNAVAILABLE)
     extras = gather_examine_extras(actor, target)
