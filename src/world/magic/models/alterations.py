@@ -294,6 +294,57 @@ class PendingAlteration(SharedMemoryModel):
         return f"Pending Tier {self.tier} mage scar for {self.character} ({self.status})"
 
 
+class CharacterScarLook(SharedMemoryModel):
+    """One character's own spot and sight text for one Mage Scar (#5403).
+
+    One row per character and scar. The row is not part of the condition: removing the scar's
+    condition leaves it, and it applies again if the scar returns, so the game never deletes
+    what the player wrote. A blank value uses the scar's own. Read through
+    ``worn_scar_spot`` and ``worn_scar_sight_text``.
+    """
+
+    character = models.ForeignKey(
+        "arxii.CharacterSheet",
+        on_delete=models.CASCADE,
+        related_name="scar_looks",
+    )
+    scar = models.ForeignKey(
+        MagicalAlterationTemplate,
+        on_delete=models.PROTECT,
+        related_name="character_looks",
+        verbose_name="Mage Scar",
+    )
+    body_region = models.CharField(
+        max_length=20,
+        choices=BodyRegion.choices,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Spot on the body",
+        help_text="Blank uses the spot of the Mage Scar itself.",
+    )
+    sight_text = models.TextField(
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Blank uses the sight text of the Mage Scar itself.",
+    )
+
+    class Meta:
+        ordering = ["character_id", "scar_id"]
+        verbose_name = "mage scar spot and sight text"
+        verbose_name_plural = "mage scar spots and sight texts"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["character", "scar"],
+                name="character_scar_look_one_per_character_and_scar",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.scar.condition_template.name} on {self.character}"
+
+
 class MagicalAlterationEvent(SharedMemoryModel):
     """Audit record: this character received this alteration at this moment.
 

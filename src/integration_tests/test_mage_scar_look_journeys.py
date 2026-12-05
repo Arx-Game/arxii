@@ -1,14 +1,17 @@
 """Journeys for a Mage Scar's spot on the body and sight text (#5403).
 
 Ysmay resolves a pending scar with a spot and a sight text and changes both afterwards. On
-a scar another character also bears, what she writes stays hers.
+a scar another character also bears, what she writes stays hers. Removing the scar keeps
+her text, and staff correct a reported one in the admin.
 """
 
 from __future__ import annotations
 
-from integration_tests.harness import JourneyCase
+from django.urls import reverse
+
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.conditions.factories import ConditionInstanceFactory
-from world.conditions.services import apply_condition
+from world.conditions.services import apply_condition, remove_condition
 from world.items.constants import BodyRegion
 from world.magic.constants import MIN_ALTERATION_DESCRIPTION_LENGTH, AlterationTier
 from world.magic.factories import (
@@ -17,6 +20,7 @@ from world.magic.factories import (
     PendingAlterationFactory,
     ResonanceFactory,
 )
+from world.magic.models import CharacterScarLook
 
 SCARS_URL = "/api/magic/mage-scars/"
 PENDING_URL = "/api/magic/pending-alterations/"
@@ -113,6 +117,21 @@ class MageScarLookJourneyTests(JourneyCase):
             ("neck", "<library sight>"),
         )
 
+    def test_what_she_wrote_comes_back_when_the_scar_does(self) -> None:
+        condition = MagicalAlterationTemplateFactory().condition_template
+        mine = ConditionInstanceFactory(target=self.ysmay, condition=condition)
+        saved = self.web(
+            self.ysmay, "set_scar_look", scar_id=mine.pk, sight_text="<her sight>"
+        ).detail
+        self.assertTrue(saved.success)
+
+        self.assertTrue(remove_condition(self.ysmay, condition))
+        self.assertEqual(self.listed(self.ysmay), [])
+        self.assertTrue(apply_condition(self.ysmay, condition).success)
+
+        [hers] = self.listed(self.ysmay)
+        self.assertEqual(hers["sight_text"], "<her sight>")
+
     def test_the_typed_line_takes_a_spot(self) -> None:
         told = self.telnet(
             self.ysmay,
@@ -123,3 +142,27 @@ class MageScarLookJourneyTests(JourneyCase):
         self.assertIn("You resolve the Mage Scar 'Veins'.", told)
         [scar] = self.listed(self.ysmay)
         self.assertEqual(scar["body_region"], "neck")
+
+
+class StaffCorrectAScarTextTests(AdminJourneyCase):
+    """Staff correct a reported sight text on its admin page, and cannot add one there."""
+
+    def test_the_corrected_text_is_what_the_player_reads(self) -> None:
+        room = self.make_room("The Lantern")
+        ysmay = self.make_player("Ysmay", room=room)
+        condition = MagicalAlterationTemplateFactory().condition_template
+        mine = ConditionInstanceFactory(target=ysmay, condition=condition)
+        self.web(ysmay, "set_scar_look", scar_id=mine.pk, sight_text="<reported text>")
+        row = CharacterScarLook.objects.get(character=ysmay.sheet_data)
+        url = reverse("admin:arxii_characterscarlook_change", args=[row.pk])
+        posted = self.change_post(url)
+
+        posted["sight_text"] = "{name.__class__}"
+        self.assertEqual(self.client.post(url, posted).status_code, 200)
+        posted["sight_text"] = "<corrected text>"
+        self.assertEqual(self.client.post(url, posted).status_code, 302)
+
+        listed = self.api(self.account_of(ysmay)).get(SCARS_URL).json()["results"]
+        self.assertEqual([scar["sight_text"] for scar in listed], ["<corrected text>"])
+        add_url = reverse("admin:arxii_characterscarlook_add")
+        self.assertEqual(self.client.get(add_url).status_code, 403)

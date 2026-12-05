@@ -201,7 +201,7 @@ from world.magic.models import (
     WeeklyMarkReturn,
     aura_shares_prefetch,
 )
-from world.magic.models.alterations import MagicalAlterationTemplate
+from world.magic.models.alterations import CharacterScarLook, MagicalAlterationTemplate
 from world.magic.models.appetites import (
     AppetiteUpkeep,
     AppetiteUpkeepReceipt,
@@ -225,6 +225,7 @@ from world.magic.perk_admin_shared import (
     check_persona_line,
     points_lane_link,
 )
+from world.magic.services.alterations import scar_look_problems
 from world.magic.services.facets import merge_facets
 from world.magic.services.glimpse import refresh_glimpse_state
 from world.magic.services.modifier_sizing import applied_condition_size_warnings
@@ -4730,6 +4731,42 @@ class MagicalAlterationTemplateAdmin(admin.ModelAdmin):
             condition = obj.condition_template
             condition.sight_text = form.cleaned_data["sight_text"]
             condition.save(update_fields=["sight_text"])
+
+
+class CharacterScarLookAdminForm(forms.ModelForm):
+    """A character's own scar spot and sight text, checked as the player's save checks it."""
+
+    class Meta:
+        model = CharacterScarLook
+        fields = ("body_region", "sight_text")
+
+    def clean_body_region(self) -> str:
+        value = self.cleaned_data["body_region"]
+        problems = scar_look_problems(value, "", marks_body=self.instance.scar.marks_body)
+        if problems:
+            raise forms.ValidationError(problems[0])
+        return value
+
+    def clean_sight_text(self) -> str:
+        value = self.cleaned_data["sight_text"]
+        problems = scar_look_problems("", value)
+        if problems:
+            raise forms.ValidationError(problems[0])
+        return value
+
+
+@admin.register(CharacterScarLook)
+class CharacterScarLookAdmin(EditOnlyAdmin):
+    """The spot and sight text a player wrote for a Mage Scar, for staff to correct (#5403)."""
+
+    form = CharacterScarLookAdminForm
+    list_display = ["__str__", "body_region"]
+    list_select_related = ["character", "scar__condition_template"]
+    search_fields = ["character__character__db_key", "scar__condition_template__name"]
+    fields = ["character", "scar", "body_region", "sight_text"]
+    readonly_fields = ["character", "scar"]
+    # read-only: no widget is rendered
+    large_table_widget_exempt = ["character"]
 
 
 @admin.register(ThreadPerkConfig)

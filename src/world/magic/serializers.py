@@ -58,6 +58,7 @@ from world.magic.models import (
     CharacterCrossingText,
     CharacterGift,
     CharacterResonance,
+    CharacterScarLook,
     CharacterSurgeText,
     CharacterThreadWeavingUnlock,
     DriftConversionOffer,
@@ -1100,7 +1101,8 @@ class MageScarSerializer(serializers.ModelSerializer):
 
     A row is the ConditionInstance the character bears. ``body_region`` and ``sight_text``
     are what this character shows: their own value, else the scar template's. The caller
-    passes ``character_names`` (``primary_persona_names_for``) in the context.
+    passes ``character_names`` (``primary_persona_names_for``) and ``scar_looks``
+    (``scar_looks_for``) in the context.
     """
 
     character_id = serializers.IntegerField(source="target_id", read_only=True)
@@ -1127,11 +1129,15 @@ class MageScarSerializer(serializers.ModelSerializer):
     def get_character_name(self, obj: ConditionInstance) -> str:
         return self.context["character_names"].get(obj.target_id, "")
 
+    def _own_look(self, obj: ConditionInstance) -> CharacterScarLook | None:
+        key = (obj.target_id, obj.condition.magical_alteration.pk)
+        return self.context["scar_looks"].get(key)
+
     def get_body_region(self, obj: ConditionInstance) -> str:
-        return worn_scar_spot(obj, obj.condition.magical_alteration)
+        return worn_scar_spot(self._own_look(obj), obj.condition.magical_alteration)
 
     def get_sight_text(self, obj: ConditionInstance) -> str:
-        return worn_scar_sight_text(obj)
+        return worn_scar_sight_text(self._own_look(obj), obj.condition)
 
 
 class MageScarLookSerializer(serializers.Serializer):

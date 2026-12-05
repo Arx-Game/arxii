@@ -18,6 +18,7 @@ from world.magic.constants import (
 )
 from world.magic.exceptions import ScarLookRefused
 from world.magic.models import (
+    CharacterScarLook,
     MagicalAlterationEvent,
     MagicalAlterationTemplate,
     PendingAlteration,
@@ -39,7 +40,12 @@ if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
 
     from world.character_sheets.models import CharacterSheet
-    from world.conditions.models import ConditionCategory, ConditionInstance, DamageType
+    from world.conditions.models import (
+        ConditionCategory,
+        ConditionInstance,
+        ConditionTemplate,
+        DamageType,
+    )
     from world.magic.models import (
         Affinity,
         Resonance as ResonanceModel,
@@ -281,7 +287,8 @@ def editable_scars(sheet_ids: Iterable[int]) -> QuerySet[ConditionInstance]:
     """Every Mage Scar these characters bear, whose spot and sight text their players may set.
 
     A scar from the library or one shared with other characters counts too: what a player
-    writes is kept on this character's own condition row, never on the shared template.
+    writes is kept in that character's own ``CharacterScarLook``, never on the shared
+    template.
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
@@ -292,33 +299,47 @@ def editable_scars(sheet_ids: Iterable[int]) -> QuerySet[ConditionInstance]:
     ).select_related("condition__magical_alteration", "target__sheet_data")
 
 
-def worn_scar_spot(scar: ConditionInstance, template: MagicalAlterationTemplate) -> str:
-    """Where ``scar`` sits on this character: their own spot, else the template's.
+def scar_looks_for(sheet_ids: Iterable[int]) -> dict[tuple[int, int], CharacterScarLook]:
+    """These characters' own scar spots and texts, by (sheet id, scar template id)."""
+    rows = CharacterScarLook.objects.filter(character_id__in=list(sheet_ids))
+    return {(row.character_id, row.scar_id): row for row in rows}
 
-    ``template`` is the scar's ``MagicalAlterationTemplate``, passed so a caller that
-    already holds it asks nothing more.
+
+def worn_scar_spot(look: CharacterScarLook | None, template: MagicalAlterationTemplate) -> str:
+    """Where a scar sits on a character: their own spot, else the scar's."""
+    return (look.body_region if look else "") or template.body_region
+
+
+def worn_scar_sight_text(look: CharacterScarLook | None, condition: ConditionTemplate) -> str:
+    """What a magical sight reads of a scar: the character's own text, else the scar's.
+
+    ``condition`` is the scar template's condition.
     """
-    return scar.scar_body_region or template.body_region
-
-
-def worn_scar_sight_text(scar: ConditionInstance) -> str:
-    """What a magical sight reads of ``scar``: this character's own text, else the template's."""
-    return scar.scar_sight_text or scar.condition.sight_text
+    return (look.sight_text if look else "") or condition.sight_text
 
 
 def _keep_scar_look(
-    scar: ConditionInstance, *, body_region: str | None, sight_text: str | None
+    sheet_id: int,
+    template: MagicalAlterationTemplate,
+    *,
+    body_region: str | None,
+    sight_text: str | None,
 ) -> None:
-    """Write this character's own spot and sight text for ``scar``. None keeps a value."""
-    changed = []
-    if body_region is not None:
-        scar.scar_body_region = body_region
-        changed.append("scar_body_region")
-    if sight_text is not None:
-        scar.scar_sight_text = sight_text
-        changed.append("scar_sight_text")
-    if changed:
-        scar.save(update_fields=changed)
+    """Write one character's own spot and sight text for a scar. None keeps a value."""
+    sent = {
+        field: value
+        for field, value in (("body_region", body_region), ("sight_text", sight_text))
+        if value is not None
+    }
+    look = CharacterScarLook.objects.filter(character_id=sheet_id, scar=template).first()
+    if look is None:
+        if any(sent.values()):
+            CharacterScarLook.objects.create(character_id=sheet_id, scar=template, **sent)
+        return
+    for field, value in sent.items():
+        setattr(look, field, value)
+    if sent:
+        look.save(update_fields=list(sent))
 
 
 @transaction.atomic
@@ -330,7 +351,7 @@ def set_scar_look(
 ) -> None:
     """Set where a Mage Scar sits and what a magical sight reads of it. None keeps a value.
 
-    ``scar`` is one of ``editable_scars``. A blank value goes back to the template's.
+    ``scar`` is one of ``editable_scars``. A blank value goes back to the scar's own.
 
     Raises:
         ScarLookRefused: the spot or the text cannot be kept.
@@ -341,7 +362,7 @@ def set_scar_look(
     )
     if problems:
         raise ScarLookRefused(problems[0])
-    _keep_scar_look(scar, body_region=body_region, sight_text=sight_text)
+    _keep_scar_look(scar.target_id, template, body_region=body_region, sight_text=sight_text)
 
 
 def _validate_scratch_alteration_resolution(
@@ -496,9 +517,9 @@ def resolve_pending_alteration(  # noqa: PLR0913
 
     If library_template is provided, use it directly (use-as-is path).
     Otherwise create a new ConditionTemplate + MagicalAlterationTemplate.
-    ``body_region`` and ``sight_text`` are kept on the character's own condition row, or on
-    the template when it is a new library entry (its values are the defaults). A scar taken
-    from the library takes neither here.
+    ``body_region`` and ``sight_text`` are kept as the character's own
+    (``CharacterScarLook``), or on the template when it is a new library entry (its values
+    are the defaults). A scar taken from the library takes neither here.
     In both cases: apply the condition, create the event, mark resolved.
     """
     # Lock the pending row to prevent concurrent double-resolution.
@@ -566,7 +587,12 @@ def resolve_pending_alteration(  # noqa: PLR0913
         raise AlterationResolutionError
 
     if library_template is None and not is_library_entry:
-        _keep_scar_look(result.instance, body_region=body_region, sight_text=sight_text)
+        _keep_scar_look(
+            pending.character_id,
+            alteration_template,
+            body_region=body_region,
+            sight_text=sight_text,
+        )
 
     # Create the audit event
     event = MagicalAlterationEvent.objects.create(

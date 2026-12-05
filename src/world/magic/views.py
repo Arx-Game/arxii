@@ -235,7 +235,7 @@ from world.magic.services import (
     glimpse as glimpse_services,
     preview_resonance_pull,
 )
-from world.magic.services.alterations import editable_scars
+from world.magic.services.alterations import editable_scars, scar_looks_for
 from world.magic.services.auth import _resolve_actor_sheet, _resolve_endorser_sheet
 from world.magic.services.gain import (
     accept_pose_proposal,
@@ -1149,9 +1149,13 @@ class MageScarViewSet(ListModelMixin, GenericViewSet):
         return editable_scars(character_ids).order_by("-pk")
 
     def _scar_context(self, scars: list[ConditionInstance]) -> dict[str, object]:
-        """The serializer context, with the characters' names read once for every row."""
-        names = primary_persona_names_for(scar.target_id for scar in scars)
-        return {**self.get_serializer_context(), "character_names": names}
+        """The serializer context: names and own texts, read once for every row."""
+        sheet_ids = {scar.target_id for scar in scars}
+        return {
+            **self.get_serializer_context(),
+            "character_names": primary_persona_names_for(sheet_ids),
+            "scar_looks": scar_looks_for(sheet_ids),
+        }
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:
         page = self.paginate_queryset(self.filter_queryset(self.get_queryset()))

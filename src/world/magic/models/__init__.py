@@ -21,7 +21,8 @@ Submodules (see Scope 6 §4.4):
 - manifestation: TechniqueManifestOption, CharacterManifestation (#4118)
 - motifs: Facet, FacetEffectBonus, Motif, MotifResonance, MotifResonanceAssociation
 - soulfray: SoulfrayConfig, MishapPoolTier, AnimaRitualBudgetAward
-- alterations: MagicalAlterationTemplate, PendingAlteration, MagicalAlterationEvent
+- alterations: MagicalAlterationTemplate, PendingAlteration, MagicalAlterationEvent,
+  CharacterScarLook
 - threads: Thread, ThreadResonance, ThreadLevelUnlock, ThreadPullCost, ThreadXPLockedLevel,
   ThreadPullEffect
 - weaving: ThreadWeavingUnlock, CharacterThreadWeavingUnlock,
@@ -79,6 +80,7 @@ from world.magic.models.affinity import (
     ResonanceTier,
 )
 from world.magic.models.alterations import (
+    CharacterScarLook,
     MagicalAlterationEvent,
     MagicalAlterationTemplate,
     PendingAlteration,
@@ -382,6 +384,8 @@ __all__ = [
     "CharacterResonance",
     # knowledge layer (Anima Ritual UI spec §Decision 6)
     "CharacterRitualKnowledge",
+    # a character's own Mage Scar spot and sight text (#5403)
+    "CharacterScarLook",
     # prepared per-character Audere text (#4101)
     "CharacterSurgeText",
     # techniques

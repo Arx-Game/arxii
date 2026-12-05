@@ -15,8 +15,8 @@ it unless the scar shows through (``is_visible_at_rest``, or a tier at or above
 ``SCAR_SHOWS_THROUGH_CLOTHING_TIER``). A reveal finds what a face hides, never what only
 clothing covers.
 
-**Whose text.** A character's own spot and sight text for a scar stand in for the template's
-(``worn_scar_spot``, ``worn_scar_sight_text``).
+**Whose text.** A character's own spot and sight text for a scar (``CharacterScarLook``)
+stand in for the scar's (``worn_scar_spot``, ``worn_scar_sight_text``).
 
 **A sight.** A grant reads when the best sight giving it did not fail. A sight no cast
 applied counts as ``SIGHT_UNCAST_SUCCESS_LEVEL``. Aura, scar detail and perks then read
@@ -45,7 +45,11 @@ from world.magic.models.techniques import (
     ConditionTargetKind,
     TechniqueAppliedCondition,
 )
-from world.magic.services.alterations import worn_scar_sight_text, worn_scar_spot
+from world.magic.services.alterations import (
+    scar_looks_for,
+    worn_scar_sight_text,
+    worn_scar_spot,
+)
 from world.magic.services.drift import aura_in_words
 from world.magic.services.perks import persona_pronouns, shown_perk_text
 from world.magic.types.sight import SightRead, SightScarLine, SightTechnique
@@ -136,10 +140,10 @@ def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]
         ).values_list("scar_template_id", flat=True)
     )
     concealed = overlay is not None and overlay.concealment_level == ConcealmentLevel.FULL
+    looks = scar_looks_for([sheet.pk])
     spots = {
-        i.pk: worn_scar_spot(i, templates[i.condition_id])
-        for i in instances
-        if i.condition_id in templates
+        condition_id: worn_scar_spot(looks.get((sheet.pk, template.pk)), template)
+        for condition_id, template in templates.items()
     }
     covered = covered_regions(sheet.character) if any(spots.values()) else set()
     pronouns = persona_pronouns(persona)
@@ -154,12 +158,16 @@ def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]
             _Mark(
                 key=scar_detail_key(template.pk),
                 eye_line=_filled(condition.observer_description, persona.name, pronouns),
-                sight_line=_filled(worn_scar_sight_text(instance), persona.name, pronouns),
+                sight_line=_filled(
+                    worn_scar_sight_text(looks.get((sheet.pk, template.pk)), condition),
+                    persona.name,
+                    pronouns,
+                ),
                 marks_body=template.marks_body,
                 seen_unaided=template.marks_body and condition.is_visible_to_others,
                 hidden=template.marks_body and (concealed or template.pk in said_hidden),
                 covered=(
-                    spots[instance.pk] in covered
+                    spots[instance.condition_id] in covered
                     and not template.is_visible_at_rest
                     and template.tier < SCAR_SHOWS_THROUGH_CLOTHING_TIER
                 ),
