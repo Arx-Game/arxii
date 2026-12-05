@@ -139,3 +139,19 @@ mistakenly and confidently names a random active `Functionary` NPC
 the mask — never a real PC (the spec's oracle rule against false-fingering another
 player). Degrades to a plain failure when no Functionary exists to blame. _Avoid_:
 false positive, misidentification.
+
+## What others see (#5403)
+
+**Details box** (#5403, ADR-5403-A):
+What a persona that is not the primary persona, or a kit disguise, claims about a character:
+species, gender, pronouns, age, height band and trait lines, plus how it hides some body
+features (`DetailsBox`). On such a persona a line the player never filled reads `???`; a line a
+kit disguise leaves blank shows what the persona under the kit shows. The primary persona claims
+nothing and reads the sheet. `look` and `glance` head these lines "Physical characteristics".
+_Avoid_: disguise sheet, fake sheet, claim card.
+
+**Oddities** (#5403):
+The part of a look or glance that lists what the naked eye reads of a character's Mage Scars and
+corruption marks, one line each. A scar that is hidden, covered or marks no body is not listed.
+Not the same as markings (tattoos and birthmarks), which have their own lines. _Avoid_:
+conditions list, visible scars list.

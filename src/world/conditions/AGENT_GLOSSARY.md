@@ -251,3 +251,14 @@ steadies her; outside a fight it rolls at once, once a scene round or else once 
 condition (`last_rally_attempt_at`). One Rally eases every hold on her (#5347), a place condition
 by one level. _Avoid_: combat rally,
 scene rally (as two things), steady plan.
+
+**Sight** (#5403, ADR-5403-B):
+A magical sight: a condition whose template grants at least one reading, so that its bearer reads
+more of another character on a look. A cast sight is used up by one chosen look at a character;
+a sight no cast applied stays up. Not the same as **Disguise sight** (forms glossary), which only
+eases an identification check, or as Primum sensing, which is an effect of a check.
+_Avoid_: aura sight (for the whole kind), true sight, detect magic.
+
+**Grant** (of a sight, #5403):
+One thing a sight reads: aura, scar detail, perks or true nature (`SightGrant`). The set is fixed
+by code, and staff turn grants on for a condition template. _Avoid_: sight type, sight power.
