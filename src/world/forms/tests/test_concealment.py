@@ -169,6 +169,9 @@ class ConcealmentSdescTests(TestCase):
         from world.scenes.factories import PersonaFactory
 
         self.persona = PersonaFactory(character_sheet=self.sheet, is_fake_name=True)
+        # A kit disguise lays over the persona being worn only (#5403).
+        self.sheet.active_persona = self.persona
+        self.sheet.save(update_fields=["active_persona"])
 
     def test_full_concealment_forces_person_in_sdesc(self):
         from world.forms.models import DetailsBox
