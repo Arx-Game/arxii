@@ -10,7 +10,9 @@ reveal, since #5337). Teaching herself magic (#5326, read where weekly training 
 ``world.goals.services``): the total of goal points, the most one goal may hold, a flat
 amount on the bonus a goal gives a check, and the draws of that bonus a day. Four belong to
 reveries (#5381, read in ``world.quirks.services``): the most a character holds, and how many
-likes, hang-ups and goals each pay in a game week.
+likes, hang-ups and goals each pay in a game week. Two belong to a check about a like or a
+hang-up and one to the crashout (#5381, read in ``world.quirks.check_context``): the
+difficulty tiers such a check is harder or easier, and the percent of a crashout's fatigue.
 Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier
@@ -41,6 +43,8 @@ from world.mechanics.constants import (
     BOTCH_IMMUNITY_CATEGORY_NAME,
     COMFORT_CATEGORY_NAME,
     COMFORT_TARGET_NAME,
+    CRASHOUT_CATEGORY_NAME,
+    CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
     DISGUISE_SIGHT_CATEGORY_NAME,
     DISGUISE_SIGHT_TARGET_NAMES,
     FATIGUE_COST_CATEGORY_NAME,
@@ -146,6 +150,11 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     ),
     (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME): LeverReading(
         "difficulty tiers on a check about a hang-up", ReadsAs.NUMBER
+    ),
+    # The crashout (#5381), read in ``world.quirks.check_context``. A plain reading; the
+    # owner has not ruled on the words.
+    (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME): LeverReading(
+        "fatigue from a crashout", ReadsAs.PERCENT
     ),
 }
 

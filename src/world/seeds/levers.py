@@ -36,6 +36,10 @@ _CATEGORY_DESCRIPTIONS = {
         "Difficulty tiers added to a check its player says is about a like or about a "
         "hang-up. A negative total makes the check easier."
     ),
+    "crashout": (
+        "Percent change to the fatigue a crashout adds: a failed roll its player said is "
+        "about a goal, a like or a hang-up."
+    ),
 }
 
 

@@ -43,6 +43,15 @@ REVERIE_GOALS_PER_WEEK_TARGET_NAME = "goals_per_week"
 TAGGED_CHECK_TIER_CATEGORY_NAME = "tagged_check_tier"
 TAGGED_CHECK_TIER_LIKE_TARGET_NAME = "like"
 TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME = "hang_up"
+# The crashout (#5381 rulings 25 and 26, step 5): what a failed roll about a goal, a like or
+# a hang-up costs. ``crashout`` holds one percent a card moves for one character: more or
+# less of the flat fatigue a crashout adds (``QuirkConfig.crashout_fatigue``). Percentages
+# add, so -50 and +200 on one character make 150 more. Read in
+# ``world.quirks.check_context.crashout_fatigue_for`` through ``lever_total``; it reads as 0
+# until staff author its target. It scales the fatigue only, never the conditions a
+# crashout builds: each of those has its own build rate (the condition percents below).
+CRASHOUT_CATEGORY_NAME = "crashout"
+CRASHOUT_FATIGUE_PERCENT_TARGET_NAME = "fatigue_percent"
 RESONANCE_CATEGORY_NAME = "resonance"
 CHECK_CATEGORY_NAME = "check"
 POWER_CATEGORY_NAME = "power"
@@ -139,6 +148,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME),
     (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME),
     (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME),
+    (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values
