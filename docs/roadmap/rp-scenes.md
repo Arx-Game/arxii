@@ -519,6 +519,18 @@ screen showed "difficulty 8".
   `DIFFICULTY_VALUES` is removed.
 - **Docs:** `docs/systems/checks.md`, "One check display".
 
+### How a character looks to others - DONE (#5403, ADR-5403-A, ADR-5403-B)
+Built: `look` shows a character's physical characteristics, Oddities, health, markings, worn
+items and description, and the new `glance` shows the box and health. Each persona and kit
+disguise has its own details box, edited on the web. A viewer gets one look roll per persona per
+scene or day, and a passed look sets the real details beside the claimed ones. Held thread perks
+and Mage Scars carry text the player writes, and a cast magical sight reads aura, scars, perks
+and true nature for one look. Details: `docs/systems/forms.md`, `docs/systems/magic.md`,
+`docs/systems/conditions.md`.
+Not built: authored sights and their gift, staff text on form traits, perks and library scars
+(authoring), and the ideas the spec lists as floated (a Motif link for perk text, text for a
+pulled thread, a sight that senses a gift's Primum).
+
 ### Relationship Integration
 - (superseded by #3957) `RelationshipUpdate` and its `linked_interaction` FK / `reference_mode` are gone; prose about a tie is a journal entry about the other character, and a scene both parties posed in credits tie depth via `credit_scene_depth`
 

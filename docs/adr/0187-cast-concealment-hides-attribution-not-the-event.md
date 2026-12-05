@@ -65,6 +65,10 @@ knowing that is precisely what defines their tier. The synergy clause narrates c
 interplay that reads as authored magic. Each is a leak of exactly the thing the tier
 withholds.
 
+Since issue #5403 the attributed line no longer carries the signature clause (by then a thread
+perk's phrase) either. A perk is told privately to a viewer whose magical sight reads perks, and
+only when that viewer can attribute the cast (ADR-5403-B).
+
 ## Rejected alternatives
 
 **Always emit a public effect line, with no per-technique gate.** Simplest rule, no new
