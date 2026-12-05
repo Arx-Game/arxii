@@ -19,15 +19,26 @@ def upsert_round_action(
     a set-off) is the action being replaced, so it is deleted: a character never has two
     actions in one round (#4574). A rider that keeps the main action (a Rally) does not
     come through here.
+
+    The check context the replaced action carried (#5381: the goal, like or hang-up its
+    roll was about, and a reverie to spend on it) is dropped for the same reason: the
+    player gave it to the action being replaced. Nothing was drawn or taken for it. A
+    caller whose new declaration carries one stores it after this returns
+    (``CombatRoundContext``).
     """
     RoundChallengeDeclaration.objects.filter(
         participant=participant, round_number=round_number
     ).delete()
-    return CombatRoundAction.objects.update_or_create(
+    action, created = CombatRoundAction.objects.update_or_create(
         participant=participant,
         round_number=round_number,
         defaults={"volatile_object_target": None, **defaults},
     )
+    if not created:
+        from world.quirks.check_context import store_check_context  # noqa: PLC0415
+
+        store_check_context(None, combat_round_action=action)
+    return action, created
 
 
 def object_action_participant_ids(participant_ids: list[int], round_number: int) -> set[int]:
