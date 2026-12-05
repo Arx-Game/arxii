@@ -1241,6 +1241,24 @@ def _probe_lifted_outcome_tiers() -> ProbeResult:
     return ProbeResult(present=False, missing=missing, detail=detail)
 
 
+def _probe_dismay_condition_set() -> ProbeResult:
+    """The quirk configuration names the Dismay condition (#5381).
+
+    Consumer: `world/quirks/check_context.py run_crashout()`. A crashout adds its Dismay
+    points to the condition `QuirkConfig.dismay_condition` links, never to one found by
+    name. With no row, or a row whose field is empty, a crashout adds its fatigue and
+    the conditions the roller's cards name, and no Dismay.
+    """
+    from world.quirks.models import QuirkConfig  # noqa: PLC0415
+
+    if QuirkConfig.get_singleton().dismay_condition_id is None:
+        return ProbeResult(
+            present=False,
+            detail="The quirk configuration's Dismay condition field is empty.",
+        )
+    return ProbeResult(present=True)
+
+
 def _probe_condition_percent_targets_linked() -> ProbeResult:
     """Every condition percent target names its condition (#5381).
 
@@ -6535,6 +6553,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_condition_percent_targets_linked),
             admin_model="ModifierTarget",
+        ),
+        ContentDependency(
+            key="dismay-condition",
+            label="Dismay condition set on the quirk configuration",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/quirks/check_context.py run_crashout()",
+            consequence=(
+                "A failed roll about a goal, a like or a hang-up adds no Dismay: the "
+                "crashout still adds its fatigue and the conditions a card names."
+            ),
+            probe=CustomProbe(fn=_probe_dismay_condition_set),
+            admin_model="QuirkConfig",
         ),
         ContentDependency(
             key="opens-dreamside-property",

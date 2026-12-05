@@ -2246,6 +2246,27 @@ class TestConditionPercentTargetsLinkedProbe(TestCase):
         )
 
 
+class TestDismayConditionProbe(TestCase):
+    """The condition a crashout adds its Dismay to (#5381).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_reported_until_staff_link_a_condition_on_the_quirk_configuration(self) -> None:
+        from world.conditions.factories import ConditionTemplateFactory
+        from world.quirks.models import SINGLETON_PK, QuirkConfig
+
+        probe = _probe_for("dismay-condition")
+        self.assertFalse(probe.resolve(None).present)
+
+        config = QuirkConfig.objects.create(pk=SINGLETON_PK)
+        self.assertFalse(probe.resolve(None).present)
+
+        config.dismay_condition = ConditionTemplateFactory(name="Dismay")
+        config.save()
+        self.assertTrue(probe.resolve(None).present)
+
+
 class TestOpensDreamsidePropertyProbe(TestCase):
     """The property that marks a condition as opening the dream side (#5381).
 
