@@ -101,9 +101,18 @@ function goalIsWritten(goal: DraftGoal): boolean {
   return goal.title.trim() !== '' || goal.description.trim() !== '';
 }
 
-/** The goals as the draft stores them: a row with no title and no description is no goal. */
+/**
+ * The goals as the draft stores them: a row with no title and no description is no goal,
+ * and the server trims both texts, so they are trimmed here and the page's copy matches
+ * what comes back.
+ */
 function goalsToSave(goals: DraftGoal[]): DraftGoal[] {
-  return goals.filter(goalIsWritten);
+  return goals.filter(goalIsWritten).map((goal) => ({
+    title: goal.title.trim(),
+    description: goal.description.trim(),
+    points: goal.points,
+    horizon: goal.horizon,
+  }));
 }
 
 /** The server's own sentence for a refused save, when it gave one. */

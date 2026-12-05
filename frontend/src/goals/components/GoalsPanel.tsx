@@ -72,6 +72,13 @@ function goalName(goal: CharacterGoal): string {
   return `${HORIZON_LABEL[goal.horizon]} ${goal.ordinal}: ${goal.title}`;
 }
 
+/** Short term before long term, each in the player's own numbering. */
+function inListOrder(goals: CharacterGoal[]): CharacterGoal[] {
+  return HORIZONS.flatMap((horizon) =>
+    goals.filter((goal) => goal.horizon === horizon).sort((a, b) => a.ordinal - b.ordinal)
+  );
+}
+
 function toInput(goal: CharacterGoal): GoalInput {
   return {
     id: goal.id,
@@ -248,7 +255,7 @@ function EditGoalsDialog({ characterId, data }: { characterId: number; data: MyG
   function handleOpenChange(next: boolean) {
     if (next) {
       setRows(
-        data.goals
+        inListOrder(data.goals)
           .filter((goal) => goal.status === 'active')
           .map((goal) => ({ key: keyCounter.current++, ...toInput(goal) }))
       );
@@ -411,10 +418,7 @@ function GoalsList({ characterId, data }: { characterId: number; data: MyGoalsRe
   const [line, setLine] = useState<ServerLine | null>(null);
   const busy = completeGoal.isPending || updateGoals.isPending;
 
-  // Short term before long term, each in the player's own numbering.
-  const goals = HORIZONS.flatMap((horizon) =>
-    data.goals.filter((goal) => goal.horizon === horizon).sort((a, b) => a.ordinal - b.ordinal)
-  );
+  const goals = inListOrder(data.goals);
 
   function refuse(err: unknown, fallback: string) {
     const text = errorText(err, fallback);
@@ -435,7 +439,7 @@ function GoalsList({ characterId, data }: { characterId: number; data: MyGoalsRe
   /** An inactive goal joins the active ones again, on the points it held. */
   function handleReactivate(goal: CharacterGoal) {
     updateGoals.mutate(
-      [...data.goals.filter((g) => g.status === 'active').map(toInput), toInput(goal)],
+      [...goals.filter((g) => g.status === 'active').map(toInput), toInput(goal)],
       {
         onSuccess: () => setLine(null),
         onError: (err: unknown) => refuse(err, 'Could not save goals.'),
@@ -533,7 +537,7 @@ export function GoalsPanel() {
         {data && <GoalsList characterId={characterId} data={data} />}
         <div className="flex flex-wrap gap-2">
           {data && <EditGoalsDialog characterId={characterId} data={data} />}
-          <LogProgressDialog characterId={characterId} goals={data?.goals ?? []} />
+          <LogProgressDialog characterId={characterId} goals={inListOrder(data?.goals ?? [])} />
         </div>
       </CardContent>
     </Card>
