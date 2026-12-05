@@ -86,6 +86,8 @@ FILLED_KEYS: tuple[str, ...] = (
     "magic",
     "story",
     "goals",
+    # The likes and hang-ups, with who can see each (#5381).
+    "quirks",
     "beats",
     "standing",
     "actor_sheet",
@@ -112,6 +114,9 @@ ALWAYS_EMPTY_KEYS: tuple[str, ...] = (
     "ties",
     "ties_ap_this_week",
     "profile_picture",
+    # What another viewer reads of the likes, hang-ups and goals (#5381); the owner
+    # reads the full lists.
+    "known_for",
 )
 #: Never built by the waiting sheet: staff edit mode's fields, whether the viewer may edit
 #: a character that does not exist yet, and its id.
@@ -137,6 +142,7 @@ def _without_ids(value: Any, keys: tuple[str, ...]) -> Any:
 _CREATED_ROW_FIELDS: dict[str, tuple[str, ...]] = {
     "distinctions": ("id",),
     "goals": ("id",),
+    "quirks": ("id",),
     "personas": ("id",),
     "actor_sheet": ("id", "created_at"),
     "keyring": ("id",),
@@ -303,13 +309,35 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
                 "whispers": "Wren once stole a crown.\nWren cannot swim.",
             },
             skills={str(self.skill.pk): 20},
+            # A goal made a rumor at a level the player picked (#5381).
             goals=[
                 {
                     "title": "Keep the door",
                     "description": "Nobody passes unannounced.",
                     "points": 5,
                     "horizon": "short_term",
+                    "visibility": "public",
+                    "public_reach": "rumor",
+                    "secret_level": 3,
                 }
+            ],
+            # A hang-up made a rumor, listed before a well known like and a private one.
+            quirks=[
+                {
+                    "kind": "hang_up",
+                    "name": "Taking the bait",
+                    "description": "She never refuses a dare.",
+                    "visibility": "public",
+                    "public_reach": "rumor",
+                },
+                {
+                    "kind": "like",
+                    "name": "A crowd watching",
+                    "description": "",
+                    "visibility": "public",
+                    "public_reach": "well_known",
+                },
+                {"kind": "like", "name": "Quiet mornings", "is_shareable": True},
             ],
         )
         draft.selected_origin_template = upbringing
@@ -385,6 +413,27 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertIsNotNone(in_game["current_residence"])
         self.assertEqual(len(in_game["skills"]), 1)
         self.assertEqual(len(in_game["goals"]), 1)
+        # The goal's rumor and the hang-up's are secrets about her, at their levels.
+        self.assertEqual(
+            (in_game["goals"][0]["public_reach"], in_game["goals"][0]["secret_level"]),
+            ("rumor", 3),
+        )
+        self.assertEqual(
+            [
+                (q["kind"], q["name"], q["visibility"], q["public_reach"], q["secret_level"])
+                for q in in_game["quirks"]
+            ],
+            [
+                ("hang_up", "Taking the bait", "public", "rumor", 1),
+                ("like", "A crowd watching", "public", "well_known", None),
+                ("like", "Quiet mornings", "private", "", None),
+            ],
+        )
+        # A rumor names her, then repeats the entry's own words.
+        self.assertIn(
+            f"{in_game['identity']['name']}: Taking the bait. She never refuses a dare.",
+            [secret["content"] for secret in in_game["secrets"]],
+        )
         self.assertEqual(len(in_game["actor_sheet"]["introductions"]), 2)
         self.assertEqual(in_game["buffed_stats"], {"charm": 50})
         # Both sheets list the cards by name, never in the order the cards were picked
@@ -429,8 +478,9 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertTrue(in_game["standing"]["memberships"])
         self.assertTrue(in_game["keyring"])
         self.assertEqual(waiting["purse"], {"balance": 500})
-        # The secret-by-default card, the card marked secret on a beat, two Whispers lines.
-        self.assertEqual(len(waiting["secrets"]), 4)
+        # The secret-by-default card, the card marked secret on a beat, two Whispers lines,
+        # and the two rumors (a hang-up's and a goal's).
+        self.assertEqual(len(waiting["secrets"]), 6)
         self.assertIsNone(waiting["staff_edit"])
         self.assertFalse(waiting["can_edit"])
 

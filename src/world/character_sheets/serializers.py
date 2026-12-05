@@ -56,6 +56,7 @@ from world.character_sheets.types import (
     IdNameRef,
     IntroductionEntry,
     KeyringEntry,
+    KnownForEntry,
     KnownUltimateEntry,
     LookEntry,
     MagicCheckSection,
@@ -73,6 +74,7 @@ from world.character_sheets.types import (
     PersonaEntry,
     ProfileTextField,
     PronounsData,
+    QuirkEntry,
     ResonanceBalanceEntry,
     SheetVisibility,
     SkillEntry,
@@ -157,6 +159,11 @@ from world.roster.services.gallery import gallery_for, look_url, portrait_url
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
 from world.scenes.persona_display import mask_description
+from world.secrets.entry_visibility import (
+    entries_shown_to_others,
+    rumor_levels,
+    visibility_keys_of,
+)
 from world.secrets.own import own_secret_entries
 from world.skills.models import CharacterSpecializationValue, Skill
 from world.skills.services import is_skill_at_xp_boundary, skill_rating
@@ -1504,8 +1511,11 @@ def _build_goals(sheet: CharacterSheet) -> list[GoalEntry]:
     """Build the goals section from the sheet's cached goal rows.
 
     The caller decides whether the viewer gets the section at all (the owner and
-    staff only, #4106); this builds every row for one who does.
+    staff only); this builds every row for one who does, with who can see each goal
+    (#5381). Anyone else reads the goals they may see in ``_build_known_for``.
     """
+    goals = sheet.goal_rows
+    levels = rumor_levels(goals)
     return [
         GoalEntry(
             id=goal.pk,
@@ -1515,8 +1525,78 @@ def _build_goals(sheet: CharacterSheet) -> list[GoalEntry]:
             ordinal=goal.ordinal,
             points=goal.points,
             status=goal.status,
+            **visibility_keys_of(goal, levels),
         )
-        for goal in sheet.goal_rows
+        for goal in goals
+    ]
+
+
+def _build_quirks(sheet: CharacterSheet) -> list[QuirkEntry]:
+    """The character's likes and hang-ups for the owner and staff (#5381): every row,
+    inactive and hidden ones included. The caller gates on ``privileged``."""
+    quirks = sheet.quirk_rows
+    levels = rumor_levels(quirks)
+    return [
+        QuirkEntry(
+            id=quirk.pk,
+            kind=quirk.kind,
+            name=quirk.name,
+            description=quirk.description,
+            status=quirk.status,
+            **visibility_keys_of(quirk, levels),
+        )
+        for quirk in quirks
+    ]
+
+
+def _build_known_for(sheet: CharacterSheet, request: Request | None) -> list[KnownForEntry]:
+    """The likes, hang-ups and goals a viewer who is neither the character's player nor
+    staff may read (#5381 rulings 17 to 21): one list, likes first, then hang-ups, then
+    goals.
+
+    Only an active entry is listed. A well known entry is everyone's; a rumor is shown
+    only when the character the viewer is on has learned its secret
+    (``entries_shown_to_others``, the one read rule); a private entry never is. The
+    caller gates on a revealed identity: under a mask or a hidden alt this list would
+    name the character behind it. The viewer's own character is read only when an
+    active entry is a rumor.
+    """
+    from world.goals.constants import GoalStatus  # noqa: PLC0415
+    from world.quirks.constants import EntryKind, QuirkStatus  # noqa: PLC0415
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+
+    quirks = [quirk for quirk in sheet.quirk_rows if quirk.status == QuirkStatus.ACTIVE]
+    goals = [goal for goal in sheet.goal_rows if goal.status == GoalStatus.ACTIVE]
+    candidates = [entry for entry in (*quirks, *goals) if not entry.is_private]
+    if not candidates:
+        return []
+    viewer_sheet = (
+        resolve_viewer_sheet(request) if any(entry.is_rumor for entry in candidates) else None
+    )
+    shown = {id(entry) for entry in entries_shown_to_others(candidates, viewer_sheet=viewer_sheet)}
+    return [
+        *(
+            KnownForEntry(
+                entry_kind=quirk.kind,
+                id=quirk.pk,
+                name=quirk.name,
+                description=quirk.description,
+                public_reach=quirk.public_reach,
+            )
+            for quirk in quirks
+            if id(quirk) in shown
+        ),
+        *(
+            KnownForEntry(
+                entry_kind=EntryKind.GOAL,
+                id=goal.pk,
+                name=goal.title,
+                description=goal.description,
+                public_reach=goal.public_reach,
+            )
+            for goal in goals
+            if id(goal) in shown
+        ),
     ]
 
 
@@ -2530,9 +2610,11 @@ class CharacterSheetSerializer(serializers.Serializer):
         show_stats = _section_visible(access, sheet.stats_visibility)
         show_skills = _section_visible(access, sheet.skills_visibility)
         show_magic = _section_visible(access, sheet.magic_visibility)
-        # Goals have no tier (#4106): the owner's and staff's, never a friend's or the
-        # public's. A per-viewer grant for showing a private part of a sheet is its own
-        # design question, not a tier.
+        # Goals, likes and hang-ups have no tier: each entry says who can see it
+        # (#5381, replacing #4106's "never public"). The owner and staff read every
+        # entry in ``goals`` and ``quirks``; anyone else reads ``known_for``, the well
+        # known entries and the rumors their own character has learned. Sharing a
+        # private entry with chosen others is #4113 and is not built.
         show_goals = privileged
         # #3906 — the only tier defaulting to FRIENDS rather than SELF.
         show_standing = _section_visible(access, sheet.standing_visibility)
@@ -2568,6 +2650,12 @@ class CharacterSheetSerializer(serializers.Serializer):
             # Story reads from the presented face's profile (cover identities show their own).
             "story": _build_story(sheet=sheet, bio_profile=bio_profile, privileged=privileged),
             "goals": _build_goals(sheet) if show_goals else [],
+            "quirks": _build_quirks(sheet) if privileged else [],
+            # What another viewer may read of the three (#5381): never under a mask or
+            # a hidden alt, where the list would name the character behind the face.
+            "known_for": (
+                _build_known_for(sheet, request) if reveal_identity and not privileged else []
+            ),
             # The beats of the life (#4124): the private sheet's, owner and staff only.
             "beats": _build_beats(sheet) if privileged else [],
             # #3906 — Ties' rail. Standing rides its own tier; covenant roles are

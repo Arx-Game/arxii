@@ -1879,7 +1879,8 @@ class TestGoalsSection(TestCase):
         assert len(goals) == 2
 
     def test_goal_entry_keys(self) -> None:
-        """Each goal entry has id, title, description, horizon, ordinal, points, status."""
+        """Each goal entry has id, title, description, horizon, ordinal, points, status,
+        and who can see it (#5381)."""
         goals = self._get_goals()
         for entry in goals:
             assert set(entry.keys()) == {
@@ -1890,6 +1891,10 @@ class TestGoalsSection(TestCase):
                 "ordinal",
                 "points",
                 "status",
+                "visibility",
+                "is_shareable",
+                "public_reach",
+                "secret_level",
             }
 
     def test_goal_entry_values(self) -> None:
@@ -3080,7 +3085,10 @@ class TestCharacterSheetQueryCount(TestCase):
         # ``Path.cached_stats``. A Path is identity-mapped, so this is one query the first
         # time a process reads that Path and none after, until staff save the Path. The
         # style's skill rides the path history prefetch.
-        with self.assertNumQueries(65):
+        # +1 (#5381): the owner's likes and hang-ups, one read cached on the sheet
+        # (``CharacterSheet.quirk_rows``) as the goals are. Neither list asks for a
+        # rumor's level unless an entry is a rumor: one more query each when one is.
+        with self.assertNumQueries(66):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated

@@ -81,6 +81,12 @@ from world.roster.models import (
     RosterTenure,
 )
 from world.roster.models.choices import ActivityRequirement, CreationProvenance, RosterType
+from world.secrets.entry_visibility import (
+    PRIVATE_CHOICE,
+    EntryVisibilityError,
+    VisibilityChoice,
+    clean_visibility_choice,
+)
 
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
@@ -528,9 +534,11 @@ def _write_actor_sheet(
     persona: Persona,
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the placed character, for its start room
 ) -> None:
-    """The Actor's Sheet's finalize writes beyond the profile answers and goals (#3621)."""
+    """The Actor's Sheet's finalize writes beyond the profile answers and goals (#3621),
+    then the likes and hang-ups and who can see each goal (#5381)."""
     _create_enemy(draft, sheet, persona, character)
     _write_introductions(draft, sheet, persona, character)
+    _write_entry_visibility(draft, sheet)
 
 
 def _write_final_touches_doors(
@@ -1971,6 +1979,62 @@ class DraftGoalRow:
     points: int
     horizon: str
     ordinal: int
+    #: Who can see the goal once it exists (#5381); private when the draft says nothing.
+    visibility: VisibilityChoice
+
+
+@dataclass(frozen=True)
+class DraftQuirkRow:
+    """One like or hang-up the draft holds, as finalize writes it (#5381)."""
+
+    kind: str
+    name: str
+    description: str
+    visibility: VisibilityChoice
+
+
+def _draft_visibility(entry: dict) -> VisibilityChoice:
+    """Who can see a draft's goal, like or hang-up. The draft's save already refused a
+    choice the rule refuses, so one that no longer passes reads as private: the safe
+    side for a row finalize is about to write."""
+    try:
+        return clean_visibility_choice(entry)
+    except EntryVisibilityError:
+        return PRIVATE_CHOICE
+
+
+def draft_quirk_rows(draft: CharacterDraft) -> list[DraftQuirkRow]:
+    """The draft's likes and hang-ups in the order the player listed them (#5381).
+    Shared by finalize and the waiting sheet, so the two cannot drift.
+
+    The draft serializer stores each as ``{kind, name, description}`` and the four
+    visibility keys; a row that is not that shape is skipped here and refused there.
+    """
+    from world.quirks.constants import DRAFT_QUIRKS_KEY  # noqa: PLC0415
+    from world.quirks.services import clean_quirk_kind, clean_quirk_name  # noqa: PLC0415
+    from world.quirks.types import QuirkError  # noqa: PLC0415
+
+    quirks_data = draft.draft_data.get(DRAFT_QUIRKS_KEY) or []
+    if not isinstance(quirks_data, list):
+        return []
+    rows: list[DraftQuirkRow] = []
+    for quirk in quirks_data:
+        if not isinstance(quirk, dict):
+            continue
+        try:
+            kind = clean_quirk_kind(quirk.get("kind"))
+            name = clean_quirk_name(quirk.get("name"))
+        except QuirkError:
+            continue
+        rows.append(
+            DraftQuirkRow(
+                kind=kind,
+                name=name,
+                description=str(quirk.get("description") or "").strip(),
+                visibility=_draft_visibility(quirk),
+            )
+        )
+    return rows
 
 
 def draft_goal_rows(draft: CharacterDraft) -> list[DraftGoalRow]:
@@ -1978,7 +2042,8 @@ def draft_goal_rows(draft: CharacterDraft) -> list[DraftGoalRow]:
     horizon (#3621). Shared by finalize and the waiting sheet, so the two cannot drift.
 
     The draft serializer stores each goal as ``{title, description, points, horizon}``
-    (#5381); a row that is not that shape is skipped here and refused there.
+    and the four visibility keys (#5381); a row that is not that shape is skipped here
+    and refused there.
     """
     from world.goals.constants import GoalHorizon  # noqa: PLC0415
 
@@ -2005,9 +2070,44 @@ def draft_goal_rows(draft: CharacterDraft) -> list[DraftGoalRow]:
                 points=points,
                 horizon=horizon,
                 ordinal=next_ordinal[horizon],
+                visibility=_draft_visibility(g),
             )
         )
     return rows
+
+
+def _write_entry_visibility(draft: CharacterDraft, sheet: CharacterSheet) -> None:
+    """Write the draft's likes and hang-ups, and who can see its goals (#5381).
+
+    Runs once the character stands in its start room, because a level 1 rumor is seeded
+    with gossip at the character's own area, as a Whispers line is. The goals themselves
+    were written private by ``_build_and_create_goals``; a goal the draft made public is
+    found by its horizon and number and set through the one writer of the visibility
+    columns, which also makes a rumor's secret.
+    """
+    from world.goals.models import CharacterGoal  # noqa: PLC0415
+    from world.quirks.services import create_quirk  # noqa: PLC0415
+    from world.secrets.entry_visibility import set_entry_visibility  # noqa: PLC0415
+
+    for quirk in draft_quirk_rows(draft):
+        create_quirk(
+            character=sheet,
+            kind=quirk.kind,
+            name=quirk.name,
+            description=quirk.description,
+            visibility=quirk.visibility,
+        )
+    public_goals = {
+        (row.horizon, row.ordinal): row.visibility
+        for row in draft_goal_rows(draft)
+        if row.visibility != PRIVATE_CHOICE
+    }
+    if not public_goals:
+        return
+    for goal in CharacterGoal.objects.filter(character=sheet).order_by("horizon", "ordinal"):
+        choice = public_goals.get((goal.horizon, goal.ordinal))
+        if choice is not None:
+            set_entry_visibility(goal, choice)
 
 
 def _build_and_create_goals(character: ObjectDB, draft: CharacterDraft) -> list:

@@ -27,6 +27,15 @@ class QuirkStatus(models.TextChoices):
     HIDDEN = "hidden", "Hidden"
 
 
+class EntryKind(models.TextChoices):
+    """Which kind of entry a row is, where likes, hang-ups and goals share one list:
+    the sheet's "known for" list (#5381). The two quirk kinds keep their values."""
+
+    LIKE = "like", "Like"
+    HANG_UP = "hang_up", "Hang-up"
+    GOAL = "goal", "Goal"
+
+
 # The longest name a quirk may carry, on the model, in the API and in a draft.
 QUIRK_NAME_MAX_LENGTH = 200
 

@@ -111,6 +111,7 @@ from world.character_sheets.types import (
     PersonaEntry,
     PlateInk,
     PronounsData,
+    QuirkEntry,
     ResonanceBalanceEntry,
     SkillEntry,
     SkillRef,
@@ -122,6 +123,7 @@ from world.character_sheets.types import (
     ThemingSection,
     VacancyRef,
 )
+from world.secrets.entry_visibility import compose_rumor_content
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -139,6 +141,7 @@ if TYPE_CHECKING:
     from world.mechanics.services import DerivedAmountReader
     from world.mechanics.types import HeldEffect, HeldEffectsValuation
     from world.roster.models import Family
+    from world.secrets.entry_visibility import VisibilityChoice
     from world.societies.models import Organization, OrganizationRank
     from world.traits.models import Trait
 
@@ -232,6 +235,9 @@ def build_waiting_sheet(draft: CharacterDraft) -> WaitingSheetPayload:
         magic=magic,
         story=_story(plan),
         goals=_goals(plan),
+        quirks=_quirks(plan),
+        # The list another viewer reads; the owner reads the full lists above.
+        known_for=[],
         beats=_beats(plan),
         standing=_standing(plan),
         covenants=[],
@@ -1349,11 +1355,33 @@ def _goals(plan: _Plan) -> list[GoalEntry]:
                 ordinal=row.ordinal,
                 points=row.points,
                 status=GoalStatus.ACTIVE,
+                **row.visibility.as_draft_keys(),
             )
             for row in draft_goal_rows(plan.draft)
         ),
         key=lambda goal: (goal["horizon"], goal["ordinal"]),
     )
+
+
+def _quirks(plan: _Plan) -> list[QuirkEntry]:
+    """Mirrors ``_build_quirks`` for the likes and hang-ups ``_write_entry_visibility``
+    writes (#5381): active, by kind and then in the order the player listed them."""
+    from world.character_creation.services import draft_quirk_rows  # noqa: PLC0415
+    from world.quirks.constants import QuirkStatus  # noqa: PLC0415
+
+    rows = [
+        QuirkEntry(
+            id=plan.next_id(),
+            kind=row.kind,
+            name=row.name,
+            description=row.description,
+            status=QuirkStatus.ACTIVE,
+            **row.visibility.as_draft_keys(),
+        )
+        for row in draft_quirk_rows(plan.draft)
+    ]
+    # A stable sort: the sheet reads quirks by kind and then by id, the order made.
+    return sorted(rows, key=lambda quirk: quirk["kind"])
 
 
 def _actor_sheet(plan: _Plan) -> ActorSheetSection:
@@ -1761,8 +1789,38 @@ def _secrets(plan: _Plan) -> list[OwnSecretEntry]:
         )
         for line in whisper_lines(draft)
     )
+    # The rumors of likes, hang-ups and goals (#5381), in the order
+    # ``_write_entry_visibility`` makes them: the quirks as listed, then the goals by
+    # horizon and number.
+    made.extend(
+        row(
+            choice.secret_level,
+            compose_rumor_content(plan.full_name, name, description),
+            SecretProvenance.PERSONAL_ENTRY,
+            author=plan.full_name,
+        )
+        for name, description, choice in _rumor_entries(draft)
+    )
     made.extend(covert(m) for m in covert_seats if m.vacancy is None)
     return own_shelf_order(made)
+
+
+def _rumor_entries(draft: CharacterDraft) -> list[tuple[str, str, VisibilityChoice]]:
+    """The draft's entries made a rumor, as ``(name, description, choice)``, in the order
+    finalize makes their secrets."""
+    from world.character_creation.services import draft_goal_rows, draft_quirk_rows  # noqa: PLC0415
+
+    quirks = [
+        (row.name, row.description, row.visibility)
+        for row in draft_quirk_rows(draft)
+        if row.visibility.is_rumor
+    ]
+    goals = [
+        (row.title, row.description, row.visibility)
+        for row in sorted(draft_goal_rows(draft), key=lambda goal: (goal.horizon, goal.ordinal))
+        if row.visibility.is_rumor
+    ]
+    return [*quirks, *goals]
 
 
 # --- Magic, combat --------------------------------------------------------------------

@@ -443,6 +443,47 @@ class GoalEntry(TypedDict):
     ordinal: int
     points: int
     status: str
+    # Who can see the goal (#5381): ``EntryVisibility`` and ``PublicReach`` values, and a
+    # rumor's ``SecretLevel`` value (None for anything but a rumor that has its secret).
+    visibility: str
+    is_shareable: bool
+    public_reach: str
+    secret_level: int | None
+
+
+class QuirkEntry(TypedDict):
+    """A like or a hang-up the character holds, as its own player and staff read it (#5381).
+
+    ``kind`` is a ``QuirkKind`` value and ``status`` a ``QuirkStatus`` value: the list
+    carries inactive and hidden quirks beside the active ones. The four visibility fields
+    are a goal's.
+    """
+
+    id: int
+    kind: str
+    name: str
+    description: str
+    status: str
+    visibility: str
+    is_shareable: bool
+    public_reach: str
+    secret_level: int | None
+
+
+class KnownForEntry(TypedDict):
+    """One like, hang-up or goal a viewer who is neither its player nor staff may read
+    (#5381): a well known entry, or a rumor the viewer's own character has learned.
+
+    ``entry_kind`` is an ``EntryKind`` value (``like``, ``hang_up`` or ``goal``), ``name``
+    is a goal's title, and ``public_reach`` says which of the two it is (``well_known`` or
+    ``rumor``). It carries no points, status or shareable flag: those are the player's.
+    """
+
+    entry_kind: str
+    id: int
+    name: str
+    description: str
+    public_reach: str
 
 
 class EnemyEntry(TypedDict):

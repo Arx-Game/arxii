@@ -20,6 +20,7 @@ if TYPE_CHECKING:
         IdentitySection,
         IdNameRef,
         KeyringEntry,
+        KnownForEntry,
         LookEntry,
         MagicSection,
         MentorBondEntry,
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
         OwnSecretEntry,
         PathDetailSection,
         PersonaEntry,
+        QuirkEntry,
         SkillEntry,
         StandingSection,
         StorySection,
@@ -322,6 +324,8 @@ class WaitingSheetPayload(TypedDict):
     magic: MagicSection | None
     story: StorySection
     goals: list[GoalEntry]
+    quirks: list[QuirkEntry]
+    known_for: list[KnownForEntry]
     beats: list[BeatEntry]
     standing: StandingSection
     covenants: list[CovenantRoleEntry]

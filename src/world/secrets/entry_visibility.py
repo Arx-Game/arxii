@@ -156,6 +156,10 @@ class VisibleEntry(models.Model):
         raise NotImplementedError
 
     @property
+    def is_private(self) -> bool:
+        return self.visibility != EntryVisibility.PUBLIC
+
+    @property
     def is_rumor(self) -> bool:
         return self.visibility == EntryVisibility.PUBLIC and self.public_reach == PublicReach.RUMOR
 
@@ -181,12 +185,13 @@ class VisibilityChoice:
         return self.visibility == EntryVisibility.PUBLIC and self.public_reach == PublicReach.RUMOR
 
     def as_draft_keys(self) -> dict[str, object]:
-        """The choice as the four keys a draft stores (JSON-serializable)."""
+        """The choice as the four keys a draft stores and the sheet shows
+        (JSON-serializable). ``secret_level`` is None for anything but a rumor."""
         return {
             VISIBILITY_KEY: str(self.visibility),
             IS_SHAREABLE_KEY: self.is_shareable,
             PUBLIC_REACH_KEY: str(self.public_reach),
-            SECRET_LEVEL_KEY: int(self.secret_level),
+            SECRET_LEVEL_KEY: int(self.secret_level) if self.is_rumor else None,
         }
 
 
@@ -305,6 +310,12 @@ def rumor_content(entry: VisibleEntry) -> str:
     sheet: CharacterSheet = entry.character
     persona = _author_persona(sheet)
     subject = persona.name if persona is not None else sheet.character.db_key
+    return compose_rumor_content(subject, name, description)
+
+
+def compose_rumor_content(subject: str, name: str, description: str) -> str:
+    """A rumor's text from the character's name and the entry's words. The one place
+    the words are put together, shared with the character creation waiting sheet."""
     text = f"{subject}: {name}"
     return f"{text}. {description}" if description else text
 

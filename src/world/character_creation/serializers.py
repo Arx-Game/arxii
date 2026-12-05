@@ -108,6 +108,7 @@ from world.magic.serializers import TechniqueEffectSummarySerializer
 from world.magic.services.magic_skills import path_magic_skill
 from world.magic.types.personalization import PersonalizationOptionSet
 from world.mechanics.constants import ReadsAs
+from world.quirks.constants import DRAFT_QUIRKS_KEY
 from world.roster.constants import MembershipBasis
 from world.roster.models import Family, KinSlotPool, Kinsperson
 from world.roster.serializers import FamilySerializer, KinSlotPoolSerializer, KinSlotSerializer
@@ -1533,6 +1534,22 @@ class OffersResponseSerializer(serializers.Serializer):
     glimpse_cards = GlimpseCardSerializer(many=True)
 
 
+def _clean_entry_visibility(entry: dict) -> dict[str, object]:
+    """Who can see a draft's goal, like or hang-up, as the four keys the draft stores
+    (#5381). The same check play runs (``clean_visibility_choice``); a row that names
+    none is private.
+    """
+    from world.secrets.entry_visibility import (  # noqa: PLC0415
+        EntryVisibilityError,
+        clean_visibility_choice,
+    )
+
+    try:
+        return clean_visibility_choice(entry).as_draft_keys()
+    except EntryVisibilityError as exc:
+        raise serializers.ValidationError(exc.user_message) from exc
+
+
 class CharacterDraftSerializer(serializers.ModelSerializer):
     """Serializer for character drafts."""
 
@@ -2454,6 +2471,10 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         if goals is not None:
             value["goals"] = self._validate_goals(goals)
 
+        quirks = value.get(DRAFT_QUIRKS_KEY)
+        if quirks is not None:
+            value[DRAFT_QUIRKS_KEY] = self._validate_quirks(quirks)
+
         self._validate_actor_sheet(value)
         return value
 
@@ -3028,7 +3049,46 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "title": title,
             "description": description.strip(),
             "points": points,
+            **_clean_entry_visibility(goal),
         }
+
+    @staticmethod
+    def _validate_quirks(quirks: object) -> list[dict]:
+        """The draft's likes and hang-ups (#5381), each stored as
+        ``{kind, name, description, visibility, is_shareable, public_reach,
+        secret_level}``, the shape ``finalize_character`` reads back. The name, the kind
+        and the visibility pass the checks play runs (``world.quirks.services``,
+        ``clean_visibility_choice``). A draft may hold any number.
+        """
+        from world.quirks.services import clean_quirk_kind, clean_quirk_name  # noqa: PLC0415
+        from world.quirks.types import QuirkError  # noqa: PLC0415
+
+        if not isinstance(quirks, list):
+            msg = "quirks must be a list"
+            raise serializers.ValidationError(msg)
+        cleaned: list[dict] = []
+        for quirk in quirks:
+            if not isinstance(quirk, dict):
+                msg = "Each quirk must be a dictionary"
+                raise serializers.ValidationError(msg)
+            description = quirk.get("description") or ""
+            if not isinstance(description, str):
+                msg = "A quirk's description must be text"
+                raise serializers.ValidationError(msg)
+            try:
+                kind = clean_quirk_kind(quirk.get("kind"))
+                name = clean_quirk_name(quirk.get("name"))
+            except QuirkError as exc:
+                raise serializers.ValidationError(exc.user_message) from exc
+            cleaned.append(
+                {
+                    "kind": kind,
+                    "name": name,
+                    "description": description.strip(),
+                    **_clean_entry_visibility(quirk),
+                }
+            )
+        return cleaned
 
     def _validate_goals(self, goals: list) -> list:
         """
