@@ -59,6 +59,8 @@ class ProgressionReason(models.TextChoices):
     MOST_NOMINATED_PROSE = "top_prose", "Most Nominated Prose"
     BEST_IN_SCENE = "best_in_scene", "Best in Scene"
     MOST_NOMINATED_JOURNAL = "top_journal", "Most Nominated Journal"
+    # A nominated interaction whose roll was about a like, a hang-up or a goal (#5381).
+    TAGGED_NOMINATION = "tagged_nomination", "Nominated Quirk or Goal"
     RANDOM_SCENE = "random_scene", "Random Scene"
     GM_STORY_REWARD = "gm_story_reward", "GM Story Reward"
     OTHER = "other", "Other"

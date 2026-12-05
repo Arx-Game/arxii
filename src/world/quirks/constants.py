@@ -61,3 +61,10 @@ CRASHOUT_POOL_WORDS: dict[str, str] = {
     ActionCategory.SOCIAL: "socially",
     ActionCategory.MENTAL: "mentally",
 }
+
+# The second XP award of a nominated interaction that carries a tagged check (#5381 ruling
+# 50, call 93 as extended on 2026-12-05). The writer reads it in their own XP record beside
+# the nomination's awards; ``{entry}`` is the entry's kind in small letters ("like",
+# "hang-up", "goal"). It never names the entry itself, because staff read the XP record and
+# may not read a tag on a very private interaction (call 89).
+TAGGED_NOMINATION_DESCRIPTION = "Nominated for good RP about a {entry}"

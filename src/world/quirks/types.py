@@ -77,6 +77,17 @@ class OpenedCheckContext:
         return self.is_tagged or self.reverie_spent
 
 
+@dataclass(frozen=True)
+class TaggedEntryAward:
+    """The XP one entry earns from the nominations of one interaction it was rolled on
+    (#5381 ruling 50, call 93): who is paid, how much, and the line for the XP record."""
+
+    sheet_id: int
+    entry_kind: str
+    amount: int
+    description: str
+
+
 class EntryTagPayload(TypedDict):
     """One entry a roll or an interaction is about, as its own player reads it."""
 

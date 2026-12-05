@@ -6,6 +6,7 @@ from django.test import TestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.game_clock.week_services import advance_game_week, get_current_game_week
+from world.goals.factories import CharacterGoalFactory
 from world.journals.factories import JournalEntryFactory
 from world.progression.constants import (
     BEST_IN_SCENE_FIRST_XP,
@@ -19,6 +20,9 @@ from world.progression.services.nomination_processing import (
     weekly_nomination_processing_task,
 )
 from world.progression.types import ProgressionReason
+from world.quirks.constants import QuirkKind
+from world.quirks.factories import QuirkFactory, TaggedCheckFactory
+from world.quirks.models import SINGLETON_PK, QuirkConfig
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.factories import InteractionFactory, PersonaFactory, SceneFactory
 
@@ -236,3 +240,135 @@ class SettlementTest(TestCase):
         weekly_nomination_processing_task()
 
         assert _xp(writer_account) == 5
+
+
+class TaggedEntrySettlementTest(TestCase):
+    """A nominated pose whose roll was about a like, a hang-up or a goal (#5381).
+
+    The owner's rulings: "A nominated interaction that carries a tagged check earns
+    additional XP that tapers off. The XP is counted from the players who nominate it"
+    (50); "uses the stepped curve that nominations already use, starting at 1 XP ... No
+    weekly limit is added" (call 93); "they both get the vote for the interaction and for
+    the quirk, tracked separately as different xp awards" (2026-12-05); a tag on a pose
+    with no roll "earns nothing and costs nothing" (call 95).
+    """
+
+    def setUp(self) -> None:
+        Nomination.flush_instance_cache()
+        XPTransaction.flush_instance_cache()
+        self.week = get_current_game_week()
+        self.scene = SceneFactory()
+        self.writer_account, self.writer = _player()
+        self.sheet = self.writer.character_sheet
+        self.pose = InteractionFactory(persona=self.writer, scene=self.scene)
+
+    def _tagged_rows(self) -> list[tuple[int, str]]:
+        return list(
+            XPTransaction.objects.filter(
+                account=self.writer_account, reason=ProgressionReason.TAGGED_NOMINATION
+            )
+            .order_by("description")
+            .values_list("amount", "description")
+        )
+
+    def test_a_rolled_like_pays_its_own_award_beside_the_nomination(self) -> None:
+        TaggedCheckFactory(character=self.sheet, interaction=self.pose)
+        _cite(AccountFactory(), self.pose)
+
+        process_weekly_nominations(self.week)
+
+        # The nomination's own 3 + 1 + 1 is untouched, and the like's award is separate.
+        assert _xp(self.writer_account, ProgressionReason.NOMINATION) == 3
+        assert _xp(self.writer_account, ProgressionReason.MOST_NOMINATED_PROSE) == 1
+        assert _xp(self.writer_account, ProgressionReason.BEST_IN_SCENE) == 1
+        assert self._tagged_rows() == [(1, "Nominated for good RP about a like")]
+        assert _xp(self.writer_account) == 5 + 1
+
+    def test_the_award_tapers_on_the_people_who_nominated_that_one_pose(self) -> None:
+        TaggedCheckFactory(
+            character=self.sheet,
+            interaction=self.pose,
+            quirk=QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP),
+        )
+        other_pose = InteractionFactory(persona=self.writer, scene=self.scene)
+        for _ in range(4):
+            _cite(AccountFactory(), self.pose)
+        # People who nominated another pose of hers are not counted for this one.
+        for _ in range(7):
+            _cite(AccountFactory(), other_pose)
+
+        process_weekly_nominations(self.week)
+
+        # Four people sit in the 4 to 6 tier: 1 at the first tier, so 3 at the third.
+        assert self._tagged_rows() == [(3, "Nominated for good RP about a hang-up")]
+
+    def test_a_goal_and_a_like_on_one_roll_are_two_awards(self) -> None:
+        TaggedCheckFactory(
+            character=self.sheet,
+            interaction=self.pose,
+            goal=CharacterGoalFactory(character=self.sheet),
+        )
+        _cite(AccountFactory(), self.pose)
+        _cite(AccountFactory(), self.pose)
+
+        process_weekly_nominations(self.week)
+
+        assert self._tagged_rows() == [
+            (2, "Nominated for good RP about a goal"),
+            (2, "Nominated for good RP about a like"),
+        ]
+
+    def test_a_tag_with_no_roll_and_a_reverie_alone_earn_nothing(self) -> None:
+        TaggedCheckFactory(character=self.sheet, interaction=self.pose, outcome=None)
+        reverie_pose = InteractionFactory(persona=self.writer, scene=self.scene)
+        TaggedCheckFactory(
+            character=self.sheet, interaction=reverie_pose, quirk=None, reverie_spent=True
+        )
+        _cite(AccountFactory(), self.pose)
+        _cite(AccountFactory(), reverie_pose)
+
+        process_weekly_nominations(self.week)
+
+        assert self._tagged_rows() == []
+
+    def test_a_tagged_roll_nobody_nominated_earns_no_xp(self) -> None:
+        TaggedCheckFactory(character=self.sheet, interaction=self.pose)
+        _cite(AccountFactory(), InteractionFactory(persona=self.writer, scene=self.scene))
+
+        process_weekly_nominations(self.week)
+
+        assert self._tagged_rows() == []
+        assert _xp(self.writer_account) == 5
+
+    def test_a_second_run_pays_the_entry_nothing_more(self) -> None:
+        TaggedCheckFactory(character=self.sheet, interaction=self.pose)
+        _cite(AccountFactory(), self.pose)
+
+        process_weekly_nominations(self.week)
+        process_weekly_nominations(self.week)
+
+        assert self._tagged_rows() == [(1, "Nominated for good RP about a like")]
+
+    def test_the_nominator_is_paid_nothing_whether_or_not_the_pose_is_tagged(self) -> None:
+        TaggedCheckFactory(character=self.sheet, interaction=self.pose)
+        plain_pose = InteractionFactory(persona=self.writer, scene=self.scene)
+        of_the_tagged, _ = _player()
+        of_the_plain, _ = _player()
+        _cite(of_the_tagged, self.pose)
+        _cite(of_the_plain, plain_pose)
+
+        process_weekly_nominations(self.week)
+
+        assert not XPTransaction.objects.filter(account=of_the_tagged).exists()
+        assert not XPTransaction.objects.filter(account=of_the_plain).exists()
+
+    def test_the_first_xp_is_the_config_number(self) -> None:
+        QuirkConfig.objects.create(pk=SINGLETON_PK, tagged_check_first_xp=4)
+        TaggedCheckFactory(character=self.sheet, interaction=self.pose)
+        _cite(AccountFactory(), self.pose)
+        _cite(AccountFactory(), self.pose)
+
+        process_weekly_nominations(self.week)
+
+        # Two people sit in the second tier: one above the first tier's 4.
+        assert self._tagged_rows() == [(5, "Nominated for good RP about a like")]

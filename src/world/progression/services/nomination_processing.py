@@ -1,6 +1,6 @@
 """Weekly nomination settlement (#3738).
 
-Runs on the weekly rollover for the week that just ended and pays four paths,
+Runs on the weekly rollover for the week that just ended and pays five paths,
 each on the one stepped curve (``stepped_xp``):
 
 1. **Nominations in general** — count = distinct people who nominated the
@@ -14,13 +14,20 @@ each on the one stepped curve (``stepped_xp``):
 4. **Most nominated journal** — the one journal entry in the game with the
    most distinct nominators this week pays its writer
    ``MOST_NOMINATED_JOURNAL_XP``; a tie pays every tied writer.
+5. **A nominated like, hang-up or goal** (#5381) — a nominated pose whose roll its
+   writer said was about a like, a hang-up or a goal pays the writer once more for
+   each such entry, as its own award; count = the people who nominated that one
+   pose, from ``QuirkConfig.tagged_check_first_xp``
+   (``world.quirks.rewards.tagged_entry_awards``).
 
 The reviewer's worked examples: one scene, one friend nominates you, 3 + 1 + 1
 = 5; twenty scenes, a hundred distinct people, your pose the best in every
 scene, 12 + 1 + 6 = 19.
 
 Nominations are invisible until here: this is the only place a nominee learns
-anything, and what they learn is the settled XP, never who or how many.
+anything, and what they learn is the settled XP, never who or how many. A
+nominator is paid nothing on any path and learns nothing here, so a nominator
+cannot tell a pose that carried a tag from one that did not.
 """
 
 from __future__ import annotations
@@ -168,8 +175,35 @@ def _pay_most_nominated_journal(pieces: list[dict]) -> None:
         )
 
 
+def _pay_tagged_entries(pieces: list[dict]) -> None:
+    """A nominated pose whose roll was about a like, a hang-up or a goal: one more award
+    for each such entry, to the writer alone (#5381 ruling 50, call 93).
+
+    The vote for the pose is also a vote for the entry, and the two are separate awards:
+    this one carries its own reason, beside whatever the four paths above paid.
+    """
+    from world.quirks.rewards import tagged_entry_awards
+
+    people_by_piece = {
+        (piece["nominee"], piece["target_id"]): piece["people"]
+        for piece in pieces
+        if piece["target_type"] == NominationTargetType.INTERACTION
+    }
+    for award in tagged_entry_awards(people_by_piece):
+        _award(
+            award.sheet_id,
+            award.amount,
+            ProgressionReason.TAGGED_NOMINATION,
+            award.description,
+        )
+
+
 def process_weekly_nominations(game_week: GameWeek) -> None:
-    """Settle every unprocessed nomination of ``game_week`` into XP, atomically."""
+    """Settle every unprocessed nomination of ``game_week`` into XP, atomically.
+
+    Every path counts the same unprocessed rows and the rows are marked in this
+    transaction, so a second run finds none and pays nothing on any path.
+    """
     with transaction.atomic():
         rows = Nomination.objects.filter(game_week=game_week, processed=False)
         pieces = _pieces_by_people(rows)
@@ -177,6 +211,7 @@ def process_weekly_nominations(game_week: GameWeek) -> None:
         _pay_most_nominated_prose(pieces)
         _pay_best_in_scene(pieces)
         _pay_most_nominated_journal(pieces)
+        _pay_tagged_entries(pieces)
         rows.update_with_reason(
             reason="issue #3817: intentional atomic write",
             processed=True,
