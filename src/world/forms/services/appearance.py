@@ -3,7 +3,7 @@
 Every reader of a body or a face reads it here. A face is composed in layers:
 
 - **A kit disguise** (``CharacterFormState.active_fake_overlay``) lays over the persona being
-  worn. A line the kit leaves blank shows what the persona shows.
+  worn, and over no other face. A line the kit leaves blank shows what the persona shows.
 - **The persona.** The PRIMARY face reads the character sheet and the body. Any other face
   reads its own ``DetailsBox`` and ``PersonaTraitDescriptor`` rows, and an unfilled line is
   unknown: nothing is copied from the sheet.
@@ -248,10 +248,29 @@ def _box(**filters: object) -> DetailsBox | None:
     return DetailsBox.objects.filter(**filters).select_related(*_BOX_CLAIMS).first()
 
 
+def _worn_overlay(sheet: CharacterSheet, persona: Persona | None) -> CharacterForm | None:
+    """The kit disguise over ``persona``: only the face worn now has one.
+
+    A kit laid over any face asked about would change an earlier mask's lines the moment it
+    went on, and so link the two masks (#5403). The face worn now is read off the sheet's
+    own columns, so this costs no query.
+    """
+    state = sheet.form_state_or_none
+    if state is None:
+        return None
+    if persona is not None:
+        if sheet.active_persona_id is None:
+            worn = persona.persona_type == PersonaType.PRIMARY
+        else:
+            worn = persona.pk == sheet.active_persona_id
+        if not worn:
+            return None
+    return state.active_fake_overlay
+
+
 def _face(sheet: CharacterSheet, persona: Persona | None) -> _Face:
     primary = persona is None or persona.persona_type == PersonaType.PRIMARY
-    state = sheet.form_state_or_none
-    overlay = state.active_fake_overlay if state is not None else None
+    overlay = _worn_overlay(sheet, persona)
     rows: list[PersonaTraitDescriptor] = []
     if persona is not None:
         rows = list(
@@ -787,10 +806,7 @@ def face_kinds(personas: Sequence[Persona]) -> dict[int, FaceKind]:
 
     One box query for the whole set, so a page of masks costs no query per face.
     """
-    overlays: dict[int, CharacterForm | None] = {}
-    for persona in personas:
-        state = persona.character_sheet.form_state_or_none
-        overlays[persona.pk] = state.active_fake_overlay if state is not None else None
+    overlays = {p.pk: _worn_overlay(p.character_sheet, p) for p in personas}
     mask_ids = [p.pk for p in personas if p.persona_type != PersonaType.PRIMARY]
     kit_ids = [overlay.pk for overlay in overlays.values() if overlay is not None]
     boxes: list[DetailsBox] = []
