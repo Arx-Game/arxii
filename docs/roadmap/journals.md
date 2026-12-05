@@ -27,7 +27,9 @@ IC writing by players — journals, praises, retorts, and weekly XP awards. Jour
   the web `JournalEntryViewSet` and the telnet `CmdJournal` (`journal`
   command — `write`/`respond`/`edit` subverbs) dispatch through `action.run()`
   rather than calling services directly. Goals have the same convergence
-  (`set_character_goals` / `log_goal_progress` Actions + `CmdGoal`).
+  (`set_character_goals` / `log_goal_progress` / `complete_goal` Actions + `CmdGoal`).
+  Since #5381 written progress is recorded against one goal (`GoalJournal.goal`, no goal
+  domain), and the first entry of a week that names a goal earns a reverie.
 - **REST API** — full CRUD with pagination, author/tag filtering, owner-only editing
 - **Achievement stats** — emits `journals.total_written`, `journals.total_public`, praise/retort stats
 - **JournalError** — custom exception with explicit user-safe message constants

@@ -332,6 +332,61 @@ in `honor_deed` checks life-state.
 - (Vote budget retired in #3738; nominations have none)
 - Frontend: fatigue status display, effort selector with color gradient, rest button
 
+**Done (goals, quirks and reveries, #5381):**
+- Goals have no domain. A goal is a title, a description and its points. An active goal
+  holds 1 point or more, up to the limit for one goal. Active goals together hold up to the
+  character's total. Both numbers are 30 before any card, and a player moves points as
+  often as they like. The first goal a character completes in a real month pays 10 XP, and written
+  progress is recorded against one goal. No GM signs off on a goal
+- A quirk is a like or a hang-up that a player writes for their character, and it has no
+  point value (`world/quirks`). A like, a hang-up and a goal are each Private or Public, and a public
+  one is a rumor (a `Secret` another character learns) or is well known. An entry with a
+  record is never deleted: its player makes it inactive or hides it
+- A tagged check: a player says that a roll they are already making is about one goal, one
+  like or hang-up, or both. The goal adds its points to the roll once a day, and each
+  tagged roll is recorded (`TaggedCheck`, ADR-5381-A). The plain scene roll, the scene
+  action, the cast in a scene, the mission step and the combat action all take the same
+  three fields; a pose with no roll can carry a tag too
+- Reveries: a character holds up to 7 and earns up to 3 a week, one from the first
+  successful roll about a like, one from the first about a hang-up and one from written
+  progress on a goal. A reverie is spent before the roll and lifts the final result one
+  tier, up to two new tiers above Critical Success (ADR-5381-E; the rule for tables with no
+  row at those tiers awaits TehomCD's confirmation)
+- The crashout: a tagged roll that ends in Failure or worse adds a flat 10 fatigue to the
+  social pool for a social check and the mental pool for any other, adds 2 points of
+  Dismay, and builds each condition the roller's cards name. The player alone is told one
+  line, and it gives no reason
+- A tagged check pays three rewards after it settles. A nominated tagged roll pays its
+  writer a second XP award for each entry it was about. A card pays development in the
+  weekly run for a successful roll about a like or a hang-up, up to 100 times the
+  character's level a week. A card adds a point of resonance when the roll's act is marked
+- A player reads the record of each use of an entry and writes a note on it. The web reads
+  `/api/quirks/tagged-checks/`, and telnet has `quirk record` and `goal note`
+- The personality cards work through levers, which are numbers staff attach to a card and
+  the code asks for by name. #5381 built levers for goal points, reveries, the crashout,
+  fatigue (cost by pool, cost by who is present, capacity and regain) and a condition's
+  build rate and penalty (ADR-5381-B, ADR-5381-C). It also built levers for gear's allure
+  and majesty, social defense, thread costs, reputation loss, fame gain and rank on social
+  checks, plus a random purse drain and a condition a card gives. Each lever reads 0 until
+  staff author its row. The full list is in `docs/systems/quirks.md`, "Every lever #5381
+  added"
+
+**Goals, quirks and reveries: remaining work:**
+- The web sheet does not yet show a player's likes and hang-ups, the record of an entry
+  with its notes, or the "Known for" list for another reader. The server sends all three
+  and telnet prints them (`sheet`, `sheet/known`, `quirk record`)
+- Staff still author these on production (#5341). The Dismay condition needs its three
+  levels (Alas at 10 points, Alack at 30, Woe at 90, fading 10 a day) and its cut to mental
+  recovery. The two outcome tiers above Critical Success need their rows. Each check
+  category needs the setting that says whether it is social. Each new lever needs its
+  target, and the personality cards need their effects
+- Not built in combat: a Strike, the other maneuvers and a clash contribution take no
+  check context, and the telnet `cast` verb in a fight passes none
+- The goal's bonus is not a labelled line in a roll's breakdown, and a goal's bonus drawn
+  in an ephemeral scene does not use up the day's draw (an open question for the owner)
+- Deferred to their own issues: addiction and withdrawal (#5427), sharing an entry with a
+  chosen reader (#4113), cheering a character up (#5411)
+
 **Fatigue — remaining work:**
 - ~~"At home" location check for rest~~ — built: `CanRestPrerequisite` requires the
   character's own home and no combat
