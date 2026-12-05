@@ -5715,20 +5715,26 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="NobiliaryParticle",
         ),
         ContentDependency(
-            key="character_creation.identity_cards",
-            label="Cards offered on the Identity stage",
+            key="character_creation.personality_cards",
+            label="Cards offered in the personality grid",
             tier=DependencyTier.REQUIRED,
-            consumer="IdentityStage's Personality block (#5255): the Identity chapter's offers",
+            consumer=(
+                "FinalTouchesStage's personality grid (#5381): the personality chapter's offers"
+            ),
             consequence=(
-                "The Identity stage shows no Personality block, so the cards meant to be "
+                "Final Touches shows no personality cards, so the cards meant to be "
                 "picked there cannot be. Select the cards on the Distinction list and run "
-                '"Offer on the Identity stage".'
+                '"Offer in the personality grid".'
             ),
             probe=FilteredRowProbe(
                 label="DistinctionOffer",
                 # The same three things the page asks of a line it lists.
-                filters=(("chapter", "identity"), ("is_active", True), ("arrives_as", "choice")),
-                absent_detail="No active offer line is on the Identity chapter.",
+                filters=(
+                    ("chapter", "personality"),
+                    ("is_active", True),
+                    ("arrives_as", "choice"),
+                ),
+                absent_detail="No active offer line is on the personality chapter.",
             ),
             admin_model="Distinction",
         ),

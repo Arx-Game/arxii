@@ -77,15 +77,10 @@ class TheCardGrantsAtFinalize(FinalizationTestMixin, JourneyCase):
         self.offers = {
             card: DistinctionOfferFactory(
                 distinction=card,
-                chapter=OfferChapter.ACTORS_SHEET,
+                chapter=OfferChapter.PERSONALITY,
                 arrives_as=OfferArrival.CHOICE,
-                prompt=prompt,
             )
-            for card, prompt in (
-                (self.drama, "never_do"),
-                (self.honors, "protect"),
-                (self.mentor, "fear"),
-            )
+            for card in (self.drama, self.honors, self.mentor)
         }
         self.draft = self._create_base_draft(first_name="Maud")
         self.client = self.api(self.account)

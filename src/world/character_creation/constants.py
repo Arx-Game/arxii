@@ -193,13 +193,14 @@ class OfferChapter(models.TextChoices):
     GLIMPSE = "glimpse", "Gift, the Glimpse"
     LINEAGE = "lineage", "Lineage"
     APPEARANCE = "appearance", "Appearance"
-    #: #5255 (owner ruling 2026-11-21): the cards a player picks on the Identity stage to
-    #: say who the character is, the personality cards first. The chapter is its own
+    #: #5381 (owner rulings 4 and 5): the personality cards, offered in one grid on Final
+    #: Touches where the three Actor's Sheet questions stood. The chapter is its own
     #: opener: a line here names no row and shows to every draft, a card has at most one
-    #: line here, and the line is always a choice. Declared here, after Appearance, because
-    #: the members' order is the order the stages are met in (the Builder sorts by it).
-    IDENTITY = "identity", "Identity"
-    ACTORS_SHEET = "actors_sheet", "The actor's sheet"
+    #: line here, and the line is always a choice. It replaces both the Actor's Sheet
+    #: chapter (lines hung off one of the three questions, #3709) and the Identity chapter
+    #: (#5255), whose rules it keeps. Declared here because the members' order is the
+    #: order the stages are met in (the Builder sorts by it).
+    PERSONALITY = "personality", "Personality"
     #: The reason or the degree of the enemy a card starts the character with. The enemy
     #: section itself shows only to a draft holding a card that asks for one
     #: (``FinalTouchesPrompt.ENEMY``, #5255).
@@ -211,6 +212,11 @@ class OfferChapter(models.TextChoices):
     #: ``DistinctionOffer.unlocked_by``; the chapter shows nothing to a draft that holds
     #: no unlocking card.
     FINAL_TOUCHES = "final_touches", "Final Touches, a card"
+
+
+#: What staff read when a card would get a second line in the personality grid: the
+#: model's constraint, the Distinction Builder's page check and the paste say it alike.
+PERSONALITY_LINE_TAKEN = "This card is already in the personality grid."
 
 
 class FinalTouchesPrompt(models.TextChoices):
@@ -273,20 +279,6 @@ class TieKind(models.TextChoices):
 
     MEMBERSHIP = "membership", "A place at the bottom rung"
     RENOWN = "renown", "A name they already know"
-
-
-class ActorSheetPrompt(models.TextChoices):
-    """The question an actor's-sheet offer hangs off (#3709).
-
-    The opener for ``OfferChapter.ACTORS_SHEET``: staff pick it per offer line on the
-    Distinction Builder; ``offers.offers_for`` groups the chapter's lines by it so the
-    leaf mounts one block under each question. Values are ``ACTOR_SHEET_QUESTIONS``'
-    draft_data keys, so the two never drift.
-    """
-
-    NEVER_DO = "never_do", "What would you never do?"
-    PROTECT = "protect", "What would you protect at all costs?"
-    FEAR = "fear", "What are you deathly afraid of?"
 
 
 class EnemyReasonFits(models.TextChoices):

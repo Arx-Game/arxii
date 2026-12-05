@@ -69,15 +69,10 @@ class ASecondPersonaAndATie(FinalizationTestMixin, JourneyCase):
         self.offers = {
             card: DistinctionOfferFactory(
                 distinction=card,
-                chapter=OfferChapter.ACTORS_SHEET,
+                chapter=OfferChapter.PERSONALITY,
                 arrives_as=OfferArrival.CHOICE,
-                prompt=prompt,
             )
-            for card, prompt in (
-                (self.presumed_dead, "never_do"),
-                (self.alter_ego, "protect"),
-                (self.catspaw, "fear"),
-            )
+            for card in (self.presumed_dead, self.alter_ego, self.catspaw)
         }
         self.draft = self._create_base_draft(first_name="Maud")
         self.client = self.api(self.account)

@@ -25,7 +25,6 @@ from world.character_creation.constants import (
     CG_MODIFIER_CATEGORY,
     LIFE_LOADED_FOR_KEY,
     MAGIC_TRAINING_POINTS_TARGET,
-    ActorSheetPrompt,
     BeatAudience,
     BeatSelection,
     FinalTouchesPrompt,
@@ -533,9 +532,6 @@ def _opener_satisfied(offer: DistinctionOffer, ctx: dict) -> bool:
         # three, an orphaned one ranks 0 and 1, a self-taught one none. A line saved
         # without its schooling stance (the database does not require one) is never open.
         return _schooling_opener_satisfied(offer, ctx)
-    if chapter == OfferChapter.ACTORS_SHEET:
-        # The question is always on the leaf; the prompt only says which block (#3709).
-        return bool(offer.prompt)
     if chapter == OfferChapter.APPEARANCE:
         return offer.appearance_section_id is not None
     if chapter == OfferChapter.ENEMY:
@@ -546,8 +542,9 @@ def _opener_satisfied(offer: DistinctionOffer, ctx: dict) -> bool:
         # A card the draft holds unlocks the line (#4846); unpicking the card hides it
         # again, and ``reconcile_offer_picks`` drops whatever it had opened.
         return offer.unlocked_by_id is not None and offer.unlocked_by_id in ctx["held_ids"]
-    # Identity (#5255): the chapter is its own opener, so every active line shows.
-    return chapter == OfferChapter.IDENTITY
+    # The personality grid (#5381): the chapter is its own opener, so every active line
+    # shows.
+    return chapter == OfferChapter.PERSONALITY
 
 
 def _context(draft: CharacterDraft) -> dict:
@@ -876,8 +873,6 @@ def _origin_opener_label(offer: DistinctionOffer, draft: CharacterDraft | None) 
 
 def _choice_opener_label(offer: DistinctionOffer) -> str:
     """The label of an opener that is a fixed choice, not a row; blank when none is set."""
-    if offer.prompt:
-        return ActorSheetPrompt(offer.prompt).label
     if offer.enemy_degree:
         return EnemyDegree(offer.enemy_degree).label
     if offer.glimpse_memory:
@@ -914,9 +909,9 @@ def opener_label(offer: DistinctionOffer, *, draft: CharacterDraft | None = None
     for field in ("glimpse_tag", "schooling_line", "beat", "unlocked_by"):
         if getattr(offer, f"{field}_id"):
             return getattr(offer, field).name
-    # An Identity line has no opener row (#5255): the stage itself is where it came from.
-    if offer.chapter == OfferChapter.IDENTITY:
-        return OfferChapter.IDENTITY.label
+    # A personality line has no opener row (#5381): the grid itself is where it came from.
+    if offer.chapter == OfferChapter.PERSONALITY:
+        return OfferChapter.PERSONALITY.label
     return ""
 
 
@@ -1060,6 +1055,18 @@ def _pinned_offer_ids(draft: CharacterDraft, offer_ids: set[int]) -> set[int]:
     return set(rows.values_list("offer_id", flat=True))
 
 
+def personality_group_order(cost_per_rank: int) -> int:
+    """Where a personality card sorts in its grid (#5381): 0 for an advantage (it costs
+    points), 1 for a neutral card (free), 2 for a disadvantage (it gives points back).
+
+    Called by ``offers_for``. The page tells the three apart by the same sign of
+    ``VisibleOffer.cost_per_rank``; this only puts the groups in the order it lists them.
+    """
+    if cost_per_rank > 0:
+        return 0
+    return 1 if cost_per_rank == 0 else 2
+
+
 def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffer]:
     """The priced choices this draft can see in one chapter, with lock state.
 
@@ -1132,6 +1139,11 @@ def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffe
         beat_rank = {beat.pk: i for i, beat in enumerate(beat_pool(draft))}
         for offer in chapter_offers:
             group_orders[offer.id] = beat_rank.get(offer.beat_id, len(beat_rank))
+    # The personality grid groups by what a card costs (#5381): advantages, then neutral
+    # cards, then disadvantages, so the page's three headings come out in that order.
+    if chapter == OfferChapter.PERSONALITY:
+        for offer in chapter_offers:
+            group_orders[offer.id] = personality_group_order(offer.distinction.cost_per_rank)
     sort_orders = {offer.id: offer.sort_order for offer in chapter_offers}
     out.sort(
         key=lambda o: (

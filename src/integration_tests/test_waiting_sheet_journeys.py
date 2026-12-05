@@ -36,11 +36,10 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
         self.offers = {
             card: DistinctionOfferFactory(
                 distinction=card,
-                chapter=OfferChapter.ACTORS_SHEET,
+                chapter=OfferChapter.PERSONALITY,
                 arrives_as=OfferArrival.CHOICE,
-                prompt=prompt,
             )
-            for card, prompt in ((self.kept, "never_do"), (self.dropped, "fear"))
+            for card in (self.kept, self.dropped)
         }
         self.draft = self._create_base_draft(first_name="Wren")
         self.player = self.api(self.account)

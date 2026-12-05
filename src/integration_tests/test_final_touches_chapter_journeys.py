@@ -48,9 +48,8 @@ class TheFinalTouchesChapter(FinalizationTestMixin, JourneyCase):
         )
         self.jailbird_offer = DistinctionOfferFactory(
             distinction=self.jailbird,
-            chapter=OfferChapter.ACTORS_SHEET,
+            chapter=OfferChapter.PERSONALITY,
             arrives_as=OfferArrival.CHOICE,
-            prompt="never_do",
         )
         self.escape = DistinctionFactory(name="Escape Artist", cost_per_rank=5, max_rank=1)
         self.escape_offer = DistinctionOfferFactory(

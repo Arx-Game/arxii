@@ -1,9 +1,12 @@
-"""Journeys: the enemy a card starts you with, and the cards picked on Identity (#5255).
+"""Journeys: the enemy a card starts you with (#5255), and the personality cards in one
+grid on Final Touches (#5381).
 
 Owner rulings of 2026-11-21. The enemy section of Final Touches is asked only of a draft
 holding a card that starts the character with an enemy: "invisible unless someone has
-selected a distinction where they start with an enemy". The personality cards are picked
-on the Identity stage.
+selected a distinction where they start with an enemy". The personality cards were picked
+on the Identity stage then; since #5381 (rulings 4 and 5, and the owner's ruling of
+2026-12-05 on the card grid) they sit in one grid on Final Touches, listed as advantages,
+then neutral cards, then disadvantages.
 
 Maud holds no such card. An enemy saved on her draft pays her nothing, the draft asks no
 enemy prompt, and finalize writes no enemy. She takes Old Grudge through the distinctions
@@ -11,8 +14,10 @@ sync: the draft now asks for the enemy, the same saved enemy pays its price, and
 writes it to her sheet. The price is the authored table's (a house's reach, thwarted: 16),
 never read back from the code under test.
 
-Separately, the Identity chapter lists Indolent for her with no opener to satisfy; she
-takes it, the draft's spent points rise by the card's cost, and the finished sheet holds it.
+Separately, the personality chapter lists three cards for Odile with no opener to
+satisfy, an advantage, a neutral card and a disadvantage, in that order whatever order
+staff sorted them in; she takes the advantage, the draft's spent points rise by the card's
+cost, and the finished sheet holds it.
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ from world.distinctions.models import CharacterDistinction
 from world.societies.constants import EnemyReach
 from world.societies.factories import OrganizationFactory, OrganizationTypeFactory
 
-IDENTITY_URL = "/api/character-creation/drafts/{pk}/offers/?chapter=identity"
+PERSONALITY_URL = "/api/character-creation/drafts/{pk}/offers/?chapter=personality"
 # A house's reach at "thwarted", from the rate card the owner approved on #3621.
 HOUSE_THWARTED_PRICE = 16
 
@@ -48,7 +53,9 @@ class TheEnemyACardStartsYouWith(FinalizationTestMixin, JourneyCase):
             final_touches_prompt=FinalTouchesPrompt.ENEMY,
         )
         self.grudge_offer = DistinctionOfferFactory(
-            distinction=self.grudge, chapter=OfferChapter.IDENTITY, arrives_as=OfferArrival.CHOICE
+            distinction=self.grudge,
+            chapter=OfferChapter.PERSONALITY,
+            arrives_as=OfferArrival.CHOICE,
         )
         house = OrganizationTypeFactory(name="noble house", reach=EnemyReach.HOUSE)
         self.rivals = OrganizationFactory(name="House Thornwood", org_type=house)
@@ -134,25 +141,38 @@ class TheEnemyACardStartsYouWith(FinalizationTestMixin, JourneyCase):
         self.assertFalse(CharacterEnemy.objects.filter(character=character.sheet_data).exists())
 
 
-class TheCardsPickedOnIdentity(FinalizationTestMixin, JourneyCase):
+class ThePersonalityCardsOnFinalTouches(FinalizationTestMixin, JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         self._flush_common_caches()
         self.room = self.make_room("The Mirror Gallery")
         self.player = self.make_player("Odile", room=self.room)
         self.account = self.account_of(self.player)
-        self._setup_finalization_base(self, prefix="Identity", height_min=700, height_max=800)
+        self._setup_finalization_base(self, prefix="Personality", height_min=700, height_max=800)
+        # Staff sorted the disadvantage first and the advantage last.
+        DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Cowardly", cost_per_rank=-10, max_rank=1),
+            chapter=OfferChapter.PERSONALITY,
+            arrives_as=OfferArrival.CHOICE,
+            sort_order=1,
+        )
+        DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Bookish", cost_per_rank=0, max_rank=1),
+            chapter=OfferChapter.PERSONALITY,
+            arrives_as=OfferArrival.CHOICE,
+            sort_order=2,
+        )
         self.indolent = DistinctionFactory(name="Indolent", cost_per_rank=5, max_rank=1)
         self.indolent_offer = DistinctionOfferFactory(
             distinction=self.indolent,
-            chapter=OfferChapter.IDENTITY,
+            chapter=OfferChapter.PERSONALITY,
             arrives_as=OfferArrival.CHOICE,
-            group="Temperament",
+            sort_order=3,
         )
         # A line staff switched off is not listed.
         DistinctionOfferFactory(
             distinction=DistinctionFactory(name="Tireless"),
-            chapter=OfferChapter.IDENTITY,
+            chapter=OfferChapter.PERSONALITY,
             is_active=False,
         )
         self.draft = self._create_base_draft(first_name="Odile")
@@ -161,14 +181,25 @@ class TheCardsPickedOnIdentity(FinalizationTestMixin, JourneyCase):
     def _draft_url(self) -> str:
         return f"/api/character-creation/drafts/{self.draft.pk}/"
 
-    def test_an_identity_card_is_listed_taken_and_held_on_the_sheet(self) -> None:
-        response = self.client.get(IDENTITY_URL.format(pk=self.draft.pk))
+    def test_a_personality_card_is_listed_taken_and_held_on_the_sheet(self) -> None:
+        response = self.client.get(PERSONALITY_URL.format(pk=self.draft.pk))
         self.assertEqual(response.status_code, 200, response.content)
-        (line,) = response.json()["offers"]
-        self.assertEqual(line["name"], "Indolent")
-        self.assertEqual(line["group"], "Temperament")
-        self.assertEqual(line["opener_label"], "Identity")
-        self.assertEqual(line["cost_per_rank"], 5)
+        lines = response.json()["offers"]
+        # Advantages, then neutral cards, then disadvantages: the page reads the sign of
+        # the price to head each group.
+        self.assertEqual(
+            [(line["name"], line["cost_per_rank"]) for line in lines],
+            [("Indolent", 5), ("Bookish", 0), ("Cowardly", -10)],
+        )
+        self.assertEqual({line["chapter"] for line in lines}, {"personality"})
+        self.assertEqual({line["opener_key"] for line in lines}, {""})
+
+        # The chapters this grid replaced are not chapters any more.
+        for gone in ("identity", "actors_sheet"):
+            refused = self.client.get(
+                f"/api/character-creation/drafts/{self.draft.pk}/offers/?chapter={gone}"
+            )
+            self.assertEqual(refused.status_code, 400, gone)
 
         before = self.client.get(self._draft_url()).json()["cg_points_spent"]
         response = self.client.put(

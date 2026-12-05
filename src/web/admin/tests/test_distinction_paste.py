@@ -33,15 +33,15 @@ from world.skills.factories import SkillTraitFactory
 
 ROW = (
     "Oath-Bound | Personality | 5 | 1 | A word given is kept. | Long prose. | +Bonds goals | "
-    "rules | Born to a Household"
+    "personality | Born to a Household"
 )
 SKIP_ROW = (
     "Secretive | Personality | 25 | 1 | What you know stays. | | +Deception | "
-    "rules; reason:You know what they did |"
+    "personality; reason:You know what they did |"
 )
 AWARD_ROW = (
     "Squeamish | Personality | -5 | 1 | Never the helpless. | | -Menace; immune:Intoxication | "
-    "rules; appearance:Frame |"
+    "personality; appearance:Frame |"
 )
 
 
@@ -78,7 +78,7 @@ class ParseTableTest(PasteTestCase):
             (self.bonds.pk, 1, False)
         ]
         assert [(o.chapter, o.opener_field, o.opener_value) for o in row.offers] == [
-            (OfferChapter.ACTORS_SHEET, "prompt", "never_do")
+            (OfferChapter.PERSONALITY, "", "")
         ]
         assert row.first_look_ids == [self.beginning.pk]
 
@@ -115,23 +115,24 @@ class ParseTableTest(PasteTestCase):
     def test_a_prestige_token_makes_the_starting_prestige_sidecar(self):
         """#4852: ``+150 prestige`` / ``-300 prestige`` is a grant, not a modifier effect."""
         (row,) = parse_table(
-            "Renowned | Personality | 5 | 1 | Broadly admired. | | +150 prestige | rules |"
+            "Renowned | Personality | 5 | 1 | Broadly admired. | | +150 prestige | personality |"
         )
         assert row.status == "create", row.notes
         assert row.prestige == 150
         assert row.effects == []
         assert "starts with +150 prestige" in row.will_create
         (infamous,) = parse_table(
-            "Infamous | Personality | -10 | 1 | Wanted dead. | | -300 prestige; -Menace | rules |"
+            "Infamous | Personality | -10 | 1 | Wanted dead. | | -300 prestige; -Menace | "
+            "personality |"
         )
         assert infamous.status == "create", infamous.notes
         assert infamous.prestige == -300
         assert len(infamous.effects) == 1
-        (bare,) = parse_table("Bare | Personality | 5 | 1 | | | +prestige | rules |")
+        (bare,) = parse_table("Bare | Personality | 5 | 1 | | | +prestige | personality |")
         assert bare.status == "error"
         assert "needs an amount" in " ".join(bare.notes)
         (twice,) = parse_table(
-            "Twice | Personality | 5 | 1 | | | +150 prestige; +10 prestige | rules |"
+            "Twice | Personality | 5 | 1 | | | +150 prestige; +10 prestige | personality |"
         )
         assert twice.status == "error"
         assert "one starting prestige" in " ".join(twice.notes)
@@ -140,7 +141,7 @@ class ParseTableTest(PasteTestCase):
         """#4865: ``*Reavers, Underworld`` pins both and suggests the card for Reavers."""
         underworld = BeginningsFactory(name="Underworld")
         (row,) = parse_table(
-            "Urchin | Personality | -10 | 1 | The street raised you. | | | rules | "
+            "Urchin | Personality | -10 | 1 | The street raised you. | | | personality | "
             "*Born to a Household, Underworld"
         )
         assert row.status == "create", row.notes
@@ -149,7 +150,7 @@ class ParseTableTest(PasteTestCase):
         assert "suggested for Born to a Household" in row.will_create
         self.client.force_login(self.author)
         text = (
-            "Urchin | Personality | -10 | 1 | The street raised you. | | | rules | "
+            "Urchin | Personality | -10 | 1 | The street raised you. | | | personality | "
             "*Born to a Household, Underworld"
         )
         digest = table_digest(parse_table(text))
@@ -162,13 +163,13 @@ class ParseTableTest(PasteTestCase):
     def test_a_figure_token_marks_a_person_card_the_player_names(self):
         """#4872: ``figure`` is no modifier; it sets ``asks_figure_name`` on the card."""
         (row,) = parse_table(
-            "Rival | Personality | 5 | 1 | Someone wants you to lose. | | figure | rules |"
+            "Rival | Personality | 5 | 1 | Someone wants you to lose. | | figure | personality |"
         )
         assert row.status == "create", row.notes
         assert row.asks_figure_name is True
         assert row.effects == []
         assert "asks for a figure's name" in row.will_create
-        (mixed,) = parse_table("Patron | Personality | 5 | 1 | | | figure; -Menace | rules |")
+        (mixed,) = parse_table("Patron | Personality | 5 | 1 | | | figure; -Menace | personality |")
         assert mixed.status == "create", mixed.notes
         assert mixed.asks_figure_name is True
         assert len(mixed.effects) == 1
@@ -188,13 +189,15 @@ class ParseTableTest(PasteTestCase):
             (self.menace.pk, -1, False),
             (self.drink.pk, None, True),
         ]
-        assert [o.opener_field for o in row.offers] == ["prompt", "appearance_section_id"]
+        assert [o.opener_field for o in row.offers] == ["", "appearance_section_id"]
 
     def test_a_skill_with_no_target_yet_reads_create_and_names_the_target_it_makes(self):
         """+10 on a skill no target points at is not an error (#4820): the preview says the
         create step makes the target, and nothing is written at parse time."""
         SkillTraitFactory(name="Sailing")
-        (row,) = parse_table("Shipboard | Personality | 10 | 1 | At sea. | | +10 sailing | rules |")
+        (row,) = parse_table(
+            "Shipboard | Personality | 10 | 1 | At sea. | | +10 sailing | personality |"
+        )
         assert row.status == "create", row.notes
         assert row.notes == ["makes the modifier target for the Sailing skill"]
         (effect,) = row.effects
@@ -204,8 +207,10 @@ class ParseTableTest(PasteTestCase):
 
     def test_a_skill_name_with_a_space_or_underscore_resolves_the_same_skill(self):
         SkillTraitFactory(name="Melee Combat")
-        (spaced,) = parse_table("A | Personality | 5 | 1 | a | | +5 melee combat | rules |")
-        (underscored,) = parse_table("B | Personality | 5 | 1 | b | | +5 melee_combat | rules |")
+        (spaced,) = parse_table("A | Personality | 5 | 1 | a | | +5 melee combat | personality |")
+        (underscored,) = parse_table(
+            "B | Personality | 5 | 1 | b | | +5 melee_combat | personality |"
+        )
         assert spaced.status == underscored.status == "create"
         assert spaced.effects[0].skill_trait_id == underscored.effects[0].skill_trait_id
 
@@ -258,8 +263,8 @@ class PasteViewTest(PasteTestCase):
         assert effect.target == self.bonds
         assert effect.value_per_rank == 1
         (offer,) = DistinctionOffer.objects.filter(distinction=created)
-        assert offer.chapter == OfferChapter.ACTORS_SHEET
-        assert offer.prompt == "never_do"
+        assert offer.chapter == OfferChapter.PERSONALITY
+        assert offer.set_openers == []
         assert offer.player_line == "A word given is kept."
         assert list(offer.first_look.all()) == [self.beginning]
         assert offer.written_by == self.writer
@@ -290,7 +295,7 @@ class PasteViewTest(PasteTestCase):
         """The create step makes the stat-category target for the skill's trait inside the
         batch, so the pasted +10 sailing reaches the Sailing roll (#4820)."""
         trait = SkillTraitFactory(name="Sailing")
-        text = "Shipboard | Personality | 10 | 1 | At sea. | | +10 sailing | rules |"
+        text = "Shipboard | Personality | 10 | 1 | At sea. | | +10 sailing | personality |"
         self.client.force_login(self.author)
         digest = table_digest(parse_table(text))
         resp = self.client.post(self.url, {"text": text, "action": "create", "digest": digest})
@@ -301,13 +306,15 @@ class PasteViewTest(PasteTestCase):
         (effect,) = Distinction.objects.get(slug="shipboard").effects.all()
         assert (effect.target, effect.value_per_rank) == (target, 10)
         # A second paste that names the skill finds the target the ordinary way.
-        (row,) = parse_table("Wilderness | Personality | 10 | 1 | w | | +10 sailing | rules |")
+        (row,) = parse_table(
+            "Wilderness | Personality | 10 | 1 | w | | +10 sailing | personality |"
+        )
         assert row.effects[0].target_id == target.pk
         assert row.notes == []
 
     def test_create_refuses_any_error_row_and_writes_nothing(self):
         self.client.force_login(self.author)
-        text = ROW + "\nGhost | Nowhere | 5 | 1 | | | | rules |"
+        text = ROW + "\nGhost | Nowhere | 5 | 1 | | | | personality |"
         digest = table_digest(parse_table(text))
         resp = self.client.post(self.url, {"text": text, "action": "create", "digest": digest})
         assert resp.status_code == 200
@@ -462,37 +469,43 @@ class BeatOpenerTest(PasteTestCase):
         assert (offer.beat, offer.group) == (self.youth_moments, "Rivals")
 
 
-class IdentityOpenerTest(PasteTestCase):
-    """``identity`` places a card on the Identity stage, which needs no opener (#5255)."""
+class PersonalityOpenerTest(PasteTestCase):
+    """``personality`` places a card in the personality grid of Final Touches, which needs
+    no opener (#5381; the Identity stage's token of #5255, repointed)."""
 
-    def test_an_identity_token_names_no_row_and_may_carry_a_heading(self):
-        (row,) = parse_table(LAP + "identity")
+    def test_a_personality_token_names_no_row_and_takes_no_heading(self):
+        (row,) = parse_table(LAP + "personality")
         assert row.status == "create", row.notes
         (spec,) = row.offers
         assert (spec.chapter, spec.arrives_as, spec.opener_field, spec.group) == (
-            OfferChapter.IDENTITY,
+            OfferChapter.PERSONALITY,
             OfferArrival.CHOICE,
             "",
             "",
         )
-        (headed,) = parse_table(LAP + "identity:Temperament")
-        assert headed.offers[0].group == "Temperament"
-        (long,) = parse_table(LAP + "identity:" + "x" * 61)
-        assert long.status == "error"
-        # A card has one line on the Identity stage.
-        (twice,) = parse_table(LAP + "identity; identity:Temperament")
+        # The grid groups its cards by price, so a heading is refused, never dropped.
+        (headed,) = parse_table(LAP + "personality:Temperament")
+        assert headed.status == "error"
+        assert "takes no value" in headed.notes[0]
+        # A card has one line in the personality grid.
+        (twice,) = parse_table(LAP + "personality; personality")
         assert twice.status == "error"
-        assert "once" in twice.notes[0]
+        assert "already in the personality grid" in twice.notes[0]
+        # The tokens of the removed chapters name nothing now.
+        for gone in ("identity", "rules", "devotions", "fears"):
+            (row,) = parse_table(LAP + gone)
+            assert row.status == "error", gone
+            assert "is not a known opener" in row.notes[0]
 
-    def test_create_makes_the_identity_line_with_its_heading_and_credit(self):
+    def test_create_makes_the_personality_line_with_its_credit(self):
         self.client.force_login(self.author)
-        text = LAP + "identity:Temperament"
+        text = LAP + "personality"
         digest = table_digest(parse_table(text))
         resp = self.client.post(self.url, {"text": text, "action": "create", "digest": digest})
         assert resp.status_code == 302
         card = Distinction.objects.get(slug="the-lap-of-luxury")
         offer = DistinctionOffer.objects.get(distinction=card)
-        assert (offer.chapter, offer.group) == (OfferChapter.IDENTITY, "Temperament")
+        assert (offer.chapter, offer.group) == (OfferChapter.PERSONALITY, "")
         assert offer.set_openers == []
         assert offer.written_by == self.writer
         offer.full_clean()
@@ -541,7 +554,7 @@ class GlimpsePasteTest(PasteTestCase):
         cases = {
             "glimpse:public": "an answer to Witness & Secrecy gives no card",
             "glimpse:crisis": "Crisis already gives Dreadmarked",
-            "glimpse:wonder; rules": "a card the Glimpse gives is offered on no other stage",
+            "glimpse:wonder; personality": "a card the Glimpse gives is offered on no other stage",
             "glimpse:wonder; memory:no memory": "never both",
         }
         for tokens, why in cases.items():

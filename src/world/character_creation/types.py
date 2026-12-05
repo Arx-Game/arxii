@@ -112,9 +112,9 @@ class VisibleOffer:
     max_rank: int
     is_locked: bool
     lock_reason: str
-    #: What opens this offer, as a stable grouping key (#3709): ``prompt:never_do``,
-    #: ``reason:<id>``, ``degree:ruined``, ``section:<id>``; the leaf mounts one block
-    #: per key. ``DistinctionOffer.opener_key``.
+    #: What opens this offer, as a stable grouping key (#3709): ``reason:<id>``,
+    #: ``degree:ruined``, ``section:<id>``; the leaf mounts one block per key, and a
+    #: personality line has none. ``DistinctionOffer.opener_key``.
     opener_key: str = ""
     #: The draft's Beginning pinned this line into the few shown at rest (#3709).
     first_look: bool = False

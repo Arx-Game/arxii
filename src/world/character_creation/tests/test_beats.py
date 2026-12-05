@@ -57,7 +57,6 @@ def _answer(beat, name, cost):
         chapter=OfferChapter.BACKGROUNDS,
         beat=beat,
         appearance_section=None,
-        prompt="",
         distinction=DistinctionFactory(name=name, cost_per_rank=cost, max_rank=1),
     )
 
@@ -412,7 +411,6 @@ class BeatsEndpointTests(TestCase):
             chapter=OfferChapter.BACKGROUNDS,
             beat=known_for,
             appearance_section=None,
-            prompt="",
             distinction=DistinctionFactory(name="Spied for a house", cost_per_rank=3, max_rank=10),
         )
         killed = _answer(known_for, "Killed for coin", 3)
@@ -522,14 +520,12 @@ class BeatsEndpointTests(TestCase):
             chapter=OfferChapter.BACKGROUNDS,
             beat=careers,
             appearance_section=None,
-            prompt="",
             distinction=DistinctionFactory(name="Sailor", cost_per_rank=0, max_rank=6),
         )
         soldier = DistinctionOfferFactory(
             chapter=OfferChapter.BACKGROUNDS,
             beat=careers,
             appearance_section=None,
-            prompt="",
             distinction=DistinctionFactory(name="Soldier", cost_per_rank=0, max_rank=6),
         )
         self.draft.age = 55
@@ -597,7 +593,6 @@ class CareerMinimumAgeTests(TestCase):
             chapter=OfferChapter.BACKGROUNDS,
             beat=cls.careers,
             appearance_section=None,
-            prompt="",
             distinction=DistinctionFactory(name=name, cost_per_rank=0, max_rank=9),
         )
 

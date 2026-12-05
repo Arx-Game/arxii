@@ -46,7 +46,7 @@ from web.admin.paste_common import (
 from web.admin.tuning.views import superuser_required
 from world.character_creation.constants import (
     ENEMY_MARKING_DEGREES,
-    ActorSheetPrompt,
+    PERSONALITY_LINE_TAKEN,
     LifeStage,
     OfferArrival,
     OfferChapter,
@@ -82,15 +82,9 @@ COLUMNS: tuple[str, ...] = (
     "first_look_for",
 )
 
-_PROMPT_WORDS = {
-    "rules": ActorSheetPrompt.NEVER_DO,
-    "devotions": ActorSheetPrompt.PROTECT,
-    "fears": ActorSheetPrompt.FEAR,
-    **{p.value: p for p in ActorSheetPrompt},
-}
 _KIND_DEGREE = "degree"
 _KIND_BEAT = "beat"
-_KIND_IDENTITY = "identity"
+_KIND_PERSONALITY = "personality"
 _KIND_GLIMPSE = "glimpse"
 _KIND_MEMORY = "memory"
 #: The opener field a Glimpse answer's line sets.
@@ -115,13 +109,12 @@ class EffectSpec:
 class OfferSpec:
     chapter: str
     arrives_as: str
-    #: Blank for a chapter that is its own opener (Identity, #5255).
+    #: Blank for a chapter that is its own opener (the personality grid, #5381).
     opener_field: str
     opener_value: int | str
     label: str
     #: The heading a Backgrounds answer is listed under on the life page (#4872), from
-    #: the beat token's third segment, or an Identity card's from ``identity:<group>``;
-    #: blank for none.
+    #: the beat token's third segment; blank for none.
     group: str = ""
 
 
@@ -294,15 +287,16 @@ def _beat_spec(value: str, token: str) -> tuple[OfferSpec | None, str]:
     return spec, ""
 
 
-def _identity_spec(value: str, token: str) -> tuple[OfferSpec | None, str]:
-    """``identity`` or ``identity:<group>`` -> a card picked on the Identity stage (#5255).
+def _personality_spec(value: str, token: str) -> tuple[OfferSpec | None, str]:
+    """``personality`` -> a card in the personality grid of Final Touches (#5381).
 
-    The chapter is its own opener, so the line names no row; the optional group is the
-    heading the card is listed under there, free text like a beat's.
+    The chapter is its own opener, so the line names no row. The grid lists its cards
+    under advantages, neutral cards and disadvantages by price, so the token takes no
+    heading: a value after it is refused, never dropped.
     """
-    if len(value) > DistinctionOffer._meta.get_field("group").max_length:  # noqa: SLF001
-        return None, f"group {value!r} in {token!r} is too long"
-    return OfferSpec(OfferChapter.IDENTITY, OfferArrival.CHOICE, "", "", token, group=value), ""
+    if value:
+        return None, f"{token!r}: personality takes no value; the grid groups cards by price"
+    return OfferSpec(OfferChapter.PERSONALITY, OfferArrival.CHOICE, "", "", token), ""
 
 
 def _memory_spec(value: str, token: str) -> tuple[OfferSpec | None, str]:
@@ -354,14 +348,10 @@ def _opener_spec(kind: str, value: str, token: str) -> tuple[OfferSpec | None, s
     """One ``offered_under`` token -> the offer line it names, or why it cannot."""
     if kind == _KIND_BEAT:
         return _beat_spec(value, token)
-    if kind == _KIND_IDENTITY:
-        return _identity_spec(value, token)
+    if kind == _KIND_PERSONALITY:
+        return _personality_spec(value, token)
     if kind == _KIND_MEMORY:
         return _memory_spec(value, token)
-    if kind in _PROMPT_WORDS:
-        prompt = _PROMPT_WORDS[kind]
-        spec = OfferSpec(OfferChapter.ACTORS_SHEET, OfferArrival.CHOICE, "prompt", prompt, token)
-        return spec, ""
     if kind == _KIND_DEGREE:
         if value not in ENEMY_MARKING_DEGREES:
             return None, f"degree {value!r} does not mark the character (ruined or destroy)"
@@ -386,11 +376,12 @@ def _parse_offers(raw: str, row: RowSpec) -> None:
         spec, why = _opener_spec(kind.strip().lower(), value.strip(), token)
         if spec is None:
             row.fail(why)
-        elif spec.chapter == OfferChapter.IDENTITY and any(
-            o.chapter == OfferChapter.IDENTITY for o in row.offers
+        elif spec.chapter == OfferChapter.PERSONALITY and any(
+            o.chapter == OfferChapter.PERSONALITY for o in row.offers
         ):
-            # A card has one line on the Identity stage (#5255); a second would draw it twice.
-            row.fail("a card is placed on the Identity stage once")
+            # A card has one line in the personality grid (#5381); a second would draw it
+            # twice.
+            row.fail(PERSONALITY_LINE_TAKEN)
         else:
             row.offers.append(spec)
     _check_glimpse_lines(row)
@@ -557,7 +548,7 @@ def _create_rows(rows: list[RowSpec], contributor: ContentContributor, user_id: 
                     arrives_as=spec.arrives_as,
                     player_line=row.player_line,
                     group=spec.group,
-                    # An Identity line has no opener to set (#5255).
+                    # A personality line has no opener to set (#5381).
                     **({spec.opener_field: spec.opener_value} if spec.opener_field else {}),
                 )
                 # The model's own rules (#5292), which the preview already ran for the

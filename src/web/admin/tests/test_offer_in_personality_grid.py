@@ -1,9 +1,9 @@
-"""The Distinction list's "Offer on the Identity stage" action (#5255).
+"""The Distinction list's "Offer in the personality grid" action (#5381, built by #5255).
 
-The Identity chapter takes no opener, so staff place many cards there at once from the
+The personality chapter takes no opener, so staff place many cards there at once from the
 Distinction list instead of opening the Distinction Builder once per card. A migration may
 not create these rows (content is authored by a person), so this action is how the
-personality cards production already holds reach the stage.
+personality cards production already holds reach the grid on Final Touches.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from world.character_creation.models import DistinctionOffer
 from world.distinctions.factories import DistinctionFactory
 
 
-class OfferOnIdentityActionTest(TestCase):
+class OfferInPersonalityGridActionTest(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.author = AccountFactory(is_staff=True, is_superuser=True)
@@ -35,18 +35,21 @@ class OfferOnIdentityActionTest(TestCase):
     def _run(self, *cards):
         return self.client.post(
             self.url,
-            {"action": "offer_on_identity", "_selected_action": [card.pk for card in cards]},
+            {
+                "action": "offer_in_personality_grid",
+                "_selected_action": [card.pk for card in cards],
+            },
             follow=True,
         )
 
     def _said(self, response) -> list[str]:
         return [str(message) for message in get_messages(response.wsgi_request)]
 
-    def test_the_selected_cards_get_an_identity_line_each_credited_logged_and_in_name_order(self):
+    def test_the_selected_cards_get_a_personality_line_each_credited_logged_and_in_name_order(self):
         self.client.force_login(self.author)
         response = self._run(self.tireless, self.indolent)
         self.assertEqual(response.status_code, 200)
-        lines = list(DistinctionOffer.objects.filter(chapter=OfferChapter.IDENTITY))
+        lines = list(DistinctionOffer.objects.filter(chapter=OfferChapter.PERSONALITY))
         self.assertEqual([line.distinction.name for line in lines], ["Indolent", "Tireless"])
         for line in lines:
             self.assertEqual(line.arrives_as, OfferArrival.CHOICE)
@@ -55,7 +58,7 @@ class OfferOnIdentityActionTest(TestCase):
             self.assertEqual(line.written_by, self.writer)
         self.assertFalse(DistinctionOffer.objects.filter(distinction=self.proud).exists())
         self.assertEqual(
-            self._said(response), ["Now offered on the Identity stage: Indolent, Tireless."]
+            self._said(response), ["Now offered in the personality grid: Indolent, Tireless."]
         )
         logged = LogEntry.objects.filter(user=self.author, action_flag=CHANGE)
         self.assertEqual(sorted(entry.object_repr for entry in logged), ["Indolent", "Tireless"])
@@ -72,26 +75,29 @@ class OfferOnIdentityActionTest(TestCase):
         self.assertEqual(
             self._said(response),
             [
-                "Now offered on the Identity stage: Indolent.",
+                "Now offered in the personality grid: Indolent.",
                 "Given by the Glimpse, so not placed: Proud.",
             ],
         )
         self.assertFalse(
             DistinctionOffer.objects.filter(
-                distinction=self.proud, chapter=OfferChapter.IDENTITY
+                distinction=self.proud, chapter=OfferChapter.PERSONALITY
             ).exists()
         )
 
     def test_a_card_already_placed_switched_off_or_inactive_is_left_alone_and_named(self):
         """A line staff switched off stays off: running the action again is no way round it."""
-        DistinctionOfferFactory(distinction=self.tireless, chapter=OfferChapter.IDENTITY)
+        DistinctionOfferFactory(distinction=self.tireless, chapter=OfferChapter.PERSONALITY)
         switched_off = DistinctionOfferFactory(
-            distinction=self.indolent, chapter=OfferChapter.IDENTITY, is_active=False, sort_order=4
+            distinction=self.indolent,
+            chapter=OfferChapter.PERSONALITY,
+            is_active=False,
+            sort_order=4,
         )
         retired = DistinctionFactory(name="Retired", is_active=False)
         self.client.force_login(self.author)
         response = self._run(self.indolent, self.proud, self.tireless, retired)
-        lines = DistinctionOffer.objects.filter(chapter=OfferChapter.IDENTITY)
+        lines = DistinctionOffer.objects.filter(chapter=OfferChapter.PERSONALITY)
         self.assertEqual(lines.count(), 3)
         switched_off.refresh_from_db()
         self.assertFalse(switched_off.is_active)
@@ -100,9 +106,9 @@ class OfferOnIdentityActionTest(TestCase):
         self.assertEqual(
             self._said(response),
             [
-                "Now offered on the Identity stage: Proud.",
-                "Already offered on the Identity stage: Tireless.",
-                "Placed on the Identity stage and switched off: Indolent.",
+                "Now offered in the personality grid: Proud.",
+                "Already offered in the personality grid: Tireless.",
+                "In the personality grid and switched off: Indolent.",
                 "Not active, so not placed: Retired.",
             ],
         )
@@ -112,23 +118,23 @@ class OfferOnIdentityActionTest(TestCase):
         staff = AccountFactory(is_staff=True, is_superuser=False)
         self.client.force_login(staff)
         self._run(self.proud)
-        self.assertFalse(DistinctionOffer.objects.filter(chapter=OfferChapter.IDENTITY).exists())
+        self.assertFalse(DistinctionOffer.objects.filter(chapter=OfferChapter.PERSONALITY).exists())
 
         fresh = AccountFactory(is_staff=True, is_superuser=True, username="newscribe")
         self.assertIsNone(current_contributor(fresh))
         self.client.force_login(fresh)
         response = self._run(self.proud)
-        self.assertEqual(self._said(response), ["Now offered on the Identity stage: Proud."])
-        line = DistinctionOffer.objects.get(chapter=OfferChapter.IDENTITY)
+        self.assertEqual(self._said(response), ["Now offered in the personality grid: Proud."])
+        line = DistinctionOffer.objects.get(chapter=OfferChapter.PERSONALITY)
         self.assertEqual(line.written_by.name, "newscribe")
 
-    def test_the_content_dashboard_flags_an_identity_stage_with_no_card_on_offer(self):
+    def test_the_content_dashboard_flags_a_personality_grid_with_no_card_on_offer(self):
         rows = {dep.key: dep for dep in rc.build_registry(rc._declarations())}
-        row = rows["character_creation.identity_cards"]
+        row = rows["character_creation.personality_cards"]
         self.assertEqual(row.tier, rc.DependencyTier.REQUIRED)
         self.assertFalse(row.probe.resolve(None).present)
         DistinctionOfferFactory(
-            distinction=self.indolent, chapter=OfferChapter.IDENTITY, is_active=False
+            distinction=self.indolent, chapter=OfferChapter.PERSONALITY, is_active=False
         )
         self.assertFalse(row.probe.resolve(None).present)
         self.client.force_login(self.author)
