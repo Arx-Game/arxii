@@ -28,6 +28,9 @@ looking on and Wren running the scene:
   it.
 - She poses with a tag and no roll (call 95), reads her record of the like and writes a
   note on one use (ruling 16).
+- Hobb nominates a roll she said was about her hang-up, and the week turns (rulings 50
+  and 53, call 93): she is paid a second XP award for the hang-up and, holding Real
+  Winners Quit, development on the skill she rolled; Hobb is paid and told nothing.
 
 Results are forced to a named tier, so nothing here depends on a chart or on the dice.
 """
@@ -42,7 +45,7 @@ from actions.constants import ActionCategory, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_the_wheel_journeys import persona_of
-from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.combat.constants import (
     ActionCategory as CombatActionCategory,
@@ -63,6 +66,8 @@ from world.consent.factories import SocialConsentCategoryFactory
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.distinctions.models import DistinctionCrashoutCondition
 from world.fatigue.models import FatiguePool
+from world.game_clock.tasks import weekly_rollover_task
+from world.game_clock.week_services import get_current_game_week
 from world.goals.factories import CharacterGoalFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -74,9 +79,14 @@ from world.magic.seeds_cast import ensure_technique_cast_content
 from world.mechanics.constants import (
     CRASHOUT_CATEGORY_NAME,
     CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
+    TAGGED_DEVELOPMENT_CATEGORY_NAME,
+    TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_lever
 from world.narrative.models import NarrativeMessageDelivery
+from world.progression.constants import NominationTargetType
+from world.progression.models import DevelopmentTransaction, XPTransaction
+from world.progression.types import DevelopmentSource, ProgressionReason
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import (
@@ -90,6 +100,7 @@ from world.quirks.services import reveries_held
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
+from world.skills.factories import SkillFactory
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue, ResultChart, TraitCategory
@@ -659,3 +670,98 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
             f"/api/quirks/tagged-checks/{oldest['id']}/", {"note": "Mine."}, format="json"
         )
         self.assertEqual(refused.status_code, 404, refused.content)
+
+
+class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
+    """Hobb nominates the roll Ysmay said was about her hang-up, and the week turns.
+
+    The owner's rules: "A nominated interaction that carries a tagged check earns
+    additional XP that tapers off. The XP is counted from the players who nominate it"
+    (50); "starting at 1 XP" (call 93); "they both get the vote for the interaction and
+    for the quirk, tracked separately as different xp awards" (2026-12-05); and Real
+    Winners Quit, "Each interaction gives 20 times (its nominations plus 1)", paid "in the
+    weekly run and never at the roll" (53). Hobb, who nominated, learns nothing of the tag.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        # The week exists before anything is written in it: only this week's prose can be
+        # nominated.
+        get_current_game_week()
+        self.skill = SkillFactory(name="Persuasion (tagged check journey)")
+        CheckTypeTraitFactory(check_type=self.check, trait=self.skill)
+        # Everyone has entered the scene, so its rows are theirs to read.
+        for character in (self.ysmay, self.hobb, self.wren):
+            self.telnet(character, "say Hello.")
+
+    def test_the_weekly_run_pays_her_for_the_hang_up_and_tells_hobb_nothing(self) -> None:
+        grant_lever(
+            self.sheet,
+            TAGGED_DEVELOPMENT_CATEGORY_NAME,
+            TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
+            20,
+        )
+        self.roll("Success", tag_quirk_id=self.hang_up.pk)
+        record = TaggedCheck.objects.get()
+        hobb = self.account_of(self.hobb)
+        ysmay = self.account_of(self.ysmay)
+
+        nominated = self.api(hobb).post(
+            "/api/progression/nominations/",
+            {"target_type": NominationTargetType.INTERACTION, "target_id": record.interaction_id},
+            format="json",
+        )
+
+        self.assertEqual(nominated.status_code, 201, nominated.content)
+        self.assertNotIn(HANG_UP_NAME, nominated.content.decode())
+        # Nothing is paid at the roll or at the nomination.
+        self.assertFalse(XPTransaction.objects.filter(account=ysmay).exists())
+        self.assertFalse(
+            DevelopmentTransaction.objects.filter(
+                character_sheet=self.sheet, source=DevelopmentSource.TAGGED_CHECK
+            ).exists()
+        )
+
+        weekly_rollover_task()
+
+        # The vote for the interaction, and the vote for the hang-up as its own award.
+        self.assertEqual(
+            list(
+                XPTransaction.objects.filter(
+                    account=ysmay, reason=ProgressionReason.NOMINATION
+                ).values_list("amount", flat=True)
+            ),
+            [3],
+        )
+        self.assertEqual(
+            list(
+                XPTransaction.objects.filter(
+                    account=ysmay, reason=ProgressionReason.TAGGED_NOMINATION
+                ).values_list("amount", "description")
+            ),
+            [(1, "Nominated for good RP about a hang-up")],
+        )
+        # Real Winners Quit: 20 times (one nomination plus 1), to the skill the roll checked.
+        self.assertEqual(
+            list(
+                DevelopmentTransaction.objects.filter(
+                    character_sheet=self.sheet, source=DevelopmentSource.TAGGED_CHECK
+                ).values_list("trait__name", "amount")
+            ),
+            [(self.skill.name, 40)],
+        )
+        # Hobb is paid nothing for nominating, and his row of the roll still says nothing.
+        self.assertFalse(
+            XPTransaction.objects.filter(
+                account=hobb,
+                reason__in=[
+                    ProgressionReason.NOMINATION,
+                    ProgressionReason.MOST_NOMINATED_PROSE,
+                    ProgressionReason.BEST_IN_SCENE,
+                    ProgressionReason.TAGGED_NOMINATION,
+                ],
+            ).exists()
+        )
+        hobbs_row = self.feed_row(hobb, record.interaction_id)
+        self.assertIsNone(hobbs_row["check_context"])
+        self.assertNotIn(HANG_UP_NAME, str(hobbs_row))
