@@ -51,4 +51,4 @@ the Builder's, one at a time; a bulk edit would need its own ruling.
 **Rejected: seeding the reason list or any distinction row.** The catalogue is the reviewer's own
 content pass, in the reviewer's voice, after this ships; nothing player-facing is authored by code.
 
-> Superseded in part by #5381 (owner ruling 4, 2026-12): the three Actor's Sheet questions are removed, so no offer line hangs off a question. `DistinctionOffer.prompt` and `ActorSheetPrompt` are gone and the personality cards sit in one grid, a chapter that is its own opener (`OfferChapter.PERSONALITY`). The reason and degree openers, the first look and the additions-only paste stand.
+> Superseded in part by ADR-5381-H (#5381, owner ruling 4, 2026-12): the three Actor's Sheet questions are removed, so no offer line hangs off a question. `DistinctionOffer.prompt` and `ActorSheetPrompt` are gone and the personality cards sit in one grid, a chapter that is its own opener (`OfferChapter.PERSONALITY`). The reason and degree openers, the first look and the additions-only paste stand.

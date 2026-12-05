@@ -1,6 +1,6 @@
 # 0327 — A house's verdict on a member is a standing on the membership, and goals are the owner's
 
-**Status:** accepted (2026-10-02, #4106)
+**Status:** accepted (2026-10-02, #4106); **superseded in part by ADR-5381-D** (#5381, owner rulings 17 to 21): a goal, like a like or a hang-up, is Private or Public, and a public one is a rumor or well known. "Goals are the owner's and staff's, full stop" no longer holds, and the sheet shows other readers a "known for" list. The membership standing half stands, and sharing a private entry with a chosen reader is still #4113.
 
 Two things the first roster character could not be said to be. A member could be *struck
 off* a house (`OrganizationMembership.exiled_at`) and a whole house could be in exile
