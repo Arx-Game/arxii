@@ -200,6 +200,14 @@ Four targets in the `reverie` category, two in `tagged_check_tier` and one in `c
 There is no lever for a weekly total. The words a player reads for each lever are in
 `world/mechanics/levers.py` and are placeholders the owner has not ruled on.
 
+The card levers that never touch a tagged check (#5381 step 8) are read in their own
+systems and listed in `mechanics.md`, "Levers": `gear_percent` (Cleans Up Well),
+`social_defense` (Painfully Naive, Cynical, Oblivious, Trusting), `thread_cost` (Paranoid,
+Trusting, Cynical), `reputation_loss` (Shameless), `fame_gain` (Center of Attention) and
+`check_rank` (Insufferably Smug). Two cards work through a setting and not a lever: the
+random purse drain (Somehow Always Broke) and the condition a card gives (Somehow Always
+Spotless), both in `distinctions.md`.
+
 ---
 
 ## The check context (check_context.py)

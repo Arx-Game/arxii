@@ -16,6 +16,13 @@ difficulty tiers such a check is harder or easier, and the percent of a crashout
 Nine belong to one fatigue pool each (#5381, read in ``world.fatigue.services``): the
 percent on what an action charges that pool (beside the general fatigue cost lever), the
 percent more or less of what the pool gets back, and a flat change to its capacity.
+Ten more are the card levers of #5381 step 8, each read in the system it changes: the
+percent on what worn gear gives allure and majesty (``world.mechanics.services
+.gear_percent_bonus``), three difficulty terms on a social check made against the holder
+(``world.checks.social_target.social_defense_tiers``), the percent on growing and the flat
+cost on pulling a relationship thread (``world.magic.services.threads``), the percent on
+reputation lost and on fame gained (``world.societies.renown``), and the roller's rank on
+a social check (``world.checks.services.social_rank_shift``).
 Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier

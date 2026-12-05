@@ -290,6 +290,19 @@ distinction wrote a modifier nothing read) was removed from both grant paths as 
 
 ---
 
+## A condition a card gives — `Distinction.granted_condition` (#5381)
+
+A card may name a condition its holder has from the moment they gain it
+(`granted_condition`, a nullable link to `conditions.ConditionTemplate`, PROTECT). Somehow
+Always Spotless gives Spotless. `apply_granted_condition(sheet, distinction)`
+(`world/distinctions/services.py`) applies it once through
+`world.conditions.services.apply_condition_once`, the helper species gifts use, and is
+called by `grant_distinction` for a new holder (a rank-up gives nothing more) and by
+character creation's finalize for each card of the draft. How long the condition lasts is
+the condition's own setting: staff author a lasting one as permanent with no decay.
+Removing the card (`remove_distinction`, `delete_character_distinction`, the staff sheet
+page) leaves the condition on the character. The waiting sheet does not show it yet.
+
 ## Economic axis — `DistinctionPurseDrain` (#2613)
 
 A distinction can empty its holder's purse every week. **"Somehow Always Broke"** is the
@@ -310,6 +323,12 @@ snapshot. Net effect: the holder keeps exactly that week's fresh income and noth
 over. `PurseDrainWeek` persists the per-holder baseline between the two bands and is the audit
 trail. Every drain is an audited `currency.services.transfer` sink, never a silent write.
 Services: `snapshot_purse_drains` / `run_purse_drains` (`world/currency/services.py`).
+
+Two settings change the week's share (#5381). `is_random` makes it a random whole percent
+from 1 to `drain_percent` (`draw_drain_percent`), drawn once for each holder and week and
+kept on `PurseDrainWeek.percent_drawn` before anything is taken, so a week run again takes
+the share it first drew. `takes_whole_purse` takes the share from the whole balance, that
+week's income included; the floor still holds. Somehow Always Broke ticks both at 100.
 
 Deliberately untouched: physical minted coin (`CurrencyInstrumentDetails`, an `ItemInstance`
 possession), org treasuries, and coin held by anyone else — the laundering routes are the

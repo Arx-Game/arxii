@@ -2589,6 +2589,21 @@ resonance), and a burn's parts are `PullBurnPart` rows on `CombatPull.burn_parts
 `SceneActionPullDeclaration.burn_parts` for a pending scene pull). The same rule covers every pull: combat casts and
 clashes, a pull on its own, the automatic defensive pull, scene casts and social actions.
 
+**What a relationship thread costs with a card (#5381).** Two levers in the category
+`thread_cost` apply only to a thread anchored on a relationship (`RELATIONSHIP_TRACK`) or
+on a capstone of one (`RELATIONSHIP_CAPSTONE`): `is_relationship_thread` in
+`services/pull_modulation_relationship.py`. Growth: `imbue_step_cost(level, multiplier,
+percent)` in `services/threads.py` is the one place a level's cost is worked out (the
+curve, the kind's multiplier, then the owner's `relationship_imbue_percent` with any part
+of a point dropped), and `spend_resonance_for_imbuing` reads the percent once. Pull:
+`relationship_pull_extras(threads)` gives the resonance the owner's
+`relationship_pull_flat` adds to each such thread, from that thread's own payer;
+`pull_resonance_costs` adds it, `pull_cost_totals(tier, n, threads=)` adds it to the total
+a preview and a combat pull record, and the payer options show it per thread. A cost that
+was at least 1 never drops below 1. `holds_relationship_thread_toward(owner, other)` in the
+same module answers whether a character holds a live thread toward another (the card
+Trusting reads it for social checks, see `checks.md`).
+
 **Shared commit paths (`world/combat/pull_helpers.py`):**
 - `build_cast_pull_declaration(...)` — builds the pull declaration from kwargs.
 - `resolve_pull_from_kwargs(...)` — resolves thread ids + resonance + tier from kwargs.

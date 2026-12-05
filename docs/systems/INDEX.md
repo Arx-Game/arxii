@@ -7799,7 +7799,14 @@ Unified modifier system — categories, types, sources, and per-character modifi
   `fatigue_cost` / `physical`, `social`, `mental` beside the general target, `fatigue_regain` /
   `<pool>` and `fatigue_capacity` / `<pool>` (`FATIGUE_POOL_TARGET_NAMES`), read in
   `world.fatigue.services`; `lever_totals` and `lever_targets` read several targets of one
-  category in one query.
+  category in one query. The card levers of #5381 step 8: `gear_percent` / `allure`,
+  `majesty` (`gear_percent_bonus`), `social_defense` / `tier`, `subtle_tier`, `trusted_tier`
+  (`checks.social_target.social_defense_tiers`), `thread_cost` / `relationship_imbue_percent`,
+  `relationship_pull_flat` (`magic.services.threads`), `reputation_loss` / `general` and
+  `fame_gain` / `general` (`societies.renown`), `check_rank` / `social`
+  (`checks.services.social_rank_shift`); `lever_words(category, target)` gives a lever's
+  words by its two names. Beside them: `DistinctionPurseDrain.is_random` /
+  `takes_whole_purse` and `Distinction.granted_condition` (see `distinctions.md`).
 - **Models:** `ModifierCategory`, `ModifierTarget`, `ModifierSource`, `CharacterModifier`, `ConsequenceEffect`, `ObjectProperty`, `ChallengeTemplateProperty`, `PropertyDamageModifier` (#1793), `PropertyDetonation` (#2210; `amplify_percent`, #4154), `SituationTemplate`, `SituationChallengeLink`, `SituationTrapLink` (#1625), `SituationInstance`
 - **Key Functions:**
   - `instantiate_situation(template, location) -> SituationInstance` (#1625) — mints

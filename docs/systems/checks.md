@@ -536,6 +536,25 @@ difficulty = compute_obstacle_rating(caster, check_type, level_override=None)
 # her full total, or her level's baseline when she put the hold on herself.
 ```
 
+**Card terms on a social check (#5381).** Two card levers reach a social check. The
+TARGET's cards add difficulty tiers inside `social_target_difficulty`
+(`social_defense_tiers`, the `social_defense` levers: `tier` on every social check against
+the holder, `subtle_tier` only when the caller says the action is subtle, `trusted_tier`
+only when the target holds a live thread anchored on their own relationship toward the
+actor). The function takes the keyword `subtle` (default False): the scene path passes it
+for an action whose template defaults to a whisper, however it is delivered, the combat
+verb roll passes it for Demoralize and Taunt (`SUBTLE_SOCIAL_MANEUVERS`), and standoffs
+leave it False. The terms are added before the function's one bound (never below 0), and a
+target with no sheet reads none. The ROLLER's card raises their rank
+(`social_rank_shift`, the lever `check_rank` / `social`) on a check whose category
+`is_social`: `_compute_check_breakdown` passes it to `resolve_standing(...,
+roller_rank_shift=)`, which moves the roller's band position whole ranks
+(`shifted_position`) before the two sides are compared, so the roll, the preview and the
+check card agree. The roll's points are unchanged, and no modifier line is added: the
+raised rank shows where the rank is shown. A check type's target named `allure` or
+`majesty` also carries one EQUIPMENT line for what a card's gear percent adds
+(`gear_percent_bonus`, see `mechanics.md`, "Levers").
+
 `social_target_difficulty` (`world/checks/social_target.py`, #4145) is the one difficulty
 function for a character acting socially on a character. It returns a `SocialDifficulty`
 (difficulty, actor-side contributions, eased bands), not an int. Scene social actions call

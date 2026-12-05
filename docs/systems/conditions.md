@@ -215,6 +215,8 @@ item back on).
 from world.conditions.services import (
     # Core operations
     apply_condition,               # Apply with stacking/interaction handling (atomic)
+    apply_condition_once,          # Apply unless an unresolved instance is already there
+                                   # (a species gift's condition, a card's granted one, #5381)
     remove_condition,              # Remove condition (optionally just one stack / incl. suppressed)
     remove_conditions_by_category, # Remove all in a category
     clear_all_conditions,          # Bulk removal with filters
