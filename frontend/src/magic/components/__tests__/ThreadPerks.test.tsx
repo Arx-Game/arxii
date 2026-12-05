@@ -356,6 +356,22 @@ describe('ThreadPerkBuyDialog', () => {
     );
   });
 
+  it.each([
+    ['Look text', 'custom_look_text'],
+    ['Sight text', 'custom_sight_text'],
+  ])('clears the refusal under %s once the text changes (#5403)', async (label, field) => {
+    const message = 'Braces take a slot or one verb.';
+    vi.mocked(api.buyThreadPerk).mockRejectedValueOnce(
+      new ApiError(`${field}: ${message}`, { status: 400, fieldErrors: { [field]: [message] } })
+    );
+    renderDialog({ kind: 'buy', perk: available() });
+    await userEvent.type(screen.getByLabelText(label), 'A first line.');
+    await userEvent.click(screen.getByRole('button', { name: 'Buy' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(label), ' A second.');
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+  });
+
   it('heads the preview "as the Stag", lowercasing a leading "The" (#5403)', async () => {
     vi.mocked(api.previewThreadPerk).mockResolvedValue({
       persona_name: 'The Stag',

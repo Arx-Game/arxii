@@ -166,6 +166,12 @@ export function ThreadPerkBuyDialog({
       : null
   );
 
+  // The server's answer was about the old text, so a new line text drops it.
+  const changeLine = (set: (value: string) => void) => (value: string) => {
+    if (mutation.isError) mutation.reset();
+    set(value);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const close = { onSuccess: () => onOpenChange(false) };
@@ -257,7 +263,7 @@ export function ThreadPerkBuyDialog({
             id="thread-perk-look-text"
             label="Look text"
             value={look}
-            onChange={setLook}
+            onChange={changeLine(setLook)}
             error={lookError}
             // A text written for the perk this one upgrades stands in before staff's does.
             staffText={staff.inherited_look_text ? '' : staff.staff_look_text}
@@ -266,7 +272,7 @@ export function ThreadPerkBuyDialog({
             id="thread-perk-sight-text"
             label="Sight text"
             value={sight}
-            onChange={setSight}
+            onChange={changeLine(setSight)}
             error={sightError}
             staffText={staff.inherited_sight_text ? '' : staff.staff_sight_text}
           />
