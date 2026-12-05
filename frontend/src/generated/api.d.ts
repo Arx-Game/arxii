@@ -56793,10 +56793,8 @@ export interface components {
       custom_name: string;
       /** @default  */
       custom_description: string;
-      /** @default  */
-      custom_look_text: string;
-      /** @default  */
-      custom_sight_text: string;
+      custom_look_text?: string;
+      custom_sight_text?: string;
       thread: number;
       perk: number;
     };
@@ -56820,16 +56818,19 @@ export interface components {
       /** @default  */
       custom_sight_text: string;
     };
-    /** @description The body of a rename: the player's own words for a held perk. */
+    /**
+     * @description The body of a rename: the player's own words for a held perk.
+     *
+     *     The look and sight texts carry no default: a text left out keeps what is saved, and a
+     *     blank one clears it.
+     */
     ThreadPerkRenameRequest: {
       /** @default  */
       custom_name: string;
       /** @default  */
       custom_description: string;
-      /** @default  */
-      custom_look_text: string;
-      /** @default  */
-      custom_sight_text: string;
+      custom_look_text?: string;
+      custom_sight_text?: string;
     };
     /** @description The body of a switch: one of the character's personas, and on or off. */
     ThreadPerkShowRequest: {

@@ -5186,7 +5186,11 @@ class HeldThreadPerksSerializer(serializers.Serializer):
 
 
 class ThreadPerkRenameSerializer(serializers.Serializer):
-    """The body of a rename: the player's own words for a held perk."""
+    """The body of a rename: the player's own words for a held perk.
+
+    The look and sight texts carry no default: a text left out keeps what is saved, and a
+    blank one clears it.
+    """
 
     custom_name = serializers.CharField(
         max_length=CUSTOM_NAME_MAX_LENGTH, required=False, allow_blank=True, default=""
@@ -5198,14 +5202,12 @@ class ThreadPerkRenameSerializer(serializers.Serializer):
         max_length=CUSTOM_DESCRIPTION_MAX_LENGTH,
         required=False,
         allow_blank=True,
-        default="",
         validators=[_check_persona_line],
     )
     custom_sight_text = serializers.CharField(
         max_length=CUSTOM_DESCRIPTION_MAX_LENGTH,
         required=False,
         allow_blank=True,
-        default="",
         validators=[_check_persona_line],
     )
 

@@ -103206,11 +103206,9 @@ components:
           maxLength: 2000
         custom_look_text:
           type: string
-          default: ''
           maxLength: 2000
         custom_sight_text:
           type: string
-          default: ''
           maxLength: 2000
         thread:
           type: integer
@@ -103274,7 +103272,11 @@ components:
       - thread
     ThreadPerkRenameRequest:
       type: object
-      description: 'The body of a rename: the player''s own words for a held perk.'
+      description: |-
+        The body of a rename: the player's own words for a held perk.
+
+        The look and sight texts carry no default: a text left out keeps what is saved, and a
+        blank one clears it.
       properties:
         custom_name:
           type: string
@@ -103286,11 +103288,9 @@ components:
           maxLength: 2000
         custom_look_text:
           type: string
-          default: ''
           maxLength: 2000
         custom_sight_text:
           type: string
-          default: ''
           maxLength: 2000
     ThreadPerkShowRequest:
       type: object

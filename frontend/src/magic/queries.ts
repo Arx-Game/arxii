@@ -162,7 +162,7 @@ export const magicKeys = {
   threadPerks: (threadId: number) => [...magicKeys.threadPerksAll(), threadId] as const,
   heldPerks: (characterSheetId: number) =>
     [...magicKeys.all, 'held-perks', characterSheetId] as const,
-  perkPreview: (request: PreviewThreadPerkRequest) =>
+  perkPreview: (request: PreviewThreadPerkRequest | null) =>
     [...magicKeys.threadPerksAll(), 'preview', request] as const,
   mageScars: () => [...magicKeys.all, 'mage-scars'] as const,
 };
@@ -1382,7 +1382,7 @@ function readPerksAgain(qc: QueryClient, threadId: number, characterSheetId: num
 /** How typed perk texts read on the persona worn now. Null reads nothing. */
 export function usePerkPreview(characterSheetId: number, request: PreviewThreadPerkRequest | null) {
   return useQuery({
-    queryKey: magicKeys.perkPreview(request ?? { thread: 0, perk: 0 }),
+    queryKey: magicKeys.perkPreview(request),
     queryFn: () => api.previewThreadPerk(characterSheetId, request as PreviewThreadPerkRequest),
     enabled: request !== null,
     // The last lines stay up while the next ones are read.
