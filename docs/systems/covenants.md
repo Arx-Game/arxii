@@ -688,7 +688,8 @@ vow the Sphinx warned about).
   FIRST per the spec): every active anchor `CovenantRole` (`parent_role IS NULL`) × every
   active `Tradition`, comparing the role's specialty-function demand set (situation demands
   excluded — they read live per-character DB state, not a catalog's technique pool) against
-  the union of function tags over the tradition's `TraditionGiftGrant.signature_techniques`.
+  the union of functions over the tradition's `TraditionGiftGrant.special_techniques`: their
+  function tags, plus perception for a technique that puts up a magical sight (#5403).
   `coverage` is `"full"`/`"partial"`/`"none"`. Rendered at `_sphinx/` (`admin_sphinx_audit`,
   staff-only, linked from the Game Setup hub) via `templates/admin/sphinx_audit.html`.
 

@@ -19,7 +19,7 @@ import { BodySpotSelect } from './BodySpotSelect';
 function saveErrorText(error: unknown): string {
   const fields = error instanceof ApiError ? error.fieldErrors : null;
   if (fields) return Object.values(fields).flat().join(' ');
-  return extractErrorMessage(error, 'Failed to save the Mage Scar.');
+  return extractErrorMessage(error, 'Failed to save the Mage Scar');
 }
 
 export function MageScarLookCard({ scar }: { scar: MageScar }) {
