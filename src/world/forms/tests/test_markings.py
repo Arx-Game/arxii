@@ -6,14 +6,23 @@ re-closes them → conceal tucks it away by hand. Markings hold no state; the
 worn layers do. Plus the disguise-overlay leak guard.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.forms.constants import MarkingKind, MarkingSource
 from world.forms.factories import CharacterFormFactory
-from world.forms.models import CharacterForm, CharacterFormState, FormMarking, FormType
+from world.forms.models import (
+    CharacterForm,
+    CharacterFormState,
+    DetailsBox,
+    FormMarking,
+    FormType,
+    HiddenFeature,
+)
+from world.forms.services.appearance import revealable_detail_keys
 from world.forms.services.markings import (
     grant_marking,
+    marking_detail_key,
     visible_markings_for,
 )
 from world.items.constants import BodyRegion, EquipmentLayer
@@ -23,6 +32,7 @@ from world.items.factories import (
     ItemTemplateFactory,
     TemplateSlotFactory,
 )
+from world.scenes.services import create_mask
 
 
 def _wear(sheet, region, *, revealing=False, layer=EquipmentLayer.BASE):
@@ -261,3 +271,23 @@ class DraftMarkingMaterializationTests(TestCase):
         assert marking.body_region == BodyRegion.BACK
         assert marking.source == MarkingSource.CHARGEN
         assert marking.name == "a sprawling back-piece"
+
+
+@tag("regression")
+class HiddenMarkingCanBeFoundTests(TestCase):
+    """Regression for #5403.
+
+    A mask says how it hides a marking. A look can only turn up what is listed as
+    revealable, so a marking left off that list could never be found.
+    """
+
+    def test_a_marking_the_mask_hides_is_revealable(self) -> None:
+        sheet = CharacterSheetFactory()
+        marking = grant_marking(
+            sheet, body_region=BodyRegion.NECK, kind=MarkingKind.TATTOO, name="<marking>"
+        )
+        mask = create_mask(sheet, name="<mask>")
+        box = DetailsBox.objects.create(persona=mask)
+        HiddenFeature.objects.create(box=box, marking=marking, how="<how>")
+
+        self.assertIn(marking_detail_key(marking.pk), revealable_detail_keys(sheet, persona=mask))
