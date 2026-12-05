@@ -86,6 +86,9 @@ from world.mechanics.constants import (
     TAGGED_CHECK_TIER_CATEGORY_NAME,
     TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
     TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
+    THREAD_COST_CATEGORY_NAME,
+    THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME,
+    THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME,
     ReadsAs,
 )
 from world.mechanics.types import LeverReading
@@ -203,6 +206,14 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
         "relationship thread with",
         ReadsAs.NUMBER,
     ),
+    (
+        THREAD_COST_CATEGORY_NAME,
+        THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME,
+    ): LeverReading("cost to grow a relationship thread", ReadsAs.PERCENT),
+    (
+        THREAD_COST_CATEGORY_NAME,
+        THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME,
+    ): LeverReading("resonance to pull a relationship thread", ReadsAs.NUMBER),
 }
 
 # Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with

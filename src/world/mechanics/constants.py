@@ -137,6 +137,17 @@ SOCIAL_DEFENSE_TARGET_NAMES: tuple[str, ...] = (
     SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME,
     SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME,
 )
+# What a thread anchored on a relationship costs its owner (#5381). ``thread_cost`` holds
+# two numbers, both read in ``world.magic.services.threads`` and only for a thread on a
+# relationship or on a capstone of one; a card changes what such a thread costs, never
+# regard or a tie's depth. ``relationship_imbue_percent`` is a percent on the points each
+# level costs to grow (Paranoid +25, Trusting -10; ``imbue_step_cost``).
+# ``relationship_pull_flat`` is resonance added to what pulling each such thread costs
+# (Cynical +1; ``relationship_pull_extras``). Neither takes a cost that was at least 1
+# below 1.
+THREAD_COST_CATEGORY_NAME = "thread_cost"
+THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME = "relationship_imbue_percent"
+THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME = "relationship_pull_flat"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -200,6 +211,8 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     *((FATIGUE_CAPACITY_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((GEAR_PERCENT_CATEGORY_NAME, name) for name in GEAR_PERCENT_TARGET_NAMES),
     *((SOCIAL_DEFENSE_CATEGORY_NAME, name) for name in SOCIAL_DEFENSE_TARGET_NAMES),
+    (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME),
+    (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values

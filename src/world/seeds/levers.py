@@ -57,6 +57,10 @@ _CATEGORY_DESCRIPTIONS = {
         "such check, only on a subtle one, or only from someone the character has a "
         "relationship thread with. A negative total makes the check easier."
     ),
+    "thread_cost": (
+        "What a thread anchored on a relationship costs its owner: a percent on the points "
+        "each level costs to grow, and resonance added to what pulling it costs."
+    ),
 }
 
 
