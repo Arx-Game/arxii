@@ -20,11 +20,10 @@ def _run_view_command(command: ArxCommand) -> None:
 
     Evennia's ``search()`` is prefix-matching and case-insensitive, so a
     probe that resolves to a real-but-concealed character reaches the action
-    with a genuinely resolved target: its failure message would otherwise echo
-    the object's canonical name (``target.key``), which the player never typed.
-    That's a tell: an equivalent probe against a nonexistent target echoes the
-    player's own unmatched input verbatim (``resolve_action_args``'s
-    ``CommandError``). Rewriting the message from ``command.args`` here makes
+    with a genuinely resolved target: the action's "You can't see them from here."
+    would then differ from the answer for a nonexistent target, which echoes the
+    player's own unmatched input (``resolve_action_args``'s ``CommandError``),
+    and that difference is a tell. Rewriting the message from ``command.args`` here makes
     the two indistinguishable (#1225 review fix), only for a plain look or
     glance (the drilled item forms switch ``command.action`` and already fall
     through to plain search on a concealed owner/container, never reaching
