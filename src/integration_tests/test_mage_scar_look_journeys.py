@@ -25,6 +25,7 @@ from world.magic.models import CharacterScarLook
 SCARS_URL = "/api/magic/mage-scars/"
 PENDING_URL = "/api/magic/pending-alterations/"
 NOT_CHANGEABLE_LINE = "That Mage Scar cannot be changed."
+BRACES_LINE = "Only {name} {they} {them} {their} and a verb such as {touches} can go in braces."
 
 
 class MageScarLookJourneyTests(JourneyCase):
@@ -60,6 +61,7 @@ class MageScarLookJourneyTests(JourneyCase):
     def test_she_places_a_scar_when_she_resolves_it_and_moves_it_later(self) -> None:
         refused = self.resolve(sight_text="{name.__class__}")
         self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(refused.json(), {"sight_text": [BRACES_LINE]})
 
         resolved = self.resolve(body_region="neck", sight_text="{name} <sight>.")
         self.assertEqual(resolved.status_code, 200, resolved.content)
@@ -97,7 +99,7 @@ class MageScarLookJourneyTests(JourneyCase):
 
         refused = client.post(look_url, {"sight_text": "{name.__class__}"}, format="json")
         self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertIn("sight_text", refused.json())
+        self.assertEqual(refused.json(), {"sight_text": [BRACES_LINE]})
         changed = client.post(
             look_url, {"body_region": "face", "sight_text": "<her sight>"}, format="json"
         )
@@ -158,7 +160,10 @@ class StaffCorrectAScarTextTests(AdminJourneyCase):
         posted = self.change_post(url)
 
         posted["sight_text"] = "{name.__class__}"
-        self.assertEqual(self.client.post(url, posted).status_code, 200)
+        refused = self.client.post(url, posted)
+        self.assertEqual(refused.status_code, 200)
+        self.assertEqual(refused.context["adminform"].form.errors["sight_text"], [BRACES_LINE])
+        self.assertContains(refused, BRACES_LINE)
         posted["sight_text"] = "<corrected text>"
         self.assertEqual(self.client.post(url, posted).status_code, 302)
 

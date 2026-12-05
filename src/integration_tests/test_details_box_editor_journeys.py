@@ -1,13 +1,15 @@
 """Journeys for the persona editor and the kit disguise editor (#5403).
 
 Rook, whose body has a tail, sets up what the Stag shows and how it hides the tail and a
-Mage Scar. Later Rook puts on a disguise kit and sets what the kit shows. Nobody else can
+Mage Scar. Later Rook puts on a disguise kit and sets what the kit shows. What each save
+shows is read as Wren is told it by ``glance Rook``, which never rolls. Nobody else can
 read or write either one.
 """
 
 from __future__ import annotations
 
 from django.utils import timezone
+from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -19,10 +21,10 @@ from world.forms.factories import (
     FormTraitFactory,
     FormTraitOptionFactory,
     HeightBandFactory,
+    PersonaTraitDescriptorFactory,
     SpeciesFormTraitFactory,
 )
 from world.forms.models import FormType, LookResult, TraitType
-from world.forms.services.appearance import resolve_appearance
 from world.forms.services.markings import ensure_true_form, grant_marking
 from world.items.constants import BodyRegion
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
@@ -85,11 +87,12 @@ class _RookWithATail(JourneyCase):
             return client.get(url, **header)
         return client.post(url, body or {}, format="json", **header)
 
-    def read(self, persona=None) -> tuple[dict[str, str], str]:
-        """What a viewer who turned nothing up reads: the box, and Oddities as one text."""
-        appearance = resolve_appearance(self.sheet, persona=persona)
-        box = {line.label: line.value for line in appearance.box}
-        return box, " ".join(line.text for line in appearance.oddities)
+    def glance(self) -> tuple[list[str], str]:
+        """What Wren is told by ``glance Rook``: its lines, and the text under Oddities."""
+        told = strip_ansi(self.telnet(self.wren, "glance Rook"))
+        self.assertIn("Physical characteristics", told)
+        oddities = told.partition("\nOddities\n")[2].partition("\nHealth:")[0]
+        return told.splitlines(), oddities
 
     def save(self, url: str, body: dict) -> dict:
         """Rook saves, and the editor as it now stands."""
@@ -167,12 +170,17 @@ class PersonaEditorJourneyTests(_RookWithATail):
             },
         )
         self.assertEqual(saved.status_code, 200, saved.content)
-        box, oddities = self.read(self.stag)
-        self.assertEqual(box["Species"], "<Human>")
-        self.assertEqual(box["Gender"], "<Gender>")
-        self.assertEqual(box["Age"], "30")
-        self.assertEqual(box["Height"], "<Tall>")
-        self.assertEqual(box["Hair"], "<Brown>")
+        worn = self.web(self.rook, "set_active_persona", persona_id=self.stag.pk).detail
+        self.assertTrue(worn.success, worn.message)
+        lines, oddities = self.glance()
+        for line in (
+            "Species: <Human>",
+            "Gender: <Gender>",
+            "Age: 30",
+            "Height: <Tall>",
+            "Hair: <Brown>",
+        ):
+            self.assertIn(line, lines)
         self.assertNotIn("<Barbed>", oddities)
 
         # A claim left out is kept, and blank words stop hiding the tail.
@@ -188,8 +196,8 @@ class PersonaEditorJourneyTests(_RookWithATail):
         self.assertEqual(
             {row["how"] for row in changed.json()["scars"]}, {"<powdered>", "<collared>"}
         )
-        box, oddities = self.read(self.stag)
-        self.assertEqual(box["Age"], "???")
+        lines, oddities = self.glance()
+        self.assertIn("Age: ???", lines)
         self.assertIn("<Barbed>", oddities)
 
     def test_a_partial_save_keeps_the_words_it_did_not_send(self) -> None:
@@ -282,6 +290,9 @@ class KitEditorJourneyTests(_RookWithATail):
             holder_character_sheet=self.sheet,
         )
         set_active_persona(self.sheet, self.sheet.primary_persona)
+        PersonaTraitDescriptorFactory(
+            persona=self.sheet.primary_persona, trait=self.hair, text="<oiled>"
+        )
 
         none_worn = self.call(self.rook, "get", KIT_URL)
         self.assertEqual(none_worn.status_code, 404, none_worn.content)
@@ -302,9 +313,10 @@ class KitEditorJourneyTests(_RookWithATail):
         self.assertEqual(opened.json()["fallback_species_id"], self.demon.pk)
 
         worn = self.sheet.forms.get(form_type=FormType.DISGUISE, is_player_created=True)
-        # Wren has already rolled against the kit as it was put on.
+        # Hobb has already rolled against the kit as it was put on.
+        hobb = self.make_player("Hobb", room=self.room)
         seen = LookResult.objects.create(
-            viewer=self.wren.sheet_data,
+            viewer=hobb.sheet_data,
             persona=self.sheet.primary_persona,
             disguise_form=worn,
             day=timezone.localdate(),
@@ -323,9 +335,10 @@ class KitEditorJourneyTests(_RookWithATail):
             },
         )
         self.assertEqual(saved.status_code, 200, saved.content)
-        box, oddities = self.read()
-        self.assertEqual(box["Species"], "<Human>")
-        self.assertEqual(box["Hair"], "<Brown>")
+        lines, oddities = self.glance()
+        self.assertIn("Species: <Human>", lines)
+        # The words written about the real hair are not told of the kit's hair.
+        self.assertIn("Hair: <Brown>", lines)
         self.assertNotIn("<Barbed>", oddities)
         # Editing a worn disguise gives no viewer a new roll.
         self.assertTrue(LookResult.objects.filter(pk=seen.pk).exists())
@@ -338,9 +351,9 @@ class KitEditorJourneyTests(_RookWithATail):
             {"species_id": None, "traits": [{"trait_id": self.hair.pk, "option_id": None}]},
         )
         self.assertEqual(blanked.status_code, 200, blanked.content)
-        box, _oddities = self.read()
-        self.assertEqual(box["Species"], "<Demon>")
-        self.assertEqual(box["Hair"], "<Red>")
+        lines, _oddities = self.glance()
+        self.assertIn("Species: <Demon>", lines)
+        self.assertIn("Hair: <Red> (<oiled>)", lines)
 
         # What the persona underneath already hides stays hidden, and the editor is told.
         stag = PersonaFactory(

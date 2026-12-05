@@ -4,17 +4,27 @@ Wren looks at Rook, who wears a mask called the Stag that claims another species
 expected readings are the spec's: glance shows the details box and health and never rolls;
 one look rolls once and what it found stays; clothing hides a placed Mage Scar; a cast
 sight answers the next chosen look and is then used up, while a glance and the room look
-leave it.
+leave it. "Look with" asks for consent when the cast would add to Soulfray. A face no
+longer worn is refused, the room list follows a change of face or a kit, and the web sheet
+of a masked character reads what the mask presents.
 """
 
 from __future__ import annotations
 
 from decimal import Decimal
+from unittest.mock import MagicMock, PropertyMock, patch
 
 from evennia.utils.ansi import strip_ansi
 
+from actions.constants import ActionBackend
 from actions.factories import ActionTemplateFactory
+from actions.player_interface import dispatch_player_action
+from actions.types import ActionRef
+from commands import pending_actions
+from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
+from integration_tests.test_cast_resonance_journeys import SOULFRAY_WARNING, _soulfray_warning_up
+from world.character_sheets.factories import GenderFactory
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
@@ -39,10 +49,11 @@ from world.magic.factories import (
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
 )
+from world.magic.models import CharacterAnima
 from world.magic.models.techniques import ConditionTargetKind
 from world.player_submissions.models import PlayerReport
 from world.scenes.factories import SceneFactory
-from world.scenes.services import create_mask
+from world.scenes.services import create_mask, record_persona_discovery
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.species.factories import SpeciesFactory
 from world.traits.factories import (
@@ -61,6 +72,8 @@ SCAR_SIGHT = "<scar sight line>"
 MARKING = "<hidden marking>"
 SIGHT_TECHNIQUE = "<placeholder sight>"
 AURA = "Primal (most), Abyssal (a fifth)."
+NOT_VISIBLE_LINE = "You can't see them from here."
+RESOLVES_LINE = "Your technique resolves."
 
 
 class _LookCase(JourneyCase):
@@ -241,6 +254,17 @@ class CastSightJourneyTests(_LookCase):
         self.assertTrue(result.detail.success, result.detail.message)
         return result.detail.data
 
+    def look_with(self, technique_id: int, **kwargs):
+        """The cast the "Look with" button sends."""
+        # The scene's anti-spam memory is process-wide and keyed by sheet pk.
+        pending_actions._LAST_ACTED.clear()
+        self.addCleanup(pending_actions._LAST_ACTED.clear)
+        ref = ActionRef(backend=ActionBackend.SCENE_ADAPTIVE, registry_key="cast_technique")
+        with force_check_outcome(self.success):
+            return dispatch_player_action(
+                self.wren, ref, {"technique_id": technique_id, **kwargs}
+            ).detail
+
     def test_a_cast_sight_answers_one_chosen_look_and_is_used_up(self) -> None:
         with force_every_check_outcome(self.failure):
             before = self.look_on_the_web()
@@ -251,9 +275,10 @@ class CastSightJourneyTests(_LookCase):
         self.assertNotIn(SCAR_SIGHT, self.told("look Rook"))
         rolls = LookResult.objects.count()
 
-        with force_check_outcome(self.success):
-            cast = self.web(self.wren, "cast_technique", technique_id=choice["technique_id"])
-        self.assertTrue(cast.detail.success, cast.detail.message)
+        cast = self.look_with(choice["technique_id"])
+        self.assertTrue(cast.success, cast.message)
+        self.assertEqual(cast.message, RESOLVES_LINE)
+        self.assertTrue(cast.data["sight_applied"])
 
         # A glance and the look at the room leave the sight up.
         self.assertNotIn(SCAR_SIGHT, self.told("glance Rook"))
@@ -268,3 +293,183 @@ class CastSightJourneyTests(_LookCase):
 
         again = self.look_on_the_web()["character_look"]
         self.assertEqual((again["aura"], again["scars"]), ("", []))
+
+    def test_look_with_asks_before_adding_to_soulfray(self) -> None:
+        _soulfray_warning_up(self.wren)
+        sheet = self.wren.sheet_data
+        [choice] = self.look_on_the_web()["sights"]
+
+        asked = self.look_with(choice["technique_id"])
+
+        self.assertFalse(asked.success)
+        warning = asked.data["soulfray_warning"]
+        self.assertEqual(
+            (warning["stage_name"], warning["stage_description"]), ("Fraying", SOULFRAY_WARNING)
+        )
+        # Nothing was cast or charged while the question stands.
+        self.assertEqual(CharacterAnima.objects.get(character=sheet).current, 20)
+        self.assertEqual(self.look_on_the_web()["character_look"]["aura"], "")
+
+        accepted = self.look_with(choice["technique_id"], confirm_soulfray_risk=True)
+
+        self.assertTrue(accepted.success, accepted.message)
+        self.assertEqual(accepted.message, RESOLVES_LINE)
+        self.assertTrue(accepted.data["sight_applied"])
+        self.assertEqual(self.look_on_the_web()["character_look"]["aura"], AURA)
+        # The accepted cast is not left waiting to be cast a second time. The anti-spam
+        # memory is cleared first, so a cast still waiting would resolve here.
+        pending_actions._LAST_ACTED.clear()
+        self.assertNotIn(RESOLVES_LINE, self.told("accept soulfray"))
+
+
+class OldFaceJourneyTests(_LookCase):
+    """Rook is remembered by two faces in the Lantern: his own and the Stag Mask."""
+
+    def refused(self, persona) -> None:
+        for key in ("look", "glance"):
+            result = self.web(self.wren, key, target_persona_id=persona.pk).detail
+            self.assertFalse(result.success, key)
+            self.assertEqual(result.message, NOT_VISIBLE_LINE)
+            self.assertFalse(result.data)
+
+    def answered(self, looker, persona) -> None:
+        result = self.web(looker, "look", target_persona_id=persona.pk).detail
+        self.assertTrue(result.success, result.message)
+
+    def wear(self, persona) -> None:
+        worn = self.web(self.rook, "set_active_persona", persona_id=persona.pk).detail
+        self.assertTrue(worn.success, worn.message)
+
+    def test_a_face_no_longer_worn_is_refused_to_one_who_cannot_connect_them(self) -> None:
+        own = self.rook_sheet.primary_persona
+        self.answered(self.wren, self.mask)
+        self.refused(own)
+
+        self.wear(own)
+
+        self.answered(self.wren, own)
+        self.refused(self.mask)
+        # Rook, staff, and a viewer who knows the two are one are answered for either.
+        self.answered(self.rook, self.mask)
+        warden = self.make_player("Warden", room=self.room)
+        account = self.account_of(warden)
+        account.is_staff = True
+        account.save()
+        self.answered(warden, self.mask)
+        record_persona_discovery(self.mask, own, self.wren.sheet_data)
+        self.answered(self.wren, self.mask)
+
+
+class RoomListFollowsTheFaceJourneyTests(_LookCase):
+    """Wren's browser holds the room list while Rook changes face and puts on a kit."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for patcher in (
+            patch.object(self.wren.sessions, "all", return_value=[MagicMock()]),
+            patch.object(
+                type(self.wren), "has_account", new_callable=PropertyMock, return_value=True
+            ),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.watch(self.wren)
+
+    def rows_sent(self) -> list[dict]:
+        """Rook's row in each room list Wren was sent since the last call."""
+        box = self.mailbox(self.wren)
+        frames = [kwargs["room_state"][1] for _args, kwargs in box.calls if "room_state" in kwargs]
+        box.calls.clear()
+        return [
+            row
+            for frame in frames
+            for row in frame["characters"] + frame["objects"]
+            if row["dbref"] == self.rook.dbref
+        ]
+
+    def wear(self, persona) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            worn = self.web(self.rook, "set_active_persona", persona_id=persona.pk).detail
+        self.assertTrue(worn.success, worn.message)
+
+    def test_the_list_follows_a_change_of_face_and_a_kit(self) -> None:
+        own = self.rook_sheet.primary_persona
+        self.rows_sent()
+
+        self.wear(own)
+
+        row = self.rows_sent()[-1]
+        self.assertEqual((row["persona_id"], row["name"]), (own.pk, "Rook"))
+
+        self.wear(self.mask)
+
+        row = self.rows_sent()[-1]
+        self.assertEqual(row["persona_id"], self.mask.pk)
+        self.assertIn("Stag Mask", row["name"])
+        self.assertNotIn("Rook", row["name"])
+
+        template = ItemTemplateFactory(name="<Disguise Kit>")
+        template.disguise_kit_effects.create()
+        kit = ItemInstanceFactory(
+            template=template,
+            game_object=ObjectDBFactory(db_key="<Disguise Kit>", location=self.rook),
+            holder_character_sheet=self.rook_sheet,
+        )
+        self.rows_sent()
+        with self.captureOnCommitCallbacks(execute=True):
+            used = self.api(self.account_of(self.rook)).post(
+                f"/api/items/inventory/{kit.pk}/use/",
+                {},
+                format="json",
+                HTTP_X_CHARACTER_ID=str(self.rook.pk),
+            )
+
+        self.assertEqual(used.status_code, 200, used.content)
+        row = self.rows_sent()[-1]
+        self.assertEqual(row["persona_id"], self.mask.pk)
+
+
+class MaskedSheetJourneyTests(_LookCase):
+    """Wren opens the web sheet of Rook, who wears the Stag Mask."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        sheet = self.rook_sheet
+        sheet.gender = GenderFactory(key="journey_real", display_name="<real gender>")
+        sheet.matured_years = 47
+        sheet.withered_years = 0
+        sheet.save(update_fields=["gender", "matured_years", "withered_years"])
+
+    def sheet_as(self, character) -> dict:
+        response = self.api(self.account_of(character)).get(
+            f"/api/character-sheets/{self.rook_sheet.pk}/",
+            HTTP_X_CHARACTER_ID=str(character.pk),
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def test_the_sheet_reads_the_mask_until_the_viewer_knows_who_is_under_it(self) -> None:
+        shown = self.sheet_as(self.wren)
+        identity = shown["identity"]
+        self.assertEqual(identity["species"]["name"], CLAIMED)
+        self.assertIsNone(identity["gender"])
+        self.assertIsNone(identity["age"])
+        unfilled = {line["label"]: line["value"] for line in shown["appearance"]["unknown_lines"]}
+        self.assertEqual((unfilled.get("Gender"), unfilled.get("Age")), ("???", "???"))
+        self.assertNotIn("Species", unfilled)
+        self.assertNotIn(REAL, str(shown))
+        self.assertNotIn("<real gender>", str(shown))
+
+        own = self.sheet_as(self.rook)["identity"]
+        self.assertEqual(
+            (own["species"]["name"], own["gender"]["name"], own["age"]),
+            (REAL, "<real gender>", 47),
+        )
+
+        record_persona_discovery(self.mask, self.rook_sheet.primary_persona, self.wren.sheet_data)
+
+        known = self.sheet_as(self.wren)["identity"]
+        self.assertEqual(
+            (known["species"]["name"], known["gender"]["name"], known["age"]),
+            (REAL, "<real gender>", 47),
+        )
