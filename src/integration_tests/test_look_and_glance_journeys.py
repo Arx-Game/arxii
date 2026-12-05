@@ -40,6 +40,7 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.models.techniques import ConditionTargetKind
+from world.player_submissions.models import PlayerReport
 from world.scenes.factories import SceneFactory
 from world.scenes.services import create_mask
 from world.scenes.tests.cast_test_helpers import grant_technique
@@ -130,6 +131,25 @@ class GlanceAndLookJourneyTests(_LookCase):
         with force_every_check_outcome(self.success):
             self.assertIn(f"({MARKING} (neck))", self.told("look Rook"))
         self.assertEqual(LookResult.objects.count(), 1)
+
+    def test_the_report_link_reports_the_face_looked_at(self) -> None:
+        """The look window sends the face's id, since its name may be a description."""
+        reporter = self.wren.sheet_data.primary_persona
+        response = self.api(self.account_of(self.wren)).post(
+            "/api/player-submissions/player-reports/",
+            {
+                "reporter_persona": reporter.pk,
+                "reported_persona": self.mask.pk,
+                "category": "harassment",
+                "behavior_description": "<what happened>",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        report = PlayerReport.objects.get()
+        self.assertEqual(report.reported_persona, self.mask)
+        self.assertEqual(report.reported_account, self.account_of(self.rook))
 
     def test_a_collar_covers_a_scar_in_look_glance_and_status(self) -> None:
         scar = ConditionTemplateFactory(
