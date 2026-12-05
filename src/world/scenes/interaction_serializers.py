@@ -35,6 +35,7 @@ from world.scenes.thread_services import thread_anchor_ids, thread_roots
 from world.scenes.types import (
     ActMarkPayload,
     NarratedEventPayload,
+    PendingActionPayload,
     PendingPickPayload,
     PersonaPayload,
     ReactionAggregation,
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from evennia_extensions.models import PlayerData
+    from world.scenes.action_models import SceneActionRequest
     from world.species.models import Language
 
 _MAX_POSE_LENGTH = 10_000
@@ -208,6 +210,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
     endorsable_resonances = serializers.SerializerMethodField()
     act_marks = serializers.SerializerMethodField()
     pending_picks = serializers.SerializerMethodField()
+    pending_actions = serializers.SerializerMethodField()
     check_context = serializers.SerializerMethodField()
     reached_resonance = serializers.SerializerMethodField()
     pose_endorsers = serializers.SerializerMethodField()
@@ -266,6 +269,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
             "endorsable_resonances",
             "act_marks",
             "pending_picks",
+            "pending_actions",
             "check_context",
             "reached_resonance",
             "pose_endorsers",
@@ -1075,6 +1079,42 @@ class InteractionListSerializer(serializers.ModelSerializer):
         """The picks waiting for the poser, shown only to the endorser, the poser, the scene's
         GM and staff (#5327), from the one builder the live frame shares."""
         return pending_picks_payload(obj, self._pose_viewer())
+
+    def _pending_requests_by_pose(self) -> "dict[int, list[SceneActionRequest]]":
+        """The pending action requests the rows of this page show, resolved once for the page."""
+        cache_key = "_pending_requests_by_pose_cache"
+        if cache_key not in self.context:
+            from world.scenes.pending_actions import pending_requests_by_pose  # noqa: PLC0415
+
+            if self.parent is not None:
+                rows = list(self.parent.instance or [])
+            elif self.instance is not None:
+                rows = [self.instance]
+            else:
+                rows = []
+            self.context[cache_key] = pending_requests_by_pose(
+                [row for row in rows if row is not None]
+            )
+        return self.context[cache_key]
+
+    def get_pending_actions(self, obj: Interaction) -> list[PendingActionPayload]:
+        """The actions this pose's writer is trying on someone, still unanswered (#5381).
+
+        One line each, "<Actor> is trying <Action> on <target>.", with the target named as
+        this viewer knows them and the actor as this row names them. It says nothing else
+        of the request. A request whose result is not posed to the room is never listed,
+        and a reader who is not signed in gets none. One builder decides
+        (``world.scenes.pending_actions``).
+        """
+        viewer = self._pose_viewer()
+        if viewer is None:
+            return []
+        requests = self._pending_requests_by_pose().get(obj.pk)
+        if not requests:
+            return []
+        from world.scenes.pending_actions import pending_actions_payload  # noqa: PLC0415
+
+        return pending_actions_payload(requests, viewer, actor_name=self.get_persona(obj)["name"])
 
     @extend_schema_field(CHECK_CONTEXT_SCHEMA)
     def get_check_context(self, obj: Interaction) -> dict[str, Any] | None:

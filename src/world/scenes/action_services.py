@@ -783,6 +783,12 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             flag_blocked_contact_attempt(
                 initiator_persona=initiator_persona, target_persona=persona, scene=scene
             )
+    # #5381: while the target has not answered, the pose this request goes with says that
+    # the initiator is trying the action, so its readers read it again.
+    if request.status == ActionRequestStatus.PENDING:
+        from world.scenes.pending_actions import notify_request_pose_changed  # noqa: PLC0415
+
+        notify_request_pose_changed(request)
     return request
 
 
@@ -1180,11 +1186,14 @@ def respond_to_action_request(
     """
     if action_request.status != ActionRequestStatus.PENDING:
         return None
+    # #5381: an answer takes the "is trying" line off the pose the request went with.
+    from world.scenes.pending_actions import notify_request_pose_changed  # noqa: PLC0415
 
     if decision == ConsentDecision.DENY:
         if request_is_resist_only(action_request):
             raise ResistOnlyError(ResistOnlyError.user_message)
         _deny_action_request(action_request, blacklist_actor)
+        notify_request_pose_changed(action_request)
         return None
 
     if decision == ConsentDecision.ACCEPT:
@@ -1198,6 +1207,7 @@ def respond_to_action_request(
 
             _accrue_engagement_for_primary(action_request)
             _invoke_action_resolver(action_request, result)
+            notify_request_pose_changed(action_request)
 
         return result
 
