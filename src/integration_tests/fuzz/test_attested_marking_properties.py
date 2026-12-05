@@ -43,6 +43,7 @@ from world.checks.test_helpers import force_every_check_outcome, make_player_cha
 from world.checks.types import ExtraTraitTerm
 from world.fatigue.services import get_fatigue_capacity, get_or_create_fatigue_pool
 from world.fatigue.tests import setup_stat
+from world.goals.factories import CharacterGoalFactory
 from world.journals.factories import JournalEntryFactory
 from world.journals.models import JournalEntry, WeeklyJournalXP
 from world.magic.constants import GainSource
@@ -77,6 +78,14 @@ from world.magic.services.marking import (
     weekly_percent_paid,
 )
 from world.magic.types.marking import MarkResult, PendingMark
+from world.mechanics.constants import (
+    TAGGED_RESONANCE_CATEGORY_NAME,
+    TAGGED_RESONANCE_GOAL_TARGET_NAME,
+    TAGGED_RESONANCE_QUIRK_TARGET_NAME,
+)
+from world.mechanics.test_helpers import grant_lever
+from world.quirks.constants import QuirkKind
+from world.quirks.factories import QuirkFactory, TaggedCheckFactory
 from world.scenes.factories import InteractionFactory
 from world.skills.factories import MagicSkillFactory
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
@@ -811,3 +820,89 @@ class ActNumbersNeverShift(_World, HypothesisTestCase):
         stranger = self.act(self.character(), "Success")
         with self.assertRaises(CommandError):
             reach_kwargs_and_rest(f"{self.resonances[key].name}:{stranger.pk}=waves", sheet)
+
+
+class ACardAddsResonanceForATaggedRoll(_World, HypothesisTestCase):
+    """Voracious and Rapacious (#5381): one more point when a tagged check gives resonance."""
+
+    @settings(max_examples=40, deadline=None)
+    @given(
+        key=st.sampled_from(KEYS),
+        award=st.integers(1, 60),
+        weekly=st.sampled_from((100, 50, 10, 0)),
+        voracious=st.integers(0, 3),
+        rapacious=st.integers(0, 3),
+        about_quirk=st.sampled_from((None, QuirkKind.LIKE, QuirkKind.HANG_UP)),
+        about_goal=st.booleans(),
+        this_acts_roll=st.booleans(),
+        pose=st.booleans(),
+    )
+    def test_a_mark_pays_the_cards_points_once_on_top_of_what_the_week_allows(  # noqa: PLR0913
+        self,
+        key: str,
+        award: int,
+        weekly: int,
+        voracious: int,
+        rapacious: int,
+        about_quirk: str | None,
+        about_goal: bool,
+        this_acts_roll: bool,
+        pose: bool,
+    ) -> None:
+        """The owner's card rows: Voracious, "When a check tagged with a quirk gives
+        resonance, the character gains one more point"; Rapacious, "When a check tagged
+        with a goal gives resonance, the character gains one more point. Voracious and
+        Rapacious can both apply to one check"; and the note under the table, "one extra
+        point a rank, once for the interaction".
+
+        Given any award, any step of the weekly table, any rank of each card (0 is not
+        holding it) and a roll that was about a like, a hang-up, a goal, two of them or
+        nothing, marking the act that roll recorded pays what the week allows plus
+        Voracious's rank when the roll was about a quirk plus Rapacious's rank when it was
+        about a goal. A tagged roll that recorded some other act adds nothing to this one,
+        a character with neither card is paid what she was before, and a week that pays 0
+        percent still refuses the mark: the card adds to resonance a check gives, and that
+        check gives none.
+        """
+        self.configure(awards=award, weekly=(weekly, weekly, weekly, weekly))
+        sheet = self.character()
+        act = self.act(sheet, "Success")
+        if voracious:
+            grant_lever(
+                sheet, TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME, voracious
+            )
+        if rapacious:
+            grant_lever(
+                sheet, TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME, rapacious
+            )
+        if about_quirk is not None or about_goal:
+            TaggedCheckFactory(
+                character=sheet,
+                quirk=(
+                    QuirkFactory(character=sheet, kind=about_quirk)
+                    if about_quirk is not None
+                    else None
+                ),
+                goal=CharacterGoalFactory(character=sheet) if about_goal else None,
+                recorded_act=act if this_acts_roll else self.act(sheet, "Success"),
+            )
+
+        if weekly == 0:
+            with self.assertRaises(MarkError):
+                self.mark(sheet, act, key, pose=pose)
+            self.assertTrue(self.is_unmarked(act))
+            return
+        grant = self.mark(sheet, act, key, pose=pose).grant
+
+        from_the_cards = 0
+        if this_acts_roll and about_quirk is not None:
+            from_the_cards += voracious
+        if this_acts_roll and about_goal:
+            from_the_cards += rapacious
+        self.assertEqual(grant.amount, max(1, award * weekly // 100) + from_the_cards)
+        self.assertEqual(
+            ResonanceGrant.objects.filter(
+                character_sheet=sheet, source=GainSource.MARKED_ACT
+            ).count(),
+            1,
+        )

@@ -23,8 +23,9 @@ percent on what worn gear gives allure and majesty (``world.mechanics.services
 cost on pulling a relationship thread (``world.magic.services.threads``), the percent on
 reputation lost and on fame gained (``world.societies.renown``), and the roller's rank on
 a social check (``world.checks.services.social_rank_shift``).
-Two more pay for a tagged check (#5381 step 8, read in ``world.quirks.rewards``): the
-development a successful roll about a hang-up, or about a like, pays in the weekly run.
+Four more pay for a tagged check (#5381 step 8, read in ``world.quirks.rewards``): the
+development a successful roll about a hang-up, or about a like, pays in the weekly run,
+and the resonance added when a roll about a quirk, or about a goal, gives resonance.
 Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier
@@ -104,6 +105,9 @@ from world.mechanics.constants import (
     TAGGED_DEVELOPMENT_CATEGORY_NAME,
     TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
     TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
+    TAGGED_RESONANCE_CATEGORY_NAME,
+    TAGGED_RESONANCE_GOAL_TARGET_NAME,
+    TAGGED_RESONANCE_QUIRK_TARGET_NAME,
     THREAD_COST_CATEGORY_NAME,
     THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME,
     THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME,
@@ -246,6 +250,12 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     ),
     (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_LIKE_TARGET_NAME): LeverReading(
         "development from a successful check about a like", ReadsAs.NUMBER
+    ),
+    (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME): LeverReading(
+        "resonance when a check about a like or a hang-up gives resonance", ReadsAs.NUMBER
+    ),
+    (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME): LeverReading(
+        "resonance when a check about a goal gives resonance", ReadsAs.NUMBER
     ),
 }
 

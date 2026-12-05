@@ -12,7 +12,8 @@ weekly run and never at the roll" (53); "a roll succeeds when its final result i
 or better ... A Partial Success neither earns nor costs" (28).
 
 The XP award of a nominated tagged check is tested with the nomination settlement that
-pays it (``world.progression.tests.test_nomination_processing``).
+pays it (``world.progression.tests.test_nomination_processing``). The resonance a card adds
+to a marked act is at the bottom of this module.
 """
 
 from __future__ import annotations
@@ -32,10 +33,14 @@ from world.checks.test_helpers import make_check_result
 from world.classes.factories import CharacterClassLevelFactory
 from world.game_clock.week_services import advance_game_week, get_current_game_week
 from world.goals.factories import CharacterGoalFactory
+from world.magic.factories import RecordedActFactory
 from world.mechanics.constants import (
     TAGGED_DEVELOPMENT_CATEGORY_NAME,
     TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
     TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
+    TAGGED_RESONANCE_CATEGORY_NAME,
+    TAGGED_RESONANCE_GOAL_TARGET_NAME,
+    TAGGED_RESONANCE_QUIRK_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_lever
 from world.progression.constants import NominationTargetType
@@ -49,6 +54,7 @@ from world.quirks.rewards import (
     developed_by_check,
     process_weekly_tagged_development,
     tagged_development_weekly_cap,
+    tagged_resonance_bonus,
     weekly_tagged_development_task,
 )
 from world.quirks.types import CheckContext
@@ -301,3 +307,84 @@ class WhatARollCheckedTest(_AWeekOfTaggedRolls):
         assert record is not None
         assert record.check_type == self.check
         assert record.development_settled is False
+
+
+class TaggedResonanceBonusTest(TestCase):
+    """Voracious and Rapacious: "When a check tagged with a quirk gives resonance, the
+    character gains one more point"; "Voracious and Rapacious can both apply to one
+    check"; "one extra point a rank, once for the interaction". The mark that pays it is
+    proved in ``integration_tests.fuzz.test_attested_marking_properties``."""
+
+    def setUp(self) -> None:
+        TaggedCheck.flush_instance_cache()
+        self.sheet = CharacterSheetFactory()
+        self.act = RecordedActFactory(character_sheet=self.sheet)
+
+    def voracious(self, rank: int = 1) -> None:
+        grant_lever(
+            self.sheet, TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME, rank
+        )
+
+    def rapacious(self, rank: int = 1) -> None:
+        grant_lever(
+            self.sheet, TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME, rank
+        )
+
+    def test_an_act_no_tagged_roll_recorded_adds_nothing(self) -> None:
+        self.voracious()
+        self.rapacious()
+        # A tagged roll of hers that recorded no act, and one that recorded another act.
+        TaggedCheckFactory(character=self.sheet)
+        TaggedCheckFactory(
+            character=self.sheet, recorded_act=RecordedActFactory(character_sheet=self.sheet)
+        )
+
+        assert tagged_resonance_bonus(self.act) == 0
+
+    def test_a_roll_about_a_quirk_adds_voracious_and_not_rapacious(self) -> None:
+        self.voracious(2)
+        self.rapacious(5)
+        TaggedCheckFactory(character=self.sheet, recorded_act=self.act)
+
+        assert tagged_resonance_bonus(self.act) == 2
+
+    def test_a_roll_about_a_goal_adds_rapacious_and_not_voracious(self) -> None:
+        self.voracious(5)
+        self.rapacious(1)
+        TaggedCheckFactory(
+            character=self.sheet,
+            quirk=None,
+            goal=CharacterGoalFactory(character=self.sheet),
+            recorded_act=self.act,
+        )
+
+        assert tagged_resonance_bonus(self.act) == 1
+
+    def test_a_roll_about_both_adds_both(self) -> None:
+        self.voracious(1)
+        self.rapacious(1)
+        TaggedCheckFactory(
+            character=self.sheet,
+            goal=CharacterGoalFactory(character=self.sheet),
+            recorded_act=self.act,
+        )
+
+        assert tagged_resonance_bonus(self.act) == 2
+
+    def test_a_character_with_neither_card_gains_nothing(self) -> None:
+        TaggedCheckFactory(
+            character=self.sheet,
+            goal=CharacterGoalFactory(character=self.sheet),
+            recorded_act=self.act,
+        )
+
+        assert tagged_resonance_bonus(self.act) == 0
+
+    def test_a_record_that_only_spent_a_reverie_adds_nothing(self) -> None:
+        self.voracious()
+        self.rapacious()
+        TaggedCheckFactory(
+            character=self.sheet, quirk=None, reverie_spent=True, recorded_act=self.act
+        )
+
+        assert tagged_resonance_bonus(self.act) == 0

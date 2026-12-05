@@ -75,6 +75,10 @@ _CATEGORY_DESCRIPTIONS = {
         "skill it checked: once for the roll and once more for each player who nominated "
         "its interaction. Paid in the weekly run, up to a weekly cap by level."
     ),
+    "tagged_resonance": (
+        "Resonance added, once, to what marking an act pays when the act's roll was about "
+        "a like or a hang-up, or about a goal."
+    ),
 }
 
 

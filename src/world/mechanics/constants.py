@@ -185,6 +185,17 @@ CHECK_RANK_SOCIAL_TARGET_NAME = "social"
 TAGGED_DEVELOPMENT_CATEGORY_NAME = "tagged_development"
 TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME = "hang_up"
 TAGGED_DEVELOPMENT_LIKE_TARGET_NAME = "like"
+# Resonance from a tagged check (#5381, the cards Voracious: "When a check tagged with a
+# quirk gives resonance, the character gains one more point", and Rapacious, the same for a
+# goal: "Voracious and Rapacious can both apply to one check"; one extra point a rank, once
+# for the interaction). ``tagged_resonance`` holds one flat number of resonance for each
+# kind of tag: ``quirk`` when the roll was about a like or a hang-up, ``goal`` when it was
+# about a goal. Added once to what marking the roll's recorded act pays, after the weekly
+# table, in ``world.magic.services.marking.record_pending_mark`` (read through
+# ``world.quirks.rewards.tagged_resonance_bonus``); an unauthored target reads as 0.
+TAGGED_RESONANCE_CATEGORY_NAME = "tagged_resonance"
+TAGGED_RESONANCE_QUIRK_TARGET_NAME = "quirk"
+TAGGED_RESONANCE_GOAL_TARGET_NAME = "goal"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -255,6 +266,8 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME),
     (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME),
     (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_LIKE_TARGET_NAME),
+    (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME),
+    (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values

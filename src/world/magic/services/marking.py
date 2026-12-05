@@ -256,6 +256,19 @@ def mark_base_amount(act: RecordedAct, resonance: Resonance) -> int | None:
     return max(1, award.amount * share // 100)
 
 
+def _tagged_check_bonus(act: RecordedAct) -> int:
+    """Resonance a card adds when ``act``'s roll was about a like, a hang-up or a goal
+    (#5381, Voracious and Rapacious): once for the act, 0 with no such card or no tag.
+
+    The rule and its levers live with the tagged check
+    (``world.quirks.rewards.tagged_resonance_bonus``); this is the one place marking
+    reads it.
+    """
+    from world.quirks.rewards import tagged_resonance_bonus  # noqa: PLC0415
+
+    return tagged_resonance_bonus(act)
+
+
 @transaction.atomic
 def record_pending_mark(
     sheet: CharacterSheet,
@@ -268,7 +281,8 @@ def record_pending_mark(
 
     Exactly one of ``interaction`` and ``journal_entry`` is the writing; with neither (a pose
     in an ephemeral scene stores none) nothing pays, the act stays pointable and the line says
-    so. Otherwise: lock the act, take ``mark_base_amount``, apply the weekly table, charge the
+    so. Otherwise: lock the act, take ``mark_base_amount``, apply the weekly table, add what a
+    card gives for a roll about a like, a hang-up or a goal (``_tagged_check_bonus``), charge the
     fatigue (the amount shrinks to what the payer can still pay), then ``grant_resonance`` as
     ``MARKED_ACT`` with the act's own stat and label, and write the grant and the writing onto
     the act, all in this transaction. The returned line is what the writer reads.
@@ -313,6 +327,8 @@ def record_pending_mark(
     amount = max(1, base * standing.percent_paid // 100) if standing.percent_paid > 0 else 0
     if amount <= 0:
         raise MarkError(_WEEK_SPENT)
+    # After the weekly table, and only for a mark that pays: a card's flat extra (#5381).
+    amount += _tagged_check_bonus(act)
     charge = charge_gain_fatigue(
         sheet,
         gain_fatigue_payer(sheet, resonance, act.target_sheet),

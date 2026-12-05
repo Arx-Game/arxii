@@ -11,6 +11,8 @@ system that pays it:
 - ``process_weekly_tagged_development``: a card pays development to the skill a
   successful roll about a like or a hang-up checked. It is paid in the weekly run, never
   at the roll (ruling 53), because nominations arrive after the role-play.
+- ``tagged_resonance_bonus``: a card adds resonance when the act a tagged roll recorded
+  is marked. The marking service (``world.magic.services.marking``) reads it.
 
 Nothing here is shown to anyone but the roll's own player. A reader who nominates an
 interaction learns nothing about its tag: these awards go to the writer alone, and nothing
@@ -33,8 +35,11 @@ from world.mechanics.constants import (
     TAGGED_DEVELOPMENT_CATEGORY_NAME,
     TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
     TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
+    TAGGED_RESONANCE_CATEGORY_NAME,
+    TAGGED_RESONANCE_GOAL_TARGET_NAME,
+    TAGGED_RESONANCE_QUIRK_TARGET_NAME,
 )
-from world.mechanics.levers import lever_totals
+from world.mechanics.levers import lever_total, lever_totals
 from world.progression.constants import NominationTargetType
 from world.progression.models import Nomination
 from world.progression.services.awards import award_development_points
@@ -57,6 +62,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.game_clock.models import GameWeek
+    from world.magic.models import RecordedAct
     from world.skills.models import Specialization
     from world.traits.models import Trait
 
@@ -345,3 +351,41 @@ def weekly_tagged_development_task() -> None:
         return
     paid = process_weekly_tagged_development(previous)
     logger.info("Paid %d development from tagged checks for %s", paid, previous)
+
+
+# --- Resonance from a tagged check --------------------------------------------------------
+
+
+def tagged_resonance_bonus(act: RecordedAct) -> int:
+    """Resonance a card adds to what marking ``act`` pays, for what its roll was about.
+
+    The cards Voracious ("When a check tagged with a quirk gives resonance, the character
+    gains one more point") and Rapacious (the same for a goal; "Voracious and Rapacious
+    can both apply to one check"). A roll gives resonance when its player marks the act
+    the roll recorded, and the roll's ``TaggedCheck`` points at that act
+    (``TaggedCheck.recorded_act``). When the roll was about a like or a hang-up the
+    character's ``tagged_resonance`` / ``quirk`` lever is added, and when it was about a
+    goal the ``goal`` lever, each once however the act was tagged, and both for a roll
+    about both. An act is marked once, so this is once for the interaction.
+
+    0 for an act no tagged roll recorded, for a character with neither card, and for a
+    roll in an ephemeral scene, which keeps no record. A lever never takes resonance away.
+    """
+    tags = list(
+        TaggedCheck.objects.filter(
+            recorded_act=act, character_id=act.character_sheet_id
+        ).values_list("quirk_id", "goal_id")
+    )
+    if not tags:
+        return 0
+    sheet = act.character_sheet
+    bonus = 0
+    if any(quirk_id is not None for quirk_id, _goal_id in tags):
+        bonus += lever_total(
+            sheet, TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME
+        )
+    if any(goal_id is not None for _quirk_id, goal_id in tags):
+        bonus += lever_total(
+            sheet, TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME
+        )
+    return max(0, bonus)
