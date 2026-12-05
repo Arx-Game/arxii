@@ -1,9 +1,11 @@
 """``LookAction`` with a cast sight up, across the cast seam and the look reader (#5403).
 
 The expected readings are the spec's: a cast sight answers the next chosen look at someone
-else. A character reads all of herself and staff read all of anyone, so neither look has
-anything to take from the sight, and it stays up.
+else. A character reads all of herself and staff read all of anyone. Such a look still
+shows what the sight reads, such as an aura, and does not use the sight up.
 """
+
+from decimal import Decimal
 
 from django.test import TestCase, tag
 from evennia import create_object
@@ -13,7 +15,11 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.sight import active_sight
-from world.magic.factories import TechniqueAppliedConditionFactory, TechniqueFactory
+from world.magic.factories import (
+    CharacterAuraFactory,
+    TechniqueAppliedConditionFactory,
+    TechniqueFactory,
+)
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.condition_application import apply_technique_conditions
 from world.roster.factories import RosterTenureFactory
@@ -46,16 +52,24 @@ class LookWithACastSightTests(TestCase):
         sheet = CharacterSheetFactory()
         sheet.character.location = self.room
         sheet.character.save()
+        CharacterAuraFactory(
+            character=sheet,
+            celestial=Decimal(0),
+            primal=Decimal("75.00"),
+            abyssal=Decimal("25.00"),
+        )
         return sheet
 
-    def _look(self, target) -> None:
+    def _look(self, target) -> str:
+        """Look at ``target``; return the aura line the look read."""
         result = LookAction().run(self.viewer.character, target=target.character)
         self.assertTrue(result.success, result.message)
+        return result.data["character_look"]["aura"]
 
     @tag("regression")
-    def test_a_look_at_yourself_leaves_the_cast_sight_up(self) -> None:
-        """Regression for #5403. She already reads all of herself, so the sight waits."""
-        self._look(self.viewer)
+    def test_a_look_at_yourself_reads_the_sight_and_leaves_it_up(self) -> None:
+        """Regression for #5403. The sight shows her own aura and is not used up."""
+        self.assertEqual(self._look(self.viewer), "Primal (most), Abyssal (a fifth).")
 
         self.assertTrue(active_sight(self.viewer))
 
@@ -63,13 +77,13 @@ class LookWithACastSightTests(TestCase):
         self.assertFalse(active_sight(self.viewer))
 
     @tag("regression")
-    def test_a_staff_look_leaves_the_cast_sight_up(self) -> None:
-        """Regression for #5403. A staff look reads everything without the sight."""
+    def test_a_staff_look_reads_the_sight_and_leaves_it_up(self) -> None:
+        """Regression for #5403. A staff look shows the aura and does not use the sight up."""
         tenure = RosterTenureFactory(roster_entry__character_sheet=self.viewer)
         account = tenure.player_data.account
         account.is_staff = True
         account.save(update_fields=["is_staff"])
 
-        self._look(self.target)
+        self.assertEqual(self._look(self.target), "Primal (most), Abyssal (a fifth).")
 
         self.assertTrue(active_sight(self.viewer))

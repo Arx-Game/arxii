@@ -677,7 +677,8 @@ They do not use the command system, dispatchers, or handlers.
   (`forms.services.looks.look_reveal`; a cast sight that is up replaces the roll), composes the
   parts (`CharacterState.appearance_parts`), adds what a sight reads
   (`magic.services.sight_reading.read_with_sight`), sends `character_look` and `sights` as data,
-  and uses up the cast sights. **A glance** emits EXAMINE_PRE alone (`emit_examine_pre`), shows
+  and uses up the cast sights. A look at yourself, or by staff, shows what the sight reads and
+  leaves the sights up. **A glance** emits EXAMINE_PRE alone (`emit_examine_pre`), shows
   the details box and health, never rolls and never uses a sight up. Room entry never rolls.
   Any other target renders `target_state.return_appearance(...)` (the flows-layer base
   description, post concealment gate and dreamside swap). Every look makes one call to

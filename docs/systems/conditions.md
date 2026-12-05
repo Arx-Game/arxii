@@ -157,7 +157,7 @@ section. A cast stamps `ConditionInstance.cast_success_level`.
 |----------|---------|
 | `active_sight(sheet) -> ActiveSight`, `active_sights(sheet_ids)` | The sights up now, with the best success level per grant. Pure reads; suppressed, resolved and expired instances are left out. |
 | `cast_sights(sight)` | The sights a cast applied. |
-| `consume_sight(sheet)` | Removes every cast sight. Only a look the player chose to take at a character calls it; a glance and the look on entering a room leave sights up. A worn or lasting sight (no cast) is not used up. |
+| `consume_sight(sheet)` | Removes every cast sight. Only a look the player chose to take at a character calls it; a glance and the look on entering a room leave sights up. A worn or lasting sight (no cast) is not used up. A look at yourself, or by staff, shows what a sight reads and does not call it. |
 
 How long a cast sight lasts: outside a combat encounter it gets a real-time expiry of
 `SettleConfig.sight_seconds` at once (a scene round does not keep a round count), and
