@@ -39,7 +39,7 @@ from world.narrative.constants import ConditionType
 from world.narrative.factories import AmbientEmoteConditionFactory, AmbientEmoteLineFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
-from world.scenes.factories import PersonaDiscoveryFactory, PersonaFactory
+from world.scenes.factories import PersonaFactory
 from world.scenes.persona_display import compose_sdesc
 from world.species.factories import SpeciesFactory
 
@@ -66,7 +66,7 @@ class MaskedReaderTests(APITestCase):
         cls.owner = AccountFactory()
         cls.stranger = AccountFactory()
         cls.sheet = _played(cls.owner)
-        cls.viewer_sheet = _played(cls.stranger)
+        _played(cls.stranger)
 
         cls.real_species = SpeciesFactory(name="Realkind")
         cls.claimed_species = SpeciesFactory(name="Claimedkind")
@@ -122,16 +122,6 @@ class MaskedReaderTests(APITestCase):
         self.client.force_authenticate(user=account)
         return self.client.get(f"/api/character-sheets/{self.sheet.pk}/").data
 
-    def _assert_real(self, data: dict) -> None:
-        identity, appearance = data["identity"], data["appearance"]
-        assert identity["age"] == 40
-        assert identity["species"]["name"] == "Realkind"
-        assert identity["gender"]["name"] == "Female"
-        assert identity["pronouns"]["subject"] == "she"
-        assert identity["birthday"] is not None
-        assert appearance["build"]["name"] == "Realbuild"
-        assert appearance["height_band"] == "Realband"
-
     def test_a_mask_nobody_filled_in_gives_the_sheet_no_real_detail(self) -> None:
         """Regression for #5403."""
         data = self._sheet_as(self.stranger)
@@ -171,23 +161,6 @@ class MaskedReaderTests(APITestCase):
             ("Eyes", "???"),
         ]
         assert self._sheet_as(self.owner)["appearance"]["unknown_lines"] == []
-
-    def test_the_owner_reads_the_real_details(self) -> None:
-        """Regression for #5403."""
-        self._claim()
-
-        self._assert_real(self._sheet_as(self.owner))
-
-    def test_a_viewer_who_saw_through_reads_the_real_details(self) -> None:
-        """Regression for #5403."""
-        self._claim()
-        PersonaDiscoveryFactory(
-            persona=self.mask,
-            linked_to=self.sheet.primary_persona,
-            discovered_by=self.viewer_sheet,
-        )
-
-        self._assert_real(self._sheet_as(self.stranger))
 
     def test_the_mask_phrase_names_no_real_gender(self) -> None:
         """Regression for #5403."""

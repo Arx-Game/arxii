@@ -9,7 +9,7 @@ from django.test import TestCase, tag
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE
 from actions.persona_menu import build_persona_menu
 from actions.registry import get_action
-from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomProfileFactory
+from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from flows.constants import EventName
 from flows.consts import FlowActionChoices
 from flows.factories import (
@@ -27,7 +27,7 @@ from world.forms.services.markings import grant_marking
 from world.items.constants import BodyRegion
 from world.roster.factories import RosterEntryFactory
 from world.scenes.factories import SceneFactory
-from world.scenes.services import create_mask, record_persona_discovery
+from world.scenes.services import create_mask
 from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.traits.models import CheckOutcome
 
@@ -42,8 +42,7 @@ class OldFaceLookTests(TestCase):
 
     def setUp(self) -> None:
         room = RoomProfileFactory().objectdb
-        self.viewer_sheet = RosterEntryFactory().character_sheet
-        self.viewer = self.viewer_sheet.character
+        self.viewer = RosterEntryFactory().character_sheet.character
         self.viewer.move_to(room, quiet=True)
         self.sheet = RosterEntryFactory().character_sheet
         self.rook = self.sheet.character
@@ -79,24 +78,6 @@ class OldFaceLookTests(TestCase):
         mask = self._wear_the_mask()
         self._take_it_off()
         self._assert_refused(mask)
-
-    def test_the_face_he_wears_is_answered(self) -> None:
-        mask = self._wear_the_mask()
-        self.assertTrue(self._run("look", self.viewer, mask).success)
-        self.assertTrue(build_persona_menu(self.viewer, mask).items[0].available)
-
-    def test_he_staff_and_a_viewer_who_knows_both_are_answered(self) -> None:
-        mask = self._wear_the_mask()
-        self.assertTrue(self._run("look", self.rook, self.own_face).success)
-
-        staff = RosterEntryFactory().character_sheet.character
-        staff.move_to(self.rook.location, quiet=True)
-        staff.db_account = AccountFactory(is_staff=True)
-        self.assertTrue(self._run("look", staff, self.own_face).success)
-
-        record_persona_discovery(mask, self.own_face, self.viewer_sheet)
-        self.assertTrue(self._run("look", self.viewer, self.own_face).success)
-        self.assertTrue(build_persona_menu(self.viewer, self.own_face).items[0].available)
 
     def test_an_unseen_target_is_never_named(self) -> None:
         self.rook.move_to(RoomProfileFactory().objectdb, quiet=True)

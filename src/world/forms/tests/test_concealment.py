@@ -1,7 +1,7 @@
 """Per-disguise concealment levels (#1272).
 
 A disguise overlay's ``concealment_level`` controls what an unpierced viewer sees:
-- NONE: full trait + descriptor (the existing overlay behavior).
+- NONE: the overlay's values; the persona's words stay on a line the overlay leaves blank.
 - DESCRIPTOR: normalized value visible, player-authored descriptor hidden.
 - FULL: traits hidden entirely — nothing shows.
 """
@@ -52,12 +52,6 @@ class ConcealmentTelnetTests(TestCase):
             p.trait_name: p for p in get_presented_appearance(self.character, pierced=pierced)
         }
         return presented.get("hair_color")
-
-    def test_a_kit_filled_line_drops_the_words_about_what_it_covers(self):
-        apply_disguise(self.character, self.disguise, concealment_level=ConcealmentLevel.NONE)
-        trait = self._hair()
-        assert trait.display == "Blonde"
-        assert trait.descriptor == ""
 
     def test_none_concealment_shows_descriptor_on_a_line_the_kit_leaves_blank(self):
         blank = CharacterFormFactory(

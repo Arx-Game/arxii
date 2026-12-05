@@ -45,7 +45,6 @@ from world.forms.models import (
     LookOutcomeAward,
     LookResult,
 )
-from world.forms.services.appearance import revealable_detail_keys
 from world.forms.services.looks import NOTICED_LINE, glance_reveal, look_reveal
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.services.usage import use_item
@@ -63,6 +62,10 @@ from world.stories.models import StakeContractActivation
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
 LEVELS = (-2, -1, 0, 1, 2)
+#: All the details of the target ``_build`` makes, worked by hand. The mask claims
+#: nothing, and the character has an age (47) but no species, gender, height, body
+#: part, marking or Mage Scar. So the age is the only thing there is to see through to.
+ALL_DETAILS = frozenset({"age"})
 
 levels = st.sampled_from(LEVELS)
 chances = st.integers(min_value=0, max_value=100)
@@ -90,9 +93,6 @@ class OneRollPerFace(HypothesisTestCase):
     @given(first=levels, later=st.lists(levels, min_size=1, max_size=3), chance=chances)
     def test_a_repeated_look_tells_what_the_first_told(self, first, later, chance) -> None:
         viewer, target, outcomes = self._build(chance)
-        revealable = revealable_detail_keys(target)
-        self.assertTrue(revealable)
-
         reveals = []
         for level in (first, *later):
             with force_every_check_outcome(outcomes[level]):
@@ -104,11 +104,11 @@ class OneRollPerFace(HypothesisTestCase):
         self.assertEqual(glance_reveal(viewer, target), found)
         self.assertEqual(LookResult.objects.count(), 1)
         self.assertFalse(found.everything)
-        self.assertLessEqual(found.keys, revealable)
+        self.assertLessEqual(found.keys, ALL_DETAILS)
         if first < 0 or chance == 0:
             self.assertEqual(found.keys, frozenset())
         elif chance == 100:
-            self.assertEqual(found.keys, revealable)
+            self.assertEqual(found.keys, ALL_DETAILS)
 
         noticed = [
             row.content

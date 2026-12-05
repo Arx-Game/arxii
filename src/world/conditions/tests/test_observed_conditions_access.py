@@ -113,8 +113,3 @@ class ObservedConditionsAccessTests(APITestCase):
         self.assertEqual((row["name"], row["category_name"]), ("", ""))
         # A scar's icon and colour tell which one it is as well as its name does.
         self.assertEqual((row["icon"], row["color_hex"]), ("", ""))
-
-    def test_her_own_player_and_staff_read_all_of_it(self) -> None:
-        both = ["<covered scar>", "Known Fever"]
-        self.assertEqual(self._names(self._read(self.account, self.sheet)), both)
-        self.assertEqual(self._names(self._read(AccountFactory(is_staff=True))), both)

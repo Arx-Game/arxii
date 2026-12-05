@@ -287,6 +287,8 @@ class CastTechniqueActionTests(TestCase):
             return_value=self._make_soulfray_warning(),
         ):
             CastTechniqueAction().run(actor=self.character, technique_id=self.technique.pk)
+            # A cast is waiting, so the confirm has something to clear.
+            self.assertIsNotNone(peek_pending(self.persona.character_sheet.pk))
             CastTechniqueAction().run(
                 actor=self.character,
                 technique_id=self.technique.pk,
