@@ -6,9 +6,9 @@ affection shifts, comfort where a residence's comfort is read for one character,
 where an action's fatigue is charged. Sight through a mask (#4396) eases the identification
 check against that kind of disguise (``world.forms.services.identification``; a bonus, never a
 reveal, since #5337). Teaching herself magic (#5326, read where weekly training is allocated,
-``self_teaching_granted`` below) is yes or no. Five more belong to goals (#5381, read in
+``self_teaching_granted`` below) is yes or no. Four more belong to goals (#5381, read in
 ``world.goals.services``): the total of goal points, the most one goal may hold, a flat
-amount and a percent on the bonus a goal gives a check, and the draws of that bonus a day.
+amount on the bonus a goal gives a check, and the draws of that bonus a day.
 Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier
@@ -43,8 +43,6 @@ from world.mechanics.constants import (
     DISGUISE_SIGHT_TARGET_NAMES,
     FATIGUE_COST_CATEGORY_NAME,
     FATIGUE_COST_TARGET_NAME,
-    GOAL_PERCENT_ALL_TARGET_NAME,
-    GOAL_PERCENT_CATEGORY_NAME,
     GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
     GOAL_POINTS_CATEGORY_NAME,
     GOAL_POINTS_FLAT_BONUS_TARGET_NAME,
@@ -116,9 +114,6 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     ),
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME): LeverReading(
         "goal bonus draws a day", ReadsAs.NUMBER
-    ),
-    (GOAL_PERCENT_CATEGORY_NAME, GOAL_PERCENT_ALL_TARGET_NAME): LeverReading(
-        "goal bonus", ReadsAs.PERCENT
     ),
 }
 

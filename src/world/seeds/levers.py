@@ -28,7 +28,6 @@ _CATEGORY_DESCRIPTIONS = {
         "Flat changes to goals: the total of goal points, the most one goal may hold, an "
         "amount added to the goal named on a check, and the draws of a goal's bonus a day."
     ),
-    "goal_percent": "Percent change to the bonus a goal gives a check.",
 }
 
 

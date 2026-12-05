@@ -14,7 +14,9 @@ ASPECT_CATEGORY_NAME = "aspect"
 # check. ``goal_points`` holds the flat numbers: the character's total of goal points, the
 # most one goal may hold, a flat amount added to the goal named on a check, and how many
 # times a day a goal's bonus may be drawn. All five are read in ``world.goals.services``
-# through ``lever_total``; each reads as 0 until staff author its target.
+# through ``lever_total``; each reads as 0 until staff author its target. The four
+# ``goal_points`` targets are in ``LEVER_TARGETS`` below; ``goal_percent/all`` is not, and
+# keeps reading to a player as its category's percent on its own name.
 GOAL_PERCENT_CATEGORY_NAME = "goal_percent"
 GOAL_PERCENT_ALL_TARGET_NAME = "all"
 GOAL_POINTS_CATEGORY_NAME = "goal_points"
@@ -92,7 +94,6 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME),
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME),
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME),
-    (GOAL_PERCENT_CATEGORY_NAME, GOAL_PERCENT_ALL_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values
