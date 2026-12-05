@@ -11,6 +11,9 @@
  * A rolled option carries a Call on favor control (#4333): the chosen being's invocation
  * rolls first and its bonus joins the option's roll; the result shows the invocation's two
  * lines and the favor roll as a check line.
+ *
+ * A beat with an option that rolls shows the Context of that roll (#5381): a goal, a like or
+ * a hang-up and a reverie, sent with whichever rolled option she picks.
  */
 import { useState } from 'react';
 
@@ -20,6 +23,10 @@ import { Button } from '@/components/ui/button';
 import { CheckCard } from '@/checks/CheckCard';
 import { CheckLine } from '@/checks/CheckLine';
 import { useResultHeld } from '@/checks/wheelHold';
+import { CheckContext } from '@/quirks/components/CheckContext';
+import { NO_CHECK_CONTEXT, checkContextFields } from '@/quirks/checkContext';
+import type { CheckContextDraft } from '@/quirks/types';
+import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
@@ -70,6 +77,10 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   const resolve = useResolveBeat();
   const [result, setResult] = useState<ResolvedBeat | null>(null);
   const [invocations, setInvocations] = useState<Record<string, InvocationChoice | null>>({});
+  // What the step's roll is about and whether a reverie is spent on it (#5381).
+  const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
+  // A mission is played by the character this tab browses as, as the resolve call is.
+  const characterId = useBrowsingIdentity().entry?.character_id ?? null;
   // The result's prose names the outcome, so it waits for the wheel that decides it.
   const held = useResultHeld();
 
@@ -126,6 +137,14 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
         </p>
       ) : (
         <div className="space-y-1" data-testid="beat-options">
+          {beat.options.some((option) => option.rolls_check) ? (
+            <CheckContext
+              characterId={characterId}
+              value={checkContext}
+              onChange={setCheckContext}
+              disabled={resolve.isPending}
+            />
+          ) : null}
           {beat.options.map((option) => {
             const key = optionKey(option);
             const invocation = invocations[key] ?? null;
@@ -143,10 +162,12 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
                         ...(invocation
                           ? { invoke_being_id: invocation.beingId, invoke_line: invocation.line }
                           : {}),
+                        ...(option.rolls_check ? checkContextFields(checkContext) : {}),
                       },
                       {
                         onSuccess: (resolved) => {
                           setInvocations({});
+                          setCheckContext(NO_CHECK_CONTEXT);
                           setResult(resolved);
                         },
                       }
