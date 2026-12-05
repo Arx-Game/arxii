@@ -85,6 +85,7 @@ if TYPE_CHECKING:
         MissionParticipant,
         MissionRunTale,
     )
+    from world.quirks.types import CheckContext
     from world.traits.models import CheckOutcome
 
 
@@ -532,15 +533,19 @@ def _invocation_request(
         raise BeatActionError(exc.user_message) from exc
 
 
-def resolve_beat_option(
+def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what rides the roll
     instance: MissionInstance,
     character: ObjectDB,
     *,
     option_id: int,
     approach_id: int | None = None,
     invoke: InvocationChoice | None = None,
+    check_context: CheckContext | None = None,
 ) -> ResolvedBeat:
     """Resolve the chosen option for ``character``; deliver both narratives.
+
+    ``check_context`` (#5381): the goal and the like or hang-up the character says the
+    option's roll is about, and a reverie to spend on it; passed to ``resolve_option``.
 
     ``invoke`` (#4333): call on that being's favor before the option's check.
     The invocation rolls first; its bonus is added to the option's roll and
@@ -586,6 +591,7 @@ def resolve_beat_option(
         chosen_approach=presented.approach,
         invocation=invocation,
         roll_report=report,
+        check_context=check_context,
     )
 
     # #2048: engagement-armed stakes — arm on the first player action, not

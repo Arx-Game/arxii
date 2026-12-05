@@ -21,10 +21,21 @@ from rest_framework.test import APIClient
 
 from actions.definitions.scene_checks import SceneSelfCheckAction
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, create_social_action_templates
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
 from world.goals.factories import CharacterGoalFactory
+from world.missions.constants import OptionKind, OptionSource
+from world.missions.factories import (
+    MissionInstanceFactory,
+    MissionNodeFactory,
+    MissionOptionFactory,
+    MissionOptionRouteFactory,
+    MissionParticipantFactory,
+    MissionTemplateFactory,
+)
+from world.missions.services import resolve_option
 from world.progression.seeds import seed_social_engagement_kudos_category
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
@@ -439,6 +450,81 @@ class ACastInAScene(CastScenarioMixin):
     def test_a_failed_tagged_cast_crashes_out(self) -> None:
         with patch(CRASHOUT) as crashout:
             self.cast("Failure", CheckContext(quirk=self.hang_up))
+
+        (call,) = crashout.call_args_list
+        assert call.args[1] == TaggedCheck.objects.get()
+
+
+class AMissionStep(TestCase):
+    """A mission option that rolls: no Interaction and no stored roll, so the record
+    holds the result tier itself."""
+
+    def setUp(self) -> None:
+        self.tiers = outcome_tiers()
+        self.sheet = CharacterSheetFactory()
+        self.template = MissionTemplateFactory(name="tagged-step", risk_tier=4)
+        self.instance = MissionInstanceFactory(template=self.template)
+        self.entry = MissionNodeFactory(template=self.template, key="entry", is_entry=True)
+        self.actor = MissionParticipantFactory(
+            instance=self.instance, character=self.sheet, is_contract_holder=True
+        )
+        self.option = MissionOptionFactory(
+            node=self.entry,
+            order=0,
+            option_kind=OptionKind.CHECK,
+            source_kind=OptionSource.AUTHORED,
+            authored_check_type=CheckTypeFactory(name="<Test step check>"),
+        )
+        for name in self.tiers:
+            MissionOptionRouteFactory(
+                option=self.option, outcome_tier=self.tiers[name], target_node=None
+            )
+        self.goal = CharacterGoalFactory(character=self.sheet, points=10)
+        self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
+        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+
+    def step(self, landing: str, context: CheckContext | None = None):
+        with force_check_outcome(self.tiers[landing]) as capture:
+            deed = resolve_option(
+                self.instance, self.entry, self.option, self.actor, check_context=context
+            )
+        return deed, capture
+
+    def test_a_step_with_no_context_rolls_as_before(self) -> None:
+        deed, capture = self.step("Success")
+
+        assert deed.outcome == self.tiers["Success"]
+        assert capture.extra_modifiers == 0
+        assert not TaggedCheck.objects.exists()
+
+    def test_a_tagged_step_adds_the_goal_and_records_the_result(self) -> None:
+        plain_difficulty = self.step("Success")[1].target_difficulty
+        self.instance.refresh_from_db()
+
+        deed, capture = self.step("Success", CheckContext(goal=self.goal, quirk=self.like))
+
+        assert deed.outcome == self.tiers["Success"]
+        assert capture.extra_modifiers == 10
+        assert capture.target_difficulty == plain_difficulty
+        record = TaggedCheck.objects.get()
+        assert (record.goal, record.quirk, record.goal_bonus) == (self.goal, self.like, 10)
+        assert record.interaction is None
+        assert record.consequence_outcome is None
+        assert record.outcome == self.tiers["Success"]
+        assert reveries_held(self.sheet) == 1
+
+    def test_a_reverie_lifts_the_step_and_routes_on_the_lifted_result(self) -> None:
+        hold(self.sheet, 1)
+
+        deed, _capture = self.step("Success", CheckContext(spend_reverie=True))
+
+        assert deed.outcome == self.tiers["Critical Success"]
+        assert TaggedCheck.objects.get().outcome == self.tiers["Critical Success"]
+        assert reveries_held(self.sheet) == 0
+
+    def test_a_failed_tagged_step_crashes_out(self) -> None:
+        with patch(CRASHOUT) as crashout:
+            self.step("Failure", CheckContext(quirk=self.hang_up))
 
         (call,) = crashout.call_args_list
         assert call.args[1] == TaggedCheck.objects.get()
