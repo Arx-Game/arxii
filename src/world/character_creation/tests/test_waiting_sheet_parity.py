@@ -422,10 +422,12 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
                 (q["kind"], q["name"], q["visibility"], q["public_reach"], q["secret_level"])
                 for q in in_game["quirks"]
             ],
+            # Likes first, then struggles, oldest first within each kind
+            # (``CharacterSheet.quirk_rows``).
             [
-                ("struggle", "Taking the bait", "public", "rumor", 1),
                 ("like", "A crowd watching", "public", "well_known", None),
                 ("like", "Quiet mornings", "private", "", None),
+                ("struggle", "Taking the bait", "public", "rumor", 1),
             ],
         )
         # A rumor names her, then repeats the entry's own words.

@@ -100,7 +100,8 @@ class LikesStrugglesAndRumors(JourneyCase):
         self.assertEqual(self._sheet(self.hobb)["quirks"], [])
         self.assertEqual(
             [(q["kind"], q["name"], q["visibility"]) for q in self._sheet(self.kathryn)["quirks"]],
-            [("struggle", "Taking the bait", "private"), ("like", "Being admired", "private")],
+            # Likes first, then struggles (``CharacterSheet.quirk_rows``).
+            [("like", "Being admired", "private"), ("struggle", "Taking the bait", "private")],
         )
 
         # She makes the struggle a rumor and names no level: it is Uncommon Knowledge.
