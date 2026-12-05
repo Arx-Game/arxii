@@ -151,6 +151,7 @@ class ActionRegistryTests(TestCase):
     def test_all_expected_actions_registered(self):
         expected_keys = {
             "look",
+            "glance",
             "look_at_item",
             "inventory",
             "search",

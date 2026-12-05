@@ -14,6 +14,7 @@ from world.character_sheets.types import LifecycleState
 DEAD_ALLOWED_ACTION_KEYS: frozenset[str] = frozenset(
     {
         "look",
+        "glance",
         "look_at_item",
         "inventory",
         "emit",

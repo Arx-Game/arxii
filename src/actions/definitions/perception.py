@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from evennia.objects.models import ObjectDB
@@ -22,15 +22,25 @@ from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
 from actions.target_resolution import resolve_menu_target, resolve_persona_pk_to_character
 from actions.types import ActionContext, ActionResult, TargetType
+from flows.consts import GLANCE_MODE
+from flows.object_states.character_look import CharacterLookParts, format_character_look
+from flows.object_states.character_state import CharacterState
 from flows.scene_data_manager import SceneDataManager
+from world.forms.types import NOTHING_REVEALED, AppearanceReveal
 
 if TYPE_CHECKING:
     from actions.models import ActionEnhancement
+    from flows.object_states.base_state import BaseState
     from typeclasses.types import ArxTypeclass
+    from world.character_sheets.models import CharacterSheet
     from world.items.models import ItemInstance
+    from world.magic.types.sight import SightRead
 
 _LOOK_AT_WHAT_MESSAGE = "Look at what?"
+_GLANCE_AT_WHAT_MESSAGE = "Glance at what?"
 LOOK_NOT_VISIBLE_MESSAGE = "You can't see them from here."
+#: The chip beside a sight's name when the sight raises Perception while it lasts.
+PERCEPTION_RAISED_CHIP = "Perception raised"
 
 
 def look_target_visible(actor: ObjectDB, target: ObjectDB) -> bool:
@@ -130,6 +140,178 @@ def _with_primum_line(actor: ObjectDB, target: ObjectDB, description: str) -> st
     return "\n".join([description, *lines]) if lines else description
 
 
+def _unseen_refusal(
+    actor: ObjectDB, target: ObjectDB, kwargs: dict[str, Any]
+) -> ActionResult | None:
+    """The refusal for a look or glance at a target the actor cannot see, or None (#1225)."""
+    if look_target_visible(actor, target):
+        return None
+    if kwargs.get("target") is None:
+        # #4030: a ``target_persona_id`` dispatch (the persona menu) never had a real
+        # ObjectDB/pk on the wire, only the persona the viewer sees, which may be a
+        # mask. Never name the real character key behind it: concealed or simply not
+        # co-located, the identity must stay hidden.
+        return ActionResult(success=False, message=LOOK_NOT_VISIBLE_MESSAGE)
+    # Deliberately the same not-found idiom ``CmdLook`` uses for a failed search
+    # (``f"Could not find '{args}'."``): a concealed-and-undetected target must be
+    # indistinguishable from a genuinely absent one.
+    return ActionResult(success=False, message=f"Could not find '{target.key}'.")
+
+
+def _dreamside_target(actor: ObjectDB, target: ObjectDB) -> ObjectDB:
+    """The dream space in place of the actor's room when they perceive dreamside (#2287)."""
+    if target != actor.location:
+        return target
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    from world.dreams.services import dreamspace_for  # noqa: PLC0415
+    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
+
+    try:
+        sheet = actor.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        sheet = None
+    if not perceives_dreamside(sheet):
+        return target
+    return dreamspace_for(sheet) or target
+
+
+def _character_look_data(parts: CharacterLookParts) -> dict[str, Any]:
+    """The parts of a look or glance as the web reads them. No detail keys are sent."""
+    return {
+        "box": [
+            {"label": line.label, "value": line.value, "real": line.real} for line in parts.box
+        ],
+        "oddities": [{"text": odd.text, "revealed": odd.revealed} for odd in parts.oddities],
+        "description": parts.description,
+        "description_written": parts.description_written,
+        "health": parts.health,
+        "status": parts.status,
+        "allegiance": parts.allegiance,
+        "wearing": parts.wearing,
+        "markings": parts.markings,
+        "extras": list(parts.extras),
+        "aura": parts.aura,
+        "scars": [
+            {"eye_line": scar.eye_line, "sight_line": scar.sight_line} for scar in parts.scars
+        ],
+        "perks": [{"name": perk.staff_name, "line": perk.line} for perk in parts.perks],
+    }
+
+
+def _chosen_look_reveal(
+    viewer_sheet: CharacterSheet, target_sheet: CharacterSheet
+) -> tuple[AppearanceReveal, SightRead | None]:
+    """What a look the player chose shows, and what a sight up adds to it.
+
+    With a cast sight up the cast already made the check, so nothing is rolled (call 90).
+    Otherwise this is the one place a look rolls. A sight no cast applied adds to what the
+    roll found.
+    """
+    from world.conditions.sight import active_sight, cast_sights  # noqa: PLC0415
+    from world.forms.services.looks import look_reveal  # noqa: PLC0415
+    from world.magic.services.sight_reading import read_with_sight  # noqa: PLC0415
+
+    sight = active_sight(viewer_sheet)
+    rolled = NOTHING_REVEALED
+    if not cast_sights(sight):
+        rolled = look_reveal(viewer_sheet, target_sheet)
+    read = read_with_sight(viewer_sheet, target_sheet, sight=sight)
+    if read is None:
+        return rolled, None
+    if read.replaces_roll:
+        return read.reveal, read
+    reveal = AppearanceReveal(
+        keys=rolled.keys | read.reveal.keys,
+        everything=rolled.everything or read.reveal.everything,
+    )
+    return reveal, read
+
+
+def _sight_choices(viewer_sheet: CharacterSheet) -> list[dict[str, Any]]:
+    """The sights the viewer can cast before looking again, each with its status chips."""
+    from world.checks.perception_services import perception_check_type  # noqa: PLC0415
+    from world.conditions.sight import sight_grants  # noqa: PLC0415
+    from world.magic.models.techniques import (  # noqa: PLC0415
+        ConditionTargetKind,
+        TechniqueAppliedCondition,
+    )
+    from world.magic.services.sight_reading import known_sight_techniques  # noqa: PLC0415
+
+    sights = known_sight_techniques(viewer_sheet)
+    if not sights:
+        return []
+    check = perception_check_type()
+    raising: set[int] = set()
+    if check is not None:
+        rows = TechniqueAppliedCondition.objects.filter(
+            technique_id__in=[sight.technique_id for sight in sights],
+            target_kind=ConditionTargetKind.SELF,
+        ).select_related("condition")
+        raising = {
+            row.technique_id
+            for row in rows
+            if sight_grants(row.condition)
+            and any(
+                modifier.modifier_value > 0
+                and (
+                    modifier.check_type_id == check.pk
+                    or modifier.check_category_id == check.category_id
+                )
+                for modifier in row.condition.cached_check_modifiers
+            )
+        }
+    return [
+        {
+            "technique_id": sight.technique_id,
+            "name": sight.name,
+            "chips": [sight.name, PERCEPTION_RAISED_CHIP]
+            if sight.technique_id in raising
+            else [sight.name],
+        }
+        for sight in sights
+    ]
+
+
+def _render_character_look(
+    actor: ObjectDB,
+    target: ObjectDB,
+    target_state: CharacterState,
+    looker_state: BaseState,
+    *,
+    validate_target: Callable[[], bool] | None,
+) -> ActionResult:
+    """A look the player chose at a character with a sheet (#5403).
+
+    Rolls once where there is something to reveal, adds what a sight up reads, and uses up
+    the cast sights once the look has been shown.
+    """
+    from actions.definitions.examine_extras import gather_examine_extras  # noqa: PLC0415
+    from world.conditions.sight import consume_sight  # noqa: PLC0415
+
+    viewer_sheet = actor.character_sheet
+    reveal, read = NOTHING_REVEALED, None
+    if viewer_sheet is not None:
+        reveal, read = _chosen_look_reveal(viewer_sheet, target.character_sheet)
+    parts = target_state.appearance_parts(looker_state, reveal=reveal)
+    if validate_target is not None and not validate_target():
+        return ActionResult(success=False, message=UNAVAILABLE)
+    extras = gather_examine_extras(actor, target)
+    if extras.cancelled:
+        return ActionResult(success=True, message="")
+    parts = replace(parts, extras=list(extras.sections))
+    if read is not None:
+        parts = replace(parts, aura=read.aura, scars=read.scars, perks=read.perks)
+    message = target_state.format_appearance(format_character_look(parts))
+    data = _character_look_worn_data(actor, target)
+    data["character_look"] = _character_look_data(parts)
+    if viewer_sheet is not None:
+        data["sights"] = _sight_choices(viewer_sheet)
+        if read is not None:
+            consume_sight(viewer_sheet)
+    return ActionResult(success=True, message=message, data=data)
+
+
 def _render_physical_look(
     actor: ObjectDB,
     target: ObjectDB,
@@ -143,6 +325,10 @@ def _render_physical_look(
     looker_state = sdm.initialize_state_for_object(cast("ArxTypeclass", actor))
     if validate_target is not None and not validate_target():
         return ActionResult(success=False, message=UNAVAILABLE)
+    if isinstance(target_state, CharacterState) and target.character_sheet is not None:
+        return _render_character_look(
+            actor, target, target_state, looker_state, validate_target=validate_target
+        )
     description = target_state.return_appearance(mode="look", looker=cast(Any, looker_state))
     from actions.definitions.examine_extras import gather_examine_extras  # noqa: PLC0415
 
@@ -216,45 +402,59 @@ class LookAction(Action):
         if target is None:
             return ActionResult(success=False, message=_LOOK_AT_WHAT_MESSAGE)
 
-        # #4030: a ``target_persona_id`` dispatch (the persona menu) never had a real
-        # ObjectDB/pk on the wire, only the persona the viewer sees — which may be a
-        # mask. Telnet and the pk-based ``target`` shape already resolved a genuine
-        # ObjectDB the caller could see, so their refusal text is safe to keep as-is.
-        via_persona_id = kwargs.get("target") is None
-
         # #1225: gate direct look-at-target on the real perception/concealment seam.
         # The bare-``look`` case (target is the room itself) and looking at oneself
-        # are exempt — ``can_perceive``'s co-location check assumes an occupant/held
-        # item, not the room container, and a looker always perceives themselves
-        # regardless of their own concealment (mirrors ``get_display_characters``).
-        if not look_target_visible(actor, target):
-            if via_persona_id:
-                # #4030: never name the real character key behind a mask —
-                # a persona-id look can target someone concealed, or simply
-                # not co-located, and either way the real identity must stay
-                # hidden, not just indistinguishable-from-absent.
-                return ActionResult(success=False, message=LOOK_NOT_VISIBLE_MESSAGE)
-            # Deliberately the same not-found idiom ``CmdLook`` uses for a failed
-            # search (``f"Could not find '{args}'."``) — a concealed-and-undetected
-            # target must be indistinguishable from a genuinely absent one.
-            return ActionResult(success=False, message=f"Could not find '{target.key}'.")
+        # are exempt (``look_target_visible``).
+        refusal = _unseen_refusal(actor, target, kwargs)
+        if refusal is not None:
+            return refusal
 
-        # #2287: an unconscious looker's perception is dreamside — looking at
+        # #2287: an unconscious looker's perception is dreamside: looking at
         # "the room" shows the dream space, not the waking one.
-        if target == actor.location:
-            from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+        return _render_physical_look(actor, _dreamside_target(actor, target), context)
 
-            from world.dreams.services import dreamspace_for  # noqa: PLC0415
-            from world.vitals.services import perceives_dreamside  # noqa: PLC0415
 
-            try:
-                sheet = actor.sheet_data
-            except (AttributeError, ObjectDoesNotExist):
-                sheet = None
-            if perceives_dreamside(sheet):
-                target = dreamspace_for(sheet) or target
+@dataclass
+class GlanceAction(Action):
+    """A short look: the details box and health (#5403).
 
-        return _render_physical_look(actor, target, context)
+    A glance never rolls and never uses a sight up. It shows what an earlier look found.
+    """
+
+    key: str = "glance"
+    name: str = "Glance"
+    icon: str = "eye"
+    category: str = "perception"
+    target_type: TargetType = TargetType.SINGLE
+
+    objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target"})
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        target = _resolve_look_target(kwargs)
+        if target is None:
+            return ActionResult(success=False, message=_GLANCE_AT_WHAT_MESSAGE)
+        refusal = _unseen_refusal(actor, target, kwargs)
+        if refusal is not None:
+            return refusal
+        target = _dreamside_target(actor, target)
+        sdm = context.scene_data if context else SceneDataManager()
+        target_state = sdm.initialize_state_for_object(cast("ArxTypeclass", target))
+        looker_state = sdm.initialize_state_for_object(cast("ArxTypeclass", actor))
+        if isinstance(target_state, CharacterState):
+            parts = target_state.appearance_parts(looker_state, mode=GLANCE_MODE)
+            if parts is not None:
+                return ActionResult(
+                    success=True,
+                    message=target_state.format_appearance(format_character_look(parts)),
+                    data={"character_look": _character_look_data(parts)},
+                )
+        message = target_state.return_appearance(mode=GLANCE_MODE, looker=cast(Any, looker_state))
+        return ActionResult(success=True, message=message)
 
 
 ITEM_LOOK_UNAVAILABLE_MESSAGE = "That isn't available to look at."

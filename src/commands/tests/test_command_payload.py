@@ -10,7 +10,7 @@ class CommandPayloadTests(TestCase):
         cmd = CmdLook()
         payload = cmd.to_payload()
         assert payload["key"] == "look"
-        assert payload["aliases"] == ["glance", "l", "ls"]
+        assert payload["aliases"] == ["l", "ls"]
         assert len(payload["descriptors"]) == 1
         desc = payload["descriptors"][0]
         assert desc["action"] == "look"
