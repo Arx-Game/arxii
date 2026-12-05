@@ -557,6 +557,15 @@ Appearance traits are NOT here: the legacy `Characteristic`/`CharacteristicValue
 (`FormTrait`/`FormTraitOption`/`SpeciesFormTrait`/`CharacterForm`) — see
 `docs/systems/forms.md`.
 
+**What the web sheet shows of a face (#5403).** The identity and appearance sections come from
+the one appearance resolver (`forms.services.appearance`, see `forms.md`). The owner, staff,
+and a viewer who has seen through a mask with no kit disguise over it read the real character.
+Everyone else reads what the persona claims: age, gender, species and pronouns are the claimed
+values and null when unfilled, no birthday or build is sent, and the form traits and height
+band are the presented ones. Telnet's own sheet reads the real body. A persona whose details
+box says how it hides something cannot be removed, because those are the player's words
+(`group_writer`).
+
 ## Character Data
 
 | Model | Purpose | Key Fields |

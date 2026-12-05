@@ -99,7 +99,7 @@ artist changes persona with an *identical* body; a curse changes the body and
   `PersonaSerializer` (the scene detail's `personas` and `/api/personas/`) sends
   `character_sheet` and `roster_entry` for an `is_fake_name` face only to the account that
   plays it, staff, and a viewer the batched `build_persona_display_map` `reveal_allowed`
-  predicate lets through (their `PersonaDiscovery`, or a sight that pierces that kind);
+  predicate lets through (their `PersonaDiscovery`; since #5337 a sight reveals nothing here);
   everyone else gets null, and `allow_social_actions` (the real character's own setting)
   reads the default True. The scene's GM also gets the link, but only in the scene detail
   (`GET /api/scenes/<id>/`, which passes the scene in context and is what the GM panels
@@ -284,26 +284,35 @@ overwritten) live in [`forms.md`](forms.md).
 
 ## The single render composition
 
-There is **one** resolution, used by telnet **and** web (today they diverge — telnet
-reads legacy `Characteristic`, web reads the TRUE form; both ignore disguises). For a
-viewer **V**:
+There is **one** resolution, used by telnet **and** web (built in #5403, ADR-5403-A). A
+persona claims and one resolver shows: `world/forms/services/appearance.py`
+(`resolve_appearance`; the functions are listed in [`forms.md`](forms.md)). For a viewer **V**:
 
-1. Start from `current_real_form`'s normalized traits.
-2. If a `fake_overlay` exists **and V has not pierced it**, swap in the overlay's traits.
-3. Apply the **active persona's descriptors** where the trait is present.
-4. Resolve the **name**: public-named persona → the name; anonymous persona → composed
-   **sdesc**; if V holds a `PersonaDiscovery` for it → the real identity (per-viewer).
-   The in-game producer of `PersonaDiscovery` rows is the `PERSONA_LINK` clue kind
-   (#2120, `world/clues` — `grant_clue_target` → `_grant_persona_link_target`); piercing
-   is GM-authored evidence (a planted clue), never an automatic roll against a masked
-   character (ADR-0033). Staff/admin remain the out-of-band paths.
-5. V is **always told a presence is there** — never nothing; a concealed/invisible
-   presence surfaces an OOC marker ("an invisible presence is here") rather than silence.
+1. A worn kit disguise lays over the persona being worn, and the persona lays over the body.
+2. The primary persona reads the character sheet and the body. Any other persona reads only its
+   own `DetailsBox` and `PersonaTraitDescriptor` rows, and a line it never filled reads `???`.
+3. A physical feature shows on every persona unless the persona says how it hides it, or
+   clothing covers it. A shapeshift's or temporary change's value shows wherever the persona
+   claims nothing.
+4. **V reads a real value only where V's `AppearanceReveal` asks for it.** The reveal comes from
+   a stored look roll, a cast sight, or being the owner or staff
+   (`world/forms/services/looks.py`). A glance never rolls.
+5. The **name** is a separate rule: a public persona renders by name, an anonymous one by a
+   composed sdesc, and only a `PersonaDiscovery` row gives V the real identity (per viewer). The
+   producers are the `PERSONA_LINK` clue kind (#2120) and the `identify` roll (#1107). Seeing
+   through a detail with a look never names the character (ADR-0033).
+6. V is **always told a presence is there**: a concealed or invisible presence surfaces an OOC
+   marker ("an invisible presence is here") and never silence.
 
-**Truth query** (the owner, staff, and game mechanics) ignores overlays and reads
-`current_real_form` + `true_form` + all personas — **ground truth**. So there are
-exactly **two views**: the owner/staff ground-truth view, and everyone else's
-composed-and-gated view.
+**Look and glance (#5403).** `LookAction` and `GlanceAction`
+(`actions/definitions/perception.py`) read a character as parts: the details box, the
+Oddities, a Health line, the markings and visible worn items, and for a look the description
+the player wrote, the aura, Mage Scar readings and perk lines
+(`flows/object_states/character_look.py`). A persona id is answered only for the persona the
+target wears now, unless the viewer is that character, is staff, or has discovered the link.
+
+**Truth query** (the owner, staff, and game mechanics) reads the real body through
+`real_traits` / `real_claims`.
 
 ## Visibility, accessibility & attribution rules
 
@@ -353,7 +362,7 @@ path copies a descriptor from a sibling persona.
 |---|---|---|
 | `Persona` + `active_persona` resolution | **BUILT & WIRED** | `world/scenes/models.py`; `active_persona_for_sheet` (#1044); set-active wired via `SetActivePersonaAction` (web + telnet, #1347) |
 | `PersonaDiscovery` | **BUILT & WIRED — two producers** | `world/scenes`; GM-authored producer: `PERSONA_LINK` clue kind (`world/clues`, #2120); player-rolled producer: `attempt_identification` (`world/forms/services/identification.py`, #1107 slice 5) — same writer (`world.scenes.services.record_persona_discovery`), so pair-normalization isn't duplicated |
-| `CharacterForm` / `FormType` (TRUE/ALTERNATE/DISGUISE) / `CharacterFormState` / `switch_form` / `get_apparent_form` | **BUILT, partly wired** | `world/forms/models.py:202-302`, `services.py:18-64`; wired to a forms API endpoint, **not** to character-appearance rendering (`_build_appearance` reads the TRUE form) |
+| `CharacterForm` / `FormType` (TRUE/ALTERNATE/DISGUISE) / `CharacterFormState` / `switch_form` / `get_apparent_form` | **BUILT, partly wired** | `world/forms/models.py:202-302`, `services.py:18-64`; wired to a forms API endpoint; character appearance is read by the #5403 resolver (`forms/services/appearance.py`), which lays the active form over the true form |
 | `DurationType` + `TemporaryFormChange` | **BUILT** | `world/forms/models.py:215-318` — covers shapeshift/overlay durations |
 | Legacy `Characteristic` skin/eye/hair | **BUILT & WIRED (to retire)** | `character_sheets/factories.py:280-393`; read by telnet `item_data` — **duplicates** the FormTrait definitions |
 | Persona ↔ Form link | **ABSENT** | grep → 0; the two systems are disconnected |
@@ -362,7 +371,7 @@ path copies a descriptor from a sibling persona.
 | Natural baseline + change log | **BUILT (#1120)** | `CharacterFormValue.natural_option` + `AppearanceChangeLog` (`world/forms/models.py:300+`, #1120); `change_appearance` writes both |
 | Item-declared cosmetic scope | **BUILT & WIRED (#1126)** | `ItemTemplateAppearanceEffect` sidecar (`world/items/models.py`); `use_item` calls `change_appearance` per declared effect (`world/items/services/usage.py`); admin inline + seed data |
 | Two-slot active state (`current_real_form` + `active_fake_overlay`) | **BUILT (#1110)** | `forms.CharacterFormState.active_form` (real) + `active_fake_overlay` + `overlay_kind` (`DisguiseKind`); `apply_disguise`/`remove_disguise`; `get_presented_appearance(pierced=)` swaps the overlay in unless pierced (the pierce *contest* stays the senior dev's) |
-| Single render composition (gated by viewer) | **PARTLY WIRED (#1325, #4030)** | scalar fields ARE viewer-gated: `_build_appearance` exposes exact `height_inches` only to owner/staff (others get the coarse `height_band` label via `get_height_band`) and shows the free-text `description` only when `reveal_identity`; `look` now applies the same rule (`identity_revealed_to_viewer`, shared by both call sites, #4030), so `CharacterState.get_display_desc` returns nothing for an undiscovered mask instead of leaking the real description; form-trait *overlay* selection still reads the TRUE form (ignores `active_fake_overlay`), that part remains not wired |
+| Single render composition (gated by viewer) | **PARTLY WIRED (#1325, #4030)** | scalar fields ARE viewer-gated: `_build_appearance` exposes exact `height_inches` only to owner/staff (others get the coarse `height_band` label via `get_height_band`) and shows the free-text `description` only when `reveal_identity`; `look` now applies the same rule (`identity_revealed_to_viewer`, shared by both call sites, #4030), so `CharacterState.get_display_desc` returns nothing for an undiscovered mask instead of leaking the real description; the form traits, box claims, markings and Mage Scars all come from the one resolver since #5403, the worn kit disguise included |
 
 **Consolidation to ratify:** retire the legacy `Characteristic` path for skin/eye/hair
 so `FormTrait` is the single home (kills the telnet-vs-web duplication).
@@ -399,7 +408,8 @@ so `FormTrait` is the single home (kills the telnet-vs-web duplication).
    reveal metadata, stacking. **Substrate shipped (#1110):** `active_fake_overlay` + `overlay_kind`
    (`DisguiseKind` MUNDANE/MAGICAL) on `CharacterFormState`; `apply_disguise`/`remove_disguise`;
    `get_presented_appearance(character, *, pierced=False)` presents the overlay unless pierced, with
-   the owner/staff ground-truth read passing `pierced=True`. **Single-slot** for now (the ordered-stack
+   the owner/staff ground-truth read passing `pierced=True` (since #5403 a thin name over the
+   one resolver). **Single-slot** for now (the ordered-stack
    open decision is deferred). The **pierce contest** (perception-vs-disguise / dispel) is the senior
    dev's domain and writes into these slots — a separate issue.
 4. **Slice 4 — shapeshift (mostly senior dev).** Voluntary alternate forms first (Lily

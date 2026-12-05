@@ -194,6 +194,16 @@ The React surface lives in `frontend/src/narrative/`: `MessagesSection.tsx` +
 
 ---
 
+## Species conditions on entry lines read the species shown (#5403)
+
+An ambient entry line with a species condition compiles to the filter path
+`character.item_data.shown_species.name` (`ambient_content.SPECIES_FILTER_PATH`): the species the
+persona presents, never the character's real one, because bystanders receive the line. A compiled
+filter is frozen into the room's `Trigger` row, so `ambient_triggers.resync_stale_species_triggers()`
+runs at server start (`at_server_start`) and re-derives any room that still reads the old
+`character.item_data.species.name` path. Distinction and resonance conditions still read the real
+character, a mask included.
+
 ## Ambient Room Texture (#2988)
 
 Two design-tenet promises off one substrate: roaming flavor for streets/markets/taverns

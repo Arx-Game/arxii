@@ -2016,7 +2016,7 @@ and `VowStatScaling` stayed valid; natural key is `name`; credited content; disc
 | `requires` (self FK, PROTECT) | A perk the thread must already hold. An upgrade names the earlier perk here; staff set the upgrade's value to the extra it adds. A perk cannot require itself. |
 | `condition_template` (one-to-one) | The condition put on the holder while the perk is active. One perk per template. |
 | `flat_intensity_delta`, `sight_text`, `ThreadPerkDamageProfile`, `ThreadPerkAppliedCondition` | The cast payload a perk on a technique thread carries. `sight_text` (was `narrative_snippet`, #5403) is staff text a magical sight reads, on a look and privately on a cast; no cast line shows it. |
-| `look_text`, `ThreadPerkHolding.custom_look_text` / `custom_sight_text`, `ThreadPerkShown` | Storage for how a perk looks (#5403): staff and player lines for the eye and for magical sight, and the personas a held perk is switched on for. |
+| `look_text`, `ThreadPerkHolding.custom_look_text` / `custom_sight_text`, `ThreadPerkShown` | How a perk looks (#5403): staff and player lines for the eye and for magical sight, and the personas a held perk is switched on for. See "How a perk looks on a persona" below. |
 | `creation_point_cost`, `discovery_achievement`, `codex_entry` | Creation points to take it in character creation (blank means not offered there), the achievement fired for the first holder, and the codex entry a holder learns of. |
 | Requirement rows | `AbstractUnlockRequirement` has a fifth target, `thread_perk`, so every requirement kind can gate a perk (see `docs/systems/progression.md`). A perk with an unmet requirement is hidden from the player. |
 
@@ -2055,8 +2055,8 @@ row's save or delete clears them. Read these lists, never `perk.limits.all()` or
 shared row until a restart.
 
 **A held perk** (`ThreadPerkHolding`): `thread`, `perk`, `custom_name` (80 characters),
-`custom_description`, `points_spent`, `acquired_at`, `refunded_at`; unique per thread and
-perk. `points_spent` is what the thread paid on the day it bought the perk, so a later change
+`custom_description`, `custom_look_text`, `custom_sight_text` (#5403), `points_spent`,
+`acquired_at`, `refunded_at`; unique per thread and perk. `points_spent` is what the thread paid on the day it bought the perk, so a later change
 to the perk's value never overdraws it; a creation pick is paid in creation points and has
 `points_spent=0`. There is no active flag. A refund sets `refunded_at` and zeroes
 `points_spent` and keeps the row, so the game never deletes the name and description the player
@@ -2093,11 +2093,13 @@ the cast functions and `sync_thread_perks`.
 | `perk_points(thread) -> PerkPoints`, `resonance_points(thread, *, resonance=None, affinity=None) -> int` | The thread's earned, spent and free points, and its points in a resonance or affinity. |
 | `perk_fits_thread(perk, thread) -> bool` | True when the perk's target columns, kind, trait type, relationship types and Soul Tether role fit the thread. |
 | `perks_open_to(thread) -> list[OpenPerk]` | The perks the thread is offered. Left out: a perk above the thread's level, one that does not fit, one made for a resonance or affinity the thread has no points of, one with an unmet requirement row, and one already held on this thread or another of her live threads. Listed with the numbers: a perk short on resonance points (`resonance_points_needed`, `resonance_points_have`), short on perk points (`points_short`), an upgrade whose required perk is not held (`requires_held` false), a perk whose facet her Motif lacks or a perk on a vow that is not her primary vow (`blocked_reason`). `can_buy` is true only when nothing stands in the way. The query count does not grow with the catalog. It is the only source the API and telnet read, so a perk it leaves out never leaves the server. |
-| `buy_thread_perk(thread, perk, custom_name="", custom_description="") -> ThreadPerkHolding` | Locks the owner's sheet row and the thread (a refund locks the sheet row too, so two of her requests run one after the other) and refuses in this order: the perk does not fit (including a perk made for a resonance or affinity the thread has no points of), her Motif lacks the perk's facet, the thread is below the perk's level, too few resonance points, too few free perk points, the thread already holds the perk, the same perk is held on another thread, a required perk is not held, a vow thread that is not her primary vow, and an unmet requirement row (`check_requirements_for_thread_perk`). It then writes the holding through `_write_holding`; a refunded row for the same perk is reused and keeps its text unless new text is sent. A perk with a `discovery_achievement` or `codex_entry` fires the first-holder beat. Raises a `ThreadPerkError` subclass (`PerkDoesNotFit`, `PerkAlreadyHeld`, `PerkNeedsFacet`, `PerkLevelTooLow`, `PerkNeedsResonance`, `PerkPointsShort`, `PerkHeldOnAnotherThread`, `PerkNeedsPrimaryVow`, `PerkNeedsRequiredPerk`, `PerkRequirementsUnmet`, all in `exceptions.py`, each with a plain `user_message`). |
+| `buy_thread_perk(thread, perk, custom_name=None, custom_description=None, *, custom_look_text=None, custom_sight_text=None) -> ThreadPerkHolding` | Locks the owner's sheet row and the thread (a refund locks the sheet row too, so two of her requests run one after the other) and refuses in this order: the perk does not fit (including a perk made for a resonance or affinity the thread has no points of), her Motif lacks the perk's facet, the thread is below the perk's level, too few resonance points, too few free perk points, the thread already holds the perk, the same perk is held on another thread, a required perk is not held, a vow thread that is not her primary vow, and an unmet requirement row (`check_requirements_for_thread_perk`). It then writes the holding through `_write_holding`; a refunded row for the same perk is reused; a text left out (None) keeps what was written and a blank clears it. A perk with a `discovery_achievement` or `codex_entry` fires the first-holder beat. Raises a `ThreadPerkError` subclass (`PerkDoesNotFit`, `PerkAlreadyHeld`, `PerkNeedsFacet`, `PerkLevelTooLow`, `PerkNeedsResonance`, `PerkPointsShort`, `PerkHeldOnAnotherThread`, `PerkNeedsPrimaryVow`, `PerkNeedsRequiredPerk`, `PerkRequirementsUnmet`, all in `exceptions.py`, each with a plain `user_message`). |
 | `grant_creation_perk(thread, perk) -> ThreadPerkHolding` | Character creation's writer: the holding at `points_spent=0`, with no fit, point or requirement check because creation checks the pick and charges creation points itself. |
 | `refund_thread_perk(holding) -> int` | Refuses while a scene runs in her room (`get_active_scene`) or she is in a fight (`in_a_fight`), and while a held perk on the thread requires this one. Spends `ThreadPerkConfig.refund_ap_cost` action points, sets `refunded_at`, zeroes `points_spent` and returns the points given back. Never deletes the row. Raises `PerkNotHeld`, `PerkRefundInScene`, `PerkRefundBlockedByUpgrade`, `PerkRefundNeedsActionPoints`. |
-| `rename_thread_perk(holding, custom_name, custom_description) -> ThreadPerkHolding` | Sets her text, at no cost. Blank shows staff's. The web route and `RenameThreadPerkAction` keep a field the request does not send. |
-| `check_custom_text(name, description)` | Raises `PerkTextTooLong` over 80 and 2000 characters. |
+| `rename_thread_perk(holding, custom_name, custom_description, *, custom_look_text=None, custom_sight_text=None) -> ThreadPerkHolding` | Sets her text, at no cost. Blank shows staff's. The web route and `RenameThreadPerkAction` keep a field the request does not send. |
+| `check_custom_text(name, description, look="", sight="")` | Raises `PerkTextTooLong` over the length limits, and `PerkLineRefused` for a look or sight text whose braces cannot be filled (#5403). |
+| `set_perk_shown(holding, persona, shown)` | Switches a held perk on or off for one of the owner's personas (#5403). Raises `PerkNotHeld` or `PerkPersonaNotOwn`. |
+| `shown_perk_text(persona, name, pronouns, *, thread_id=None) -> ShownPerkText`, `persona_pronouns(persona)`, `preview_perk_lines(thread, perk, look, sight) -> PerkPreview` | What the perks switched on for a persona add to a look and to a sight, the pronouns that fill them, and how typed texts read on the persona worn now (writes nothing). |
 | `sync_thread_perks(sheet) -> None` | The only writer of perk conditions. For each holding whose perk has a `condition_template` it applies the condition when the perk is active, unsuppresses it when it is active again, suppresses it (`suppress_condition`) when inactive, and removes it when the holding was refunded. It is called by a buy or a refund, by `refresh_leading_resonance` (which every resonance write calls) and by every writer of a thread's `retired_at`. Nothing about where she stands or what she wears changes a perk. |
 | `held_perks(thread)`, `active_perk_holdings(thread)`, `perk_is_active(holding)` | Held rows, the active ones, and one row's state. |
 | `active_perk_levels_by_sheet(sheet_ids)`, `active_perk_ids_by_sheet(sheet_ids)` | The batch forms for readers that ask about many characters (vow rows, the situational engine), in constant queries. |
@@ -2138,9 +2140,11 @@ and `perks_open_to` uses it.
 
 **Actions** (`actions/definitions/thread_perks.py`, REGISTRY, `category="magic"`):
 `BuyThreadPerkAction` (`"buy_thread_perk"`, kwargs `thread_id`, `perk_id`, optional
-`custom_name`, `custom_description`), `RefundThreadPerkAction` (`"refund_thread_perk"`, kwarg
-`holding_id`) and `RenameThreadPerkAction` (`"rename_thread_perk"`, kwargs `holding_id`,
-`custom_name`, `custom_description`). Each checks in its prerequisites that the thread or
+`custom_name`, `custom_description`, `custom_look_text`, `custom_sight_text`),
+`RefundThreadPerkAction` (`"refund_thread_perk"`, kwarg `holding_id`), `RenameThreadPerkAction`
+(`"rename_thread_perk"`, kwargs `holding_id` and the same four texts) and
+`ShowThreadPerkAction` (`"show_thread_perk"`, kwargs `holding_id`, `persona_id`, `shown`,
+#5403). Each checks in its prerequisites that the thread or
 holding is the actor's own. A buy that names a perk the thread is not offered is refused as one
 that does not fit, so a hidden perk's existence is never confirmed.
 
@@ -2150,11 +2154,13 @@ account's puppet; a refusal is a 400 carrying the error's own line as `detail`):
 
 | Route | Does and returns |
 |-------|------------------|
-| `GET /api/magic/thread-perks/?thread=<id>` | One of her own live threads' perk screen (`ThreadPerkListSerializer`). `thread` is required; a missing one is a 400 and a thread that is not hers or is retired is a 404. Returns `points` (`earned`, `spent`, `free`), `refund_ap_cost` (action points one refund costs), `owned` and `available`. Each `owned` row has `holding_id`, `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `custom_name`, `custom_description`, `display_name` and `display_description` (her own text, else the text she wrote for the perk it upgrades, else staff's), `resonance` and `affinity` (`{id, name}` or null), `effects` (the perk's effect lines in plain words), `points_spent`, `active`, `inactive_reason` (empty while active) and `requires_name`. Each `available` row has `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `resonance`, `affinity`, `cost`, `can_buy`, `blocked_reason`, `effects`, `points_short`, `resonance_points_needed`, `resonance_points_have`, `requires_name`, `requires_held`, and `refunded_custom_name` and `refunded_custom_description` (what she wrote the last time this thread held the perk, so buying it again can bring the text back). Only what `perks_open_to` lists appears. |
+| `GET /api/magic/thread-perks/?thread=<id>` | One of her own live threads' perk screen (`ThreadPerkListSerializer`). `thread` is required; a missing one is a 400 and a thread that is not hers or is retired is a 404. Returns `points` (`earned`, `spent`, `free`), `refund_ap_cost` (action points one refund costs), `owned` and `available`. Each `owned` row has `holding_id`, `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `custom_name`, `custom_description`, `display_name` and `display_description` (her own text, else the text she wrote for the perk it upgrades, else staff's), `resonance` and `affinity` (`{id, name}` or null), `effects` (the perk's effect lines in plain words), `points_spent`, `active`, `inactive_reason` (empty while active) and `requires_name`. Each `available` row has `perk_id`, `staff_name`, `staff_description`, `description_guidance`, `resonance`, `affinity`, `cost`, `can_buy`, `blocked_reason`, `effects`, `points_short`, `resonance_points_needed`, `resonance_points_have`, `requires_name`, `requires_held`, and `refunded_custom_name` and `refunded_custom_description` (what she wrote the last time this thread held the perk, so buying it again can bring the text back). Since #5403 both row shapes also carry the staff look and sight texts, the player's own (or, on an `available` row, refunded) look and sight texts and the texts inherited from the perk this one upgrades, and an `owned` row carries `shown_persona_ids`. Only what `perks_open_to` lists appears. |
 | `GET /api/magic/thread-perks/held/?character_sheet=<id>` | Every held perk across one character's live threads, for the sheet (`HeldThreadPerksSerializer`): a list of `{thread_id, thread_name, target_kind, owned}` where `owned` has the same row shape as above. For an account that may play the sheet (`MayPlayCatalogSheet`: its player, the borrower of a loan, or staff; a missing or malformed id is a 400, a sheet she may not play is a 404). A thread that holds nothing is left out. Six queries however many threads. |
-| `POST /api/magic/thread-perks/buy/` | Body `{thread, perk, custom_name?, custom_description?}` (ids; the name is at most 80 characters, the description at most 2000). Runs `BuyThreadPerkAction`. 201 with `{detail, holding_id, perk_id, thread_id, points_spent}`. |
+| `POST /api/magic/thread-perks/buy/` | Body `{thread, perk, custom_name?, custom_description?, custom_look_text?, custom_sight_text?}` (ids; the name is at most 80 characters, each other text at most 2000). Runs `BuyThreadPerkAction`. 201 with `{detail, holding_id, perk_id, thread_id, points_spent}`. |
 | `POST /api/magic/thread-perks/<holding id>/refund/` | No body. Runs `RefundThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id, points_returned}`. |
-| `POST /api/magic/thread-perks/<holding id>/rename/` | Body `{custom_name?, custom_description?}`. Runs `RenameThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id}`. |
+| `POST /api/magic/thread-perks/<holding id>/rename/` | Body `{custom_name?, custom_description?, custom_look_text?, custom_sight_text?}`. Runs `RenameThreadPerkAction`. 200 with `{detail, holding_id, perk_id, thread_id}`. |
+| `POST /api/magic/thread-perks/<holding id>/show/` | Body `{persona, shown}`. Runs `ShowThreadPerkAction`: switches the perk on or off for one of the owner's personas (#5403). |
+| `POST /api/magic/thread-perks/preview/` | Body `{thread, perk, custom_look_text?, custom_sight_text?}`. How the texts read on the persona worn now (`persona_name`, `look_line`, `sight_line`). Writes nothing (#5403). |
 
 A refused action is a 400 with the error's own line as `detail`. A request with no acting
 character is a 400 "No active character." Imbuing and the imbuing rite report a level that
@@ -2173,7 +2179,9 @@ name only; the web edit dialog also sets the description. The sheet's magic sect
 
 **Web.** `ThreadDetailPage` carries a `ThreadPerksPanel` with a buy dialog, a refund dialog
 and an edit dialog (the buy dialog opened on a held perk). The character sheet shows a
-read-only `HeldPerksList` in its Ties section, shown to whoever is playing the character. Character creation's technique
+read-only `HeldPerksList` in its Ties section, shown to whoever is playing the character. The
+buy dialog has look and sight text fields with a preview, and `PerksThatShow` (also in the
+persona switcher) switches perks on for a persona (#5403). Character creation's technique
 picks write holdings through `grant_creation_perk` under the draft key `perk_id`
 (`CharacterDraft.draft_data["technique_personalizations"]`); the sheet's technique payload keys
 are `perks` and `next_perk`. See `frontend/src/magic/CLAUDE.md`.
@@ -2201,11 +2209,51 @@ widen the vow pick tables, `thread_perk_holdings_and_requirements` and
 tables, and `baseline_rows_accept_level_zero` lets a baseline row sit at level 0 in the perk
 points lane. Reversing the rename fails once a perk of a kind other than the vow exists.
 
+**How a perk looks on a persona (#5403).** A perk shows on a persona only where its player
+switched it on there (`ThreadPerkShown`, one row per holding and persona). Only held and active
+perks count. For each of the eye line (`look_text`) and the sight line (`sight_text`) the
+player's text comes first, else the text the player wrote for the perk this one upgrades, else
+staff's; a text that cannot be filled is passed over. A shown upgrade replaces the lines of the
+perk it upgrades. A sight entry carries the staff name only, never the player's name or
+description. Lines are filled with the persona's name and pronouns
+(`conditions/line_filler.py`). A perk's lines belong to the perk on the thread, so one holding
+has one set of texts for every persona.
+
 **Superseded:** the signature bonus section that stood here (#1582, #1728, ADR-0072), the
 crossing option catalog (`CrossingOption`, ADR-0097) and the vow focus pick budget
 and Rite of Re-swearing (#4759, #4929, #4940) are replaced by thread perks in #4458
 (ADR-4458). The `FacetNeededByFlourish` exception, the entrance flourish and the Audere Majora
 offer keep their names and are unchanged.
+
+### What a viewer reads of magic: the eye and a magical sight (#5403) [BUILT & WIRED]
+
+`services/sight_reading.py` composes what a look adds for magic. A character is always read as
+presented now: the persona worn, with any kit disguise on it. Nothing here rolls, writes or
+uses a sight up. The sight itself is a condition (see `conditions.md` "Magical sight").
+
+| Function | Purpose |
+|----------|---------|
+| `scar_oddity_lines(sheet, *, reveal)` | The Mage Scar and corruption mark lines the naked eye reads, under Oddities. |
+| `scar_eye_lines(sheet)` | Each scar's filled eye line, for the observed-conditions list. |
+| `revealable_scar_keys(sheet, *, persona=None)` | The scars a look could still turn up (`scar:<template pk>`), server side only. |
+| `read_with_sight(viewer_sheet, target_sheet, *, sight=None) -> SightRead \| None` | What the viewer's sights add to one look: `reveal`, `replaces_roll` (a cast sight is up, so the look makes no roll of its own), `aura`, `scars`, `perks`. |
+| `reads_perks(sight)` | Whether a sight up reads perks (also read by the cast seam). |
+| `known_sight_techniques(sheet)`, `active_sight_names(sheet)` | The "Look with" buttons and the status chips. |
+
+**The eye.** A scar reads its condition's `observer_description`. It reads nothing when it marks
+no body or its condition is not visible to others. A persona's or kit's stated way of hiding
+hides it at any tier, as does the strongest concealment. Clothing over its spot hides it unless
+the scar shows through (`is_visible_at_rest`, or tier at or above
+`SCAR_SHOWS_THROUGH_CLOTHING_TIER`). A reveal finds what a persona hides, never what only
+clothing covers.
+
+**A sight.** A grant (aura, scar detail, perks, true nature) reads when the best sight giving it
+did not fail; a sight no cast applied counts as `SIGHT_UNCAST_SUCCESS_LEVEL`. Aura, scar detail
+and perks read whole, and only true nature is graded by the success level
+(`forms.services.looks.sight_reveal`). A scar-detail sight also reads a scar that marks no
+body, but not a body scar that is hidden or covered unless the reveal reaches it. The aura reads
+in words (`drift.aura_in_words`, also the telnet `aura` command). A perk sight reads the perks
+switched on for the persona shown, under any concealment.
 
 ### Technique personalization (#4099, ADR-4099) [BUILT & WIRED]
 
@@ -3708,6 +3756,20 @@ now say "Mage Scars."
 | `MagicalAlterationTemplate` | OneToOne on ConditionTemplate; magic-specific alteration metadata. `NaturalKeyMixin`, `CONTENT_MODELS` (`magic.magicalalterationtemplate`, #3034) — NK `["condition_template"]` (already DB-unique). Only staff/system rows (`authored_by` NULL) export; a player's "author from scratch" row is filtered via `EXPORT_FILTERS` | `tier`, `origin_affinity`, `origin_resonance`, `is_library`, `visibility_required` |
 | `PendingAlteration` | Queued unresolved Mage Scar | `character` FK, `status` (OPEN/RESOLVED/STAFF_CLEARED), `scene` FK, triggering-state snapshot fields, `is_cosmetic` (#4501) |
 | `MagicalAlterationEvent` | Immutable provenance audit log | `pending`, `event_type`, `data`, `created_at` |
+
+**Where a scar sits and what a sight reads of it (#5403).** `MagicalAlterationTemplate` has
+`marks_body` (default true) and `body_region` (blank on a body scar means not placed, so no
+clothing covers it; a scar that marks no body has no spot). A condition's `sight_text` is what
+a sight reads. A character's own spot and sight text are a `CharacterScarLook` row (`character`,
+`scar`, `body_region`, `sight_text`; unique per pair), so what a player writes on a scar from the
+library stays that character's. Removing the scar keeps the row, and it applies again if the
+scar returns. Blank goes back to the scar's own (`worn_scar_spot`, `worn_scar_sight_text`).
+`services/alterations.py`: `editable_scars(sheet_ids)`, `set_scar_look(scar, *,
+body_region=None, sight_text=None)` (None keeps a value; raises `ScarLookRefused`),
+`scar_look_problems`, `scar_looks_for`; `resolve_pending_alteration(..., body_region="",
+sight_text="")`. The action is `set_scar_look` (`scar_id` is the `ConditionInstance` id). Telnet
+`magescar resolve ... [spot=<body_spot>]` takes the spot only. Admin: the alteration template
+page, the condition page's sight text, and an edit-only page for `CharacterScarLook`.
 
 **Cosmetic Mage Scars (#4501, spec #4343).** `PendingAlteration.is_cosmetic` marks a reward scar:
 no drawbacks and no wait on advancement. A trial's Success or Critical Success route queues one
@@ -7514,7 +7576,9 @@ Telnet parity: `train <technique> [=<ap>]` / bare `train` for the meter list (`C
 |----------|--------|-------------|
 | `/pending-alterations/` | GET | List open Mage Scars for the requesting account |
 | `/pending-alterations/{id}/` | GET | Retrieve one Mage Scar |
-| `/pending-alterations/{id}/resolve/` | POST | Resolve via library pick or author-from-scratch |
+| `/pending-alterations/{id}/resolve/` | POST | Resolve via library pick or author-from-scratch; takes optional `body_region` and `sight_text` (#5403) |
+| `/mage-scars/` | GET | The Mage Scars of the account's characters with spot and sight text (`?target=` narrows to one, #5403) |
+| `/mage-scars/{id}/look/` | POST | Change a scar's `body_region` and `sight_text`; a field left out is kept (#5403) |
 | `/pending-alterations/{id}/library/` | GET | Tier-matched library template list |
 
 ### Threads, Pull Preview, Rituals, ThreadWeaving (Spec A §4.5)
@@ -7634,6 +7698,13 @@ const { data: ritualTypes } = useAnimaRitualTypes();
 
 ### Components
 - `MagicStage.tsx` - Character creation magic selection UI
+
+### How magic looks (#5403)
+- `ThreadPerkBuyDialog` has look and sight text fields with a preview of the filled lines.
+- `PerksThatShow` (`frontend/src/magic/components/`) lists held perks with a switch per persona.
+- `MageScarLookCard` and `BodySpotSelect` (`frontend/src/magic/components/alterations/`) set a
+  scar's spot and sight text, on the Mage Scars page and in the resolve form. `SpellbookTab`
+  links to that page.
 
 ### Guided Glimpse Story (#2427)
 - `GlimpseFlow` (`frontend/src/magic/components/glimpse/GlimpseFlow.tsx`) — shared,

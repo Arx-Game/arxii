@@ -429,17 +429,19 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `VowFocusPick` is a proxy over the perks made for a vow. Points:
     `ModifierLane.THREAD_PERK_POINTS` read by `level_baseline` (the one lane with a row at
     level 0). Service module `services/perks.py`: `perks_open_to`, `buy_thread_perk`,
-    `refund_thread_perk`, `rename_thread_perk`, `grant_creation_perk`, `sync_thread_perks`
-    (the only writer of perk conditions), `perk_points`, `resonance_points`,
+    `refund_thread_perk`, `rename_thread_perk`, `grant_creation_perk`, `set_perk_shown`,
+    `shown_perk_text`, `preview_perk_lines` (how a perk looks on a persona, #5403),
+    `sync_thread_perks` (the only writer of perk conditions), `perk_points`, `resonance_points`,
     `active_perk_holdings`, `thread_perk_listing`, `held_perks_for_sheet`. Cast wiring
     (`services/perk_casts.py`): `perk_intensity_delta`, `apply_perk_conditions` (shared
     `apply_technique_conditions` seam), `perk_damage_profiles`, `tell_perk_sights_of_cast`
     (the private line a perk-reading sight gets on a cast, #5403).
     Effect lines: `services/perk_effects.py` `perk_effect_lines`. Requirements: a fifth unlock
     target `thread_perk`, `check_requirements_for_thread_perk`. Actions: `buy_thread_perk` /
-    `refund_thread_perk` / `rename_thread_perk` (`actions/definitions/thread_perks.py`).
+    `refund_thread_perk` / `rename_thread_perk` / `show_thread_perk`
+    (`actions/definitions/thread_perks.py`).
     Web: `ThreadPerkViewSet` (`/api/magic/thread-perks/`: list by thread, `held/`, `buy/`,
-    `<id>/refund/`, `<id>/rename/`); `ThreadPerksPanel` on the thread page and `HeldPerksList`
+    `<id>/refund/`, `<id>/rename/`, `<id>/show/`, `preview/`); `ThreadPerksPanel` on the thread page and `HeldPerksList`
     on the sheet. Telnet: `threads perks <thread>`, `threads perk buy|refund|rename`. Admin:
     `ThreadPerkAdmin`, `ThreadPerkConfigAdmin` (shared form in `perk_admin_shared.py`).
     Required content: `thread-perk-points`, `thread-perks-that-do-nothing`. Crossing beats
@@ -493,6 +495,10 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `MagicalAlterationTemplate`, `PendingAlteration`, `MagicalAlterationEvent`.
     `PendingAlteration.is_cosmetic` (#4501) marks a reward scar with no drawbacks that never
     gates advancement (`has_pending_alterations` skips it); see `docs/systems/magic.md`.
+    `marks_body` / `body_region` say where a scar sits, and `CharacterScarLook` keeps a
+    character's own spot and sight text (#5403; `set_scar_look`, `/api/magic/mage-scars/`).
+  - **What a viewer reads of magic (#5403, ADR-5403-B):** `services/sight_reading.py`
+    (`scar_oddity_lines`, `read_with_sight`, `reads_perks`, `known_sight_techniques`).
   - **Spec A Thread + Currency (NEW):** `Thread` (discriminator + typed FKs:
     `target_trait` / `target_technique` / `target_facet` / `target_relationship`
     / `target_capstone` / `target_covenant_role` / `target_gift` / `target_mantle`
@@ -1775,8 +1781,14 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   field, never `alters_behavior` and never the condition's name (`alters_behavior` is the
   PC-consent gate, a separate axis); see combat's Allegiance entries and ADR-4091, amending
   ADR-0058/ADR-0059.
+- **Magical sight (#5403, ADR-5403-B) [BUILT & WIRED]:** a condition whose template grants
+  readings (`sight_reads_aura` / `sight_reads_scars` / `sight_reads_perks` /
+  `sight_reads_true_nature`, plus `sight_text`); `ConditionInstance.cast_success_level`;
+  `conditions/sight.py` (`active_sight`, `active_sights`, `consume_sight`);
+  `SettleConfig.sight_seconds`. `conditions/line_filler.py` (`persona_line_problem`,
+  `fill_persona_line`) fills the lines told about a persona. See `docs/systems/conditions.md`.
 - **Settled round effects (#4120, ADR-4120) [BUILT & WIRED]:** `SettleConfig` singleton
-  (`get_settle_config()`: `settled_seconds_per_round`, `lapse_warning_seconds`);
+  (`get_settle_config()`: `settled_seconds_per_round`, `lapse_warning_seconds`, `sight_seconds`);
   `ConditionInstance.last_settled_tick_at` / `lapse_warned_at`; `settle_round_effects(targets)`
   (called by combat's `cleanup_completed_encounter` after `expire_end_of_combat_conditions`)
   converts ROUNDS rows to a real-time `expires_at`; cron `conditions.settled_effects`
@@ -1914,13 +1926,19 @@ shapeshift lifecycle.
   `CharacterKnownStyle` (#2632 — learned by having it done: NPC stylist or a knowing PC
   stylist teaches on application), `FormCombatProfile`, `FormCombatProfileEffect`,
   `AlternateSelf`, `ActiveAlternateSelf`, `FormMarking` (#2985 — tattoo/scar/brand/
-  birthmark/rune on a form's body region; concealed by clothing, Reveal/Cover state)
+  birthmark/rune on a form's body region; concealed by clothing, Reveal/Cover state),
+  `PersonaTraitDescriptor`, `DetailsBox`, `HiddenFeature`, `LookResult`, `LookOutcomeAward`
+  (#5403: what a persona or kit claims and hides, and the stored rolls against it)
 - **Enums:** `TraitType` (color/style/feature — FEATURE = structural species markers:
   horns, wings, fangs, #2815), `FormType` (TRUE/ALTERNATE/DISGUISE), `DurationType`,
   `MarkingKind` / `MarkingSource` (#2985, `constants.py`)
 - **Key Services:** `assume_alternate_self(sheet, alt)`, `revert_alternate_self(sheet)`,
   `switch_form(character, target_form)`, `revert_to_true_form(character)`,
-  `get_presented_appearance(character)` (normalized = joined blend components when present),
+  `get_presented_appearance(character)` (a thin name over the one appearance resolver),
+  `resolve_appearance(sheet, *, reveal, persona)` / `revealable_detail_keys` / `presented_traits`
+  / `real_traits` (`services/appearance.py`, #5403, ADR-5403-A), `look_reveal` / `glance_reveal`
+  / `sight_reveal` (`services/looks.py`, one roll per face per scene or day), `edit_details` /
+  `read_details_editor` (`services/details_editor.py`, `/api/forms/details-box/`),
   `change_appearance(..., blend=)` (#2632 — blend ADDS the color: composite value +
   component rows; a full application clears components),
   `knows_style(sheet, option)` / `learn_style(sheet, option)` (#2632),
@@ -1954,11 +1972,18 @@ true-form/natural baseline compose into what a viewer sees — plus the per-pers
 descriptor overlay, cosmetic editing, and shapeshift slots.
 
 - **Spans:** forms (body), scenes (Persona), character_sheets (anchor), npc_services
-  (Functionary botch picker), actions (`IdentifyAction`, `build_persona_menu`)
+  (Functionary botch picker), actions (`IdentifyAction`, `LookAction`, `GlanceAction`,
+  `build_persona_menu`), flows (`object_states/character_look.py`, the parts of a look)
 - **Key ideas:** four-question model; `(Persona × FormTrait)` descriptor; single
   render composition (viewer-gated); real-vs-fake truth ledger; cosmetic vs disguise;
   PC-to-PC identification loop (familiarity-staged intellect+Investigation check vs.
   the illusion-piercing contest, kept distinct)
+- **What a character looks like (#5403, ADR-5403-A, BUILT & WIRED):** a persona claims and one
+  resolver shows (`forms.services.appearance`). `look` shows the details box, Oddities, Health,
+  markings, worn items, the player's description and what a magical sight reads; `glance`
+  (`glance` action, `CmdGlance`) shows the box and health and never rolls. One look roll per
+  viewer per face per scene or day (`forms.services.looks`). Web: `LookDialog`,
+  `DetailsBoxDialog`, `PerksThatShow`, `MageScarLookCard`.
 - **A face's own description and portrait (#4033, #4889, BUILT):** `Persona.description`
   (`mask_description`, read by `look` and the sheet for a viewer who has not seen through the
   face), `world.scenes.face_services` (`set_persona_description`, `set_face_portrait`,
@@ -11743,7 +11768,7 @@ Database-driven game logic engine for complex branching sequences, plus the reac
   - `register_pending_prompt`, `resolve_pending_prompt`, `timeout_pending_prompt` (`flows/execution/prompts.py`) — Twisted Deferred-backed player prompts (no DB rows)
   - `classify_source(obj) -> DamageSource` (`world/combat/damage_source.py`) — discriminated union for damage attribution
 - **New Flow Action Steps:** `CANCEL_EVENT`, `MODIFY_PAYLOAD`, `PROMPT_PLAYER`, `EMIT_FLOW_EVENT` (routes through `emit_event()`), `EMIT_FLOW_EVENT_FOR_EACH` (in `FlowActionChoices`). `DEAL_DAMAGE` / `REMOVE_CONDITION` steps are deferred — emit a flow event that calls the relevant service function instead.
-- **Typeclass Hooks:** `Character.at_attacked`, `Character/Room/Object.at_pre_move`/`at_post_move` — wired in `typeclasses/` to call `emit_event`. The `trigger_handler` cached property is installed via `ObjectParent` mixin. EXAMINE_PRE/EXAMINED are the one exception — they emit from the action layer (`actions.definitions.examine_extras.gather_examine_extras`, the `LookAction` seam), not a typeclass hook; see ADR-0213.
+- **Typeclass Hooks:** `Character.at_attacked`, `Character/Room/Object.at_pre_move`/`at_post_move` — wired in `typeclasses/` to call `emit_event`. The `trigger_handler` cached property is installed via `ObjectParent` mixin. EXAMINE_PRE/EXAMINED are the one exception — they emit from the action layer (`actions.definitions.examine_extras.gather_examine_extras`, the `LookAction` seam; `GlanceAction` emits EXAMINE_PRE alone through `emit_examine_pre`, so a trigger that cancels examination stops a glance too, #5403), not a typeclass hook; see ADR-0213.
 - **Object States:** `BaseState`, `CharacterState`, `RoomState`, `ExitState` — ephemeral wrappers with permission methods (`can_move`, `can_traverse`) and appearance rendering
 - **Service Functions:** `send_message(recipient, text, caller=None, target=None, mapping=None, echo_of=None)`, `message_location(caller, text, target=None, mapping=None, location_state=None, echo_of=None)`, `send_room_state`, `move_object`, `check_exit_traversal`, `traverse_exit`, `get_formatted_description`, `show_inventory` — accept `BaseState` directly (no `FlowExecution` dependency). `echo_of` is an `InteractionMode` set by a caller that also records the line as an Interaction (#3933, ADR-0306): the frame then carries `{"type": <mode>, "interaction_echo": True}` so telnet prints the text and the web client drops the duplicate note. A place-scoped pose or emit passes `None`, because its Interaction is receiver-scoped to the Place while the room line is not.
 - **Where events are emitted:** `world/combat/services/` (damage/attack/incap/death), `world/conditions/services.py` (apply/stage-change/remove), `world/magic/services.py` (technique pre-cast/cast/affected), and the typeclass move/examine hooks
@@ -12138,7 +12163,9 @@ Player-to-staff contact surfaces plus the unified staff triage inbox.
   counters on feedback resolution), `set_ignored`, `kudos_total_for` /
   `sender_context` (kudos + standing columns for triage).
 - **Endpoints:** `/api/player-submissions/` — `feedback/`, `bug-reports/`,
-  `player-reports/`, `system-errors/`, `petitions/` (create/list/retrieve scoped
+  `player-reports/` (creating one names the reported face by `reported_persona_name` or by
+  `reported_persona`, the id a look window's Report link carries, #5403), `system-errors/`,
+  `petitions/` (create/list/retrieve scoped
   self-or-staff; staff `resolve` action validates REVIEWED/DISMISSED; staff
   `ignore-sender` action flips the silent perma-ignore bit; `sender_context`
   serializes staff-only so the ignore bit never leaks to the sender).

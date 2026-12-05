@@ -351,6 +351,19 @@ result.level_points    # level_share x the level's baseline plus its tier bonus,
 result.total_points    # Final total
 ```
 
+### Silent rolls and the perception check (#5403)
+
+`perform_check(..., silent=True)` (also on `perform_check_with_modifiers`) records no Legend,
+makes no development awards, announces no vow perk and does not spend a once-only bonus, so a
+roll the player is not told about changes nothing she can notice.
+
+`checks.perception_services.resolve_perception_check(observer_sheet, *, level,
+word=DifficultyChoice.NORMAL, specialization=None, scene=None, ease=0, silent=False)` is the one
+perception check; `perception_check_type()` returns the active "Perception" CheckType or None.
+The look and notice rolls call it silently (`forms.services.looks`, see `forms.md`). Staff set
+the chance per hidden detail for each outcome on `forms.LookOutcomeAward`. The Required content
+rows `perception-check-type` and `look-outcome-awards` report a missing check type or table.
+
 ### extra_traits (traits added to one roll, #4450, ADR-4450)
 
 A caller can add traits to a single roll without a check type for the combination. Most terms
