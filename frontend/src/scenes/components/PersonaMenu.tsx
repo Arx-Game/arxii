@@ -96,6 +96,7 @@ import {
   readSoulfrayWarning,
   type SightChoice,
 } from '@/game/persona-menu/lookData';
+import { reportPlayerHref } from '@/submissions/playerReportApi';
 import type { VisibleWornItem } from '@/inventory/api';
 import { ANIMA_RITUAL_ACTION_KEY, createActionRequest } from '../actionQueries';
 import type { ActionAttachmentInfo, PlayerAction, SoulfrayWarningData } from '../actionTypes';
@@ -1046,6 +1047,9 @@ export function PersonaMenu({
           }
         }
         onViewSheet={lookKind === 'look' ? handleViewSheet : undefined}
+        reportHref={
+          data?.is_self ? undefined : reportPlayerHref({ id: personaId, name: personaName })
+        }
       />
     </>
   );

@@ -42,6 +42,8 @@ export interface LookDialogProps {
   } | null;
   /** Omitted for a glance, which has no footer. */
   onViewSheet?: () => void;
+  /** The report page with this face filled in; omitted for a look at oneself. */
+  reportHref?: string;
 }
 
 /** The line a cast sight answered and the status chips it raised. */
@@ -82,6 +84,7 @@ export function LookDialog({
   cast = null,
   soulfray = null,
   onViewSheet,
+  reportHref,
 }: LookDialogProps) {
   const { offset, handleProps, reset } = useDraggable();
 
@@ -196,6 +199,14 @@ export function LookDialog({
               <Button variant="outline" size="sm" onClick={onViewSheet}>
                 View sheet
               </Button>
+              {reportHref && (
+                <Button asChild variant="ghost" size="sm">
+                  {/* A new tab, so the scene stays where it is. */}
+                  <a href={reportHref} target="_blank" rel="noopener">
+                    Report
+                  </a>
+                </Button>
+              )}
             </div>
           )}
         </Dialog.Content>

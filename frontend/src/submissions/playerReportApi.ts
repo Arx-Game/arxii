@@ -7,9 +7,24 @@
 
 import { apiFetch } from '@/evennia_replacements/api';
 
+/** The query parameters a link to the report page fills the form from (#5403). */
+export const REPORT_PERSONA_PARAM = 'persona';
+export const REPORT_NAME_PARAM = 'name';
+
+/** The report page with one face filled in. Only the face travels, never any of its text. */
+export function reportPlayerHref(persona: { id: number; name: string }): string {
+  const query = new URLSearchParams({
+    [REPORT_PERSONA_PARAM]: String(persona.id),
+    [REPORT_NAME_PARAM]: persona.name,
+  });
+  return `/report-player?${query.toString()}`;
+}
+
 export interface PlayerReportCreateRequest {
   reporter_persona: number;
-  reported_persona_name: string;
+  /** The face by id, from a link; else `reported_persona_name`. */
+  reported_persona?: number;
+  reported_persona_name?: string;
   category: string;
   behavior_description: string;
   asked_to_stop: boolean;
