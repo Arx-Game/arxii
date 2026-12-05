@@ -9,7 +9,9 @@ reverie on it (ruling 35). Every roll path calls the same pair:
    active, draws the goal's bonus within the day's budget, reads the tag's difficulty
    lever, and takes the reverie. The caller adds the three numbers it returns to its roll.
 2. ``settle_check_context`` after the roll, with the result. It writes the ``TaggedCheck``,
-   pays a reverie earning on a success, and runs the crashout on a failure.
+   pays a reverie earning on a success, and runs the crashout on a failure
+   (``run_crashout``: fatigue, Dismay, the conditions the roller's cards name, and one
+   line to the player alone).
 
 A roll with no context calls neither, and behaves exactly as it did before.
 
@@ -30,28 +32,35 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.db import transaction
 from django.utils import timezone
 
+from actions.constants import ActionCategory
 from world.checks.constants import FAILURE_TIER_MAX_LEVEL, SUCCESS_TIER_MIN_LEVEL
 from world.goals.constants import GoalStatus
 from world.mechanics.constants import (
+    CRASHOUT_CATEGORY_NAME,
+    CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
     TAGGED_CHECK_TIER_CATEGORY_NAME,
     TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
     TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
 )
-from world.mechanics.levers import lever_total
-from world.quirks.constants import QuirkKind, QuirkStatus
-from world.quirks.models import Quirk, StoredCheckContext, TaggedCheck
+from world.mechanics.levers import lever_total, scale_by_percent
+from world.quirks.constants import CRASHOUT_LINE, CRASHOUT_POOL_WORDS, QuirkKind, QuirkStatus
+from world.quirks.models import Quirk, QuirkConfig, StoredCheckContext, TaggedCheck
 from world.quirks.services import earn_reverie, return_reverie, spend_reverie
 from world.quirks.types import CheckContext, OpenedCheckContext, QuirkError
 from world.scenes.action_constants import DIFFICULTY_BAND_STEP
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.outcome_models import ConsequenceOutcome
     from world.checks.types import CheckResult
     from world.combat.models import CombatEncounter, CombatRoundAction
+    from world.conditions.models import ConditionTemplate
     from world.goals.models import CharacterGoal
     from world.magic.models import RecordedAct
     from world.scenes.action_models import SceneActionRequest
@@ -261,6 +270,108 @@ def _stored_outcome_for(
     return max(rows, key=lambda row: row.pk) if rows else None
 
 
+# --- The crashout -----------------------------------------------------------------------
+
+
+def crashout_pool(check_type: CheckType | None) -> str:
+    """The fatigue pool a crashout on ``check_type`` lands in (ruling 25, call 96).
+
+    The social pool when the check's category is marked social
+    (``CheckCategory.is_social``), the mental pool for every other check. Never the
+    physical pool.
+    """
+    if check_type is not None and check_type.category.is_social:
+        return ActionCategory.SOCIAL
+    return ActionCategory.MENTAL
+
+
+def crashout_fatigue_for(sheet: CharacterSheet) -> int:
+    """The fatigue one crashout adds to ``sheet`` (ruling 25).
+
+    ``QuirkConfig.crashout_fatigue`` (a flat 10, never a share of capacity), more or less
+    by the character's ``crashout/fatigue_percent`` lever. Percentages add: a card at -50
+    makes it 5, a card at +200 makes it 30, and both together 25. A part of a point is
+    dropped, and a total of -100 or lower makes it 0.
+    """
+    return scale_by_percent(
+        QuirkConfig.get_singleton().crashout_fatigue,
+        lever_total(sheet, CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME),
+    )
+
+
+def crashout_line(pool: str, zone: str) -> str:
+    """The one line a crashout tells its player (ruling 26), for ``pool`` now in ``zone``.
+
+    The owner's wording: "You become more socially fatigued. <New state>." with the
+    fatigue zone's own name as the new state, and "mentally" for the mental pool. It
+    names no goal, no quirk and no reason.
+    """
+    from world.fatigue.constants import FatigueZone  # noqa: PLC0415
+
+    return CRASHOUT_LINE.format(pool_word=CRASHOUT_POOL_WORDS[pool], zone=FatigueZone(zone).label)
+
+
+def _crashout_condition_amounts(
+    sheet: CharacterSheet, *, about_a_goal: bool
+) -> list[tuple[ConditionTemplate, int]]:
+    """Each condition one crashout builds on ``sheet``, with its amount before any build rate.
+
+    Dismay first: ``QuirkConfig.crashout_dismay`` points of the condition the config links,
+    and nothing while staff have linked none. Then every row of a card the character holds
+    (``DistinctionCrashoutCondition``; a cover story grants nothing, so its card is not
+    read). A row that needs a goal applies only when the failed roll was ``about_a_goal``.
+    Amounts for one condition are added together, so it is built once: Hubris's row names
+    Dismay itself, and its 10 joins the 2.
+    """
+    from world.distinctions.models import DistinctionCrashoutCondition  # noqa: PLC0415
+
+    config = QuirkConfig.get_singleton()
+    conditions: dict[int, ConditionTemplate] = {}
+    amounts: dict[int, int] = {}
+
+    def add(condition: ConditionTemplate, amount: int) -> None:
+        if amount <= 0:
+            return
+        conditions[condition.pk] = condition
+        amounts[condition.pk] = amounts.get(condition.pk, 0) + amount
+
+    if config.dismay_condition is not None:
+        add(config.dismay_condition, config.crashout_dismay)
+    rows = DistinctionCrashoutCondition.objects.filter(
+        distinction__character_grants__character=sheet,
+        distinction__character_grants__is_cover=False,
+    )
+    if not about_a_goal:
+        rows = rows.filter(needs_goal_tag=False)
+    for row in rows.select_related("condition").order_by("distinction__name", "pk"):
+        add(row.condition, row.amount)
+    return [(conditions[pk], amount) for pk, amount in amounts.items()]
+
+
+def _build_condition(character: ObjectDB, condition: ConditionTemplate, amount: int) -> None:
+    """Add ``amount`` of ``condition`` to ``character``, as a dose of drink is added
+    (``world.conditions.intoxication_service.imbibe``).
+
+    A character with no instance has the condition applied at ``amount``; one who has it
+    has it advanced by ``amount``, and climbs its stages by their thresholds. Each gain
+    takes exactly one of the two branches, so the bearer's build rate for the condition
+    scales it once. An application that lands nothing (a build rate of -100 or lower, a
+    resist, a prevention) returns no instance, and there is nothing further to do.
+    """
+    from world.conditions.services import (  # noqa: PLC0415
+        advance_condition_severity,
+        apply_condition,
+        get_condition_instance,
+    )
+
+    active = get_condition_instance(character, condition)
+    if active is None:
+        apply_condition(character, condition, severity=amount)
+    else:
+        advance_condition_severity(active, amount)
+
+
+@transaction.atomic
 def run_crashout(
     sheet: CharacterSheet,
     tagged_check: TaggedCheck,
@@ -268,13 +379,43 @@ def run_crashout(
 ) -> None:
     """The crashout: what a failed roll about a goal, a like or a hang-up costs (ruling 25).
 
-    A hook that does nothing yet; step 5 of #5381 fills it (fatigue, Dismay, the conditions
-    a card applies). ``settle_check_context`` calls it once for a tagged roll whose final
-    result is Failure or worse, never for a Partial Success and never twice for one stored
-    action. ``tagged_check`` holds the goal and the quirk; in an ephemeral scene it is an
-    unsaved row (``pk`` is None), because nothing is stored there. ``check_result`` is the
-    final result, and its ``check_type`` says whether the roll was social.
+    ``settle_check_context`` calls it once for a tagged roll whose final result is Failure
+    or worse, never for a Partial Success and never twice for one stored action.
+    ``tagged_check`` holds the goal and the quirk; in an ephemeral scene it is an unsaved
+    row (``pk`` is None), because nothing is stored there, and the crashout still runs.
+    ``check_result`` is the final result, and its check type's category says whether the
+    roll was social.
+
+    In order:
+
+    1. Fatigue (``crashout_fatigue_for``) goes into the social pool for a social check
+       and the mental pool for any other (``crashout_pool``), as flat points with no
+       cost scaling and no collapse check.
+    2. Each condition the crashout builds (``_crashout_condition_amounts``: Dismay, then
+       the roller's cards) is added through the conditions services, so the bearer's
+       build rate applies to each.
+    3. The player, and nobody else, is told the owner's line with the pool's new zone
+       (``crashout_line``), once the roll's transaction commits. It is sent whether or
+       not the zone changed, and only when fatigue was added: the line says the
+       character is more fatigued. Nothing is sent to the room and nothing is added to
+       any frame another player receives (ruling 26); the fatigue and the conditions
+       show through their own surfaces.
     """
+    from world.fatigue.services import add_fatigue_points, get_fatigue_zone  # noqa: PLC0415
+    from world.magic.services.gain_fatigue import tell_player  # noqa: PLC0415
+
+    pool = crashout_pool(check_result.check_type)
+    fatigue = crashout_fatigue_for(sheet)
+    if fatigue > 0:
+        add_fatigue_points(sheet, pool, fatigue)
+
+    character = sheet.character
+    about_a_goal = tagged_check.goal_id is not None
+    for condition, amount in _crashout_condition_amounts(sheet, about_a_goal=about_a_goal):
+        _build_condition(character, condition, amount)
+
+    if fatigue > 0:
+        tell_player(sheet, crashout_line(pool, get_fatigue_zone(sheet, pool)))
 
 
 def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path may hold

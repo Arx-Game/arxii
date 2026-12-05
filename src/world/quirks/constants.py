@@ -2,6 +2,8 @@
 
 from django.db import models
 
+from actions.constants import ActionCategory
+
 
 class QuirkKind(models.TextChoices):
     """A quirk is a Like or a Hang-up (#5381 ruling 9).
@@ -49,3 +51,13 @@ DRAFT_QUIRKS_KEY = "quirks"
 # and what a database with no row reads.
 DEFAULT_REVERIE_HELD_LIMIT = 7
 DEFAULT_REVERIES_PER_WEEK = 1
+
+# The crashout (#5381 rulings 25 and 26). The line is the owner's own wording and the only
+# thing a player is told: "You become more socially fatigued. <New state>." The new state
+# is the fatigue zone's own name (``FatigueZone``), and the word is "mentally" for the
+# mental pool. A crashout never lands in the physical pool, so it has no word.
+CRASHOUT_LINE = "You become more {pool_word} fatigued. {zone}."
+CRASHOUT_POOL_WORDS: dict[str, str] = {
+    ActionCategory.SOCIAL: "socially",
+    ActionCategory.MENTAL: "mentally",
+}
