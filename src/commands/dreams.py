@@ -13,12 +13,14 @@ from commands.command import ArxCommand
 
 
 class CmdSleep(ArxCommand):
-    """Voluntarily sleep to enter the dream realm.
+    """Sleep. The first sleep of an in-character day wipes your fatigue.
 
     Usage:
       sleep
 
-    While asleep, your perception shifts to the dream layer. Use ``wake``
+    Sleeping in a fight wipes nothing, and neither does a second sleep on the
+    same in-character day. While asleep, your perception shifts to the dream
+    layer only if a condition has opened the dream side to you. Use ``wake``
     to return to the waking world (unless dream-engaged in combat or an event).
     """
 

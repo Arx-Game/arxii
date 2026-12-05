@@ -109,6 +109,47 @@ def visibility_mark(entry: Any, levels: dict[int, int]) -> str:
     return " (Shareable)" if entry.is_shareable else ""
 
 
+def quirk_list_lines(
+    quirks: list[Quirk],
+    *,
+    only_kind: str | None = None,
+    show_hidden: bool = False,
+    skip_empty: bool = False,
+) -> list[str]:
+    """A character's likes and hang-ups as a list prints them, one heading for each kind.
+
+    Called by ``quirk`` / ``like`` / ``hangup`` and by the ``sheet`` overview, so both
+    print one line for one quirk. ``quirks`` is every quirk of the character ordered by
+    kind and id (``CharacterSheet.quirk_rows``): a quirk's number counts the hidden ones
+    too, so it keeps its number. ``only_kind`` keeps one kind; ``skip_empty`` leaves out
+    a kind with nothing to show where the list would say "None written.".
+    """
+    from world.quirks.constants import QuirkKind, QuirkStatus  # noqa: PLC0415
+    from world.secrets.entry_visibility import rumor_levels  # noqa: PLC0415
+
+    levels = rumor_levels(quirks)
+    lines: list[str] = []
+    for word, kind in kind_words().items():
+        if only_kind is not None and kind != only_kind:
+            continue
+        rows: list[str] = []
+        numbered = [quirk for quirk in quirks if quirk.kind == kind]
+        for number, quirk in enumerate(numbered, start=1):
+            if quirk.status == QuirkStatus.HIDDEN and not show_hidden:
+                continue
+            status = (
+                "" if quirk.status == QuirkStatus.ACTIVE else f" ({quirk.get_status_display()})"
+            )
+            rows.append(f"  [{word}:{number}] {quirk.name}{visibility_mark(quirk, levels)}{status}")
+            if quirk.description:
+                rows.append(f"      {quirk.description}")
+        if not rows and skip_empty:
+            continue
+        lines.append(f"|w{QuirkKind(kind).label}s|n")
+        lines.extend(rows or ["  None written."])
+    return lines
+
+
 class CmdQuirk(ArxCommand):
     """Write your character's likes and hang-ups and say who can see them.
 
@@ -219,33 +260,9 @@ class CmdQuirk(ArxCommand):
     # -- read -----------------------------------------------------------------
 
     def _show(self, *, show_hidden: bool) -> None:
-        from world.quirks.constants import QuirkKind, QuirkStatus  # noqa: PLC0415
-        from world.secrets.entry_visibility import rumor_levels  # noqa: PLC0415
-
-        quirks = self._quirks()
-        levels = rumor_levels(quirks)
-        typed = self._typed_kind()
-        lines: list[str] = []
-        for word, kind in kind_words().items():
-            if typed is not None and kind != typed:
-                continue
-            lines.append(f"|w{QuirkKind(kind).label}s|n")
-            numbered = [quirk for quirk in quirks if quirk.kind == kind]
-            shown = 0
-            for number, quirk in enumerate(numbered, start=1):
-                if quirk.status == QuirkStatus.HIDDEN and not show_hidden:
-                    continue
-                shown += 1
-                status = (
-                    "" if quirk.status == QuirkStatus.ACTIVE else f" ({quirk.get_status_display()})"
-                )
-                lines.append(
-                    f"  [{word}:{number}] {quirk.name}{visibility_mark(quirk, levels)}{status}"
-                )
-                if quirk.description:
-                    lines.append(f"      {quirk.description}")
-            if not shown:
-                lines.append("  None written.")
+        lines = quirk_list_lines(
+            self._quirks(), only_kind=self._typed_kind(), show_hidden=show_hidden
+        )
         self.msg("\n".join(lines))
 
     # -- helpers --------------------------------------------------------------

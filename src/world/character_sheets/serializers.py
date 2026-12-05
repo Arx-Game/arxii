@@ -9,7 +9,7 @@ in the future when the frontend needs it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 import contextlib
 from typing import TYPE_CHECKING, Any
 
@@ -1558,30 +1558,38 @@ def _build_quirks(sheet: CharacterSheet) -> list[QuirkEntry]:
 
 
 def _build_known_for(sheet: CharacterSheet, request: Request | None) -> list[KnownForEntry]:
+    """``known_for`` for the web sheet: the viewer's character is the one the request
+    is on. The caller gates on a revealed identity: under a mask or a hidden alt this
+    list would name the character behind it."""
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+
+    return known_for(sheet, viewer_sheet=lambda: resolve_viewer_sheet(request))
+
+
+def known_for(
+    sheet: CharacterSheet, *, viewer_sheet: Callable[[], CharacterSheet | None]
+) -> list[KnownForEntry]:
     """The likes, hang-ups and goals a viewer who is neither the character's player nor
     staff may read (#5381 rulings 17 to 21): one list, likes first, then hang-ups, then
     goals.
 
-    Only an active entry is listed. A well known entry is everyone's; a rumor is shown
-    only when the character the viewer is on has learned its secret
-    (``entries_shown_to_others``, the one read rule); a private entry never is. The
-    caller gates on a revealed identity: under a mask or a hidden alt this list would
-    name the character behind it. The viewer's own character is read only when an
-    active entry is a rumor.
+    Called by the web sheet (``_build_known_for``) and by telnet ``sheet/known``, so the
+    two faces read one rule. Only an active entry is listed. A well known entry is
+    everyone's; a rumor is shown only when the character the viewer is on has learned
+    its secret (``entries_shown_to_others``, the one read rule); a private entry never
+    is. ``viewer_sheet`` is called only when an active entry is a rumor, so a sheet with
+    none never reads the viewer's own character.
     """
     from world.goals.constants import GoalStatus  # noqa: PLC0415
     from world.quirks.constants import EntryKind, QuirkStatus  # noqa: PLC0415
-    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
 
     quirks = [quirk for quirk in sheet.quirk_rows if quirk.status == QuirkStatus.ACTIVE]
     goals = [goal for goal in sheet.goal_rows if goal.status == GoalStatus.ACTIVE]
     candidates = [entry for entry in (*quirks, *goals) if not entry.is_private]
     if not candidates:
         return []
-    viewer_sheet = (
-        resolve_viewer_sheet(request) if any(entry.is_rumor for entry in candidates) else None
-    )
-    shown = {id(entry) for entry in entries_shown_to_others(candidates, viewer_sheet=viewer_sheet)}
+    viewer = viewer_sheet() if any(entry.is_rumor for entry in candidates) else None
+    shown = {id(entry) for entry in entries_shown_to_others(candidates, viewer_sheet=viewer)}
     return [
         *(
             KnownForEntry(

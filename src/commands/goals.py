@@ -26,6 +26,7 @@ from commands.parsing import parse_kv_and_flags
 from commands.quirks import VISIBILITY_SUBVERBS, visibility_kwargs, visibility_mark
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
     from world.goals.models import CharacterGoal
 
 _SUBVERB_ADD = "add"
@@ -108,6 +109,29 @@ def _goal_line(goal: CharacterGoal, levels: dict[int, int]) -> str:
     status = "" if goal.status == GoalStatus.ACTIVE else f" ({goal.get_status_display()})"
     seen_by = visibility_mark(goal, levels)
     return f"  [{_goal_ref(goal)}] {goal.title} - {goal.points} pts{seen_by}{status}"
+
+
+def goal_list_lines(sheet: CharacterSheet, goals: list[CharacterGoal]) -> list[str]:
+    """A character's goals as a list prints them, under the points used of the total.
+
+    Called by bare ``goal`` and by the ``sheet`` overview, so both print one line for
+    one goal. Only an active goal's points count toward the total used.
+    """
+    from world.goals.constants import GoalStatus  # noqa: PLC0415
+    from world.goals.services import get_total_goal_points  # noqa: PLC0415
+    from world.secrets.entry_visibility import rumor_levels  # noqa: PLC0415
+
+    used = sum(goal.points for goal in goals if goal.status == GoalStatus.ACTIVE)
+    lines = [f"|wGoals: {used}/{get_total_goal_points(sheet)} points allocated|n"]
+    if not goals:
+        lines.append("No goals set.")
+        return lines
+    levels = rumor_levels(goals)
+    for goal in goals:
+        lines.append(_goal_line(goal, levels))
+        if goal.description:
+            lines.append(f"      {goal.description}")
+    return lines
 
 
 def _goal_row(goal: CharacterGoal) -> dict[str, Any]:
@@ -286,23 +310,7 @@ class CmdGoal(ArxCommand):
     # -- read -----------------------------------------------------------------
 
     def _show_goals(self) -> None:
-        from world.goals.constants import GoalStatus  # noqa: PLC0415
-        from world.goals.services import get_total_goal_points  # noqa: PLC0415
-        from world.secrets.entry_visibility import rumor_levels  # noqa: PLC0415
-
-        goals = self._all_goals()
-        used = sum(g.points for g in goals if g.status == GoalStatus.ACTIVE)
-        total = get_total_goal_points(self.caller.sheet_data)
-        lines = [f"|wGoals: {used}/{total} points allocated|n"]
-        if not goals:
-            lines.append("No goals set.")
-        else:
-            levels = rumor_levels(goals)
-            for goal in goals:
-                lines.append(_goal_line(goal, levels))
-                if goal.description:
-                    lines.append(f"      {goal.description}")
-        self.msg("\n".join(lines))
+        self.msg("\n".join(goal_list_lines(self.caller.sheet_data, self._all_goals())))
 
     # -- helpers --------------------------------------------------------------
 

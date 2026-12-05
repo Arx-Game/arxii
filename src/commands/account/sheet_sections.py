@@ -720,7 +720,38 @@ def _render_house_section(command: object) -> list[str]:
     return lines
 
 
+def _render_known_section(command: Command) -> list[str]:
+    """``sheet/known [character]`` (#5381): the likes, hang-ups and goals a character is
+    known for, as someone who is neither their player nor staff reads them.
+
+    Mirrors the web sheet's "Known for" list through the same read
+    (``character_sheets.serializers.known_for``): a well known entry is everyone's, a
+    rumor shows only when the viewing character has learned its secret, and a private
+    entry never shows. With no character it reads the viewer's own, as a stranger who
+    has learned nothing would; a player reads every entry of their own on bare ``sheet``.
+    """
+    from world.character_sheets.serializers import known_for  # noqa: PLC0415
+    from world.quirks.constants import EntryKind  # noqa: PLC0415
+    from world.secrets.constants import PublicReach  # noqa: PLC0415
+
+    viewer = _viewer_sheet(command)
+    arg = (command.args or "").strip()
+    target = _resolve_target_sheet(command, arg) if arg else viewer
+    if target is None:
+        return []
+    lines = ["|wKnown for|n"]
+    for row in known_for(target, viewer_sheet=lambda: viewer):
+        rumor = f" ({PublicReach.RUMOR.label})" if row["public_reach"] == PublicReach.RUMOR else ""
+        lines.append(f"  {EntryKind(row['entry_kind']).label}: {row['name']}{rumor}")
+        if row["description"]:
+            lines.append(f"      {row['description']}")
+    if len(lines) == 1:
+        lines.append("  Nothing you know of.")
+    return lines
+
+
 SHEET_SECTIONS: dict[str, Callable[..., list[str]]] = {
+    "known": _render_known_section,
     "secret": _render_secret_section,
     "secrets": _render_secret_section,
     "renown": _render_renown_section,
@@ -744,6 +775,7 @@ SHEET_SECTIONS: dict[str, Callable[..., list[str]]] = {
 
 # Canonical section names shown in the bare-``sheet`` footer (deduped; one per real section).
 SECTION_NAMES: tuple[str, ...] = (
+    "known",
     "secret",
     "renown",
     "relationship",

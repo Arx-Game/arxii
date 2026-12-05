@@ -46,9 +46,11 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         @sheet [character]            - the overview
         sheet/<section> [character]   - a section (e.g. sheet/secret)
 
-    Bare ``sheet`` shows the demographic overview. ``sheet/secret`` shows your secrets (or, with
-    a character, the secrets you know about them). More sections (renown, relationships, society
-    standings, covenant, magic) join the same ``sheet/<section>`` pattern as they're built.
+    Bare ``sheet`` shows the demographic overview, with your likes, hang-ups and goals.
+    ``sheet/known <character>`` shows what another character is known for. ``sheet/secret``
+    shows your secrets (or, with a character, the secrets you know about them). More
+    sections (renown, relationships, society standings, covenant, magic) join the same
+    ``sheet/<section>`` pattern as they're built.
 
     Staff can view any character's overview. Players can only view overviews of characters they
     control; sections enforce their own visibility (e.g. you only see secrets you've learned).
@@ -195,6 +197,9 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         # Quote
         output.extend(self._build_quote_section(sheet_data))
 
+        # Likes, hang-ups and goals
+        output.extend(self._build_entries_section(target))
+
         # Background
         output.extend(self._build_background(sheet_data))
 
@@ -326,6 +331,27 @@ class CmdSheet(Command):  # ty: ignore[invalid-base]
         quote_lines = self._wrap_text(f'"{sheet_data.quote}"', width=78)
         output.extend(quote_lines)
         output.append("")
+        return output
+
+    def _build_entries_section(self, target: Any) -> list[str]:
+        """The character's likes, hang-ups and goals (#5381), each line as ``quirk`` and
+        ``goal`` print it, with who can see an entry that is not private.
+
+        The overview is read only by the character's own player and by staff
+        (``_validate_target_and_permissions``), the two who read every entry on the web
+        sheet; anyone else reads ``sheet/known <character>``. A kind with nothing
+        written is left out, and so are hidden quirks.
+        """
+        from commands.goals import goal_list_lines  # noqa: PLC0415
+        from commands.quirks import quirk_list_lines  # noqa: PLC0415
+
+        sheet = target.character_sheet
+        output = quirk_list_lines(sheet.quirk_rows, skip_empty=True)
+        goals = sheet.goal_rows
+        if goals:
+            output.extend(goal_list_lines(sheet, goals))
+        if output:
+            output.append("")
         return output
 
     def _build_background(self, sheet_data: Any) -> list[str]:

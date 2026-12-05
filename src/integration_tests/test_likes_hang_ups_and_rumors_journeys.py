@@ -293,6 +293,61 @@ class LikesHangUpsAndRumors(JourneyCase):
             self.telnet(self.kathryn, "quirk frobnicate"),
         )
 
+    def test_the_telnet_sheet_shows_her_own_entries_and_what_she_is_known_for(self) -> None:
+        """Her ``sheet`` lists her likes, hang-ups and goals as their own commands do;
+        another player reads ``sheet/known``, by the rule the web sheet's list follows."""
+        self.telnet(
+            self.kathryn, "like add name=Being admired description=A room that turns to look."
+        )
+        self.telnet(self.kathryn, "hangup add name=Taking the bait")
+        self.telnet(self.kathryn, "hangup add name=Flattery")
+        self.telnet(self.kathryn, "goal add title=Keep the favorites close points=10")
+        self.telnet(self.kathryn, "like wellknown 1")
+        self.telnet(self.kathryn, "hangup rumor 1")
+        self.telnet(self.kathryn, "hangup hide 2")
+
+        own = strip_ansi(self.telnet(self.kathryn, "sheet"))
+        self.assertIn("[like:1] Being admired (Well known)", own)
+        self.assertIn("A room that turns to look.", own)
+        self.assertIn("[hangup:1] Taking the bait (Rumor: Uncommon Knowledge)", own)
+        self.assertIn("[short:1] Keep the favorites close - 10 pts", own)
+        # A hidden quirk stays off the sheet, as it stays off the plain list.
+        self.assertNotIn("Flattery", own)
+        self.assertNotIn("None written.", own)
+
+        # Hobb is not shown her sheet. What she is known for is the well known like.
+        self.assertIn(
+            "You can only view character sheets for your own characters.",
+            self.telnet(self.hobb, "sheet Kathryn"),
+        )
+        known = strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
+        self.assertIn("Known for", known)
+        self.assertIn("Like: Being admired", known)
+        self.assertIn("A room that turns to look.", known)
+        self.assertNotIn("Taking the bait", known)
+        self.assertNotIn("Flattery", known)
+        self.assertNotIn("Keep the favorites close", known)
+
+        # He overhears the rumor: now it is in the list for him, and not for Wat.
+        with force_check_outcome(self.heard):
+            self.telnet(self.hobb, "gossip seek")
+        known = strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
+        self.assertIn("Hang-up: Taking the bait (Rumor)", known)
+        self.assertNotIn(
+            "Taking the bait", strip_ansi(self.telnet(self.wat, "sheet/known Kathryn"))
+        )
+
+        # With nothing public she is known for nothing, and a sheet with no entry at
+        # all prints no heading for them.
+        self.telnet(self.kathryn, "like private 1")
+        self.telnet(self.kathryn, "hangup private 1")
+        self.assertIn(
+            "Nothing you know of.", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
+        )
+        hobbs_own = strip_ansi(self.telnet(self.hobb, "sheet"))
+        self.assertNotIn("Likes", hobbs_own)
+        self.assertNotIn("Goals", hobbs_own)
+
     def test_a_goal_is_made_a_rumor_and_well_known_from_telnet(self) -> None:
         self.telnet(self.kathryn, "goal add title=Keep the favorites close points=10")
         told = strip_ansi(self.telnet(self.kathryn, "goal rumor short:1 level=2"))
