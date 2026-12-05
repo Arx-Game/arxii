@@ -74,7 +74,7 @@ class CompleteGoalActionTests(TestCase):
         result = CompleteGoalAction().execute(actor=self.actor, goal_id=first.pk)
 
         assert result.success
-        assert result.message == GOAL_COMPLETION_XP_MESSAGE
+        assert result.message == GOAL_COMPLETION_XP_MESSAGE.format(xp=10)
         assert result.message == "You completed a goal for the month. Hurray! 10 xp awarded."
         assert result.data == {"goal_id": first.pk, "xp_awarded": 10}
 

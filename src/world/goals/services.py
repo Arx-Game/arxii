@@ -17,7 +17,6 @@ from world.goals.constants import (
     DEFAULT_GOAL_POINT_LIMIT,
     DEFAULT_GOAL_POINTS,
     EDITABLE_GOAL_STATUSES,
-    GOAL_COMPLETION_XP,
     GOAL_LOG_XP,
     MIN_ACTIVE_GOAL_POINTS,
     GoalHorizon,
@@ -318,6 +317,11 @@ def log_goal_progress(
     grant XP to the character's account; entries past the cap are recorded with
     ``xp_awarded=0``.
 
+    Written progress on a goal is one of the three sources of a reverie (#5381 ruling
+    38): an entry that names a goal asks ``earn_reverie`` for the goal source's reverie,
+    which pays the week's first and, while the character holds their limit, waits for a
+    later entry (ruling 41). A reflection that names no goal earns none.
+
     Raises:
         GoalError: ``goal`` is another character's.
     """
@@ -325,6 +329,8 @@ def log_goal_progress(
     from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
     from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
     from world.progression.services.awards import award_xp  # noqa: PLC0415
+    from world.quirks.constants import EntryKind  # noqa: PLC0415
+    from world.quirks.services import earn_reverie  # noqa: PLC0415
 
     if goal is not None and goal.character_id != character.pk:
         raise GoalError.unknown_goal()
@@ -372,6 +378,9 @@ def log_goal_progress(
                 character=character,
             )
 
+        if goal is not None:
+            earn_reverie(character, EntryKind.GOAL)
+
     return journal
 
 
@@ -379,8 +388,8 @@ def complete_goal(goal: CharacterGoal) -> GoalCompletion:
     """Mark an active goal completed, and pay the month's first completion (#5381).
 
     No GM signs off: the player says the goal is done. The first goal a character
-    completes in a calendar month of real time pays ``GOAL_COMPLETION_XP`` through
-    ``award_xp``; later completions that month pay none. Which is first is read from
+    completes in a calendar month of real time pays ``QuirkConfig.goal_completion_xp``
+    (10) through ``award_xp``; later completions that month pay none. Which is first is read from
     ``completed_at`` on the character's other goals, and a completed goal can be neither
     edited nor deleted, so a month pays once.
 
@@ -390,9 +399,11 @@ def complete_goal(goal: CharacterGoal) -> GoalCompletion:
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
     from world.progression.services.awards import award_xp  # noqa: PLC0415
+    from world.quirks.models import QuirkConfig  # noqa: PLC0415
 
     sheet = goal.character
     account = account_for_sheet(sheet)
+    completion_xp = QuirkConfig.get_singleton().goal_completion_xp
 
     with transaction.atomic():
         # One completion at a time for this character, so two at once cannot both read
@@ -421,14 +432,14 @@ def complete_goal(goal: CharacterGoal) -> GoalCompletion:
         goal.save(update_fields=["status", "completed_at", "updated_at"])
 
         xp_awarded = 0
-        if not completed_this_month and account is not None:
+        if not completed_this_month and account is not None and completion_xp > 0:
             award_xp(
                 account=account,
-                amount=GOAL_COMPLETION_XP,
+                amount=completion_xp,
                 description=f"Goal completed: {goal.title}",
                 character=sheet,
             )
-            xp_awarded = GOAL_COMPLETION_XP
+            xp_awarded = completion_xp
 
     return GoalCompletion(goal=goal, xp_awarded=xp_awarded)
 

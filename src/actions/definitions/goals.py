@@ -134,7 +134,7 @@ class CompleteGoalAction(Action):
         except GoalError as exc:
             return ActionResult(success=False, message=exc.user_message)
         if completion.xp_awarded:
-            message = GOAL_COMPLETION_XP_MESSAGE
+            message = GOAL_COMPLETION_XP_MESSAGE.format(xp=completion.xp_awarded)
         else:
             message = f"You complete a goal: {goal.title}."
         return ActionResult(

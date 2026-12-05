@@ -37,10 +37,11 @@ DEFAULT_GOAL_POINT_LIMIT = 30
 # An active goal holds a positive whole number of points (owner ruling 2026-12-05).
 MIN_ACTIVE_GOAL_POINTS = 1
 
-# The first goal a character completes in a calendar month of real time pays this much XP;
-# later completions that month pay none (#5381 ruling 48). The message is the owner's.
-GOAL_COMPLETION_XP = 10
-GOAL_COMPLETION_XP_MESSAGE = "You completed a goal for the month. Hurray! 10 xp awarded."
+# The first goal a character completes in a calendar month of real time pays XP; later
+# completions that month pay none (#5381 ruling 48). The amount is
+# ``QuirkConfig.goal_completion_xp`` (10, ``world.quirks.models``). The message is the
+# owner's, with the amount paid in the place of his "10".
+GOAL_COMPLETION_XP_MESSAGE = "You completed a goal for the month. Hurray! {xp} xp awarded."
 
 # Per-day budget of goal bonus draws (#940): base 1, raised by a card through the
 # goal_points/applications_per_day lever.

@@ -181,7 +181,7 @@ class CharacterGoalViewSetTests(TestCase):
         response = self.client.post(f"/api/goals/my-goals/{first.pk}/complete/")
 
         assert response.status_code == status.HTTP_200_OK, response.data
-        assert response.data["detail"] == GOAL_COMPLETION_XP_MESSAGE
+        assert response.data["detail"] == GOAL_COMPLETION_XP_MESSAGE.format(xp=10)
         assert response.data["xp_awarded"] == 10
         assert response.data["points_used"] == 10
 
@@ -189,7 +189,7 @@ class CharacterGoalViewSetTests(TestCase):
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["xp_awarded"] == 0
-        assert response.data["detail"] != GOAL_COMPLETION_XP_MESSAGE
+        assert "xp awarded" not in response.data["detail"]
 
     def test_another_characters_goal_cannot_be_completed(self):
         other = CharacterGoalFactory()

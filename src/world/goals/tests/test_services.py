@@ -9,7 +9,6 @@ from django.utils import timezone
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.goals.constants import (
-    GOAL_COMPLETION_XP,
     GoalHorizon,
     GoalStatus,
 )
@@ -37,6 +36,8 @@ from world.mechanics.constants import (
 )
 from world.mechanics.test_helpers import grant_lever
 from world.progression.models.rewards import ExperiencePointsData
+from world.quirks.models import SINGLETON_PK, QuirkConfig, ReverieEarning, ReveriePool
+from world.quirks.services import reveries_held, spend_reverie
 from world.stories.tests.played_by import play_as
 
 
@@ -347,6 +348,56 @@ class LogGoalProgressXPTests(TestCase):
         assert not GoalJournal.objects.exists()
 
 
+class WrittenProgressEarnsAReverieTests(TestCase):
+    """#5381 ruling 38: a character earns one reverie a week "for the first written
+    progress on a goal", and ruling 41: "While a character holds 7, an earning is not used
+    up. It waits until the character holds fewer than 7." """
+
+    def setUp(self) -> None:
+        self.sheet = CharacterSheetFactory()
+        self.goal = CharacterGoalFactory(character=self.sheet)
+
+    def _log(self, goal: CharacterGoal | None) -> GoalJournal:
+        return log_goal_progress(
+            character=self.sheet, goal=goal, title="A step", content="Progress notes."
+        )
+
+    def test_the_weeks_first_entry_on_a_goal_pays_one_and_later_entries_none(self) -> None:
+        self._log(self.goal)
+        assert reveries_held(self.sheet) == 1
+
+        self._log(self.goal)
+        self._log(CharacterGoalFactory(character=self.sheet))
+        assert reveries_held(self.sheet) == 1
+        earning = ReverieEarning.objects.get(character=self.sheet)
+        assert (earning.source, earning.count) == ("goal", 1)
+
+    def test_a_reflection_that_names_no_goal_pays_none(self) -> None:
+        self._log(None)
+        assert reveries_held(self.sheet) == 0
+        assert not ReverieEarning.objects.exists()
+
+    def test_a_new_game_week_pays_again(self) -> None:
+        from world.game_clock.week_services import advance_game_week
+
+        self._log(self.goal)
+        advance_game_week()
+        self._log(self.goal)
+        assert reveries_held(self.sheet) == 2
+
+    def test_an_entry_written_while_holding_the_limit_leaves_the_week_open(self) -> None:
+        ReveriePool.objects.create(character=self.sheet, held=7)
+
+        self._log(self.goal)
+        assert reveries_held(self.sheet) == 7
+        assert not ReverieEarning.objects.exists()
+
+        assert spend_reverie(self.sheet) is True
+        self._log(self.goal)
+        assert reveries_held(self.sheet) == 7
+        assert ReverieEarning.objects.get(character=self.sheet).count == 1
+
+
 class CompleteGoalTests(TestCase):
     """The first goal completed in a calendar month pays 10 XP; later ones pay none."""
 
@@ -365,7 +416,7 @@ class CompleteGoalTests(TestCase):
 
         completion = complete_goal(first)
 
-        assert completion.xp_awarded == GOAL_COMPLETION_XP == 10
+        assert completion.xp_awarded == 10
         first = CharacterGoal.objects.get(pk=first.pk)
         assert first.status == GoalStatus.COMPLETED
         assert first.completed_at is not None
@@ -397,3 +448,9 @@ class CompleteGoalTests(TestCase):
         goal = CharacterGoalFactory()
         assert complete_goal(goal).xp_awarded == 0
         assert CharacterGoal.objects.get(pk=goal.pk).status == GoalStatus.COMPLETED
+
+    def test_the_award_is_the_settings_rows_amount(self) -> None:
+        QuirkConfig.objects.create(pk=SINGLETON_PK, goal_completion_xp=4)
+
+        assert complete_goal(CharacterGoalFactory(character=self.sheet)).xp_awarded == 4
+        assert self._earned() == 4
