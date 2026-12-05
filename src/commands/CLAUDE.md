@@ -1684,7 +1684,10 @@ actions, backends, and service functions.
   `known` (`sheet/known [character]`, #5381 — the likes, hang-ups and goals a character is
   known for, read through `character_sheets.serializers.known_for`, the web sheet's own
   list: well known entries, and a rumor only when the viewing character has learned its
-  secret; a player's own entries, private ones included, are on bare `sheet`, printed by
+  secret, and nothing at all while the character presents a mask the viewer has not seen
+  through or a named alternate identity (`known_for`'s required `identity_revealed`,
+  answered by `identity_revealed_to_viewer`, the rule `look` reads); a player's own
+  entries, private ones included, are on bare `sheet`, printed by
   `quirks.quirk_list_lines` and `goals.goal_list_lines`, the renderers `quirk` and `goal`
   use; typed in `integration_tests/test_likes_hang_ups_and_rumors_journeys.py`);
   `secret` (`sheet/secret [character]`, #1334 — your own secrets, or the ones you know about a

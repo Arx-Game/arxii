@@ -618,8 +618,13 @@ staff, each line as `quirk` and `goal` print it (`quirk_list_lines`, `goal_list_
 hidden quirk and a kind with nothing written are left out. `sheet/known [character]`
 shows what another viewer may read: it calls `character_sheets.serializers.known_for`,
 the function behind the web sheet's `known_for`, with the viewing character's sheet, so a
-rumor shows only to a character who has learned it. With no character it reads the
-viewer's own as a stranger would.
+rumor shows only to a character who has learned it. `known_for` takes a required
+`identity_revealed` argument and returns nothing without it, so the telnet list is empty
+exactly where the web list is: while the character presents a mask the viewer has not seen
+through, or a named alternate identity. Telnet works that answer out with
+`identity_revealed_to_viewer` (`world/scenes/persona_display.py`), the rule `look` and the
+web sheet read. An empty list reads "Nothing you know of." whatever the reason. With no
+character it reads the viewer's own as a stranger would.
 
 ---
 

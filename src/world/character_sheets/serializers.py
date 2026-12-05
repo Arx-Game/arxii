@@ -1557,32 +1557,46 @@ def _build_quirks(sheet: CharacterSheet) -> list[QuirkEntry]:
     ]
 
 
-def _build_known_for(sheet: CharacterSheet, request: Request | None) -> list[KnownForEntry]:
+def _build_known_for(
+    sheet: CharacterSheet, request: Request | None, *, identity_revealed: bool
+) -> list[KnownForEntry]:
     """``known_for`` for the web sheet: the viewer's character is the one the request
-    is on. The caller gates on a revealed identity: under a mask or a hidden alt this
-    list would name the character behind it."""
+    is on, and ``identity_revealed`` is the sheet's own ``reveal_identity``."""
     from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
 
-    return known_for(sheet, viewer_sheet=lambda: resolve_viewer_sheet(request))
+    return known_for(
+        sheet,
+        viewer_sheet=lambda: resolve_viewer_sheet(request),
+        identity_revealed=identity_revealed,
+    )
 
 
 def known_for(
-    sheet: CharacterSheet, *, viewer_sheet: Callable[[], CharacterSheet | None]
+    sheet: CharacterSheet,
+    *,
+    viewer_sheet: Callable[[], CharacterSheet | None],
+    identity_revealed: bool,
 ) -> list[KnownForEntry]:
     """The likes, hang-ups and goals a viewer who is neither the character's player nor
     staff may read (#5381 rulings 17 to 21): one list, likes first, then hang-ups, then
     goals.
 
     Called by the web sheet (``_build_known_for``) and by telnet ``sheet/known``, so the
-    two faces read one rule. Only an active entry is listed. A well known entry is
-    everyone's; a rumor is shown only when the character the viewer is on has learned
-    its secret (``entries_shown_to_others``, the one read rule); a private entry never
-    is. ``viewer_sheet`` is called only when an active entry is a rumor, so a sheet with
-    none never reads the viewer's own character.
+    two faces read one rule. ``identity_revealed`` says whether this viewer may see the
+    character behind the face it presents (``identity_revealed_to_viewer``, the rule
+    ``look`` and the sheet share). It is required, and the list is empty without it:
+    under a mask the viewer has not seen through, or a named alternate identity, the
+    list would name the character behind the face. Only an active entry is listed. A
+    well known entry is everyone's; a rumor is shown only when the character the viewer
+    is on has learned its secret (``entries_shown_to_others``, the one read rule); a
+    private entry never is. ``viewer_sheet`` is called only when an active entry is a
+    rumor, so a sheet with none never reads the viewer's own character.
     """
     from world.goals.constants import GoalStatus  # noqa: PLC0415
     from world.quirks.constants import EntryKind, QuirkStatus  # noqa: PLC0415
 
+    if not identity_revealed:
+        return []
     quirks = [quirk for quirk in sheet.quirk_rows if quirk.status == QuirkStatus.ACTIVE]
     goals = [goal for goal in sheet.goal_rows if goal.status == GoalStatus.ACTIVE]
     candidates = [entry for entry in (*quirks, *goals) if not entry.is_private]
@@ -2665,7 +2679,9 @@ class CharacterSheetSerializer(serializers.Serializer):
             # What another viewer may read of the three (#5381): never under a mask or
             # a hidden alt, where the list would name the character behind the face.
             "known_for": (
-                _build_known_for(sheet, request) if reveal_identity and not privileged else []
+                []
+                if privileged
+                else _build_known_for(sheet, request, identity_revealed=reveal_identity)
             ),
             # The beats of the life (#4124): the private sheet's, owner and staff only.
             "beats": _build_beats(sheet) if privileged else [],

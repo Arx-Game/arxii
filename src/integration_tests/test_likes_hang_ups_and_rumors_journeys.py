@@ -8,7 +8,7 @@ what a player types, and asserts what was told and what the rows and the sheet h
 
 from __future__ import annotations
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import RoomProfileFactory
@@ -347,6 +347,37 @@ class LikesHangUpsAndRumors(JourneyCase):
         hobbs_own = strip_ansi(self.telnet(self.hobb, "sheet"))
         self.assertNotIn("Likes", hobbs_own)
         self.assertNotIn("Goals", hobbs_own)
+
+    @tag("regression")
+    def test_what_she_is_known_for_is_not_read_through_a_mask(self) -> None:
+        """Regression for #5381. ``sheet/known Kathryn`` listed her well known like while
+        she wore a mask Hobb had not seen through. The web list was already empty there;
+        telnet now reads the same rule, and both list it again once she is herself."""
+        self.telnet(self.kathryn, "like add name=Being admired")
+        self.telnet(self.kathryn, "like wellknown 1")
+        self.assertIn(
+            "Like: Being admired", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
+        )
+
+        self.telnet(self.kathryn, "persona mask Stag Mask")
+        known = strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
+        self.assertNotIn("Being admired", known)
+        self.assertIn("Nothing you know of.", known)
+        self.assertEqual(self._known_for(self.hobb), [])
+        # She still reads her own list from behind the mask.
+        self.assertIn("Like: Being admired", strip_ansi(self.telnet(self.kathryn, "sheet/known")))
+
+        # A named face of her own hides the link as a mask does.
+        self.telnet(self.kathryn, "persona create The Grey Lady")
+        self.telnet(self.kathryn, "persona The Grey Lady")
+        self.assertNotIn("Being admired", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn")))
+        self.assertEqual(self._known_for(self.hobb), [])
+
+        self.telnet(self.kathryn, f"persona {self.name}")
+        self.assertIn(
+            "Like: Being admired", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
+        )
+        self.assertEqual(self._known_for(self.hobb), [("like", "Being admired", "well_known")])
 
     def test_a_goal_is_made_a_rumor_and_well_known_from_telnet(self) -> None:
         self.telnet(self.kathryn, "goal add title=Keep the favorites close points=10")
