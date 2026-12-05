@@ -162,9 +162,11 @@ section. A cast stamps `ConditionInstance.cast_success_level`.
 How long a cast sight lasts: outside a combat encounter it gets a real-time expiry of
 `SettleConfig.sight_seconds` at once (a scene round does not keep a round count), and
 `settled_effects_tick` removes it. Cast inside an encounter it keeps its round count until the
-fight ends, when `settle_round_effects` gives it `sight_seconds`. A later cast of the same
-condition replaces the earlier sight (its success level, stacks and size); a different sight
-condition stays up beside it, and a perk or vow row riding the same cast is not a later cast.
+fight ends, when `settle_round_effects` gives it `sight_seconds`. A later cast that puts a sight
+up replaces the earlier cast sights: a recast of the same condition takes the new success level,
+stacks and size, and cast sights of other conditions are removed. A worn or lasting sight (no
+cast) stays, sights that one cast puts up stay together, and a cast that applies no sight removes
+none.
 What a sight reads is composed in `world/magic/services/sight_reading.py` (see `magic.md`).
 A sight cast counts as a perception cast for covenant perks only when staff tag the technique
 with the `PERCEPTION` function.

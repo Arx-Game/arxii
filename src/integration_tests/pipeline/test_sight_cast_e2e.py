@@ -1,13 +1,13 @@
 """A cast sight across the cast seam, the fight-end seam and the scheduler (#5403).
 
 Casting stamps the success level. A sight cast outside a fight runs out in real time; a
-sight cast in a fight keeps its round count until the fight ends. Only a later cast
-replaces a sight, and one call uses every cast sight up.
+sight cast in a fight keeps its round count until the fight ends. A later cast that puts a
+sight up ends the sights earlier casts put up, and one call uses every cast sight up.
 """
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -159,12 +159,53 @@ class SightCastTests(TestCase):
         self.assertIsNone(instance.rounds_remaining)
         self.assertEqual(instance.expires_at, expires_at)
 
+    def _wear_a_sight(self):
+        worn = self._sight_template("<placeholder worn sight>", sight_reads_true_nature=True)
+        ConditionInstanceFactory(target=self.sheet.character, condition=worn, rounds_remaining=None)
+        return worn
+
+    def _sights_up(self) -> set:
+        return {instance.condition for instance in active_sight(self.sheet).instances}
+
+    @tag("regression")
+    def test_a_later_cast_of_another_sight_ends_the_earlier_one(self) -> None:
+        """Regression for #5403. A later cast replaces the earlier sight, of any kind."""
+        scars = self._sight_template("<placeholder scar sight>", sight_reads_scars=True)
+        worn = self._wear_a_sight()
+        self._cast(self.technique, 3)
+
+        self._cast(self._sight_technique(scars), 1)
+
+        self.assertEqual(self._sights_up(), {scars, worn})
+
+    def test_a_cast_that_applies_no_sight_leaves_the_earlier_one(self) -> None:
+        scars = self._sight_template("<placeholder scar sight>", sight_reads_scars=True)
+        hard = TechniqueFactory()
+        TechniqueAppliedConditionFactory(
+            technique=hard,
+            condition=scars,
+            target_kind=ConditionTargetKind.SELF,
+            minimum_success_level=3,
+        )
+        self._cast(self.technique, 2)
+
+        apply_technique_conditions(
+            technique=hard,
+            success_level=1,
+            eff_intensity=1,
+            targets_by_kind={ConditionTargetKind.SELF: [self.sheet.character]},
+            source_character=self.sheet.character,
+        )
+
+        self.assertEqual(self._sights_up(), {self.template})
+
     def test_one_call_uses_up_every_cast_sight_and_leaves_a_worn_one(self) -> None:
         scars = self._sight_template("<placeholder scar sight>", sight_reads_scars=True)
-        worn = self._sight_template("<placeholder worn sight>", sight_reads_true_nature=True)
-        self._cast(self.technique, 2)
-        self._cast(self._sight_technique(scars), 4)
-        ConditionInstanceFactory(target=self.sheet.character, condition=worn, rounds_remaining=None)
+        # Both come from one cast, so the second does not end the first.
+        cast_applied: CastApplied = set()
+        self._cast(self.technique, 2, cast_applied)
+        self._cast(self._sight_technique(scars), 4, cast_applied)
+        worn = self._wear_a_sight()
         sight = active_sight(self.sheet)
         self.assertEqual(sight.reading(SightGrant.AURA).success_level, 2)
         self.assertEqual(sight.reading(SightGrant.SCAR_DETAIL).success_level, 4)

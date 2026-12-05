@@ -1444,6 +1444,8 @@ def _bulk_apply_one(  # noqa: PLR0913
         _stamp_modifier_sizing(result.instance, app)
         if app.cast_success_level is not None:
             _start_sight_clock(result.instance)
+            _end_earlier_cast_sights(app.target, app.template, cast_applied)
+            ctx.forget_spent_instances(app.target.pk)
         if app.template.breaks_held_breath and take_breath(app.target):
             ctx.forget_spent_instances(app.target.pk)
 
@@ -1592,6 +1594,28 @@ def deal_condition_harm(*, payload: object, damage_type: str) -> None:
     except ObjectDoesNotExist:
         return
     apply_resolved_damage(target, severity, resolved, lethal=False)
+
+
+def _end_earlier_cast_sights(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    template: ConditionTemplate,
+    cast_applied: CastApplied,
+) -> None:
+    """A sight a cast puts up ends the sights earlier casts put up on ``target`` (#5403).
+
+    A sight this same cast applied stays, and so does one no cast applied (a worn or
+    lasting one). A cast that applies no sight ends none, and costs no query here.
+    """
+    if not sight_grants(template):
+        return
+    cast_instances = ConditionInstance.objects.filter(
+        target_id=target.pk, cast_success_level__isnull=False, resolved_at__isnull=True
+    ).select_related("condition")
+    for instance in cast_instances:
+        if (target.pk, instance.condition_id) in cast_applied:
+            continue
+        if sight_grants(instance.condition):
+            _teardown_removed_condition_instance(target, instance)
 
 
 @transaction.atomic
