@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal
+from functools import partial
 from typing import TYPE_CHECKING
 
 from world.checks.constants import ModifierSourceKind
@@ -274,19 +275,16 @@ class CombatTechniqueResolver:
         """Roll the offense check with effort + pull-bonus modifiers."""
         return self.roll_check_with_breakdown()[0]
 
-    def _check_context_terms(self) -> tuple[int, int, dict[str, int]]:
+    def _check_context_terms(self) -> tuple[int, int, int]:
         """What the player's check context adds to the offense roll (#5381).
 
         The goal's bonus in points, the points a tagged like or hang-up moves the
-        difficulty, and the keyword that lifts the result one tier for a spent reverie.
-        The keyword is left out when nothing is lifted, so a roll with no lift calls the
-        check function exactly as it did before.
+        difficulty, and the tiers a spent reverie lifts the result. All 0 with no context.
         """
         opened = self.check_context
         if opened is None:
-            return 0, 0, {}
-        lift = {"outcome_lift": opened.outcome_lift} if opened.outcome_lift else {}
-        return opened.extra_modifiers, opened.difficulty_shift, lift
+            return 0, 0, 0
+        return opened.extra_modifiers, opened.difficulty_shift, opened.outcome_lift
 
     def _weapon_archetype(self, character: Character) -> str | None:
         """The gear kind this roll is made with: the Strike's chosen weapon, else the
@@ -521,7 +519,10 @@ class CombatTechniqueResolver:
         stat_override = self._stat_override(character, style_fit)
         # A Strike's hit roll is its own (#5026): a technique cast into it never floors it.
         ultimate_source = None if self.strike_weapon is not None else self.action.focused_action
-        result = check_fn(
+        # #5381: the lift is bound only when a reverie was taken, so a roll with no lift
+        # calls the check function exactly as it did before.
+        roll = partial(check_fn, outcome_lift=context_lift) if context_lift else check_fn
+        result = roll(
             character,
             self.offense_check_type,
             target_difficulty=target_difficulty,
@@ -531,7 +532,6 @@ class CombatTechniqueResolver:
             situation_ctx=situation_ctx,
             stat_override=stat_override,
             extra_traits=offense_traits,
-            **context_lift,
         )
         spend_contributing_conditions(breakdown)
         from world.magic.services.ultimates import floor_ultimate_check  # noqa: PLC0415
