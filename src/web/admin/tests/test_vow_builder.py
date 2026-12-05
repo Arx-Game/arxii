@@ -22,7 +22,7 @@ from django.contrib import admin
 from django.contrib.admin.models import LogEntry
 from django.core.cache import cache
 from django.db import DatabaseError, connection
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -36,7 +36,10 @@ from web.admin.tests.test_distinction_builder import (
     reachable_css,
     stylesheet_hrefs,
 )
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.conditions.factories import (
+    ConditionTemplateFactory,
+    DamageSuccessLevelMultiplierFactory,
+)
 from world.contributors.factories import ContentContributorFactory
 from world.covenants.constants import FocusPickLimitKind
 from world.covenants.factories import (
@@ -53,6 +56,7 @@ from world.covenants.factories import (
 from world.covenants.models import CovenantRole, VowFocusPick
 from world.magic.constants import TargetKind, TechniqueFunction
 from world.magic.factories import (
+    TechniqueAppliedConditionFactory,
     TechniqueDamageProfileFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
@@ -60,6 +64,7 @@ from world.magic.factories import (
     ThreadPerkHoldingFactory,
 )
 from world.magic.models.perks import ThreadPerk, ThreadPerkLimit
+from world.magic.models.techniques import ConditionTargetKind
 from world.skills.factories import SkillFactory
 from world.traits.factories import (
     CheckOutcomeFactory,
@@ -632,6 +637,35 @@ class VowPowerPreviewTests(VowPageCase):
         cache.clear()  # the catalog changed after the first evaluation was cached
         self.assertEqual(
             self._rank(self._get(), "Arc Lash"), "Catalog rank, level 3 strike techniques: 2nd of 3"
+        )
+
+    @tag("regression")
+    def test_an_untagged_sight_technique_is_a_perception_peer(self) -> None:
+        """Regression for #5403. A technique that puts up a sight ranks as perception."""
+        scry = TechniqueFactory(name="Scry Lash", intensity=4, level=3)
+        TechniqueFunctionTagFactory(technique=scry, function=TechniqueFunction.PERCEPTION)
+        effect = VowAddedEffectFactory(
+            covenant_role=self.role, function=TechniqueFunction.PERCEPTION, unlock_thread_level=100
+        )
+        VowAddedEffectDamageProfileFactory(effect=effect, base_damage=6)
+        best = max(_de_lines(self._get(), "Scry Lash").values())
+        sight = TechniqueFactory(name="Untagged Sight", level=3, damage_profile=False)
+        TechniqueDamageProfileFactory(
+            technique=sight,
+            base_damage=best + 50,
+            damage_intensity_multiplier=Decimal(0),
+            damage_per_extra_sl=0,
+            minimum_success_level=1,
+        )
+        TechniqueAppliedConditionFactory(
+            technique=sight,
+            condition=ConditionTemplateFactory(sight_reads_aura=True),
+            target_kind=ConditionTargetKind.SELF,
+        )
+        cache.clear()  # the catalog changed after the first evaluation was cached
+        self.assertEqual(
+            self._rank(self._get(), "Scry Lash"),
+            "Catalog rank, level 3 perception techniques: 2nd of 2",
         )
 
     def test_a_tie_shares_the_better_rank(self) -> None:
