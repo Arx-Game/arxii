@@ -35187,7 +35187,7 @@ paths:
           description: ''
     post:
       operationId: quirks_my_quirks_create
-      description: Write a new like or hang-up, private unless the request says otherwise.
+      description: Write a new like or struggle, private unless the request says otherwise.
       tags:
       - quirks
       requestBody:
@@ -35272,7 +35272,7 @@ paths:
     get:
       operationId: quirks_tagged_checks_list
       description: |-
-        The record of a character's entries: each time a goal, a like or a hang-up was named
+        The record of a character's entries: each time a goal, a like or a struggle was named
         on a roll or on an interaction (#5381 ruling 16).
 
         - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
@@ -35325,7 +35325,7 @@ paths:
     get:
       operationId: quirks_tagged_checks_retrieve
       description: |-
-        The record of a character's entries: each time a goal, a like or a hang-up was named
+        The record of a character's entries: each time a goal, a like or a struggle was named
         on a roll or on an interaction (#5381 ruling 16).
 
         - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
@@ -49480,7 +49480,7 @@ components:
             * `action` - Action-anchored (minted by play)
             * `flavor` - Player flavor (unverified)
             * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
-            * `entry` - Personal entry (a like, a hang-up or a goal)
+            * `entry` - Personal entry (a like, a struggle or a goal)
         provenance_display:
           type: string
           readOnly: true
@@ -68510,7 +68510,7 @@ components:
                     type: string
                     enum:
                     - like
-                    - hang_up
+                    - struggle
                     - goal
                   id:
                     type: integer
@@ -69062,7 +69062,7 @@ components:
                     type: string
                     enum:
                     - like
-                    - hang_up
+                    - struggle
                     - goal
                   id:
                     type: integer
@@ -70312,6 +70312,14 @@ components:
       - family
       - id
       - parent_names
+    Kind04cEnum:
+      enum:
+      - like
+      - struggle
+      type: string
+      description: |-
+        * `like` - Like
+        * `struggle` - Struggle
     Kind363Enum:
       enum:
       - tattoo
@@ -70326,14 +70334,6 @@ components:
         * `brand` - Brand
         * `birthmark` - Birthmark
         * `rune` - Rune
-    Kind402Enum:
-      enum:
-      - like
-      - hang_up
-      type: string
-      description: |-
-        * `like` - Like
-        * `hang_up` - Hang-up
     Kind989Enum:
       enum:
       - wall
@@ -86379,7 +86379,7 @@ components:
         A change to one quirk: any of its words, its status and who can see it.
 
         A field left out keeps what the quirk has. The kind is not changed: a like does not
-        become a hang-up.
+        become a struggle.
       properties:
         visibility:
           $ref: '#/components/schemas/Visibility076Enum'
@@ -91516,7 +91516,7 @@ components:
         * `action` - Action-anchored (minted by play)
         * `flavor` - Player flavor (unverified)
         * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
-        * `entry` - Personal entry (a like, a hang-up or a goal)
+        * `entry` - Personal entry (a like, a struggle or a goal)
     PublicFeedItem:
       type: object
       description: One feed row — a deed or a scandal. Read-only; serializes a ``PublicFeedItem``
@@ -91732,20 +91732,20 @@ components:
       - stat_multiplier
     Quirk:
       type: object
-      description: One like or hang-up, as its own player reads it.
+      description: One like or struggle, as its own player reads it.
       properties:
         id:
           type: integer
           readOnly: true
         kind:
           allOf:
-          - $ref: '#/components/schemas/Kind402Enum'
+          - $ref: '#/components/schemas/Kind04cEnum'
           readOnly: true
           description: |-
-            A Like or a Hang-up.
+            A like or a struggle.
 
             * `like` - Like
-            * `hang_up` - Hang-up
+            * `struggle` - Struggle
         name:
           type: string
           readOnly: true
@@ -91813,7 +91813,7 @@ components:
       - visibility
     QuirkCreateRequest:
       type: object
-      description: A new like or hang-up.
+      description: A new like or struggle.
       properties:
         visibility:
           $ref: '#/components/schemas/Visibility076Enum'
@@ -91829,7 +91829,7 @@ components:
           - $ref: '#/components/schemas/SecretLevelEnum'
           - $ref: '#/components/schemas/NullEnum'
         kind:
-          $ref: '#/components/schemas/Kind402Enum'
+          $ref: '#/components/schemas/Kind04cEnum'
         name:
           type: string
           minLength: 1
@@ -91843,7 +91843,7 @@ components:
     QuirkList:
       type: object
       description: 'The response of the list endpoint: the character''s likes and
-        hang-ups.'
+        struggles.'
       properties:
         quirks:
           type: array
@@ -101522,7 +101522,7 @@ components:
             * `action` - Action-anchored (minted by play)
             * `flavor` - Player flavor (unverified)
             * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
-            * `entry` - Personal entry (a like, a hang-up or a goal)
+            * `entry` - Personal entry (a like, a struggle or a goal)
         aware:
           type: boolean
           readOnly: true
@@ -101721,7 +101721,7 @@ components:
           type: integer
           readOnly: true
           nullable: true
-          description: The like or hang-up this was about, when it named one.
+          description: The like or struggle this was about, when it named one.
         quirk_name:
           type: string
           readOnly: true

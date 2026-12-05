@@ -21845,7 +21845,7 @@ export interface paths {
     /** @description The character's quirks. ``?kind=`` and ``?status=`` narrow the list. */
     get: operations['quirks_my_quirks_list'];
     put?: never;
-    /** @description Write a new like or hang-up, private unless the request says otherwise. */
+    /** @description Write a new like or struggle, private unless the request says otherwise. */
     post: operations['quirks_my_quirks_create'];
     delete?: never;
     options?: never;
@@ -21902,7 +21902,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description The record of a character's entries: each time a goal, a like or a hang-up was named
+     * @description The record of a character's entries: each time a goal, a like or a struggle was named
      *     on a roll or on an interaction (#5381 ruling 16).
      *
      *     - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
@@ -21933,7 +21933,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description The record of a character's entries: each time a goal, a like or a hang-up was named
+     * @description The record of a character's entries: each time a goal, a like or a struggle was named
      *     on a roll or on an interaction (#5381 ruling 16).
      *
      *     - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
@@ -30206,7 +30206,7 @@ export interface components {
        *     * `action` - Action-anchored (minted by play)
        *     * `flavor` - Player flavor (unverified)
        *     * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
-       *     * `entry` - Personal entry (a like, a hang-up or a goal)
+       *     * `entry` - Personal entry (a like, a struggle or a goal)
        */
       readonly provenance: components['schemas']['ProvenanceEnum'];
       readonly provenance_display: string;
@@ -38956,7 +38956,7 @@ export interface components {
         tagged_check_id: number | null;
         tags: {
           /** @enum {string} */
-          entry_kind: 'like' | 'hang_up' | 'goal';
+          entry_kind: 'like' | 'struggle' | 'goal';
           id: number;
           name: string;
         }[];
@@ -39248,7 +39248,7 @@ export interface components {
         tagged_check_id: number | null;
         tags: {
           /** @enum {string} */
-          entry_kind: 'like' | 'hang_up' | 'goal';
+          entry_kind: 'like' | 'struggle' | 'goal';
           id: number;
           name: string;
         }[];
@@ -39764,6 +39764,12 @@ export interface components {
       readonly parent_names: string[];
     };
     /**
+     * @description * `like` - Like
+     *     * `struggle` - Struggle
+     * @enum {string}
+     */
+    Kind04cEnum: 'like' | 'struggle';
+    /**
      * @description * `tattoo` - Tattoo
      *     * `scar` - Scar
      *     * `brand` - Brand
@@ -39772,12 +39778,6 @@ export interface components {
      * @enum {string}
      */
     Kind363Enum: 'tattoo' | 'scar' | 'brand' | 'birthmark' | 'rune';
-    /**
-     * @description * `like` - Like
-     *     * `hang_up` - Hang-up
-     * @enum {string}
-     */
-    Kind402Enum: 'like' | 'hang_up';
     /**
      * @description * `wall` - Wall
      *     * `gate` - Gate
@@ -48762,7 +48762,7 @@ export interface components {
      * @description A change to one quirk: any of its words, its status and who can see it.
      *
      *     A field left out keeps what the quirk has. The kind is not changed: a like does not
-     *     become a hang-up.
+     *     become a struggle.
      */
     PatchedQuirkUpdateRequest: {
       visibility?: components['schemas']['Visibility076Enum'];
@@ -51321,7 +51321,7 @@ export interface components {
      *     * `action` - Action-anchored (minted by play)
      *     * `flavor` - Player flavor (unverified)
      *     * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
-     *     * `entry` - Personal entry (a like, a hang-up or a goal)
+     *     * `entry` - Personal entry (a like, a struggle or a goal)
      * @enum {string}
      */
     ProvenanceEnum: 'gm' | 'action' | 'flavor' | 'accusation' | 'entry';
@@ -51444,16 +51444,16 @@ export interface components {
       /** @description Display ordering (lower = worse quality). */
       readonly sort_order: number;
     };
-    /** @description One like or hang-up, as its own player reads it. */
+    /** @description One like or struggle, as its own player reads it. */
     Quirk: {
       readonly id: number;
       /**
-       * @description A Like or a Hang-up.
+       * @description A like or a struggle.
        *
        *     * `like` - Like
-       *     * `hang_up` - Hang-up
+       *     * `struggle` - Struggle
        */
-      readonly kind: components['schemas']['Kind402Enum'];
+      readonly kind: components['schemas']['Kind04cEnum'];
       /** @description The quirk's name, in the player's words. */
       readonly name: string;
       /** @description The quirk at length, in the player's words. */
@@ -51488,19 +51488,19 @@ export interface components {
       /** Format: date-time */
       readonly updated_at: string;
     };
-    /** @description A new like or hang-up. */
+    /** @description A new like or struggle. */
     QuirkCreateRequest: {
       visibility?: components['schemas']['Visibility076Enum'];
       is_shareable?: boolean;
       public_reach?: components['schemas']['PublicReachEnum'] | components['schemas']['BlankEnum'];
       secret_level?:
         (components['schemas']['SecretLevelEnum'] | components['schemas']['NullEnum']) | null;
-      kind: components['schemas']['Kind402Enum'];
+      kind: components['schemas']['Kind04cEnum'];
       name: string;
       /** @default  */
       description: string;
     };
-    /** @description The response of the list endpoint: the character's likes and hang-ups. */
+    /** @description The response of the list endpoint: the character's likes and struggles. */
     QuirkList: {
       quirks: components['schemas']['Quirk'][];
     };
@@ -56011,7 +56011,7 @@ export interface components {
        *     * `action` - Action-anchored (minted by play)
        *     * `flavor` - Player flavor (unverified)
        *     * `accusation` - Accusation (player-authored, consent-gated, weight-bearing)
-       *     * `entry` - Personal entry (a like, a hang-up or a goal)
+       *     * `entry` - Personal entry (a like, a struggle or a goal)
        */
       readonly provenance: components['schemas']['ProvenanceEnum'];
       readonly aware: boolean;
@@ -56096,7 +56096,7 @@ export interface components {
       /** @description The goal this was about, when it named one. */
       readonly goal: number | null;
       readonly goal_title: string;
-      /** @description The like or hang-up this was about, when it named one. */
+      /** @description The like or struggle this was about, when it named one. */
       readonly quirk: number | null;
       readonly quirk_name: string;
       readonly quirk_kind: string;
