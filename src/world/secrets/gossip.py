@@ -153,6 +153,23 @@ def climb_gossip(row: SecretGossip) -> SecretGossip:
         row = above
 
 
+def seed_gossip(secret: Secret, *, room: ObjectDB | None, heat: int) -> SecretGossip | None:
+    """Start a rumor its own player put about, with no roll (#5381).
+
+    A like, a hang-up or a goal made a level 1 rumor is heard from the first day, as a
+    Whispers line from character creation is: a row at the room's own area with ``heat``,
+    climbing as far as the heat carries it. Nothing is seeded for a secret already being
+    gossiped anywhere, or when the room is unknown or has no area. Returns the row holding
+    the rumor, or None when nothing was seeded.
+    """
+    if room is None or SecretGossip.objects.filter(secret=secret).exists():
+        return None
+    area = _area_for_room(room)
+    if area is None:
+        return None
+    return climb_gossip(SecretGossip.objects.create(secret=secret, area=area, heat=heat))
+
+
 def _require_gossip_skill(character: ObjectDB) -> None:
     from world.skills.services import has_specialization  # noqa: PLC0415
 

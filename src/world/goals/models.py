@@ -15,14 +15,21 @@ from django.db import models
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.goals.constants import GOAL_TITLE_MAX_LENGTH, GoalHorizon, GoalStatus
+from world.secrets.entry_visibility import VisibleEntry
 
 # Lazy model references (Django app_label.ModelName), extracted to satisfy S1192.
 CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
 
 
-class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
+class CharacterGoal(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
     """
     One goal a character holds, with the points placed on it (#3621, #5381).
+
+    Who can see a goal is the four columns of ``VisibleEntry``, shared with a like and a
+    hang-up (``world.quirks.models.Quirk``) and written only by
+    ``world.secrets.entry_visibility.set_entry_visibility``. This replaces the ruling
+    that goals never show publicly (#4106): a goal is private until its player says
+    otherwise.
 
     A character has a total of goal points (30 before any card changes it) to place
     on active goals, and one goal may hold at most the limit for one goal
@@ -78,9 +85,10 @@ class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
     )
     updated_at = models.DateTimeField(auto_now=True)
 
-    class Meta:
+    class Meta(VisibleEntry.Meta):
         ordering = ["character_id", "horizon", "ordinal"]
         constraints = [
+            *VisibleEntry.Meta.constraints,
             models.UniqueConstraint(
                 fields=["character", "horizon", "ordinal"],
                 name="goal_ordinal_unique_per_horizon",
@@ -92,6 +100,9 @@ class CharacterGoal(RelatedCacheClearingMixin, SharedMemoryModel):
             f"{self.character} - {self.get_horizon_display()} {self.ordinal} "
             f"({self.title}): {self.points}"
         )
+
+    def rumor_words(self) -> tuple[str, str]:
+        return self.title, self.description
 
 
 class GoalJournal(SharedMemoryModel):

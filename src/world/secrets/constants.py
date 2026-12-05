@@ -52,12 +52,20 @@ class SecretProvenance(models.TextChoices):
     not the model but the **consent gate at the mint action** (a target must have opted into the
     ``hostile`` antagonism category), and its falsity stays **emergent** (divergence between the
     alleged deed and truth — never a stored flag).
+
+    ``PERSONAL_ENTRY`` (#5381) is the second exception: the rumor of a like, a hang-up or a
+    goal its own player made public (``world.secrets.entry_visibility``). The player picks
+    which of the four levels the rumor is (owner ruling 2026-12-05, call 94), so it is
+    **exempt** from the ``PLAYER_FLAVOR`` level cap. It is about the player's own character
+    and names no victim and no archetype, so exposing it moves no reputation. Whether a
+    self-rated Dangerous rumor carries consequences is deferred by the owner.
     """
 
     GM_AUTHORED = "gm", "GM/Staff authored (canon)"
     ACTION_ANCHORED = "action", "Action-anchored (minted by play)"
     PLAYER_FLAVOR = "flavor", "Player flavor (unverified)"
     ACCUSATION = "accusation", "Accusation (player-authored, consent-gated, weight-bearing)"
+    PERSONAL_ENTRY = "entry", "Personal entry (a like, a hang-up or a goal)"
 
 
 # PLACEHOLDER magnitude (#1825 — Apostate tunes later): the heaviest level a player-minted
@@ -109,6 +117,32 @@ REFUTE_REVERSAL_DENOMINATOR = 2
 # base + success_level * per-level (the "cost to mint ↔ difficulty to disprove" dial).
 SMEAR_CLUE_BASE_DIFFICULTY = 10
 SMEAR_CLUE_DIFFICULTY_PER_LEVEL = 5
+
+
+# --- Who can see a like, a hang-up or a goal (#5381, rulings 17 to 21). ---
+
+
+class EntryVisibility(models.TextChoices):
+    """Whether a like, a hang-up or a goal is its player's alone or public (#5381)."""
+
+    PRIVATE = "private", "Private"
+    PUBLIC = "public", "Public"
+
+
+class PublicReach(models.TextChoices):
+    """How far a public entry has travelled (#5381). Not ``SecretGossip.area``, which the
+    glossary calls a rumor's Reach: this is the player's choice between the two public
+    kinds. A rumor is found by digging (its ``Secret``); a well known entry shows on the
+    sheet. Legendary, a third kind above well known, is ruled and not built (ruling 20)."""
+
+    RUMOR = "rumor", "Rumor"
+    WELL_KNOWN = "well_known", "Well known"
+
+
+# Gossip heat a rumor its own player starts is seeded with at the character's own area: a
+# Whispers line from character creation, and a like, a hang-up or a goal made a level 1
+# rumor. Findable at a hub from the first day (GOSSIP_DECAY_FLOOR is 1; public at 40).
+PLAYER_RUMOR_SEED_HEAT = 5
 
 
 class GossipAction(models.TextChoices):

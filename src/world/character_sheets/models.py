@@ -1140,6 +1140,12 @@ class CharacterSheet(SharedMemoryModel):
         return list(self.goals.order_by("horizon", "ordinal"))
 
     @PrunedCachedProperty
+    def quirk_rows(self) -> list:
+        """The character's likes and hang-ups, oldest first within each kind (#5381).
+        Cleared by any Quirk save or delete through its related_cache_fields."""
+        return list(self.quirks.order_by("kind", "id"))
+
+    @PrunedCachedProperty
     def enemy_rows(self) -> list[CharacterEnemy]:
         """Who wants this character to fail (#3621). Cleared by any
         CharacterEnemy save or delete through its related_cache_fields."""

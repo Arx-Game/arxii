@@ -6,6 +6,7 @@ and keep models.py focused on model definitions.
 
 from django.db import models
 
+from world.secrets.constants import PLAYER_RUMOR_SEED_HEAT
 from world.traits.constants import STAT_POINT_VALUE, PrimaryStat
 
 # Primary stat allocation, in stored units (#5091, ADR-5091): draft_data holds the
@@ -571,8 +572,9 @@ ENEMY_HEAT_SEED: dict[str, int] = {"ruined": 20, "destroy": 60}
 ENEMY_HEAT_PIN_DAYS = 30  # at destroy the heat is pinned (decay-exempt) this long
 
 # Each Whispers line is a Level-1 secret with this much gossip heat in the start region,
-# so it is overhearable at a hub from day one (GOSSIP_DECAY_FLOOR is 1; public at 40).
-WHISPERS_SEED_HEAT = 5
+# so it is overhearable at a hub from day one. The number is the secrets package's, shared
+# with a like, a hang-up or a goal made a rumor (#5381).
+WHISPERS_SEED_HEAT = PLAYER_RUMOR_SEED_HEAT
 
 # The three questions of the Actor's Sheet, in order: (draft_data key, copy key stem).
 #: A ``CGExplanation`` key with this ending is a heading. A heading finds its help entry by
