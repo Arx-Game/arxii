@@ -9,8 +9,14 @@ looking on and Wren running the scene:
   one tier" (36); "one for the first roll tagged with a like that succeeds" (38); "A
   success bought with a reverie also counts toward earning a reverie" (40).
 - She fails a roll about her hang-up: "When a check tagged with a goal, a like or a
-  hang-up fails, the character takes extra fatigue" (25). The crashout itself is a later
-  step, so this journey only shows the roll reached it.
+  hang-up fails, the character takes extra fatigue" (25), and the roll reaches the
+  crashout once.
+- She tags a roll and crashes out (rulings 25, 26, 28 and 65, call 96). A failed social
+  check about her hang-up costs "a flat 10" of social fatigue and 2 Dismay, and she alone
+  reads "You become more socially fatigued. <New state>." A Partial Success "neither
+  earns nor costs". With Insufferably Smug "every crashout is three times as bad"; with
+  Hubris a failed goal check adds 10 more Dismay; any other check pays from the mental
+  pool.
 - Each reader's feed row follows rulings 27 and 42: the tag for her and for staff, "a
   reverie was spent" also for the scene's GM, nothing for Hobb, and nothing in the frame
   pushed to the room.
@@ -36,7 +42,7 @@ from actions.constants import ActionCategory, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_the_wheel_journeys import persona_of
-from world.checks.factories import CheckTypeFactory
+from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.combat.constants import (
     ActionCategory as CombatActionCategory,
@@ -51,7 +57,12 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import add_participant, begin_declaration_phase, resolve_round
+from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
+from world.conditions.models import ConditionInstance
 from world.consent.factories import SocialConsentCategoryFactory
+from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
+from world.distinctions.models import DistinctionCrashoutCondition
+from world.fatigue.models import FatiguePool
 from world.goals.factories import CharacterGoalFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -60,16 +71,28 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.seeds_cast import ensure_technique_cast_content
+from world.mechanics.constants import (
+    CRASHOUT_CATEGORY_NAME,
+    CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
+)
+from world.mechanics.test_helpers import grant_lever
+from world.narrative.models import NarrativeMessageDelivery
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
-from world.quirks.models import ReveriePool, StoredCheckContext, TaggedCheck
+from world.quirks.models import (
+    SINGLETON_PK,
+    QuirkConfig,
+    ReveriePool,
+    StoredCheckContext,
+    TaggedCheck,
+)
 from world.quirks.services import reveries_held
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
-from world.traits.factories import CheckSystemSetupFactory
-from world.traits.models import ResultChart
+from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.models import CharacterTraitValue, ResultChart, TraitCategory
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.models import CharacterVitals
 
@@ -108,12 +131,12 @@ class _TheLanternWithEntries(JourneyCase):
     def hold(self, count: int) -> None:
         ReveriePool.objects.update_or_create(character=self.sheet, defaults={"held": count})
 
-    def roll(self, landing: str, **kwargs: Any) -> Any:
+    def roll(self, landing: str, *, check: Any = None, **kwargs: Any) -> Any:
         with force_check_outcome(self.tiers[landing]) as capture:
             result = self.web(
                 self.ysmay,
                 "scene_self_check",
-                check_type_ref=self.check.pk,
+                check_type_ref=(check or self.check).pk,
                 difficulty="normal",
                 **kwargs,
             )
@@ -196,6 +219,157 @@ class ARollAboutAGoalAndALike(_TheLanternWithEntries):
         self.assertEqual(result.detail.message, "No such like or hang-up found.")
         self.assertEqual(capture.calls, [])
         self.assertEqual(reveries_held(self.sheet), 1)
+
+
+class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
+    """She fails a roll she said was about her hang-up, in front of Hobb and Wren.
+
+    Staff have marked the test check's category as social (call 96) and linked Dismay on
+    the settings row, with its three levels at 10, 30 and 90 points. Her composure and
+    her stability are 2000, far above any character's, so each pool holds 2000 or more
+    (10 for each 10 points of the stat) and every amount here leaves her in the first
+    zone: the line's new state is "Fresh" whatever else a level adds to her capacity.
+    What a plain roll costs is measured from an untagged roll first, and the crashout is
+    what a tagged roll costs on top of it.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        category = self.check.category
+        category.is_social = True
+        category.save()
+        self.lore = CheckTypeFactory(name="<Lore check>", category=CheckCategoryFactory())
+        for stat, stat_category in (
+            ("composure", TraitCategory.SOCIAL),
+            ("stability", TraitCategory.MENTAL),
+        ):
+            CharacterTraitValue.objects.update_or_create(
+                character=self.sheet,
+                trait=StatTraitFactory(name=stat, category=stat_category),
+                defaults={"value": 2000},
+            )
+        self.dismay = ConditionTemplateFactory(name="Dismay", has_progression=True)
+        self.alas, _alack, _woe = (
+            ConditionStageFactory(
+                condition=self.dismay,
+                stage_order=order,
+                name=name,
+                severity_threshold=threshold,
+                rounds_to_next=None,
+            )
+            for order, name, threshold in ((1, "Alas", 10), (2, "Alack", 30), (3, "Woe", 90))
+        )
+        QuirkConfig.objects.update_or_create(
+            pk=SINGLETON_PK, defaults={"dismay_condition": self.dismay}
+        )
+        for character in (self.ysmay, self.hobb, self.wren):
+            self.watch(character)
+            self.connect_telnet(character)
+
+    def fail(self, landing: str = "Failure", **kwargs: Any) -> None:
+        """A roll that lands on ``landing``, with the lines its commit sends sent too."""
+        with self.captureOnCommitCallbacks(execute=True):
+            self.roll(landing, **kwargs)
+
+    def fatigue(self) -> tuple[int, int, int]:
+        """Ysmay's (social, mental, physical) fatigue. A character with no row has none."""
+        return (
+            FatiguePool.objects.filter(character_sheet=self.sheet)
+            .values_list("social_current", "mental_current", "physical_current")
+            .first()
+        ) or (0, 0, 0)
+
+    def cost_of(self, landing: str = "Failure", **kwargs: Any) -> tuple[int, int, int]:
+        """What one roll adds to each of her pools."""
+        before = self.fatigue()
+        self.fail(landing, **kwargs)
+        after = self.fatigue()
+        return (after[0] - before[0], after[1] - before[1], after[2] - before[2])
+
+    def dismay_points(self) -> int | None:
+        return (
+            ConditionInstance.objects.filter(target=self.ysmay, condition=self.dismay)
+            .values_list("severity", flat=True)
+            .first()
+        )
+
+    def fatigue_lines(self, character: Any) -> list[str]:
+        """The crashout lines stored for ``character``'s player, oldest first."""
+        return [
+            body
+            for body in NarrativeMessageDelivery.objects.filter(
+                recipient_character_sheet=character.sheet_data
+            )
+            .order_by("pk")
+            .values_list("message__body", flat=True)
+            if "fatigued" in body
+        ]
+
+    def test_a_failed_social_roll_about_her_hang_up_costs_her_and_tells_her_alone(self) -> None:
+        plain = self.cost_of("Failure")
+        self.assertEqual(self.fatigue_lines(self.ysmay), [])
+        self.assertIsNone(self.dismay_points())
+
+        tagged = self.cost_of("Failure", tag_quirk_id=self.hang_up.pk)
+
+        # A flat 10 into the social pool, on top of what the roll itself costs.
+        self.assertEqual(tagged, (plain[0] + 10, plain[1], plain[2]))
+        self.assertEqual(self.dismay_points(), 2)
+        self.assertEqual(
+            self.fatigue_lines(self.ysmay), ["You become more socially fatigued. Fresh."]
+        )
+        self.assertTold(self.ysmay, "You become more socially fatigued. Fresh.")
+        # Nobody else is sent it, stored or live, and no row pushed to the room says so.
+        for onlooker in (self.hobb, self.wren):
+            self.assertEqual(self.fatigue_lines(onlooker), [])
+            self.assertNotTold(onlooker, "fatigued")
+            self.assertNotShownRow(onlooker, "fatigued")
+
+        # A Partial Success neither earns nor costs (ruling 28).
+        partial = self.cost_of("Partial Success", tag_quirk_id=self.hang_up.pk)
+
+        self.assertEqual(partial, self.cost_of("Partial Success"))
+        self.assertEqual(self.dismay_points(), 2)
+        self.assertEqual(len(self.fatigue_lines(self.ysmay)), 1)
+        self.assertEqual(reveries_held(self.sheet), 0)
+
+    def test_cards_make_it_worse_and_any_other_check_pays_from_the_mental_pool(self) -> None:
+        # Insufferably Smug: "Every crashout is three times as bad."
+        grant_lever(self.sheet, CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME, 200)
+        # Hubris: "Any failed goal check adds a large flat amount of Dismay, 10".
+        hubris = DistinctionFactory(name="Hubris")
+        CharacterDistinctionFactory(character=self.sheet, distinction=hubris)
+        DistinctionCrashoutCondition.objects.create(
+            distinction=hubris, condition=self.dismay, amount=10, needs_goal_tag=True
+        )
+        plain_social = self.cost_of("Failure")
+        plain_lore = self.cost_of("Failure", check=self.lore)
+
+        about_her_goal = self.cost_of(
+            "Failure", tag_goal_id=self.goal.pk, tag_quirk_id=self.hang_up.pk
+        )
+
+        self.assertEqual(about_her_goal, (plain_social[0] + 30, plain_social[1], plain_social[2]))
+        # The crashout's 2 and Hubris's 10, which is past Alas's 10 points.
+        self.assertEqual(self.dismay_points(), 12)
+        instance = ConditionInstance.objects.get(target=self.ysmay, condition=self.dismay)
+        self.assertEqual(instance.current_stage, self.alas)
+
+        # A check whose category is not social: the mental pool, and no goal this time,
+        # so Hubris adds nothing.
+        about_her_hang_up = self.cost_of("Failure", check=self.lore, tag_quirk_id=self.hang_up.pk)
+
+        self.assertEqual(about_her_hang_up, (plain_lore[0], plain_lore[1] + 30, plain_lore[2]))
+        self.assertEqual(self.dismay_points(), 14)
+        self.assertEqual(
+            self.fatigue_lines(self.ysmay),
+            [
+                "You become more socially fatigued. Fresh.",
+                "You become more mentally fatigued. Fresh.",
+            ],
+        )
+        self.assertEqual(self.fatigue_lines(self.hobb), [])
+        self.assertNotTold(self.hobb, "fatigued")
 
 
 class WhoIsShownTheTag(_TheLanternWithEntries):

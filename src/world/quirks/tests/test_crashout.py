@@ -320,11 +320,16 @@ class Dismay(CrashoutCase):
     def test_points_climb_the_stages_by_their_thresholds(self) -> None:
         """Alas at 10, Alack at 30 and Woe at 90 (the amendments to rulings 65 and 67)."""
         dismay = self.link_dismay()
-        alas = ConditionStageFactory(
-            condition=dismay, stage_order=1, name="Alas", severity_threshold=10
+        alas, _alack, _woe = (
+            ConditionStageFactory(
+                condition=dismay,
+                stage_order=order,
+                name=name,
+                severity_threshold=threshold,
+                rounds_to_next=None,
+            )
+            for order, name, threshold in ((1, "Alas", 10), (2, "Alack", 30), (3, "Woe", 90))
         )
-        ConditionStageFactory(condition=dismay, stage_order=2, name="Alack", severity_threshold=30)
-        ConditionStageFactory(condition=dismay, stage_order=3, name="Woe", severity_threshold=90)
 
         for _ in range(4):
             self.crash()
