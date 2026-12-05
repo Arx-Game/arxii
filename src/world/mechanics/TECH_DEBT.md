@@ -88,6 +88,6 @@ Target FKs to be added when their systems are built:
 | height_band | target system TBD | Blocked on Height band system |
 | goal_percent | by name (`all`) | **DONE** (#5381): read through `lever_total` in `world.goals.services`; goal domains are removed, so no typed FK is wanted |
 | goal_points | by name | **DONE** (#5381): four named levers in `LEVER_TARGETS`, read through `lever_total` |
-| condition_control_percent | target_condition? | Blocked on Condition modifier system |
-| condition_intensity_percent | target_condition? | Unread: its never-wired lookup was deleted (#4739); a condition's per-round intensity is now `ConditionStage.intensity_per_round`. Wire a percent later via a condition FK if wanted |
-| condition_penalty_percent | target_condition? | Blocked on Condition modifier system |
+| condition_control_percent | target_condition | Link **DONE** (#5381); `get_condition_control_percent_modifier` finds its lever by it, and no rule reads the percent yet |
+| condition_intensity_percent | target_condition | **DONE** (#5381): the build rate, scaling every gain of a condition's severity (`apply_condition`, `bulk_apply_conditions`, `advance_condition_severity`). A condition's per-round combat intensity is a different thing, `ConditionStage.intensity_per_round` (#4739) |
+| condition_penalty_percent | target_condition | **DONE** (#5381): scales each check penalty a condition gives its bearer (`_check_modifier_for_target`) |

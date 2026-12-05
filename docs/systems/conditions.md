@@ -257,9 +257,13 @@ from world.conditions.services import (
     suppress_condition,            # Temporarily disable effects
     unsuppress_condition,          # Re-enable effects
 
-    # Distinction-based percentage modifiers
-    get_condition_control_percent_modifier,    # Control loss rate modifier
-    get_condition_penalty_percent_modifier,    # Check penalty modifier
+    # A card's percent on one condition (#5381); each takes (character_sheet, condition)
+    get_condition_build_rate_percent_modifier, # How fast the condition builds on the character
+    get_condition_penalty_percent_modifier,    # How hard its check penalties land on the character
+    get_condition_control_percent_modifier,    # Control loss rate; no rule reads it yet
+    severity_at_build_rate,        # The build rate arithmetic: (amount, percent) -> amount gained
+    scaled_check_penalty,          # The penalty arithmetic: (value, percent) -> value
+    has_condition_property,        # Does an active condition (or its current stage) carry a named Property
 
     # Treatment (player surface)
     get_treatment_candidates,    # Discover which treatments can target which effects
@@ -295,6 +299,58 @@ seam: a permanent condition (e.g. a species benefit condition, see
 `ConditionCheckModifier` for the resist check type raises the target's roll —
 "math, not a boolean," per ADR-0073's tenet extended to the condition-application
 axis.
+
+### A card's percent on a condition (#5381) [BUILT & WIRED]
+
+A card can change two things about one condition for the character who holds the card:
+how fast the condition builds, and how hard its check penalties land. Both are percentage
+points, and percentages from several cards add before anything is scaled.
+
+**The lever names its condition by a link.** A lever is a `ModifierTarget` in one of the
+three condition percent categories (`CONDITION_PERCENT_CATEGORY_NAMES` in
+`world/mechanics/constants.py`: `condition_intensity_percent` for the build rate,
+`condition_penalty_percent`, `condition_control_percent`) whose `target_condition` FK is
+the `ConditionTemplate`. The target's name plays no part, so renaming a condition keeps
+its lever. A condition has at most one target in each category (a partial unique
+constraint), `clean()` requires the link in these categories and refuses it in every
+other, and the Required content row `condition-percent-targets-linked` lists a target
+with no link. `ModifierTarget.get_for_condition(category_name, condition_id)` answers
+from a cached map, so a condition nobody wrote a lever for costs no query. The total is
+`get_modifier_total` on that target, the walk every lever uses.
+
+**Build rate.** `_built_severity(target, condition, amount)` scales an amount of severity
+by the bearer's total, and three functions call it, each once for one gain:
+`apply_condition` and `bulk_apply_conditions` for an application, and
+`advance_condition_severity` for a later gain. Every caller of those three is therefore
+scaled, and nothing is scaled twice (`imbibe` applies the first dose and advances each
+later one). `decay_condition_severity` never reads it. The result rounds up
+(`severity_at_build_rate`), the rule a resisted share already follows, so a gain at any
+rate above -100 lands at 1 or more. At a total of -100 or lower the gain is 0: an
+application fires no `CONDITION_PRE_APPLY`, rolls no resist, makes no instance and
+returns `success=False` with `message="does not build"`, and an advance adds nothing.
+A bearer with no character sheet has no cards and takes the full amount.
+
+A caller that sets the severity to an exact value worked out elsewhere passes
+`apply_build_rate=False` to `apply_condition` or `advance_condition_severity`. No caller
+passes it today. The callers that move a condition toward a value held in another
+counter (hunger, sunlight, a place's stage, the corruption condition, a covenant rite's
+buff, a compulsion) are scaled like every other, which changes nothing until staff give
+one of those conditions a build rate lever; a lever there would make the condition
+overshoot the value it mirrors. Severity written without those three functions is not
+scaled: the first corruption instance and the Soul Tether Active instance (created
+directly), Frailty's later growth with age (`world/vitals/aging.py`; its first
+application goes through `apply_condition` and is scaled), and each step of a fall
+(`world/areas/positioning/plummet.py`).
+
+**Penalty.** `_check_modifier_for_target` scales each check penalty a condition gives its
+bearer by the bearer's penalty percent for that condition (`scaled_check_penalty`): -50
+halves it, +100 doubles it, and -100 or lower leaves none. A bonus the condition gives is
+never scaled and a penalty never turns into a bonus. The roll's breakdown shows the
+scaled number. The percent is read once per condition instance, and only for an instance
+that reaches the check being rolled.
+
+**Control.** `get_condition_control_percent_modifier` finds its lever by the same link.
+No rule reads it yet.
 
 ### Damage Interactions (#2018)
 
@@ -839,7 +895,10 @@ PROTECT.
 
 ## Design Principles
 
-- **Everything is math**: No binary immunity. Intensity - Resistance = Net Value.
+- **Everything is math**: No binary immunity. Intensity - Resistance = Net Value. A
+  character a condition never lands on (#5381) is still math: her build rate for it totals
+  -100 or lower, so every gain comes to 0, and a card worth +50 on the same condition
+  brings the gains back at half. No flag on the character or the condition says "immune".
 - **Bidirectional modifiers**: Conditions can be good or bad depending on context.
 - **Abstract base effects**: `ConditionOrStageEffect` uses mutually exclusive FKs for condition-level vs stage-specific effects.
 - **Batch queries**: Views aggregate effects in 3 queries instead of N per condition type.

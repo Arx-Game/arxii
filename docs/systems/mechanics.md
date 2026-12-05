@@ -52,7 +52,7 @@ from world.mechanics.types import (
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `ModifierCategory` | Broad groupings for modifier targets (stat, magic, affinity, resonance, goal, etc.) | `name` (unique), `description`, `display_order` |
-| `ModifierTarget` | Unified registry of all things that can be modified; replaces separate Affinity, Resonance, GoalDomain models | `name`, `category` (FK ModifierCategory), `description`, `display_order`, `is_active`, `target_trait` (FK Trait, nullable), `target_being` (FK WorshippedBeing, nullable, #4333 favor categories), `target_check_category` (FK CheckCategory, nullable) and `target_scope_check_type` (FK CheckType, nullable), the `botch_immunity` category's scope, exactly one set (#4386), `affiliated_affinity` (self FK), `opposite` (self OneToOne), `resonance_affinity` (ResonanceAffinity), `spent_at_creation` (bool, default False, #5206: a bonus used up inside character creation, which the Bonuses band leaves out) |
+| `ModifierTarget` | Unified registry of all things that can be modified; replaces separate Affinity, Resonance, GoalDomain models | `name`, `category` (FK ModifierCategory), `description`, `display_order`, `is_active`, `target_trait` (FK Trait, nullable), `target_being` (FK WorshippedBeing, nullable, #4333 favor categories), `target_check_category` (FK CheckCategory, nullable) and `target_scope_check_type` (FK CheckType, nullable), the `botch_immunity` category's scope, exactly one set (#4386), `target_condition` (FK ConditionTemplate, nullable, SET_NULL; the condition a build rate, control or penalty percent is for, required in the three condition percent categories and refused elsewhere, one target per category and condition, #5381), `affiliated_affinity` (self FK), `opposite` (self OneToOne), `resonance_affinity` (ResonanceAffinity), `spent_at_creation` (bool, default False, #5206: a bonus used up inside character creation, which the Bonuses band leaves out) |
 
 ### Per-Character Data
 
@@ -349,6 +349,7 @@ bonus once (`covenant_role_base_total`) instead of once per equipped item. See
 | `income` / `reputation_gain` / `relationship_gain` / `comfort` / `fatigue_cost` | The category's own name; `reputation_gain` also `reputation_gain_society` and `reputation_gain_organization` | The five levers (#4394); see "Levers" |
 | `disguise_sight` | `mundane`, `magical` (one per `DisguiseKind` value) | Sight through a mask (#4396, a check bonus since #5337); see "Levers" |
 | `self_teaching` | `self_teaching` | Teaching herself magical skills (#5326); see "Levers" |
+| `condition_intensity_percent` / `condition_penalty_percent` / `condition_control_percent` | Staff-named, one per condition in each category; the name is never matched | `target_condition` names the condition (#5381). Build rate scales every gain of the condition's severity, penalty scales each check penalty it gives; control has no reader yet. See `conditions.md` "A card's percent on a condition" |
 | `botch_immunity` | Staff-named, one per scope (for example `Exploration botch immunity`) | `target_check_category` or `target_scope_check_type`, exactly one (#4386); a positive total means the character cannot botch at checks in that scope. See `checks.md` "Niche botch immunity" |
 
 ## Levers (#4394)

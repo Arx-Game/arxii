@@ -7708,6 +7708,7 @@ Field+Granary/crop) are split to `needs-design` follow-up issues.
 ### Mechanics
 Unified modifier system — categories, types, sources, and per-character modifier values.
 
+- **Condition percent targets (#5381):** the `condition_intensity_percent` (build rate), `condition_penalty_percent` and `condition_control_percent` categories (`CONDITION_PERCENT_CATEGORY_NAMES`); `ModifierTarget.target_condition` (FK `ConditionTemplate`, SET_NULL) names the condition, required in those categories and refused elsewhere (`clean()`, one target per category and condition); `ModifierTarget.get_for_condition(category_name, condition_id)` (cached). Readers in `world.conditions.services`: `get_condition_build_rate_percent_modifier`, `get_condition_penalty_percent_modifier`, `get_condition_control_percent_modifier` (each `(character_sheet, condition)`), applied by `_built_severity` in `apply_condition`, `bulk_apply_conditions` and `advance_condition_severity` (opt out with `apply_build_rate=False`) and by `_check_modifier_for_target`. Required content row `condition-percent-targets-linked`. See `conditions.md` "A card's percent on a condition".
 - **Botch immunity targets (#4386, ADR-4386):** the `botch_immunity` category; `ModifierTarget.target_check_category` (FK `CheckCategory`) and `target_scope_check_type` (FK `CheckType`), exactly one set on such a target and neither elsewhere (`clean()`, a unique constraint per scope); `ModifierTarget.botch_immunity_targets_for(check_type)` (cached, the active targets for a check's type or category). The `ModifierTarget` admin shows the scope fields and lists every authored grantor. See `mechanics.md` "Levers" and `checks.md` "Niche botch immunity".
 - **Maneuver effects (#4783, ADR-4783-A):** `ManeuverEffect` (`key`, `base_value`, `notes`; twelve
   fixed rows, admin edit-only) holds each combat maneuver's numbers (Charge to hit, damage and
@@ -11491,6 +11492,10 @@ combat, poison, spells, exhaustion, and any damage source.
     `WakeAction`/`wake`.
   - `perceives_dreamside(sheet)`, `get_dream_room()` — unconscious perception relocates to the
     liminal dream room (web room-state, look, `message_location` skip); dead ghosts stay waking-side.
+    A Sleeping character is dreamside only while an active condition carries the
+    `opens_dreamside` property (`OPENS_DREAMSIDE_PROPERTY_NAME`; #5381, read through
+    `world.conditions.services.has_condition_property(target, property_name)`); Required content
+    row `opens-dreamside-property`.
   - `_mark_dead` stamps `died_in_scene` + delivers `death_condolence_body` (character msg +
     `character_died` WS frame). Ghost interlude: `DEAD_ALLOWED_ACTION_KEYS` whitelist in
     `Action.check_availability`; `GhostWindowPrerequisite` bounds emit/pose (death scene / IC day).

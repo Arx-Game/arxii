@@ -179,7 +179,27 @@ sum over their active conditions; see **Feeding Condition** in the combat glossa
 condition feeds only at a stage that sets it, so a stageless emotion gets a stage. Only a
 success or a choice may give one: a surge band on a failed roll may not carry it.
 _Avoid_: emotion intensity percent (the deleted `get_condition_intensity_percent_modifier`),
-rage, mood.
+rage, mood. Not the build rate below, whose category is named `condition_intensity_percent`.
+
+**Build rate** (#5381):
+A character's percent on how fast one condition builds on her: the total of her modifiers on
+the `condition_intensity_percent` target linked to that condition. It scales every amount of
+severity the condition gains through `apply_condition`, `bulk_apply_conditions` and
+`advance_condition_severity`, once, rounding up; decay is never scaled. A total of -100 or
+lower means the condition gains nothing on her and never lands, which is how a card makes a
+character one a condition never lands on while "Everything is math" stays true.
+_Avoid_: immunity flag, resistance (that is damage types), intensity (that is combat's
+per-round number above).
+
+**Penalty percent** (#5381):
+A character's percent on the check penalties one condition gives her: the total on the
+`condition_penalty_percent` target linked to that condition. -50 halves each penalty, -100 or
+lower leaves none; a bonus is never scaled.
+
+**Condition percent target** (#5381):
+A `ModifierTarget` in the build rate, penalty or control category. It names its condition
+through `target_condition`, never by sharing its name, so a renamed condition keeps its lever.
+_Avoid_: matching a lever to a condition by name.
 
 **Designation / designated condition** (#4122, #4739):
 A nullable FK on a config singleton that says which `ConditionTemplate` *is* a condition the

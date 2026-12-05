@@ -153,7 +153,9 @@ free roll per combat round. Dying (active Bleeding Out) blocks waking. Surface: 
 **Dreamside perception:** while Unconscious, `perceives_dreamside` is True and the player's view
 relocates to the liminal dream room (`get_dream_room`) — web room-state push, room-target look,
 and `message_location` broadcasts all honor it. The dead are never dreamside (ghosts watch the
-waking room). The dream realm proper replaces the placeholder room (#2290).
+waking room). The dream realm proper replaces the placeholder room (#2290). A Sleeping character
+is dreamside only while she holds an active condition carrying the `opens_dreamside` property
+(`OPENS_DREAMSIDE_PROPERTY_NAME`, #5381); plain sleep leaves her perception in the waking room.
 
 ### Death off-ramp (#2287, ADR-0131)
 
