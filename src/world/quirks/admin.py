@@ -1,8 +1,11 @@
 """Django admin configuration for personality quirks and reveries (#5381)."""
 
 from django.contrib import admin
+from django.db.models import QuerySet
+from django.http import HttpRequest
 
-from world.quirks.models import Quirk, QuirkConfig, ReverieEarning, ReveriePool
+from world.quirks.models import Quirk, QuirkConfig, ReverieEarning, ReveriePool, TaggedCheck
+from world.quirks.readers import records_staff_may_read
 
 
 @admin.register(Quirk)
@@ -53,6 +56,62 @@ class ReverieEarningAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         """Rows are written by ``earn_reverie`` only."""
+        return False
+
+
+@admin.register(TaggedCheck)
+class TaggedCheckAdmin(admin.ModelAdmin):
+    """The record of each roll, or interaction with no roll, a player said was about a
+    goal, a like or a hang-up (#5381).
+
+    Rows play writes: staff inspect them, and nobody adds, edits or deletes one by hand,
+    as with the play rows in the magic admin. A hand-made row would count as a use of an
+    entry, draw on the day's goal bonus and be read by the weekly rewards.
+
+    The list holds the records staff may read and no others: a record on a very private
+    interaction, or on a pose its writer deleted, is its player's alone (call 89), and
+    ``records_staff_may_read`` is the filter the record API applies to staff too. The
+    player's note shows on a record's own page, as the API sends it to staff; it is not a
+    list column and is not searched.
+    """
+
+    list_display = [
+        "id",
+        "character",
+        "goal",
+        "quirk",
+        "check_type",
+        "outcome",
+        "goal_bonus",
+        "reverie_spent",
+        "development_settled",
+        "created_at",
+    ]
+    list_filter = ["reverie_spent", "development_settled", "quirk__kind", "outcome"]
+    search_fields = ["character__character__db_key", "goal__title", "quirk__name"]
+    list_select_related = ["character", "goal", "quirk", "check_type", "outcome"]
+    raw_id_fields = [
+        "character",
+        "goal",
+        "quirk",
+        "consequence_outcome",
+        "check_type",
+        "interaction",
+        "recorded_act",
+        "game_week",
+    ]
+    date_hierarchy = "created_at"
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[TaggedCheck]:
+        return super().get_queryset(request).filter(records_staff_may_read())
+
+    def has_add_permission(self, request: HttpRequest) -> bool:  # noqa: ARG002
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: object = None) -> bool:  # noqa: ARG002
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: object = None) -> bool:  # noqa: ARG002
         return False
 
 

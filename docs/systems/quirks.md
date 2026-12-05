@@ -557,6 +557,19 @@ now. Staff read any character's record (`?character=<sheet id>` narrows to one),
 record on a very private interaction, or on one whose pose its writer has since deleted,
 which is the player's alone. Nobody else reads a record. The note has no telnet verb.
 
+### Admin
+
+`world/quirks/admin.py` registers `Quirk`, `ReveriePool`, `ReverieEarning`, `QuirkConfig`
+and `TaggedCheck`. The tagged check list is read-only: nobody adds, edits or deletes a
+record by hand, because a hand-made row would count as a use of an entry, draw on the
+day's goal bonus and be read by the weekly rewards. It lists the records staff may read
+and no others. `readers.records_staff_may_read()` is the one filter, and the record API
+applies it to staff too, so a record on a very private interaction, or on a pose its
+writer deleted, never shows there. The list filters by reverie spent, development
+settled, the quirk's kind and the result tier, and searches the character's name, the
+goal's title and the quirk's name. The player's note shows on a record's own page, as the
+API sends it to staff. It is not a list column and is not searched.
+
 ### The sheet
 
 `GET /api/character-sheets/{id}/` carries three keys for these:

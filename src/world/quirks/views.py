@@ -16,6 +16,7 @@ from web.api.mixins import CharacterContextMixin
 from world.quirks.check_context import set_tagged_check_note
 from world.quirks.filters import QuirkFilterSet, TaggedCheckFilterSet
 from world.quirks.models import Quirk, TaggedCheck
+from world.quirks.readers import records_staff_may_read
 from world.quirks.serializers import (
     QuirkCreateSerializer,
     QuirkListSerializer,
@@ -27,7 +28,6 @@ from world.quirks.serializers import (
 )
 from world.quirks.services import reverie_limit, reveries_held
 from world.quirks.types import QuirkError
-from world.scenes.constants import InteractionVisibility
 from world.secrets.entry_visibility import rumor_levels
 
 if TYPE_CHECKING:
@@ -205,14 +205,8 @@ class TaggedCheckViewSet(
         own = Q(character_id=self._own_sheet_id())
         if not self.request.user.is_staff:
             return rows.filter(own)
-        # Staff: everything but the records that are their player's alone. A record that
-        # was linked to an interaction and has lost it (the writer deleted the pose) can
-        # no longer say whether it was very private, so it is treated as if it was.
-        readable_by_staff = Q(interaction_timestamp__isnull=True) | (
-            Q(interaction__isnull=False)
-            & ~Q(interaction__visibility=InteractionVisibility.VERY_PRIVATE)
-        )
-        return rows.filter(own | readable_by_staff)
+        # Staff: everything but the records that are their player's alone.
+        return rows.filter(own | records_staff_may_read())
 
     @extend_schema(request=TaggedCheckNoteSerializer, responses=TaggedCheckSerializer)
     def partial_update(self, request: Request, pk: int | None = None) -> Response:

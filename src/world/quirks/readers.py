@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.db.models import Q
+
 from world.quirks.constants import EntryKind
 from world.quirks.types import CheckContextPayload, EntryTagPayload
 from world.scenes.constants import InteractionVisibility
@@ -84,4 +86,20 @@ def check_context_payload(
     )
 
 
-__all__ = ["check_context_payload", "entry_tags"]
+def records_staff_may_read() -> Q:
+    """The filter for the tagged checks staff may read (call 89): every record but the
+    ones that are their player's alone.
+
+    A record on a very private interaction is the player's alone. A record that was
+    linked to an interaction and has lost it (the writer deleted the pose) can no longer
+    say whether it was very private, so it is treated as if it was. A record that never
+    had an interaction has nothing to hide. Used by the record API and by the admin, so
+    the two cannot disagree.
+    """
+    return Q(interaction_timestamp__isnull=True) | (
+        Q(interaction__isnull=False)
+        & ~Q(interaction__visibility=InteractionVisibility.VERY_PRIVATE)
+    )
+
+
+__all__ = ["check_context_payload", "entry_tags", "records_staff_may_read"]
