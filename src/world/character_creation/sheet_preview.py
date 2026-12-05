@@ -1355,9 +1355,13 @@ def _goals(plan: _Plan) -> list[GoalEntry]:
                 ordinal=row.ordinal,
                 points=row.points,
                 status=GoalStatus.ACTIVE,
-                **row.visibility.as_draft_keys(),
+                visibility=seen_by["visibility"],
+                is_shareable=seen_by["is_shareable"],
+                public_reach=seen_by["public_reach"],
+                secret_level=seen_by["secret_level"],
             )
             for row in draft_goal_rows(plan.draft)
+            for seen_by in (row.visibility.as_draft_keys(),)
         ),
         key=lambda goal: (goal["horizon"], goal["ordinal"]),
     )
@@ -1376,9 +1380,13 @@ def _quirks(plan: _Plan) -> list[QuirkEntry]:
             name=row.name,
             description=row.description,
             status=QuirkStatus.ACTIVE,
-            **row.visibility.as_draft_keys(),
+            visibility=seen_by["visibility"],
+            is_shareable=seen_by["is_shareable"],
+            public_reach=seen_by["public_reach"],
+            secret_level=seen_by["secret_level"],
         )
         for row in draft_quirk_rows(plan.draft)
+        for seen_by in (row.visibility.as_draft_keys(),)
     ]
     # A stable sort: the sheet reads quirks by kind and then by id, the order made.
     return sorted(rows, key=lambda quirk: quirk["kind"])

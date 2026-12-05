@@ -1525,9 +1525,13 @@ def _build_goals(sheet: CharacterSheet) -> list[GoalEntry]:
             ordinal=goal.ordinal,
             points=goal.points,
             status=goal.status,
-            **visibility_keys_of(goal, levels),
+            visibility=seen_by["visibility"],
+            is_shareable=seen_by["is_shareable"],
+            public_reach=seen_by["public_reach"],
+            secret_level=seen_by["secret_level"],
         )
         for goal in goals
+        for seen_by in (visibility_keys_of(goal, levels),)
     ]
 
 
@@ -1543,9 +1547,13 @@ def _build_quirks(sheet: CharacterSheet) -> list[QuirkEntry]:
             name=quirk.name,
             description=quirk.description,
             status=quirk.status,
-            **visibility_keys_of(quirk, levels),
+            visibility=seen_by["visibility"],
+            is_shareable=seen_by["is_shareable"],
+            public_reach=seen_by["public_reach"],
+            secret_level=seen_by["secret_level"],
         )
         for quirk in quirks
+        for seen_by in (visibility_keys_of(quirk, levels),)
     ]
 
 

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from django.db import models, transaction
 from django.db.models import ProtectedError, Q
@@ -52,6 +52,20 @@ VISIBILITY_KEYS: tuple[str, ...] = (
     PUBLIC_REACH_KEY,
     SECRET_LEVEL_KEY,
 )
+
+
+class EntryVisibilityKeys(TypedDict):
+    """Who can see an entry, as the API, the sheet and a draft spell it.
+
+    ``visibility`` is an ``EntryVisibility`` value and ``public_reach`` a ``PublicReach``
+    value (blank while private). ``secret_level`` is a ``SecretLevel`` value for a rumor
+    and None for anything else.
+    """
+
+    visibility: str
+    is_shareable: bool
+    public_reach: str
+    secret_level: int | None
 
 
 class EntryVisibilityError(Exception):
@@ -184,15 +198,15 @@ class VisibilityChoice:
     def is_rumor(self) -> bool:
         return self.visibility == EntryVisibility.PUBLIC and self.public_reach == PublicReach.RUMOR
 
-    def as_draft_keys(self) -> dict[str, object]:
+    def as_draft_keys(self) -> EntryVisibilityKeys:
         """The choice as the four keys a draft stores and the sheet shows
         (JSON-serializable). ``secret_level`` is None for anything but a rumor."""
-        return {
-            VISIBILITY_KEY: str(self.visibility),
-            IS_SHAREABLE_KEY: self.is_shareable,
-            PUBLIC_REACH_KEY: str(self.public_reach),
-            SECRET_LEVEL_KEY: int(self.secret_level) if self.is_rumor else None,
-        }
+        return EntryVisibilityKeys(
+            visibility=str(self.visibility),
+            is_shareable=self.is_shareable,
+            public_reach=str(self.public_reach),
+            secret_level=int(self.secret_level) if self.is_rumor else None,
+        )
 
 
 PRIVATE_CHOICE = VisibilityChoice()
@@ -278,19 +292,19 @@ def rumor_levels(entries: Iterable[VisibleEntry]) -> dict[int, int]:
     return dict(Secret.objects.filter(pk__in=secret_ids).values_list("pk", "level"))
 
 
-def visibility_keys_of(entry: VisibleEntry, levels: Mapping[int, int]) -> dict[str, object]:
+def visibility_keys_of(entry: VisibleEntry, levels: Mapping[int, int]) -> EntryVisibilityKeys:
     """The entry's visibility as the API sends it to its own player.
 
     ``levels`` is ``rumor_levels`` of the list the entry is in. ``secret_level`` is None
     for anything but a rumor that has its secret.
     """
     level = levels.get(entry.rumor_secret_id) if entry.is_rumor else None
-    return {
-        VISIBILITY_KEY: entry.visibility,
-        IS_SHAREABLE_KEY: entry.is_shareable,
-        PUBLIC_REACH_KEY: entry.public_reach,
-        SECRET_LEVEL_KEY: level,
-    }
+    return EntryVisibilityKeys(
+        visibility=entry.visibility,
+        is_shareable=entry.is_shareable,
+        public_reach=entry.public_reach,
+        secret_level=level,
+    )
 
 
 def _author_persona(sheet: CharacterSheet) -> Persona | None:
