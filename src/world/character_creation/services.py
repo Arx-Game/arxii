@@ -2259,6 +2259,12 @@ def _create_distinctions(character: ObjectDB, draft: CharacterDraft) -> None:
     _create_distinction_modifiers_bulk(
         character.sheet_data, created_distinctions, asset_names=asset_names
     )
+    # #5381: a card may give a condition from the moment it is held (Somehow Always
+    # Spotless). ``grant_distinction`` does the same for a card gained in play.
+    from world.distinctions.services import apply_granted_condition  # noqa: PLC0415
+
+    for char_dist in created_distinctions:
+        apply_granted_condition(character.sheet_data, char_dist.distinction)
 
     _mint_distinction_secrets(created_distinctions, _secret_distinction_ids(entries_by_id, marks))
     _write_cover_stories(character.sheet_data, draft, marks, created_distinctions)

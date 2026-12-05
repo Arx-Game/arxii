@@ -149,6 +149,24 @@ def check_distinction_exclusions(character: CharacterSheet, distinction: Distinc
             raise DistinctionExclusionError(msg)
 
 
+def apply_granted_condition(character: CharacterSheet, distinction: Distinction) -> None:
+    """Give ``character`` the condition ``distinction`` gives its holder, once (#5381).
+
+    ``Distinction.granted_condition`` (Somehow Always Spotless gives Spotless). Called when
+    a character gains the card: by ``grant_distinction`` for a new holder and by character
+    creation's finalize for each card of the draft. A card that gives no condition costs
+    nothing, and a second call leaves the one instance (``apply_condition_once``). How long
+    it lasts is the condition's own setting. No removal path takes it away:
+    ``remove_distinction``, ``delete_character_distinction`` and the staff removal leave
+    the condition on the character.
+    """
+    if distinction.granted_condition_id is None:
+        return
+    from world.conditions.services import apply_condition_once  # noqa: PLC0415
+
+    apply_condition_once(character.character, distinction.granted_condition)
+
+
 def grant_distinction(
     character: CharacterSheet,
     distinction: Distinction,
@@ -172,7 +190,8 @@ def grant_distinction(
 
     Internally: mutual/variant exclusion check (raises ``DistinctionExclusionError``) ->
     branch on existing ``CharacterDistinction`` -> create
-    (``world.mechanics.services.create_distinction_modifiers``) or bump-and-recalculate
+    (``world.mechanics.services.create_distinction_modifiers``, then the condition the
+    card gives, #5381 ``apply_granted_condition``) or bump-and-recalculate
     (``update_distinction_rank``) -> narrate via ``send_narrative_message`` -> return the row.
 
     This is the only writer of ``CharacterDistinction`` outside CG finalization and Django
@@ -207,6 +226,7 @@ def grant_distinction(
             )
             create_distinction_modifiers(char_distinction)
             refresh_comfort_lever(char_distinction)
+            apply_granted_condition(character, distinction)
             is_new = True
         else:
             new_rank = min(existing.rank + 1, distinction.max_rank) if rank is None else rank

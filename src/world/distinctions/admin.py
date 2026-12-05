@@ -107,7 +107,7 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     list_filter = ["category", "is_active"]
     search_fields = ["name", "slug", "description"]
     prepopulated_fields = {"slug": ("name",)}
-    autocomplete_fields = ["category", "parent_distinction"]
+    autocomplete_fields = ["category", "parent_distinction", "granted_condition"]
     filter_horizontal = ["tags", "mutually_exclusive_with"]
     inlines = [
         DistinctionEffectInline,
@@ -147,6 +147,17 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
             },
         ),
         ("Status", {"fields": ("is_active",)}),
+        (
+            "Condition given",
+            {
+                "fields": ("granted_condition",),
+                "description": (
+                    "A condition the character has from the moment they gain this card "
+                    "(#5381). It is applied once and stays when the card is removed."
+                ),
+                "classes": ("collapse",),
+            },
+        ),
         (
             "Final Touches",
             {

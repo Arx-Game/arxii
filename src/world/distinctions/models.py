@@ -264,6 +264,22 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=False,
         help_text="The card is a person: the player names them when picking it.",
     )
+    # A condition the card gives (#5381, Somehow Always Spotless: "comes out of character
+    # creation with the Spotless condition ... It never fades and nothing removes it").
+    # Applied once when the character gains the card, at creation's finalize and by
+    # ``grant_distinction`` (``world.distinctions.services.apply_granted_condition``). How
+    # long it lasts is the condition's own setting. Losing the card leaves the condition.
+    granted_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="granting_distinctions",
+        help_text=(
+            "A condition the character has from the moment they gain this card. Author it "
+            "as permanent for one that never fades. Removing the card leaves it."
+        ),
+    )
 
     objects = DistinctionManager()
 

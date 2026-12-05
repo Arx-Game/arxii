@@ -1188,6 +1188,25 @@ def _never_built_result() -> ApplyConditionResult:
     )
 
 
+def apply_condition_once(target: "ObjectDB", condition: ConditionTemplate) -> None:  # noqa: OBJECTDB_PARAM
+    """Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.
+
+    For a condition something gives a character for good: a species gift's drawback or
+    benefit (``world.species.services.provision_species_gifts``) and the condition a card
+    gives (#5381, ``world.distinctions.services.apply_granted_condition``). Calling it
+    again is a no-op, so a finalize run twice or a card granted twice leaves one instance.
+    How long the condition lasts is the template's own setting; staff author a lasting one
+    as permanent with no decay.
+    """
+    already_applied = ConditionInstance.objects.filter(
+        target=target,
+        condition=condition,
+        resolved_at__isnull=True,
+    ).exists()
+    if not already_applied:
+        apply_condition(target, condition)
+
+
 @transaction.atomic
 def apply_condition(  # noqa: PLR0913
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from world.conditions.services import (
     advance_condition_severity,
     apply_condition,
+    apply_condition_once,
     decay_condition_severity,
     has_condition,
     remove_condition,
@@ -232,20 +233,6 @@ def species_innate_distinction_ids(species) -> set[int]:
     )
 
 
-def _apply_permanent_condition_once(character, condition) -> None:
-    """Apply *condition* to *character* once, idempotently (drawback/benefit conditions)."""
-    from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.conditions.services import apply_condition  # noqa: PLC0415
-
-    already_applied = ConditionInstance.objects.filter(
-        target=character,
-        condition=condition,
-        resolved_at__isnull=True,
-    ).exists()
-    if not already_applied:
-        apply_condition(character, condition)
-
-
 def _grant_species_distinction_once(sheet, distinction) -> None:
     """Mint *distinction* on the sheet as a species-forced drawback, idempotently.
 
@@ -324,9 +311,9 @@ def provision_species_gifts(
         )
         minted.append(cg)
         if grant.drawback_condition_id is not None:
-            _apply_permanent_condition_once(sheet.character, grant.drawback_condition)
+            apply_condition_once(sheet.character, grant.drawback_condition)
         if grant.benefit_condition_id is not None:
-            _apply_permanent_condition_once(sheet.character, grant.benefit_condition)
+            apply_condition_once(sheet.character, grant.benefit_condition)
         if grant.drawback_distinction_id is not None:
             _grant_species_distinction_once(sheet, grant.drawback_distinction)
     return minted
