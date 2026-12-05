@@ -683,15 +683,20 @@ def revealable_detail_keys(
     """The detail keys a look could still turn up. Empty means there is nothing to reveal.
 
     Server side only: sending the keys to a viewer would say that something is hidden.
-    A hidden Mage Scar counts.
+    A hidden Mage Scar counts, and so does a hidden marking.
     """
+    from world.forms.services.markings import revealable_marking_keys  # noqa: PLC0415
     from world.magic.services.sight_reading import revealable_scar_keys  # noqa: PLC0415
 
     face = persona or _active_persona(sheet)
     appearance = _view(sheet, face, shows=lambda _key: True, through_clothing=False)
-    return revealable_scar_keys(sheet, persona=face) | frozenset(
-        [line.key for line in appearance.box if line.real]
-        + [line.key for line in appearance.oddities if line.revealed]
+    return (
+        revealable_scar_keys(sheet, persona=face)
+        | revealable_marking_keys(sheet, persona=face)
+        | frozenset(
+            [line.key for line in appearance.box if line.real]
+            + [line.key for line in appearance.oddities if line.revealed]
+        )
     )
 
 

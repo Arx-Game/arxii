@@ -20,7 +20,9 @@ from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
-from world.forms.models import DetailsBox, LookOutcomeAward, LookResult
+from world.forms.constants import MarkingKind
+from world.forms.models import DetailsBox, HiddenFeature, LookOutcomeAward, LookResult
+from world.forms.services.markings import grant_marking
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     EquippedItemFactory,
@@ -55,6 +57,7 @@ REAL = "<real species>"
 CLAIMED = "<claimed species>"
 SCAR_EYE = "<scar eye line>"
 SCAR_SIGHT = "<scar sight line>"
+MARKING = "<hidden marking>"
 SIGHT_TECHNIQUE = "<placeholder sight>"
 AURA = "Primal (most), Abyssal (a fifth)."
 
@@ -114,6 +117,19 @@ class GlanceAndLookJourneyTests(_LookCase):
         data = self.web(self.wren, "glance", target_persona_id=self.mask.pk).detail.data
         [species] = [line for line in data["character_look"]["box"] if line["label"] == "Species"]
         self.assertEqual((species["value"], species["real"]), (CLAIMED, REAL))
+
+    def test_a_marking_the_mask_hides_is_found_by_a_good_look(self) -> None:
+        SceneFactory(room=self.room)
+        marking = grant_marking(
+            self.rook_sheet, body_region=BodyRegion.NECK, kind=MarkingKind.TATTOO, name=MARKING
+        )
+        box = DetailsBox.objects.get(persona=self.mask)
+        HiddenFeature.objects.create(box=box, marking=marking, how="<how>")
+        self.assertNotIn(MARKING, self.told("glance Rook"))
+
+        with force_every_check_outcome(self.success):
+            self.assertIn(f"({MARKING} (neck))", self.told("look Rook"))
+        self.assertEqual(LookResult.objects.count(), 1)
 
     def test_a_collar_covers_a_scar_in_look_glance_and_status(self) -> None:
         scar = ConditionTemplateFactory(
