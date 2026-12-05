@@ -1067,7 +1067,8 @@ class PlayPosesQueryBudgetTests(APITestCase):
         self._build_page(scene, reply_count=1)
         # ... 29->30 #5327, 30->32 #5373 (two roll Prefetches), 32->33 #5381 (the tagged
         # checks Prefetch).
-        with self.assertNumQueries(33):
+        # +1 by #5381: the pending action requests of the page's poses, one query a request.
+        with self.assertNumQueries(34):
             response = self.client.get(f"/api/play/poses/?conversation=scene:{scene.pk}")
         assert response.status_code == 200
         assert len(response.json()["results"]) == 6
@@ -1080,7 +1081,8 @@ class PlayPosesQueryBudgetTests(APITestCase):
         self._build_page(scene, reply_count=3)
         # ... 29->30 #5327, 30->32 #5373 (two roll Prefetches), 32->33 #5381 (the tagged
         # checks Prefetch).
-        with self.assertNumQueries(33):
+        # +1 by #5381: the pending action requests of the page's poses, one query a request.
+        with self.assertNumQueries(34):
             response = self.client.get(f"/api/play/poses/?conversation=scene:{scene.pk}")
         assert response.status_code == 200
         assert len(response.json()["results"]) == 6
@@ -1123,7 +1125,8 @@ class PlayPosesQueryBudgetTests(APITestCase):
         url = f"/api/play/poses/?conversation=scene:{scene.pk}"
         first = self.client.get(url)
         assert first.status_code == 200
-        with self.assertNumQueries(9):
+        # +1 by #5381: the pending action requests of the page's poses, one query a request.
+        with self.assertNumQueries(10):
             second = self.client.get(url)
         assert second.status_code == 200
         assert len(second.json()["results"]) == 6
@@ -1212,7 +1215,8 @@ class PlayPosesQueryBudgetTests(APITestCase):
         # (cached_selected_entry, paid once on a cold account).
         # ... 19->20 #5327, 20->22 #5373 (two roll Prefetches), 22->23 #5381 (the tagged
         # checks Prefetch).
-        with self.assertNumQueries(23):
+        # +1 by #5381: the pending action requests of the page's poses, one query a request.
+        with self.assertNumQueries(24):
             _, interactions = _rows(request, params={"conversation": f"scene:{scene.pk}"})
 
         pose_ids = {pose.pk for pose in poses}
