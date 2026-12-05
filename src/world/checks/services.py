@@ -24,6 +24,7 @@ from world.checks.modifier_values import (
     load_value_table,
 )
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
+from world.checks.outcome_tiers import lifted_outcome
 from world.checks.scale_config import CheckScaleConfig
 from world.checks.slide import CheckRoll, CheckStanding, resolve_standing
 from world.checks.types import (
@@ -86,6 +87,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
     breakdown: "ModifierBreakdown | None" = None,
+    outcome_lift: int = 0,
 ) -> CheckResult:
     """
     Main check resolution function.
@@ -101,6 +103,8 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     6. Roll 1-100, plus a fraction inside the face
     7. Apply rollmod: effective = max(1, min(100, roll + rollmod))
     8. Look up the outcome on the slid chart at the effective roll's position
+    8b. Apply outcome guarantees (``_apply_outcome_guarantees``), then the lift
+       (``outcome_lift``, #5381): the result moves up that many tiers
     9. Award check-based development points (#3039) via ``_award_check_development`` —
        the sole chokepoint for ``world.progression.services.skill_development
        .award_check_development``. Covers both the rolled path and the test-rig
@@ -154,6 +158,17 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             onto the returned ``CheckResult.breakdown`` on the rolled and the forced-outcome
             path and is read by nothing in the roll itself. ``None`` (the default) leaves
             ``CheckResult.breakdown`` ``None``.
+        outcome_lift: (#5381 ruling 36) how many tiers the result is lifted after it lands
+            and after the outcome guarantees: 1 when the roller spent a reverie on this
+            roll. The result moves to the next ``CheckOutcome`` above it by
+            ``success_level``, once per tier of lift, and stops at the top tier
+            (``world.checks.outcome_tiers.lifted_outcome``); it reads the whole tier table,
+            so a lift can leave the roll's chart. It applies on the rolled and the
+            forced-outcome path alike, and everything after it (development, the Legend
+            contribution, the returned ``CheckResult``) sees the lifted outcome. ``0`` (the
+            default) and anything below it lift nothing and run no query, byte-identical
+            to before. The caller decides whether a lift is owed and takes its cost; this
+            function only moves the result.
     """
     # Test-rig seam (NOT a production code path).
     from world.checks.test_helpers import _consume_forced_outcome, _record_capture  # noqa: PLC0415
@@ -181,6 +196,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             level_override=level_override,
             stat_override=stat_override,
             extra_traits=extra_traits,
+            outcome_lift=outcome_lift,
         )
         result.breakdown = breakdown
         _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
@@ -215,6 +231,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     outcome = _apply_outcome_guarantees(
         character, outcome, check_breakdown.chart, situation_ctx, check_type
     )
+    outcome = lifted_outcome(outcome, outcome_lift)
 
     result = _check_result(check_type, outcome, check_breakdown, effective_roll=effective_roll)
     result.breakdown = breakdown
@@ -336,6 +353,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
     skip_fashion: bool = False,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    outcome_lift: int = 0,
 ) -> CheckResult:
     """Run a check with all character modifiers gathered automatically.
 
@@ -373,6 +391,8 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
         extra_traits: (#4450) call-time skill terms; see :func:`perform_check`. Also
             forwarded to ``collect_check_modifiers`` so capability rows see the term
             traits as involved.
+        outcome_lift: (#5381) tiers the result is lifted after it lands; see
+            :func:`perform_check`. Passed straight through; 0 lifts nothing.
 
     Returns:
         CheckResult from perform_check.
@@ -393,6 +413,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
             stat_override=stat_override,
             extra_traits=extra_traits,
             breakdown=sheetless,
+            outcome_lift=outcome_lift,
         )
     breakdown = collect_check_modifiers(
         sheet,
@@ -415,6 +436,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
         stat_override=stat_override,
         extra_traits=extra_traits,
         breakdown=breakdown,
+        outcome_lift=outcome_lift,
     )
     # Lazy import: world.conditions.services imports this module at load time.
     from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
@@ -436,6 +458,7 @@ def _build_forced_check_result(  # noqa: PLR0913 - mirrors perform_check signatu
     level_override: int | None = None,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    outcome_lift: int = 0,
 ) -> CheckResult:
     """Build a synthetic CheckResult for the test-rig forced-outcome path.
 
@@ -446,7 +469,9 @@ def _build_forced_check_result(  # noqa: PLR0913 - mirrors perform_check signatu
     Outcome guarantees (#2536 slice 2, ``_apply_outcome_guarantees``) apply to
     forced outcomes too — the deterministic way tests exercise TIER_FLOOR /
     BOTCH_IMMUNITY (e.g. a forced botch through a botch-immune character's
-    check comes out a plain failure), not just the real dice-roll path.
+    check comes out a plain failure), not just the real dice-roll path. The lift
+    (``outcome_lift``, #5381) applies after them here as it does on a rolled check, so a
+    test forces a tier and reads the tier a reverie lifts it to.
     """
     breakdown = _compute_check_breakdown(
         character,
@@ -464,6 +489,7 @@ def _build_forced_check_result(  # noqa: PLR0913 - mirrors perform_check signatu
     outcome = _apply_outcome_guarantees(
         character, forced_outcome, breakdown.chart, situation_ctx, check_type
     )
+    outcome = lifted_outcome(outcome, outcome_lift)
     return _check_result(check_type, outcome, breakdown)
 
 

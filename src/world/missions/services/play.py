@@ -32,6 +32,7 @@ from django.utils import timezone
 
 from actions.types import WeightedConsequence
 from world.checks.display import describe_check
+from world.checks.outcome_tiers import nearest_tier_row
 from world.checks.types import ModifierBreakdown
 from world.missions.constants import (
     GROUP_VOTE_TIMEOUT_SECONDS,
@@ -665,10 +666,11 @@ def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, templat
 
     outcome_name = deed.outcome.name if deed.outcome_id else None
     if outcome_name is not None:
-        route = MissionOptionRoute.objects.filter(
-            option=presented.option,
-            outcome_tier__name=outcome_name,
-        ).first()
+        # The route the deed took: its tier's own, or for a tier above Critical Success
+        # with none, the nearest lower success tier's (#5381), as the resolution read it.
+        route = nearest_tier_row(
+            MissionOptionRoute.objects.filter(option=presented.option), deed.outcome
+        )
         if route is not None and route.outcome_text:
             return route.outcome_text
     outcome_clause = f" The outcome: {outcome_name}." if outcome_name else ""

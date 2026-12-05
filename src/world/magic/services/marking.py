@@ -21,6 +21,7 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, QuerySet, Sum
 from django.utils import timezone
 
+from world.checks.outcome_tiers import nearest_tier_row
 from world.magic.constants import GainSource
 from world.magic.exceptions import MarkError
 from world.magic.models import (
@@ -238,9 +239,11 @@ def mark_base_amount(act: RecordedAct, resonance: Resonance) -> int | None:
 
     The act's ``KindledDeedAward`` for its result tier times the earn share of the strength a
     situation reached for this resonance, or of the lowest strength when none suggested it,
-    rounded down and at least 1. None when the tier has no award row any more.
+    rounded down and at least 1. None when the tier has no award row any more. A tier
+    above Critical Success with no row reads the nearest lower success tier's (#5381), as
+    ``award_kindled_deeds`` did when it recorded the act.
     """
-    award = KindledDeedAward.objects.filter(outcome_tier=act.outcome).first()
+    award = nearest_tier_row(KindledDeedAward.objects.all(), act.outcome)
     if award is None:
         return None
     suggestion = act.suggestions.filter(resonance=resonance).select_related("strength").first()

@@ -64,11 +64,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
 from world.areas.services import area_subtree_pks
 from world.checks.models import Consequence
+from world.checks.outcome_tiers import nearest_tier_row
 from world.checks.outcome_utils import select_weighted
 from world.checks.services import compute_obstacle_rating, difficulty_points, perform_check
 from world.checks.theater import deliver_wheel
@@ -93,6 +95,7 @@ from world.missions.types import PresentedOption
 from world.narrative.services import send_narrative_message
 from world.predicates.describe import describe_leaf
 from world.predicates.predicates import CharacterPredicateContext, matched_leaves
+from world.traits.constants import LIFTED_OUTCOME_LEVELS
 from world.traits.models import CheckOutcome
 
 if TYPE_CHECKING:
@@ -379,9 +382,13 @@ def _auto_success_result(check_type: CheckType) -> CheckResult:
     capability simply wins (findings doc Q3). The synthesized result carries
     the top ``CheckOutcome`` (highest ``success_level``) and neutral roll
     fields so the unchanged routing/consequence pipeline keys on it exactly
-    like a real roll.
+    like a real roll. The two tiers above Critical Success (#5381) are left
+    out: a reverie's lift reaches them, and no route is written for them.
     """
-    top = CheckOutcome.objects.order_by("-success_level").first()
+    lifted_names = Q()
+    for name in LIFTED_OUTCOME_LEVELS:
+        lifted_names |= Q(name__iexact=name)
+    top = CheckOutcome.objects.exclude(lifted_names).order_by("-success_level").first()
     if top is None:
         raise ValueError(_ERR_NO_OUTCOME_TIERS)
     return CheckResult(
@@ -897,10 +904,14 @@ def _route_graded_outcome(  # noqa: PLR0913
     instead, once the deed exists (the deed carries the tier). No terminal
     reward lines are emitted for a counted deed (``is_terminal`` stays False).
     """
-    route = MissionOptionRoute.objects.filter(
-        option=option,
-        outcome_tier=outcome,
-    ).first()
+    routes = MissionOptionRoute.objects.filter(option=option)
+    # A tier above Critical Success with no route of its own takes the route of the
+    # nearest lower success tier (#5381); every other tier takes its own route or none.
+    route = (
+        nearest_tier_row(routes, outcome)
+        if outcome is not None
+        else routes.filter(outcome_tier=None).first()
+    )
     if route is None:
         msg = (
             f"CHECK option {option.pk} has no route for outcome "

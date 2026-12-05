@@ -21,6 +21,7 @@ from django.db import transaction
 from evennia.objects.models import ObjectDB
 
 from world.character_sheets.models import CharacterSheet
+from world.checks.outcome_tiers import nearest_tier_row
 from world.magic.models import FuryConfig, FuryDegreeShare, FuryTier, KindledStrengthTier
 
 if TYPE_CHECKING:
@@ -243,11 +244,13 @@ def fury_intensity_for(tier: FuryTier, bonus_percent: int, outcome: CheckOutcome
 
     ``floor(control_surrendered x StrainConfig.intensity_per_control_surrendered
     x (100 + give_in_bonus_percent) / 100 x intensity_percent / 100)``, floored
-    once at the end. An outcome with no ``FuryDegreeShare`` row (or no outcome) buys 0.
+    once at the end. An outcome with no ``FuryDegreeShare`` row (or no outcome) buys 0,
+    except that a tier above Critical Success with no row reads the nearest lower success
+    tier's (#5381).
     """
     if outcome is None or tier.control_surrendered <= 0:
         return 0
-    share = FuryDegreeShare.objects.filter(outcome_tier=outcome).first()
+    share = nearest_tier_row(FuryDegreeShare.objects.all(), outcome)
     if share is None or share.intensity_percent <= 0:
         return 0
     full = _full_trade(tier, rate=_trade_rate(), bonus_percent=bonus_percent)

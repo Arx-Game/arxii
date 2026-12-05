@@ -21,6 +21,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 
 from world.character_sheets.models import CharacterSheet
+from world.checks.outcome_tiers import nearest_tier_row, tiers_needing_a_row
 from world.checks.services import difficulty_points, perform_check_with_modifiers
 from world.magic.constants import (
     GainSource,
@@ -106,12 +107,14 @@ def _name(sheet: CharacterSheet) -> str:
 
 
 def outcome_tiers_without_a_sineating_award() -> QuerySet[CheckOutcome]:
-    """Every ``CheckOutcome`` with no ``SineatingOutcomeAward`` row.
+    """Every tier that needs a ``SineatingOutcomeAward`` row and has none.
 
     The roll can land on any tier, so one missing here leaves Sineating unready. The Required
-    content probe lists these by name; ``sineating_is_ready`` asks whether any exist.
+    content probe lists these by name; ``sineating_is_ready`` asks whether any exist. A tier
+    above Critical Success needs no row (#5381, ``tiers_needing_a_row``): with none of its
+    own it reads the nearest lower success tier's.
     """
-    return CheckOutcome.objects.exclude(
+    return tiers_needing_a_row().exclude(
         pk__in=SineatingOutcomeAward.objects.values("outcome_tier_id")
     )
 
@@ -455,7 +458,7 @@ def perform_sineating(
         )
         outcome = check.outcome
         award = (
-            SineatingOutcomeAward.objects.filter(outcome_tier=outcome).first()
+            nearest_tier_row(SineatingOutcomeAward.objects.all(), outcome)
             if outcome is not None
             else None
         )

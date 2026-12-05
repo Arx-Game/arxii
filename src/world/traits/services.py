@@ -8,7 +8,11 @@ content-fixture load populates `traits.trait`. See `STAT_TRAIT_DEFAULTS` in
 
 from __future__ import annotations
 
-from world.traits.constants import CANONICAL_OUTCOME_LEVELS, STAT_TRAIT_DEFAULTS
+from world.traits.constants import (
+    CANONICAL_OUTCOME_LEVELS,
+    LIFTED_OUTCOME_LEVELS,
+    STAT_TRAIT_DEFAULTS,
+)
 from world.traits.models import CheckOutcome, Trait
 
 
@@ -31,8 +35,12 @@ def ensure_check_outcome(name: str, success_level: int) -> CheckOutcome:
 
 
 def ensure_canonical_check_outcome(name: str) -> CheckOutcome:
-    """Return one of the five canonical tiers (``CANONICAL_OUTCOME_LEVELS``) at its level."""
-    return ensure_check_outcome(name, CANONICAL_OUTCOME_LEVELS[name])
+    """Return one of the five canonical tiers (``CANONICAL_OUTCOME_LEVELS``), or one of the
+    two above Critical Success (``LIFTED_OUTCOME_LEVELS``, #5381), at its level."""
+    level = CANONICAL_OUTCOME_LEVELS.get(name)
+    if level is None:
+        level = LIFTED_OUTCOME_LEVELS[name]
+    return ensure_check_outcome(name, level)
 
 
 def ensure_stat_trait(name: str) -> Trait:

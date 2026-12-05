@@ -2196,6 +2196,48 @@ class TestFuryTradeProbes(TestCase):
             FuryDegreeShareFactory(outcome_tier=ensure_canonical_check_outcome(name))
         self.assertTrue(_probe_for("fury-degree-shares").resolve(None).present)
 
+    def test_a_tier_above_critical_success_needs_no_share(self) -> None:
+        """#5381: a tier with no row reads the nearest lower success tier that has one."""
+        from world.magic.factories import FuryDegreeShareFactory
+        from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
+        from world.traits.services import ensure_canonical_check_outcome
+
+        for name in CANONICAL_OUTCOME_LEVELS:
+            FuryDegreeShareFactory(outcome_tier=ensure_canonical_check_outcome(name))
+        for name in LIFTED_OUTCOME_LEVELS:
+            ensure_canonical_check_outcome(name)
+        self.assertTrue(_probe_for("fury-degree-shares").resolve(None).present)
+
+
+class TestLiftedOutcomeTiersProbe(TestCase):
+    """The two tiers a reverie lifts a Critical Success to (#5381).
+
+    U-keep: the dashboard probe has no player path.
+    """
+
+    def test_reports_both_tiers_until_staff_add_them(self) -> None:
+        result = _probe_for("lifted-outcome-tiers").resolve(None)
+        self.assertFalse(result.present)
+        self.assertEqual(
+            result.missing,
+            ("Spectacular Success (success level 3)", "Inhumanly Successful (success level 4)"),
+        )
+
+    def test_a_row_at_the_wrong_level_is_reported(self) -> None:
+        from world.traits.factories import CheckOutcomeFactory
+
+        CheckOutcomeFactory(name="Spectacular Success", success_level=4)
+        CheckOutcomeFactory(name="Inhumanly Successful", success_level=4)
+        result = _probe_for("lifted-outcome-tiers").resolve(None)
+        self.assertEqual(result.missing, ("Spectacular Success (success level 3)",))
+
+    def test_present_when_both_are_at_their_levels_whatever_the_case(self) -> None:
+        from world.traits.factories import CheckOutcomeFactory
+
+        CheckOutcomeFactory(name="Spectacular success", success_level=3)
+        CheckOutcomeFactory(name="Inhumanly Successful", success_level=4)
+        self.assertTrue(_probe_for("lifted-outcome-tiers").resolve(None).present)
+
     def test_rate_reported_until_staff_set_it_above_zero(self) -> None:
         from decimal import Decimal
 
