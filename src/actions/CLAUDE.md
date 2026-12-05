@@ -35,8 +35,12 @@ They do not use the command system, dispatchers, or handlers.
 - **`definitions/`**: Concrete action implementations grouped by category
   (e.g. `alterations.py` — `ResolveAlterationAction`, key `"resolve_alteration"`,
   REGISTRY backend, `target_type=SELF`; resolves pending Mage Scars via library
-  template or scratch authoring. Shared by telnet `CmdMageScar` and the web
-  `PendingAlterationViewSet.resolve`, #1490;
+  template or scratch authoring, and takes the scar's `body_region` and `sight_text`
+  (#5403). Shared by telnet `CmdMageScar` (which sets the spot only) and the web
+  `PendingAlterationViewSet.resolve`, #1490. `SetScarLookAction` (key `"set_scar_look"`,
+  #5403) changes where a Mage Scar she bears sits and what a magical sight reads of it; kwargs
+  `scar_id` (the condition instance), `body_region`, `sight_text`. A value left out is kept and
+  a blank one goes back to the scar's own. Web only, through `MageScarViewSet`;
   `covenants.py`: the covenant lifecycle actions (a vow's focus picks are thread perks
   since #4458, bought through the thread perk service, not here);
   `ritual.py` — `PerformRitualAction`, key `"perform_ritual"`, the
@@ -47,10 +51,12 @@ They do not use the command system, dispatchers, or handlers.
   also carries `new_perks_open` and, when true, the line "New perks are open on this thread."
   (the same as `ImbueAction`, via `world.magic.services.perks.new_perks_open`, #4458);
   `thread_perks.py` (#4458): `BuyThreadPerkAction` (`"buy_thread_perk"`), `RefundThreadPerkAction`
-  (`"refund_thread_perk"`) and `RenameThreadPerkAction` (`"rename_thread_perk"`), REGISTRY,
+  (`"refund_thread_perk"`), `RenameThreadPerkAction` (`"rename_thread_perk"`) and
+  `ShowThreadPerkAction` (`"show_thread_perk"`, #5403: switches a held perk on or off for one of
+  the actor's personas; kwargs `holding_id`, `persona_id`, `shown`), REGISTRY,
   `target_type=SELF`, `category="magic"`. Kwargs are ids (`thread_id`, `perk_id`, `holding_id`)
-  plus `custom_name` and `custom_description`, so the web, telnet and REST callers pass the same
-  things. `OwnsThreadPrerequisite` and `OwnsHoldingPrerequisite` check the thread or holding is the
+  plus, on buy and rename, `custom_name`, `custom_description`, `custom_look_text` and
+  `custom_sight_text`, so the web, telnet and REST callers pass the same things. `OwnsThreadPrerequisite` and `OwnsHoldingPrerequisite` check the thread or holding is the
   actor's own (declared as `required_input_names`, so an availability read without the id passes).
   Each calls the matching function in `world.magic.services.perks` and turns a `ThreadPerkError`
   into a failure `ActionResult` carrying the error's `user_message`; a perk the thread is not
@@ -85,7 +91,8 @@ They do not use the command system, dispatchers, or handlers.
   Sineating, takes `reach_resonance_id` (#5308: the resonance the pose reaches for, written once the pose has posted, paid when another player endorses it) and, with it, `reach_act_id` (#5327: a mark, `pending_mark_from` before the pose posts and `record_pending_mark` after, which pays the resonance at once and writes no reach; it rides beside a reflection or a Sineating; the result `message` carries the private line and `data.mark_recorded` says whether it paid, and a mark that cannot pay leaves the pose posted), and refreshes the writer's impulses once the pose posts (`refresh_impulses_for_character`); `CastTechniqueAction` carries `fury_resonance_id` into the combat
   declaration kwargs;
   `cast.py` — `CastTechniqueAction`, key `"cast_technique"`, the SCENE_ADAPTIVE
-  seam for standalone technique casts — see "SCENE_ADAPTIVE Backend" below;
+  seam for standalone technique casts — see "SCENE_ADAPTIVE Backend" below. A Soulfray refusal
+  carries `data["soulfray_warning"]`, so the web look window can ask for consent in place (#5403);
   `combat_maneuvers.py` (#1453/#1452, Succor #1744, USE_ITEM/READY-pace #2120) — the
   non-cast/non-clash combat verbs as
   REGISTRY actions: `FleeAction`/`CoverAction`/`InterposeAction`/`SuccorAction`/
@@ -655,17 +662,25 @@ They do not use the command system, dispatchers, or handlers.
   path (`respond_to_makeover_request`) re-enters this same `execute()` with the accepted
   row as the `makeover_consent` kwarg (internal only; the typed menu wire rejects unknown
   keys), so reach, charges and the technique preflight are re-checked at grant time.
-  `perception.py` — `LookAction` (key `"look"`) and `LookAtItemAction` (key
-  `"look_at_item"`) are the shared examine seam for telnet `CmdLook` and the web
-  examine-on-click dispatch. `LookAction` accepts a `target_persona_id` kwarg
-  alongside its existing `target` (an ObjectDB pk, used by the room-objects panel),
-  resolved via `target_resolution.resolve_persona_pk_to_character` (#4030): the
-  persona menu's Look item dispatches this way, so it works on a masked persona
-  the same as on a plain character. An invisible or absent target (the two are
-  worded identically, so the menu never confirms a concealed persona's presence)
-  refuses with `LOOK_NOT_VISIBLE_MESSAGE`. After `target_state.return_appearance(...)` (the
-  flows-layer base description, post concealment gate, post dreamside swap),
-  `LookAction.execute()` makes one call to
+  `perception.py` — `LookAction` (key `"look"`), `GlanceAction` (key `"glance"`, #5403) and
+  `LookAtItemAction` (key `"look_at_item"`) are the shared examine seam for telnet `CmdLook` /
+  `CmdGlance` and the web examine-on-click dispatch. `LookAction` and `GlanceAction` accept a
+  `target_persona_id` kwarg alongside `target` (an ObjectDB pk, used by the room-objects panel),
+  resolved via `target_resolution.resolve_persona_pk_to_character` (#4030): the persona menu
+  dispatches this way, so it works on a masked persona. A persona id is answered only for the
+  persona being worn, unless the actor is that character, is staff, or has a `PersonaDiscovery`
+  linking the two (`persona_answers_for`, #5403; the persona menu asks the same function).
+  Every refused target, absent, concealed or an unanswered persona, gets the one message
+  `LOOK_NOT_VISIBLE_MESSAGE`, which never names the target.
+  **A look at a character with a sheet (#5403)** asks reactions first (`gather_examine_extras`,
+  so a cancelled examine rolls nothing), then rolls once where there is something to reveal
+  (`forms.services.looks.look_reveal`; a cast sight that is up replaces the roll), composes the
+  parts (`CharacterState.appearance_parts`), adds what a sight reads
+  (`magic.services.sight_reading.read_with_sight`), sends `character_look` and `sights` as data,
+  and uses up the cast sights. **A glance** emits EXAMINE_PRE alone (`emit_examine_pre`), shows
+  the details box and health, never rolls and never uses a sight up. Room entry never rolls.
+  Any other target renders `target_state.return_appearance(...)` (the flows-layer base
+  description, post concealment gate and dreamside swap). Every look makes one call to
   `actions.definitions.examine_extras.gather_examine_extras(actor, target)` —
   the single aggregation seam for every examine-time display extra: the
   EXAMINE_PRE/EXAMINED reactive event pair (cancellable — a cancelled examine

@@ -155,7 +155,10 @@ resonance_name, cost, balance, affordable, effects, level_read}`, the effects be
 
 - `getThreadPerks(threadId, characterSheetId)` — GET `/api/magic/thread-perks/?thread=<id>` → `ThreadPerkList` (one object, not paginated)
 - `getHeldPerks(characterSheetId)` — GET `/api/magic/thread-perks/held/?character_sheet=<id>` → `HeldThreadPerks[]` (an account that may play the sheet)
-- `buyThreadPerk(characterSheetId, body)` — POST `.../buy/` (201); `refundThreadPerk(characterSheetId, holdingId)` — POST `.../<holding_id>/refund/`; `renameThreadPerk(characterSheetId, holdingId, body)` — POST `.../<holding_id>/rename/`. A refusal is 400 `{detail}`; a too-long custom name or description is a 400 field error (`ApiError.fieldErrors`)
+- `buyThreadPerk(characterSheetId, body)` — POST `.../buy/` (201); `refundThreadPerk(characterSheetId, holdingId)` — POST `.../<holding_id>/refund/`; `renameThreadPerk(characterSheetId, holdingId, body)` — POST `.../<holding_id>/rename/`. A refusal is 400 `{detail}`; a text that is too long or has braces that cannot be filled is a 400 field error (`ApiError.fieldErrors`)
+- `previewThreadPerk(characterSheetId, body)` — POST `.../preview/`, how typed look and sight texts read on the persona worn now; `showThreadPerk(characterSheetId, holdingId, body)` — POST `.../<holding_id>/show/`, switches a perk on or off for a persona (#5403)
+
+**Mage Scar looks (#5403):** `getMageScars()` — GET `/api/magic/mage-scars/`, every page; `setMageScarLook(scarId, body)` — POST `.../<id>/look/` (`body_region`, `sight_text`; a field left out is kept).
 
 **Teaching offer mutations:**
 
@@ -285,6 +288,9 @@ React Query hooks with a `magicKeys` query key factory.
 `threadPerksAll()` (a perk held on one thread leaves the open list of the character's other
 threads), `thread(threadId)`, `heldPerks(sheetId)` and `['character-sheets', sheetId]` (the
 sheet's spellbook names technique perks).
+`usePerkPreview(sheetId, request)` reads (a null request is off) and `useShowThreadPerk(sheetId)`
+writes, re-reading `heldPerks(sheetId)` and `threadPerksAll()`. `useMageScars()` and
+`useSetMageScarLook()` read and write the scar cards (#5403).
 
 **Mutation hooks:**
 
@@ -375,7 +381,8 @@ Two-tab dialog (Library / Author) for resolving a single `PendingAlteration`. Li
 
 ### `components/alterations/AlterationAuthorForm.tsx`
 
-Controlled form for the scratch-authoring resolution path (caps arrive via the `caps` prop, derived by the dialog from `getTierCaps(pending)`). Magnitude fields are native `<select>`s offering only `0..cap`. The damage-type `<select>` is always visible but disabled at `weakness_magnitude === 0` and submit-required when > 0. At tiers 4–5 the visibility switch renders checked and disabled (`is_visible_at_rest` forced `true` in the payload). Both description textareas show “n / 40 minimum” counters; `MIN_ALTERATION_DESCRIPTION_LENGTH` gates submit client-side.
+Controlled form for the scratch-authoring resolution path (caps arrive via the `caps` prop, derived by the dialog from `getTierCaps(pending)`). Magnitude fields are native `<select>`s offering only `0..cap`. The damage-type `<select>` is always visible but disabled at `weakness_magnitude === 0` and submit-required when > 0. At tiers 4–5 the visibility switch renders checked and disabled (`is_visible_at_rest` forced `true` in the payload). Both description textareas show “n / 40 minimum” counters; `MIN_ALTERATION_DESCRIPTION_LENGTH` gates submit client-side. It also offers "Spot on the body"
+(`BodySpotSelect`) and "Sight text", sent only when filled (#5403).
 
 ### `__tests__/AlterationResolveDialog.test.tsx`
 
@@ -391,7 +398,13 @@ Site-wide alert bar rendered in `Layout` directly below `Header` (all viewport m
 
 ### `pages/AlterationResolutionPage.tsx`
 
-Lazy `ProtectedRoute` at `/magic/alterations`. Lists every OPEN `PendingAlteration` for the account. Renders an explicit error state (distinct from the empty-list state) when the query fails. Each row opens `AlterationResolveDialog`. After all alterations are resolved the page shows an empty-state message rather than redirecting.
+Lazy `ProtectedRoute` at `/magic/alterations`. Lists every OPEN `PendingAlteration` for the account. Renders an explicit error state (distinct from the empty-list state) when the query fails. Each row opens `AlterationResolveDialog`. After all alterations are resolved the page shows an empty-state message rather than redirecting. Below them it lists a `MageScarLookCard` for every resolved Mage Scar of the account's characters (#5403); `SpellbookTab` links here under "Mage Scars" on one's own sheet.
+
+### `components/alterations/MageScarLookCard.tsx`, `BodySpotSelect.tsx` (#5403)
+
+One scar's spot on the body (no picker for a scar that marks no body) and sight text. Only a
+changed field is sent, so a text that comes with the scar is not copied; the saved values come
+back into the fields.
 
 ### `pages/ThreadHubPage.tsx`
 
@@ -422,9 +435,10 @@ available row shows the name, cost, `Requires {name}`, the description, the chip
 "This perk needs {n} points of {x}. This thread has {m} points.", "{n} perk points short." and
 `blocked_reason` (a missing Motif facet or a vow that is not primary, the buy's own refusal)
 applies. Buy shows only while `can_buy` is true. `ThreadPerkBuyDialog` buys (`target.kind ===
-'buy'`, starting on `refunded_custom_*`) or, opened on a held perk (`'edit'`), renames; its two
-fields stay bound to the holding's own `custom_name` and `custom_description`, never the borrowed
-text. Field errors show under their fields and a refusal's `detail` in the dialog.
+'buy'`, starting on `refunded_custom_*`) or, opened on a held perk (`'edit'`), renames; its name,
+description, look text and sight text fields stay bound to the holding's own `custom_*` values,
+never the borrowed text. Under a look or sight field it shows staff's text when that is the
+fallback, and a preview of both lines as they read on the persona worn now (#5403). Field errors show under their fields and a refusal's `detail` in the dialog.
 `ThreadPerkRefundDialog` says "{n} perk points come back", then "Costs {n} action point(s)" from the
 list's `refund_ap_cost` (no line at 0), and shows the server's refusal in their place. The
 character sheet's `HeldPerksList`
@@ -432,6 +446,12 @@ character sheet's `HeldPerksList`
 only, where `VowPicksPanel` was) reads `useHeldPerks` and lists held perks by thread, read-only.
 Tests: `components/__tests__/ThreadPerks.test.tsx`,
 `character_sheets/components/sheet/__tests__/HeldPerksList.test.tsx`.
+
+### `components/PerksThatShow.tsx` (#5403)
+
+"Perks that show": one checkbox per held perk for one persona. It is controlled
+(`characterSheetId`, `personaId`, `choices`, `onChange`) and writes nothing; the persona editor
+that mounts it saves the choices with its own Save. Renders nothing with no held perks.
 
 ### `pages/WeavingTeachingOffersPage.tsx`
 

@@ -564,8 +564,15 @@ list, the Who panel):
   availability from a scene cache or a hardcoded item list.
 - **`LookDialog.tsx`**: the Look result, in a draggable dialog built directly on
   `@radix-ui/react-dialog` (not `components/ui/dialog.tsx`, whose `DialogContent` always renders
-  the dimming overlay). Closes on Esc, the close button, or an outside click; carries a View sheet
-  button.
+  the dimming overlay). Closes on Esc, the close button, or an outside click. A look at a character
+  (#5403) renders its parts with `CharacterLookView` from the data `readCharacterLook` reads
+  (`lookData.ts`, which also reads the "Look with" sight choices and a Soulfray warning). "Look
+  with <sight>" dispatches `cast_technique` as `scene_adaptive`, so inside a fight it declares into
+  the round; the cast's message and status chips show above the look, and a Soulfray warning asks
+  for consent in the window. A look's footer carries the "Look with" buttons, View sheet and a
+  Report link that opens the report page in a new tab with the persona filled in (left out on a
+  look at oneself). A glance (the persona menu's Glance item, added on the client beside Look
+  with Look's availability) has no footer.
 - **`useDraggable.ts`**: the pointer-drag hook `LookDialog` uses to move by its title bar. Local to
   this one dialog; no drag library exists in the frontend and one dialog does not justify adding
   one.
