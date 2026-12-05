@@ -155,7 +155,7 @@ class _LiveRow:
 
 
 def effect_rides_technique(
-    effect: VowAddedEffect, technique: Technique, technique_functions: set[str]
+    effect: VowAddedEffect, technique: Technique, technique_functions: set[str] | frozenset[str]
 ) -> bool:
     """True when ``effect`` rides casts of ``technique``, by the catalog match alone (#4880).
 
@@ -474,7 +474,9 @@ def record_vow_effect_firings(
     return len(rows)
 
 
-def _fetch_effects(role_ids: set[int], functions: set[str]) -> dict[int, list[VowAddedEffect]]:
+def _fetch_effects(
+    role_ids: set[int], functions: set[str] | frozenset[str]
+) -> dict[int, list[VowAddedEffect]]:
     """Every row on ``role_ids`` for ``functions``, keyed by role, payloads prefetched.
 
     One query plus the four payload prefetches, whatever the row count. A header
