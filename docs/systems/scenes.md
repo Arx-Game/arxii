@@ -372,6 +372,31 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   nothing. One request is one tagged check, on its first roll. `resolved_difficulty`
   stays what the target chose: the tag's difficulty step is added only to the roll. See
   `docs/systems/quirks.md`, "The check context".
+- **The scene reads that she is trying it** (#5381, owner ruling 2026-12-05). While a request
+  waits for its target, the feed row of the pose it was made with carries
+  `pending_actions: [{action_name, target_name, line}]`, and `line` reads
+  "<Actor> is trying <Action> on <target>." (placeholder wording,
+  `pending_actions.PENDING_ACTION_LINE`). Nothing is stored: a request keeps no link to a
+  pose, so `world/scenes/pending_actions.py` works it out on read as the initiator persona's
+  latest POSE row in the scene written at or before the request and within `POSE_WINDOW`
+  (60 seconds) of it. A request made with no such pose shows nothing until its result. The
+  line carries the action's name and the target only, never the difficulty, the effort or
+  the check context. A request whose result is not posed to the room (a whisper, a mutter,
+  table talk; `announces_to_room`) is never listed, and a reader who is not signed in gets
+  none. The target is named as the reader knows them (`shown_names`, the naming an act
+  mark's label uses), so a mask stays a mask; the actor is the name the row already gives.
+  The room-wide live frame carries an empty list, and `notify_request_pose_changed` sends
+  the ids-only `interaction_changed` frame when such a request is made, accepted or
+  refused, so each page reads the pose again. After the answer the line is gone and the
+  result is its own row, as before. The lookup costs the feed one query a request.
+- **A thread pull on a scene action** (#1919): the create request takes
+  `pull {tier, thread_ids, payers}` (`CastPullRequestSerializer`, no burn), kept as a
+  `SceneActionPullDeclaration` and charged once when the target accepts
+  (`_charge_primary_pull_flat_bonus` -> `_charge_social_pull` -> `spend_resonance_for_pull`),
+  its flat bonus joining the roll's modifiers. Only a request resolved through its
+  template's check is charged: a treatment, a standalone cast and a templateless ritual
+  resolve elsewhere. Since #5381 the web action panel sends it (see
+  `frontend/src/scenes/CLAUDE.md`).
 - **Defender authors difficulty** via a plausibility band (`DifficultyChoice`) at consent
   time — not the initiator. The defender's choice is stored as `difficulty_choice` on
   the per-target row (`DefenderConsentFields.difficulty_choice`, default `NORMAL`).

@@ -48,12 +48,24 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   set-up places its own controls for the same roll in it as children (`ContextField`: "Effort",
   "Thread"). What goes out is `checkContextFields(draft)` (`tag_goal_id`, `tag_quirk_id`,
   `spend_reverie`, each only when set), or `entryTagFields(draft)` for a pose with no roll. Mounted by
-  `ActionPanel` (at the top with the effort, closed; and in the cast card with the thread pull, open),
+  `ActionPanel` (at the top with the effort, closed, for an action with no target; in the card of a
+  targeted action once its target is chosen, open, with the effort and the thread pull; and in the cast
+  card with the thread pull, open),
   `SelfCheckPanel`, `CheckCallPromptCard` (a check a GM called, sent with `answer_check_call`), the
   mission `BeatCard`, the combat `ActionDeclarationCard` (focused slot, beside
   the pull) and the composer (`CommandInput`, with the resonance mark, `rolls` only while an action is
-  attached). The persona menu's own actions dispatch at once and carry no Context. A social action sends
-  no thread pull from the web yet, though the server takes one.
+  attached). The persona menu's own actions dispatch at once and carry no Context. In `ActionPanel`
+  choosing a target sends nothing: the action's card (`action-set-up`) shows the Context, and its "Thread"
+  block is the cast's `ThreadPullPicker` driven by `useCastPullSelection({social: true})` (no technique,
+  `exclude_gift`, no burn), shown only for an action the server charges a pull for (it has an
+  `action_template` and is not a treatment). The card's button sends `pull {tier, thread_ids, payers}`
+  with the three Context fields. A boon reaches the card after its ask form. The composer's attached
+  action still sends no thread pull.
+- **A pending action on a pose** (#5381): `PoseUnit` draws each entry of the row's `pending_actions`
+  under the pose's text (`pending-action-line`), the sentence the server wrote for this viewer
+  ("<Actor> is trying <Action> on <target>."). A live frame carries none; the `interaction_changed`
+  frame the server sends when the request is made or answered reads the row again, so the line appears
+  and goes without a reload. The result is its own row.
 - **`quirks/components/CheckContextChips.tsx`** (#5381): the chips of a tagged roll, "Goal: <name>",
   "Like: <name>", "Hang-up: <name>" and "Reverie", drawn by `PoseUnit` beside the check lines from the
   row's `check_context`. It draws what the server sent this viewer and works nothing out: the server

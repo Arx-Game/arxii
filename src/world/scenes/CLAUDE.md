@@ -294,6 +294,17 @@ the unified Persona identity system, and non-combat scene rounds.
 - **`scene_entry_endorsements_for(scene)`** (#4508): the scene's entry endorsers by sheet, shared
   by the feed, the single-pose retrieve and the live `interaction` frame's `entry_endorsers`.
 
+### `pending_actions.py` (#5381)
+- **What a pose shows of an action its target has not answered.** `pending_requests_by_pose(rows)`
+  finds, in one query for a feed page, the PENDING requests that go with each POSE row (a request
+  keeps no link to a pose: it is the initiator persona's latest POSE row in the scene at or before
+  the request, within `POSE_WINDOW`), and `pending_actions_payload(requests, viewer, actor_name=)`
+  builds the feed's `pending_actions` (`InteractionListSerializer.get_pending_actions`): the action's
+  name, the target as the viewer knows them (`shown_names`) and the sentence. `announces_to_room`
+  keeps a whispered, muttered or table-talk request off the pose. `notify_request_pose_changed` is
+  called by `create_action_request` and `respond_to_action_request` so readers read the pose again.
+  Never put anything else of the request in that payload: no difficulty, no check context.
+
 ### `line_rendering.py` (#3858, ADR-0299)
 - **`render_line(name, mode, content, *, language_name=None, place_name=None,
   actor_name=None)`**: the one
