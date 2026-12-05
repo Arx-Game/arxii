@@ -6,9 +6,90 @@ the names + the 4-vs-5 call). The *values* (the 1–4 ordinal) are structural an
 labels are provisional.
 """
 
+from dataclasses import dataclass
+
 from django.db import models
 
 from world.areas.constants import AreaLevel
+
+# --- What a like, a struggle and a goal are called (#5381). ---
+
+# The letters a name starts with when its article is "an".
+_VOWELS = "aeiou"
+
+
+@dataclass(frozen=True)
+class EntryNames:
+    """What people read for one kind of entry: its name for one and for several.
+
+    The three rows below this class are the only place the server spells these names.
+    Every sentence, label, heading, help text and telnet word that names a kind is put
+    together from them, so giving a kind another name for players is a change to its one
+    row here. The stored value of a kind (``QuirkKind``, ``EntryKind`` in
+    ``world.quirks.constants``) is a separate thing and does not follow the name.
+
+    They live in this module because every package that names a kind can already read
+    it: quirks and goals build on ``world.secrets.entry_visibility``, and the general
+    ones (the lever readings in ``world.mechanics.levers``, the labels in
+    ``world.progression.types``, ``SecretProvenance`` below) must not import the quirks
+    package.
+    """
+
+    singular: str
+    plural: str
+
+    @property
+    def lower(self) -> str:
+        """The name inside a sentence: "struggle"."""
+        return self.singular.lower()
+
+    @property
+    def plural_lower(self) -> str:
+        """The plural inside a sentence: "struggles"."""
+        return self.plural.lower()
+
+    @property
+    def with_article(self) -> str:
+        """The name with its article, inside a sentence: "a struggle"."""
+        article = "an" if self.lower[:1] in _VOWELS else "a"
+        return f"{article} {self.lower}"
+
+    @property
+    def typed_word(self) -> str:
+        """The word a telnet player types for the kind: the name's letters, in small
+        letters, with nothing between them."""
+        return "".join(letter for letter in self.lower if letter.isalnum())
+
+    @property
+    def typed_plural(self) -> str:
+        """The plural a telnet player may type instead of ``typed_word``."""
+        return "".join(letter for letter in self.plural_lower if letter.isalnum())
+
+
+LIKE_ENTRY_NAMES = EntryNames("Like", "Likes")
+# The negative quirk. "Struggle" here is the quirk's name and nothing else: the
+# conditions system's struggle (a character fighting off a condition's hold) is another
+# thing, which is being given another word.
+STRUGGLE_ENTRY_NAMES = EntryNames("Struggle", "Struggles")
+GOAL_ENTRY_NAMES = EntryNames("Goal", "Goals")
+
+
+def one_of_entries(*kinds: EntryNames) -> str:
+    """One of several kinds, inside a sentence: "a like, a struggle or a goal"."""
+    *first, last = (kind.with_article for kind in kinds)
+    return f"{', '.join(first)} or {last}" if first else last
+
+
+def either_entry_name(*kinds: EntryNames) -> str:
+    """The bare names of several kinds, inside a sentence: "like or struggle"."""
+    *first, last = (kind.lower for kind in kinds)
+    return f"{', '.join(first)} or {last}" if first else last
+
+
+def all_of_entries(*kinds: EntryNames) -> str:
+    """Several kinds together, inside a sentence: "likes, struggles and goals"."""
+    *first, last = (kind.plural_lower for kind in kinds)
+    return f"{', '.join(first)} and {last}" if first else last
 
 
 class SecretLevel(models.IntegerChoices):
@@ -53,7 +134,7 @@ class SecretProvenance(models.TextChoices):
     ``hostile`` antagonism category), and its falsity stays **emergent** (divergence between the
     alleged deed and truth — never a stored flag).
 
-    ``PERSONAL_ENTRY`` (#5381) is the second exception: the rumor of a like, a hang-up or a
+    ``PERSONAL_ENTRY`` (#5381) is the second exception: the rumor of a like, a struggle or a
     goal its own player made public (``world.secrets.entry_visibility``). The player picks
     which of the four levels the rumor is (owner ruling 2026-12-05, call 94), so it is
     **exempt** from the ``PLAYER_FLAVOR`` level cap. It is about the player's own character
@@ -65,7 +146,11 @@ class SecretProvenance(models.TextChoices):
     ACTION_ANCHORED = "action", "Action-anchored (minted by play)"
     PLAYER_FLAVOR = "flavor", "Player flavor (unverified)"
     ACCUSATION = "accusation", "Accusation (player-authored, consent-gated, weight-bearing)"
-    PERSONAL_ENTRY = "entry", "Personal entry (a like, a hang-up or a goal)"
+    PERSONAL_ENTRY = (
+        "entry",
+        "Personal entry ("
+        f"{one_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES, GOAL_ENTRY_NAMES)})",
+    )
 
 
 # PLACEHOLDER magnitude (#1825 — Apostate tunes later): the heaviest level a player-minted
@@ -119,11 +204,11 @@ SMEAR_CLUE_BASE_DIFFICULTY = 10
 SMEAR_CLUE_DIFFICULTY_PER_LEVEL = 5
 
 
-# --- Who can see a like, a hang-up or a goal (#5381, rulings 17 to 21). ---
+# --- Who can see a like, a struggle or a goal (#5381, rulings 17 to 21). ---
 
 
 class EntryVisibility(models.TextChoices):
-    """Whether a like, a hang-up or a goal is its player's alone or public (#5381)."""
+    """Whether a like, a struggle or a goal is its player's alone or public (#5381)."""
 
     PRIVATE = "private", "Private"
     PUBLIC = "public", "Public"
@@ -140,7 +225,7 @@ class PublicReach(models.TextChoices):
 
 
 # Gossip heat a rumor its own player starts is seeded with at the character's own area: a
-# Whispers line from character creation, and a like, a hang-up or a goal made a level 1
+# Whispers line from character creation, and a like, a struggle or a goal made a level 1
 # rumor. Findable at a hub from the first day (GOSSIP_DECAY_FLOOR is 1; public at 40).
 PLAYER_RUMOR_SEED_HEAT = 5
 

@@ -18,7 +18,7 @@ class QuirkFilterSet(django_filters.FilterSet):
 
 
 class TaggedCheckFilterSet(django_filters.FilterSet):
-    """Narrow a record to one entry: the uses of one goal, or of one like or hang-up.
+    """Narrow a record to one entry: the uses of one goal, or of one like or struggle.
 
     ``character`` (a character sheet id) is for staff, who read any character's record; a
     player's list is their active character's whatever it says.

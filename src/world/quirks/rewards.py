@@ -1,6 +1,6 @@
 """What a tagged check pays beyond the roll itself (#5381 rulings 50 to 53, call 93).
 
-A tagged check is a roll its player said is about a goal, a like or a hang-up
+A tagged check is a roll its player said is about a goal, a like or a struggle
 (``TaggedCheck``). The roll pays a reverie or costs a crashout when it settles
 (``world.quirks.check_context``). The rewards here come later, and each is read by the
 system that pays it:
@@ -9,7 +9,7 @@ system that pays it:
   writer a second XP award for each entry, beside the nomination's own. The weekly
   nomination settlement (``world.progression.services.nomination_processing``) reads it.
 - ``process_weekly_tagged_development``: a card pays development to the skill a
-  successful roll about a like or a hang-up checked. It is paid in the weekly run, never
+  successful roll about a like or a struggle checked. It is paid in the weekly run, never
   at the roll (ruling 53), because nominations arrive after the role-play.
 - ``tagged_resonance_bonus``: a card adds resonance when the act a tagged roll recorded
   is marked. The marking service (``world.magic.services.marking``) reads it.
@@ -33,8 +33,8 @@ from world.checks.constants import SUCCESS_TIER_MIN_LEVEL
 from world.game_clock.week_services import get_previous_game_week
 from world.mechanics.constants import (
     TAGGED_DEVELOPMENT_CATEGORY_NAME,
-    TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
     TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
+    TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
     TAGGED_RESONANCE_CATEGORY_NAME,
     TAGGED_RESONANCE_GOAL_TARGET_NAME,
     TAGGED_RESONANCE_QUIRK_TARGET_NAME,
@@ -70,14 +70,14 @@ logger = logging.getLogger("world.quirks.rewards")
 
 #: Each quirk kind's development lever target (the names are the kinds' own values).
 _DEVELOPMENT_LEVER_TARGET: dict[str, str] = {
-    QuirkKind.HANG_UP: TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
+    QuirkKind.STRUGGLE: TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
     QuirkKind.LIKE: TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
 }
 
 
 def _entries_of(tagged_check: TaggedCheck) -> list[tuple[str, int]]:
     """Each entry a tagged check is about, as its kind (an ``EntryKind``) and its id: the
-    goal, the like or hang-up, or both."""
+    goal, the like or struggle, or both."""
     entries: list[tuple[str, int]] = []
     if tagged_check.goal_id is not None:
         entries.append((EntryKind.GOAL, tagged_check.goal_id))
@@ -135,7 +135,7 @@ def tagged_entry_awards(people_by_piece: Mapping[tuple[int, int], int]) -> list[
                     entry_kind=entry_kind,
                     amount=amount,
                     description=TAGGED_NOMINATION_DESCRIPTION.format(
-                        entry=EntryKind(entry_kind).label.lower()
+                        entry=EntryKind(entry_kind).names.with_article
                     ),
                 )
             )
@@ -149,7 +149,7 @@ def tagged_development_weekly_cap(sheet: CharacterSheet) -> int:
     """The most development the cards pay ``sheet`` in one game week (ruling 53).
 
     ``QuirkConfig.tagged_development_cap_per_level`` (100) times the character's level,
-    for likes and hang-ups together. The level is the one development from a check
+    for likes and struggles together. The level is the one development from a check
     already reads (``get_character_path_level``: the primary class level, and 1 for a
     character with none).
     """
@@ -204,7 +204,7 @@ def _pay_development(
     recipients = developed_by_check(sheet, check_type)
     if not recipients:
         return 0
-    entry = QuirkKind(quirk_kind).label.lower()
+    entry = QuirkKind(quirk_kind).names.with_article
     paid = 0
     for recipient, share in zip(recipients, _shares(points, len(recipients)), strict=True):
         if share <= 0:
@@ -260,7 +260,7 @@ def _pay_sheet_development(
     tagged_checks: list[TaggedCheck],
     nominators: Mapping[tuple[int, int], int],
 ) -> int:
-    """Pay one character's week of successful rolls about a like or a hang-up, oldest
+    """Pay one character's week of successful rolls about a like or a struggle, oldest
     first, until the weekly cap is reached. Returns the development paid."""
     levers = lever_totals(
         sheet, TAGGED_DEVELOPMENT_CATEGORY_NAME, list(_DEVELOPMENT_LEVER_TARGET.values())
@@ -299,13 +299,13 @@ def _pay_sheet_development(
 def process_weekly_tagged_development(game_week: GameWeek) -> int:
     """Pay the development the cards give for ``game_week``'s tagged rolls (ruling 53).
 
-    The cards Real Winners Quit (a hang-up) and its twin (a like): "The character gains
+    The cards Real Winners Quit (a struggle) and its twin (a like): "The character gains
     development on a skill or specialization they successfully check ... Each interaction
     gives 20 times (its nominations plus 1), up to 100 times the character's level a
     week." The 20 is the character's ``tagged_development`` lever for the quirk's kind,
     so a character with no such card is paid nothing.
 
-    For each of the week's rolls about a like or a hang-up whose FINAL result is Success
+    For each of the week's rolls about a like or a struggle whose FINAL result is Success
     or better, the lever is paid once for the roll and once more for each player who
     nominated its interaction, so a roll nobody nominated pays the lever once. The points
     go to what the roll checked (``developed_by_check``), shared among them. One
@@ -363,7 +363,7 @@ def tagged_resonance_bonus(act: RecordedAct) -> int:
     gains one more point") and Rapacious (the same for a goal; "Voracious and Rapacious
     can both apply to one check"). A roll gives resonance when its player marks the act
     the roll recorded, and the roll's ``TaggedCheck`` points at that act
-    (``TaggedCheck.recorded_act``). When the roll was about a like or a hang-up the
+    (``TaggedCheck.recorded_act``). When the roll was about a like or a struggle the
     character's ``tagged_resonance`` / ``quirk`` lever is added, and when it was about a
     goal the ``goal`` lever, each once however the act was tagged, and both for a roll
     about both. An act is marked once, so this is once for the interaction.

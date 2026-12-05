@@ -3659,7 +3659,13 @@ def _declarations() -> tuple[ContentDependency, ...]:
     )
     from world.mechanics.succor_shared import SUCCOR_CHALLENGE_NAME  # noqa: PLC0415
     from world.room_features.seeds import SANCTUM_KIND_NAME  # noqa: PLC0415
-    from world.secrets.constants import GOSSIP_CHECK_TYPE_NAME  # noqa: PLC0415
+    from world.secrets.constants import (  # noqa: PLC0415
+        GOAL_ENTRY_NAMES,
+        GOSSIP_CHECK_TYPE_NAME,
+        LIKE_ENTRY_NAMES,
+        STRUGGLE_ENTRY_NAMES,
+        one_of_entries,
+    )
     from world.traits.models import TraitType  # noqa: PLC0415
     from world.vitals.constants import OPENS_DREAMSIDE_PROPERTY_NAME  # noqa: PLC0415
 
@@ -6611,7 +6617,9 @@ def _declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.REQUIRED,
             consumer="world/quirks/check_context.py run_crashout()",
             consequence=(
-                "A failed roll about a goal, a like or a hang-up adds no Dismay: the "
+                "A failed roll about "
+                f"{one_of_entries(GOAL_ENTRY_NAMES, LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)} "
+                "adds no Dismay: the "
                 "crashout still adds its fatigue and the conditions a card names."
             ),
             probe=CustomProbe(fn=_probe_dismay_condition_set),

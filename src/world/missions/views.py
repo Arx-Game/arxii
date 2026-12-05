@@ -848,7 +848,7 @@ class MissionJournalViewSet(viewsets.ViewSet):
         body.is_valid(raise_exception=True)
         instance, character = self._instance_for(request, pk)
         try:
-            # #5381: the goal, the like or hang-up and the reverie the roll carries.
+            # #5381: the goal, the like or struggle and the reverie the roll carries.
             check_context = check_context_from_ids(
                 character.character_sheet,
                 goal_id=body.validated_data["tag_goal_id"],

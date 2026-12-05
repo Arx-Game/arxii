@@ -26,7 +26,7 @@ class CharacterGoal(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
     One goal a character holds, with the points placed on it (#3621, #5381).
 
     Who can see a goal is the four columns of ``VisibleEntry``, shared with a like and a
-    hang-up (``world.quirks.models.Quirk``) and written only by
+    struggle (``world.quirks.models.Quirk``) and written only by
     ``world.secrets.entry_visibility.set_entry_visibility``. This replaces the ruling
     that goals never show publicly (#4106): a goal is private until its player says
     otherwise.

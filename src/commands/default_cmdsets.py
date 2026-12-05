@@ -160,7 +160,7 @@ from commands.primum import CmdExtract
 from commands.progression import CmdProgressionUnlock, CmdTraining
 from commands.progression_rewards import CmdKudos, CmdNominate, CmdPathIntent, CmdRandomScene
 from commands.projects import CmdProject
-from commands.quirks import CmdQuirk  # #5381: likes and hang-ups.
+from commands.quirks import CmdQuirk  # #5381: likes and struggles.
 from commands.react import CmdReact
 from commands.reflection import CmdReflect  # #5124
 from commands.relationships import CmdRelationship
@@ -543,7 +543,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdJournal,
             # #1350 — goal authoring namespace.
             CmdGoal,
-            # #5381: likes and hang-ups (``quirk``, ``like``, ``hangup``).
+            # #5381: likes and struggles (``quirk``, ``like``, ``struggle``).
             CmdQuirk,
             # #1485 — relationship-building namespace: impression/develop/capstone/
             # redistribute write verbs + list/show read surfaces.

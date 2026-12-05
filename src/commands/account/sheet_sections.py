@@ -745,7 +745,7 @@ def _identity_revealed_to(command: Command, viewer: CharacterSheet, target: Char
 
 
 def _render_known_section(command: Command) -> list[str]:
-    """``sheet/known [character]`` (#5381): the likes, hang-ups and goals a character is
+    """``sheet/known [character]`` (#5381): the likes, struggles and goals a character is
     known for, as someone who is neither their player nor staff reads them.
 
     Mirrors the web sheet's "Known for" list through the same read
@@ -775,7 +775,8 @@ def _render_known_section(command: Command) -> list[str]:
     )
     for row in rows:
         rumor = f" ({PublicReach.RUMOR.label})" if row["public_reach"] == PublicReach.RUMOR else ""
-        lines.append(f"  {EntryKind(row['entry_kind']).label}: {row['name']}{rumor}")
+        kind = EntryKind(row["entry_kind"]).names.singular
+        lines.append(f"  {kind}: {row['name']}{rumor}")
         if row["description"]:
             lines.append(f"      {row['description']}")
     if len(lines) == 1:

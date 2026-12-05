@@ -2,7 +2,7 @@
 
 The maintainer's rules, from the issue:
 
-    25. "When a check tagged with a goal, a like or a hang-up fails, the character takes
+    25. "When a check tagged with a goal, a like or a struggle fails, the character takes
         extra fatigue. ... It is a flat 10 and not a share of capacity ... It lands in the
         social pool for a social check and in the mental pool for any other. The same
         failure adds a small amount of Dismay."

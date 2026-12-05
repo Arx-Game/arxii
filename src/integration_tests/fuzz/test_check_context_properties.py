@@ -77,7 +77,7 @@ class Drawn:
 drawn = st.builds(
     Drawn,
     with_goal=st.booleans(),
-    quirk_kind=st.sampled_from([None, QuirkKind.LIKE, QuirkKind.HANG_UP]),
+    quirk_kind=st.sampled_from([None, QuirkKind.LIKE, QuirkKind.STRUGGLE]),
     rolled=st.booleans(),
     spend_reverie=st.booleans(),
     holds_a_reverie=st.booleans(),

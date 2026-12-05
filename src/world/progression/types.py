@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, TypedDict
 
 from django.db import models
 
+from world.secrets.constants import LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES
+
 if TYPE_CHECKING:
     from world.progression.models import (
         ClassLevelUnlock,
@@ -39,8 +41,11 @@ class DevelopmentSource(models.TextChoices):
     COMBAT = "combat", "Combat Encounter"
     SOCIAL = "social", "Social Activity"
     RUST = "rust", "Skill Rust"
-    # A card's development for a successful check about a like or a hang-up (#5381).
-    TAGGED_CHECK = "tagged_check", "Like or Hang-up"
+    # A card's development for a successful check about a like or a struggle (#5381).
+    TAGGED_CHECK = (
+        "tagged_check",
+        f"{LIKE_ENTRY_NAMES.singular} or {STRUGGLE_ENTRY_NAMES.singular}",
+    )
     OTHER = "other", "Other Activity"
 
 
@@ -61,7 +66,7 @@ class ProgressionReason(models.TextChoices):
     MOST_NOMINATED_PROSE = "top_prose", "Most Nominated Prose"
     BEST_IN_SCENE = "best_in_scene", "Best in Scene"
     MOST_NOMINATED_JOURNAL = "top_journal", "Most Nominated Journal"
-    # A nominated interaction whose roll was about a like, a hang-up or a goal (#5381).
+    # A nominated interaction whose roll was about a like, a struggle or a goal (#5381).
     TAGGED_NOMINATION = "tagged_nomination", "Nominated Quirk or Goal"
     RANDOM_SCENE = "random_scene", "Random Scene"
     GM_STORY_REWARD = "gm_story_reward", "GM Story Reward"

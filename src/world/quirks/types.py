@@ -5,6 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict
 
+from world.secrets.constants import (
+    GOAL_ENTRY_NAMES,
+    LIKE_ENTRY_NAMES,
+    STRUGGLE_ENTRY_NAMES,
+    either_entry_name,
+    one_of_entries,
+)
+
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
@@ -16,7 +24,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class CheckContext:
     """What a player adds to one roll (#5381 rulings 22, 29 and 35): the goal it is about,
-    the like or hang-up it is about, and whether to spend a reverie on it.
+    the like or struggle it is about, and whether to spend a reverie on it.
 
     Effort and a thread pull are not here: each roll path keeps its own parameters for
     them. A context that names nothing is the same as no context.
@@ -68,7 +76,7 @@ class OpenedCheckContext:
 
     @property
     def is_tagged(self) -> bool:
-        """Whether the roll is about a goal, a like or a hang-up."""
+        """Whether the roll is about a goal, a like or a struggle."""
         return self.goal is not None or self.quirk is not None
 
     @property
@@ -131,7 +139,7 @@ class QuirkError(Exception):
 
     @classmethod
     def unknown_kind(cls) -> QuirkError:
-        return cls("A quirk is a like or a hang-up.")
+        return cls(f"A quirk is {one_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)}.")
 
     @classmethod
     def unknown_status(cls) -> QuirkError:
@@ -139,7 +147,7 @@ class QuirkError(Exception):
 
     @classmethod
     def unknown_quirk(cls) -> QuirkError:
-        return cls("No such like or hang-up found.")
+        return cls(f"No such {either_entry_name(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)} found.")
 
     @classmethod
     def has_record(cls) -> QuirkError:
@@ -155,7 +163,8 @@ class QuirkError(Exception):
 
     @classmethod
     def quirk_not_active(cls) -> QuirkError:
-        return cls("That like or hang-up is not active.")
+        quirk = either_entry_name(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)
+        return cls(f"That {quirk} is not active.")
 
     @classmethod
     def unknown_record(cls) -> QuirkError:
@@ -163,7 +172,8 @@ class QuirkError(Exception):
 
     @classmethod
     def unknown_reverie_source(cls) -> QuirkError:
-        return cls("A reverie is earned from a like, a hang-up or a goal.")
+        entries = one_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES, GOAL_ENTRY_NAMES)
+        return cls(f"A reverie is earned from {entries}.")
 
     @classmethod
     def from_visibility(cls, exc: EntryVisibilityError) -> QuirkError:

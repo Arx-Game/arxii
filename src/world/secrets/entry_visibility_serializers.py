@@ -1,4 +1,4 @@
-"""The visibility fields of a like, a hang-up or a goal on the API (#5381).
+"""The visibility fields of a like, a struggle or a goal on the API (#5381).
 
 Two mixins, so the goal and the quirk serializers spell the four fields one way. The
 rules live in ``world.secrets.entry_visibility``; these only describe the wire shape.

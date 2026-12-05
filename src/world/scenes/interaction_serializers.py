@@ -177,7 +177,7 @@ CHECK_CONTEXT_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "entry_kind": {"type": "string", "enum": ["like", "hang_up", "goal"]},
+                    "entry_kind": {"type": "string", "enum": ["like", "struggle", "goal"]},
                     "id": {"type": "integer"},
                     "name": {"type": "string"},
                 },
@@ -1120,7 +1120,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
     def get_check_context(self, obj: Interaction) -> dict[str, Any] | None:
         """What this viewer reads of the row's check context (#5381), or None.
 
-        The goal and the like or hang-up the row, or a roll on it, is about are sent to
+        The goal and the like or struggle the row, or a roll on it, is about are sent to
         their own player and to staff; that a reverie was spent is sent to the roller,
         the scene's GM and staff; a very private row's record is its player's alone.
         Everyone else, and the room-wide live frame, gets None. One builder decides

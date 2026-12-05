@@ -1,17 +1,17 @@
 """Models for personality quirks and reveries (#5381).
 
-A quirk is a Like or a Hang-up a player writes about their own character, in their own
+A quirk is a Like or a Struggle a player writes about their own character, in their own
 words. It sits beside goals: a player says that a check they are already making is about
 one of their quirks, and the quirk never calls for a check of its own. A quirk has no
 point value.
 
-A reverie is a small currency a character earns from likes, hang-ups and goals and spends
+A reverie is a small currency a character earns from likes, struggles and goals and spends
 to lift the result of a roll one tier. ``ReveriePool`` is how many a character holds,
 ``ReverieEarning`` is what each source has paid in a game week, and the one-row
 ``QuirkConfig`` holds the numbers staff tune.
 
 A tagged check is one roll, or one interaction with no roll, that its player said is about
-a goal, a like or a hang-up (``TaggedCheck``). An action that is declared now and rolled
+a goal, a like or a struggle (``TaggedCheck``). An action that is declared now and rolled
 later keeps what its player chose in a ``StoredCheckContext`` until the roll happens.
 """
 
@@ -33,6 +33,13 @@ from world.quirks.constants import (
     QuirkKind,
     QuirkStatus,
 )
+from world.secrets.constants import (
+    GOAL_ENTRY_NAMES,
+    LIKE_ENTRY_NAMES,
+    STRUGGLE_ENTRY_NAMES,
+    either_entry_name,
+    one_of_entries,
+)
 from world.secrets.entry_visibility import VisibleEntry
 
 if TYPE_CHECKING:
@@ -42,9 +49,9 @@ CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
 
 
 class Quirk(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
-    """One Like or Hang-up a character holds (#5381 rulings 9 to 16).
+    """One Like or Struggle a character holds (#5381 rulings 9 to 16).
 
-    A Like is something the character enjoys doing and is invigorated by. A Hang-up is
+    A Like is something the character enjoys doing and is invigorated by. A Struggle is
     something that rattles the character or that they find hard to refuse. Both are the
     player's own text: a name and a description of any length.
 
@@ -65,7 +72,7 @@ class Quirk(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
     kind = models.CharField(
         max_length=10,
         choices=QuirkKind.choices,
-        help_text="A Like or a Hang-up.",
+        help_text=f"{one_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES).capitalize()}.",
     )
     name = models.CharField(
         max_length=QUIRK_NAME_MAX_LENGTH,
@@ -121,7 +128,7 @@ class ReveriePool(SharedMemoryModel):
 class ReverieEarning(SharedMemoryModel):
     """What one source has paid one character in one game week (#5381 rulings 38 and 39).
 
-    A source is a like, a hang-up or a goal. One row for each character, week and source
+    A source is a like, a struggle or a goal. One row for each character, week and source
     makes a payment past the source's weekly count impossible to write unnoticed, and a
     payment can never be booked against another source. The week's total is only ever the
     sum of the three rows: no column holds it. A row is written only when a reverie is
@@ -142,7 +149,10 @@ class ReverieEarning(SharedMemoryModel):
     source = models.CharField(
         max_length=10,
         choices=EntryKind.choices,
-        help_text="What paid: a like, a hang-up or a goal.",
+        help_text=(
+            "What paid: "
+            f"{one_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES, GOAL_ENTRY_NAMES)}."
+        ),
     )
     count = models.PositiveIntegerField(
         default=0,
@@ -181,15 +191,24 @@ class QuirkConfig(SharedMemoryModel):
     )
     like_reveries_per_week = models.PositiveSmallIntegerField(
         default=DEFAULT_REVERIES_PER_WEEK,
-        help_text="Reveries a character's likes pay in a game week, before any card.",
+        help_text=(
+            f"Reveries a character's {LIKE_ENTRY_NAMES.plural_lower} pay in a game week, "
+            "before any card."
+        ),
     )
-    hang_up_reveries_per_week = models.PositiveSmallIntegerField(
+    struggle_reveries_per_week = models.PositiveSmallIntegerField(
         default=DEFAULT_REVERIES_PER_WEEK,
-        help_text="Reveries a character's hang-ups pay in a game week, before any card.",
+        help_text=(
+            f"Reveries a character's {STRUGGLE_ENTRY_NAMES.plural_lower} pay in a game week, "
+            "before any card."
+        ),
     )
     goal_reveries_per_week = models.PositiveSmallIntegerField(
         default=DEFAULT_REVERIES_PER_WEEK,
-        help_text="Reveries written progress on a goal pays in a game week, before any card.",
+        help_text=(
+            f"Reveries written progress on {GOAL_ENTRY_NAMES.with_article} pays in a game week, "
+            "before any card."
+        ),
     )
     crashout_fatigue = models.PositiveSmallIntegerField(
         default=10,
@@ -213,13 +232,18 @@ class QuirkConfig(SharedMemoryModel):
     )
     tagged_check_first_xp = models.PositiveSmallIntegerField(
         default=1,
-        help_text="XP for the first nomination of a check tagged with a like, hang-up or goal.",
+        help_text=(
+            "XP for the first nomination of a check tagged with "
+            f"{LIKE_ENTRY_NAMES.with_article}, {STRUGGLE_ENTRY_NAMES.lower} or "
+            f"{GOAL_ENTRY_NAMES.lower}."
+        ),
     )
     tagged_development_cap_per_level = models.PositiveIntegerField(
         default=DEFAULT_TAGGED_DEVELOPMENT_CAP_PER_LEVEL,
         help_text=(
             "The most development a character's cards pay in a game week for successful "
-            "checks about a like or a hang-up, for each level of the character."
+            f"checks about {one_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)}, "
+            "for each level of the character."
         ),
     )
 
@@ -297,7 +321,10 @@ class TaggedCheck(SharedMemoryModel):
         blank=True,
         on_delete=models.RESTRICT,
         related_name="tagged_checks",
-        help_text="The like or hang-up this was about, when it named one.",
+        help_text=(
+            f"The {either_entry_name(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)} this was about, "
+            "when it named one."
+        ),
     )
     consequence_outcome = models.ForeignKey(
         "arxii.ConsequenceOutcome",
@@ -446,7 +473,7 @@ class StoredCheckContext(SharedMemoryModel):
     """What a player chose for a roll that has not happened yet (#5381 step 3).
 
     A scene action waits for its target to answer and a combat action waits for the round
-    to resolve. This row carries the goal, the like or hang-up and "spend a reverie" from
+    to resolve. This row carries the goal, the like or struggle and "spend a reverie" from
     the declaration to the roll. ``world.quirks.check_context.open_stored_check_context``
     reads it when the roll happens and deletes it, so one stored action is one tagged
     check, on its first roll, however many targets it has. The reverie is taken then, not

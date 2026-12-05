@@ -452,7 +452,7 @@ class GoalEntry(TypedDict):
 
 
 class QuirkEntry(TypedDict):
-    """A like or a hang-up the character holds, as its own player and staff read it (#5381).
+    """A like or a struggle the character holds, as its own player and staff read it (#5381).
 
     ``kind`` is a ``QuirkKind`` value and ``status`` a ``QuirkStatus`` value: the list
     carries inactive and hidden quirks beside the active ones. The four visibility fields
@@ -471,10 +471,10 @@ class QuirkEntry(TypedDict):
 
 
 class KnownForEntry(TypedDict):
-    """One like, hang-up or goal a viewer who is neither its player nor staff may read
+    """One like, struggle or goal a viewer who is neither its player nor staff may read
     (#5381): a well known entry, or a rumor the viewer's own character has learned.
 
-    ``entry_kind`` is an ``EntryKind`` value (``like``, ``hang_up`` or ``goal``), ``name``
+    ``entry_kind`` is an ``EntryKind`` value (``like``, ``struggle`` or ``goal``), ``name``
     is a goal's title, and ``public_reach`` says which of the two it is (``well_known`` or
     ``rumor``). It carries no points, status or shareable flag: those are the player's.
     """

@@ -25,7 +25,7 @@ REST_ONLY: dict[str, str] = {
     "is_muted": _VIEWER,
     "is_unread": _VIEWER,
     "check_context": (
-        "the goal and the like or hang-up are for their own player and staff, and a spent "
+        "the goal and the like or struggle are for their own player and staff, and a spent "
         "reverie for the roller, the scene's GM and staff (#5381); the room's frame must "
         "carry neither, so the field is never pushed"
     ),

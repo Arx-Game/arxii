@@ -9,77 +9,95 @@ A missing row makes its lever read as 0, nothing else.
 from __future__ import annotations
 
 from world.mechanics.constants import LEVER_TARGETS
+from world.secrets.constants import (
+    GOAL_ENTRY_NAMES,
+    LIKE_ENTRY_NAMES,
+    STRUGGLE_ENTRY_NAMES,
+    all_of_entries,
+    one_of_entries,
+)
 
-_CATEGORY_DESCRIPTIONS = {
-    "income": "Percent change to what a character personally collects (allowance, assets).",
-    "reputation_gain": "Percent change to reputation gained with societies and organizations.",
-    "relationship_gain": "Percent change to affection a character's regard gains.",
-    "comfort": "Flat shift, in comfort levels, to the comfort a residence yields the character.",
-    "fatigue_cost": (
-        "Percent change to the fatigue an action charges the character: the general target "
-        "for every pool, and one target for each pool beside it."
-    ),
-    "disguise_sight": (
-        "Sight through a mask: a kind's target total eases the identification check against "
-        "a disguise of that kind."
-    ),
-    "self_teaching": (
-        "Teaching herself magic: a positive total lets the character allocate weekly "
-        "training on a Magic skill with no mentor. Yes or no; a larger value adds nothing."
-    ),
-    "goal_points": (
-        "Flat changes to goals: the total of goal points, the most one goal may hold, an "
-        "amount added to the goal named on a check, and the draws of a goal's bonus a day."
-    ),
-    "reverie": (
-        "Flat changes to reveries: the most a character holds, and how many likes, "
-        "hang-ups and goals each pay in a game week."
-    ),
-    "tagged_check_tier": (
-        "Difficulty tiers added to a check its player says is about a like or about a "
-        "hang-up. A negative total makes the check easier."
-    ),
-    "crashout": (
-        "Percent change to the fatigue a crashout adds: a failed roll its player said is "
-        "about a goal, a like or a hang-up."
-    ),
-    "fatigue_capacity": "Flat change, in points, to the capacity of one fatigue pool.",
-    "fatigue_regain": (
-        "Percent change to the fatigue one pool gets back: at the regain every 8 "
-        "in-character hours and at a wipe by Sleep or Rest. A condition can carry it too."
-    ),
-    "gear_percent": (
-        "Percent change to what worn crafted pieces give one quality (allure, majesty), "
-        "on their summed total and rounded down. Cards and other bonuses are not scaled."
-    ),
-    "social_defense": (
-        "Difficulty tiers added to a social check made against the character: on every "
-        "such check, only on a subtle one, or only from someone the character has a "
-        "relationship thread with. A negative total makes the check easier."
-    ),
-    "thread_cost": (
-        "What a thread anchored on a relationship costs its owner: a percent on the points "
-        "each level costs to grow, and resonance added to what pulling it costs."
-    ),
-    "reputation_loss": (
-        "Percent change to reputation lost with societies and organizations. A loss "
-        "never becomes a gain."
-    ),
-    "fame_gain": "Percent change to fame a character gains. Fame lost is never scaled.",
-    "check_rank": (
-        "Ranks added to the roller's rank on a check whose category is social, before the "
-        "rank is compared with the difficulty."
-    ),
-    "tagged_development": (
-        "Development points a successful check about a hang-up, or about a like, pays the "
-        "skill it checked: once for the roll and once more for each player who nominated "
-        "its interaction. Paid in the weekly run, up to a weekly cap by level."
-    ),
-    "tagged_resonance": (
-        "Resonance added, once, to what marking an act pays when the act's roll was about "
-        "a like or a hang-up, or about a goal."
-    ),
-}
+
+def category_descriptions() -> dict[str, str]:
+    """What each lever category does, as staff read it on the category's own row.
+
+    A description that names a like, a struggle or a goal takes the name from that kind's
+    row in ``world.secrets.constants``.
+    """
+    like, struggle, goal = LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES, GOAL_ENTRY_NAMES
+    return {
+        "income": "Percent change to what a character personally collects (allowance, assets).",
+        "reputation_gain": "Percent change to reputation gained with societies and organizations.",
+        "relationship_gain": "Percent change to affection a character's regard gains.",
+        "comfort": (
+            "Flat shift, in comfort levels, to the comfort a residence yields the character."
+        ),
+        "fatigue_cost": (
+            "Percent change to the fatigue an action charges the character: the general target "
+            "for every pool, and one target for each pool beside it."
+        ),
+        "disguise_sight": (
+            "Sight through a mask: a kind's target total eases the identification check against "
+            "a disguise of that kind."
+        ),
+        "self_teaching": (
+            "Teaching herself magic: a positive total lets the character allocate weekly "
+            "training on a Magic skill with no mentor. Yes or no; a larger value adds nothing."
+        ),
+        "goal_points": (
+            "Flat changes to goals: the total of goal points, the most one goal may hold, an "
+            "amount added to the goal named on a check, and the draws of a goal's bonus a day."
+        ),
+        "reverie": (
+            "Flat changes to reveries: the most a character holds, and how many "
+            f"{all_of_entries(like, struggle, goal)} each pay in a game week."
+        ),
+        "tagged_check_tier": (
+            f"Difficulty tiers added to a check its player says is about {like.with_article} "
+            f"or about {struggle.with_article}. A negative total makes the check easier."
+        ),
+        "crashout": (
+            "Percent change to the fatigue a crashout adds: a failed roll its player said is "
+            f"about {one_of_entries(goal, like, struggle)}."
+        ),
+        "fatigue_capacity": "Flat change, in points, to the capacity of one fatigue pool.",
+        "fatigue_regain": (
+            "Percent change to the fatigue one pool gets back: at the regain every 8 "
+            "in-character hours and at a wipe by Sleep or Rest. A condition can carry it too."
+        ),
+        "gear_percent": (
+            "Percent change to what worn crafted pieces give one quality (allure, majesty), "
+            "on their summed total and rounded down. Cards and other bonuses are not scaled."
+        ),
+        "social_defense": (
+            "Difficulty tiers added to a social check made against the character: on every "
+            "such check, only on a subtle one, or only from someone the character has a "
+            "relationship thread with. A negative total makes the check easier."
+        ),
+        "thread_cost": (
+            "What a thread anchored on a relationship costs its owner: a percent on the points "
+            "each level costs to grow, and resonance added to what pulling it costs."
+        ),
+        "reputation_loss": (
+            "Percent change to reputation lost with societies and organizations. A loss "
+            "never becomes a gain."
+        ),
+        "fame_gain": "Percent change to fame a character gains. Fame lost is never scaled.",
+        "check_rank": (
+            "Ranks added to the roller's rank on a check whose category is social, before the "
+            "rank is compared with the difficulty."
+        ),
+        "tagged_development": (
+            f"Development points a successful check about {struggle.with_article}, or about "
+            f"{like.with_article}, pays the "
+            "skill it checked: once for the roll and once more for each player who nominated "
+            "its interaction. Paid in the weekly run, up to a weekly cap by level."
+        ),
+        "tagged_resonance": (
+            "Resonance added, once, to what marking an act pays when the act's roll was about "
+            f"{one_of_entries(like, struggle)}, or about {goal.with_article}."
+        ),
+    }
 
 
 def ensure_aspect_targets() -> None:
@@ -104,17 +122,18 @@ def ensure_lever_targets() -> None:
     from world.mechanics.models import ModifierCategory, ModifierTarget  # noqa: PLC0415
     from world.seeds.sample_content import authored_or_sample  # noqa: PLC0415
 
+    descriptions = category_descriptions()
     for category_name, target_name in LEVER_TARGETS:
         category = authored_or_sample(
             ModifierCategory,
-            {"description": _CATEGORY_DESCRIPTIONS[category_name]},
+            {"description": descriptions[category_name]},
             name=category_name,
         )
         if category is None:
             continue
         authored_or_sample(
             ModifierTarget,
-            {"description": _CATEGORY_DESCRIPTIONS[category_name]},
+            {"description": descriptions[category_name]},
             category=category,
             name=target_name,
         )

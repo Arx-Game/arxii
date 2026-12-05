@@ -201,7 +201,7 @@ def _named_check_context(
 ) -> CheckContext | None:
     """The check context a focused declaration names (#5381), or None when it names none.
 
-    ``tag_goal_id`` and ``tag_quirk_id`` name the goal and the like or hang-up the action's
+    ``tag_goal_id`` and ``tag_quirk_id`` name the goal and the like or struggle the action's
     roll is about, and ``spend_reverie`` asks to spend a reverie on it: the three fields
     every roll path names the same way. Nothing is drawn or taken here; the roll does that.
 

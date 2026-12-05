@@ -2,7 +2,7 @@
 
 The rules these read from, in the owner's words and the confirmed calls:
 
-    25. "When a check tagged with a goal, a like or a hang-up fails, the character takes
+    25. "When a check tagged with a goal, a like or a struggle fails, the character takes
         extra fatigue. ... It is a flat 10 and not a share of capacity ... It lands in the
         social pool for a social check and in the mental pool for any other. The same
         failure adds a small amount of Dismay."
@@ -73,7 +73,7 @@ if TYPE_CHECKING:
 CRITICAL_FAILURE, FAILURE, PARTIAL, SUCCESS = -2, -1, 0, 1
 
 GOAL_TITLE = "Win the summer tourney"
-HANG_UP_NAME = "Taking the bait"
+STRUGGLE_NAME = "Taking the bait"
 
 
 class _Told:
@@ -93,7 +93,7 @@ class _Told:
 
 
 class CrashoutCase(TestCase):
-    """Kathryn and a bystander in one room. Kathryn has a goal and a hang-up."""
+    """Kathryn and a bystander in one room. Kathryn has a goal and a struggle."""
 
     def setUp(self) -> None:
         self.room = make_room("The Gilded Hall")
@@ -103,7 +103,9 @@ class CrashoutCase(TestCase):
         setup_stat(self.kathryn, "composure", 20, TraitCategory.SOCIAL)
         setup_stat(self.kathryn, "stability", 20, TraitCategory.MENTAL)
         self.goal = CharacterGoalFactory(character=self.sheet, title=GOAL_TITLE, points=10)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP, name=HANG_UP_NAME)
+        self.struggle = QuirkFactory(
+            character=self.sheet, kind=QuirkKind.STRUGGLE, name=STRUGGLE_NAME
+        )
         self.social_check = CheckTypeFactory(category=CheckCategoryFactory(is_social=True))
         self.other_check = CheckTypeFactory(category=CheckCategoryFactory())
 
@@ -116,12 +118,12 @@ class CrashoutCase(TestCase):
         about_quirk: bool = True,
         **settle: Any,
     ) -> TaggedCheck | None:
-        """Roll about the hang-up (and the goal when asked), land at ``level`` and settle,
+        """Roll about the struggle (and the goal when asked), land at ``level`` and settle,
         letting the lines a commit sends go out."""
         check_type = check_type or self.social_check
         context = CheckContext(
             goal=self.goal if about_goal else None,
-            quirk=self.hang_up if about_quirk else None,
+            quirk=self.struggle if about_quirk else None,
         )
         with self.captureOnCommitCallbacks(execute=True):
             opened = open_check_context(self.sheet, context, check_type=check_type)
@@ -603,12 +605,12 @@ class TheLine(CrashoutCase):
         message = NarrativeMessage.objects.get()
         assert message.body == "You become more socially fatigued. Strained."
         assert message.ooc_note == ""
-        for word in (GOAL_TITLE, HANG_UP_NAME, "goal", "hang-up", "crashout", "roll"):
+        for word in (GOAL_TITLE, STRUGGLE_NAME, "goal", "struggle", "crashout", "roll"):
             assert word.lower() not in message.body.lower()
 
     def test_it_waits_for_the_roll_to_commit(self) -> None:
         opened = open_check_context(
-            self.sheet, CheckContext(quirk=self.hang_up), check_type=self.social_check
+            self.sheet, CheckContext(quirk=self.struggle), check_type=self.social_check
         )
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             settle_check_context(opened, make_check_result(FAILURE, check_type=self.social_check))

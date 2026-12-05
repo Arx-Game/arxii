@@ -1,12 +1,12 @@
-"""Likes and hang-ups on telnet: the ``quirk`` command and its ``like`` / ``hangup``
+"""Likes and struggles on telnet: the ``quirk`` command and its ``like`` / ``struggle``
 names (#5381), in the style of ``goal``.
 
 A single ``ArxCommand`` routes every verb through ``action.run()``, the same seam the
-web ``QuirkViewSet`` uses. Typed as ``like`` or ``hangup`` the command acts on that
-kind; typed as ``quirk`` it lists both, and ``add`` needs ``kind=like|hangup``.
+web ``QuirkViewSet`` uses. Typed as ``like`` or ``struggle`` the command acts on that
+kind; typed as ``quirk`` it lists both, and ``add`` needs ``kind=like|struggle``.
 
 A quirk is named by its kind and its number there, as the list shows it: ``like:1``,
-``hangup:2``. Under ``like`` or ``hangup`` the number alone is enough.
+``struggle:2``. Under ``like`` or ``struggle`` the number alone is enough.
 
 - ``like add name=<text> [description=<text>]``
 - ``like set <n> [name=<text>] [description=<text>]``
@@ -27,6 +27,12 @@ from typing import TYPE_CHECKING, Any
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
+from world.secrets.constants import (
+    LIKE_ENTRY_NAMES,
+    STRUGGLE_ENTRY_NAMES,
+    EntryNames,
+    all_of_entries,
+)
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -36,8 +42,9 @@ if TYPE_CHECKING:
     from world.quirks.models import Quirk, TaggedCheck
 
 CMD_QUIRK = "quirk"
-_WORD_LIKE = "like"
-_WORD_HANG_UP = "hangup"
+#: The two kinds of quirk by their names for people, the like first. Every word a player
+#: types for a kind and every line that names one is built from these; none is typed here.
+_KIND_NAMES: tuple[EntryNames, EntryNames] = (LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)
 
 _SUBVERB_ADD = "add"
 _SUBVERB_SET = "set"
@@ -70,14 +77,55 @@ _FLAG_ALL = "all"
 _MULTIWORD_KEYS = frozenset({_KEY_NAME, _KEY_DESCRIPTION})
 _NO_FLAGS: frozenset[str] = frozenset()
 
-_REF_USAGE = "Name a quirk as like:<n> or hangup:<n>."
-
 
 def kind_words() -> dict[str, str]:
-    """The word a player types for each kind: ``like`` and ``hangup``."""
+    """The word a player types for each kind, taken from the kind's own name (``like``
+    for the Like), in the order a list prints the kinds."""
     from world.quirks.constants import QuirkKind  # noqa: PLC0415
 
-    return {_WORD_LIKE: QuirkKind.LIKE, _WORD_HANG_UP: QuirkKind.HANG_UP}
+    return {kind.names.typed_word: kind for kind in QuirkKind}
+
+
+def _typed_words() -> str:
+    """The two words a player types, as a usage line names them: "like or struggle"."""
+    like, struggle = _KIND_NAMES
+    return f"{like.typed_word} or {struggle.typed_word}"
+
+
+def _ref_usage() -> str:
+    like, struggle = _KIND_NAMES
+    return f"Name a quirk as {like.typed_word}:<n> or {struggle.typed_word}:<n>."
+
+
+def quirk_help() -> str:
+    """The help a player reads for ``quirk``, with each kind's own words in it."""
+    like, struggle = _KIND_NAMES
+    word, other = like.typed_word, struggle.typed_word
+    both = all_of_entries(like, struggle)
+    return f"""Write your character's {both} and say who can see them.
+
+    Usage:
+        quirk                           - list your {both}
+        {f"{word} / {other}":<31} - list one kind
+        {f"{word} list all":<31} - the list with hidden ones shown
+        {word} add name=<text> [description=<text>]
+        {word} set <n> [name=<text>] [description=<text>]
+        {word} drop <n>
+        {word} inactive <n>
+        {word} hide <n>
+        {word} active <n>
+        {word} private <n> [shareable]
+        {word} rumor <n> [level=<1-4>]
+        {word} wellknown <n>
+        {f"{word} record [<n>]":<31} - each use of one quirk, or of every entry
+        {word} note <record number>=<text>
+
+    ``{other}`` takes every verb ``{word}`` does. Under ``quirk`` name the kind:
+    ``quirk add kind={other} name=<text>``, ``quirk rumor {other}:2``. A quirk is
+    named by its kind and number, as the list shows it. One with a record on it
+    cannot be dropped: make it inactive or hide it. Every write routes through
+    the same actions the web uses.
+    """
 
 
 def visibility_kwargs(subverb: str, rest: str) -> dict[str, Any]:
@@ -129,9 +177,9 @@ def quirk_list_lines(
     show_hidden: bool = False,
     skip_empty: bool = False,
 ) -> list[str]:
-    """A character's likes and hang-ups as a list prints them, one heading for each kind.
+    """A character's likes and struggles as a list prints them, one heading for each kind.
 
-    Called by ``quirk`` / ``like`` / ``hangup`` and by the ``sheet`` overview, so both
+    Called by ``quirk`` / ``like`` / ``struggle`` and by the ``sheet`` overview, so both
     print one line for one quirk. ``quirks`` is every quirk of the character ordered by
     kind and id (``CharacterSheet.quirk_rows``): a quirk's number counts the hidden ones
     too, so it keeps its number. ``only_kind`` keeps one kind; ``skip_empty`` leaves out
@@ -158,7 +206,7 @@ def quirk_list_lines(
                 rows.append(f"      {quirk.description}")
         if not rows and skip_empty:
             continue
-        lines.append(f"|w{QuirkKind(kind).label}s|n")
+        lines.append(f"|w{QuirkKind(kind).names.plural}|n")
         lines.extend(rows or ["  None written."])
     return lines
 
@@ -170,7 +218,7 @@ def _record_line(use: TaggedCheck) -> str:
     from world.quirks.readers import entry_tags  # noqa: PLC0415
 
     about = ", ".join(
-        f"{EntryKind(tag['entry_kind']).label}: {tag['name']}" for tag in entry_tags(use)
+        f"{EntryKind(tag['entry_kind']).names.singular}: {tag['name']}" for tag in entry_tags(use)
     )
     parts = [about] if about else []
     if use.outcome is None:
@@ -237,33 +285,14 @@ def write_record_note(caller: ObjectDB, rest: str) -> str:
 
 
 class CmdQuirk(ArxCommand):
-    """Write your character's likes and hang-ups and say who can see them.
-
-    Usage:
-        quirk                           - list your likes and hang-ups
-        like / hangup                   - list one kind
-        like list all                   - the list with hidden ones shown
-        like add name=<text> [description=<text>]
-        like set <n> [name=<text>] [description=<text>]
-        like drop <n>
-        like inactive <n>
-        like hide <n>
-        like active <n>
-        like private <n> [shareable]
-        like rumor <n> [level=<1-4>]
-        like wellknown <n>
-        like record [<n>]               - each use of one quirk, or of every entry
-        like note <record number>=<text>
-
-    ``hangup`` takes every verb ``like`` does. Under ``quirk`` name the kind:
-    ``quirk add kind=hangup name=<text>``, ``quirk rumor hangup:2``. A quirk is
-    named by its kind and number, as the list shows it. One with a record on it
-    cannot be dropped: make it inactive or hide it. Every write routes through
-    the same actions the web uses.
-    """
+    # The help a player reads; ``quirk_help`` writes it from the kinds' own names.
+    __doc__ = quirk_help()
 
     key = CMD_QUIRK
-    aliases = ["quirks", _WORD_LIKE, "likes", _WORD_HANG_UP, "hangups"]
+    aliases = [
+        "quirks",
+        *(word for names in _KIND_NAMES for word in (names.typed_word, names.typed_plural)),
+    ]
     locks = "cmd:all()"
     action = None
 
@@ -303,7 +332,7 @@ class CmdQuirk(ArxCommand):
         )
         kind = self._typed_kind() or kind_words().get((kwargs.get(_KEY_KIND) or "").lower())
         if kind is None:
-            msg = "kind must be like or hangup."
+            msg = f"kind must be {_typed_words()}."
             raise CommandError(msg)
         self._run(
             "create_quirk",
@@ -361,9 +390,15 @@ class CmdQuirk(ArxCommand):
     # -- helpers --------------------------------------------------------------
 
     def _typed_kind(self) -> str | None:
-        """The kind the player named by typing ``like`` or ``hangup``; None for ``quirk``."""
-        typed = (self.cmdstring or "").lower().rstrip("s")
-        return kind_words().get(typed)
+        """The kind the player named by typing its word or its plural (``like``,
+        ``likes``); None for ``quirk``."""
+        from world.quirks.constants import QuirkKind  # noqa: PLC0415
+
+        typed = (self.cmdstring or "").lower()
+        for kind in QuirkKind:
+            if typed in (kind.names.typed_word, kind.names.typed_plural):
+                return kind
+        return None
 
     def _quirks(self) -> list[Quirk]:
         from world.quirks.models import Quirk  # noqa: PLC0415
@@ -371,8 +406,8 @@ class CmdQuirk(ArxCommand):
         return list(Quirk.objects.filter(character=self.caller.sheet_data).order_by("kind", "id"))
 
     def _resolve(self, value: str | None) -> Quirk:
-        """One of the character's quirks by ``like:<n>`` / ``hangup:<n>``, or by ``<n>``
-        alone under ``like`` or ``hangup``. Hidden quirks keep their numbers."""
+        """One of the character's quirks by ``like:<n>`` / ``struggle:<n>``, or by ``<n>``
+        alone under ``like`` or ``struggle``. Hidden quirks keep their numbers."""
         raw = (value or "").strip().lower()
         word, sep, number = raw.partition(":")
         if sep:
@@ -380,7 +415,7 @@ class CmdQuirk(ArxCommand):
         else:
             kind, number = self._typed_kind(), raw
         if kind is None or not number.isdigit():
-            raise CommandError(_REF_USAGE)
+            raise CommandError(_ref_usage())
         of_kind = [quirk for quirk in self._quirks() if quirk.kind == kind]
         position = int(number)
         if not 1 <= position <= len(of_kind):
@@ -391,7 +426,7 @@ class CmdQuirk(ArxCommand):
     def _usage(self) -> str:
         # Spaces around every separator: a bare ``|h`` or ``|a`` is an Evennia colour code.
         return (
-            "Usage: like or hangup, then one of: list [all] | "
+            f"Usage: {_typed_words()}, then one of: list [all] | "
             "add name=<text> [description=<text>] | "
             "set <n> [name=<text>] [description=<text>] | "
             "drop <n> | inactive <n> | hide <n> | active <n> | "

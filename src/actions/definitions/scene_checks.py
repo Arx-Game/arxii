@@ -125,7 +125,7 @@ def check_context_from_kwargs(
 ) -> CheckContext | ActionResult | None:
     """What the roller adds to this roll from the action's kwargs (#5381), checked.
 
-    ``tag_goal_id`` and ``tag_quirk_id`` name the goal and the like or hang-up the roll is
+    ``tag_goal_id`` and ``tag_quirk_id`` name the goal and the like or struggle the roll is
     about, and ``spend_reverie`` spends a reverie on it: the three fields every roll path
     names the same way. Returns None when the roll carries none of them, or a failed
     ``ActionResult`` carrying the reason an entry was refused.
@@ -263,7 +263,7 @@ def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what ride
     with the room's active scene (#4629), the same seam every other check uses; the
     favor bonus rides on top as ``extra_modifiers``.
 
-    ``check_context`` (#5381): the goal and the like or hang-up the roller says this roll
+    ``check_context`` (#5381): the goal and the like or struggle the roller says this roll
     is about, and a reverie spent on it. It is opened after the favor and immediately
     before the roll, so a refused invocation costs nothing, and settled once the roll is
     recorded against its Interaction. None rolls exactly as before.

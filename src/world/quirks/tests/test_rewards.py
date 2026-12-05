@@ -3,7 +3,7 @@
 The owner's card rows, from the issue:
 
     Real Winners Quit: "The character gains development on a skill or specialization they
-    successfully check for a Hang-up. Each interaction gives 20 times (its nominations
+    successfully check for a Struggle. Each interaction gives 20 times (its nominations
     plus 1), up to 100 times the character's level a week."
     Its twin: "It works the same way for a Like."
 
@@ -36,8 +36,8 @@ from world.goals.factories import CharacterGoalFactory
 from world.magic.factories import RecordedActFactory
 from world.mechanics.constants import (
     TAGGED_DEVELOPMENT_CATEGORY_NAME,
-    TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
     TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
+    TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
     TAGGED_RESONANCE_CATEGORY_NAME,
     TAGGED_RESONANCE_GOAL_TARGET_NAME,
     TAGGED_RESONANCE_QUIRK_TARGET_NAME,
@@ -72,7 +72,7 @@ REAL_WINNERS_QUIT = 20
 
 
 class _AWeekOfTaggedRolls(TestCase):
-    """One character with a hang-up and a like, and a check that weighs one skill."""
+    """One character with a struggle and a like, and a check that weighs one skill."""
 
     def setUp(self) -> None:
         TaggedCheck.flush_instance_cache()
@@ -80,7 +80,7 @@ class _AWeekOfTaggedRolls(TestCase):
         self.week = get_current_game_week()
         self.sheet = CharacterSheetFactory()
         self.persona = PersonaFactory(character_sheet=self.sheet)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+        self.struggle = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
         self.skill = SkillFactory(name="Persuasion (tagged development test)")
         self.check = CheckTypeFactory(name="Persuade (tagged development test)")
@@ -91,11 +91,11 @@ class _AWeekOfTaggedRolls(TestCase):
         grant_lever(self.sheet, TAGGED_DEVELOPMENT_CATEGORY_NAME, target, points)
 
     def rolled(self, landing: str = "Success", *, quirk=None, nominated_by: int = 0, **kwargs):
-        """A roll about ``quirk`` (her hang-up unless told) on a pose of its own."""
+        """A roll about ``quirk`` (her struggle unless told) on a pose of its own."""
         pose = InteractionFactory(persona=self.persona)
         record = TaggedCheckFactory(
             character=self.sheet,
-            quirk=quirk or self.hang_up,
+            quirk=quirk or self.struggle,
             outcome=ensure_canonical_check_outcome(landing),
             check_type=self.check,
             interaction=pose,
@@ -129,7 +129,7 @@ class _AWeekOfTaggedRolls(TestCase):
 
 class RealWinnersQuitTest(_AWeekOfTaggedRolls):
     def test_a_success_nobody_nominated_pays_the_card_once_to_the_skill(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         self.rolled()
 
         assert process_weekly_tagged_development(self.week) == 20
@@ -138,10 +138,10 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         assert self.paid() == [(self.skill.name, 20)]
         assert self.earned() == 20
         (row,) = DevelopmentTransaction.objects.filter(source=DevelopmentSource.TAGGED_CHECK)
-        assert row.description == "Successful check about a hang-up"
+        assert row.description == "Successful check about a struggle"
 
     def test_each_nomination_pays_the_card_once_more(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         self.rolled(nominated_by=2)
 
         process_weekly_tagged_development(self.week)
@@ -150,7 +150,7 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         assert self.paid() == [(self.skill.name, 60)]
 
     def test_only_a_success_or_better_pays(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         for landing in ("Critical Failure", "Failure", "Partial Success"):
             self.rolled(landing, nominated_by=1)
         self.rolled("Critical Success")
@@ -161,7 +161,7 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         assert self.paid() == [(self.skill.name, 20), (self.skill.name, 20)]
 
     def test_a_like_is_paid_by_its_own_card_and_a_goal_by_none(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         self.rolled(quirk=self.like)
         TaggedCheckFactory(
             character=self.sheet,
@@ -189,10 +189,10 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         assert self.paid() == []
 
     def test_a_tag_with_no_roll_pays_nothing(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         TaggedCheckFactory(
             character=self.sheet,
-            quirk=self.hang_up,
+            quirk=self.struggle,
             outcome=None,
             interaction=InteractionFactory(persona=self.persona),
         )
@@ -200,9 +200,9 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         assert process_weekly_tagged_development(self.week) == 0
 
     def test_a_week_pays_at_most_a_hundred_times_her_level(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         self.holds(TAGGED_DEVELOPMENT_LIKE_TARGET_NAME)
-        # No class level reads as level 1: 100 for the week, likes and hang-ups together.
+        # No class level reads as level 1: 100 for the week, likes and struggles together.
         assert tagged_development_weekly_cap(self.sheet) == 100
         self.rolled(nominated_by=2)
         self.rolled(quirk=self.like, nominated_by=2)
@@ -221,7 +221,7 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         assert tagged_development_weekly_cap(self.sheet) == 30
 
     def test_a_second_run_pays_nothing_more(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         self.rolled(nominated_by=1)
 
         assert process_weekly_tagged_development(self.week) == 40
@@ -234,12 +234,12 @@ class RealWinnersQuitTest(_AWeekOfTaggedRolls):
         self.rolled()
         process_weekly_tagged_development(self.week)
 
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
 
         assert process_weekly_tagged_development(self.week) == 0
 
     def test_the_weekly_task_pays_the_week_that_just_ended(self) -> None:
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME)
         self.rolled()
         advance_game_week()
         # A roll of the new week waits for its own week to end.
@@ -258,7 +258,7 @@ class WhatARollCheckedTest(_AWeekOfTaggedRolls):
         CheckTypeSpecializationFactory(check_type=self.check, specialization=held)
         CheckTypeSpecializationFactory(check_type=self.check, specialization=not_held)
         CharacterSpecializationValueFactory(character=self.sheet, specialization=held, value=10)
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME, 5)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME, 5)
 
         assert developed_by_check(self.sheet, self.check) == [self.skill, held]
 
@@ -275,8 +275,8 @@ class WhatARollCheckedTest(_AWeekOfTaggedRolls):
                 character_sheet=self.sheet, source=DevelopmentSource.TAGGED_CHECK
             ).values_list("trait__name", "amount", "description")
         ) == [
-            (self.skill.name, 2, "Successful check about a hang-up: Haggling"),
-            (self.skill.name, 3, "Successful check about a hang-up"),
+            (self.skill.name, 2, "Successful check about a struggle: Haggling"),
+            (self.skill.name, 3, "Successful check about a struggle"),
         ]
         assert not CharacterSpecializationValue.objects.filter(specialization=not_held).exists()
 
@@ -289,8 +289,8 @@ class WhatARollCheckedTest(_AWeekOfTaggedRolls):
     def test_a_check_that_weighs_no_skill_pays_nothing_and_uses_none_of_the_cap(self) -> None:
         no_skill = CheckTypeFactory(name="Raw stat (tagged development test)")
         CheckTypeTraitFactory(check_type=no_skill, trait=StatTraitFactory())
-        self.holds(TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME, 100)
-        TaggedCheckFactory(character=self.sheet, quirk=self.hang_up, check_type=no_skill)
+        self.holds(TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME, 100)
+        TaggedCheckFactory(character=self.sheet, quirk=self.struggle, check_type=no_skill)
         self.rolled()
 
         process_weekly_tagged_development(self.week)

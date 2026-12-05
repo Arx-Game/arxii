@@ -266,7 +266,7 @@ class Secret(SharedMemoryModel):
         anchor to an alleged deed; its guard is the consent gate at the mint action, not the
         model. Do not widen these checks to catch ``ACCUSATION``. ``PERSONAL_ENTRY`` (#5381) is
         exempt from the level rule too: its player picks the level of the rumor a like, a
-        hang-up or a goal becomes (``world.secrets.entry_visibility``).
+        struggle or a goal becomes (``world.secrets.entry_visibility``).
         """
         super().clean()
         if (

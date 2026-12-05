@@ -82,9 +82,9 @@ class QuirkEndpoints(TestCase):
         self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Quirk.objects.exists())
 
-    def test_a_hang_up_is_made_a_rumor_at_a_level_and_then_private(self) -> None:
+    def test_a_struggle_is_made_a_rumor_at_a_level_and_then_private(self) -> None:
         created = self._post(
-            kind="hang_up",
+            kind="struggle",
             name="Taking the bait",
             visibility="public",
             public_reach="rumor",
@@ -116,7 +116,7 @@ class QuirkEndpoints(TestCase):
 
     def test_what_the_endpoints_refuse(self) -> None:
         self.assertEqual(
-            self._post(kind="struggle", name="Flattery").status_code, status.HTTP_400_BAD_REQUEST
+            self._post(kind="flaw", name="Flattery").status_code, status.HTTP_400_BAD_REQUEST
         )
         self.assertEqual(self._post(kind="like").status_code, status.HTTP_400_BAD_REQUEST)
         refused = self._post(kind="like", name="Flattery", visibility="public")
@@ -125,13 +125,13 @@ class QuirkEndpoints(TestCase):
         self.assertFalse(Quirk.objects.exists())
 
     def test_another_characters_quirk_is_not_found(self) -> None:
-        theirs = QuirkFactory(kind=QuirkKind.HANG_UP, name="Theirs")
+        theirs = QuirkFactory(kind=QuirkKind.STRUGGLE, name="Theirs")
         for response in (
             self._patch(theirs.pk, name="Mine now"),
             self.client.delete(f"{URL}{theirs.pk}/", headers=self.headers),
         ):
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-            self.assertEqual(response.data["detail"], "No such like or hang-up found.")
+            self.assertEqual(response.data["detail"], "No such like or struggle found.")
         theirs.refresh_from_db()
         self.assertEqual((theirs.name, theirs.status), ("Theirs", QuirkStatus.ACTIVE))
 

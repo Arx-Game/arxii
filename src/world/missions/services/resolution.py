@@ -707,7 +707,7 @@ def resolve_option(  # noqa: PLR0913
 ) -> MissionDeedRecord:
     """Resolve ``actor`` taking ``option`` at ``node``; return its deed.
 
-    ``check_context`` (#5381): the goal and the like or hang-up the actor says this
+    ``check_context`` (#5381): the goal and the like or struggle the actor says this
     step's roll is about, and a reverie to spend on it. It is opened immediately before
     the roll and settled after the kindled deed award, in one transaction with the
     routing. An option that rolls nothing (a branch, an encounter, an approach that

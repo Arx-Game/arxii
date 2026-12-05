@@ -75,7 +75,7 @@ class DistinctionCodexGrantInline(admin.TabularInline):
 
 class DistinctionCrashoutConditionInline(admin.TabularInline):
     """The conditions this card builds on its holder on a crashout (#5381): a failed roll
-    the player said was about a goal, a like or a hang-up."""
+    the player said was about a goal, a like or a struggle."""
 
     model = DistinctionCrashoutCondition
     formset = OneRowPerFormSet

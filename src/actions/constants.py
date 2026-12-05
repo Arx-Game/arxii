@@ -40,7 +40,7 @@ OFFSCREEN_ACT_KEYS: frozenset[str] = frozenset(
         "set_character_goals",
         "log_goal_progress",
         "complete_goal",
-        # #5381: a like or a hang-up is written and changed as a goal is.
+        # #5381: a like or a struggle is written and changed as a goal is.
         "create_quirk",
         "update_quirk",
         "delete_quirk",

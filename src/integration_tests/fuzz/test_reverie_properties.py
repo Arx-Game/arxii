@@ -7,7 +7,7 @@ The maintainer's rules, from the issue:
     37. "Two tiers are added above Critical Success: Spectacular Success, then Inhumanly
         Successful."
     38. "A character earns at most 3 a week: one for the first roll tagged with a like that
-        succeeds, one for the first roll tagged with a hang-up that succeeds, and one for the
+        succeeds, one for the first roll tagged with a struggle that succeeds, and one for the
         first written progress on a goal."
     39. "A card may raise how many reveries one of those three sources gives in a week. The
         weekly total is the sum of the three sources and never a separate number."
@@ -32,9 +32,9 @@ from world.game_clock.week_services import advance_game_week, get_current_game_w
 from world.mechanics.constants import (
     REVERIE_CATEGORY_NAME,
     REVERIE_GOALS_PER_WEEK_TARGET_NAME,
-    REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME,
     REVERIE_HELD_LIMIT_TARGET_NAME,
     REVERIE_LIKES_PER_WEEK_TARGET_NAME,
+    REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_lever
 from world.quirks.constants import EntryKind
@@ -61,10 +61,10 @@ LADDER: tuple[tuple[str, int], ...] = (
 
 BASE_LIMIT = 7
 BASE_PER_WEEK = 1
-SOURCES: tuple[str, ...] = (EntryKind.LIKE, EntryKind.HANG_UP, EntryKind.GOAL)
+SOURCES: tuple[str, ...] = (EntryKind.LIKE, EntryKind.STRUGGLE, EntryKind.GOAL)
 SOURCE_LEVERS = {
     EntryKind.LIKE: REVERIE_LIKES_PER_WEEK_TARGET_NAME,
-    EntryKind.HANG_UP: REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME,
+    EntryKind.STRUGGLE: REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME,
     EntryKind.GOAL: REVERIE_GOALS_PER_WEEK_TARGET_NAME,
 }
 

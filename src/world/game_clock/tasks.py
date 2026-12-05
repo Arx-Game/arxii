@@ -225,7 +225,7 @@ def _run_nomination_processing() -> None:
 
 def _run_tagged_development() -> None:
     """Pay the development a card gives for the week's successful rolls about a like or a
-    hang-up (#5381 ruling 53)."""
+    struggle (#5381 ruling 53)."""
     from world.quirks.rewards import weekly_tagged_development_task
 
     weekly_tagged_development_task()

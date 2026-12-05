@@ -35,6 +35,7 @@ from commands.quirks import (
     visibility_mark,
     write_record_note,
 )
+from world.secrets.constants import LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -156,8 +157,11 @@ def _goal_row(goal: CharacterGoal) -> dict[str, Any]:
     }
 
 
-class CmdGoal(ArxCommand):
-    """Set character goals and log progress toward them.
+def goal_help() -> str:
+    """The help a player reads for ``goal``; its last line names the two quirk commands
+    by the words their kinds are typed as."""
+    like, struggle = LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES
+    return f"""Set character goals and log progress toward them.
 
     Usage:
         goal                            - list goals + points used of the total
@@ -178,9 +182,15 @@ class CmdGoal(ArxCommand):
     add``, ``goal set`` and ``goal drop`` change one goal and keep the rest;
     the server checks the points against your total and the most one goal may
     hold. Goals can be changed as often as you like. A goal is private until
-    you make it a rumor or well known; ``likes`` and ``hangups`` are written
-    with the ``like`` and ``hangup`` commands.
+    you make it a rumor or well known; ``{like.typed_plural}`` and
+    ``{struggle.typed_plural}`` are written with the ``{like.typed_word}`` and
+    ``{struggle.typed_word}`` commands.
     """
+
+
+class CmdGoal(ArxCommand):
+    # The help a player reads; ``goal_help`` writes it.
+    __doc__ = goal_help()
 
     key = "goal"
     aliases: list[str] = []

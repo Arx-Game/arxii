@@ -65,7 +65,7 @@ CRASHOUT = "world.quirks.check_context.run_crashout"
 
 
 class RollCase(TestCase):
-    """Ysmay stands in a room with a goal worth 10 points, a like and a hang-up."""
+    """Ysmay stands in a room with a goal worth 10 points, a like and a struggle."""
 
     def setUp(self) -> None:
         self.tiers = outcome_tiers()
@@ -74,7 +74,7 @@ class RollCase(TestCase):
         self.sheet = self.ysmay.sheet_data
         self.goal = CharacterGoalFactory(character=self.sheet, points=10)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+        self.struggle = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE)
         self.check = CheckTypeFactory(name="<Test check>")
 
 
@@ -117,7 +117,7 @@ class APlainRoll(RollCase):
 
     def test_a_tagged_failure_crashes_out_and_pays_nothing(self) -> None:
         with patch(CRASHOUT) as crashout:
-            self.roll("Failure", tag_quirk_id=self.hang_up.pk)
+            self.roll("Failure", tag_quirk_id=self.struggle.pk)
 
         record = TaggedCheck.objects.get()
         (call,) = crashout.call_args_list
@@ -151,7 +151,7 @@ class APlainRoll(RollCase):
         hold(self.sheet, 1)
 
         with patch(CRASHOUT) as crashout:
-            self.roll("Failure", tag_quirk_id=self.hang_up.pk, spend_reverie=True)
+            self.roll("Failure", tag_quirk_id=self.struggle.pk, spend_reverie=True)
 
         crashout.assert_not_called()
         assert reveries_held(self.sheet) == 0
@@ -172,7 +172,7 @@ class APlainRoll(RollCase):
         result, capture = self.roll("Success", tag_quirk_id=theirs.pk, spend_reverie=True)
 
         assert not result.success
-        assert result.message == "No such like or hang-up found."
+        assert result.message == "No such like or struggle found."
         assert capture.calls == []
         assert reveries_held(self.sheet) == 1
         assert not Interaction.objects.exists()
@@ -212,7 +212,7 @@ class ASceneAction(TestCase):
         self.sheet = self.ysmay.character_sheet
         self.goal = CharacterGoalFactory(character=self.sheet, points=10)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+        self.struggle = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE)
 
     @staticmethod
     def player():
@@ -283,7 +283,7 @@ class ASceneAction(TestCase):
         assert not StoredCheckContext.objects.exists()
 
     def test_a_failed_answer_crashes_out_once(self) -> None:
-        request = self.declare(CheckContext(quirk=self.hang_up))
+        request = self.declare(CheckContext(quirk=self.struggle))
 
         with patch(CRASHOUT) as crashout:
             self.accept(request, "Failure")
@@ -325,7 +325,7 @@ class ASceneAction(TestCase):
 
     def test_one_action_on_two_targets_is_one_tagged_check(self) -> None:
         nell = self.player()
-        request = self.declare(CheckContext(quirk=self.hang_up), additional_target_personas=[nell])
+        request = self.declare(CheckContext(quirk=self.struggle), additional_target_personas=[nell])
         row = request.additional_targets.get()
 
         with patch(CRASHOUT) as crashout:
@@ -400,7 +400,7 @@ class ACastInAScene(CastScenarioMixin):
         self.sheet = self.caster.character_sheet
         self.goal = CharacterGoalFactory(character=self.sheet, points=10)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+        self.struggle = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE)
 
     def cast(self, landing: str, context: CheckContext | None = None):
         with force_check_outcome(self.tiers[landing]) as capture:
@@ -449,7 +449,7 @@ class ACastInAScene(CastScenarioMixin):
 
     def test_a_failed_tagged_cast_crashes_out(self) -> None:
         with patch(CRASHOUT) as crashout:
-            self.cast("Failure", CheckContext(quirk=self.hang_up))
+            self.cast("Failure", CheckContext(quirk=self.struggle))
 
         (call,) = crashout.call_args_list
         assert call.args[1] == TaggedCheck.objects.get()
@@ -481,7 +481,7 @@ class AMissionStep(TestCase):
             )
         self.goal = CharacterGoalFactory(character=self.sheet, points=10)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+        self.struggle = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE)
 
     def step(self, landing: str, context: CheckContext | None = None):
         with force_check_outcome(self.tiers[landing]) as capture:
@@ -524,7 +524,7 @@ class AMissionStep(TestCase):
 
     def test_a_failed_tagged_step_crashes_out(self) -> None:
         with patch(CRASHOUT) as crashout:
-            self.step("Failure", CheckContext(quirk=self.hang_up))
+            self.step("Failure", CheckContext(quirk=self.struggle))
 
         (call,) = crashout.call_args_list
         assert call.args[1] == TaggedCheck.objects.get()

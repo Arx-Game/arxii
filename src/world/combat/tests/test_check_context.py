@@ -80,7 +80,7 @@ from world.vitals.models import CharacterVitals
 
 
 class CombatCheckContextCase(TestCase):
-    """Ysmay, with a goal worth 10 points, a like and a hang-up, fights Gristle."""
+    """Ysmay, with a goal worth 10 points, a like and a struggle, fights Gristle."""
 
     def setUp(self) -> None:
         CheckSystemSetupFactory.create()
@@ -94,7 +94,7 @@ class CombatCheckContextCase(TestCase):
         )
         self.goal = CharacterGoalFactory(character=self.sheet, points=10)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+        self.struggle = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE)
         self.strike = TechniqueFactory(
             name="Ember Lash",
             gift=GiftFactory(),
@@ -236,7 +236,7 @@ class ATaggedCombatAction(CombatCheckContextCase):
 
     def test_with_no_reverie_held_at_the_roll_the_action_goes_ahead_unlifted(self) -> None:
         hold(self.sheet, 1)
-        self.declare(tag_quirk_id=self.hang_up.pk, spend_reverie=True)
+        self.declare(tag_quirk_id=self.struggle.pk, spend_reverie=True)
         # She spends it elsewhere before the round resolves.
         hold(self.sheet, 0)
 
@@ -248,7 +248,7 @@ class ATaggedCombatAction(CombatCheckContextCase):
         assert reveries_held(self.sheet) == 0
 
     def test_a_tagged_failure_crashes_out_once(self) -> None:
-        self.declare(tag_quirk_id=self.hang_up.pk)
+        self.declare(tag_quirk_id=self.struggle.pk)
 
         with mock.patch("world.quirks.check_context.run_crashout") as crashout:
             self.resolve("Failure")
@@ -267,7 +267,7 @@ class ATaggedCombatAction(CombatCheckContextCase):
             self.declare(tag_quirk_id=theirs.pk)
 
         assert refused.exception.code == ActionDispatchError.CHECK_CONTEXT_REFUSED
-        assert refused.exception.user_message == "No such like or hang-up found."
+        assert refused.exception.user_message == "No such like or struggle found."
         assert not CombatRoundAction.objects.exists()
         assert not StoredCheckContext.objects.exists()
 
@@ -279,19 +279,19 @@ class RedeclaringACombatAction(CombatCheckContextCase):
         hold(self.sheet, 1)
         self.declare(tag_goal_id=self.goal.pk, spend_reverie=True)
 
-        self.declare(tag_quirk_id=self.hang_up.pk)
+        self.declare(tag_quirk_id=self.struggle.pk)
 
         kept = self.stored()
-        assert (kept.goal, kept.quirk, kept.spend_reverie) == (None, self.hang_up, False)
+        assert (kept.goal, kept.quirk, kept.spend_reverie) == (None, self.struggle, False)
         assert StoredCheckContext.objects.count() == 1
 
         self.resolve("Success")
 
         record = TaggedCheck.objects.get()
-        assert (record.goal, record.quirk) == (None, self.hang_up)
+        assert (record.goal, record.quirk) == (None, self.struggle)
         assert record.reverie_spent is False
         assert record.outcome == self.tiers["Success"]
-        # The reverie she first asked to spend was never taken; the hang-up's success paid one.
+        # The reverie she first asked to spend was never taken; the struggle's success paid one.
         assert reveries_held(self.sheet) == 2
 
     def test_a_redeclare_with_no_context_leaves_the_action_carrying_none(self) -> None:

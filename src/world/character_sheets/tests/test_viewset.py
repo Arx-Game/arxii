@@ -3079,7 +3079,7 @@ class TestCharacterSheetQueryCount(TestCase):
         # ``Path.cached_stats``. A Path is identity-mapped, so this is one query the first
         # time a process reads that Path and none after, until staff save the Path. The
         # style's skill rides the path history prefetch.
-        # +1 (#5381): the owner's likes and hang-ups, one read cached on the sheet
+        # +1 (#5381): the owner's likes and struggles, one read cached on the sheet
         # (``CharacterSheet.quirk_rows``) as the goals are. Neither list asks for a
         # rumor's level unless an entry is a rumor: one more query each when one is.
         with self.assertNumQueries(66):

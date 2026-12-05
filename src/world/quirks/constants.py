@@ -3,17 +3,34 @@
 from django.db import models
 
 from actions.constants import ActionCategory
+from world.secrets.constants import (
+    GOAL_ENTRY_NAMES,
+    LIKE_ENTRY_NAMES,
+    STRUGGLE_ENTRY_NAMES,
+    EntryNames,
+)
 
 
 class QuirkKind(models.TextChoices):
-    """A quirk is a Like or a Hang-up (#5381 ruling 9).
+    """A quirk is a Like or a Struggle (#5381 ruling 9; the owner renamed the negative
+    quirk from "Hang-up" on 2026-12-05).
 
-    The negative quirk is a Hang-up, never a "struggle": #5357 owns that word for
-    breaking free of a condition (ruling 10).
+    A member's label is its name for people and is never typed here: it comes from the
+    kind's row of names in ``world.secrets.constants``, and ``names`` gives the plural and
+    the forms a sentence needs. The stored value is code and does not follow the name.
+
+    The conditions system also says "struggle", for a character fighting off a condition
+    that has a hold on them (``ConditionStruggleBand``, the struggle meter). That is
+    another thing and is being given another word; nothing here reads it.
     """
 
-    LIKE = "like", "Like"
-    HANG_UP = "hang_up", "Hang-up"
+    LIKE = "like", LIKE_ENTRY_NAMES.singular
+    STRUGGLE = "struggle", STRUGGLE_ENTRY_NAMES.singular
+
+    @property
+    def names(self) -> EntryNames:
+        """What people read for this kind: singular, plural and the sentence forms."""
+        return ENTRY_KIND_NAMES[self.value]
 
 
 class QuirkStatus(models.TextChoices):
@@ -30,20 +47,35 @@ class QuirkStatus(models.TextChoices):
 
 
 class EntryKind(models.TextChoices):
-    """Which kind of entry a row is, where likes, hang-ups and goals share one column
+    """Which kind of entry a row is, where likes, struggles and goals share one column
     (#5381): the sheet's "known for" list, and the source of a reverie earning
-    (``ReverieEarning.source``, ruling 38: a like, a hang-up, a goal). The two quirk
-    kinds keep their values."""
+    (``ReverieEarning.source``, ruling 38: a like, a struggle, a goal). The two quirk
+    kinds keep their values, and every label comes from the kind's row of names in
+    ``world.secrets.constants``, as ``QuirkKind``'s does."""
 
-    LIKE = "like", "Like"
-    HANG_UP = "hang_up", "Hang-up"
-    GOAL = "goal", "Goal"
+    LIKE = QuirkKind.LIKE.value, LIKE_ENTRY_NAMES.singular
+    STRUGGLE = QuirkKind.STRUGGLE.value, STRUGGLE_ENTRY_NAMES.singular
+    GOAL = "goal", GOAL_ENTRY_NAMES.singular
+
+    @property
+    def names(self) -> EntryNames:
+        """What people read for this kind: singular, plural and the sentence forms."""
+        return ENTRY_KIND_NAMES[self.value]
+
+
+# The names of each kind of entry, by the kind's stored value. ``QuirkKind.names`` and
+# ``EntryKind.names`` read it; a caller holding only the stored value reads it directly.
+ENTRY_KIND_NAMES: dict[str, EntryNames] = {
+    EntryKind.LIKE.value: LIKE_ENTRY_NAMES,
+    EntryKind.STRUGGLE.value: STRUGGLE_ENTRY_NAMES,
+    EntryKind.GOAL.value: GOAL_ENTRY_NAMES,
+}
 
 
 # The longest name a quirk may carry, on the model, in the API and in a draft.
 QUIRK_NAME_MAX_LENGTH = 200
 
-# The draft key a character creation draft holds its likes and hang-ups under.
+# The draft key a character creation draft holds its likes and struggles under.
 DRAFT_QUIRKS_KEY = "quirks"
 
 # Reveries (#5381 rulings 33 to 41). The numbers a character starts from live on the
@@ -55,7 +87,7 @@ DEFAULT_REVERIES_PER_WEEK = 1
 # Development from a tagged check (#5381 ruling 53; the card Real Winners Quit: "up to 100
 # times the character's level a week"). The default of
 # ``QuirkConfig.tagged_development_cap_per_level``: the most development the cards pay one
-# character in a game week, for each level of the character, across likes and hang-ups
+# character in a game week, for each level of the character, across likes and struggles
 # together.
 DEFAULT_TAGGED_DEVELOPMENT_CAP_PER_LEVEL = 100
 
@@ -71,14 +103,15 @@ CRASHOUT_POOL_WORDS: dict[str, str] = {
 
 # The second XP award of a nominated interaction that carries a tagged check (#5381 ruling
 # 50, call 93 as extended on 2026-12-05). The writer reads it in their own XP record beside
-# the nomination's awards; ``{entry}`` is the entry's kind in small letters ("like",
-# "hang-up", "goal"). It never names the entry itself, because staff read the XP record and
-# may not read a tag on a very private interaction (call 89).
-TAGGED_NOMINATION_DESCRIPTION = "Nominated for good RP about a {entry}"
+# the nomination's awards; ``{entry}`` is the entry's kind with its article
+# (``EntryKind.names.with_article``: "a like", "a goal"). It never names the entry itself,
+# because staff read the XP record and may not read a tag on a very private interaction
+# (call 89).
+TAGGED_NOMINATION_DESCRIPTION = "Nominated for good RP about {entry}"
 
-# What a card's development for a successful check about a like or a hang-up reads as in
-# the character's development record (#5381 ruling 53). ``{entry}`` is the quirk's kind in
-# small letters; a payment to a specialization also names it, because the record's own
-# column holds the parent skill.
-TAGGED_DEVELOPMENT_DESCRIPTION = "Successful check about a {entry}"
-TAGGED_DEVELOPMENT_SPECIALIZATION_DESCRIPTION = "Successful check about a {entry}: {name}"
+# What a card's development for a successful check about a quirk reads as in the
+# character's development record (#5381 ruling 53). ``{entry}`` is the quirk's kind with
+# its article (``QuirkKind.names.with_article``); a payment to a specialization also names
+# it, because the record's own column holds the parent skill.
+TAGGED_DEVELOPMENT_DESCRIPTION = "Successful check about {entry}"
+TAGGED_DEVELOPMENT_SPECIALIZATION_DESCRIPTION = "Successful check about {entry}: {name}"

@@ -832,7 +832,7 @@ class ACardAddsResonanceForATaggedRoll(_World, HypothesisTestCase):
         weekly=st.sampled_from((100, 50, 10, 0)),
         voracious=st.integers(0, 3),
         rapacious=st.integers(0, 3),
-        about_quirk=st.sampled_from((None, QuirkKind.LIKE, QuirkKind.HANG_UP)),
+        about_quirk=st.sampled_from((None, QuirkKind.LIKE, QuirkKind.STRUGGLE)),
         about_goal=st.booleans(),
         this_acts_roll=st.booleans(),
         pose=st.booleans(),
@@ -856,7 +856,7 @@ class ACardAddsResonanceForATaggedRoll(_World, HypothesisTestCase):
         point a rank, once for the interaction".
 
         Given any award, any step of the weekly table, any rank of each card (0 is not
-        holding it) and a roll that was about a like, a hang-up, a goal, two of them or
+        holding it) and a roll that was about a like, a struggle, a goal, two of them or
         nothing, marking the act that roll recorded pays what the week allows plus
         Voracious's rank when the roll was about a quirk plus Rapacious's rank when it was
         about a goal. A tagged roll that recorded some other act adds nothing to this one,

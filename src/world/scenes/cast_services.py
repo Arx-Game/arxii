@@ -1139,7 +1139,7 @@ def request_technique_cast(  # noqa: PLR0913
         cast_pull: Optional declared thread pull. Charged in-line on the
             immediate path; rejected on hostile casts (combat pulls go through
             ``CombatPull``).
-        check_context: Optional goal, like or hang-up the caster says the cast is about,
+        check_context: Optional goal, like or struggle the caster says the cast is about,
             and a reverie to spend on it (#5381). Opened as the cast rolls, on every
             route that resolves in the scene. A hostile cast that seeds or feeds a fight
             rolls nothing here, and its context is not carried into the fight.

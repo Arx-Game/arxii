@@ -565,7 +565,7 @@ ENEMY_HEAT_PIN_DAYS = 30  # at destroy the heat is pinned (decay-exempt) this lo
 
 # Each Whispers line is a Level-1 secret with this much gossip heat in the start region,
 # so it is overhearable at a hub from day one. The number is the secrets package's, shared
-# with a like, a hang-up or a goal made a rumor (#5381).
+# with a like, a struggle or a goal made a rumor (#5381).
 WHISPERS_SEED_HEAT = PLAYER_RUMOR_SEED_HEAT
 
 #: A ``CGExplanation`` key with this ending is a heading. A heading finds its help entry by

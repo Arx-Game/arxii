@@ -243,7 +243,7 @@ class SettlementTest(TestCase):
 
 
 class TaggedEntrySettlementTest(TestCase):
-    """A nominated pose whose roll was about a like, a hang-up or a goal (#5381).
+    """A nominated pose whose roll was about a like, a struggle or a goal (#5381).
 
     The owner's rulings: "A nominated interaction that carries a tagged check earns
     additional XP that tapers off. The XP is counted from the players who nominate it"
@@ -288,7 +288,7 @@ class TaggedEntrySettlementTest(TestCase):
         TaggedCheckFactory(
             character=self.sheet,
             interaction=self.pose,
-            quirk=QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP),
+            quirk=QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE),
         )
         other_pose = InteractionFactory(persona=self.writer, scene=self.scene)
         for _ in range(4):
@@ -300,7 +300,7 @@ class TaggedEntrySettlementTest(TestCase):
         process_weekly_nominations(self.week)
 
         # Four people sit in the 4 to 6 tier: 1 at the first tier, so 3 at the third.
-        assert self._tagged_rows() == [(3, "Nominated for good RP about a hang-up")]
+        assert self._tagged_rows() == [(3, "Nominated for good RP about a struggle")]
 
     def test_a_goal_and_a_like_on_one_roll_are_two_awards(self) -> None:
         TaggedCheckFactory(

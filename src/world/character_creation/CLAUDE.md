@@ -68,7 +68,7 @@ Character creation is a multi-stage process that guides players through creating
     neutral cards, then disadvantages by the sign of the price; staff place cards there
     on the Distinction Builder, or many at once with the Distinction list's "Offer in the
     personality grid" action; the three questions the stage asked are removed), numbered
-    goals, the likes and hang-ups
+    goals, the likes and struggles
     (#5381: `draft_data.quirks`, and four visibility keys on each goal and quirk; finalize
     writes them in `_write_entry_visibility` once the character stands in its start room, and
     a rumor becomes a Secret there; see `docs/systems/quirks.md`), one priced enemy whose

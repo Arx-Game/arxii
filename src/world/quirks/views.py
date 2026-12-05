@@ -1,4 +1,4 @@
-"""API views for a character's own likes and hang-ups (#5381)."""
+"""API views for a character's own likes and struggles (#5381)."""
 
 from typing import TYPE_CHECKING, Any
 
@@ -41,7 +41,7 @@ def quirk_row(quirk: Quirk) -> dict[str, Any]:
 
 
 def quirks_payload(sheet: "CharacterSheet", quirks: list[Quirk] | None = None) -> dict[str, Any]:
-    """A character's likes and hang-ups for its own player: every status, hidden ones
+    """A character's likes and struggles for its own player: every status, hidden ones
     included, each with who can see it."""
     rows = list(Quirk.objects.filter(character=sheet)) if quirks is None else quirks
     return {
@@ -54,10 +54,10 @@ def quirks_payload(sheet: "CharacterSheet", quirks: list[Quirk] | None = None) -
 @extend_schema(tags=["quirks"])
 class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
     """
-    The active character's own likes and hang-ups.
+    The active character's own likes and struggles.
 
     - list: every quirk the character holds, with its status and who can see it
-    - create: write a new like or hang-up
+    - create: write a new like or struggle
     - partial_update: change one quirk's words, its status or who can see it
     - destroy: delete one quirk that has no record on it
 
@@ -82,7 +82,7 @@ class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
 
     @extend_schema(request=QuirkCreateSerializer, responses={201: QuirkSerializer})
     def create(self, request: Request) -> Response:
-        """Write a new like or hang-up, private unless the request says otherwise."""
+        """Write a new like or struggle, private unless the request says otherwise."""
         character = self._get_character(request)
         if not character:
             return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
@@ -167,7 +167,7 @@ class TaggedCheckViewSet(
     viewsets.GenericViewSet,
 ):
     """
-    The record of a character's entries: each time a goal, a like or a hang-up was named
+    The record of a character's entries: each time a goal, a like or a struggle was named
     on a roll or on an interaction (#5381 ruling 16).
 
     - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives

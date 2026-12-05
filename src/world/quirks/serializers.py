@@ -12,7 +12,7 @@ from world.secrets.entry_visibility_serializers import (
 
 
 class QuirkSerializer(EntryVisibilityOutputMixin, serializers.ModelSerializer):
-    """One like or hang-up, as its own player reads it."""
+    """One like or struggle, as its own player reads it."""
 
     class Meta:
         model = Quirk
@@ -30,13 +30,13 @@ class QuirkSerializer(EntryVisibilityOutputMixin, serializers.ModelSerializer):
 
 
 class QuirkListSerializer(serializers.Serializer):
-    """The response of the list endpoint: the character's likes and hang-ups."""
+    """The response of the list endpoint: the character's likes and struggles."""
 
     quirks = QuirkSerializer(many=True)
 
 
 class QuirkCreateSerializer(EntryVisibilityInputMixin):
-    """A new like or hang-up."""
+    """A new like or struggle."""
 
     kind = serializers.ChoiceField(choices=QuirkKind.choices)
     name = serializers.CharField(max_length=QUIRK_NAME_MAX_LENGTH)
@@ -47,7 +47,7 @@ class QuirkUpdateSerializer(EntryVisibilityInputMixin):
     """A change to one quirk: any of its words, its status and who can see it.
 
     A field left out keeps what the quirk has. The kind is not changed: a like does not
-    become a hang-up.
+    become a struggle.
     """
 
     name = serializers.CharField(max_length=QUIRK_NAME_MAX_LENGTH, required=False)

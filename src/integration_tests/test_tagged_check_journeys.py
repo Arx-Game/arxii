@@ -1,6 +1,6 @@
 """Journeys for saying a roll is about a goal or a quirk, and spending a reverie (#5381).
 
-Ysmay holds a goal worth 10 points, a like and a hang-up. In the Lantern, with Hobb
+Ysmay holds a goal worth 10 points, a like and a struggle. In the Lantern, with Hobb
 looking on and Wren running the scene:
 
 - She rolls a plain check and says it is about her goal and her like, with a reverie.
@@ -8,11 +8,11 @@ looking on and Wren running the scene:
   the player names" (44); "One reverie can be spent on a roll. It lifts the final result
   one tier" (36); "one for the first roll tagged with a like that succeeds" (38); "A
   success bought with a reverie also counts toward earning a reverie" (40).
-- She fails a roll about her hang-up: "When a check tagged with a goal, a like or a
-  hang-up fails, the character takes extra fatigue" (25), and the roll reaches the
+- She fails a roll about her struggle: "When a check tagged with a goal, a like or a
+  struggle fails, the character takes extra fatigue" (25), and the roll reaches the
   crashout once.
 - She tags a roll and crashes out (rulings 25, 26, 28 and 65, call 96). A failed social
-  check about her hang-up costs "a flat 10" of social fatigue and 2 Dismay, and she alone
+  check about her struggle costs "a flat 10" of social fatigue and 2 Dismay, and she alone
   reads "You become more socially fatigued. <New state>." A Partial Success "neither
   earns nor costs". With Insufferably Smug "every crashout is three times as bad"; with
   Hubris a failed goal check adds 10 more Dismay; any other check pays from the mental
@@ -28,8 +28,8 @@ looking on and Wren running the scene:
   it.
 - She poses with a tag and no roll (call 95), reads her record of the like and writes a
   note on one use (ruling 16).
-- Hobb nominates a roll she said was about her hang-up, and the week turns (rulings 50
-  and 53, call 93): she is paid a second XP award for the hang-up and, holding Real
+- Hobb nominates a roll she said was about her struggle, and the week turns (rulings 50
+  and 53, call 93): she is paid a second XP award for the struggle and, holding Real
   Winners Quit, development on the skill she rolled; Hobb is paid and told nothing.
 
 Results are forced to a named tier, so nothing here depends on a chart or on the dice.
@@ -82,7 +82,7 @@ from world.mechanics.constants import (
     CRASHOUT_CATEGORY_NAME,
     CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
     TAGGED_DEVELOPMENT_CATEGORY_NAME,
-    TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
+    TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_lever
 from world.narrative.models import NarrativeMessageDelivery
@@ -111,7 +111,7 @@ from world.vitals.models import CharacterVitals
 
 GOAL_TITLE = "Take the seat on the council"
 LIKE_NAME = "A good argument"
-HANG_UP_NAME = "Being laughed at"
+STRUGGLE_NAME = "Being laughed at"
 
 CRASHOUT = "world.quirks.check_context.run_crashout"
 
@@ -138,7 +138,9 @@ class _TheLanternWithEntries(JourneyCase):
         self.sheet = self.ysmay.sheet_data
         self.goal = CharacterGoalFactory(character=self.sheet, title=GOAL_TITLE, points=10)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE, name=LIKE_NAME)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP, name=HANG_UP_NAME)
+        self.struggle = QuirkFactory(
+            character=self.sheet, kind=QuirkKind.STRUGGLE, name=STRUGGLE_NAME
+        )
         self.check = CheckTypeFactory(name="<Test check>")
 
     def hold(self, count: int) -> None:
@@ -204,11 +206,11 @@ class ARollAboutAGoalAndALike(_TheLanternWithEntries):
             [10, 0],
         )
 
-    def test_a_failed_roll_about_a_hang_up_reaches_the_crashout_once(self) -> None:
+    def test_a_failed_roll_about_a_struggle_reaches_the_crashout_once(self) -> None:
         with patch(CRASHOUT) as crashout:
-            self.roll("Failure", tag_quirk_id=self.hang_up.pk)
+            self.roll("Failure", tag_quirk_id=self.struggle.pk)
             # A Partial Success neither earns nor costs (ruling 28).
-            self.roll("Partial Success", tag_quirk_id=self.hang_up.pk)
+            self.roll("Partial Success", tag_quirk_id=self.struggle.pk)
 
         self.assertEqual(crashout.call_count, 1)
         self.assertEqual(crashout.call_args.args[0], self.sheet)
@@ -229,13 +231,13 @@ class ARollAboutAGoalAndALike(_TheLanternWithEntries):
             )
 
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, "No such like or hang-up found.")
+        self.assertEqual(result.detail.message, "No such like or struggle found.")
         self.assertEqual(capture.calls, [])
         self.assertEqual(reveries_held(self.sheet), 1)
 
 
 class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
-    """She fails a roll she said was about her hang-up, in front of Hobb and Wren.
+    """She fails a roll she said was about her struggle, in front of Hobb and Wren.
 
     Staff have marked the test check's category as social (call 96) and linked Dismay on
     the settings row, with its three levels at 10, 30 and 90 points. Her composure and
@@ -318,12 +320,12 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
             if "fatigued" in body
         ]
 
-    def test_a_failed_social_roll_about_her_hang_up_costs_her_and_tells_her_alone(self) -> None:
+    def test_a_failed_social_roll_about_her_struggle_costs_her_and_tells_her_alone(self) -> None:
         plain = self.cost_of("Failure")
         self.assertEqual(self.fatigue_lines(self.ysmay), [])
         self.assertIsNone(self.dismay_points())
 
-        tagged = self.cost_of("Failure", tag_quirk_id=self.hang_up.pk)
+        tagged = self.cost_of("Failure", tag_quirk_id=self.struggle.pk)
 
         # A flat 10 into the social pool, on top of what the roll itself costs.
         self.assertEqual(tagged, (plain[0] + 10, plain[1], plain[2]))
@@ -342,7 +344,7 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
             self.assertNotShownRow(onlooker, "fatigued")
 
         # A Partial Success neither earns nor costs (ruling 28).
-        partial = self.cost_of("Partial Success", tag_quirk_id=self.hang_up.pk)
+        partial = self.cost_of("Partial Success", tag_quirk_id=self.struggle.pk)
 
         self.assertEqual(partial, self.cost_of("Partial Success"))
         self.assertEqual(self.dismay_points(), 2)
@@ -362,7 +364,7 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
         plain_lore = self.cost_of("Failure", check=self.lore)
 
         about_her_goal = self.cost_of(
-            "Failure", tag_goal_id=self.goal.pk, tag_quirk_id=self.hang_up.pk
+            "Failure", tag_goal_id=self.goal.pk, tag_quirk_id=self.struggle.pk
         )
 
         self.assertEqual(about_her_goal, (plain_social[0] + 30, plain_social[1], plain_social[2]))
@@ -373,9 +375,9 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
 
         # A check whose category is not social: the mental pool, and no goal this time,
         # so Hubris adds nothing.
-        about_her_hang_up = self.cost_of("Failure", check=self.lore, tag_quirk_id=self.hang_up.pk)
+        about_her_struggle = self.cost_of("Failure", check=self.lore, tag_quirk_id=self.struggle.pk)
 
-        self.assertEqual(about_her_hang_up, (plain_lore[0], plain_lore[1] + 30, plain_lore[2]))
+        self.assertEqual(about_her_struggle, (plain_lore[0], plain_lore[1] + 30, plain_lore[2]))
         self.assertEqual(self.dismay_points(), 14)
         self.assertEqual(
             self.fatigue_lines(self.ysmay),
@@ -603,15 +605,15 @@ class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
         self.hold(1)
         self.declare(tag_goal_id=self.goal.pk, spend_reverie=True)
 
-        again = self.declare(tag_quirk_id=self.hang_up.pk)
+        again = self.declare(tag_quirk_id=self.struggle.pk)
 
         self.assertEqual(again.status_code, 200, again.content)
         self.resolve("Success")
         record = TaggedCheck.objects.get()
-        self.assertEqual((record.goal, record.quirk), (None, self.hang_up))
+        self.assertEqual((record.goal, record.quirk), (None, self.struggle))
         self.assertFalse(record.reverie_spent)
         self.assertEqual(record.outcome, self.tiers["Success"])
-        # The reverie she first asked to spend was never taken; the hang-up's success paid one.
+        # The reverie she first asked to spend was never taken; the struggle's success paid one.
         self.assertEqual(reveries_held(self.sheet), 2)
 
     def test_a_quirk_that_is_not_hers_is_refused_and_nothing_is_declared(self) -> None:
@@ -620,7 +622,7 @@ class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
         declared = self.declare(tag_quirk_id=theirs.pk)
 
         self.assertEqual(declared.status_code, 400, declared.content)
-        self.assertEqual(declared.json()["detail"], "No such like or hang-up found.")
+        self.assertEqual(declared.json()["detail"], "No such like or struggle found.")
         self.assertFalse(CombatRoundAction.objects.exists())
         self.assertFalse(StoredCheckContext.objects.exists())
 
@@ -683,8 +685,8 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
         self.assertIn("Record", told)
         self.assertIn(f"[{use.pk}] Goal: {GOAL_TITLE}, Like: {LIKE_NAME} - ", told)
         self.assertIn(": Success", told)
-        # Her hang-up has never been used.
-        self.assertIn("No uses recorded.", strip_ansi(self.telnet(self.ysmay, "hangup record 1")))
+        # Her struggle has never been used.
+        self.assertIn("No uses recorded.", strip_ansi(self.telnet(self.ysmay, "struggle record 1")))
 
         self.assertIn(
             "Note written.",
@@ -710,7 +712,7 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
 
 
 class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
-    """Hobb nominates the roll Ysmay said was about her hang-up, and the week turns.
+    """Hobb nominates the roll Ysmay said was about her struggle, and the week turns.
 
     The owner's rules: "A nominated interaction that carries a tagged check earns
     additional XP that tapers off. The XP is counted from the players who nominate it"
@@ -731,14 +733,14 @@ class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
         for character in (self.ysmay, self.hobb, self.wren):
             self.telnet(character, "say Hello.")
 
-    def test_the_weekly_run_pays_her_for_the_hang_up_and_tells_hobb_nothing(self) -> None:
+    def test_the_weekly_run_pays_her_for_the_struggle_and_tells_hobb_nothing(self) -> None:
         grant_lever(
             self.sheet,
             TAGGED_DEVELOPMENT_CATEGORY_NAME,
-            TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
+            TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
             20,
         )
-        self.roll("Success", tag_quirk_id=self.hang_up.pk)
+        self.roll("Success", tag_quirk_id=self.struggle.pk)
         record = TaggedCheck.objects.get()
         hobb = self.account_of(self.hobb)
         ysmay = self.account_of(self.ysmay)
@@ -750,7 +752,7 @@ class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
         )
 
         self.assertEqual(nominated.status_code, 201, nominated.content)
-        self.assertNotIn(HANG_UP_NAME, nominated.content.decode())
+        self.assertNotIn(STRUGGLE_NAME, nominated.content.decode())
         # Nothing is paid at the roll or at the nomination.
         self.assertFalse(XPTransaction.objects.filter(account=ysmay).exists())
         self.assertFalse(
@@ -761,7 +763,7 @@ class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
 
         weekly_rollover_task()
 
-        # The vote for the interaction, and the vote for the hang-up as its own award.
+        # The vote for the interaction, and the vote for the struggle as its own award.
         self.assertEqual(
             list(
                 XPTransaction.objects.filter(
@@ -776,7 +778,7 @@ class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
                     account=ysmay, reason=ProgressionReason.TAGGED_NOMINATION
                 ).values_list("amount", "description")
             ),
-            [(1, "Nominated for good RP about a hang-up")],
+            [(1, "Nominated for good RP about a struggle")],
         )
         # Real Winners Quit: 20 times (one nomination plus 1), to the skill the roll checked.
         self.assertEqual(
@@ -801,4 +803,4 @@ class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
         )
         hobbs_row = self.feed_row(hobb, record.interaction_id)
         self.assertIsNone(hobbs_row["check_context"])
-        self.assertNotIn(HANG_UP_NAME, str(hobbs_row))
+        self.assertNotIn(STRUGGLE_NAME, str(hobbs_row))

@@ -13,7 +13,7 @@ Short term or long term (`GoalHorizon`). Goals are numbered within their horizon
 _Avoid_: goal tier, goal length
 
 **Goal visibility** (#5381):
-Who can see a goal: private, a rumor or well known, set by its player. The rule and its words are shared with likes and hang-ups; see Entry in the quirks glossary and Entry visibility in the secrets glossary.
+Who can see a goal: private, a rumor or well known, set by its player. The rule and its words are shared with likes and struggles; see Entry in the quirks glossary and Entry visibility in the secrets glossary.
 _Avoid_: "goals are never public" (the #4106 ruling this replaced), goal privacy tier
 
 **Goal Domain** (removed):

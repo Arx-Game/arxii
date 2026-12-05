@@ -1511,14 +1511,14 @@ actions, backends, and service functions.
   both call the helpers `quirks.py` holds (`record_lines`, `write_record_note`). The verbs
   are routed through a table in `func`, and the three visibility verbs through
   `_visibility`. The usage line keeps spaces around its separators.
-- **`quirks.py`**: `CmdQuirk` (`quirk`, aliases `quirks`, `like`, `likes`, `hangup`,
-  `hangups`, #5381): a character's likes and hang-ups. One `ArxCommand`; the name it was
+- **`quirks.py`**: `CmdQuirk` (`quirk`, aliases `quirks`, `like`, `likes`, `struggle`,
+  `struggles`, #5381): a character's likes and struggles. One `ArxCommand`; the name it was
   typed under picks the kind (`self.cmdstring`), so `like add name=<text>
-  [description=<text>]` writes a like and `quirk add kind=hangup name=<text>` names the
+  [description=<text>]` writes a like and `quirk add kind=struggle name=<text>` names the
   kind in words. Subverbs: `add`, `set <n>`, `drop <n>`, `inactive <n>`, `hide <n>`,
   `active <n>`, `private <n> [shareable]`, `rumor <n> [level=<1-4>]`, `wellknown <n>`,
   `list [all]` (hidden quirks show only with `all`). A quirk is named by its kind and its
-  number in the list (`like:1`, `hangup:2`; the number alone under `like` or `hangup`),
+  number in the list (`like:1`, `struggle:2`; the number alone under `like` or `struggle`),
   counted over every quirk of the kind, so a hidden one keeps its number. Every write runs
   `create_quirk`, `update_quirk` or `delete_quirk` (`actions/definitions/quirks.py`), the
   actions the web `QuirkViewSet` runs. `record [<n>]` prints the record of one quirk, or of
@@ -1528,7 +1528,7 @@ actions, backends, and service functions.
   counted. `note <record number>=<text>` runs `annotate_tagged_check` through
   `write_record_note`, the action the web's PATCH runs; text after the `=` replaces the
   note and none clears it. No business logic in the command. Typed through the handler in
-  `integration_tests/test_likes_hang_ups_and_rumors_journeys.py` and, for `record` and
+  `integration_tests/test_likes_struggles_and_rumors_journeys.py` and, for `record` and
   `note`, `integration_tests/test_tagged_check_journeys.py`.
 - **`progression_rewards.py`**: `CmdKudos` (`kudos`) / `CmdNominate` (`nominate`, #3738; it
   replaced `vote`) / `CmdRandomScene` (`randomscene`, alias `rscene`) / `CmdPathIntent`
@@ -1692,7 +1692,7 @@ actions, backends, and service functions.
   standings, covenant, magic) hang off it. Add a section: write a renderer in `sheet_sections.py`
   and register it in `SHEET_SECTIONS` — **don't** add a standalone `+command`.
 - **`sheet_sections.py`**: the `sheet/<section>` renderers + `SHEET_SECTIONS` registry. Sections:
-  `known` (`sheet/known [character]`, #5381 — the likes, hang-ups and goals a character is
+  `known` (`sheet/known [character]`, #5381 — the likes, struggles and goals a character is
   known for, read through `character_sheets.serializers.known_for`, the web sheet's own
   list: well known entries, and a rumor only when the viewing character has learned its
   secret, and nothing at all while the character presents a mask the viewer has not seen
@@ -1700,7 +1700,7 @@ actions, backends, and service functions.
   answered by `identity_revealed_to_viewer`, the rule `look` reads); a player's own
   entries, private ones included, are on bare `sheet`, printed by
   `quirks.quirk_list_lines` and `goals.goal_list_lines`, the renderers `quirk` and `goal`
-  use; typed in `integration_tests/test_likes_hang_ups_and_rumors_journeys.py`);
+  use; typed in `integration_tests/test_likes_struggles_and_rumors_journeys.py`);
   `secret` (`sheet/secret [character]`, #1334 — your own secrets, or the ones you know about a
   character; locked layers "Unknown"); `renown` (`sheet/renown`, #676 — your prestige / fame tier /
   society standing, via `build_renown_payload`, mirroring the web `RenownPanel`); `relationship`

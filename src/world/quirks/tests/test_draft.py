@@ -1,4 +1,4 @@
-"""A character creation draft's likes, hang-ups and visibility keys (#5381).
+"""A character creation draft's likes, struggles and visibility keys (#5381).
 
 The draft's save runs the checks play runs. The finalize half is proved by
 ``world.character_creation.tests.test_waiting_sheet_parity``, which approves a draft
@@ -28,7 +28,7 @@ class DraftQuirks(TestCase):
                 "quirks": [
                     {"kind": "like", "name": "  Being admired ", "description": " A room. "},
                     {
-                        "kind": "hang_up",
+                        "kind": "struggle",
                         "name": "Taking the bait",
                         "visibility": "public",
                         "public_reach": "rumor",
@@ -57,7 +57,7 @@ class DraftQuirks(TestCase):
                     "secret_level": None,
                 },
                 {
-                    "kind": "hang_up",
+                    "kind": "struggle",
                     "name": "Taking the bait",
                     "description": "",
                     "visibility": "public",
@@ -75,12 +75,12 @@ class DraftQuirks(TestCase):
 
         # Finalize reads the same rows back.
         self.draft.draft_data = saved
-        like, hang_up = draft_quirk_rows(self.draft)
+        like, struggle = draft_quirk_rows(self.draft)
         self.assertEqual(
             (like.kind, like.name, like.visibility), ("like", "Being admired", PRIVATE_CHOICE)
         )
         self.assertEqual(
-            hang_up.visibility,
+            struggle.visibility,
             VisibilityChoice(
                 visibility=EntryVisibility.PUBLIC,
                 public_reach=PublicReach.RUMOR,
@@ -94,7 +94,7 @@ class DraftQuirks(TestCase):
         refused = [
             {"quirks": "none"},
             {"quirks": ["Flattery"]},
-            {"quirks": [{"kind": "struggle", "name": "Flattery"}]},
+            {"quirks": [{"kind": "flaw", "name": "Flattery"}]},
             {"quirks": [{"kind": "like", "name": "  "}]},
             {"quirks": [{"kind": "like", "name": "x" * 201}]},
             {"quirks": [{"kind": "like", "name": "Flattery", "description": 3}]},
@@ -119,7 +119,7 @@ class DraftQuirks(TestCase):
         self.draft.draft_data = {
             "quirks": [
                 "Flattery",
-                {"kind": "struggle", "name": "Flattery"},
+                {"kind": "flaw", "name": "Flattery"},
                 {"kind": "like", "name": "Kept", "visibility": "everyone"},
             ]
         }

@@ -654,7 +654,7 @@ class DistinctionEffectRankSize(NaturalKeyMixin, RelatedCacheClearingMixin, Shar
 class DistinctionCrashoutCondition(SharedMemoryModel):
     """A condition a card builds on its holder when a crashout happens (#5381).
 
-    A crashout is what a failed roll about a goal, a like or a hang-up costs
+    A crashout is what a failed roll about a goal, a like or a struggle costs
     (``world.quirks.check_context.run_crashout``, which reads these rows for every card
     the character holds). One row is one condition and its amount: Anger Issues builds
     anger on any crashout, Vainglorious builds Embarrassed, and Hubris builds 10 more

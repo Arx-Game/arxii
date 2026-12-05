@@ -156,7 +156,7 @@ def climb_gossip(row: SecretGossip) -> SecretGossip:
 def seed_gossip(secret: Secret, *, room: ObjectDB | None, heat: int) -> SecretGossip | None:
     """Start a rumor its own player put about, with no roll (#5381).
 
-    A like, a hang-up or a goal made a level 1 rumor is heard from the first day, as a
+    A like, a struggle or a goal made a level 1 rumor is heard from the first day, as a
     Whispers line from character creation is: a row at the room's own area with ``heat``,
     climbing as far as the heat carries it. Nothing is seeded for a secret already being
     gossiped anywhere, or when the room is unknown or has no area. Returns the row holding

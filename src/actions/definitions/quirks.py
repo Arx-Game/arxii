@@ -1,4 +1,4 @@
-"""Quirk authoring actions: write, change and delete a like or a hang-up, and write the
+"""Quirk authoring actions: write, change and delete a like or a struggle, and write the
 note on one use in an entry's record (#5381).
 
 Thin REGISTRY Actions over ``world.quirks.services`` and ``world.quirks.check_context``;
@@ -36,7 +36,7 @@ def _own_quirk(sheet: CharacterSheet, quirk_id: object) -> Quirk | None:
 
 @dataclass
 class CreateQuirkAction(Action):
-    """Write a new like or hang-up for the character (#5381)."""
+    """Write a new like or struggle for the character (#5381)."""
 
     key: str = "create_quirk"
     name: str = "Add a Quirk"

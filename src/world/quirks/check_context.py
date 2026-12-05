@@ -2,7 +2,7 @@
 on it (#5381 step 3).
 
 A quirk or a goal never calls for a check of its own. The player is already making a check,
-and says it is about one goal, one like or hang-up, or both (ruling 22), and may spend a
+and says it is about one goal, one like or struggle, or both (ruling 22), and may spend a
 reverie on it (ruling 35). Every roll path calls the same pair:
 
 1. ``open_check_context`` before the roll. It checks the entries are the roller's own and
@@ -42,8 +42,8 @@ from world.mechanics.constants import (
     CRASHOUT_CATEGORY_NAME,
     CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
     TAGGED_CHECK_TIER_CATEGORY_NAME,
-    TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
     TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
+    TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME,
 )
 from world.mechanics.levers import lever_total, scale_by_percent
 from world.quirks.constants import CRASHOUT_LINE, CRASHOUT_POOL_WORDS, QuirkKind, QuirkStatus
@@ -74,7 +74,7 @@ SPEND_REVERIE_FIELD = "spend_reverie"
 #: Each quirk kind's difficulty lever target.
 _TIER_LEVER_TARGET: dict[str, str] = {
     QuirkKind.LIKE: TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
-    QuirkKind.HANG_UP: TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
+    QuirkKind.STRUGGLE: TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME,
 }
 
 
@@ -177,7 +177,7 @@ def _draw_goal_bonus(sheet: CharacterSheet, goal: CharacterGoal | None) -> int:
 
 def _tag_difficulty_shift(sheet: CharacterSheet, quirk: Quirk | None) -> int:
     """Points a tagged quirk adds to the roll's difficulty: one band for each tier of the
-    kind's lever (``tagged_check_tier/like`` or ``/hang_up``). 0 with no card."""
+    kind's lever (``tagged_check_tier/like`` or ``/struggle``). 0 with no card."""
     if quirk is None:
         return 0
     tiers = lever_total(sheet, TAGGED_CHECK_TIER_CATEGORY_NAME, _TIER_LEVER_TARGET[quirk.kind])
@@ -225,7 +225,7 @@ def open_check_context(
       draw a day for the character across all goals, moved by the
       ``goal_points/applications_per_day`` lever. With the budget used the tag still
       counts, and the bonus is 0 (call 92).
-    - A like or a hang-up moves the difficulty one band for each tier of its lever.
+    - A like or a struggle moves the difficulty one band for each tier of its lever.
     - A reverie is taken now, when the roll happens. If the character holds none the roll
       goes ahead without the lift, and the record says no reverie was spent.
 
@@ -396,7 +396,7 @@ def run_crashout(
     tagged_check: TaggedCheck,
     check_result: CheckResult,
 ) -> None:
-    """The crashout: what a failed roll about a goal, a like or a hang-up costs (ruling 25).
+    """The crashout: what a failed roll about a goal, a like or a struggle costs (ruling 25).
 
     ``settle_check_context`` calls it once for a tagged roll whose final result is Failure
     or worse, never for a Partial Success and never twice for one stored action.
@@ -459,7 +459,7 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
       context opened. A path whose award runs after this calls ``link_recorded_act_on``.
       Nothing is written in an ephemeral scene (``ephemeral``, or an interaction
       that is never stored): the role-play is not kept, so neither is its record (call 89).
-    - Pays ``earn_reverie`` for a like or a hang-up when the final result is Success or
+    - Pays ``earn_reverie`` for a like or a struggle when the final result is Success or
       better (rulings 28, 38 and 40). A goal earns from written progress, never here.
     - Calls ``run_crashout`` when the roll was tagged and the final result is Failure or
       worse.
@@ -540,7 +540,7 @@ def link_recorded_act_on(sheet: CharacterSheet, interaction: Interaction) -> Non
 def tag_interaction(
     sheet: CharacterSheet, context: CheckContext, interaction: Interaction | None
 ) -> TaggedCheck | None:
-    """Record that an interaction with no roll is about a goal, a like or a hang-up.
+    """Record that an interaction with no roll is about a goal, a like or a struggle.
 
     It rides the pose submit (call 95). The row has no stored roll: it shows in the entry's
     record with no result, draws no bonus, takes no reverie, earns nothing and costs

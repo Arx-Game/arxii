@@ -268,7 +268,7 @@ class CombatTechniqueResolver:
     # condition modifier matches only it. None: the cast is not worked in a resonance.
     cast_resonance: Resonance | None = None
     # The player's check context for this action, opened by the caller (#5381): the goal,
-    # like or hang-up the roll is about and a spent reverie. None: the roll has none.
+    # like or struggle the roll is about and a spent reverie. None: the roll has none.
     check_context: OpenedCheckContext | None = None
 
     def _roll_check(self) -> CheckResult:
@@ -278,7 +278,7 @@ class CombatTechniqueResolver:
     def _check_context_terms(self) -> tuple[int, int, int]:
         """What the player's check context adds to the offense roll (#5381).
 
-        The goal's bonus in points, the points a tagged like or hang-up moves the
+        The goal's bonus in points, the points a tagged like or struggle moves the
         difficulty, and the tiers a spent reverie lifts the result. All 0 with no context.
         """
         opened = self.check_context

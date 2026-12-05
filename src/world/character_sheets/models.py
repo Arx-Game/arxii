@@ -1108,7 +1108,7 @@ class CharacterSheet(SharedMemoryModel):
 
     @PrunedCachedProperty
     def quirk_rows(self) -> list:
-        """The character's likes and hang-ups, oldest first within each kind (#5381).
+        """The character's likes and struggles, oldest first within each kind (#5381).
         Cleared by any Quirk save or delete through its related_cache_fields."""
         return list(self.quirks.order_by("kind", "id"))
 

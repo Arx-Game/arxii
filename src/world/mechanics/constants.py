@@ -26,25 +26,25 @@ GOAL_POINTS_FLAT_BONUS_TARGET_NAME = "flat_bonus"
 GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME = "applications_per_day"
 # Reveries (#5381 rulings 34 and 39). ``reverie`` holds four flat numbers a card moves for
 # one character: the most reveries held, and how many each of the three sources (likes,
-# hang-ups, goals) pays in a game week. All four are read in ``world.quirks.services``
+# struggles, goals) pays in a game week. All four are read in ``world.quirks.services``
 # through ``lever_total``, on top of the one-row ``QuirkConfig``; each reads as 0 until
 # staff author its target. There is no lever for a weekly total: the total is only ever
 # the sum of the three sources.
 REVERIE_CATEGORY_NAME = "reverie"
 REVERIE_HELD_LIMIT_TARGET_NAME = "held_limit"
 REVERIE_LIKES_PER_WEEK_TARGET_NAME = "likes_per_week"
-REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME = "hang_ups_per_week"
+REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME = "struggles_per_week"
 REVERIE_GOALS_PER_WEEK_TARGET_NAME = "goals_per_week"
-# A check its player says is about a like or a hang-up (#5381 step 3). ``tagged_check_tier``
+# A check its player says is about a like or a struggle (#5381 step 3). ``tagged_check_tier``
 # holds two flat numbers a card moves for one character: how many difficulty tiers
 # (``DIFFICULTY_BAND_STEP`` points each) such a check is harder, or with a negative total
 # easier. Read in ``world.quirks.check_context.open_check_context`` through ``lever_total``;
 # each reads as 0 until staff author its target.
 TAGGED_CHECK_TIER_CATEGORY_NAME = "tagged_check_tier"
 TAGGED_CHECK_TIER_LIKE_TARGET_NAME = "like"
-TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME = "hang_up"
+TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME = "struggle"
 # The crashout (#5381 rulings 25 and 26, step 5): what a failed roll about a goal, a like or
-# a hang-up costs. ``crashout`` holds one percent a card moves for one character: more or
+# a struggle costs. ``crashout`` holds one percent a card moves for one character: more or
 # less of the flat fatigue a crashout adds (``QuirkConfig.crashout_fatigue``). Percentages
 # add, so -50 and +200 on one character make 150 more. Read in
 # ``world.quirks.check_context.crashout_fatigue_for`` through ``lever_total``; it reads as 0
@@ -175,7 +175,7 @@ CHECK_RANK_CATEGORY_NAME = "check_rank"
 CHECK_RANK_SOCIAL_TARGET_NAME = "social"
 # Development from a tagged check (#5381 ruling 53, the card Real Winners Quit and its
 # unnamed twin for a like: "The character gains development on a skill or specialization
-# they successfully check for a Hang-up. Each interaction gives 20 times (its nominations
+# they successfully check for a Struggle. Each interaction gives 20 times (its nominations
 # plus 1), up to 100 times the character's level a week"). ``tagged_development`` holds one
 # flat number of development points for each kind of quirk: the points a successful roll
 # about that kind pays, once for the roll and once more for each player who nominated its
@@ -183,13 +183,13 @@ CHECK_RANK_SOCIAL_TARGET_NAME = "social"
 # ``world.quirks.rewards.process_weekly_tagged_development``; an unauthored target reads
 # as 0 and pays nothing.
 TAGGED_DEVELOPMENT_CATEGORY_NAME = "tagged_development"
-TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME = "hang_up"
+TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME = "struggle"
 TAGGED_DEVELOPMENT_LIKE_TARGET_NAME = "like"
 # Resonance from a tagged check (#5381, the cards Voracious: "When a check tagged with a
 # quirk gives resonance, the character gains one more point", and Rapacious, the same for a
 # goal: "Voracious and Rapacious can both apply to one check"; one extra point a rank, once
 # for the interaction). ``tagged_resonance`` holds one flat number of resonance for each
-# kind of tag: ``quirk`` when the roll was about a like or a hang-up, ``goal`` when it was
+# kind of tag: ``quirk`` when the roll was about a like or a struggle, ``goal`` when it was
 # about a goal. Added once to what marking the roll's recorded act pays, after the weekly
 # table, in ``world.magic.services.marking.record_pending_mark`` (read through
 # ``world.quirks.rewards.tagged_resonance_bonus``); an unauthored target reads as 0.
@@ -249,10 +249,10 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME),
     (REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME),
     (REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME),
-    (REVERIE_CATEGORY_NAME, REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME),
     (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME),
     (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME),
-    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME),
+    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME),
     (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME),
     *((FATIGUE_COST_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((FATIGUE_REGAIN_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
@@ -264,7 +264,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME),
     (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME),
     (CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME),
-    (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME),
+    (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME),
     (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_LIKE_TARGET_NAME),
     (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME),
     (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME),

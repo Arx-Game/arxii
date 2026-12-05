@@ -4,11 +4,11 @@ The rules these read from, in the owner's words and the confirmed calls:
 
     22. "A quirk or a goal never calls for a check of its own. The player is already making
         a check in a scene, and says that the check and its interaction are about one goal,
-        one like or hang-up, or both."
+        one like or struggle, or both."
     28. "For every rule here, a roll succeeds when its final result is Success or better and
         fails when it is Failure or worse. A Partial Success neither earns nor costs."
     38. "A character earns at most 3 a week: one for the first roll tagged with a like that
-        succeeds, one for the first roll tagged with a hang-up that succeeds, ..."
+        succeeds, one for the first roll tagged with a struggle that succeeds, ..."
     40. "A success bought with a reverie also counts toward earning a reverie."
     44. "The bonus on a check is the points of the one goal the player names."
     89. A tagged check gets its own record; nothing is stored in an ephemeral scene.
@@ -37,8 +37,8 @@ from world.mechanics.constants import (
     GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
     GOAL_POINTS_CATEGORY_NAME,
     TAGGED_CHECK_TIER_CATEGORY_NAME,
-    TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
     TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
+    TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_lever
 from world.quirks.check_context import (
@@ -75,13 +75,13 @@ def hold(sheet, count: int) -> None:
 
 
 class CheckContextCase(TestCase):
-    """Kathryn has a goal worth 10 points, a like and a hang-up."""
+    """Kathryn has a goal worth 10 points, a like and a struggle."""
 
     def setUp(self) -> None:
         self.sheet = CharacterSheetFactory()
         self.goal = CharacterGoalFactory(character=self.sheet, points=10)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
-        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+        self.struggle = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE)
         self.check_type = CheckTypeFactory()
 
     def open(self, **fields):
@@ -112,7 +112,7 @@ class ReadingARequest(CheckContextCase):
             check_context_from_ids(other, quirk_id=self.like.pk)
 
         assert goal_refusal.exception.user_message == "No such goal found."
-        assert quirk_refusal.exception.user_message == "No such like or hang-up found."
+        assert quirk_refusal.exception.user_message == "No such like or struggle found."
 
     def test_an_entry_that_is_not_active_is_refused(self) -> None:
         self.goal.status = GoalStatus.INACTIVE
@@ -126,7 +126,7 @@ class ReadingARequest(CheckContextCase):
             check_context_from_ids(self.sheet, quirk_id=self.like.pk)
 
         assert goal_refusal.exception.user_message == "That goal is not active."
-        assert quirk_refusal.exception.user_message == "That like or hang-up is not active."
+        assert quirk_refusal.exception.user_message == "That like or struggle is not active."
 
     def test_text_that_is_no_id_is_refused(self) -> None:
         with self.assertRaises(QuirkError):
@@ -202,15 +202,15 @@ class TheDifficultyLever(CheckContextCase):
         )
 
         assert self.open(quirk=self.like).difficulty_shift == -15
-        # The lever is the like's own: a hang-up reads its own target.
-        assert self.open(quirk=self.hang_up).difficulty_shift == 0
+        # The lever is the like's own: a struggle reads its own target.
+        assert self.open(quirk=self.struggle).difficulty_shift == 0
 
-    def test_a_card_makes_a_check_about_a_hang_up_two_bands_harder(self) -> None:
+    def test_a_card_makes_a_check_about_a_struggle_two_bands_harder(self) -> None:
         grant_lever(
-            self.sheet, TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME, 2
+            self.sheet, TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME, 2
         )
 
-        assert self.open(quirk=self.hang_up).difficulty_shift == 30
+        assert self.open(quirk=self.struggle).difficulty_shift == 30
         assert self.open(goal=self.goal).difficulty_shift == 0
 
 
@@ -255,9 +255,9 @@ class SettlingTheRoll(CheckContextCase):
 
         assert reveries_held(self.sheet) == 1
 
-    def test_a_like_and_a_hang_up_each_pay_their_own(self) -> None:
+    def test_a_like_and_a_struggle_each_pay_their_own(self) -> None:
         self.roll(SUCCESS, quirk=self.like)
-        self.roll(SUCCESS, quirk=self.hang_up)
+        self.roll(SUCCESS, quirk=self.struggle)
 
         assert reveries_held(self.sheet) == 2
 
@@ -277,7 +277,7 @@ class SettlingTheRoll(CheckContextCase):
     def test_a_failure_runs_the_crashout_once_with_the_record(self) -> None:
         result = make_check_result(FAILURE)
         with patch(CRASHOUT) as crashout:
-            record = settle_check_context(self.open(quirk=self.hang_up), result)
+            record = settle_check_context(self.open(quirk=self.struggle), result)
 
         crashout.assert_called_once_with(self.sheet, record, result)
         assert reveries_held(self.sheet) == 0
@@ -311,7 +311,7 @@ class SettlingTheRoll(CheckContextCase):
 
         assert entry_has_record(self.like)
         assert entry_has_record(self.goal)
-        assert not entry_has_record(self.hang_up)
+        assert not entry_has_record(self.struggle)
         with self.assertRaises(QuirkError):
             delete_quirk(self.like)
         # The database refuses too, whatever the caller.
@@ -374,7 +374,7 @@ class OnAnInteraction(CheckContextCase):
 
         with patch(CRASHOUT) as crashout:
             failed = settle_check_context(
-                self.open(quirk=self.hang_up), make_check_result(FAILURE), interaction=unstored
+                self.open(quirk=self.struggle), make_check_result(FAILURE), interaction=unstored
             )
         succeeded = settle_check_context(
             self.open(quirk=self.like), make_check_result(SUCCESS), ephemeral=True
@@ -390,7 +390,7 @@ class OnAnInteraction(CheckContextCase):
         assert reveries_held(self.sheet) == 1
         (call,) = crashout.call_args_list
         assert call.args[1].pk is None
-        assert call.args[1].quirk == self.hang_up
+        assert call.args[1].quirk == self.struggle
 
 
 class AStoredAction(CheckContextCase):

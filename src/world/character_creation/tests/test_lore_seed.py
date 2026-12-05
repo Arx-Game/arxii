@@ -88,7 +88,7 @@ class TestLoreOnboardingSeed(TestCase):
             "finaltouches_personality_legend_advantage",
             "finaltouches_personality_legend_disadvantage",
             "finaltouches_likes_heading",
-            "finaltouches_hang_ups_heading",
+            "finaltouches_struggles_heading",
             "finaltouches_how_note",
             "finaltouches_enemy_intro",
             "introductions_heading",

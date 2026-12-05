@@ -14,8 +14,8 @@ each on the one stepped curve (``stepped_xp``):
 4. **Most nominated journal** — the one journal entry in the game with the
    most distinct nominators this week pays its writer
    ``MOST_NOMINATED_JOURNAL_XP``; a tie pays every tied writer.
-5. **A nominated like, hang-up or goal** (#5381) — a nominated pose whose roll its
-   writer said was about a like, a hang-up or a goal pays the writer once more for
+5. **A nominated like, struggle or goal** (#5381) — a nominated pose whose roll its
+   writer said was about a like, a struggle or a goal pays the writer once more for
    each such entry, as its own award; count = the people who nominated that one
    pose, from ``QuirkConfig.tagged_check_first_xp``
    (``world.quirks.rewards.tagged_entry_awards``).
@@ -176,7 +176,7 @@ def _pay_most_nominated_journal(pieces: list[dict]) -> None:
 
 
 def _pay_tagged_entries(pieces: list[dict]) -> None:
-    """A nominated pose whose roll was about a like, a hang-up or a goal: one more award
+    """A nominated pose whose roll was about a like, a struggle or a goal: one more award
     for each such entry, to the writer alone (#5381 ruling 50, call 93).
 
     The vote for the pose is also a vote for the entry, and the two are separate awards:

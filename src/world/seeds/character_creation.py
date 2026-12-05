@@ -99,6 +99,7 @@ from world.realms.models import Realm
 from world.roster.constants import COMMONER_KIND_NAME
 from world.roster.models.families import Family
 from world.roster.seeds import ensure_family_kinds, ensure_rosters
+from world.secrets.constants import GOAL_ENTRY_NAMES, LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES
 from world.species.models import Species
 from world.tarot.constants import ArcanaType
 from world.tarot.models import TarotCard
@@ -471,9 +472,9 @@ CG_EXPLANATION_COPY: dict[str, str] = {
         "Red is a disadvantage and gives them back."
     ),  # PLACEHOLDER: Apostate rewrite
     # The two kinds of quirk (#5381 rulings 9 and 10): the owner's names for them.
-    "finaltouches_likes_heading": "Likes",
-    "finaltouches_hang_ups_heading": "Hang-ups",
-    "finaltouches_goals_heading": "Goals",
+    "finaltouches_likes_heading": LIKE_ENTRY_NAMES.plural,
+    "finaltouches_struggles_heading": STRUGGLE_ENTRY_NAMES.plural,
+    "finaltouches_goals_heading": GOAL_ENTRY_NAMES.plural,
     "finaltouches_short_term_heading": "Short term goals",
     "finaltouches_long_term_heading": "Long term goals",
     # Continues the margin note's lead "Goals", so it starts mid-sentence.

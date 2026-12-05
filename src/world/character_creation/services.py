@@ -534,7 +534,7 @@ def _write_actor_sheet(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the placed character, for its start room
 ) -> None:
     """The Actor's Sheet's finalize writes beyond the goals (#3621): the enemy and the
-    Introductions, then the likes and hang-ups and who can see each goal (#5381)."""
+    Introductions, then the likes and struggles and who can see each goal (#5381)."""
     _create_enemy(draft, sheet, persona, character)
     _write_introductions(draft, sheet, persona, character)
     _write_entry_visibility(draft, sheet)
@@ -1981,7 +1981,7 @@ class DraftGoalRow:
 
 @dataclass(frozen=True)
 class DraftQuirkRow:
-    """One like or hang-up the draft holds, as finalize writes it (#5381)."""
+    """One like or struggle the draft holds, as finalize writes it (#5381)."""
 
     kind: str
     name: str
@@ -1990,7 +1990,7 @@ class DraftQuirkRow:
 
 
 def _draft_visibility(entry: dict) -> VisibilityChoice:
-    """Who can see a draft's goal, like or hang-up. The draft's save already refused a
+    """Who can see a draft's goal, like or struggle. The draft's save already refused a
     choice the rule refuses, so one that no longer passes reads as private: the safe
     side for a row finalize is about to write."""
     try:
@@ -2000,7 +2000,7 @@ def _draft_visibility(entry: dict) -> VisibilityChoice:
 
 
 def draft_quirk_rows(draft: CharacterDraft) -> list[DraftQuirkRow]:
-    """The draft's likes and hang-ups in the order the player listed them (#5381).
+    """The draft's likes and struggles in the order the player listed them (#5381).
     Shared by finalize and the waiting sheet, so the two cannot drift.
 
     The draft serializer stores each as ``{kind, name, description}`` and the four
@@ -2073,7 +2073,7 @@ def draft_goal_rows(draft: CharacterDraft) -> list[DraftGoalRow]:
 
 
 def _write_entry_visibility(draft: CharacterDraft, sheet: CharacterSheet) -> None:
-    """Write the draft's likes and hang-ups, and who can see its goals (#5381).
+    """Write the draft's likes and struggles, and who can see its goals (#5381).
 
     Runs once the character stands in its start room, because a level 1 rumor is seeded
     with gossip at the character's own area, as a Whispers line is. The goals themselves

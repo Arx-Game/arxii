@@ -1536,7 +1536,7 @@ def _build_goals(sheet: CharacterSheet) -> list[GoalEntry]:
 
 
 def _build_quirks(sheet: CharacterSheet) -> list[QuirkEntry]:
-    """The character's likes and hang-ups for the owner and staff (#5381): every row,
+    """The character's likes and struggles for the owner and staff (#5381): every row,
     inactive and hidden ones included. The caller gates on ``privileged``."""
     quirks = sheet.quirk_rows
     levels = rumor_levels(quirks)
@@ -1577,8 +1577,8 @@ def known_for(
     viewer_sheet: Callable[[], CharacterSheet | None],
     identity_revealed: bool,
 ) -> list[KnownForEntry]:
-    """The likes, hang-ups and goals a viewer who is neither the character's player nor
-    staff may read (#5381 rulings 17 to 21): one list, likes first, then hang-ups, then
+    """The likes, struggles and goals a viewer who is neither the character's player nor
+    staff may read (#5381 rulings 17 to 21): one list, likes first, then struggles, then
     goals.
 
     Called by the web sheet (``_build_known_for``) and by telnet ``sheet/known``, so the
@@ -2635,7 +2635,7 @@ class CharacterSheetSerializer(serializers.Serializer):
         show_stats = _section_visible(access, sheet.stats_visibility)
         show_skills = _section_visible(access, sheet.skills_visibility)
         show_magic = _section_visible(access, sheet.magic_visibility)
-        # Goals, likes and hang-ups have no tier: each entry says who can see it
+        # Goals, likes and struggles have no tier: each entry says who can see it
         # (#5381, replacing #4106's "never public"). The owner and staff read every
         # entry in ``goals`` and ``quirks``; anyone else reads ``known_for``, the well
         # known entries and the rumors their own character has learned. Sharing a

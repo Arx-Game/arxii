@@ -46,7 +46,7 @@ class ActionDispatchError(Exception):
     RESONANCE_NOT_FOUND = "resonance_not_found"
     VOLATILE_TARGET_INVALID = "volatile_target_invalid"
     VOLATILE_TARGET_CONFLICT = "volatile_target_conflict"
-    # A goal, like or hang-up named on a declaration is not the roller's own, or is not
+    # A goal, like or struggle named on a declaration is not the roller's own, or is not
     # active (#5381). Always raised with the refusal's own line from ``world.quirks``.
     CHECK_CONTEXT_REFUSED = "check_context_refused"
 

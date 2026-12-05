@@ -1,4 +1,4 @@
-"""Fuzz: who is sent a like, a hang-up or a goal on a character's sheet (#5381).
+"""Fuzz: who is sent a like, a struggle or a goal on a character's sheet (#5381).
 
 The maintainer's rules, from the issue (rulings 17 to 19, call 94) and its verified leak
 analysis:
@@ -57,7 +57,7 @@ class Drawn:
 drawn_entries = st.lists(
     st.builds(
         Drawn,
-        kind=st.sampled_from([QuirkKind.LIKE, QuirkKind.HANG_UP, GOAL]),
+        kind=st.sampled_from([QuirkKind.LIKE, QuirkKind.STRUGGLE, GOAL]),
         seen_by=st.sampled_from([PRIVATE, SHAREABLE, RUMOR, WELL_KNOWN]),
         level=st.integers(1, 4),
         active=st.booleans(),

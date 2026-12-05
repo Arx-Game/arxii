@@ -3,7 +3,7 @@
 One builder, ``check_context_payload``, decides it for the scene feed. The rules, each a
 leak the spec's analysis names:
 
-- **The tag** (which goal, like or hang-up a roll or an interaction is about) is sent to
+- **The tag** (which goal, like or struggle a roll or an interaction is about) is sent to
   its own player and to staff, and to nobody else, even when the entry itself is public.
 - **"A reverie was spent"** is sent to the roller, to the scene's GM and to staff.
 - **A very private interaction** keeps its record for the player alone: staff and the GM
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 def entry_tags(tagged_check: TaggedCheck) -> list[EntryTagPayload]:
     """The entries one tagged check is about, as its own player reads them: the goal by its
-    title and the like or hang-up by its name, as each reads now."""
+    title and the like or struggle by its name, as each reads now."""
     tags: list[EntryTagPayload] = []
     goal = tagged_check.goal
     if goal is not None:

@@ -82,9 +82,9 @@ class WritingAQuirk(QuirkCase):
         with self.assertRaises(QuirkError):
             create_quirk(character=self.sheet, kind=QuirkKind.LIKE, name="   ")
         with self.assertRaises(QuirkError):
-            create_quirk(character=self.sheet, kind="struggle", name="Flattery")
+            create_quirk(character=self.sheet, kind="flaw", name="Flattery")
         with self.assertRaises(QuirkError):
-            create_quirk(character=self.sheet, kind=QuirkKind.HANG_UP, name="x" * 201)
+            create_quirk(character=self.sheet, kind=QuirkKind.STRUGGLE, name="x" * 201)
         self.assertFalse(Quirk.objects.exists())
 
     def test_a_refused_change_leaves_the_quirk_as_it_was(self) -> None:
@@ -96,7 +96,7 @@ class WritingAQuirk(QuirkCase):
 
     def test_a_quirk_is_hidden_and_taken_up_again(self) -> None:
         quirk = create_quirk(
-            character=self.sheet, kind=QuirkKind.HANG_UP, name="Flattery", visibility=WELL_KNOWN
+            character=self.sheet, kind=QuirkKind.STRUGGLE, name="Flattery", visibility=WELL_KNOWN
         )
         update_quirk(quirk, status=QuirkStatus.HIDDEN)
         self.assertEqual(quirk.status, QuirkStatus.HIDDEN)
@@ -110,7 +110,7 @@ class MakingARumor(QuirkCase):
     def _rumor(self, level: int = SecretLevel.UNCOMMON_KNOWLEDGE) -> Quirk:
         return create_quirk(
             character=self.sheet,
-            kind=QuirkKind.HANG_UP,
+            kind=QuirkKind.STRUGGLE,
             name="Taking the bait",
             description="She never refuses a dare.",
             visibility=rumor_at(level),
@@ -264,7 +264,7 @@ class WhoIsShownAnEntry(QuirkCase):
             character=self.sheet, kind=QuirkKind.LIKE, name="Known", visibility=WELL_KNOWN
         )
         rumor = create_quirk(
-            character=self.sheet, kind=QuirkKind.HANG_UP, name="Rumor", visibility=RUMOR
+            character=self.sheet, kind=QuirkKind.STRUGGLE, name="Rumor", visibility=RUMOR
         )
         entries = [private, known, rumor]
 

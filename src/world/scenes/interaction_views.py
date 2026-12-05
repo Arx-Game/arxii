@@ -470,7 +470,7 @@ def _bad_request(detail: str) -> Response:
 def _pose_tag_or_refusal(
     persona: Persona, data: Mapping[str, Any]
 ) -> tuple[CheckContext | None, Response | None]:
-    """The goal and the like or hang-up a pose with no roll says it is about (#5381 call 95).
+    """The goal and the like or struggle a pose with no roll says it is about (#5381 call 95).
 
     Checked before anything posts, like the pose's other riders: an entry that is not the
     writer's own, or is not active, is the refusal returned. A retry of a pose that already

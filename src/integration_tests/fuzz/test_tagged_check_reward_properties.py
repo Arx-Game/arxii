@@ -3,7 +3,7 @@
 The owner's card row, from the issue:
 
     Real Winners Quit: "The character gains development on a skill or specialization they
-    successfully check for a Hang-up. Each interaction gives 20 times (its nominations
+    successfully check for a Struggle. Each interaction gives 20 times (its nominations
     plus 1), up to 100 times the character's level a week."
     Its twin: "It works the same way for a Like."
 
@@ -47,8 +47,8 @@ from world.game_clock.week_services import get_current_game_week
 from world.goals.factories import CharacterGoalFactory
 from world.mechanics.constants import (
     TAGGED_DEVELOPMENT_CATEGORY_NAME,
-    TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
     TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
+    TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_lever
 from world.progression.constants import NominationTargetType
@@ -80,7 +80,7 @@ SUCCESS_OR_BETTER = 1
 #: players nominated its interaction.
 week_rolls = st.lists(
     st.tuples(
-        st.sampled_from([QuirkKind.HANG_UP, QuirkKind.LIKE]),
+        st.sampled_from([QuirkKind.STRUGGLE, QuirkKind.LIKE]),
         st.integers(-2, 4),
         st.integers(0, 5),
     ),
@@ -96,7 +96,7 @@ class AWeekOfDevelopmentNeverPassesTheCap(HypothesisTestCase):
     @settings(max_examples=40, deadline=None)
     @given(
         level=st.integers(1, 4),
-        hang_up_card=st.sampled_from([0, 20, 35]),
+        struggle_card=st.sampled_from([0, 20, 35]),
         like_card=st.sampled_from([0, 20, 7]),
         rolls=week_rolls,
         holds_a_specialization=st.booleans(),
@@ -105,32 +105,32 @@ class AWeekOfDevelopmentNeverPassesTheCap(HypothesisTestCase):
     # The card's own figures: 20 for a roll nobody nominated, 60 for one two players did.
     @example(
         level=1,
-        hang_up_card=20,
+        struggle_card=20,
         like_card=0,
-        rolls=[(QuirkKind.HANG_UP, 1, 0), (QuirkKind.HANG_UP, 1, 2)],
+        rolls=[(QuirkKind.STRUGGLE, 1, 0), (QuirkKind.STRUGGLE, 1, 2)],
         holds_a_specialization=False,
         runs=1,
     )
     # Past the cap: three rolls at 60 each for a character of level 1.
     @example(
         level=1,
-        hang_up_card=20,
+        struggle_card=20,
         like_card=20,
-        rolls=[(QuirkKind.HANG_UP, 2, 2), (QuirkKind.LIKE, 1, 2), (QuirkKind.HANG_UP, 1, 2)],
+        rolls=[(QuirkKind.STRUGGLE, 2, 2), (QuirkKind.LIKE, 1, 2), (QuirkKind.STRUGGLE, 1, 2)],
         holds_a_specialization=True,
         runs=2,
     )
     def test_the_week_pays_what_the_cards_owe_up_to_a_hundred_times_her_level(  # noqa: PLR0913
         self,
         level: int,
-        hang_up_card: int,
+        struggle_card: int,
         like_card: int,
         rolls: list[tuple[str, int, int]],
         holds_a_specialization: bool,
         runs: int,
     ) -> None:
         """Given a character of any level holding either card or neither, a week of rolls
-        about her likes and hang-ups landing anywhere from Critical Failure to the top
+        about her likes and struggles landing anywhere from Critical Failure to the top
         tier, each nominated by any number of players, and the weekly run made once or
         several times: the development she is paid is what the cards owe, which is the
         card's points times (nominations plus 1) for each roll that ended in Success or
@@ -150,13 +150,13 @@ class AWeekOfDevelopmentNeverPassesTheCap(HypothesisTestCase):
             specialization = SpecializationFactory(parent_skill=skill)
             CheckTypeSpecializationFactory(check_type=check, specialization=specialization)
             CharacterSpecializationValueFactory(character=sheet, specialization=specialization)
-        cards = {QuirkKind.HANG_UP: hang_up_card, QuirkKind.LIKE: like_card}
-        if hang_up_card:
+        cards = {QuirkKind.STRUGGLE: struggle_card, QuirkKind.LIKE: like_card}
+        if struggle_card:
             grant_lever(
                 sheet,
                 TAGGED_DEVELOPMENT_CATEGORY_NAME,
-                TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
-                hang_up_card,
+                TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
+                struggle_card,
             )
         if like_card:
             grant_lever(
@@ -218,7 +218,7 @@ class Tagged:
 tagged_poses = st.builds(
     Tagged,
     with_goal=st.booleans(),
-    quirk_kind=st.sampled_from([None, QuirkKind.LIKE, QuirkKind.HANG_UP]),
+    quirk_kind=st.sampled_from([None, QuirkKind.LIKE, QuirkKind.STRUGGLE]),
     rolled=st.booleans(),
     success_level=st.integers(-2, 4),
     holds_the_cards=st.booleans(),
@@ -277,7 +277,7 @@ class ANominatorLearnsNothingAboutATag(HypothesisTestCase):
         self, case: Tagged, people: int
     ) -> None:
         """Given a writer with two poses in one week, one that she tagged with a goal, a
-        like or a hang-up (rolled or not, landing anywhere, with or without the cards that
+        like or a struggle (rolled or not, landing anywhere, with or without the cards that
         pay for it) and one that she did not, each nominated by the same number of players
         who were each nominated once themselves: after the weekly run every nominator has
         been paid the same, nothing for the nomination they gave, and nothing for a tag.
@@ -295,7 +295,7 @@ class ANominatorLearnsNothingAboutATag(HypothesisTestCase):
         plain_pose = InteractionFactory(persona=writer, scene=scene)
         if case.holds_the_cards:
             for target in (
-                TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
+                TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
                 TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
             ):
                 grant_lever(sheet, TAGGED_DEVELOPMENT_CATEGORY_NAME, target, 20)

@@ -1367,7 +1367,7 @@ def _goals(plan: _Plan) -> list[GoalEntry]:
 
 
 def _quirks(plan: _Plan) -> list[QuirkEntry]:
-    """Mirrors ``_build_quirks`` for the likes and hang-ups ``_write_entry_visibility``
+    """Mirrors ``_build_quirks`` for the likes and struggles ``_write_entry_visibility``
     writes (#5381): active, by kind and then in the order the player listed them."""
     from world.character_creation.services import draft_quirk_rows  # noqa: PLC0415
     from world.quirks.constants import QuirkStatus  # noqa: PLC0415
@@ -1790,7 +1790,7 @@ def _secrets(plan: _Plan) -> list[OwnSecretEntry]:
         )
         for line in whisper_lines(draft)
     )
-    # The rumors of likes, hang-ups and goals (#5381), in the order
+    # The rumors of likes, struggles and goals (#5381), in the order
     # ``_write_entry_visibility`` makes them: the quirks as listed, then the goals by
     # horizon and number.
     made.extend(

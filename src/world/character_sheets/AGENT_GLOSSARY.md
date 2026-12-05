@@ -53,7 +53,7 @@ Domain-local vocabulary. Cross-cutting terms live in the root
 ## The Actor's Sheet (#3621, ADR-0279)
 
 - **Actor's Sheet** — the out-of-character half of Chapter 10: the personality cards in
-  one grid, the likes and hang-ups, the goals and the enemy. The three questions it once
+  one grid, the likes and struggles, the goals and the enemy. The three questions it once
   asked ("What would you never do?", "What would you protect at all costs?", "What are
   you deathly afraid of?", stored on `Profile`) were removed by #5381. _Avoid_:
   personality, traits, character sheet (that is the whole `CharacterSheet`).

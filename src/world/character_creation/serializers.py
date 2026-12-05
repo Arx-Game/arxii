@@ -1535,7 +1535,7 @@ class OffersResponseSerializer(serializers.Serializer):
 
 
 def _clean_entry_visibility(entry: dict) -> dict[str, object]:
-    """Who can see a draft's goal, like or hang-up, as the four keys the draft stores
+    """Who can see a draft's goal, like or struggle, as the four keys the draft stores
     (#5381). The same check play runs (``clean_visibility_choice``); a row that names
     none is private.
     """
@@ -3050,7 +3050,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _validate_quirks(quirks: object) -> list[dict]:
-        """The draft's likes and hang-ups (#5381), each stored as
+        """The draft's likes and struggles (#5381), each stored as
         ``{kind, name, description, visibility, is_shareable, public_reach,
         secret_level}``, the shape ``finalize_character`` reads back. The name, the kind
         and the visibility pass the checks play runs (``world.quirks.services``,

@@ -664,7 +664,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             invocation rolls when the action's check does, and its bonus joins
             that check's contributions. Refused for an action with no check of
             its own (a standalone cast, a custom-resolved action).
-        check_context: Optional goal, like or hang-up the initiator says the action's
+        check_context: Optional goal, like or struggle the initiator says the action's
             roll is about, and a reverie to spend on it (#5381). The caller has checked
             the entries; it is kept with the request (``StoredCheckContext``) BEFORE NPC
             auto-resolve, and nothing is drawn or taken until the roll happens.

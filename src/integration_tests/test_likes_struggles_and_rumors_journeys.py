@@ -1,4 +1,4 @@
-"""Journeys through likes, hang-ups and who can see them (#5381, rulings 9 to 21, call 94).
+"""Journeys through likes, struggles and who can see them (#5381, rulings 9 to 21, call 94).
 
 Kathryn writes what she likes and what rattles her, and says who may know. Hobb is the
 other player: he reads her sheet, and learns a rumor about her the way any rumor is
@@ -33,7 +33,7 @@ QUIRKS = "/api/quirks/my-quirks/"
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the Gossip check's content gates on it
-class LikesHangUpsAndRumors(JourneyCase):
+class LikesStrugglesAndRumors(JourneyCase):
     """Kathryn and Hobb stand in the Bazaar, a social hub in a street of the Low Ward."""
 
     def setUp(self) -> None:
@@ -80,17 +80,17 @@ class LikesHangUpsAndRumors(JourneyCase):
             for row in self._sheet(viewer)["known_for"]
         ]
 
-    def test_a_like_and_a_hang_up_are_written_and_one_is_made_a_rumor(self) -> None:
+    def test_a_like_and_a_struggle_are_written_and_one_is_made_a_rumor(self) -> None:
         like = self._as_kathryn(
             "post", kind="like", name="Being admired", description="A room that turns to look."
         )
         self.assertEqual(like.status_code, 201, like.data)
-        hang_up = self._as_kathryn(
-            "post", kind="hang_up", name="Taking the bait", description="She never refuses a dare."
+        struggle = self._as_kathryn(
+            "post", kind="struggle", name="Taking the bait", description="She never refuses a dare."
         )
-        self.assertEqual(hang_up.status_code, 201, hang_up.data)
+        self.assertEqual(struggle.status_code, 201, struggle.data)
         self.assertEqual(
-            (hang_up.data["visibility"], hang_up.data["public_reach"], hang_up.data["status"]),
+            (struggle.data["visibility"], struggle.data["public_reach"], struggle.data["status"]),
             ("private", "", "active"),
         )
         self.assertFalse(Secret.objects.filter(subject_sheet=self.kathryn.sheet_data).exists())
@@ -100,13 +100,13 @@ class LikesHangUpsAndRumors(JourneyCase):
         self.assertEqual(self._sheet(self.hobb)["quirks"], [])
         self.assertEqual(
             [(q["kind"], q["name"], q["visibility"]) for q in self._sheet(self.kathryn)["quirks"]],
-            [("hang_up", "Taking the bait", "private"), ("like", "Being admired", "private")],
+            [("struggle", "Taking the bait", "private"), ("like", "Being admired", "private")],
         )
 
-        # She makes the hang-up a rumor and names no level: it is Uncommon Knowledge.
+        # She makes the struggle a rumor and names no level: it is Uncommon Knowledge.
         rumor = self._as_kathryn(
             "patch",
-            f"{QUIRKS}{hang_up.data['id']}/",
+            f"{QUIRKS}{struggle.data['id']}/",
             visibility="public",
             public_reach="rumor",
         )
@@ -150,7 +150,7 @@ class LikesHangUpsAndRumors(JourneyCase):
             list(
                 Quirk.objects.filter(character=self.kathryn.sheet_data).values_list("kind", "name")
             ),
-            [(QuirkKind.HANG_UP, "Taking the bait")],
+            [(QuirkKind.STRUGGLE, "Taking the bait")],
         )
 
         listed = self._as_kathryn("get")
@@ -164,14 +164,14 @@ class LikesHangUpsAndRumors(JourneyCase):
         self,
     ) -> None:
         self.assertIn(
-            "Hang-up added: Taking the bait.",
+            "Struggle added: Taking the bait.",
             self.telnet(
                 self.kathryn,
-                "hangup add name=Taking the bait description=She never refuses a dare.",
+                "struggle add name=Taking the bait description=She never refuses a dare.",
             ),
         )
-        told = strip_ansi(self.telnet(self.kathryn, "hangup rumor 1"))
-        self.assertIn("Hang-up changed: Taking the bait.", told)
+        told = strip_ansi(self.telnet(self.kathryn, "struggle rumor 1"))
+        self.assertIn("Struggle changed: Taking the bait.", told)
         secret = Secret.objects.get(subject_sheet=self.kathryn.sheet_data)
         self.assertEqual(self._known_for(self.hobb), [])
 
@@ -188,31 +188,31 @@ class LikesHangUpsAndRumors(JourneyCase):
             ).exists()
         )
         # Now it is on her sheet for him, and for nobody who has not learned it.
-        self.assertEqual(self._known_for(self.hobb), [("hang_up", "Taking the bait", "rumor")])
+        self.assertEqual(self._known_for(self.hobb), [("struggle", "Taking the bait", "rumor")])
         self.assertEqual(self._known_for(self.wat), [])
         self.assertEqual(self._sheet(self.hobb)["quirks"], [])
 
         # She rewords it: the rumor follows, and he still knows it.
-        self.telnet(self.kathryn, "hangup set 1 name=Rising to a dare")
+        self.telnet(self.kathryn, "struggle set 1 name=Rising to a dare")
         self.assertEqual(
             Secret.objects.get(pk=secret.pk).content,
             f"{self.name}: Rising to a dare. She never refuses a dare.",
         )
-        self.assertEqual(self._known_for(self.hobb), [("hang_up", "Rising to a dare", "rumor")])
+        self.assertEqual(self._known_for(self.hobb), [("struggle", "Rising to a dare", "rumor")])
 
         # She takes it back: private again, the secret is let go and he is sent nothing.
-        self.telnet(self.kathryn, "hangup private 1")
+        self.telnet(self.kathryn, "struggle private 1")
         self.assertFalse(Secret.objects.filter(pk=secret.pk).exists())
         self.assertEqual(self._known_for(self.hobb), [])
-        hang_up = Quirk.objects.get(character=self.kathryn.sheet_data)
-        self.assertEqual((hang_up.visibility, hang_up.rumor_secret_id), ("private", None))
+        struggle = Quirk.objects.get(character=self.kathryn.sheet_data)
+        self.assertEqual((struggle.visibility, struggle.rumor_secret_id), ("private", None))
 
     # -- what a player types ---------------------------------------------------
 
-    def test_likes_and_hang_ups_are_kept_from_telnet(self) -> None:
+    def test_likes_and_struggles_are_kept_from_telnet(self) -> None:
         told = strip_ansi(self.telnet(self.kathryn, "quirk"))
         self.assertIn("Likes", told)
-        self.assertIn("Hang-ups", told)
+        self.assertIn("Struggles", told)
         self.assertEqual(told.count("None written."), 2)
 
         self.assertIn(
@@ -222,13 +222,13 @@ class LikesHangUpsAndRumors(JourneyCase):
             ),
         )
         self.assertIn(
-            "Hang-up added: Flattery.",
-            self.telnet(self.kathryn, "quirk add kind=hangup name=Flattery"),
+            "Struggle added: Flattery.",
+            self.telnet(self.kathryn, "quirk add kind=struggle name=Flattery"),
         )
         told = strip_ansi(self.telnet(self.kathryn, "quirks"))
         self.assertIn("[like:1] Being admired", told)
         self.assertIn("A room that turns to look.", told)
-        self.assertIn("[hangup:1] Flattery", told)
+        self.assertIn("[struggle:1] Flattery", told)
         # ``like`` lists the likes alone.
         told = strip_ansi(self.telnet(self.kathryn, "like"))
         self.assertIn("[like:1] Being admired", told)
@@ -236,19 +236,19 @@ class LikesHangUpsAndRumors(JourneyCase):
 
         # Who can see each, and the list's mark for anything that is not private.
         self.telnet(self.kathryn, "like wellknown 1")
-        self.telnet(self.kathryn, "quirk rumor hangup:1 level=3")
+        self.telnet(self.kathryn, "quirk rumor struggle:1 level=3")
         told = strip_ansi(self.telnet(self.kathryn, "quirk"))
         self.assertIn("[like:1] Being admired (Well known)", told)
-        self.assertIn("[hangup:1] Flattery (Rumor: Carefully Kept)", told)
-        flattery = Quirk.objects.get(character=self.kathryn.sheet_data, kind=QuirkKind.HANG_UP)
+        self.assertIn("[struggle:1] Flattery (Rumor: Carefully Kept)", told)
+        flattery = Quirk.objects.get(character=self.kathryn.sheet_data, kind=QuirkKind.STRUGGLE)
         self.assertEqual(
             Secret.objects.get(pk=flattery.rumor_secret_id).level, SecretLevel.CAREFULLY_KEPT
         )
         # Above level 1 a rumor is not gossiped.
         self.assertFalse(SecretGossip.objects.filter(secret_id=flattery.rumor_secret_id).exists())
-        self.telnet(self.kathryn, "hangup private 1 shareable")
+        self.telnet(self.kathryn, "struggle private 1 shareable")
         self.assertIn(
-            "[hangup:1] Flattery (Shareable)", strip_ansi(self.telnet(self.kathryn, "hangup"))
+            "[struggle:1] Flattery (Shareable)", strip_ansi(self.telnet(self.kathryn, "struggle"))
         )
 
         # Set aside, hidden and taken up again; a hidden quirk keeps its number.
@@ -273,43 +273,43 @@ class LikesHangUpsAndRumors(JourneyCase):
         # What she is told when a line cannot be read.
         self.assertIn("name is required.", self.telnet(self.kathryn, "like add"))
         self.assertIn(
-            "kind must be like or hangup.", self.telnet(self.kathryn, "quirk add name=Rest")
+            "kind must be like or struggle.", self.telnet(self.kathryn, "quirk add name=Rest")
         )
-        self.assertIn("No quirk '9' found.", self.telnet(self.kathryn, "hangup set 9 name=Rest"))
+        self.assertIn("No quirk '9' found.", self.telnet(self.kathryn, "struggle set 9 name=Rest"))
         self.assertIn(
-            "Name a quirk as like:<n> or hangup:<n>.",
+            "Name a quirk as like:<n> or struggle:<n>.",
             self.telnet(self.kathryn, "quirk rumor flattery"),
         )
         self.assertIn(
             "A rumor's level must be one of the four secret levels.",
-            self.telnet(self.kathryn, "hangup rumor 1 level=9"),
+            self.telnet(self.kathryn, "struggle rumor 1 level=9"),
         )
         self.assertIn(
             "level must be a number from 1 to 4.",
-            self.telnet(self.kathryn, "hangup rumor 1 level=deep"),
+            self.telnet(self.kathryn, "struggle rumor 1 level=deep"),
         )
         self.assertIn(
-            "Usage: like or hangup, then one of: list [all] | add",
+            "Usage: like or struggle, then one of: list [all] | add",
             self.telnet(self.kathryn, "quirk frobnicate"),
         )
 
     def test_the_telnet_sheet_shows_her_own_entries_and_what_she_is_known_for(self) -> None:
-        """Her ``sheet`` lists her likes, hang-ups and goals as their own commands do;
+        """Her ``sheet`` lists her likes, struggles and goals as their own commands do;
         another player reads ``sheet/known``, by the rule the web sheet's list follows."""
         self.telnet(
             self.kathryn, "like add name=Being admired description=A room that turns to look."
         )
-        self.telnet(self.kathryn, "hangup add name=Taking the bait")
-        self.telnet(self.kathryn, "hangup add name=Flattery")
+        self.telnet(self.kathryn, "struggle add name=Taking the bait")
+        self.telnet(self.kathryn, "struggle add name=Flattery")
         self.telnet(self.kathryn, "goal add title=Keep the favorites close points=10")
         self.telnet(self.kathryn, "like wellknown 1")
-        self.telnet(self.kathryn, "hangup rumor 1")
-        self.telnet(self.kathryn, "hangup hide 2")
+        self.telnet(self.kathryn, "struggle rumor 1")
+        self.telnet(self.kathryn, "struggle hide 2")
 
         own = strip_ansi(self.telnet(self.kathryn, "sheet"))
         self.assertIn("[like:1] Being admired (Well known)", own)
         self.assertIn("A room that turns to look.", own)
-        self.assertIn("[hangup:1] Taking the bait (Rumor: Uncommon Knowledge)", own)
+        self.assertIn("[struggle:1] Taking the bait (Rumor: Uncommon Knowledge)", own)
         self.assertIn("[short:1] Keep the favorites close - 10 pts", own)
         # A hidden quirk stays off the sheet, as it stays off the plain list.
         self.assertNotIn("Flattery", own)
@@ -332,7 +332,7 @@ class LikesHangUpsAndRumors(JourneyCase):
         with force_check_outcome(self.heard):
             self.telnet(self.hobb, "gossip seek")
         known = strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
-        self.assertIn("Hang-up: Taking the bait (Rumor)", known)
+        self.assertIn("Struggle: Taking the bait (Rumor)", known)
         self.assertNotIn(
             "Taking the bait", strip_ansi(self.telnet(self.wat, "sheet/known Kathryn"))
         )
@@ -340,7 +340,7 @@ class LikesHangUpsAndRumors(JourneyCase):
         # With nothing public she is known for nothing, and a sheet with no entry at
         # all prints no heading for them.
         self.telnet(self.kathryn, "like private 1")
-        self.telnet(self.kathryn, "hangup private 1")
+        self.telnet(self.kathryn, "struggle private 1")
         self.assertIn(
             "Nothing you know of.", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
         )

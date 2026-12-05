@@ -10,8 +10,8 @@ reveal, since #5337). Teaching herself magic (#5326, read where weekly training 
 ``world.goals.services``): the total of goal points, the most one goal may hold, a flat
 amount on the bonus a goal gives a check, and the draws of that bonus a day. Four belong to
 reveries (#5381, read in ``world.quirks.services``): the most a character holds, and how many
-likes, hang-ups and goals each pay in a game week. Two belong to a check about a like or a
-hang-up and one to the crashout (#5381, read in ``world.quirks.check_context``): the
+likes, struggles and goals each pay in a game week. Two belong to a check about a like or a
+struggle and one to the crashout (#5381, read in ``world.quirks.check_context``): the
 difficulty tiers such a check is harder or easier, and the percent of a crashout's fatigue.
 Nine belong to one fatigue pool each (#5381, read in ``world.fatigue.services``): the
 percent on what an action charges that pool (beside the general fatigue cost lever), the
@@ -24,7 +24,7 @@ cost on pulling a relationship thread (``world.magic.services.threads``), the pe
 reputation lost and on fame gained (``world.societies.renown``), and the roller's rank on
 a social check (``world.checks.services.social_rank_shift``).
 Four more pay for a tagged check (#5381 step 8, read in ``world.quirks.rewards``): the
-development a successful roll about a hang-up, or about a like, pays in the weekly run,
+development a successful roll about a struggle, or about a like, pays in the weekly run,
 and the resonance added when a roll about a quirk, or about a goal, gives resonance.
 Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
@@ -90,9 +90,9 @@ from world.mechanics.constants import (
     REPUTATION_LOSS_TARGET_NAME,
     REVERIE_CATEGORY_NAME,
     REVERIE_GOALS_PER_WEEK_TARGET_NAME,
-    REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME,
     REVERIE_HELD_LIMIT_TARGET_NAME,
     REVERIE_LIKES_PER_WEEK_TARGET_NAME,
+    REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME,
     SELF_TEACHING_CATEGORY_NAME,
     SELF_TEACHING_TARGET_NAME,
     SOCIAL_DEFENSE_CATEGORY_NAME,
@@ -100,11 +100,11 @@ from world.mechanics.constants import (
     SOCIAL_DEFENSE_TIER_TARGET_NAME,
     SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME,
     TAGGED_CHECK_TIER_CATEGORY_NAME,
-    TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
     TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
+    TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME,
     TAGGED_DEVELOPMENT_CATEGORY_NAME,
-    TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME,
     TAGGED_DEVELOPMENT_LIKE_TARGET_NAME,
+    TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME,
     TAGGED_RESONANCE_CATEGORY_NAME,
     TAGGED_RESONANCE_GOAL_TARGET_NAME,
     TAGGED_RESONANCE_QUIRK_TARGET_NAME,
@@ -114,6 +114,12 @@ from world.mechanics.constants import (
     ReadsAs,
 )
 from world.mechanics.types import LeverReading
+from world.secrets.constants import (
+    GOAL_ENTRY_NAMES,
+    LIKE_ENTRY_NAMES,
+    STRUGGLE_ENTRY_NAMES,
+    one_of_entries,
+)
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -125,139 +131,158 @@ _MUNDANE_SIGHT, _MAGICAL_SIGHT = DISGUISE_SIGHT_TARGET_NAMES
 #: them (prefixed with its own path to the target) so the reading runs no query.
 LEVER_READING_RELATIONS = ("category", "target_scope_check_type", "target_check_category")
 
-_READINGS: dict[tuple[str, str], LeverReading] = {
-    (INCOME_CATEGORY_NAME, INCOME_TARGET_NAME): LeverReading("income", ReadsAs.PERCENT),
-    (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_TARGET_NAME): LeverReading(
-        "reputation gain", ReadsAs.PERCENT
-    ),
-    (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_SOCIETY_TARGET_NAME): LeverReading(
-        "reputation gain with societies", ReadsAs.PERCENT
-    ),
-    (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_ORGANIZATION_TARGET_NAME): LeverReading(
-        "reputation gain with organizations", ReadsAs.PERCENT
-    ),
-    (RELATIONSHIP_GAIN_CATEGORY_NAME, RELATIONSHIP_GAIN_TARGET_NAME): LeverReading(
-        "relationship gain", ReadsAs.PERCENT
-    ),
-    (FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME): LeverReading(
-        "fatigue cost", ReadsAs.PERCENT
-    ),
-    (COMFORT_CATEGORY_NAME, COMFORT_TARGET_NAME): LeverReading("comfort", ReadsAs.NUMBER),
-    (DISGUISE_SIGHT_CATEGORY_NAME, _MUNDANE_SIGHT): LeverReading(
-        "to see through mundane disguises", ReadsAs.NUMBER
-    ),
-    (DISGUISE_SIGHT_CATEGORY_NAME, _MAGICAL_SIGHT): LeverReading(
-        "to see through magical disguises", ReadsAs.NUMBER
-    ),
-    (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME): LeverReading(
-        "Can train magic skills without a mentor", ReadsAs.YES_OR_NO
-    ),
-    # Goals (#5381), read in ``world.goals.services``. The words follow the spec's own
-    # phrases for what each card does; the owner has not ruled on them.
-    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME): LeverReading(
-        "goal points", ReadsAs.NUMBER
-    ),
-    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME): LeverReading(
-        "points one goal may hold", ReadsAs.NUMBER
-    ),
-    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME): LeverReading(
-        "to a goal's bonus on a check", ReadsAs.NUMBER
-    ),
-    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME): LeverReading(
-        "goal bonus draws a day", ReadsAs.NUMBER
-    ),
-    # Reveries (#5381), read in ``world.quirks.services``. The words are plain readings of
-    # rulings 34 and 39; the owner has not ruled on them.
-    (REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME): LeverReading(
-        "reveries held", ReadsAs.NUMBER
-    ),
-    (REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME): LeverReading(
-        "reveries a week from likes", ReadsAs.NUMBER
-    ),
-    (REVERIE_CATEGORY_NAME, REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME): LeverReading(
-        "reveries a week from hang-ups", ReadsAs.NUMBER
-    ),
-    (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME): LeverReading(
-        "reveries a week from goals", ReadsAs.NUMBER
-    ),
-    # A check about a like or a hang-up (#5381), read in ``world.quirks.check_context``.
-    # Plain readings; the owner has not ruled on the words.
-    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME): LeverReading(
-        "difficulty tiers on a check about a like", ReadsAs.NUMBER
-    ),
-    (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME): LeverReading(
-        "difficulty tiers on a check about a hang-up", ReadsAs.NUMBER
-    ),
-    # The crashout (#5381), read in ``world.quirks.check_context``. A plain reading; the
-    # owner has not ruled on the words.
-    (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME): LeverReading(
-        "fatigue from a crashout", ReadsAs.PERCENT
-    ),
-    # Fatigue by pool (#5381), read in ``world.fatigue.services``. Plain readings; the
-    # owner has not ruled on the words.
-    **{
-        (FATIGUE_COST_CATEGORY_NAME, pool): LeverReading(f"{pool} fatigue cost", ReadsAs.PERCENT)
-        for pool in FATIGUE_POOL_TARGET_NAMES
-    },
-    **{
-        (FATIGUE_REGAIN_CATEGORY_NAME, pool): LeverReading(
-            f"{pool} fatigue regained", ReadsAs.PERCENT
-        )
-        for pool in FATIGUE_POOL_TARGET_NAMES
-    },
-    **{
-        (FATIGUE_CAPACITY_CATEGORY_NAME, pool): LeverReading(
-            f"{pool} fatigue capacity", ReadsAs.NUMBER
-        )
-        for pool in FATIGUE_POOL_TARGET_NAMES
-    },
-    # The card levers of #5381 step 8, each read at the one place its constant names.
-    # Plain readings; the owner has not ruled on the words.
-    **{
-        (GEAR_PERCENT_CATEGORY_NAME, quality): LeverReading(f"{quality} from gear", ReadsAs.PERCENT)
-        for quality in GEAR_PERCENT_TARGET_NAMES
-    },
-    (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_TIER_TARGET_NAME): LeverReading(
-        "difficulty tiers on social checks against this character", ReadsAs.NUMBER
-    ),
-    (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME): LeverReading(
-        "difficulty tiers on subtle social checks against this character", ReadsAs.NUMBER
-    ),
-    (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME): LeverReading(
-        "difficulty tiers on social checks from someone this character has a "
-        "relationship thread with",
-        ReadsAs.NUMBER,
-    ),
-    (
-        THREAD_COST_CATEGORY_NAME,
-        THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME,
-    ): LeverReading("cost to grow a relationship thread", ReadsAs.PERCENT),
-    (
-        THREAD_COST_CATEGORY_NAME,
-        THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME,
-    ): LeverReading("resonance to pull a relationship thread", ReadsAs.NUMBER),
-    (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME): LeverReading(
-        "reputation lost", ReadsAs.PERCENT
-    ),
-    (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME): LeverReading("fame gained", ReadsAs.PERCENT),
-    (CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME): LeverReading(
-        "rank on social checks", ReadsAs.NUMBER
-    ),
-    # The rewards of a tagged check (#5381 step 8), read in ``world.quirks.rewards``. Plain
-    # readings; the owner has not ruled on the words.
-    (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_HANG_UP_TARGET_NAME): LeverReading(
-        "development from a successful check about a hang-up", ReadsAs.NUMBER
-    ),
-    (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_LIKE_TARGET_NAME): LeverReading(
-        "development from a successful check about a like", ReadsAs.NUMBER
-    ),
-    (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME): LeverReading(
-        "resonance when a check about a like or a hang-up gives resonance", ReadsAs.NUMBER
-    ),
-    (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME): LeverReading(
-        "resonance when a check about a goal gives resonance", ReadsAs.NUMBER
-    ),
-}
+
+def _build_readings() -> dict[tuple[str, str], LeverReading]:
+    """The words a player reads for every lever in ``LEVER_TARGETS``.
+
+    A reading that names a like, a struggle or a goal takes the name from that kind's
+    row in ``world.secrets.constants`` and never spells it, so a kind renamed there reads
+    renamed here.
+    """
+    like, struggle, goal = LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES, GOAL_ENTRY_NAMES
+    return {
+        (INCOME_CATEGORY_NAME, INCOME_TARGET_NAME): LeverReading("income", ReadsAs.PERCENT),
+        (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_TARGET_NAME): LeverReading(
+            "reputation gain", ReadsAs.PERCENT
+        ),
+        (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_SOCIETY_TARGET_NAME): LeverReading(
+            "reputation gain with societies", ReadsAs.PERCENT
+        ),
+        (REPUTATION_GAIN_CATEGORY_NAME, REPUTATION_GAIN_ORGANIZATION_TARGET_NAME): LeverReading(
+            "reputation gain with organizations", ReadsAs.PERCENT
+        ),
+        (RELATIONSHIP_GAIN_CATEGORY_NAME, RELATIONSHIP_GAIN_TARGET_NAME): LeverReading(
+            "relationship gain", ReadsAs.PERCENT
+        ),
+        (FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME): LeverReading(
+            "fatigue cost", ReadsAs.PERCENT
+        ),
+        (COMFORT_CATEGORY_NAME, COMFORT_TARGET_NAME): LeverReading("comfort", ReadsAs.NUMBER),
+        (DISGUISE_SIGHT_CATEGORY_NAME, _MUNDANE_SIGHT): LeverReading(
+            "to see through mundane disguises", ReadsAs.NUMBER
+        ),
+        (DISGUISE_SIGHT_CATEGORY_NAME, _MAGICAL_SIGHT): LeverReading(
+            "to see through magical disguises", ReadsAs.NUMBER
+        ),
+        (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME): LeverReading(
+            "Can train magic skills without a mentor", ReadsAs.YES_OR_NO
+        ),
+        # Goals (#5381), read in ``world.goals.services``. The words follow the spec's own
+        # phrases for what each card does; the owner has not ruled on them.
+        (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME): LeverReading(
+            "goal points", ReadsAs.NUMBER
+        ),
+        (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME): LeverReading(
+            "points one goal may hold", ReadsAs.NUMBER
+        ),
+        (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME): LeverReading(
+            "to a goal's bonus on a check", ReadsAs.NUMBER
+        ),
+        (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME): LeverReading(
+            "goal bonus draws a day", ReadsAs.NUMBER
+        ),
+        # Reveries (#5381), read in ``world.quirks.services``. The words are plain readings of
+        # rulings 34 and 39; the owner has not ruled on them.
+        (REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME): LeverReading(
+            "reveries held", ReadsAs.NUMBER
+        ),
+        (REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME): LeverReading(
+            f"reveries a week from {like.plural_lower}", ReadsAs.NUMBER
+        ),
+        (REVERIE_CATEGORY_NAME, REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME): LeverReading(
+            f"reveries a week from {struggle.plural_lower}", ReadsAs.NUMBER
+        ),
+        (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME): LeverReading(
+            f"reveries a week from {goal.plural_lower}", ReadsAs.NUMBER
+        ),
+        # A check about a like or a struggle (#5381), read in ``world.quirks.check_context``.
+        # Plain readings; the owner has not ruled on the words.
+        (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME): LeverReading(
+            f"difficulty tiers on a check about {like.with_article}", ReadsAs.NUMBER
+        ),
+        (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME): LeverReading(
+            f"difficulty tiers on a check about {struggle.with_article}", ReadsAs.NUMBER
+        ),
+        # The crashout (#5381), read in ``world.quirks.check_context``. A plain reading; the
+        # owner has not ruled on the words.
+        (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME): LeverReading(
+            "fatigue from a crashout", ReadsAs.PERCENT
+        ),
+        # Fatigue by pool (#5381), read in ``world.fatigue.services``. Plain readings; the
+        # owner has not ruled on the words.
+        **{
+            (FATIGUE_COST_CATEGORY_NAME, pool): LeverReading(
+                f"{pool} fatigue cost", ReadsAs.PERCENT
+            )
+            for pool in FATIGUE_POOL_TARGET_NAMES
+        },
+        **{
+            (FATIGUE_REGAIN_CATEGORY_NAME, pool): LeverReading(
+                f"{pool} fatigue regained", ReadsAs.PERCENT
+            )
+            for pool in FATIGUE_POOL_TARGET_NAMES
+        },
+        **{
+            (FATIGUE_CAPACITY_CATEGORY_NAME, pool): LeverReading(
+                f"{pool} fatigue capacity", ReadsAs.NUMBER
+            )
+            for pool in FATIGUE_POOL_TARGET_NAMES
+        },
+        # The card levers of #5381 step 8, each read at the one place its constant names.
+        # Plain readings; the owner has not ruled on the words.
+        **{
+            (GEAR_PERCENT_CATEGORY_NAME, quality): LeverReading(
+                f"{quality} from gear", ReadsAs.PERCENT
+            )
+            for quality in GEAR_PERCENT_TARGET_NAMES
+        },
+        (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_TIER_TARGET_NAME): LeverReading(
+            "difficulty tiers on social checks against this character", ReadsAs.NUMBER
+        ),
+        (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME): LeverReading(
+            "difficulty tiers on subtle social checks against this character", ReadsAs.NUMBER
+        ),
+        (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME): LeverReading(
+            "difficulty tiers on social checks from someone this character has a "
+            "relationship thread with",
+            ReadsAs.NUMBER,
+        ),
+        (
+            THREAD_COST_CATEGORY_NAME,
+            THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME,
+        ): LeverReading("cost to grow a relationship thread", ReadsAs.PERCENT),
+        (
+            THREAD_COST_CATEGORY_NAME,
+            THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME,
+        ): LeverReading("resonance to pull a relationship thread", ReadsAs.NUMBER),
+        (REPUTATION_LOSS_CATEGORY_NAME, REPUTATION_LOSS_TARGET_NAME): LeverReading(
+            "reputation lost", ReadsAs.PERCENT
+        ),
+        (FAME_GAIN_CATEGORY_NAME, FAME_GAIN_TARGET_NAME): LeverReading(
+            "fame gained", ReadsAs.PERCENT
+        ),
+        (CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME): LeverReading(
+            "rank on social checks", ReadsAs.NUMBER
+        ),
+        # The rewards of a tagged check (#5381 step 8), read in ``world.quirks.rewards``. Plain
+        # readings; the owner has not ruled on the words.
+        (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_STRUGGLE_TARGET_NAME): LeverReading(
+            f"development from a successful check about {struggle.with_article}", ReadsAs.NUMBER
+        ),
+        (TAGGED_DEVELOPMENT_CATEGORY_NAME, TAGGED_DEVELOPMENT_LIKE_TARGET_NAME): LeverReading(
+            f"development from a successful check about {like.with_article}", ReadsAs.NUMBER
+        ),
+        (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_QUIRK_TARGET_NAME): LeverReading(
+            f"resonance when a check about {one_of_entries(like, struggle)} gives resonance",
+            ReadsAs.NUMBER,
+        ),
+        (TAGGED_RESONANCE_CATEGORY_NAME, TAGGED_RESONANCE_GOAL_TARGET_NAME): LeverReading(
+            f"resonance when a check about {goal.with_article} gives resonance", ReadsAs.NUMBER
+        ),
+    }
+
+
+_READINGS = _build_readings()
 
 # Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with
 # none would show its code name, so the module refuses to load instead.

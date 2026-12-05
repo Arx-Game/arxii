@@ -1,6 +1,6 @@
-"""Who can see a like, a hang-up or a goal (#5381, rulings 17 to 21, call 94).
+"""Who can see a like, a struggle or a goal (#5381, rulings 17 to 21, call 94).
 
-A like, a hang-up (``world.quirks.models.Quirk``) and a goal
+A like, a struggle (``world.quirks.models.Quirk``) and a goal
 (``world.goals.models.CharacterGoal``) are each an *entry* a player writes about their
 own character. An entry is Private or Public. A private entry is the player's and
 staff's, and carries a flag saying whether the character shares it with chosen others
@@ -101,7 +101,7 @@ class EntryVisibilityError(Exception):
 
 
 class VisibleEntry(models.Model):
-    """The four visibility columns of a like, a hang-up or a goal (#5381).
+    """The four visibility columns of a like, a struggle or a goal (#5381).
 
     A concrete entry has a ``character`` foreign key to ``CharacterSheet`` and implements
     ``rumor_words``. The check constraint holds the three shapes an entry can take:

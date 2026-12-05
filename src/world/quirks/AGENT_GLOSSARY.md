@@ -1,19 +1,19 @@
 # Quirks glossary
 
 **Quirk**:
-A Like or a Hang-up a player writes about their own character, in their own words: a name and a description of any length, with no point value (#5381). A quirk never calls for a check of its own; the player says that a check they are already making is about it.
+A Like or a Struggle a player writes about their own character, in their own words: a name and a description of any length, with no point value (#5381). A quirk never calls for a check of its own; the player says that a check they are already making is about it.
 _Avoid_: trait, personality trait (the NPC `PersonalityTrait` is a staff catalogue), flaw, perk
 
 **Like**:
 The positive quirk (`QuirkKind.LIKE`): something the character enjoys doing and is invigorated by. It can overlap with resonance and is wider than magic.
 _Avoid_: passion, interest, hobby
 
-**Hang-up**:
-The negative quirk (`QuirkKind.HANG_UP`, written "Hang-up" for people and `hang_up` in code): something that rattles the character or that they find hard to refuse, such as an upset, a temptation, a revulsion, an addiction or a hated group.
+**Struggle**:
+The negative quirk (`QuirkKind.STRUGGLE`, written "Struggle" for people and `struggle` in code): something that rattles the character or that they find hard to refuse, such as an upset, a temptation, a revulsion, an addiction or a hated group.
 _Avoid_: struggle (#5357 owns that word for breaking free of a condition), flaw, weakness, vice
 
 **Entry**:
-A like, a hang-up or a goal, where the three share a rule: who can see it, whether it can be deleted, and the sheet's "known for" list (`EntryKind`, `VisibleEntry`). A goal lives in the goals package and a quirk here; "entry" names them together and is not a model.
+A like, a struggle or a goal, where the three share a rule: who can see it, whether it can be deleted, and the sheet's "known for" list (`EntryKind`, `VisibleEntry`). A goal lives in the goals package and a quirk here; "entry" names them together and is not a model.
 _Avoid_: item, record (a record is the activity on an entry), personality entry
 
 **Quirk status** (`QuirkStatus`):
@@ -25,11 +25,11 @@ The activity on an entry: every tagged check that names it, and for a goal also 
 _Avoid_: history, log, usage
 
 **Check context** (`CheckContext`):
-What a player adds to one roll they are already making: the goal it is about, the like or hang-up it is about, and whether to spend a reverie on it. It is opened before the roll (`open_check_context`) and settled after it (`settle_check_context`). Effort and a thread pull are not part of it. On the page it is the Context menu of a roll's set-up.
+What a player adds to one roll they are already making: the goal it is about, the like or struggle it is about, and whether to spend a reverie on it. It is opened before the roll (`open_check_context`) and settled after it (`settle_check_context`). Effort and a thread pull are not part of it. On the page it is the Context menu of a roll's set-up.
 _Avoid_: roll options, check modifiers, tag set, boost
 
 **Tagged check** (`TaggedCheck`):
-One roll, or one interaction with no roll, that its player said is about a goal, a like or a hang-up, stored as one row. It points at the stored roll and the interaction, holds the roll's final result tier, the goal bonus drawn, whether a reverie was spent, and the player's note. "Tagged" is the code's and the docs' word; the player's word is that the roll "is about" the entry. Nothing is stored for a roll in an ephemeral scene.
+One roll, or one interaction with no roll, that its player said is about a goal, a like or a struggle, stored as one row. It points at the stored roll and the interaction, holds the roll's final result tier, the goal bonus drawn, whether a reverie was spent, and the player's note. "Tagged" is the code's and the docs' word; the player's word is that the roll "is about" the entry. Nothing is stored for a roll in an ephemeral scene.
 _Avoid_: goal application (the removed `GoalApplication`), invoked goal, goal check (a goal never calls for a check of its own), aspect
 
 **Tag**:
@@ -53,13 +53,13 @@ A check whose check type sits in a category staff have marked social (`CheckCate
 _Avoid_: social action (an action's `ActionCategory` is a different thing), social roll
 
 **Known for**:
-The sheet's list of the likes, hang-ups and goals a viewer who is neither the character's player nor staff may read: the well known ones, and the rumors that viewer's own character has learned (`known_for`).
+The sheet's list of the likes, struggles and goals a viewer who is neither the character's player nor staff may read: the well known ones, and the rumors that viewer's own character has learned (`known_for`).
 _Avoid_: public quirks, reputation (that is societies' standing), traits
 
 **Reverie**:
-A small currency a character earns from likes, hang-ups and goals and spends to lift the result of one roll one tier (#5381 rulings 33 to 41). A character holds up to 7 (`reverie_limit`), a new character holds none, and a reverie is spent before the roll, in the step where the roll is set up. The count is `ReveriePool.held`; `earn_reverie` and `spend_reverie` are its only writers.
+A small currency a character earns from likes, struggles and goals and spends to lift the result of one roll one tier (#5381 rulings 33 to 41). A character holds up to 7 (`reverie_limit`), a new character holds none, and a reverie is spent before the roll, in the step where the roll is set up. The count is `ReveriePool.held`; `earn_reverie` and `spend_reverie` are its only writers.
 _Avoid_: inspiration, luck point, reroll, hero point, kudos (that is an account's, never a character's)
 
 **Reverie source**:
-One of the three things that pay a reverie, each at most once in a game week before any card: a like (the first roll tagged with a like that succeeds), a hang-up (the same for a hang-up) and a goal (the first written progress on a goal). Stored as `ReverieEarning.source`, an `EntryKind`. The week's total is only ever the sum of the three sources. A source whose earning is refused because the character holds their limit is not used up.
+One of the three things that pay a reverie, each at most once in a game week before any card: a like (the first roll tagged with a like that succeeds), a struggle (the same for a struggle) and a goal (the first written progress on a goal). Stored as `ReverieEarning.source`, an `EntryKind`. The week's total is only ever the sum of the three sources. A source whose earning is refused because the character holds their limit is not used up.
 _Avoid_: reverie type, weekly reverie cap (there is no total cap, only each source's count)

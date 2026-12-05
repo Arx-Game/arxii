@@ -31,8 +31,8 @@ class TaggedCheckAdminTests(TestCase):
         persona = PersonaFactory(character_sheet=self.sheet)
         scene = SceneFactory()
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE, name="Fine wine")
-        self.hang_up = QuirkFactory(
-            character=self.sheet, kind=QuirkKind.HANG_UP, name="Taking the bait"
+        self.struggle = QuirkFactory(
+            character=self.sheet, kind=QuirkKind.STRUGGLE, name="Taking the bait"
         )
         self.rolled = TaggedCheckFactory(
             character=self.sheet,
@@ -41,7 +41,7 @@ class TaggedCheckAdminTests(TestCase):
             check_type=CheckTypeFactory(name="Intimidation"),
             note="She did not flinch.",
         )
-        self.posed = TaggedCheckFactory(character=self.sheet, quirk=self.hang_up, outcome=None)
+        self.posed = TaggedCheckFactory(character=self.sheet, quirk=self.struggle, outcome=None)
         self.very_private = TaggedCheckFactory(
             character=self.sheet,
             quirk=self.like,
@@ -74,7 +74,7 @@ class TaggedCheckAdminTests(TestCase):
         self.assertNotIn("She did not flinch.", body)
 
     def test_the_list_filters_by_kind_and_searches_by_character_and_entry(self) -> None:
-        self.assertEqual(self._listed(quirk__kind__exact=QuirkKind.HANG_UP), {self.posed.pk})
+        self.assertEqual(self._listed(quirk__kind__exact=QuirkKind.STRUGGLE), {self.posed.pk})
         self.assertEqual(self._listed(q="Taking the bait"), {self.posed.pk})
         self.assertEqual(self._listed(q="Kathryn"), {self.rolled.pk, self.posed.pk})
         self.assertEqual(self._listed(q="She did not flinch"), set())

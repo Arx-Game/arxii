@@ -12,7 +12,7 @@ composer posts the pose and then the request, so the two are a second or two apa
 Rules, each a leak the line must not open:
 
 - The line carries the action's name and the target, and nothing else of the request: no
-  difficulty, no effort, and nothing from the check context (goal, like, hang-up, reverie).
+  difficulty, no effort, and nothing from the check context (goal, like, struggle, reverie).
 - A request whose result is not posed to the room (a whisper, a mutter, table talk) never
   announces itself (``announces_to_room``).
 - The line rides the pose row, so it reaches only the people the pose itself reaches.

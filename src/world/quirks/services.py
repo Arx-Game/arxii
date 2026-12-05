@@ -1,6 +1,6 @@
 """Service functions for personality quirks and reveries (#5381).
 
-A player adds and changes likes and hang-ups in play with no restriction (ruling 14).
+A player adds and changes likes and struggles in play with no restriction (ruling 14).
 Who can see one is written through ``world.secrets.entry_visibility``, the rule a goal
 shares. Reveries are held, earned and spent here and nowhere else.
 """
@@ -15,9 +15,9 @@ from django.db import transaction
 from world.mechanics.constants import (
     REVERIE_CATEGORY_NAME,
     REVERIE_GOALS_PER_WEEK_TARGET_NAME,
-    REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME,
     REVERIE_HELD_LIMIT_TARGET_NAME,
     REVERIE_LIKES_PER_WEEK_TARGET_NAME,
+    REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME,
 )
 from world.mechanics.levers import lever_total
 from world.quirks.constants import QUIRK_NAME_MAX_LENGTH, EntryKind, QuirkKind, QuirkStatus
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 
 def entry_has_record(entry: VisibleEntry) -> bool:
-    """Whether a like, a hang-up or a goal has activity on it (#5381 ruling 15, call 90).
+    """Whether a like, a struggle or a goal has activity on it (#5381 ruling 15, call 90).
 
     An entry with a record is never deleted: it can be made inactive or hidden, so a
     later player of the character can take it up again. The record is every
@@ -107,7 +107,7 @@ def create_quirk(
     description: str = "",
     visibility: VisibilityChoice | None = None,
 ) -> Quirk:
-    """Write a new like or hang-up for ``character``, active and private unless told
+    """Write a new like or struggle for ``character``, active and private unless told
     otherwise.
 
     Raises:
@@ -182,7 +182,7 @@ def delete_quirk(quirk: Quirk) -> None:
 #: Each source's lever target, and the ``QuirkConfig`` field holding its weekly count.
 _SOURCE_ALLOWANCE: dict[str, tuple[str, str]] = {
     EntryKind.LIKE: (REVERIE_LIKES_PER_WEEK_TARGET_NAME, "like_reveries_per_week"),
-    EntryKind.HANG_UP: (REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME, "hang_up_reveries_per_week"),
+    EntryKind.STRUGGLE: (REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME, "struggle_reveries_per_week"),
     EntryKind.GOAL: (REVERIE_GOALS_PER_WEEK_TARGET_NAME, "goal_reveries_per_week"),
 }
 
@@ -214,7 +214,7 @@ def reveries_per_week(sheet: CharacterSheet, source: str) -> int:
     raises nothing else.
 
     Raises:
-        QuirkError: ``source`` is not a like, a hang-up or a goal.
+        QuirkError: ``source`` is not a like, a struggle or a goal.
     """
     if source not in _SOURCE_ALLOWANCE:
         raise QuirkError.unknown_reverie_source()
@@ -237,7 +237,7 @@ def earn_reverie(sheet: CharacterSheet, source: str) -> bool:
         True when a reverie was paid, False when nothing was written.
 
     Raises:
-        QuirkError: ``source`` is not a like, a hang-up or a goal.
+        QuirkError: ``source`` is not a like, a struggle or a goal.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415

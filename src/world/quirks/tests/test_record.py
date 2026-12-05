@@ -347,7 +347,7 @@ class TheRecordOnTelnet(RecordCase):
         ]
 
     def test_the_record_of_one_entry_leaves_out_the_others(self) -> None:
-        other = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP, name="Taking the bait")
+        other = QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE, name="Taking the bait")
         rolled = self.record()
 
         assert record_lines(self.sheet, quirk=other) == ["|wRecord|n", "  No uses recorded."]
@@ -445,5 +445,5 @@ class ATagOnAPose(RecordCase):
         response = self.submit(self.as_player(), tag_quirk_id=theirs.pk)
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert response.data["detail"] == "No such like or hang-up found."
+        assert response.data["detail"] == "No such like or struggle found."
         assert not self.persona.interactions_written.exclude(pk=self.interaction.pk).exists()

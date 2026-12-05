@@ -10,7 +10,7 @@ from world.quirks.readers import records_staff_may_read
 
 @admin.register(Quirk)
 class QuirkAdmin(admin.ModelAdmin):
-    """Admin for a character's likes and hang-ups.
+    """Admin for a character's likes and struggles.
 
     The visibility columns are read-only here: ``set_entry_visibility`` is their one
     writer, because a rumor's secret has to be made or let go of with them.
@@ -62,7 +62,7 @@ class ReverieEarningAdmin(admin.ModelAdmin):
 @admin.register(TaggedCheck)
 class TaggedCheckAdmin(admin.ModelAdmin):
     """The record of each roll, or interaction with no roll, a player said was about a
-    goal, a like or a hang-up (#5381).
+    goal, a like or a struggle (#5381).
 
     Rows play writes: staff inspect them, and nobody adds, edits or deletes one by hand,
     as with the play rows in the magic admin. A hand-made row would count as a use of an
@@ -127,7 +127,7 @@ class QuirkConfigAdmin(admin.ModelAdmin):
     list_display = [
         "reverie_held_limit",
         "like_reveries_per_week",
-        "hang_up_reveries_per_week",
+        "struggle_reveries_per_week",
         "goal_reveries_per_week",
         "crashout_fatigue",
         "crashout_dismay",

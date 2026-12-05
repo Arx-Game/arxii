@@ -61,7 +61,7 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
-                    "hang_up_reveries_per_week",
+                    "struggle_reveries_per_week",
                     models.PositiveSmallIntegerField(
                         default=1,
                         help_text="Reveries a character's hang-ups pay in a game week, before any card.",

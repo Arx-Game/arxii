@@ -4,7 +4,7 @@ The rules these read from, in the owner's words:
 
     34. "A character holds up to 7. A new character holds none. A card may raise the limit."
     38. "A character earns at most 3 a week: one for the first roll tagged with a like that
-        succeeds, one for the first roll tagged with a hang-up that succeeds, and one for the
+        succeeds, one for the first roll tagged with a struggle that succeeds, and one for the
         first written progress on a goal."
     39. "A card may raise how many reveries one of those three sources gives in a week. The
         weekly total is the sum of the three sources and never a separate number."
@@ -39,7 +39,7 @@ from world.quirks.types import QuirkError
 from world.stories.tests.played_by import play_as
 
 URL = "/api/quirks/reveries/"
-SOURCES = (EntryKind.LIKE, EntryKind.HANG_UP, EntryKind.GOAL)
+SOURCES = (EntryKind.LIKE, EntryKind.STRUGGLE, EntryKind.GOAL)
 
 
 def hold(sheet, count: int) -> None:
@@ -77,7 +77,7 @@ class Earning(TestCase):
         counts = dict(
             ReverieEarning.objects.filter(character=self.sheet).values_list("source", "count")
         )
-        assert counts == {"like": 1, "hang_up": 1, "goal": 1}
+        assert counts == {"like": 1, "struggle": 1, "goal": 1}
 
     def test_a_new_game_week_opens_every_source_again(self) -> None:
         assert earn_reverie(self.sheet, EntryKind.LIKE) is True
@@ -89,15 +89,15 @@ class Earning(TestCase):
     def test_a_full_pool_writes_nothing_and_leaves_the_source_open(self) -> None:
         hold(self.sheet, 7)
 
-        assert earn_reverie(self.sheet, EntryKind.HANG_UP) is False
+        assert earn_reverie(self.sheet, EntryKind.STRUGGLE) is False
         assert reveries_held(self.sheet) == 7
         # Nothing was booked against the source, so it has not been used this week.
         assert not ReverieEarning.objects.exists()
 
         assert spend_reverie(self.sheet) is True
-        assert earn_reverie(self.sheet, EntryKind.HANG_UP) is True
+        assert earn_reverie(self.sheet, EntryKind.STRUGGLE) is True
         assert reveries_held(self.sheet) == 7
-        assert earn_reverie(self.sheet, EntryKind.HANG_UP) is False
+        assert earn_reverie(self.sheet, EntryKind.STRUGGLE) is False
 
     def test_one_characters_earning_is_not_anothers(self) -> None:
         other = CharacterSheetFactory()
@@ -142,10 +142,10 @@ class Cards(TestCase):
         grant_lever(self.sheet, REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME, 1)
 
         assert reveries_per_week(self.sheet, EntryKind.LIKE) == 2
-        assert reveries_per_week(self.sheet, EntryKind.HANG_UP) == 1
+        assert reveries_per_week(self.sheet, EntryKind.STRUGGLE) == 1
         assert reveries_per_week(self.sheet, EntryKind.GOAL) == 1
         assert [earn_reverie(self.sheet, EntryKind.LIKE) for _ in range(3)] == [True, True, False]
-        assert [earn_reverie(self.sheet, EntryKind.HANG_UP) for _ in range(2)] == [True, False]
+        assert [earn_reverie(self.sheet, EntryKind.STRUGGLE) for _ in range(2)] == [True, False]
         assert reveries_held(self.sheet) == 3
 
     def test_a_card_can_close_a_source(self) -> None:
@@ -171,7 +171,7 @@ class TheSettingsRow(TestCase):
         assert (
             config.reverie_held_limit,
             config.like_reveries_per_week,
-            config.hang_up_reveries_per_week,
+            config.struggle_reveries_per_week,
             config.goal_reveries_per_week,
             config.crashout_fatigue,
             config.crashout_dismay,
@@ -183,12 +183,12 @@ class TheSettingsRow(TestCase):
 
     def test_the_row_is_what_every_character_starts_from(self) -> None:
         QuirkConfig.objects.create(
-            pk=SINGLETON_PK, reverie_held_limit=4, hang_up_reveries_per_week=2
+            pk=SINGLETON_PK, reverie_held_limit=4, struggle_reveries_per_week=2
         )
         sheet = CharacterSheetFactory()
 
         assert reverie_limit(sheet) == 4
-        assert reveries_per_week(sheet, EntryKind.HANG_UP) == 2
+        assert reveries_per_week(sheet, EntryKind.STRUGGLE) == 2
         assert reveries_per_week(sheet, EntryKind.LIKE) == 1
 
 

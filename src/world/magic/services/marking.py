@@ -257,7 +257,7 @@ def mark_base_amount(act: RecordedAct, resonance: Resonance) -> int | None:
 
 
 def _tagged_check_bonus(act: RecordedAct) -> int:
-    """Resonance a card adds when ``act``'s roll was about a like, a hang-up or a goal
+    """Resonance a card adds when ``act``'s roll was about a like, a struggle or a goal
     (#5381, Voracious and Rapacious): once for the act, 0 with no such card or no tag.
 
     The rule and its levers live with the tagged check
@@ -282,7 +282,7 @@ def record_pending_mark(
     Exactly one of ``interaction`` and ``journal_entry`` is the writing; with neither (a pose
     in an ephemeral scene stores none) nothing pays, the act stays pointable and the line says
     so. Otherwise: lock the act, take ``mark_base_amount``, apply the weekly table, add what a
-    card gives for a roll about a like, a hang-up or a goal (``_tagged_check_bonus``), charge the
+    card gives for a roll about a like, a struggle or a goal (``_tagged_check_bonus``), charge the
     fatigue (the amount shrinks to what the payer can still pay), then ``grant_resonance`` as
     ``MARKED_ACT`` with the act's own stat and label, and write the grant and the writing onto
     the act, all in this transaction. The returned line is what the writer reads.

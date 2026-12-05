@@ -86,7 +86,7 @@ FILLED_KEYS: tuple[str, ...] = (
     "magic",
     "story",
     "goals",
-    # The likes and hang-ups, with who can see each (#5381).
+    # The likes and struggles, with who can see each (#5381).
     "quirks",
     "beats",
     "standing",
@@ -114,7 +114,7 @@ ALWAYS_EMPTY_KEYS: tuple[str, ...] = (
     "ties",
     "ties_ap_this_week",
     "profile_picture",
-    # What another viewer reads of the likes, hang-ups and goals (#5381); the owner
+    # What another viewer reads of the likes, struggles and goals (#5381); the owner
     # reads the full lists.
     "known_for",
 )
@@ -320,10 +320,10 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
                     "secret_level": 3,
                 }
             ],
-            # A hang-up made a rumor, listed before a well known like and a private one.
+            # A struggle made a rumor, listed before a well known like and a private one.
             quirks=[
                 {
-                    "kind": "hang_up",
+                    "kind": "struggle",
                     "name": "Taking the bait",
                     "description": "She never refuses a dare.",
                     "visibility": "public",
@@ -412,7 +412,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertIsNotNone(in_game["current_residence"])
         self.assertEqual(len(in_game["skills"]), 1)
         self.assertEqual(len(in_game["goals"]), 1)
-        # The goal's rumor and the hang-up's are secrets about her, at their levels.
+        # The goal's rumor and the struggle's are secrets about her, at their levels.
         self.assertEqual(
             (in_game["goals"][0]["public_reach"], in_game["goals"][0]["secret_level"]),
             ("rumor", 3),
@@ -423,7 +423,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
                 for q in in_game["quirks"]
             ],
             [
-                ("hang_up", "Taking the bait", "public", "rumor", 1),
+                ("struggle", "Taking the bait", "public", "rumor", 1),
                 ("like", "A crowd watching", "public", "well_known", None),
                 ("like", "Quiet mornings", "private", "", None),
             ],
@@ -478,7 +478,7 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.assertTrue(in_game["keyring"])
         self.assertEqual(waiting["purse"], {"balance": 500})
         # The secret-by-default card, the card marked secret on a beat, two Whispers lines,
-        # and the two rumors (a hang-up's and a goal's).
+        # and the two rumors (a struggle's and a goal's).
         self.assertEqual(len(waiting["secrets"]), 6)
         self.assertIsNone(waiting["staff_edit"])
         self.assertFalse(waiting["can_edit"])

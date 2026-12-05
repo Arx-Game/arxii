@@ -20,7 +20,7 @@ def upsert_round_action(
     actions in one round (#4574). A rider that keeps the main action (a Rally) does not
     come through here.
 
-    The check context the replaced action carried (#5381: the goal, like or hang-up its
+    The check context the replaced action carried (#5381: the goal, like or struggle its
     roll was about, and a reverie to spend on it) is dropped for the same reason: the
     player gave it to the action being replaced. Nothing was drawn or taken for it. A
     caller whose new declaration carries one stores it after this returns

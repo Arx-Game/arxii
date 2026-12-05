@@ -544,7 +544,7 @@ def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what ri
 ) -> ResolvedBeat:
     """Resolve the chosen option for ``character``; deliver both narratives.
 
-    ``check_context`` (#5381): the goal and the like or hang-up the character says the
+    ``check_context`` (#5381): the goal and the like or struggle the character says the
     option's roll is about, and a reverie to spend on it; passed to ``resolve_option``.
 
     ``invoke`` (#4333): call on that being's favor before the option's check.
