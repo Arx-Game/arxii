@@ -1494,15 +1494,31 @@ actions, backends, and service functions.
   for unread received); `missive/read|accept|refuse <id>`, `missive/send
   <name>[+coin <n>][+item <item>]...=<message>` and `missive/reply <id>[+coin..][+item..]=<message>`
   dispatch the five actions in `actions/definitions/missives.py`. Parsing only.
-- **`goals.py`**: `CmdGoal` (`goal`, #1350) — the goal authoring namespace. One `ArxCommand`
-  routes a leading subverb (`goal add domain=<id|name> points=<n> [notes=<text>]` (shares the
-  same weekly revision limit as `set`) / `set domain=<id>:points=<n>[,...]` / `log
-  [domain=<id|name>] title=<text> content=<text> [public]`) to the same registry Actions the
-  web `CharacterGoalViewSet` / `GoalJournalViewSet` use: `SetCharacterGoalsAction` and
-  `LogGoalProgressAction`. Bare `goal` / `goal list` shows current point allocations and points
-  remaining. Domains resolve by id or name (iexact); `title`/`content`/`notes` are free text
-  (values run to the next `key=` or the bare `public` flag); `public` is a bare flag. Namespaced
-  to avoid top-level key collisions.
+- **`goals.py`**: `CmdGoal` (`goal`, #1350, reworked by #5381: goals have no domain and no
+  weekly limit). One `ArxCommand` routes a leading subverb (`goal add title=<text> points=<n>
+  [description=<text>] [horizon=<short or long>]` / `set <goal> [title=] [points=]
+  [description=]` / `drop <goal>` / `complete <goal>` / `log [goal=<goal>] title=<text>
+  content=<text> [public]` / `private <goal> [shareable]` / `rumor <goal> [level=<1-4>]` /
+  `wellknown <goal>`) to the registry Actions the web `CharacterGoalViewSet` /
+  `GoalJournalViewSet` use: `SetCharacterGoalsAction`, `CompleteGoalAction` and
+  `LogGoalProgressAction`. A goal is named by its horizon and number (`short:1`, `long:2`).
+  Bare `goal` lists the goals with the points used of the total, and marks a goal that is not
+  private ("(Well known)", "(Rumor: Whispers)", "(Shareable)"). The three visibility verbs
+  send that goal's row with the four visibility keys through `set_character_goals` and
+  answer with the goal's list line; they share `visibility_kwargs` and `visibility_mark`
+  with `quirks.py`. The usage line keeps spaces around its separators.
+- **`quirks.py`**: `CmdQuirk` (`quirk`, aliases `quirks`, `like`, `likes`, `hangup`,
+  `hangups`, #5381): a character's likes and hang-ups. One `ArxCommand`; the name it was
+  typed under picks the kind (`self.cmdstring`), so `like add name=<text>
+  [description=<text>]` writes a like and `quirk add kind=hangup name=<text>` names the
+  kind in words. Subverbs: `add`, `set <n>`, `drop <n>`, `inactive <n>`, `hide <n>`,
+  `active <n>`, `private <n> [shareable]`, `rumor <n> [level=<1-4>]`, `wellknown <n>`,
+  `list [all]` (hidden quirks show only with `all`). A quirk is named by its kind and its
+  number in the list (`like:1`, `hangup:2`; the number alone under `like` or `hangup`),
+  counted over every quirk of the kind, so a hidden one keeps its number. Every write runs
+  `create_quirk`, `update_quirk` or `delete_quirk` (`actions/definitions/quirks.py`), the
+  actions the web `QuirkViewSet` runs. No business logic in the command. Typed through the
+  handler in `integration_tests/test_likes_hang_ups_and_rumors_journeys.py`.
 - **`progression_rewards.py`**: `CmdKudos` (`kudos`) / `CmdNominate` (`nominate`, #3738; it
   replaced `vote`) / `CmdRandomScene` (`randomscene`, alias `rscene`) / `CmdPathIntent`
   (`pathintent`) (#1348) — telnet faces of the 7 progression-reward Actions. `kudos [claim

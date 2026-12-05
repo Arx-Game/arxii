@@ -35,13 +35,15 @@ from world.goals.constants import GoalStatus, GoalHorizon
 ## Types (types.py)
 
 - `GoalInputData` (TypedDict): one active goal in a save. `id` (optional; names a goal the
-  character already holds), `title`, `description` (optional), `points`, `horizon` (optional).
+  character already holds), `title`, `description` (optional), `points`, `horizon` (optional),
+  and the four optional visibility keys (`visibility`, `is_shareable`, `public_reach`,
+  `secret_level`; #5381).
 - `GoalPointRules` (dataclass): `total` and `limit`, the two numbers a set of goals is
   checked against.
 - `GoalCompletion` (dataclass): `goal` and `xp_awarded`.
 - `GoalError`: the user-safe exception of every goal write. It is built by its class methods
   (`over_total`, `over_limit`, `under_minimum`, `title_required`, `unknown_goal`,
-  `not_active`) and carries `user_message`; responses surface that, never `str(exc)`.
+  `not_active`, `from_visibility`) and carries `user_message`; responses surface that, never `str(exc)`.
 
 ---
 
@@ -49,16 +51,19 @@ from world.goals.constants import GoalStatus, GoalHorizon
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CharacterGoal` | One goal a character holds | `character` (CharacterSheet), `title`, `description`, `horizon`, `ordinal` (the number within its horizon, unique per character and horizon), `points`, `status`, `completed_at`, `updated_at` |
+| `CharacterGoal` | One goal a character holds | `character` (CharacterSheet), `title`, `description`, `horizon`, `ordinal` (the number within its horizon, unique per character and horizon), `points`, `status`, `completed_at`, `updated_at`, and the four visibility columns of `VisibleEntry` (`visibility`, `is_shareable`, `public_reach`, `rumor_secret`) |
 | `GoalJournal` | A journal entry about progress, which awards XP | `character`, `goal` (CharacterGoal, nullable, SET_NULL), `title`, `content`, `is_public`, `xp_awarded`, `game_week`, `created_at` |
 | `GoalApplication` | One use of a goal's bonus on a check (#940); the daily budget's ledger | `goal`, `bonus_granted`, `context`, `created_at`. The check context of #5381 replaces it with `TaggedCheck` |
 
 `GoalRevision` (the once-a-week limit) and `GoalInstance` (an unfinished link to a roll) were
 removed by #5381.
 
-Goals are the owner's and staff's only on the sheet (#4106). They are read off the sheet
-through `CharacterSheet.goal_rows`, a cached list a goal's own save or delete clears
-(ADR-0278). The list carries every goal with its status.
+Who can see a goal is the goal's own (#5381, which replaced #4106's "never public"). A goal
+is private until its player makes it a rumor or well known, by the rule a like and a hang-up
+share: `world.secrets.entry_visibility`, described in `docs/systems/quirks.md`. On the sheet
+the owner and staff read every goal in `goals`; anyone else reads the goals they may see in
+`known_for`. Goals are read off the sheet through `CharacterSheet.goal_rows`, a cached list
+a goal's own save or delete clears (ADR-0278). The list carries every goal with its status.
 
 ### Which goals count
 
@@ -107,6 +112,11 @@ on how often. A row with an `id` changes that goal in place (its journal entries
 it) and makes an inactive goal active again. A row without one is a new goal. An active goal
 left out is deleted, or made inactive when it has a record. A goal keeps its number; a new
 goal, or one moved to the other horizon, takes the next number there.
+
+A row that carries any of the four visibility keys sets who can see the goal
+(`set_entry_visibility`, which also makes or lets go of a rumor's secret); a row that carries
+none keeps the visibility its goal has, and an edit rewrites a rumor's text. A deleted goal
+takes its rumor's secret with it.
 
 ### Written progress
 
@@ -163,8 +173,9 @@ All require the `X-Character-ID` header.
 ```json
 {
     "goals": [{"id": 12, "title": "Become Count", "description": "...", "horizon": "short_term",
-               "ordinal": 1, "points": 15, "status": "active", "completed_at": null,
-               "updated_at": "..."}],
+               "ordinal": 1, "points": 15, "status": "active", "visibility": "private",
+               "is_shareable": false, "public_reach": "", "secret_level": null,
+               "completed_at": null, "updated_at": "..."}],
     "points_used": 15,
     "points_total": 30,
     "points_remaining": 15,
@@ -181,10 +192,16 @@ reads) and `xp_awarded` (10 for the month's first, else 0).
 {
     "goals": [
         {"id": 12, "title": "Become Count", "description": "By honest means.", "points": 15},
-        {"title": "Protect my family", "points": 10, "horizon": "long_term"}
+        {"title": "Protect my family", "points": 10, "horizon": "long_term",
+         "visibility": "public", "public_reach": "rumor", "secret_level": 2}
     ]
 }
 ```
+
+The four visibility fields are optional on each row. `visibility` is `private` or `public`;
+a public goal names `public_reach` (`rumor` or `well_known`); a rumor may name
+`secret_level` (1 to 4, Uncommon Knowledge when absent); `is_shareable` belongs to a private
+goal. A row that sends none of the four keeps the visibility its goal has.
 
 ### Journals
 - `GET /api/goals/journals/` - List character's journal entries
@@ -203,7 +220,9 @@ reads) and `xp_awarded` (10 for the month's first, else 0).
 
 ### Character creation
 
-A draft goal is `{title, description, points, horizon}` in `draft_data["goals"]`. The draft
+A draft goal is `{title, description, points, horizon}` and the four visibility keys in
+`draft_data["goals"]`; finalize sets each public goal's visibility once the character stands
+in its start room (`_write_entry_visibility`). The draft
 serializer's save runs `validate_goal_points`; the Final Touches stage errors
 (`get_goal_point_errors`) and `_build_and_create_goals` run it again, so a draft whose card
 was dropped after its goals were saved cannot be submitted. The draft response carries
@@ -235,7 +254,10 @@ and number, as the list shows it: `short:1`, `long:2`.
 - `goal drop <goal>`
 - `goal complete <goal>`
 - `goal log [goal=<goal>] title=<text> content=<text> [public]`
-- bare `goal` - the goals and the points used of the total
+- `goal private <goal> [shareable]`, `goal rumor <goal> [level=<1-4>]`, `goal wellknown <goal>`
+  (#5381): who can see one goal; the reply is the goal's line as the list prints it
+- bare `goal` - the goals and the points used of the total; a goal that is not private is
+  marked ("(Well known)", "(Rumor: Whispers)", "(Shareable)")
 
 ---
 

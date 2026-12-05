@@ -17,9 +17,13 @@ The **narrative bio** (concept, real_concept, quote, the three Actor's Sheet ans
 Each mechanical sheet section carries a player-controlled visibility tier
 (`SheetVisibility`: `SELF` / `FRIENDS` / `PUBLIC`) — `stats_visibility`, `skills_visibility`,
 `magic_visibility` on `CharacterSheet` (and `standing_visibility`, #3906), defaulting to
-`SELF` (the #1109 "private by default" behaviour). Goals carry no tier since #4106: they are
-the owner's and staff's, and showing a private part of a sheet to a chosen reader is a
-per-viewer grant still to be designed, not a tier. The resolver asks
+`SELF` (the #1109 "private by default" behaviour). Goals, likes and hang-ups carry no tier:
+each entry says who can see it (#5381, which replaced #4106's "never public"). The owner and
+staff read every one in `goals` and `quirks`; anyone else reads `known_for`, the active well
+known entries and the rumors the character they are on has learned
+(`world.secrets.entry_visibility.entries_shown_to_others`, see [quirks.md](quirks.md)), and
+never under a mask or a hidden alt. Showing a private entry to a chosen reader is a
+per-viewer grant still to be designed (#4113), not a tier. The resolver asks
 `CharacterSheet.visibility_field_names()` which tiers exist rather than listing them —
 #3923: #3906 added a fifth tier while `_viewer_access_level` kept its own hand-written
 four, so on a default sheet it short-circuited to the PUBLIC rank without reading the
@@ -74,7 +78,8 @@ caption says who may read it (ApostateCD, 2026-10-03). The origin rows are read 
 
 **Gating is render-or-vanish.** A block a viewer may not read is absent, and the page
 keeps its shape for a stranger, a friend and the owner alike — no empty-state cards. The
-goals band is the owner's and staff's (#4106) and the abilities band is gated by the
+goals band is the owner's and staff's (the full `goals` list; what others may read of goals
+arrives in `known_for`, #5381) and the abilities band is gated by the
 `stats_visibility` / `skills_visibility` tiers, which the serializer already enforces by
 emptying those sections; the frontend renders what it is handed and never re-implements a
 tier. A viewer who gets neither band is offered a rumor about the character in their

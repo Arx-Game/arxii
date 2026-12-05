@@ -66,7 +66,10 @@ Character creation is a multi-stage process that guides players through creating
     `draft_data.background`, written to `Profile.background` word for word at finalize;
     it replaced the per-stage notes and Recent History, whose keys the draft serializer
     refuses) and the Actor's Sheet (#3621): three questions, each with the
-    distinctions that answer it under it (#3709), numbered goals, one priced enemy whose
+    distinctions that answer it under it (#3709), numbered goals, the likes and hang-ups
+    (#5381: `draft_data.quirks`, and four visibility keys on each goal and quirk; finalize
+    writes them in `_write_entry_visibility` once the character stands in its start room, and
+    a rumor becomes a Secret there; see `docs/systems/quirks.md`), one priced enemy whose
     why is picked from the authored `EnemyReason` list before the own words and whose
     reason and degree open offers, asked only of a draft holding a card that starts the
     character with an enemy (#5255, ADR-5255: `FinalTouchesPrompt.ENEMY` on the card;

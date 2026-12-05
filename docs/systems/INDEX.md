@@ -2782,8 +2782,23 @@ A character's goals with their goal points, written progress against one goal, a
   and writes a progress entry against one goal ("Log Progress"). The character creation
   page's Goals section and the sheet's `GuidelinesBand` read the same title and description.
 - **Integrates with:** progression (XP rewards), mechanics (the goal levers, read through `lever_total`), character creation (draft goals run the same check), actions (write paths Action-backed)
+- **Who can see a goal (#5381):** each goal carries `visibility`, `is_shareable`, `public_reach` and `rumor_secret` from `world.secrets.entry_visibility.VisibleEntry`, set through `set_entry_visibility`; the goals update takes the four fields on each row. See Quirks below
 - **Source:** `src/world/goals/`
 - **Details:** [goals.md](goals.md)
+
+### Quirks (#5381)
+A character's likes and hang-ups, written by the player, and the rule for who can see a like, a hang-up or a goal. The check tag, its record, reveries and the crashout are later steps of #5381 and are not built.
+
+- **Models:** `Quirk` (character sheet, `kind` like or hang-up, `name`, `description`, `status` active / inactive / hidden, and the four visibility columns). No point value. Read off the sheet through `CharacterSheet.quirk_rows`
+- **Visibility (shared with goals):** `world/secrets/entry_visibility.py`: `VisibleEntry` (abstract base), `clean_visibility_choice`, `set_entry_visibility` (the one writer; makes, rewrites and lets go of a rumor's `Secret`), `sync_rumor_secret`, `entries_shown_to_others` (the one read rule), `rumor_levels`. A rumor is a `SecretProvenance.PERSONAL_ENTRY` secret at the level the player chose; level 1 is seeded with gossip (`gossip.seed_gossip`)
+- **Services:** `create_quirk`, `update_quirk`, `delete_quirk`, `entry_has_record` (blocks deleting an entry with a record; a quirk has none until the check context is built) in `services.py`; `QuirkError` in `types.py`
+- **API:** `GET/POST /api/quirks/my-quirks/`, `PATCH/DELETE /api/quirks/my-quirks/{id}/`, scoped to the active character by `X-Character-ID`
+- **Actions and telnet:** `create_quirk` / `update_quirk` / `delete_quirk` (`actions/definitions/quirks.py`); telnet `quirk`, typed as `like` or `hangup` (`commands/quirks.py`)
+- **Sheet:** `quirks` (owner and staff) and `known_for` (anyone else: well known entries and learned rumors of likes, hang-ups and goals)
+- **Character creation:** `draft_data.quirks` and four visibility keys on each draft goal; finalize writes them in `_write_entry_visibility`
+- **Integrates with:** secrets (a rumor is a Secret; gossip finds a level 1 rumor), goals (the shared visibility base), character sheets (the payload), character creation (draft and finalize), actions
+- **Source:** `src/world/quirks/`, `src/world/secrets/entry_visibility.py`
+- **Details:** [quirks.md](quirks.md)
 ### Journals
 Character journal entries (public/private), praises, retorts, condemnations, freeform tags,
 weekly XP — read at **World › Journals**, the Reading Room (#3941).

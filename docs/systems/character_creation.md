@@ -541,10 +541,21 @@ example lines are CG copy keys `finaltouches_<key>_prompt` / `_example`). Stored
 the update-request flow and `ProfileAdmin` route through `update_profile_text`. Cover
 personas answer the same three questions on their guise sheet (`set_persona_profile`).
 
-**Goals.** `draft_data.goals` rows carry `horizon` (`GoalHorizon`: short term, long term);
-finalize numbers them within each horizon in list order (`CharacterGoal.ordinal`), keeps a
-goal with words and no points as a note to yourself, and drops an empty row. Any number of
-goals may share a domain; the domain bonus sums across them (see [goals.md](goals.md)).
+**Goals.** `draft_data.goals` rows are `{title, description, points, horizon}` (`GoalHorizon`:
+short term, long term) and the four visibility keys (#5381); finalize numbers them within
+each horizon in list order (`CharacterGoal.ordinal`). Every goal a draft holds becomes an
+active goal, so each holds at least 1 point and the set passes `validate_goal_points`.
+Goal domains are gone (see [goals.md](goals.md)).
+
+**Likes and hang-ups (#5381).** `draft_data.quirks` rows are `{kind, name, description}`
+(`kind` is `like` or `hang_up`) and the four visibility keys (`visibility`, `is_shareable`,
+`public_reach`, `secret_level`). The draft's save runs the checks play runs
+(`_validate_quirks`, `clean_visibility_choice`); a draft may hold any number. Finalize
+writes them in `_write_entry_visibility`, called from `_write_actor_sheet` once the
+character stands in its start room: it creates the `Quirk` rows and sets each public goal's
+visibility, and a rumor's `Secret` is authored there, a level 1 rumor with its gossip row
+at the start room's area, as a Whispers line is. `draft_quirk_rows` and `draft_goal_rows`
+are the read halves the waiting sheet shares (see [quirks.md](quirks.md)).
 
 **The enemy a card starts the character with (#3621; asked only of a card since #5255,
 ADR-5255).** The section shows only to a draft holding a card whose
