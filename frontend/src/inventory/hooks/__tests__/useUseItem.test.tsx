@@ -5,7 +5,6 @@ import * as api from '../../api';
 import { useUseItem } from '../useUseItem';
 
 vi.mock('../../api');
-vi.mock('@/game/detailsBoxQueries', () => ({ isWornKit: vi.fn().mockResolvedValue(false) }));
 
 function createWrapper(qc: QueryClient) {
   return ({ children }: { children: React.ReactNode }) => (
@@ -22,6 +21,7 @@ describe('useUseItem', () => {
       destroyed: false,
       soft_deleted: false,
       applied_effect_count: 1,
+      wears_kit_disguise: false,
       check_line: null,
     });
     const { result } = renderHook(() => useUseItem(42), { wrapper: createWrapper(qc) });

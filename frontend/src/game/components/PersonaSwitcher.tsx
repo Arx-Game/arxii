@@ -12,6 +12,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+import { useHeldPerks } from '@/magic/queries';
+
+import { useKitWorn } from '../detailsBoxQueries';
+import { openKitEditor } from '../kitEditor';
 import {
   useCharacterPersonasQuery,
   useSetActivePersonaMutation,
@@ -46,8 +50,9 @@ function avatarSource(p: SwitchablePersona): PersonaAvatarSource {
  * fabricated bio, authored via `POST /api/personas/set-profile/`.
  *
  * The worn face's looks open in `DetailsBoxDialog` (#5403): "Physical characteristics…"
- * for a non-primary face, "Perks that show…" for the primary one, whose name is the button
- * when it is the only face.
+ * for a non-primary face, "Perks that show…" for the primary one when it holds a perk, whose
+ * name is then the button when it is the only face. While a kit disguise is worn, "Kit
+ * disguise" opens its editor again.
  *
  * Mounted in two places (#3412): `GameTopBar` (inside `/game`) and the header's
  * app-wide `SelectedCharacterChip` (`frontend/src/components/SelectedCharacterChip.tsx`)
@@ -69,7 +74,14 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
     [personas, activePersonaId]
   );
 
+  const primaryWorn = worn?.persona_type === 'primary';
+  // The primary face has only its perks to set, so it needs one to have an editor.
+  const { data: perkGroups } = useHeldPerks(characterSheetId, primaryWorn);
+  const kit = useKitWorn(characterSheetId);
+
   if (!worn) return null;
+
+  const hasEditor = !primaryWorn || (perkGroups ?? []).some((group) => group.owned.length > 0);
 
   // Mounted only while open: it reads what it edits.
   const detailsDialog = detailsOpen && (
@@ -81,8 +93,11 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
     />
   );
 
-  // A single face — nothing to switch; name the worn identity, which opens its perks.
-  if (personas.length <= 1) {
+  // A single face and no kit disguise: nothing to switch, so the name is all there is.
+  if (personas.length <= 1 && !kit.data) {
+    if (!hasEditor) {
+      return <span className="min-w-0 truncate text-sm font-medium">{worn.name}</span>;
+    }
     return (
       <>
         <button
@@ -100,7 +115,11 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) void kit.refetch();
+        }}
+      >
         <DropdownMenuTrigger
           className="flex min-w-0 max-w-full items-center gap-1.5 rounded px-2 py-1 text-sm font-medium ring-1 ring-primary/40 hover:bg-accent disabled:opacity-50"
           disabled={setActive.isPending}
@@ -135,15 +154,22 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-          {worn.persona_type !== 'primary' && (
+          {(hasEditor || kit.data) && <DropdownMenuSeparator />}
+          {!primaryWorn && (
             <DropdownMenuItem onSelect={() => setGuiseOpen(true)}>
               Edit guise sheet…
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onSelect={() => setDetailsOpen(true)}>
-            {worn.persona_type === 'primary' ? 'Perks that show…' : 'Physical characteristics…'}
-          </DropdownMenuItem>
+          {hasEditor && (
+            <DropdownMenuItem onSelect={() => setDetailsOpen(true)}>
+              {primaryWorn ? 'Perks that show…' : 'Physical characteristics…'}
+            </DropdownMenuItem>
+          )}
+          {kit.data && (
+            <DropdownMenuItem onSelect={() => openKitEditor(characterSheetId)}>
+              Kit disguise
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {worn.persona_type !== 'primary' && (

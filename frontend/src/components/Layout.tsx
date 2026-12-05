@@ -6,6 +6,7 @@ import { ThemeBackground } from './theme-background';
 import { PendingAlterationBanner } from '@/magic/components/alterations/PendingAlterationBanner';
 import { SeanceOfferBanner } from '@/ceremonies/SeanceOfferBanner';
 import { ConversionOfferBanner } from '@/ceremonies/ConversionOfferBanner';
+import { KitEditorHost } from '@/game/components/KitEditorHost';
 import { DowntimeBanner } from './DowntimeBanner';
 
 interface LayoutProps {
@@ -63,6 +64,7 @@ export function Layout({ children }: LayoutProps) {
       <SeanceOfferBanner />
       <ConversionOfferBanner />
       {renderFullViewport()}
+      <KitEditorHost />
     </div>
   );
 }

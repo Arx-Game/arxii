@@ -434,6 +434,7 @@ describe('ItemDetailPanel', () => {
         destroyed: false,
         soft_deleted: false,
         applied_effect_count: 1,
+        wears_kit_disguise: false,
         check_line: null,
       })
     );
@@ -472,6 +473,7 @@ describe('ItemDetailPanel', () => {
         destroyed: true,
         soft_deleted: false,
         applied_effect_count: 0,
+        wears_kit_disguise: false,
         check_line: {
           outcome_id: 0,
           roller_persona_id: 3,
@@ -515,6 +517,7 @@ describe('ItemDetailPanel', () => {
           destroyed: false,
           soft_deleted: false,
           applied_effect_count: 0,
+          wears_kit_disguise: false,
           check_line: null,
         });
       } else {

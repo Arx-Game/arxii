@@ -230,9 +230,12 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   (`persona={null}`) shows: physical characteristics, how parts and scars are
   hidden, and for a persona the perks that show (`magic/components/PerksThatShow`,
   controlled). The primary persona has perks only. One Save; requests are in
-  `detailsBoxQueries.ts` (`/api/forms/details-box/...`, `X-Character-ID`). It opens
-  from `PersonaSwitcher` for the worn face, and from `ItemDetailPanel` when a used
-  item puts on a disguise (`useUseItem`'s `wears_this_kit`).
+  `detailsBoxQueries.ts` (`/api/forms/details-box/...`, `X-Character-ID`).
+  `PersonaSwitcher` opens it for the worn face. The kit editor has one instance,
+  `KitEditorHost` in `components/Layout.tsx`, opened through `kitEditor.ts`: by
+  `PersonaSwitcher`'s "Kit disguise" item while `.../kit/worn/` says one is worn,
+  and by a use that puts one on (`wears_kit_disguise`, from `useUseItem` and from
+  `target-menu/TargetMenu.tsx`).
 - **`PlaySidebar.tsx`**: The single contextual sidebar — Here / History / Channels mode
   tabs sharing one scroll container (Conversations mode left for the rail, #4129).
   Channels (#3299) is an **opt-in** (`PlayPreferences.channelsInSidebar`, the Display
@@ -287,8 +290,8 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   with one session there is nothing to choose and no prompt. `useLogout` already
   closes every socket. `FormSwitcher`, beside the name, is drawn only once the
   character has an alternate self to shift into (#4321); `PersonaSwitcher`
-  collapses to the worn name for a single face, and pressing that name opens its
-  perks (`DetailsBoxDialog`). The room named under a
+  collapses to the worn name for a single face with no kit disguise on; the name
+  opens its perks (`DetailsBoxDialog`) only when it holds one. The room named under a
   character (`RoomCaption`) comes from `useCharacterPresence`, so it follows a
   walk as soon as this tab's socket gets `room_state`; the roster payload's
   `room_name` covers only a character this tab holds no room for. Every non-active

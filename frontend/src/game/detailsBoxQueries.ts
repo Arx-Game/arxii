@@ -17,6 +17,7 @@ export type DetailsEdit = components['schemas']['DetailsEditRequest'];
 export const detailsKeys = {
   box: (characterSheetId: number, personaId: number | null) =>
     ['details-box', characterSheetId, personaId ?? 'kit'] as const,
+  kitWorn: (characterSheetId: number) => ['details-box', characterSheetId, 'kit-worn'] as const,
 };
 
 function detailsUrl(personaId: number | null): string {
@@ -38,14 +39,21 @@ export async function getDetails(
   return (await res.json()) as DetailsEditor;
 }
 
-/** True when the worn kit disguise is the one this item put on. A failed read is a no. */
-export async function isWornKit(characterSheetId: number, itemId: number): Promise<boolean> {
-  try {
-    const kit = await getDetails(characterSheetId, null);
-    return kit?.kit_instance_id === itemId;
-  } catch {
-    return false;
-  }
+async function getKitWorn(characterSheetId: number): Promise<boolean> {
+  const res = await apiFetch('/api/forms/details-box/kit/worn/', {
+    headers: { 'X-Character-ID': String(characterSheetId) },
+  });
+  if (!res.ok) await readErrorDetail(res, 'The details could not be loaded.');
+  return ((await res.json()) as components['schemas']['KitWorn']).worn === true;
+}
+
+/** Whether the character wears a kit disguise. Never held: it comes off in other places. */
+export function useKitWorn(characterSheetId: number) {
+  return useQuery({
+    queryKey: detailsKeys.kitWorn(characterSheetId),
+    queryFn: () => getKitWorn(characterSheetId),
+    staleTime: 0,
+  });
 }
 
 async function postDetails(

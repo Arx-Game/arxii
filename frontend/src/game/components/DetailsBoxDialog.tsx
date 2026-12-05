@@ -130,12 +130,13 @@ function initialDraft(editor: DetailsEditor): Draft {
   };
 }
 
-/** Every claim, and only the traits and hidden things the player changed. */
-function editBody(editor: DetailsEditor, draft: Draft): DetailsEdit {
+/** Every claim, and only the traits and hidden things changed since `saved`. */
+function editBody(editor: DetailsEditor, draft: Draft, saved: Draft): DetailsEdit {
   const traits = editor.traits
     .filter((row) => {
       const now = draft.traits[row.trait_id];
-      return now.optionId !== row.option_id || now.text !== row.text;
+      const then = saved.traits[row.trait_id];
+      return now.optionId !== then.optionId || now.text !== then.text;
     })
     .map((row) => ({
       trait_id: row.trait_id,
@@ -143,10 +144,10 @@ function editBody(editor: DetailsEditor, draft: Draft): DetailsEdit {
       text: draft.traits[row.trait_id].text,
     }));
   const hiddenFeatures = editor.features
-    .filter((row) => draft.how[featureKey(row)] !== row.how)
+    .filter((row) => draft.how[featureKey(row)] !== saved.how[featureKey(row)])
     .map((row) => ({ trait_id: row.trait_id, how: draft.how[featureKey(row)] }));
   const hiddenScars = editor.scars
-    .filter((row) => draft.how[scarKey(row)] !== row.how)
+    .filter((row) => draft.how[scarKey(row)] !== saved.how[scarKey(row)])
     .map((row) => ({
       marking_id: row.marking_id,
       scar_template_id: row.scar_template_id,
@@ -173,6 +174,8 @@ function EditorForm({
   // The fields stay as they were opened: a later read never moves them under the player.
   const [editor] = useState(loaded);
   const [draft, setDraft] = useState(() => (editor ? initialDraft(editor) : null));
+  // What the Server holds. It moves on its own: a perk save can fail after the details save.
+  const [saved, setSaved] = useState(draft);
   const [perkChoices, setPerkChoices] = useState<ReadonlyMap<number, boolean>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const save = useSaveDetails(characterSheetId, persona?.id ?? null);
@@ -182,7 +185,10 @@ function EditorForm({
     event.preventDefault();
     setError(null);
     try {
-      if (editor && draft) await save.mutateAsync(editBody(editor, draft));
+      if (editor && draft && saved) {
+        await save.mutateAsync(editBody(editor, draft, saved));
+        setSaved(draft);
+      }
       if (persona) {
         for (const [holdingId, shown] of perkChoices) {
           await showPerk.mutateAsync({ holdingId, persona: persona.id, shown });
@@ -252,8 +258,11 @@ function DetailsFields({
   const listed = editor.features.filter(
     (row) => lacks(row) || row.how || draft.how[featureKey(row)]
   );
+  // A part the persona under a kit already hides stays hidden.
   const showing = species
-    ? editor.features.filter((row) => lacks(row) && !draft.how[featureKey(row)].trim())
+    ? editor.features.filter(
+        (row) => lacks(row) && !row.hidden_beneath && !draft.how[featureKey(row)].trim()
+      )
     : [];
 
   const setHow = (key: string, how: string) =>

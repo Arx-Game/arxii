@@ -21,6 +21,7 @@ import {
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { CheckCard } from '@/checks/CheckCard';
 import { toastAfterWheel } from '@/checks/toastAfterWheel';
+import { openKitEditorAfter } from '@/game/kitEditor';
 import { useAppSelector } from '@/store/hooks';
 import { TargetMenuInputs } from './TargetMenuInputs';
 import { isDispatchFailure, type ActionRef } from '@/combat/types';
@@ -94,6 +95,7 @@ function MenuEntries({
               kwargs: entry.kwargs,
             })
               .then((result) => {
+                openKitEditorAfter(result, actorId);
                 if (isDispatchFailure(result)) {
                   toastAfterWheel(() =>
                     toast.error(result.message ?? `Couldn't ${entry.label.toLowerCase()}.`)
@@ -224,6 +226,7 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
               kwargs: authoredEntry.kwargs,
             })
               .then((result) => {
+                openKitEditorAfter(result, actorId);
                 if (isDispatchFailure(result))
                   toastAfterWheel(() =>
                     toast.error(result.message ?? `Couldn't ${authoredEntry.label.toLowerCase()}.`)
@@ -268,6 +271,7 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
               kwargs,
             })
               .then((result) => {
+                openKitEditorAfter(result, actorId);
                 if (isDispatchFailure(result))
                   toastAfterWheel(() =>
                     toast.error(result.message ?? `Couldn't ${inputEntry.label.toLowerCase()}.`)
