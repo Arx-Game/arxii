@@ -244,7 +244,9 @@ character-creation/
     │                        #   Likes and Struggles (copy `finaltouches_likes_heading` /
     │                        #   `finaltouches_struggles_heading`, each a `HelpWord`) are
     │                        #   `finaltouches/PersonalEntries`' `QuirkSection`, saved as
-    │                        #   draft_data.quirks in the stage's one PATCH. A card never
+    │                        #   draft_data.quirks in the stage's one PATCH. A row's name
+    │                        #   ("Struggle 1"), its add button and a heading before the
+    │                        #   copy loads read `@/quirks/labels` (`ENTRY_LABELS`). A card never
     │                        #   writes an entry for the player.
     │                        #   A goal (#5381) is a title, a long description, its points
     │                        #   and who can see it (the same controls as a like's);

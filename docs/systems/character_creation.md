@@ -101,7 +101,7 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
 | 8 | Appearance | Age (within `age_bounds`, below), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
 | 9 | Identity | `first_name` in draft_data. The stage offers no cards: the personality cards are picked on Final Touches (#5381) |
-| 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the personality cards (one grid, #5381), likes and hang-ups, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
+| 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the personality cards (one grid, #5381), likes and struggles, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
 | 11 | Review | Never "complete" -- final submission step |
 
 ---
@@ -560,7 +560,7 @@ back later. In their place Final Touches offers the personality cards in one gri
 grid's three group headings are `finaltouches_personality_advantages`, `_neutral` and
 `_disadvantages`, the line under it that says what the two price colours mean is
 `finaltouches_personality_legend_advantage` and `_legend_disadvantage`, and the two quirk
-sections are headed by `finaltouches_likes_heading` and `finaltouches_hang_ups_heading`.
+sections are headed by `finaltouches_likes_heading` and `finaltouches_struggles_heading`.
 All seven are seeded in `CG_EXPLANATION_COPY` (`world/seeds/character_creation.py`) with
 the words the page falls back to. The three group headings and the two legend sentences
 carry the seed's `PLACEHOLDER: Apostate rewrite` mark.
@@ -571,8 +571,8 @@ each horizon in list order (`CharacterGoal.ordinal`). Every goal a draft holds b
 active goal, so each holds at least 1 point and the set passes `validate_goal_points`.
 Goal domains are gone (see [goals.md](goals.md)).
 
-**Likes and hang-ups (#5381).** `draft_data.quirks` rows are `{kind, name, description}`
-(`kind` is `like` or `hang_up`) and the four visibility keys (`visibility`, `is_shareable`,
+**Likes and struggles (#5381).** `draft_data.quirks` rows are `{kind, name, description}`
+(`kind` is `like` or `struggle`) and the four visibility keys (`visibility`, `is_shareable`,
 `public_reach`, `secret_level`). The draft's save runs the checks play runs
 (`_validate_quirks`, `clean_visibility_choice`); a draft may hold any number. Finalize
 writes them in `_write_entry_visibility`, called from `_write_actor_sheet` once the
@@ -674,7 +674,7 @@ while a held card still asks the question; no `PersonaHeat`, no `DeedCrimeTag`, 
 row come of it (decision 6 of #4813), and no serializer carries the note. The
 leaf (#4848, the frontend half of the slice) mounts the chapter under the goals and
 before the enemy in `FinalTouchesStage` (the personality grid leads straight into likes,
-hang-ups and goals, #5381 ruling 6): `ChapterOffers chapter="final_touches"` for the
+struggles and goals, #5381 ruling 6): `ChapterOffers chapter="final_touches"` for the
 lines and, per prompt in `final_touches_prompts`, its block (`crime`: a select over
 `crime_kinds` and a `CRIME_LINE_MAX_LENGTH` line, saved as `draft_data.crime` in the stage's one
 PATCH on leave, `null` when no kind is picked); the section is absent when nothing is unlocked.

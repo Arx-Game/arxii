@@ -9,8 +9,12 @@ The positive quirk (`QuirkKind.LIKE`): something the character enjoys doing and 
 _Avoid_: passion, interest, hobby
 
 **Struggle**:
-The negative quirk (`QuirkKind.STRUGGLE`, written "Struggle" for people and `struggle` in code): something that rattles the character or that they find hard to refuse, such as an upset, a temptation, a revulsion, an addiction or a hated group.
-_Avoid_: struggle (#5357 owns that word for breaking free of a condition), flaw, weakness, vice
+The negative quirk (`QuirkKind.STRUGGLE`, written "Struggle" for people and `struggle` in code): something that rattles the character or that they find hard to refuse, such as an upset, a temptation, a revulsion, an addiction or a hated group. The owner renamed it from "Hang-up" on 2026-12-05. The conditions system also says "struggle" today, for a character fighting off a condition that has a hold on them (Struggle meter, Struggle roll, Struggle band, in the conditions glossary). That is a different thing, and it is being given another word separately; until it is, "Struggle" with a capital and no other word after it is this quirk.
+_Avoid_: Hang-up (the name before 2026-12-05), flaw, weakness, vice
+
+**Entry names** (`EntryNames`, in `world/secrets/constants.py`):
+What people read for one kind of entry: its name for one and for several ("Struggle", "Struggles"), with the forms a sentence needs worked out from those two. There is one row for the like, one for the struggle and one for the goal, and those three rows are the only place the server spells the names. `QuirkKind` and `EntryKind` take their labels from them, and a refusal, a lever reading, a help text or a telnet word that names a kind is put together from them (`QuirkKind.STRUGGLE.names`). The stored value of a kind (`struggle`) is code and does not follow the name. The web client's rows are `ENTRY_LABELS` in `frontend/src/quirks/labels.ts`.
+_Avoid_: typing a kind's name in a string, label constants beside each use, a display name read off the stored value
 
 **Entry**:
 A like, a struggle or a goal, where the three share a rule: who can see it, whether it can be deleted, and the sheet's "known for" list (`EntryKind`, `VisibleEntry`). A goal lives in the goals package and a quirk here; "entry" names them together and is not a model.

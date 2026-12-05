@@ -68,7 +68,10 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   and goes without a reload. The result is its own row.
 - **`quirks/components/CheckContextChips.tsx`** (#5381): the chips of a tagged roll, "Goal: <name>",
   "Like: <name>", "Struggle: <name>" and "Reverie", drawn by `PoseUnit` beside the check lines from the
-  row's `check_context`. It draws what the server sent this viewer and works nothing out: the server
+  row's `check_context`. The three kind names come from `quirks/labels.ts` (`ENTRY_LABELS`), the one
+  place the web spells them (ADR-5381-I); the Context menu's groups, the quirk rows of Final Touches
+  and the load error read them there too. A component never types a kind's name:
+  `quirks/labels.test.tsx` swaps the rows for other names and fails for one that does. It draws what the server sent this viewer and works nothing out: the server
   sends the tags to the entry's own player and staff, the reverie to the roller, the scene's GM and
   staff, and null to everyone else. A live frame never carries the field, so `handleInteractionPayload`
   reads a live row with a roll again (`refreshSceneFeedRow`) for its roller's own session and for a

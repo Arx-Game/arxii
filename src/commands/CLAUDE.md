@@ -1512,7 +1512,11 @@ actions, backends, and service functions.
   are routed through a table in `func`, and the three visibility verbs through
   `_visibility`. The usage line keeps spaces around its separators.
 - **`quirks.py`**: `CmdQuirk` (`quirk`, aliases `quirks`, `like`, `likes`, `struggle`,
-  `struggles`, #5381): a character's likes and struggles. One `ArxCommand`; the name it was
+  `struggles`, #5381): a character's likes and struggles. The two words, their plurals,
+  every line that names a kind and the command's help (`quirk_help`, set as `__doc__`) are
+  built from each kind's row of names (`EntryNames` in `world/secrets/constants.py`,
+  ADR-5381-I), never typed here; `goal_help` and `sheet_help` do the same for the one line
+  of `goal`'s and `sheet`'s help that names them. One `ArxCommand`; the name it was
   typed under picks the kind (`self.cmdstring`), so `like add name=<text>
   [description=<text>]` writes a like and `quirk add kind=struggle name=<text>` names the
   kind in words. Subverbs: `add`, `set <n>`, `drop <n>`, `inactive <n>`, `hide <n>`,

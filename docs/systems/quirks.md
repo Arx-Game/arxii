@@ -1,7 +1,7 @@
 # Quirks System (#5381)
 
-A character's likes and hang-ups, written by the player in their own words, and the rule
-that says who can see a like, a hang-up or a goal.
+A character's likes and struggles, written by the player in their own words, and the rule
+that says who can see a like, a struggle or a goal.
 
 **Source:** `src/world/quirks/`, and `src/world/secrets/entry_visibility.py` for the
 visibility rule goals share.
@@ -14,7 +14,7 @@ crashout"). What a tagged roll pays later, in the weekly run and when its act is
 is in "Rewards from a tagged check".
 
 A character holds reveries, earns one from written progress on a goal and from the first
-successful roll of the week about a like and about a hang-up, and spends one on a roll
+successful roll of the week about a like and about a struggle, and spends one on a roll
 through the check context, which passes the lift to `perform_check` (see "Reveries" below
 and `docs/systems/checks.md`, "Outcome tiers and the lift").
 
@@ -24,9 +24,10 @@ and `docs/systems/checks.md`, "Outcome tiers and the lift").
 
 ```python
 from world.quirks.constants import QuirkKind, QuirkStatus, EntryKind
-# QuirkKind: LIKE ("like"), HANG_UP ("hang_up", shown "Hang-up")
+# QuirkKind: LIKE ("like"), STRUGGLE ("struggle"); a member's label is its name for people
+#            and comes from its row of names, never typed on the member
 # QuirkStatus: ACTIVE, INACTIVE, HIDDEN
-# EntryKind: LIKE, HANG_UP, GOAL  (a row's kind where the three share one column: the
+# EntryKind: LIKE, STRUGGLE, GOAL  (a row's kind where the three share one column: the
 #            sheet's "known for" list, and the source of a reverie earning)
 ```
 
@@ -37,8 +38,46 @@ from world.quirks.constants import QuirkKind, QuirkStatus, EntryKind
 | `DEFAULT_REVERIE_HELD_LIMIT` | 7 | The default of `QuirkConfig.reverie_held_limit`. |
 | `DEFAULT_REVERIES_PER_WEEK` | 1 | The default of each source's weekly count on `QuirkConfig`. |
 
-The negative quirk is a Hang-up. It is never called a "struggle": #5357 owns that word for
-breaking free of a condition.
+### What each kind is called: one row (ADR-5381-I)
+
+The negative quirk is a Struggle. The owner renamed it from "Hang-up" on 2026-12-05.
+
+```python
+from world.secrets.constants import LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES, GOAL_ENTRY_NAMES
+# STRUGGLE_ENTRY_NAMES = EntryNames("Struggle", "Struggles")
+QuirkKind.STRUGGLE.names.plural          # "Struggles"
+QuirkKind.STRUGGLE.names.lower           # "struggle"
+QuirkKind.STRUGGLE.names.with_article    # "a struggle"
+QuirkKind.STRUGGLE.names.typed_word      # "struggle", the word a telnet player types
+one_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)   # "a like or a struggle"
+all_of_entries(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)   # "likes and struggles"
+```
+
+The three rows of `EntryNames` in `world/secrets/constants.py` are the only place the server
+spells the name of a like, a struggle or a goal. `QuirkKind` and `EntryKind` take their labels
+from them (`ENTRY_KIND_NAMES` maps a stored value to its row, and `.names` on either enum
+reads it). Every other server text that names a kind is put together from the rows: the
+refusals in `types.py`, the lever readings (`mechanics.levers._build_readings`), the seeded
+lever descriptions (`seeds.levers.category_descriptions`), the XP and development record
+lines, the model help text, the Required content text, the seeded Final Touches headings,
+and on telnet the command's words, its lines and the help of `quirk`, `goal` and `sheet`.
+The rows are in the secrets package because the lever readings, `DevelopmentSource` and
+`SecretProvenance` name a kind and must not import the quirks package. The web client's rows
+are `ENTRY_LABELS` in `frontend/src/quirks/labels.ts`.
+
+A kind's stored value (`struggle`) is code and does not follow its name. To give a kind
+another name for players, change its row in `world/secrets/constants.py` and its row in
+`frontend/src/quirks/labels.ts`, and on a database where staff have already written the copy
+row `finaltouches_struggles_heading`, that row. Do not type a kind's name in a string:
+`integration_tests/fuzz/test_entry_name_properties.py` renames a kind in its row and fails
+for a text that kept the old name.
+
+A character's quirks are listed in the order of the stored value (`Quirk.Meta.ordering`,
+`CharacterSheet.quirk_rows`), so likes come before struggles, oldest first within each kind.
+
+The conditions system also says "struggle" today, for a character fighting off a condition
+that has a hold on them (the struggle meter, `ConditionStruggleBand`). That is a different
+thing and is being given another word separately.
 
 ---
 
@@ -46,7 +85,7 @@ breaking free of a condition.
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `Quirk` | One like or hang-up a character holds | `character` (CharacterSheet), `kind`, `name`, `description`, `status`, `created_at`, `updated_at`, and the four visibility columns below |
+| `Quirk` | One like or struggle a character holds | `character` (CharacterSheet), `kind`, `name`, `description`, `status`, `created_at`, `updated_at`, and the four visibility columns below |
 | `TaggedCheck` | One roll, or one interaction with no roll, its player said is about an entry: the record of a goal or a quirk | `character`, `goal` and `quirk` (nullable, RESTRICT), `outcome` (the final result tier), `check_type` (the check the roll made, nullable, SET_NULL), `consequence_outcome` (the stored roll, when the path stores one), `interaction` with `interaction_timestamp`, `recorded_act`, `goal_bonus`, `reverie_spent`, `note`, `game_week`, `development_settled` (set by the weekly run), `created_at` |
 | `StoredCheckContext` | What a player chose for a roll that has not happened yet | `scene_action_request` or `combat_round_action` (exactly one, one-to-one), `goal`, `quirk`, `spend_reverie` |
 
@@ -56,7 +95,7 @@ as `goal_rows` is for goals.
 
 ### Who can see an entry: `VisibleEntry`
 
-A like, a hang-up and a goal are each an *entry*. `Quirk` and `CharacterGoal` both take four
+A like, a struggle and a goal are each an *entry*. `Quirk` and `CharacterGoal` both take four
 columns from one abstract base, `world.secrets.entry_visibility.VisibleEntry`, so the two
 cannot drift in shape:
 
@@ -135,7 +174,7 @@ visibility columns and is shown to nobody else while it is not active.
 
 A reverie is a small currency a character spends to lift the result of a roll one tier
 (rulings 33 to 41). A character holds up to 7 and a new character holds none. A character
-earns at most 3 in a game week: one from a like, one from a hang-up and one from written
+earns at most 3 in a game week: one from a like, one from a struggle and one from written
 progress on a goal. A card may raise the limit or one source's weekly count.
 
 ### Models
@@ -154,7 +193,7 @@ No column holds a weekly total. The total is only ever the sum of the three sour
 | Field | Default | Read by |
 |---|---|---|
 | `reverie_held_limit` | 7 | `reverie_limit` |
-| `like_reveries_per_week`, `hang_up_reveries_per_week`, `goal_reveries_per_week` | 1 each | `reveries_per_week` |
+| `like_reveries_per_week`, `struggle_reveries_per_week`, `goal_reveries_per_week` | 1 each | `reveries_per_week` |
 | `goal_completion_xp` | 10 | `world.goals.services.complete_goal` |
 | `crashout_fatigue` | 10 | `crashout_fatigue_for`: the flat fatigue a crashout adds, before the crashout lever. |
 | `crashout_dismay` | 2 | `run_crashout`: the points of Dismay a crashout adds, before the bearer's build rate. |
@@ -181,7 +220,7 @@ the counts from the database and write whole values.
 
 The caller decides that something was earned. Two callers exist:
 `world.goals.services.log_goal_progress` asks for the goal source's reverie when an entry
-names a goal, and `settle_check_context` asks for a like's or a hang-up's when a roll about
+names a goal, and `settle_check_context` asks for a like's or a struggle's when a roll about
 one ends in Success or better.
 
 ### Levers
@@ -195,14 +234,14 @@ two in `tagged_development` and two in `tagged_resonance`
 |---|---|---|
 | `reverie` / `held_limit` | `reverie_limit` | Adds to the 7 a character may hold |
 | `reverie` / `likes_per_week` | `reveries_per_week` | Adds to the 1 a week from likes |
-| `reverie` / `hang_ups_per_week` | `reveries_per_week` | Adds to the 1 a week from hang-ups |
+| `reverie` / `struggles_per_week` | `reveries_per_week` | Adds to the 1 a week from struggles |
 | `reverie` / `goals_per_week` | `reveries_per_week` | Adds to the 1 a week from goals |
 | `tagged_check_tier` / `like` | `open_check_context` | Difficulty bands added to a check about a like (a negative total makes it easier) |
-| `tagged_check_tier` / `hang_up` | `open_check_context` | The same for a check about a hang-up |
+| `tagged_check_tier` / `struggle` | `open_check_context` | The same for a check about a struggle |
 | `crashout` / `fatigue_percent` | `crashout_fatigue_for` | Percent more or less of the fatigue a crashout adds (Easygoing -50, Insufferably Smug +200; percentages add) |
-| `tagged_development` / `hang_up` | `process_weekly_tagged_development` | Development a successful roll about a hang-up pays in the weekly run (Real Winners Quit is 20) |
+| `tagged_development` / `struggle` | `process_weekly_tagged_development` | Development a successful roll about a struggle pays in the weekly run (Real Winners Quit is 20) |
 | `tagged_development` / `like` | `process_weekly_tagged_development` | The same for a roll about a like (the twin of Real Winners Quit, not named yet) |
-| `tagged_resonance` / `quirk` | `tagged_resonance_bonus` | Resonance added when the act of a roll about a like or a hang-up is marked (Voracious is +1 a rank) |
+| `tagged_resonance` / `quirk` | `tagged_resonance_bonus` | Resonance added when the act of a roll about a like or a struggle is marked (Voracious is +1 a rank) |
 | `tagged_resonance` / `goal` | `tagged_resonance_bonus` | The same for a roll about a goal (Rapacious is +1 a rank) |
 
 There is no lever for a weekly total. The words a player reads for each lever are in
@@ -227,12 +266,12 @@ reader of each lever is described in the document named in the last column.
 | `goal_points` | `applications_per_day` | draws of a goal's bonus a day | no card yet | `goals.md` |
 | `reverie` | `held_limit` | reveries held | Patient +3 (holds 10) | this file, "Reveries" |
 | `reverie` | `likes_per_week` | reveries a week | Hedonistic +1 | this file, "Reveries" |
-| `reverie` | `hang_ups_per_week` | reveries a week | Abstemious +1 | this file, "Reveries" |
+| `reverie` | `struggles_per_week` | reveries a week | Abstemious +1 | this file, "Reveries" |
 | `reverie` | `goals_per_week` | reveries a week | no card yet | this file, "Reveries" |
 | `tagged_check_tier` | `like` | difficulty bands | Abstemious +1 | this file, "The check context" |
-| `tagged_check_tier` | `hang_up` | difficulty bands | Hedonistic +1 | this file, "The check context" |
+| `tagged_check_tier` | `struggle` | difficulty bands | Hedonistic +1 | this file, "The check context" |
 | `crashout` | `fatigue_percent` | percent | Easygoing -50, Insufferably Smug +200 | this file, "The crashout" |
-| `tagged_development` | `hang_up` | development points | Real Winners Quit 20 | this file, "Rewards from a tagged check" |
+| `tagged_development` | `struggle` | development points | Real Winners Quit 20 | this file, "Rewards from a tagged check" |
 | `tagged_development` | `like` | development points | the twin of Real Winners Quit (not named yet) 20 | this file, "Rewards from a tagged check" |
 | `tagged_resonance` | `quirk` | resonance | Voracious +1 a rank | this file, "Rewards from a tagged check" |
 | `tagged_resonance` | `goal` | resonance | Rapacious +1 a rank | this file, "Rewards from a tagged check" |
@@ -286,7 +325,7 @@ with an addiction. A player can take them, and they do nothing until #5427 (owne
 ## The check context (check_context.py)
 
 A quirk or a goal never calls for a check of its own. The player is already making a
-check, and says it is about one goal, one like or hang-up, or both (ruling 22), and may
+check, and says it is about one goal, one like or struggle, or both (ruling 22), and may
 spend a reverie on it (ruling 35). `CheckContext` (types.py) is those three things: `goal`,
 `quirk`, `spend_reverie`. Effort and a thread pull are not in it; each roll path keeps its
 own parameters for them.
@@ -325,7 +364,7 @@ rows whose `goal_bonus` is above 0. Past the budget the tag still counts and the
 (call 92).
 
 **The difficulty step** is one band (`DIFFICULTY_BAND_STEP`, 15 points) for each tier of
-the lever `tagged_check_tier` / `like` or `hang_up`, read for the kind of the quirk named.
+the lever `tagged_check_tier` / `like` or `struggle`, read for the kind of the quirk named.
 A goal has no such lever. With no card it is 0.
 
 **The reverie** is taken by `open_check_context`, which is when the roll happens, never
@@ -333,7 +372,7 @@ when an action is declared. If the character holds none the roll goes ahead with
 lift and the record says no reverie was spent.
 
 **Success and failure** are judged on the final result, after any lift (ruling 28). At
-Success or better (`SUCCESS_TIER_MIN_LEVEL`) a like or a hang-up asks `earn_reverie` for
+Success or better (`SUCCESS_TIER_MIN_LEVEL`) a like or a struggle asks `earn_reverie` for
 its source's reverie; a goal earns from written progress, never from a roll. At Failure or
 worse (`FAILURE_TIER_MAX_LEVEL`) a tagged roll runs the crashout (below). A Partial
 Success neither earns nor costs.
@@ -346,7 +385,7 @@ question for the owner, not a decision.
 
 ### The crashout
 
-A crashout is what a failed roll about a goal, a like or a hang-up costs (rulings 25 and
+A crashout is what a failed roll about a goal, a like or a struggle costs (rulings 25 and
 26). `settle_check_context` calls `run_crashout(sheet, tagged_check, check_result)` once,
 for a tagged roll whose final result is Failure or worse. A Partial Success, a success and
 a roll with no tag never reach it, and one stored action reaches it at most once, because
@@ -406,7 +445,7 @@ player.
 | Function | Read by | What it pays |
 |---|---|---|
 | `tagged_entry_awards(people_by_piece) -> list[TaggedEntryAward]` | The weekly nomination settlement (`progression.services.nomination_processing._pay_tagged_entries`) | XP to the writer for each entry a nominated roll was about |
-| `process_weekly_tagged_development(game_week) -> int`, `weekly_tagged_development_task()` | The weekly rollover (`game_clock.tasks._run_tagged_development`, straight after the nomination settlement) | Development a card gives for a successful roll about a like or a hang-up |
+| `process_weekly_tagged_development(game_week) -> int`, `weekly_tagged_development_task()` | The weekly rollover (`game_clock.tasks._run_tagged_development`, straight after the nomination settlement) | Development a card gives for a successful roll about a like or a struggle |
 | `tagged_resonance_bonus(act) -> int` | Marking an act (`magic.services.marking.record_pending_mark`) | Resonance a card adds when the roll's act is marked |
 
 **XP for a nominated tagged roll.** A nomination of an interaction that carries a tag is a
@@ -419,16 +458,16 @@ nominated that one interaction. A roll about a goal and a like is two entries an
 awards. A tag on a pose with no roll earns nothing (call 95), a record that only says a
 reverie was spent earns nothing, and no weekly limit is added. Each award is an
 `XPTransaction` with the reason `ProgressionReason.TAGGED_NOMINATION` and the line
-"Nominated for good RP about a like" (or "a hang-up", "a goal"); the line never names the
+"Nominated for good RP about a like" (or "a struggle", "a goal"); the line never names the
 entry, because staff read the XP record and may not read a tag on a very private
 interaction. It is paid inside the transaction that marks the nominations processed, so a
 second run pays nothing. The nominator is paid nothing and nothing a nominator reads
 changes.
 
-**Development from a tagged roll** (Real Winners Quit for a hang-up, its twin for a like).
-The lever `tagged_development` / `hang_up` or `like` is the points one roll pays. In the
+**Development from a tagged roll** (Real Winners Quit for a struggle, its twin for a like).
+The lever `tagged_development` / `struggle` or `like` is the points one roll pays. In the
 weekly run, never at the roll (ruling 53), each of the ended week's rolls about a like or a
-hang-up whose final result is Success or better pays the lever once for the roll and once
+struggle whose final result is Success or better pays the lever once for the roll and once
 more for each player who nominated its interaction: the card's "20 times (its nominations
 plus 1)". A Partial Success pays nothing, and a roll nobody nominated pays the lever once.
 One interaction pays a kind once.
@@ -445,7 +484,7 @@ One interaction pays a kind once.
 - **The weekly cap.** `tagged_development_weekly_cap(sheet)` is
   `QuirkConfig.tagged_development_cap_per_level` (100) times the character's level
   (`get_character_path_level`: the primary class level, 1 with none), for likes and
-  hang-ups together. Rolls are paid oldest first and the roll that reaches the cap is paid
+  struggles together. Rolls are paid oldest first and the roll that reaches the cap is paid
   what is left.
 - **A second run pays nothing.** Every `TaggedCheck` of the week that the run reads is
   marked `development_settled` in the same transaction, whether or not it paid, so a card
@@ -454,7 +493,7 @@ One interaction pays a kind once.
 **Resonance from a tagged roll** (Voracious for a quirk, Rapacious for a goal). A roll
 gives resonance when its player marks the act it recorded. When the roll's record points at
 that act (`TaggedCheck.recorded_act`), `tagged_resonance_bonus(act)` is the character's
-`tagged_resonance` / `quirk` lever when the roll was about a like or a hang-up, plus the
+`tagged_resonance` / `quirk` lever when the roll was about a like or a struggle, plus the
 `goal` lever when it was about a goal. `record_pending_mark` adds it once, after the
 weekly table and only to a mark that pays. An act is marked once, so it is once for the
 interaction. The act and the link are written in the roll's own transaction on every path,
@@ -564,7 +603,7 @@ stored context. The scene reads one thing of the pending action: the pose it was
 carries `pending_actions`, a line naming the action and the target
 (`world/scenes/pending_actions.py`; `docs/systems/scenes.md`, "Scene Action Requests").
 That line is built from the request's template and target alone and never reads the
-`StoredCheckContext`, so the goal, the like or hang-up and the reverie stay unseen until
+`StoredCheckContext`, so the goal, the like or struggle and the reverie stay unseen until
 the roll, and then follow the table above. On the web the Context of a targeted action in
 the action panel opens once the target is chosen, which is what lets it offer the thread
 pull beside the goal, the quirk and the reverie.
@@ -605,7 +644,7 @@ secret_level, created_at, updated_at`. `secret_level` is the rumor's `SecretLeve
 to 4) and null for anything but a rumor that has its secret. A request that sends none of
 the four visibility fields keeps the visibility the quirk has; one that sends any is read
 as the whole choice. A refusal is 400 with `detail`; another character's quirk is "No such
-like or hang-up found."
+like or struggle found."
 
 The goals update (`POST /api/goals/my-goals/update/`) takes the same four fields on each
 row, and a goal row carries them (see `docs/systems/goals.md`).
@@ -640,15 +679,15 @@ Telnet").
 
 - `goals` and `quirks`: the owner's and staff's full lists, each row with the four
   visibility fields. Empty for anyone else.
-- `known_for`: what anyone else may read, one list of likes, then hang-ups, then goals. A
-  row is `entry_kind` (`like`, `hang_up` or `goal`), `id`, `name` (a goal's title),
+- `known_for`: what anyone else may read, one list of likes, then struggles, then goals. A
+  row is `entry_kind` (`like`, `struggle` or `goal`), `id`, `name` (a goal's title),
   `description` and `public_reach` (`well_known` or `rumor`). Empty for the owner and
   staff, and empty under a mask or a hidden alt, where it would name the character behind
   the face.
 
 ### Character creation
 
-A draft holds its likes and hang-ups under `draft_data.quirks`, each
+A draft holds its likes and struggles under `draft_data.quirks`, each
 `{kind, name, description, visibility, is_shareable, public_reach, secret_level}`, and each
 draft goal carries the same four visibility keys. The draft's save runs the checks play
 runs. Finalize (`_write_entry_visibility`) writes the `Quirk` rows and sets each public
@@ -658,7 +697,7 @@ character's own secrets.
 
 The page is the Final Touches stage (`frontend/src/character-creation/components/
 FinalTouchesStage.tsx`, with `finaltouches/PersonalEntries.tsx`). Under the personality
-grid it has a Likes section and a Hang-ups section, each heading a help word. An entry is
+grid it has a Likes section and a Struggles section, each heading a help word. An entry is
 written in place: a name, a description, Private or Public, the "Shareable" tick on a
 private entry, and on a public one a choice of "Rumor: <level>" for each of the four
 secret levels (Uncommon Knowledge first and chosen until the player picks another) or
@@ -685,8 +724,9 @@ All four are off-scene acts (`OFFSCREEN_ACT_KEYS`), so the off-scene gate applie
 as it does to the goal actions. A character who is dead, captured or unconscious is
 refused the note on the web and on telnet, as that character is refused an edit to a like.
 
-`quirk` (`commands/quirks.py`) lists both kinds; typed as `like` or `hangup` it acts on that
-kind. A quirk is named by its kind and its number in the list (`like:1`, `hangup:2`), and a
+`quirk` (`commands/quirks.py`) lists both kinds; typed as `like` or `struggle` it acts on that
+kind. The two words, their plurals and the command's aliases come from each kind's row of
+names (`EntryNames.typed_word`, `typed_plural`), as does the help a player reads. A quirk is named by its kind and its number in the list (`like:1`, `struggle:2`), and a
 hidden quirk keeps its number.
 
 ```
@@ -715,7 +755,7 @@ counts the rest.
 A player reads and annotates the record of the character they are on, a very private use
 included. Nobody reads another character's record on telnet.
 
-Telnet `sheet` shows a character's likes, hang-ups and goals to their own player and to
+Telnet `sheet` shows a character's likes, struggles and goals to their own player and to
 staff. Each line is printed as `quirk` and `goal` print it (`quirk_list_lines`,
 `goal_list_lines`), and a hidden quirk and a kind with nothing written are left out.
 
@@ -740,10 +780,13 @@ viewer's own as a stranger would.
 - `integration_tests/fuzz/test_reverie_properties.py`: over any run of earnings, spends and
   new game weeks a character never holds more than the limit and no source pays more in a
   week than it allows; a lift of n moves a result up exactly n tiers and stops at the top.
+- `integration_tests/fuzz/test_entry_name_properties.py`: a kind renamed in its one row of
+  names reads renamed in every refusal, lever reading, lever description, record line and
+  telnet text, and nothing else about the text changes.
 - `integration_tests/fuzz/test_entry_visibility_properties.py`: whatever a character holds,
   another viewer's sheet carries exactly the entries the rules allow and no text of any
   other.
-- `integration_tests/test_likes_hang_ups_and_rumors_journeys.py`: a like and a hang-up
+- `integration_tests/test_likes_struggles_and_rumors_journeys.py`: a like and a struggle
   written and one made a rumor; another character learns the rumor by gossip and then reads
   it on the sheet; the telnet verbs; a goal's visibility; the telnet `sheet` for its own
   player and `sheet/known` for another, which lists nothing while she wears a mask.
@@ -758,7 +801,7 @@ viewer's own as a stranger would.
   pool pays; each condition gains the sum of the rows that apply, at its own build rate,
   once.
 - `integration_tests/test_tagged_check_journeys.py` (PostgreSQL tier):
-  `ATaggedRollThatCrashesOut` is a failed social roll about a hang-up through dispatch,
+  `ATaggedRollThatCrashesOut` is a failed social roll about a struggle through dispatch,
   with two others watching. The module's other classes cover a roll about a goal and a
   like, who is shown the tag, a scene action and a combat action that wait for their roll,
   a tag on a pose with the record read and annotated on the web and on telnet, and the

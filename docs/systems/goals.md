@@ -61,7 +61,7 @@ removed by #5381.
 
 Who can see a goal is the goal's own (#5381, which replaced #4106's "never public";
 ADR-5381-D supersedes that half of ADR-0327). A goal
-is private until its player makes it a rumor or well known, by the rule a like and a hang-up
+is private until its player makes it a rumor or well known, by the rule a like and a struggle
 share: `world.secrets.entry_visibility`, described in `docs/systems/quirks.md`. On the sheet
 the owner and staff read every goal in `goals`; anyone else reads the goals they may see in
 `known_for`. Goals are read off the sheet through `CharacterSheet.goal_rows`, a cached list

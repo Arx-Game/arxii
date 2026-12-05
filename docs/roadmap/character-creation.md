@@ -1,6 +1,6 @@
 # Character Creation & Identity
 
-## Built (2026-12-05, #5381: Final Touches offers personality cards in one grid, and a player writes likes, hang-ups and goals)
+## Built (2026-12-05, #5381: Final Touches offers personality cards in one grid, and a player writes likes, struggles and goals)
 
 Owner rulings 2026-11-28 to 2026-12-05. Previously Final Touches opened with three open
 questions and the personality cards sat on the Identity stage. The owner: the questions
@@ -18,10 +18,16 @@ few concrete choices to build on, and nothing on it asks an open question.
   `personality`, which replaced the `actors_sheet` and `identity` chapters. The Identity
   stage offers no card. Staff place a card with the Distinction list's "Offer in the
   personality grid" action or the Builder's `personality` paste token (ADR-5381-H).
-- **Likes and Hang-ups.** Under the grid a player writes likes and hang-ups in their own
+- **Likes and Struggles.** Under the grid a player writes likes and struggles in their own
   words. Each has a name and a description of any length and no point value. A card never
   writes one for the player. Both are new (`world/quirks`), and a player adds and changes them in
   play with no limit.
+- **What the two kinds are called.** The negative quirk is a Struggle; the owner renamed it
+  from "Hang-up" on 2026-12-05. The names of a like, a struggle and a goal are written once
+  on the server (`EntryNames` in `world/secrets/constants.py`) and once on the web
+  (`frontend/src/quirks/labels.ts`), and every label, sentence and telnet word that names a
+  kind is built from those rows, so another rename is a change to one row on each side
+  (ADR-5381-I).
 - **Goals without domains.** A goal is a title, a long description and its points. Goal
   domains, the once-a-week limit on moving points and the unused `GoalInstance` are gone.
   An active goal holds at least 1 point and at most the limit for one goal. Active goals
@@ -29,17 +35,17 @@ few concrete choices to build on, and nothing on it asks an open question.
   at finalize and in play. Both numbers start at 30 and a card can change either. The
   heading shows the points used of the total. Before this no goal could be saved in
   creation on production, because every goal needed a goal domain and none existed.
-- **Who can see an entry.** A like, a hang-up and a goal are each Private or Public. A
+- **Who can see an entry.** A like, a struggle and a goal are each Private or Public. A
   private entry may be marked "Shareable" (a flag only: sharing with a chosen reader is
   #4113). A public entry is a rumor, at one of the four secret levels the player picks,
   or is well known. Finalize writes the entries and each rumor's secret once the character
   stands in its start room (ADR-5381-D).
-- **The waiting sheet** shows the same likes, hang-ups and goals as the finished sheet,
+- **The waiting sheet** shows the same likes, struggles and goals as the finished sheet,
   and lists each rumor among the character's own secrets.
 
 Owed on production (in #5341): an offer line on the personality chapter for each card (the
 grid and its heading are hidden while no card is placed), the cards themselves and their
-effects, and help entries for Likes, Hang-ups, Goals and Reveries. Copy the owner has not
+effects, and help entries for Likes, Struggles, Goals and Reveries. Copy the owner has not
 written yet: the three group headings and the two legend sentences of the grid (seeded as
 placeholders), `finaltouches_intro`, which still reads "Questions for the character", the
 chapter title `finaltouches_heading`, which still reads "Actor's Sheet", and

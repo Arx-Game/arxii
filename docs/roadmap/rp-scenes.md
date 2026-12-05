@@ -523,16 +523,16 @@ Every roll a player sets up on the web can now say what it is about. Previously 
 could name a goal or a quirk, and the feed had nothing to show for it.
 
 - **Built:** one shared Context menu (`frontend/src/quirks/components/CheckContext.tsx`)
-  holds the active character's goals, likes and hang-ups and one "Reverie" checkbox with
+  holds the active character's goals, likes and struggles and one "Reverie" checkbox with
   the count held and the limit. Six set-ups mount it: the scene action panel, the plain
   roll panel, a GM's called check, the mission step, the combat action card and the cast.
   Each sends the same three fields (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`). The
-  composer's Context holds the resonance mark, a goal and a like or hang-up, so a pose with
+  composer's Context holds the resonance mark, a goal and a like or struggle, so a pose with
   no roll can carry a tag. The server stores a scene action's and a combat action's
   Context with the stored action and takes the reverie and the goal's bonus when the roll
   happens (ADR-5381-F).
 - **The feed:** a row's `check_context` is drawn beside its result as chips (Goal, Like,
-  Hang-up) and a Reverie mark. Only the readers the server sends it to see them. The roll's own
+  Struggle) and a Reverie mark. Only the readers the server sends it to see them. The roll's own
   player reads the tags and the reverie, staff read both, the scene's GM reads only that a
   reverie was spent, and nobody else reads anything. A record on a very private
   interaction is its player's alone. The live frame carries no tag, so the roller's own

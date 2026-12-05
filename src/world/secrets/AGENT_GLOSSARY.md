@@ -17,7 +17,7 @@ Where a secret came from (`SecretProvenance`: GM-authored, action-anchored, or p
 _Avoid_: source, origin, trust level.
 
 **Entry visibility** (#5381):
-Who can see a like, a struggle or a goal (an Entry, quirks glossary): Private or Public (`EntryVisibility`), with a Shareable flag on a private one (the sharing itself is #4113). The four columns come from `VisibleEntry` and are written only by `set_entry_visibility` (`world/secrets/entry_visibility.py`).
+Who can see a like, a struggle or a goal (an Entry, quirks glossary): Private or Public (`EntryVisibility`), with a Shareable flag on a private one (the sharing itself is #4113). The four columns come from `VisibleEntry` and are written only by `set_entry_visibility` (`world/secrets/entry_visibility.py`). What each kind of entry is called is held in this package too (`EntryNames` in `constants.py`; the term is Entry names in the quirks glossary).
 _Avoid_: privacy level, sheet tier (that is `SheetVisibility`, a section's tier), secret level (a rumor's own level)
 
 **Public reach** (`PublicReach`, #5381):

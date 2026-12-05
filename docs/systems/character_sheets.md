@@ -17,7 +17,7 @@ The **narrative bio** (concept, real_concept, quote, background, obituary) *and*
 Each mechanical sheet section carries a player-controlled visibility tier
 (`SheetVisibility`: `SELF` / `FRIENDS` / `PUBLIC`) — `stats_visibility`, `skills_visibility`,
 `magic_visibility` on `CharacterSheet` (and `standing_visibility`, #3906), defaulting to
-`SELF` (the #1109 "private by default" behaviour). Goals, likes and hang-ups carry no tier:
+`SELF` (the #1109 "private by default" behaviour). Goals, likes and struggles carry no tier:
 each entry says who can see it (#5381, which replaced #4106's "never public"). The owner and
 staff read every one in `goals` and `quirks`; anyone else reads `known_for`, the active well
 known entries and the rumors the character they are on has learned

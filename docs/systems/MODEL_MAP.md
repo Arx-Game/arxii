@@ -1721,7 +1721,7 @@
 - `draft_glimpse_memory(draft: 'CharacterDraft') -> 'GlimpseMemory' - How much of the Glimpse this draft's character remembers.`
 - `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
 - `draft_goal_rows(draft: 'CharacterDraft') -> 'list[DraftGoalRow]' - The draft's goals in the order the player listed them, numbered within each`
-- `draft_quirk_rows(draft: 'CharacterDraft') -> 'list[DraftQuirkRow]' - The draft's likes and hang-ups in the order the player listed them (#5381).`
+- `draft_quirk_rows(draft: 'CharacterDraft') -> 'list[DraftQuirkRow]' - The draft's likes and struggles in the order the player listed them (#5381).`
 - `family_name_is_taken(name: 'str') -> 'bool' - Case-insensitive collision with any family or organisation name (#3617).`
 - `final_touches_prompts(draft: 'CharacterDraft') -> 'list[str]' - The optional questions the draft's cards ask at Final Touches (#4846), in enum order.`
 - `finalize_character(draft: 'CharacterDraft', *, add_to_roster: 'bool' = False, created_by_account: 'AccountDB | None' = None) -> 'ObjectDB' - Create a Character from a completed CharacterDraft.`
@@ -9465,10 +9465,10 @@
 - `clean_quirk_name(name: 'object') -> 'str' - A quirk's name, trimmed. Shared by play and by a draft's save.`
 - `clean_quirk_visibility(data: 'Mapping[str, object]') -> 'VisibilityChoice | None' - The visibility a quirk's input names, or None when it names none.`
 - `clean_visibility_choice(data: 'Mapping[str, object]') -> 'VisibilityChoice' - The four visibility keys of ``data`` as one checked choice (#5381).`
-- `create_quirk(*, character: 'CharacterSheet', kind: 'str', name: 'str', description: 'str' = '', visibility: 'VisibilityChoice | None' = None) -> 'Quirk' - Write a new like or hang-up for ``character``, active and private unless told`
+- `create_quirk(*, character: 'CharacterSheet', kind: 'str', name: 'str', description: 'str' = '', visibility: 'VisibilityChoice | None' = None) -> 'Quirk' - Write a new like or struggle for ``character``, active and private unless told`
 - `delete_quirk(quirk: 'Quirk') -> 'None' - Delete a quirk that has no record on it, and let go of its rumor's secret.`
 - `earn_reverie(sheet: 'CharacterSheet', source: 'str') -> 'bool' - Pay the character one reverie from ``source`` (an ``EntryKind``) when one is owed.`
-- `entry_has_record(entry: 'VisibleEntry') -> 'bool' - Whether a like, a hang-up or a goal has activity on it (#5381 ruling 15, call 90).`
+- `entry_has_record(entry: 'VisibleEntry') -> 'bool' - Whether a like, a struggle or a goal has activity on it (#5381 ruling 15, call 90).`
 - `has_visibility_keys(data: 'Mapping[str, object]') -> 'bool' - Whether ``data`` says anything about who can see the entry.`
 - `lever_total(sheet: 'CharacterSheet', category_name: 'str', target_name: 'str') -> 'int' - The character's total on one lever target, 0 when the target is not authored.`
 - `retire_entry_secret(entry: 'VisibleEntry') -> 'None' - Let go of the entry's secret before the entry itself is deleted.`

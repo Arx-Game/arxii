@@ -1785,7 +1785,7 @@ a scene, not a room, so this is unrelated to room id.
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
 built for the one reader by `world.quirks.readers.check_context_payload`: the goal and
-the like or hang-up go to their own player and to staff, "a reverie was spent" goes to
+the like or struggle go to their own player and to staff, "a reverie was spent" goes to
 the roller, the scene's GM and staff, a very private row's record is its player's alone,
 and everyone else gets `null`. The live `interaction` frame carries no such field. The
 rows come from `Interaction.cached_tagged_checks`, which the feed queryset prefetches.

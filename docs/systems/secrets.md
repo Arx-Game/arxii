@@ -77,13 +77,13 @@ sit at any level and anchor to an *alleged* deed. Its abuse guard is not the mod
 antagonism-consent category, #2170); NPCs are always frameable. Falsity stays emergent. Do not
 widen the `PLAYER_FLAVOR` caps to catch it.
 
-**The `PERSONAL_ENTRY` exception (#5381).** A like, a hang-up or a goal its own player made a
+**The `PERSONAL_ENTRY` exception (#5381).** A like, a struggle or a goal its own player made a
 rumor is a secret with provenance `PERSONAL_ENTRY`. The owner ruled (2026-12-05) that the
 player picks which of the four levels the rumor is, so it is exempt from the level cap, and
 only from that. It is about the player's own character and names no victim and no archetype,
 so exposing it moves no reputation; whether a self-rated Dangerous rumor carries consequences
 is deferred by the owner. Only `world.secrets.entry_visibility.set_entry_visibility` authors
-one. See "Rumors of likes, hang-ups and goals" below.
+one. See "Rumors of likes, struggles and goals" below.
 
 ## Services (`services.py`)
 
@@ -383,16 +383,19 @@ has climbed to). There is no fixed boundary and no "region" rung:
 - **Telnet:** `gossip` (`commands/social/gossip.py`) — `gossip` (list), `gossip seek`, `gossip plant
   <#>`, `gossip suppress <#>`, `gossip smear <char> = <claim>`. The reserved `gossip` verb.
 
-## Rumors of likes, hang-ups and goals (#5381)
+## Rumors of likes, struggles and goals (#5381)
 
-`world/secrets/entry_visibility.py` is the one home of who can see a like, a hang-up
+`world/secrets/entry_visibility.py` is the one home of who can see a like, a struggle
 (`quirks.Quirk`) or a goal (`goals.CharacterGoal`). It lives here because both use it and it
 carries the link to `Secret`. Full detail is in `docs/systems/quirks.md`; the parts that
 touch this system:
 
 - `VisibleEntry` is the abstract base both models take four columns from (`visibility`,
   `is_shareable`, `public_reach`, `rumor_secret`). `EntryVisibility` and `PublicReach` are in
-  `constants.py`. `PublicReach` (rumor or well known) is not a rumor's Reach
+  `constants.py`, and so are the three rows of `EntryNames` that hold what a like, a
+  struggle and a goal are called (ADR-5381-I; `docs/systems/quirks.md` "What each kind is
+  called"). They are here so the general packages that name a kind can read them without
+  importing quirks. `PublicReach` (rumor or well known) is not a rumor's Reach
   (`SecretGossip.area`).
 - A rumor is a `PERSONAL_ENTRY` secret about the character at the level the player chose.
   `set_entry_visibility` authors it, rewrites its level and text in place while the entry

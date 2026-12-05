@@ -16,9 +16,9 @@ from world.mechanics.constants import (
     GOAL_PERCENT_CATEGORY_NAME, # "goal_percent" (target "all"; see goals.md, "Levers")
     GOAL_POINTS_CATEGORY_NAME,  # "goal_points" (total_points, per_goal_limit, flat_bonus,
                                 # applications_per_day; goal domains were removed by #5381)
-    REVERIE_CATEGORY_NAME,      # "reverie" (held_limit, likes_per_week, hang_ups_per_week,
+    REVERIE_CATEGORY_NAME,      # "reverie" (held_limit, likes_per_week, struggles_per_week,
                                 # goals_per_week; see quirks.md, "Reveries")
-    TAGGED_CHECK_TIER_CATEGORY_NAME,  # "tagged_check_tier" (like, hang_up; see quirks.md)
+    TAGGED_CHECK_TIER_CATEGORY_NAME,  # "tagged_check_tier" (like, struggle; see quirks.md)
     CRASHOUT_CATEGORY_NAME,     # "crashout" (fatigue_percent; see quirks.md, "The crashout")
     RESONANCE_CATEGORY_NAME,    # "resonance"
     INCOME_CATEGORY_NAME,       # "income" (#4394, the five levers; see "Levers" below)
@@ -343,15 +343,15 @@ bonus once (`covenant_role_base_total`) instead of once per equipped item. See
 | `height_band` | Descriptive name | `max_height_band_bonus` |
 | `resonance` | Resonance name | Uses `affiliated_affinity`, `opposite`, `resonance_affinity` fields |
 | `goal_points` | The lever's code name (#5381) | `total_points`, `per_goal_limit`, `flat_bonus`, `applications_per_day` |
-| `reverie` | The lever's code name (#5381) | `held_limit`, `likes_per_week`, `hang_ups_per_week`, `goals_per_week` |
-| `tagged_check_tier` | The kind of quirk the check is about (#5381) | `like`, `hang_up` (difficulty bands; see quirks.md, "The check context") |
+| `reverie` | The lever's code name (#5381) | `held_limit`, `likes_per_week`, `struggles_per_week`, `goals_per_week` |
+| `tagged_check_tier` | The kind of quirk the check is about (#5381) | `like`, `struggle` (difficulty bands; see quirks.md, "The check context") |
 | `crashout` | The lever's code name (#5381) | `fatigue_percent` (percent more or less of the fatigue a crashout adds; percentages add; see quirks.md, "The crashout") |
 | `gear_percent` | The quality whose gear is scaled (#5381) | `allure`, `majesty` (percent on what worn crafted pieces give that quality) |
 | `social_defense` | The lever's code name (#5381) | `tier`, `subtle_tier`, `trusted_tier` (difficulty tiers on a social check against the holder) |
 | `thread_cost` | The lever's code name (#5381) | `relationship_imbue_percent`, `relationship_pull_flat` |
 | `reputation_loss` / `fame_gain` | The lever's code name (#5381) | `general` in each |
 | `check_rank` | The kind of check (#5381) | `social` |
-| `tagged_development` | The kind of quirk the roll was about (#5381) | `hang_up`, `like` (development a successful tagged roll pays in the weekly run; see quirks.md, "Rewards from a tagged check") |
+| `tagged_development` | The kind of quirk the roll was about (#5381) | `struggle`, `like` (development a successful tagged roll pays in the weekly run; see quirks.md, "Rewards from a tagged check") |
 | `tagged_resonance` | The kind of tag the roll carried (#5381) | `quirk`, `goal` (resonance added when the roll's act is marked) |
 | `goal_percent` | The lever's code name | `all` (goal domains and their per-domain percents were removed by #5381) |
 | `favor_invocation` / `favor_earning` | `<being> favor invocation` / `<being> favor earning`; one `Any being ...` target each | `target_being` names the being; null = any being (#4333) |
@@ -387,8 +387,8 @@ never scaled. An unauthored target reads as 0 and the seam is byte for byte what
 | Reputation loss (#5381) | `reputation_loss` / `general` | `societies.renown.reputation_loss_percent`, applied by the two bump functions to a raw loss and by the award loops (`ReputationLevers`) to their own | percent on a NEGATIVE reputation change, applied exactly once (Shameless +100); at -100 or lower nothing is lost. A ripple, a creation seed and a staff edit are never scaled. See `societies.md` |
 | Fame gain (#5381) | `fame_gain` / `general` | `societies.renown.fame_gain_for`, called at the four places fame is added | percent on fame gained (Center of Attention +50); decay and a loss are never scaled |
 | Check rank (#5381) | `check_rank` / `social` | `checks.services.social_rank_shift`, in `_compute_check_breakdown` | whole ranks added to the ROLLER's rank on a check whose category is social (`CheckCategory.is_social`), before the rank is compared with the difficulty (Insufferably Smug +1). The points of the roll are unchanged. See `checks.md` |
-| Tagged development (#5381) | `tagged_development` / `hang_up`, `like` | `quirks.rewards.process_weekly_tagged_development`, in the weekly rollover | flat development points one successful roll about that kind of quirk pays the skill it checked: once for the roll and once more for each player who nominated its interaction (Real Winners Quit is 20), up to 100 times the character's level a week across both targets. Paid in the weekly run, never at the roll. See `quirks.md` |
-| Tagged resonance (#5381) | `tagged_resonance` / `quirk`, `goal` | `quirks.rewards.tagged_resonance_bonus`, called once in `magic.services.marking.record_pending_mark` | flat resonance added to what marking an act pays when the roll that recorded the act was about a like or a hang-up (`quirk`, Voracious +1 a rank) or about a goal (`goal`, Rapacious +1 a rank); both for a roll about both; after the weekly table and only for a mark that pays. See `quirks.md` |
+| Tagged development (#5381) | `tagged_development` / `struggle`, `like` | `quirks.rewards.process_weekly_tagged_development`, in the weekly rollover | flat development points one successful roll about that kind of quirk pays the skill it checked: once for the roll and once more for each player who nominated its interaction (Real Winners Quit is 20), up to 100 times the character's level a week across both targets. Paid in the weekly run, never at the roll. See `quirks.md` |
+| Tagged resonance (#5381) | `tagged_resonance` / `quirk`, `goal` | `quirks.rewards.tagged_resonance_bonus`, called once in `magic.services.marking.record_pending_mark` | flat resonance added to what marking an act pays when the roll that recorded the act was about a like or a struggle (`quirk`, Voracious +1 a rank) or about a goal (`goal`, Rapacious +1 a rank); both for a roll about both; after the weekly table and only for a mark that pays. See `quirks.md` |
 | Disguise sight (#4396, #5337) | `disguise_sight` / `mundane`, `magical` | `forms.services.identification._sight_ease`, inside `identification_difficulty` (the `identify` check) | the viewer's total on the target named for the presented disguise's kind (the worn overlay's `overlay_kind`, or MUNDANE for a bare false name) is eased off the identification difficulty, added to the familiarity eases and reported as `IdentificationOdds.sight_ease`. A bonus on the check, never a reveal: owner ruling 2026-11-29, "what the distinction buys you is a bonus to that check" (ADR-5337). A strong enough disguise still beats her, and only the check or a discovery shows a face's real name |
 | Teaching herself magic (#5326) | `self_teaching` / `self_teaching` (`SELF_TEACHING_CATEGORY_NAME`, `SELF_TEACHING_TARGET_NAME`) | `world.mechanics.levers.self_teaching_granted`, read by `world.magic.services.tradition_teaching.build_teaching_context` for a character with a no-mentor weekly allocation on a Magic skill (`create_training_allocation`, `update_training_allocation`, the weekly run) | a positive total lets the character allocate weekly training on a Magic skill with no mentor. Yes or no: staff give the effect the value 1, and a larger value, a higher rank or a second source adds nothing. Staff put it on a prodigy distinction and on the `unbound` distinction. See `magic.md` "Which Traditions teach which skills" |
 

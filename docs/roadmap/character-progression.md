@@ -338,17 +338,17 @@ in `honor_deed` checks life-state.
   character's total. Both numbers are 30 before any card, and a player moves points as
   often as they like. The first goal a character completes in a real month pays 10 XP, and written
   progress is recorded against one goal. No GM signs off on a goal
-- A quirk is a like or a hang-up that a player writes for their character, and it has no
-  point value (`world/quirks`). A like, a hang-up and a goal are each Private or Public, and a public
+- A quirk is a like or a struggle that a player writes for their character, and it has no
+  point value (`world/quirks`). A like, a struggle and a goal are each Private or Public, and a public
   one is a rumor (a `Secret` another character learns) or is well known. An entry with a
   record is never deleted: its player makes it inactive or hides it
 - A tagged check: a player says that a roll they are already making is about one goal, one
-  like or hang-up, or both. The goal adds its points to the roll once a day, and each
+  like or struggle, or both. The goal adds its points to the roll once a day, and each
   tagged roll is recorded (`TaggedCheck`, ADR-5381-A). The plain scene roll, the scene
   action, the cast in a scene, the mission step and the combat action all take the same
   three fields; a pose with no roll can carry a tag too
 - Reveries: a character holds up to 7 and earns up to 3 a week, one from the first
-  successful roll about a like, one from the first about a hang-up and one from written
+  successful roll about a like, one from the first about a struggle and one from written
   progress on a goal. A reverie is spent before the roll and lifts the final result one
   tier, up to two new tiers above Critical Success (ADR-5381-E; the rule for tables with no
   row at those tiers awaits TehomCD's confirmation)
@@ -358,7 +358,7 @@ in `honor_deed` checks life-state.
   line, and it gives no reason
 - A tagged check pays three rewards after it settles. A nominated tagged roll pays its
   writer a second XP award for each entry it was about. A card pays development in the
-  weekly run for a successful roll about a like or a hang-up, up to 100 times the
+  weekly run for a successful roll about a like or a struggle, up to 100 times the
   character's level a week. A card adds a point of resonance when the roll's act is marked
 - A player reads the record of each use of an entry and writes a note on it. The web reads
   `/api/quirks/tagged-checks/`, and telnet has `quirk record` and `goal note`
@@ -372,7 +372,7 @@ in `honor_deed` checks life-state.
   added"
 
 **Goals, quirks and reveries: remaining work:**
-- The web sheet does not yet show a player's likes and hang-ups, the record of an entry
+- The web sheet does not yet show a player's likes and struggles, the record of an entry
   with its notes, or the "Known for" list for another reader. The server sends all three
   and telnet prints them (`sheet`, `sheet/known`, `quirk record`)
 - Staff still author these on production (#5341). The Dismay condition needs its three
