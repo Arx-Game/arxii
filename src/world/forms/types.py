@@ -123,7 +123,10 @@ class BoxLine:
 
 @dataclass(frozen=True)
 class OddityLine:
-    """One line under Oddities. ``revealed`` marks a line only this viewer's reveal shows."""
+    """One line under Oddities, or one marking on a look's Markings line.
+
+    ``revealed`` marks a line only this viewer's reveal shows.
+    """
 
     key: str
     text: str

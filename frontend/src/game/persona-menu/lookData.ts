@@ -13,6 +13,7 @@ export interface LookBoxLine {
   real: string;
 }
 
+/** One line under Oddities, or one marking. */
 export interface LookOddity {
   text: string;
   /** Only this viewer's reveal shows the line. */
@@ -28,7 +29,7 @@ export interface CharacterLook {
   status: string;
   allegiance: string;
   wearing: string;
-  markings: string;
+  markings: LookOddity[];
   extras: string[];
   aura: string;
   scars: { eye_line: string; sight_line: string }[];

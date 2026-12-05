@@ -8,9 +8,10 @@ from flows.object_states.character_look import (
     UNHURT,
     CharacterLookParts,
     format_character_look,
+    markings_line,
     read_details,
 )
-from world.forms.types import NOTHING_REVEALED, AppearanceReveal
+from world.forms.types import NOTHING_REVEALED, AppearanceReveal, OddityLine
 from world.items.services.appearance import visible_worn_items_for
 
 if TYPE_CHECKING:
@@ -180,19 +181,16 @@ class CharacterState(BaseState):
         )
         return f"|wWearing:|n {names}."
 
-    def get_display_markings(
+    def marking_lines(
         self,
         looker: "BaseState | object | None" = None,
         reveal: AppearanceReveal = NOTHING_REVEALED,
-        **kwargs: "Kwargs",
-    ) -> str:
-        """Return the visible body markings as look-output text (#2985).
+    ) -> list[OddityLine]:
+        """The visible body markings (#2985), each saying whether it was seen through.
 
-        Empty string when nothing is visible — the look leaves the section out,
-        matching ``get_display_worn``. Visibility (coverage, hiding,
-        disguise/overlay resolution) is entirely ``visible_markings_for``'s
-        contract. A hidden marking ``reveal`` found is drawn in parentheses, as
-        every detail seen through is (#5403).
+        Visibility (coverage, hiding, disguise/overlay resolution) is entirely
+        ``visible_markings_for``'s contract. A marking is ``revealed`` when it is a
+        hidden one ``reveal`` found (#5403).
         """
         from world.forms.services.markings import (  # noqa: PLC0415
             marking_detail_key,
@@ -201,14 +199,26 @@ class CharacterState(BaseState):
 
         observer = looker.obj if looker is not None and hasattr(looker, "obj") else None
         visible = visible_markings_for(self.obj, observer=observer, reveal=reveal)
-        if not visible:
-            return ""
-        parts = []
+        lines: list[OddityLine] = []
         for marking in visible:
+            key = marking_detail_key(marking.pk)
             text = f"{marking.name} ({marking.get_body_region_display().lower()})"
-            found = marking_detail_key(marking.pk) in reveal.keys
-            parts.append(f"({text})" if found else text)
-        return f"|wMarkings:|n {iter_to_str(parts, endsep=', and')}."
+            lines.append(OddityLine(key, text, revealed=key in reveal.keys))
+        return lines
+
+    def get_display_markings(
+        self,
+        looker: "BaseState | object | None" = None,
+        reveal: AppearanceReveal = NOTHING_REVEALED,
+        **kwargs: "Kwargs",
+    ) -> str:
+        """Return the visible body markings as look-output text (#2985).
+
+        Empty string when nothing is visible, so the look leaves the section out,
+        matching ``get_display_worn``. A hidden marking ``reveal`` found is drawn
+        in parentheses, as every detail seen through is (#5403).
+        """
+        return markings_line(self.marking_lines(looker=looker, reveal=reveal))
 
     def get_display_health(self) -> str:
         """How hurt the character looks: the wound band, or unhurt (#5403)."""
@@ -409,7 +419,7 @@ class CharacterState(BaseState):
             status=self.get_display_status(looker=looker),
             allegiance=self.get_display_allegiance(looker=looker),
             wearing=self.get_display_worn(looker=looker),
-            markings=self.get_display_markings(looker=looker, reveal=reveal),
+            markings=self.marking_lines(looker=looker, reveal=reveal),
         )
 
     def return_appearance(

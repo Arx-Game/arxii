@@ -129,8 +129,15 @@ class GlanceAndLookJourneyTests(_LookCase):
         self.assertNotIn(MARKING, self.told("glance Rook"))
 
         with force_every_check_outcome(self.success):
-            self.assertIn(f"({MARKING} (neck))", self.told("look Rook"))
+            self.assertIn(f"Markings: ({MARKING} (neck)).", self.told("look Rook"))
         self.assertEqual(LookResult.objects.count(), 1)
+
+        # The web is told which marking was seen through, not left to read the brackets.
+        data = self.web(self.wren, "look", target_persona_id=self.mask.pk).detail.data
+        self.assertEqual(
+            data["character_look"]["markings"],
+            [{"text": f"{MARKING} (neck)", "revealed": True}],
+        )
 
     def test_the_report_link_reports_the_face_looked_at(self) -> None:
         """The look window sends the face's id, since its name may be a description."""

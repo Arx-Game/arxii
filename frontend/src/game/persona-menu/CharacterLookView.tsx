@@ -1,12 +1,14 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
+import { SectionHeading } from '@/components/DetailsBoxText';
 import { FormattedContent } from '@/components/FormattedContent';
 
 import type { CharacterLook } from './lookData';
 
-const HEADING = 'mb-1 mt-2 text-xs font-semibold uppercase text-muted-foreground first:mt-0';
+const SIGHT_SECTION = 'mt-2 first:mt-0';
 const REAL = 'font-semibold text-amber-700 dark:text-amber-400';
 const SIGHT_TEXT = 'Sight text:';
+const MARKINGS_LABEL = 'Markings:';
 
 function SightLine({ text }: { text: string }) {
   return (
@@ -21,14 +23,14 @@ function SightSections({ look }: { look: CharacterLook }) {
   return (
     <>
       {look.aura && (
-        <section>
-          <h3 className={HEADING}>Aura</h3>
+        <section className={SIGHT_SECTION}>
+          <SectionHeading className="mb-1">Aura</SectionHeading>
           <p>{look.aura}</p>
         </section>
       )}
       {look.scars.length > 0 && (
-        <section>
-          <h3 className={HEADING}>Mage Scars</h3>
+        <section className={SIGHT_SECTION}>
+          <SectionHeading className="mb-1">Mage Scars</SectionHeading>
           <ul className="list-disc pl-5">
             {look.scars.map((scar, index) => (
               <li key={index}>
@@ -40,8 +42,8 @@ function SightSections({ look }: { look: CharacterLook }) {
         </section>
       )}
       {look.perks.length > 0 && (
-        <section>
-          <h3 className={HEADING}>Perks</h3>
+        <section className={SIGHT_SECTION}>
+          <SectionHeading className="mb-1">Perks</SectionHeading>
           <ul className="list-disc pl-5">
             {look.perks.map((perk, index) => (
               <li key={index}>
@@ -62,7 +64,7 @@ function DetailsBox({ look }: { look: CharacterLook }) {
       className="mb-2 mt-2 rounded-md border px-3 py-2 first:mt-0"
       aria-label="Physical characteristics"
     >
-      <h3 className={HEADING}>Physical characteristics</h3>
+      <SectionHeading className="mb-1">Physical characteristics</SectionHeading>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-3">
         {look.box.map((line) => (
           <div key={line.label} className="contents">
@@ -81,11 +83,11 @@ function DetailsBox({ look }: { look: CharacterLook }) {
       </dl>
       {look.oddities.length > 0 && (
         <>
-          <h3 className={HEADING}>Oddities</h3>
+          <SectionHeading className="mb-1 mt-2">Oddities</SectionHeading>
           <ul className="list-disc pl-5">
             {look.oddities.map((oddity, index) => (
               <li key={index}>
-                {oddity.revealed ? <span className={REAL}>({oddity.text})</span> : oddity.text}
+                <Seen {...oddity} />
               </li>
             ))}
           </ul>
@@ -103,6 +105,34 @@ function Line({ content }: { content: string }) {
   ) : null;
 }
 
+/** A detail this viewer saw through, or the text as everyone reads it. */
+function Seen({ text, revealed }: { text: string; revealed: boolean }) {
+  return revealed ? <span className={REAL}>({text})</span> : <>{text}</>;
+}
+
+/** The text between one marking and the next, as the telnet line joins them. */
+function joiner(index: number, count: number): string {
+  if (index === 0) return '';
+  if (index < count - 1) return ', ';
+  return count > 2 ? ', and ' : ' and ';
+}
+
+function Markings({ markings }: { markings: CharacterLook['markings'] }) {
+  if (markings.length === 0) return null;
+  return (
+    <p className="[overflow-wrap:anywhere]">
+      {MARKINGS_LABEL}{' '}
+      {markings.map((marking, index) => (
+        <Fragment key={index}>
+          {joiner(index, markings.length)}
+          <Seen {...marking} />
+        </Fragment>
+      ))}
+      .
+    </p>
+  );
+}
+
 /**
  * One character as a look or a glance shows them (#5403). A glance sends the box, Oddities
  * and health alone, so the other parts are empty. `wearing` is the caller's list of worn
@@ -116,7 +146,7 @@ export function CharacterLookView({ look, wearing }: { look: CharacterLook; wear
       {look.description && (
         <section>
           {look.description_written && (
-            <h3 className={HEADING}>Description, written by the player</h3>
+            <SectionHeading className="mb-1">Description, written by the player</SectionHeading>
           )}
           <Line content={look.description} />
         </section>
@@ -125,7 +155,7 @@ export function CharacterLookView({ look, wearing }: { look: CharacterLook; wear
       <Line content={look.status} />
       <Line content={look.allegiance} />
       {wearing ?? <Line content={look.wearing} />}
-      <Line content={look.markings} />
+      <Markings markings={look.markings} />
       {look.extras.map((extra, index) => (
         <Line key={index} content={extra} />
       ))}

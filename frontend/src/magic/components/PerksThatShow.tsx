@@ -5,6 +5,8 @@
  * writes the choices with its own Save.
  */
 
+import { SectionHeading } from '@/components/DetailsBoxText';
+
 import { useHeldPerks } from '../queries';
 
 interface PerksThatShowProps {
@@ -28,7 +30,7 @@ export function PerksThatShow({
 
   return (
     <section className="space-y-2" data-testid="perks-that-show">
-      <h3 className="font-semibold">Perks that show</h3>
+      <SectionHeading>Perks that show</SectionHeading>
       {perks.map((perk) => (
         <label key={perk.holding_id} className="flex items-center gap-2 text-sm">
           <input

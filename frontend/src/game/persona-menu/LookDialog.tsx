@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { GripVertical } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { Notice, SectionHeading } from '@/components/DetailsBoxText';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
 import { TargetMenu } from '@/game/target-menu/TargetMenu';
@@ -50,10 +51,17 @@ export interface LookDialogProps {
 function CastNote({ message, chips }: { message: string; chips: string[] }) {
   return (
     <div className="mb-2 space-y-2">
-      {message && <p className="italic">{message}</p>}
+      {message && <Notice>{message}</Notice>}
       <ul className="flex flex-wrap gap-2">
-        {chips.map((chip) => (
-          <li key={chip} className="rounded-xl border px-2.5 py-0.5 text-xs font-semibold">
+        {chips.map((chip, index) => (
+          // The first chip names the sight, and is the filled one.
+          <li
+            key={chip}
+            className={cn(
+              'rounded-xl border px-2.5 py-0.5 text-xs font-semibold',
+              index === 0 && 'border-primary bg-primary text-primary-foreground'
+            )}
+          >
             {chip}
           </li>
         ))}
@@ -101,7 +109,7 @@ export function LookDialog({
   const worn =
     visibleWornItems.length > 0 ? (
       <section className="mt-3 border-t pt-3" aria-label="Visible worn items">
-        <h3 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Wearing</h3>
+        <SectionHeading className="mb-2">Wearing</SectionHeading>
         <ul className="space-y-1">
           {visibleWornItems.map((item) => (
             <li key={`${item.id}-${item.body_region}-${item.equipment_layer}`}>

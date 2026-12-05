@@ -224,7 +224,9 @@ def _character_look_data(parts: CharacterLookParts) -> dict[str, Any]:
         "status": parts.status,
         "allegiance": parts.allegiance,
         "wearing": parts.wearing,
-        "markings": parts.markings,
+        "markings": [
+            {"text": marking.text, "revealed": marking.revealed} for marking in parts.markings
+        ],
         "extras": list(parts.extras),
         "aura": parts.aura,
         "scars": [

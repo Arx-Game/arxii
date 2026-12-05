@@ -9,6 +9,7 @@
 
 import { useState, type FormEvent } from 'react';
 
+import { Notice, SectionHeading } from '@/components/DetailsBoxText';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -274,7 +275,7 @@ function DetailsFields({
   return (
     <>
       <section className="space-y-2">
-        <h3 className="font-semibold">Physical characteristics</h3>
+        <SectionHeading>Physical characteristics</SectionHeading>
         <ChoiceField
           id="details-species"
           label="Species"
@@ -343,7 +344,7 @@ function DetailsFields({
 
       {listed.length > 0 && (
         <section className="space-y-2">
-          <h3 className="font-semibold">{species ? `Not ${species}` : 'Oddities'}</h3>
+          <SectionHeading>{species ? `Not ${species}` : 'Oddities'}</SectionHeading>
           {listed.map((row) => (
             <HowField
               key={row.trait_id}
@@ -354,18 +355,18 @@ function DetailsFields({
             />
           ))}
           {showing.length > 0 && (
-            <p className="text-sm text-muted-foreground">
+            <Notice>
               {`The ${featureList(showing)} will show under Oddities, and ` +
                 `${persona ? midSentence(persona.name) : 'the disguise'} will not ` +
                 `look quite ${species}.`}
-            </p>
+            </Notice>
           )}
         </section>
       )}
 
       {editor.scars.length > 0 && (
         <section className="space-y-2">
-          <h3 className="font-semibold">Scars</h3>
+          <SectionHeading>Scars</SectionHeading>
           {editor.scars.map((row) => (
             <HowField
               key={scarKey(row)}

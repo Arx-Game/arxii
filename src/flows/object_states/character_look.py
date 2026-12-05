@@ -13,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from evennia.utils.utils import iter_to_str
+
 from world.forms.types import OddityLine
 
 if TYPE_CHECKING:
@@ -26,6 +28,7 @@ BOX_HEADING = "Physical characteristics"
 ODDITIES_HEADING = "Oddities"
 DESCRIPTION_HEADING = "Description, written by the player"
 HEALTH_LABEL = "Health:"
+MARKINGS_LABEL = "Markings:"
 UNHURT = "unhurt"
 AURA_HEADING = "Aura"
 SCARS_HEADING = "Mage Scars"
@@ -53,7 +56,7 @@ class CharacterLookParts:
     status: str = ""
     allegiance: str = ""
     wearing: str = ""
-    markings: str = ""
+    markings: list[OddityLine] = field(default_factory=list)
     extras: list[str] = field(default_factory=list)
     aura: str = ""
     scars: list[SightScarLine] = field(default_factory=list)
@@ -132,8 +135,21 @@ def _details_sections(parts: CharacterLookParts) -> list[str]:
     lines = [_heading(BOX_HEADING), *(_box_line(line) for line in parts.box)]
     if parts.oddities:
         lines.append(_heading(ODDITIES_HEADING))
-        lines.extend(f"({odd.text})" if odd.revealed else odd.text for odd in parts.oddities)
+        lines.extend(_seen(odd) for odd in parts.oddities)
     return lines
+
+
+def _seen(line: OddityLine) -> str:
+    """A line as telnet draws it: in parentheses when only this viewer's reveal shows it."""
+    return f"({line.text})" if line.revealed else line.text
+
+
+def markings_line(markings: list[OddityLine]) -> str:
+    """The telnet Markings line; empty when there is none, so a look leaves it out."""
+    if not markings:
+        return ""
+    joined = iter_to_str([_seen(marking) for marking in markings], endsep=", and")
+    return f"{_heading(MARKINGS_LABEL)} {joined}."
 
 
 def format_character_look(parts: CharacterLookParts) -> str:
@@ -144,5 +160,6 @@ def format_character_look(parts: CharacterLookParts) -> str:
             lines.append(_heading(DESCRIPTION_HEADING))
         lines.append(parts.description)
     lines.append(f"{_heading(HEALTH_LABEL)} {parts.health}")
-    lines += [parts.status, parts.allegiance, parts.wearing, parts.markings, *parts.extras]
+    lines += [parts.status, parts.allegiance, parts.wearing, markings_line(parts.markings)]
+    lines += parts.extras
     return "\n".join(line for line in lines if line)

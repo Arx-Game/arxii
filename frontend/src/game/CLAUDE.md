@@ -573,6 +573,10 @@ list, the Who panel):
   Report link that opens the report page in a new tab with the persona filled in (left out on a
   look at oneself). A glance (the persona menu's Glance item, added on the client beside Look
   with Look's availability) has no footer.
+  Every line under Oddities and every marking arrives with a `revealed` flag, and a revealed one
+  is drawn bold in the accent colour; the client never reads brackets out of the text. The look
+  window and the details editors share one small heading and one notice,
+  `SectionHeading` and `Notice` (`components/DetailsBoxText.tsx`).
 - **`useDraggable.ts`**: the pointer-drag hook `LookDialog` uses to move by its title bar. Local to
   this one dialog; no drag library exists in the frontend and one dialog does not justify adding
   one.
