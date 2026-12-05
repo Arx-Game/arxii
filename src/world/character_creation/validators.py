@@ -39,6 +39,7 @@ if TYPE_CHECKING:
         OriginTemplateSlotChoice,
     )
     from world.character_creation.questionnaire import DraftAnswers
+    from world.goals.types import GoalPointRules
     from world.societies.houses.models import HouseTemplate
     from world.societies.models import CrewSlot
 
@@ -58,7 +59,7 @@ def get_all_stage_errors(draft: CharacterDraft) -> StageValidationErrors:
         Stage.ATTRIBUTES: get_attributes_errors(draft),
         Stage.APPEARANCE: get_appearance_errors(draft),
         Stage.IDENTITY: get_identity_errors(draft),
-        Stage.FINAL_TOUCHES: get_purse_errors(draft),
+        Stage.FINAL_TOUCHES: [*get_purse_errors(draft), *get_goal_point_errors(draft)],
     }
 
 
@@ -385,6 +386,50 @@ def get_purse_errors(draft: CharacterDraft) -> list[str]:
     remaining = draft.calculate_cg_points_remaining()
     if remaining < 0:
         return [f"CG points over budget by {abs(remaining)}"]
+    return []
+
+
+def draft_goal_point_rules(draft: CharacterDraft) -> GoalPointRules:
+    """The total of goal points and the limit for one goal the draft's cards give (#5381).
+
+    The same two numbers ``world.goals.services.get_goal_point_rules`` reads from a sheet,
+    read here from the cards approval will write, since a draft has no sheet yet.
+    """
+    from world.character_creation.sheet_preview import draft_lever_totals  # noqa: PLC0415
+    from world.goals.services import goal_point_limit_for, total_goal_points_for  # noqa: PLC0415
+    from world.goals.types import GoalPointRules  # noqa: PLC0415
+    from world.mechanics.constants import (  # noqa: PLC0415
+        GOAL_POINTS_CATEGORY_NAME,
+        GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME,
+        GOAL_POINTS_TOTAL_TARGET_NAME,
+    )
+
+    levers = draft_lever_totals(draft, GOAL_POINTS_CATEGORY_NAME)
+    return GoalPointRules(
+        total=total_goal_points_for(levers.get(GOAL_POINTS_TOTAL_TARGET_NAME, 0)),
+        limit=goal_point_limit_for(levers.get(GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME, 0)),
+    )
+
+
+def get_goal_point_errors(draft: CharacterDraft) -> list[str]:
+    """Return the Final Touches error for goals whose points no longer pass the check.
+
+    The draft's save already refuses such goals (``_validate_goals``). This catches the
+    draft whose cards changed afterwards: goals saved under a card that raised the total
+    or the limit, and the card then dropped. A draft with no goals asks nothing.
+    """
+    from world.character_creation.services import draft_goal_rows  # noqa: PLC0415
+    from world.goals.services import validate_goal_points  # noqa: PLC0415
+    from world.goals.types import GoalError  # noqa: PLC0415
+
+    rows = draft_goal_rows(draft)
+    if not rows:
+        return []
+    rules = draft_goal_point_rules(draft)
+    try:
+        validate_goal_points([row.points for row in rows], total=rules.total, limit=rules.limit)
+    except GoalError as exc:
+        return [exc.user_message]
     return []
 
 

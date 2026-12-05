@@ -1508,11 +1508,13 @@ def _build_goals(sheet: CharacterSheet) -> list[GoalEntry]:
     """
     return [
         GoalEntry(
-            domain=goal.domain.name,
+            id=goal.pk,
+            title=goal.title,
+            description=goal.description,
             horizon=goal.horizon,
             ordinal=goal.ordinal,
             points=goal.points,
-            notes=goal.notes,
+            status=goal.status,
         )
         for goal in sheet.goal_rows
     ]

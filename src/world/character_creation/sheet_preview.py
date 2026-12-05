@@ -288,7 +288,7 @@ def _plan(draft: CharacterDraft) -> _Plan:
         starting_room=_starting_room(draft),
         picks=_magic_picks(draft),
     )
-    plan.holdings = _holdings(plan)
+    plan.holdings = _holdings(draft)
     plan.memberships = _memberships(plan)
     return plan
 
@@ -345,13 +345,12 @@ class _CardLookups:
     glimpse_ids: set[int]
 
 
-def _holdings(plan: _Plan) -> list[_Holding]:
+def _holdings(draft: CharacterDraft) -> list[_Holding]:
     """The cards approval writes, in the order it writes them (``_create_distinctions``).
 
     One holding per distinction. Notes take the figure's name and the prestige story the way
     ``_name_figures`` and ``_write_prestige_stories`` set them. Covers follow the picks.
     """
-    draft = plan.draft
     entries_by_id = _draft_entries_by_id(draft)
     if not entries_by_id:
         return []
@@ -834,7 +833,7 @@ def _personas(plan: _Plan) -> list[PersonaEntry]:
 
 
 def _held_by_target(
-    plan: _Plan, *, category: str | None = None
+    holdings: list[_Holding], *, category: str | None = None
 ) -> tuple[dict[int, ModifierTarget], dict[int, list]]:
     """Each target the cards reach (resonance-category effects excepted, as finalize skips
     them), with the cards on it in the order finalize writes their modifier rows."""
@@ -843,7 +842,7 @@ def _held_by_target(
     from world.mechanics.constants import RESONANCE_CATEGORY_NAME  # noqa: PLC0415
     from world.mechanics.types import HeldCardBonus, HeldEffect  # noqa: PLC0415
 
-    real = [h for h in plan.holdings if not h.is_cover]
+    real = [h for h in holdings if not h.is_cover]
     if not real:
         return {}, {}
     effects = DistinctionEffect.objects.filter(
@@ -874,6 +873,22 @@ def _held_by_target(
     return targets, cards
 
 
+def draft_lever_totals(draft: CharacterDraft, category_name: str) -> dict[str, int]:
+    """What ``lever_total`` will read, by target name, on one lever category for the
+    character this draft becomes (#5381).
+
+    A draft has no sheet and no modifier rows yet, so the total is read from the cards
+    approval writes (``_holdings``), each valued as the sheet values it: flat, the way
+    ``get_modifier_total`` sums them. A target no card reaches is absent, which reads as
+    0, the same as a lever staff have not authored.
+    """
+    targets, cards = _held_by_target(_holdings(draft), category=category_name)
+    return {
+        target.name: _draft_valuation([card.held for card in cards[target_id]], None).total
+        for target_id, target in targets.items()
+    }
+
+
 def _draft_derived_reader() -> DerivedAmountReader:
     """A derived amount for a character with no sheet yet: the stored per-step value times
     nothing it can count, so 0. A new character has none of what a derived amount counts
@@ -893,7 +908,7 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     from world.character_sheets.serializers import bonus_group_entries  # noqa: PLC0415
     from world.mechanics.bonuses import bonus_groups  # noqa: PLC0415
 
-    targets, cards = _held_by_target(plan)
+    targets, cards = _held_by_target(plan.holdings)
     flats: dict[int, list] = {}
     comfort = _comfort_flats(plan)
     for target, flat in comfort:
@@ -995,7 +1010,7 @@ def _comfort_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
     if room is None:
         return []
     shift = 0
-    targets, cards = _held_by_target(plan, category=COMFORT_CATEGORY_NAME)
+    targets, cards = _held_by_target(plan.holdings, category=COMFORT_CATEGORY_NAME)
     for target_id, target in targets.items():
         if target.name == COMFORT_TARGET_NAME:
             # ``lever_total`` reads ``get_modifier_total``, which sums the cards flat.
@@ -1042,7 +1057,7 @@ def _trait_modifiers(plan: _Plan, traits: list[Trait]) -> dict[int, int]:
     from world.checks.types import ModifierBreakdown, ModifierContribution  # noqa: PLC0415
     from world.mechanics.models import ModifierTarget  # noqa: PLC0415
 
-    _targets, cards = _held_by_target(plan)
+    _targets, cards = _held_by_target(plan.holdings)
     out: dict[int, int] = {}
     for trait in traits:
         target = ModifierTarget.get_for_trait(trait)
@@ -1321,39 +1336,24 @@ def _beats(plan: _Plan) -> list[BeatEntry]:
 
 def _goals(plan: _Plan) -> list[GoalEntry]:
     """Mirrors ``_build_goals`` for the goals ``_build_and_create_goals`` writes."""
-    from world.goals.constants import GoalHorizon  # noqa: PLC0415
-    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    from world.character_creation.services import draft_goal_rows  # noqa: PLC0415
+    from world.goals.constants import GoalStatus  # noqa: PLC0415
 
-    goals_data = plan.draft.draft_data.get("goals") or []
-    if not isinstance(goals_data, list):
-        return []
-    domains = ModifierTarget.objects.in_bulk(
-        [g.get("domain_id") for g in goals_data if isinstance(g, dict) and g.get("domain_id")]
-    )
-    next_ordinal: dict[str, int] = {}
-    goals: list[GoalEntry] = []
-    for g in goals_data:
-        if not isinstance(g, dict) or g.get("domain_id") not in domains:
-            continue
-        points = g.get("points", 0) or 0
-        notes = (g.get("notes") or "").strip()
-        if points <= 0 and not notes:
-            continue
-        horizon = g.get("horizon") or GoalHorizon.SHORT_TERM
-        if horizon not in GoalHorizon.values:
-            horizon = GoalHorizon.SHORT_TERM
-        next_ordinal[horizon] = next_ordinal.get(horizon, 0) + 1
-        goals.append(
+    return sorted(
+        (
             GoalEntry(
-                domain=domains[g["domain_id"]].name,
-                horizon=horizon,
-                ordinal=next_ordinal[horizon],
-                points=points,
-                notes=notes,
+                id=plan.next_id(),
+                title=row.title,
+                description=row.description,
+                horizon=row.horizon,
+                ordinal=row.ordinal,
+                points=row.points,
+                status=GoalStatus.ACTIVE,
             )
-        )
-    goals.sort(key=lambda goal: (goal["horizon"], goal["ordinal"]))
-    return goals
+            for row in draft_goal_rows(plan.draft)
+        ),
+        key=lambda goal: (goal["horizon"], goal["ordinal"]),
+    )
 
 
 def _actor_sheet(plan: _Plan) -> ActorSheetSection:

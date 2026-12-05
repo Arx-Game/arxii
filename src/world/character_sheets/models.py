@@ -1137,7 +1137,7 @@ class CharacterSheet(SharedMemoryModel):
     def goal_rows(self) -> list:
         """The character's goals, numbered within their horizons (#3621). Cleared by any
         CharacterGoal save or delete through its related_cache_fields (ADR-0278, #4106)."""
-        return list(self.goals.select_related("domain").order_by("horizon", "ordinal"))
+        return list(self.goals.order_by("horizon", "ordinal"))
 
     @PrunedCachedProperty
     def enemy_rows(self) -> list[CharacterEnemy]:

@@ -1962,57 +1962,96 @@ def _set_pronouns_from_gender(sheet: CharacterSheet, gender: Any) -> None:
     set_pronouns_from_gender(sheet, gender)
 
 
-def _build_and_create_goals(character: ObjectDB, draft: CharacterDraft) -> list:
-    """
-    Build CharacterGoal instances from draft_data and create them.
+@dataclass(frozen=True)
+class DraftGoalRow:
+    """One goal the draft holds, as finalize writes it: numbered within its horizon."""
 
-    Serializer validated the domain PKs; this builds instances and bulk creates.
-    """
-    from world.goals.constants import GoalHorizon, GoalStatus  # noqa: PLC0415
-    from world.goals.models import CharacterGoal  # noqa: PLC0415
-    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    title: str
+    description: str
+    points: int
+    horizon: str
+    ordinal: int
 
-    goals_data = draft.draft_data.get("goals", [])
-    if not goals_data:
+
+def draft_goal_rows(draft: CharacterDraft) -> list[DraftGoalRow]:
+    """The draft's goals in the order the player listed them, numbered within each
+    horizon (#3621). Shared by finalize and the waiting sheet, so the two cannot drift.
+
+    The draft serializer stores each goal as ``{title, description, points, horizon}``
+    (#5381); a row that is not that shape is skipped here and refused there.
+    """
+    from world.goals.constants import GoalHorizon  # noqa: PLC0415
+
+    goals_data = draft.draft_data.get("goals") or []
+    if not isinstance(goals_data, list):
         return []
-
-    # Fetch all needed domains in one query
-    domain_ids = [g.get("domain_id") for g in goals_data if g.get("domain_id")]
-    domains_by_id = {d.id: d for d in ModifierTarget.objects.filter(id__in=domain_ids)}
-
-    # Build and create instances, numbered within each horizon in the order the player
-    # listed them (#3621). A goal with no points but words is a note to yourself and is
-    # kept; an empty row is dropped.
-    goals_to_create = []
+    rows: list[DraftGoalRow] = []
     next_ordinal: dict[str, int] = {}
     for g in goals_data:
-        if g.get("domain_id") not in domains_by_id:
+        if not isinstance(g, dict):
             continue
-        points = g.get("points", 0)
-        notes = (g.get("notes") or "").strip()
-        if points <= 0 and not notes:
+        title = str(g.get("title") or "").strip()
+        points = g.get("points")
+        if not title or not isinstance(points, int):
             continue
         horizon = g.get("horizon") or GoalHorizon.SHORT_TERM
         if horizon not in GoalHorizon.values:
             horizon = GoalHorizon.SHORT_TERM
-        ordinal = next_ordinal.get(horizon, 0) + 1
-        next_ordinal[horizon] = ordinal
-        goals_to_create.append(
-            CharacterGoal(
-                character=character.sheet_data,
-                domain=domains_by_id[g["domain_id"]],
-                horizon=horizon,
-                ordinal=ordinal,
+        next_ordinal[horizon] = next_ordinal.get(horizon, 0) + 1
+        rows.append(
+            DraftGoalRow(
+                title=title,
+                description=str(g.get("description") or "").strip(),
                 points=points,
-                notes=notes,
-                status=GoalStatus.ACTIVE,
+                horizon=horizon,
+                ordinal=next_ordinal[horizon],
             )
         )
+    return rows
 
-    if not goals_to_create:
+
+def _build_and_create_goals(character: ObjectDB, draft: CharacterDraft) -> list:
+    """
+    Build CharacterGoal instances from draft_data and create them.
+
+    Every goal a draft holds becomes an active goal, so the points pass the same check
+    the draft's save ran (``validate_goal_points``, #5381), against the total and the
+    limit for one goal that the draft's cards give.
+
+    Raises:
+        DraftIncompleteError: the goals no longer pass the check (a card that raised
+            the total was dropped after the goals were saved).
+    """
+    from world.character_creation.validators import draft_goal_point_rules  # noqa: PLC0415
+    from world.goals.constants import GoalStatus  # noqa: PLC0415
+    from world.goals.models import CharacterGoal  # noqa: PLC0415
+    from world.goals.services import validate_goal_points  # noqa: PLC0415
+    from world.goals.types import GoalError  # noqa: PLC0415
+
+    rows = draft_goal_rows(draft)
+    if not rows:
         return []
 
-    return CharacterGoal.objects.bulk_create(goals_to_create)
+    rules = draft_goal_point_rules(draft)
+    try:
+        validate_goal_points([row.points for row in rows], total=rules.total, limit=rules.limit)
+    except GoalError as exc:
+        raise DraftIncompleteError(exc.user_message) from exc
+
+    return CharacterGoal.objects.bulk_create(
+        [
+            CharacterGoal(
+                character=character.sheet_data,
+                title=row.title,
+                description=row.description,
+                horizon=row.horizon,
+                ordinal=row.ordinal,
+                points=row.points,
+                status=GoalStatus.ACTIVE,
+            )
+            for row in rows
+        ]
+    )
 
 
 def _connection_asset_names(

@@ -101,12 +101,13 @@ from world.forms.services import get_cg_form_options
 from world.forms.services.striking import quality_targets
 from world.game_clock.constants import IC_MONTH_NAMES
 from world.game_clock.services import get_ic_now
+from world.goals.constants import GOAL_TITLE_MAX_LENGTH
 from world.magic.constants import GLIMPSE_AXIS_CONFIG, GlimpseMemory, GlimpseTagAxis
 from world.magic.models import Gift, GlimpseTag, Technique, Tradition, TraditionGiftGrant
 from world.magic.serializers import TechniqueEffectSummarySerializer
 from world.magic.services.magic_skills import path_magic_skill
 from world.magic.types.personalization import PersonalizationOptionSet
-from world.mechanics.constants import GOAL_CATEGORY_NAME, ReadsAs
+from world.mechanics.constants import ReadsAs
 from world.roster.constants import MembershipBasis
 from world.roster.models import Family, KinSlotPool, Kinsperson
 from world.roster.serializers import FamilySerializer, KinSlotPoolSerializer, KinSlotSerializer
@@ -215,6 +216,14 @@ class EnemyReasonSerializer(serializers.Serializer):
     name = serializers.CharField(read_only=True)
     player_line = serializers.CharField(read_only=True)
     fits = serializers.CharField(read_only=True)
+
+
+class DraftGoalPointsSerializer(serializers.Serializer):
+    """The two numbers a draft's goals are checked against (#5381): the total of goal
+    points and the most one goal may hold, each after the cards the draft holds."""
+
+    total = serializers.IntegerField()
+    limit = serializers.IntegerField()
 
 
 class IntroductionsOfferedSerializer(serializers.Serializer):
@@ -1709,6 +1718,9 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     optional_stages = serializers.SerializerMethodField()
     stats_points_remaining = serializers.SerializerMethodField()
     stats_budget = serializers.SerializerMethodField()
+    # The total of goal points and the limit for one goal (#5381); the Goals section
+    # counts against these and never against a number of its own.
+    goal_points = serializers.SerializerMethodField()
     # Gift-stage technique pick budget (#2426 Task 10) — CharacterDraft property,
     # base 1 + any distinction bonus; the GiftStage funnel's technique picker
     # needs it for the "n of m chosen" budget banner.
@@ -1813,6 +1825,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "optional_stages",
             "stats_points_remaining",
             "stats_budget",
+            "goal_points",
             "starting_technique_picks",
             "resonance_creation_points",
             "magic_training",
@@ -1860,6 +1873,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "optional_stages",
             "stats_points_remaining",
             "stats_budget",
+            "goal_points",
             "starting_technique_picks",
             "resonance_creation_points",
             "magic_training",
@@ -2006,6 +2020,14 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     def get_optional_stages(self, _obj: CharacterDraft) -> list[int]:
         """The stages that ask nothing; the stage list reads "optional" for them."""
         return [int(stage) for stage in OPTIONAL_STAGES]
+
+    @extend_schema_field(DraftGoalPointsSerializer())
+    def get_goal_points(self, obj: CharacterDraft) -> dict[str, int]:
+        """The total of goal points and the most one goal may hold, after the draft's cards."""
+        from world.character_creation.validators import draft_goal_point_rules  # noqa: PLC0415
+
+        rules = draft_goal_point_rules(obj)
+        return {"total": rules.total, "limit": rules.limit}
 
     def get_stats_budget(self, obj: CharacterDraft) -> int:
         """Get total stat point budget (base + bonuses)."""
@@ -2966,36 +2988,35 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                     {"tarot_card_name": f"Unknown tarot card: {tarot_card_name}"}
                 )
 
-    def _validate_goal(self, goal, valid_domains: dict, valid_domain_ids: set) -> dict:
-        """One goal row, resolved to the PK-only shape finalize_character reads back."""
+    @staticmethod
+    def _validate_goal(goal: object) -> dict:
+        """One goal row, in the ``{title, description, points, horizon}`` shape
+        ``finalize_character`` reads back (#5381)."""
+        from world.goals.constants import GoalHorizon  # noqa: PLC0415
+
         if not isinstance(goal, dict):
             msg = "Each goal must be a dictionary"
             raise serializers.ValidationError(msg)
 
-        # Resolve domain - accept either domain_id (PK) or domain (name)
-        domain_id = goal.get("domain_id")
-        domain_name = goal.get("domain")
-        if domain_id is not None:
-            if domain_id not in valid_domain_ids:
-                msg = f"Invalid goal domain ID: {domain_id}"
-                raise serializers.ValidationError(msg)
-            resolved_id = domain_id
-        elif domain_name:
-            domain = valid_domains.get(domain_name.lower())
-            if domain is None:
-                msg = f"Invalid goal domain: '{domain_name}'"
-                raise serializers.ValidationError(msg)
-            resolved_id = domain.id
-        else:
-            msg = "Each goal must have either domain_id or domain"
+        title = goal.get("title")
+        if not isinstance(title, str) or not title.strip():
+            msg = "Each goal must have a title"
+            raise serializers.ValidationError(msg)
+        title = title.strip()
+        if len(title) > GOAL_TITLE_MAX_LENGTH:
+            msg = f"A goal's title must be {GOAL_TITLE_MAX_LENGTH} characters or fewer"
             raise serializers.ValidationError(msg)
 
-        points = goal.get("points", 0)
-        if not isinstance(points, int) or points < 0:
-            msg = "Goal points must be a non-negative integer"
+        description = goal.get("description") or ""
+        if not isinstance(description, str):
+            msg = "A goal's description must be text"
             raise serializers.ValidationError(msg)
 
-        from world.goals.constants import GoalHorizon  # noqa: PLC0415
+        points = goal.get("points")
+        # ``bool`` is an ``int`` to Python; a goal's points are a number.
+        if not isinstance(points, int) or isinstance(points, bool):
+            msg = "Goal points must be a whole number"
+            raise serializers.ValidationError(msg)
 
         horizon = goal.get("horizon") or GoalHorizon.SHORT_TERM
         if horizon not in GoalHorizon.values:
@@ -3004,41 +3025,58 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
         return {
             "horizon": horizon,
-            "domain_id": resolved_id,
+            "title": title,
+            "description": description.strip(),
             "points": points,
-            "notes": goal.get("notes", goal.get("text", "")),
         }
 
     def _validate_goals(self, goals: list) -> list:
         """
         Validate goals data.
 
-        Since draft_data is a JSONField, we can only store serializable data (PKs).
-        This method validates that domain IDs/names are valid, then stores PKs.
-        The finalize_character service builds instances from these validated PKs.
+        Every goal a draft holds becomes an active goal at approval, so the points
+        pass the one check play uses (``world.goals.services.validate_goal_points``,
+        #5381): each goal holds at least 1 point and at most the limit for one goal,
+        and together they hold at most the total. Both numbers come from the cards
+        the draft already holds (``draft_goal_point_rules``).
 
         Args:
-            goals: List of goal dicts with domain (name or id), points, text
+            goals: List of goal dicts with title, description, points, horizon
 
         Returns:
-            Validated goals list with domain_id (PK), points, notes - JSON-serializable
+            The validated goals list, JSON-serializable
 
         Raises:
             serializers.ValidationError: If validation fails
         """
-        from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+        from world.character_creation.validators import draft_goal_point_rules  # noqa: PLC0415
+        from world.goals.services import (  # noqa: PLC0415
+            goal_point_limit_for,
+            total_goal_points_for,
+            validate_goal_points,
+        )
+        from world.goals.types import GoalError, GoalPointRules  # noqa: PLC0415
 
         if not isinstance(goals, list):
             msg = "goals must be a list"
             raise serializers.ValidationError(msg)
 
-        # Cache valid domains for efficiency
-        valid_domains = {
-            mt.name.lower(): mt
-            for mt in ModifierTarget.objects.filter(category__name=GOAL_CATEGORY_NAME)
-        }
-        valid_domain_ids = {mt.id for mt in valid_domains.values()}
-        return [self._validate_goal(g, valid_domains, valid_domain_ids) for g in goals]
+        cleaned = [self._validate_goal(g) for g in goals]
+        if not cleaned:
+            return cleaned
+
+        if self.instance is not None:
+            rules = draft_goal_point_rules(self.instance)
+        else:
+            # A draft being created holds no card yet, so no lever moves either number.
+            rules = GoalPointRules(total=total_goal_points_for(0), limit=goal_point_limit_for(0))
+        try:
+            validate_goal_points(
+                [goal["points"] for goal in cleaned], total=rules.total, limit=rules.limit
+            )
+        except GoalError as exc:
+            raise serializers.ValidationError(exc.user_message) from exc
+        return cleaned
 
     def validate(self, attrs):
         """Cross-field validation."""

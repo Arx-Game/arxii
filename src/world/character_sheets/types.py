@@ -430,13 +430,19 @@ class OriginSlotEntry(TypedDict):
 
 
 class GoalEntry(TypedDict):
-    """A single goal held by the character, numbered within its horizon (#3621)."""
+    """A single goal held by the character, numbered within its horizon (#3621).
 
-    domain: str
+    ``status`` is a ``GoalStatus`` value: the list carries the records (completed,
+    inactive) beside the active goals, and only active ones count toward goal points.
+    """
+
+    id: int
+    title: str
+    description: str
     horizon: str
     ordinal: int
     points: int
-    notes: str
+    status: str
 
 
 class EnemyEntry(TypedDict):
