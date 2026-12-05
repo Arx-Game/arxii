@@ -239,6 +239,33 @@ and number, as the list shows it: `short:1`, `long:2`.
 
 ---
 
+## Web (#3045, #5381)
+
+- **`GoalsPanel`** (`frontend/src/goals/components/GoalsPanel.tsx`, mounted on `XpKudosPage`)
+  lists every goal the active character holds, short term before long term: its number and
+  title, its description, its points, and the status of one that is no longer active. The
+  heading reads the points used out of the total (`points_used` / `points_total`).
+  - "Edit Goals" opens on the active goals and saves the whole list through
+    `POST /api/goals/my-goals/update/`. A points box takes at most `point_limit`. The
+    server's refusal is shown as it is written.
+  - "Complete" on an active goal calls `POST /api/goals/my-goals/{id}/complete/` and shows
+    the response's `detail`.
+  - "Reactivate" on an inactive goal saves the active goals with that goal added.
+  - "Log Progress" writes a journal entry against one goal picked from the character's
+    goals; the first active goal is picked until the player picks another.
+- **Character creation** (`FinalTouchesStage.tsx`): each goal is a title, a long
+  description and its points, numbered within short term and long term. The Goals heading
+  reads the points used out of `draft.goal_points.total`, and a points box takes at most
+  `draft.goal_points.limit`. A row with no title and no description is not saved. A
+  refused save shows the server's sentence under the goals.
+- **Sheet** (`GuidelinesBand.tsx`): a goal reads its title, then its description, under the
+  number the player's list gives it; a goal that is no longer active reads its status after
+  the title.
+- The hand-written types are in `frontend/src/goals/types.ts` (the goal ViewSets give
+  drf-spectacular no response schema).
+
+---
+
 ## Admin
 
 - `CharacterGoalAdmin` - goals, filterable by status and horizon, searchable by title

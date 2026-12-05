@@ -799,6 +799,7 @@ export const mockEmptyDraft: CharacterDraft = {
   optional_stages: [9, 10] as Stage[],
   stats_points_remaining: 5,
   stats_budget: 5,
+  goal_points: { total: 30, limit: 30 },
   starting_technique_picks: 1,
   resonance_creation_points: 10,
   magic_training: {

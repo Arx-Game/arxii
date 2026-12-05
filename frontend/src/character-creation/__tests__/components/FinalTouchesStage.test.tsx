@@ -2,32 +2,16 @@
  * FinalTouchesStage Component Tests: the Actor's Sheet (#3621).
  */
 
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { FinalTouchesStage } from '../../components/FinalTouchesStage';
 import { createMockDraft, mockCGExplanations } from '../fixtures';
 import { renderWithCharacterCreationProviders } from '../testUtils';
 import type { EnemyOffer, FinalTouchesCard, OffersResponse, VisibleOffer } from '../../types';
+import { ApiError } from '@/lib/errors';
 import { unreachableClasses } from './offers/classGuard';
 
-vi.mock('../../goals', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../goals')>()),
-  useGoalDomains: () => ({
-    data: [
-      {
-        id: 1,
-        name: 'Ambition',
-        description: 'What you reach for.',
-        display_order: 1,
-        is_optional: false,
-      },
-      { id: 2, name: 'Bonds', description: 'Who you keep.', display_order: 2, is_optional: false },
-    ],
-    isLoading: false,
-    error: null,
-  }),
-}));
 const mutateAsync = vi.fn().mockResolvedValue({});
 
 const EMPTY_FACE_FOR_TEST = {
@@ -152,29 +136,144 @@ describe("FinalTouchesStage (Actor's Sheet)", () => {
     expect(screen.getByText('Ex. Betray a secret. Break a vow. Make a pun.')).toBeInTheDocument();
   });
 
-  it('numbers goals within each horizon and keeps the purse at the head', async () => {
+  it('numbers goals within each horizon, each a title, a description and its points', async () => {
     const user = userEvent.setup();
     const draft = createMockDraft({
       draft_data: {
         goals: [
-          { domain_id: 1, notes: 'Rule the docks', points: 10, horizon: 'short_term' },
-          { domain_id: 2, notes: 'Keep Tessaline', points: 12, horizon: 'short_term' },
-          { domain_id: 1, notes: 'Decide the doors', points: 8, horizon: 'long_term' },
+          {
+            title: 'Rule the docks',
+            description: 'By the thaw.',
+            points: 10,
+            horizon: 'short_term',
+          },
+          { title: 'Keep Tessaline', description: '', points: 12, horizon: 'short_term' },
+          { title: 'Decide the doors', description: '', points: 8, horizon: 'long_term' },
         ],
       },
     });
     renderWithCharacterCreationProviders(
       <FinalTouchesStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
-    expect(screen.getByText(/Points remaining/)).toBeInTheDocument();
     expect(screen.getByDisplayValue('Keep Tessaline')).toHaveAttribute(
       'id',
-      expect.stringMatching(/notes$/)
+      expect.stringMatching(/title$/)
     );
     expect(screen.getAllByLabelText('Goal 1')).toHaveLength(2);
     expect(screen.getByLabelText('Goal 2')).toHaveDisplayValue('Keep Tessaline');
+    // The long description is a textarea of its own, one per goal.
+    const descriptions = screen.getAllByLabelText('Description');
+    expect(descriptions).toHaveLength(3);
+    expect(descriptions[0].tagName).toBe('TEXTAREA');
+    expect(descriptions[0]).toHaveValue('By the thaw.');
+    // No goal asks for a domain.
+    expect(screen.queryByLabelText('Domain')).not.toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Add a goal' })[1]);
     expect(screen.getAllByLabelText('Goal 2')).toHaveLength(2);
+  });
+
+  it("shows the points used out of the server's total beside the Goals heading (#5381)", async () => {
+    const user = userEvent.setup();
+    const draft = createMockDraft({
+      // A card has moved both numbers: neither is the 30 a draft starts with.
+      goal_points: { total: 40, limit: 15 },
+      draft_data: {
+        goals: [{ title: 'Rule the docks', description: '', points: 10, horizon: 'short_term' }],
+      },
+    });
+    renderWithCharacterCreationProviders(
+      <FinalTouchesStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
+    );
+    const heading = screen.getByRole('heading', { name: /^Goals/ });
+    expect(heading).toHaveTextContent('10 / 40 goal points');
+    expect(screen.queryByText(/Points remaining/)).not.toBeInTheDocument();
+
+    // One goal holds at least 1 and at most the limit for one goal.
+    const points = screen.getByLabelText('Points');
+    expect(points).toHaveAttribute('min', '1');
+    expect(points).toHaveAttribute('max', '15');
+    expect(points).toBeRequired();
+    await user.clear(points);
+    await user.type(points, '99');
+    expect(points).toHaveValue(15);
+    expect(heading).toHaveTextContent('15 / 40 goal points');
+
+    // A new goal starts on the least a goal may hold, and the heading counts it.
+    await user.click(screen.getAllByRole('button', { name: 'Add a goal' })[0]);
+    expect(screen.getAllByLabelText('Points')[1]).toHaveValue(1);
+    expect(heading).toHaveTextContent('16 / 40 goal points');
+  });
+
+  it('saves goals as title, description, points and horizon, and no blank row (#5381)', async () => {
+    const user = userEvent.setup();
+    let leave: (() => Promise<boolean>) | null = null;
+    renderWithCharacterCreationProviders(
+      <FinalTouchesStage
+        draft={createMockDraft()}
+        onRegisterBeforeLeave={(check) => {
+          leave = check;
+        }}
+      />
+    );
+    const [addShort, addLong] = screen.getAllByRole('button', { name: 'Add a goal' });
+    await user.click(addShort);
+    await user.type(screen.getByLabelText('Goal 1'), 'Win the summer tourney');
+    await user.type(screen.getByLabelText('Description'), 'Before the court leaves.');
+    await user.clear(screen.getByLabelText('Points'));
+    await user.type(screen.getByLabelText('Points'), '10');
+    // A second row left empty is no goal.
+    await user.click(addLong);
+    await leave!();
+    expect(mutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          draft_data: expect.objectContaining({
+            goals: [
+              {
+                title: 'Win the summer tourney',
+                description: 'Before the court leaves.',
+                points: 10,
+                horizon: 'short_term',
+              },
+            ],
+          }),
+        },
+      })
+    );
+  });
+
+  it("shows the server's refusal when the save is rejected (#5381)", async () => {
+    const user = userEvent.setup();
+    let leave: ((options?: { quiet?: boolean }) => Promise<boolean>) | null = null;
+    mutateAsync.mockRejectedValueOnce(
+      new ApiError('draft_data: Total goal points exceed the maximum of 30.', {
+        status: 400,
+        fieldErrors: { draft_data: ['Total goal points exceed the maximum of 30.'] },
+      })
+    );
+    renderWithCharacterCreationProviders(
+      <FinalTouchesStage
+        draft={createMockDraft()}
+        onRegisterBeforeLeave={(check) => {
+          leave = check;
+        }}
+      />
+    );
+    await user.click(screen.getAllByRole('button', { name: 'Add a goal' })[0]);
+    await user.type(screen.getByLabelText('Goal 1'), 'Win the summer tourney');
+    await act(async () => {
+      expect(await leave!({ quiet: true })).toBe(false);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Total goal points exceed the maximum of 30.'
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('draft_data');
+
+    // The next save passes, and nothing stands refused.
+    await act(async () => {
+      expect(await leave!({ quiet: true })).toBe(true);
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('asks for an enemy only when a held card starts the character with one (#5255)', () => {
@@ -365,7 +464,7 @@ describe("FinalTouchesStage (Actor's Sheet)", () => {
             ...enemyAsked,
             enemy_offers: [rouault],
             draft_data: {
-              goals: [{ domain_id: 1, notes: 'A', points: 1, horizon: 'short_term' }],
+              goals: [{ title: 'A', description: 'B', points: 1, horizon: 'short_term' }],
             },
           })}
           onRegisterBeforeLeave={vi.fn()}

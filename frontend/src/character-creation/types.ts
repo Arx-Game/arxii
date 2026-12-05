@@ -579,6 +579,9 @@ export interface CharacterDraft {
   has_existing_characters: boolean;
   stats_points_remaining: number;
   stats_budget: number;
+  /** The total of goal points and the most one goal may hold, after the draft's cards
+   *  (#5381). The Goals section counts against these, never a number of its own. */
+  goal_points: { total: number; limit: number };
   /** Gift-stage technique pick budget (base 1 + distinction bonus, #2426). */
   starting_technique_picks: number;
   /** The points the Gift stage's resonance step spreads (DriftConfig.creation_points, #5123). */
@@ -1105,9 +1108,12 @@ export interface Power {
 
 export type GoalHorizon = 'short_term' | 'long_term';
 
+/** One goal a draft holds (#5381); every one becomes an active goal at approval. */
 export interface DraftGoal {
-  domain_id: number;
-  notes: string;
+  title: string;
+  /** The goal at length, in the player's words. */
+  description: string;
+  /** At least 1 and at most `goal_points.limit`; together at most `goal_points.total`. */
   points: number;
   /** Short term or long term (#3621); numbered within the horizon in list order. */
   horizon: GoalHorizon;

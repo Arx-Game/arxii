@@ -4,8 +4,10 @@
  * Three questions about what the character does; directly under them, this
  * chapter's own offered distinctions (`ChapterOffers chapter="actors_sheet"`,
  * #3675 Task 15) - the personality-flavored ones each prompt answers, in
- * place of the retired Distinctions stage; then the goals, numbered within
- * short term and long term with the points purse at the head; the enemy, a
+ * place of the retired Distinctions stage; then the goals (#5381), numbered within
+ * short term and long term, each a title, a long description and its points, with
+ * the points used out of the total beside the heading (both numbers and the limit
+ * for one goal are the server's, `draft.goal_points`); the enemy, a
  * person priced by their power or a group by its reach at one of four degrees,
  * awarding CG points, shown only to a draft holding a card that starts the
  * character with one (#5255, owner ruling 2026-11-21: the `enemy` prompt) and
@@ -43,7 +45,6 @@ import {
   type RecordRow,
   stageEyebrow,
 } from '../folio';
-import { useGoalDomains } from '../goals';
 import { ChapterOffers } from './offers/ChapterOffers';
 import { useCGExplanations, useDraftOffers, useUpdateDraft } from '../queries';
 import type {
@@ -66,6 +67,7 @@ import {
   PRESTIGE_STORY_MAX_LENGTH,
   Stage,
 } from '../types';
+import { ApiError } from '@/lib/errors';
 import { cgRecord } from '../cgRecord';
 import { countNoun } from '../utils';
 
@@ -79,7 +81,36 @@ interface KeyedGoal {
   goal: DraftGoal;
 }
 
-const BASE_GOAL_POINTS = 30;
+/** The least an active goal holds; mirrors `MIN_ACTIVE_GOAL_POINTS` on the server. */
+const MIN_GOAL_POINTS = 1;
+/** Mirrors `GOAL_TITLE_MAX_LENGTH` on the server. */
+const GOAL_TITLE_MAX_LENGTH = 200;
+
+/** A goal as the leaf holds it; a draft saved before #5381 has neither text. */
+function goalFromDraft(goal: DraftGoal): DraftGoal {
+  return {
+    title: goal.title ?? '',
+    description: goal.description ?? '',
+    points: goal.points ?? 0,
+    horizon: goal.horizon ?? 'short_term',
+  };
+}
+
+/** Whether the player has written anything on a goal's row. */
+function goalIsWritten(goal: DraftGoal): boolean {
+  return goal.title.trim() !== '' || goal.description.trim() !== '';
+}
+
+/** The goals as the draft stores them: a row with no title and no description is no goal. */
+function goalsToSave(goals: DraftGoal[]): DraftGoal[] {
+  return goals.filter(goalIsWritten);
+}
+
+/** The server's own sentence for a refused save, when it gave one. */
+function refusalText(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  return error.fieldErrors?.draft_data?.join(' ') ?? error.detail;
+}
 
 /** The three questions, in order: draft_data key, copy key stem, fallback prompt, example. */
 const QUESTIONS: ReadonlyArray<{
@@ -386,7 +417,6 @@ function offerFor(enemy: DraftEnemy | null, offers: EnemyOffer[]): EnemyOffer | 
 }
 
 export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouchesStageProps) {
-  const { data: domains, isLoading: domainsLoading, error: domainsError } = useGoalDomains();
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
   const record = cgRecord(draft);
@@ -403,7 +433,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
   const [keyedGoals, setKeyedGoals] = useState<KeyedGoal[]>(() =>
     (draftData.goals ?? []).map((goal) => ({
       key: keyCounterRef.current++,
-      goal: { ...goal, horizon: goal.horizon ?? 'short_term' },
+      goal: goalFromDraft(goal),
     }))
   );
   const [enemy, setEnemy] = useState<DraftEnemy | null>(draftData.enemy ?? null);
@@ -457,10 +487,21 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     whispers: (draftData.introductions?.whispers ?? '').trim() !== '',
   }));
   const [announce, setAnnounce] = useState('');
+  // The server's sentence when it refuses the stage's save (#5381), until a save passes.
+  // The ref lets a save that changes nothing about it leave the state alone.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const refusalRef = useRef<string | null>(null);
+  const showRefusal = useCallback((text: string | null) => {
+    if (refusalRef.current === text) return;
+    refusalRef.current = text;
+    setRefusal(text);
+  }, []);
 
   const goals = useMemo(() => keyedGoals.map((kg) => kg.goal), [keyedGoals]);
+  // The total and the most one goal may hold are the server's, after the draft's cards.
+  const { total: totalPoints, limit: pointLimit } = draft.goal_points;
   const usedPoints = goals.reduce((sum, g) => sum + g.points, 0);
-  const remaining = BASE_GOAL_POINTS - usedPoints;
+  const overTotal = usedPoints > totalPoints;
 
   // --- save on leave -------------------------------------------------------------
   const payloadRef = useRef({
@@ -493,6 +534,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
   useEffect(() => {
     const current = JSON.stringify({
       ...payloadRef.current,
+      goals: goalsToSave(payloadRef.current.goals),
       stories: storiesToSave(payloadRef.current.stories),
     });
     const server = JSON.stringify({
@@ -502,7 +544,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         fear: draftData.fear ?? '',
       },
       background: draftData.background ?? '',
-      goals: (draftData.goals ?? []).map((g) => ({ ...g, horizon: g.horizon ?? 'short_term' })),
+      goals: goalsToSave((draftData.goals ?? []).map(goalFromDraft)),
       enemy: draftData.enemy ?? null,
       intros: { ...EMPTY_INTRODUCTIONS, ...(draftData.introductions ?? {}) },
       face: { ...EMPTY_FACE, ...(draftData.officially_dead ?? {}) },
@@ -530,7 +572,11 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
 
   const save = useCallback<BeforeLeave>(
     async (options) => {
-      if (!hasChangesRef.current) return true;
+      if (!hasChangesRef.current) {
+        // What is on the page is what the server holds, so nothing stands refused.
+        showRefusal(null);
+        return true;
+      }
       const {
         answers: a,
         background: b,
@@ -551,7 +597,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
             draft_data: {
               ...a,
               background: b,
-              goals: g,
+              goals: goalsToSave(g),
               enemy: e,
               introductions: i,
               officially_dead: faceToSave(f),
@@ -564,14 +610,16 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           },
         });
         hasChangesRef.current = false;
+        showRefusal(null);
         return true;
       } catch (error) {
         console.error('[FinalTouches] Auto-save failed:', error);
+        showRefusal(refusalText(error));
         if (options?.quiet) return false;
         return window.confirm('Failed to save this stage. Discard changes and continue anyway?');
       }
     },
-    [draft.id, updateDraft]
+    [draft.id, updateDraft, showRefusal]
   );
 
   useEffect(() => {
@@ -583,19 +631,17 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
   const applyGoals = (next: KeyedGoal[]) => {
     setKeyedGoals(next);
     const used = next.reduce((sum, kg) => sum + kg.goal.points, 0);
-    setAnnounce(announceText(BASE_GOAL_POINTS - used));
+    setAnnounce(announceText(totalPoints - used));
   };
   const goalsFor = (horizon: GoalHorizon) => keyedGoals.filter((kg) => kg.goal.horizon === horizon);
-  const addGoal = (horizon: GoalHorizon) => {
-    const domainId = (domains ?? [])[0]?.id ?? 0;
+  const addGoal = (horizon: GoalHorizon) =>
     applyGoals([
       ...keyedGoals,
       {
         key: keyCounterRef.current++,
-        goal: { domain_id: domainId, notes: '', points: 0, horizon },
+        goal: { title: '', description: '', points: MIN_GOAL_POINTS, horizon },
       },
     ]);
-  };
   const patchGoal = (key: number, patch: Partial<DraftGoal>) =>
     applyGoals(
       keyedGoals.map((kg) => (kg.key === key ? { key, goal: { ...kg.goal, ...patch } } : kg))
@@ -672,17 +718,6 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     setOpenAlterEgo((prev) => !prev);
   };
 
-  if (domainsLoading) {
-    return (
-      <p className="ledger-line" aria-busy="true">
-        Loading goal domains…
-      </p>
-    );
-  }
-  if (domainsError) {
-    return <p className="ledger-line">The goal domains could not be read. Try again.</p>;
-  }
-
   const rail = (
     <>
       <RecordRail
@@ -690,7 +725,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           ...record.head,
           {
             label: 'Goals',
-            value: `${countNoun(goals.length, 'goal')}, ${usedPoints} of ${BASE_GOAL_POINTS} points`,
+            value: `${countNoun(goals.length, 'goal')}, ${usedPoints} of ${totalPoints} points`,
           },
           ...enemyRailRows(enemyAsked, enemyLine, enemyAward),
           record.points,
@@ -950,70 +985,71 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         <HelpWord copyKey="finaltouches_goals_heading">
           {copy?.finaltouches_goals_heading ?? 'Goals'}
         </HelpWord>
+        <small className={overTotal ? 'over' : undefined}>
+          {usedPoints} / {totalPoints} goal points
+        </small>
       </h2>
-      <InstrumentFrame
-        label="Goals"
-        ledger={{
-          left: countNoun(goals.length, 'goal'),
-          right: (
-            <>
-              Points remaining: <b>{remaining}</b> of <b>{BASE_GOAL_POINTS}</b>
-              {remaining < 0 && <>, over by {Math.abs(remaining)}</>}
-            </>
-          ),
-          over: remaining < 0,
-        }}
-      >
+      <InstrumentFrame label="Goals">
         {HORIZONS.map((h) => (
           <InstrumentGroup key={h.value} title={copy?.[h.copy] ?? h.label}>
-            {goalsFor(h.value).map((kg, index) => (
-              <div className="stat-row goal-row" key={kg.key}>
-                <span className="stat-name" aria-hidden="true">
-                  {index + 1}.
-                </span>
-                <Field id={`goal-${kg.key}-notes`} label={`Goal ${index + 1}`}>
-                  <input
-                    id={`goal-${kg.key}-notes`}
-                    type="text"
-                    value={kg.goal.notes}
-                    onChange={(e) => patchGoal(kg.key, { notes: e.target.value })}
-                  />
-                </Field>
-                <Field id={`goal-${kg.key}-domain`} label="Domain">
-                  <select
-                    id={`goal-${kg.key}-domain`}
-                    value={kg.goal.domain_id}
-                    onChange={(e) => patchGoal(kg.key, { domain_id: Number(e.target.value) })}
+            {goalsFor(h.value).map((kg, index) => {
+              const written = goalIsWritten(kg.goal);
+              return (
+                <div className="stat-row goal-row" key={kg.key}>
+                  <span className="stat-name" aria-hidden="true">
+                    {index + 1}.
+                  </span>
+                  <Field
+                    id={`goal-${kg.key}-title`}
+                    label={`Goal ${index + 1}`}
+                    className="goal-title"
                   >
-                    {(domains ?? []).map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field id={`goal-${kg.key}-points`} label="Points">
-                  <input
-                    id={`goal-${kg.key}-points`}
-                    type="number"
-                    min={0}
-                    max={BASE_GOAL_POINTS}
-                    value={kg.goal.points}
-                    onChange={(e) =>
-                      patchGoal(kg.key, {
-                        points: Math.max(
-                          0,
-                          Math.min(BASE_GOAL_POINTS, parseInt(e.target.value, 10) || 0)
-                        ),
-                      })
-                    }
-                  />
-                </Field>
-                <button type="button" className="btn-quiet" onClick={() => removeGoal(kg.key)}>
-                  Remove
-                </button>
-              </div>
-            ))}
+                    <input
+                      id={`goal-${kg.key}-title`}
+                      type="text"
+                      maxLength={GOAL_TITLE_MAX_LENGTH}
+                      value={kg.goal.title}
+                      onChange={(e) => patchGoal(kg.key, { title: e.target.value })}
+                    />
+                  </Field>
+                  <Field
+                    id={`goal-${kg.key}-description`}
+                    label="Description"
+                    className="goal-description"
+                  >
+                    <textarea
+                      id={`goal-${kg.key}-description`}
+                      rows={3}
+                      value={kg.goal.description}
+                      onChange={(e) => patchGoal(kg.key, { description: e.target.value })}
+                    />
+                  </Field>
+                  <Field id={`goal-${kg.key}-points`} label="Points" className="goal-points">
+                    <input
+                      id={`goal-${kg.key}-points`}
+                      type="number"
+                      min={MIN_GOAL_POINTS}
+                      max={pointLimit}
+                      required={written}
+                      aria-invalid={written && kg.goal.points < MIN_GOAL_POINTS}
+                      // An emptied box holds 0 while a new number is typed into it.
+                      value={kg.goal.points === 0 ? '' : kg.goal.points}
+                      onChange={(e) =>
+                        patchGoal(kg.key, {
+                          points: Math.max(
+                            0,
+                            Math.min(pointLimit, parseInt(e.target.value, 10) || 0)
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
+                  <button type="button" className="btn-quiet" onClick={() => removeGoal(kg.key)}>
+                    Remove
+                  </button>
+                </div>
+              );
+            })}
             <p className="ledger-line">
               <button type="button" className="btn-small" onClick={() => addGoal(h.value)}>
                 Add a goal
@@ -1022,6 +1058,11 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           </InstrumentGroup>
         ))}
       </InstrumentFrame>
+      {refusal && (
+        <p className="ledger-line" role="alert">
+          {refusal}
+        </p>
+      )}
 
       {enemyAsked && (
         <>

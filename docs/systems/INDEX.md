@@ -2776,8 +2776,11 @@ A character's goals with their goal points, written progress against one goal, a
 - **Write services:** `set_character_goals` (no limit on how often; a row with an `id` changes that goal in place; completed goals are never touched), `log_goal_progress` (against one goal), `complete_goal` (the month's first completion pays 10 XP through `award_xp`) in `services.py`; `GoalError` user-safe exception in `types.py`
 - **Bonus:** `get_goal_bonus(goal)` is the one goal's points plus the `goal_points/flat_bonus` lever, times the `goal_percent/all` lever; `apply_goal(goal)` spends a daily draw
 - **Action-backed (#1350, ADR-0001):** `set_character_goals` / `log_goal_progress` / `complete_goal` Actions wrap the services; web `CharacterGoalViewSet`/`GoalJournalViewSet` + telnet `CmdGoal` converge on `action.run()`
-- **Web surface (#3045):** `GoalsPanel` (`frontend/src/goals/components/`), mounted on
-  `XpKudosPage`, shows the goals and a "Log Progress" dialog that awards the weekly-capped XP.
+- **Web surface (#3045, #5381):** `GoalsPanel` (`frontend/src/goals/components/`), mounted on
+  `XpKudosPage`, lists the goals with the points used out of the total, sets the active goals
+  ("Edit Goals"), completes one ("Complete"), takes an inactive one up again ("Reactivate")
+  and writes a progress entry against one goal ("Log Progress"). The character creation
+  page's Goals section and the sheet's `GuidelinesBand` read the same title and description.
 - **Integrates with:** progression (XP rewards), mechanics (the goal levers, read through `lever_total`), character creation (draft goals run the same check), actions (write paths Action-backed)
 - **Source:** `src/world/goals/`
 - **Details:** [goals.md](goals.md)

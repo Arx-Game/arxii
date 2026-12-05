@@ -197,9 +197,9 @@ export async function updateDraft(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  if (!res.ok) {
-    throw new Error('Failed to update draft');
-  }
+  // The server's own sentence for a refused save rides the error (`ApiError`, #5381): a
+  // refused `draft_data` arrives as `fieldErrors.draft_data`.
+  if (!res.ok) await throwApiError(res, 'Failed to update draft');
   return res.json();
 }
 

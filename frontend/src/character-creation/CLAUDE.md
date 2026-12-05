@@ -226,6 +226,17 @@ character-creation/
     │                        #   reads `useShownPicks`, so it moves with a click
     ├── FinalTouchesStage.tsx # Stage 10: the Actor's Sheet (#3621): three questions,
     │                        #   numbered goals by horizon, the priced enemy, The Introductions.
+    │                        #   A goal (#5381) is a title, a long description and its
+    │                        #   points; there is no domain. The Goals heading reads the
+    │                        #   points used out of the total ("10 / 30 goal points"). The
+    │                        #   total and the most one goal may hold are the server's
+    │                        #   (`draft.goal_points.total` / `.limit`), never a number in
+    │                        #   this file. A new goal starts on 1 point, a points box
+    │                        #   takes at most the limit, and a row with no title and no
+    │                        #   description is not saved. When the server refuses the
+    │                        #   stage's save, its sentence shows under the goals
+    │                        #   (`updateDraft` throws an `ApiError`; a refused
+    │                        #   `draft_data` is `fieldErrors.draft_data`).
     │                        #   The enemy section, its side-panel row and its note render
     │                        #   only when a held card asks `enemy` (#5255:
     │                        #   draft.final_touches_cards), headed by that card's name;

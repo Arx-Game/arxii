@@ -858,12 +858,31 @@
 .interview .stat-row.spec {
   padding-left: 1.4rem;
 }
-/* A goal row (#3621): its number, the goal in the player's words, the domain, the
-   points, and the Remove door. */
+/* A goal row (#3621, #5381): its number, the goal's title, the points and the Remove
+   door on one line, and the long description under the title. */
 .interview .goal-row {
-  grid-template-columns: auto 1fr 9rem 5rem auto;
+  grid-template-columns: auto 1fr 5rem auto;
   align-items: end;
-  gap: 1rem;
+  gap: 0.6rem 1rem;
+}
+.interview .goal-row .stat-name {
+  grid-area: 1 / 1;
+}
+.interview .goal-row .goal-title {
+  grid-area: 1 / 2;
+}
+.interview .goal-row .goal-points {
+  grid-area: 1 / 3;
+}
+.interview .goal-row > button {
+  grid-area: 1 / 4;
+}
+.interview .goal-row .goal-description {
+  grid-area: 2 / 2 / auto / -1;
+}
+/* The points used out of the total beside the Goals heading, inked once over the total. */
+.interview .section-h small.over {
+  color: var(--cg-accent);
 }
 .interview .goal-row .field {
   margin: 0;
@@ -1021,7 +1040,16 @@
     grid-template-columns: 1fr 2.25rem auto;
   }
   .interview .goal-row {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto 1fr auto;
+  }
+  .interview .goal-row .goal-title {
+    grid-area: 1 / 2 / auto / -1;
+  }
+  .interview .goal-row .goal-points {
+    grid-area: 3 / 2;
+  }
+  .interview .goal-row > button {
+    grid-area: 3 / 3;
   }
   .interview .instruments {
     padding-left: 1rem;
