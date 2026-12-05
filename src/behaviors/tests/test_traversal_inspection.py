@@ -481,14 +481,12 @@ class TraversalInspectionTests(TestCase):
 
     def test_read_zone_matches_execution_zone_with_existing_pool(self) -> None:
         pool = FatiguePool.objects.create(character_sheet=self.sheet)
-        for rested in (False, True):
-            for current in (0, 1, 10000):
-                pool.physical_current = current
-                pool.well_rested = rested
-                pool.save(update_fields=["physical_current", "well_rested"])
-                with forbid_read_effects():
-                    actual = get_fatigue_zone_readonly(self.sheet, "physical")
-                self.assertEqual(actual, get_fatigue_zone(self.sheet, "physical"))
+        for current in (0, 1, 10000):
+            pool.physical_current = current
+            pool.save(update_fields=["physical_current"])
+            with forbid_read_effects():
+                actual = get_fatigue_zone_readonly(self.sheet, "physical")
+            self.assertEqual(actual, get_fatigue_zone(self.sheet, "physical"))
 
     def test_execution_missing_pool_still_creates(self) -> None:
         self.overload()

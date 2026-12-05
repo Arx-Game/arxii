@@ -702,6 +702,80 @@ class DistinctionCrashoutCondition(SharedMemoryModel):
         return f"{self.distinction}: {self.amount} {self.condition} on a crashout{only}"
 
 
+class SocialFatiguePresenceRule(SharedMemoryModel):
+    """How much more or less social fatigue a card's holder pays, by who else is present (#5381).
+
+    One row for one card. Every number is a signed percent on the cost, the way a fatigue
+    cost lever is written: -10 pays 9 of 10. The percent for a moment is
+    ``percent_alone + percent_per_other * others``, held between ``least_percent`` and
+    ``most_percent`` (``percent_for``). Extrovert, "10% less for each other character
+    present, up to 90%", is 0 alone, -10 for each other, least -90, most 0. Introvert, "50%
+    less with nobody else or one other present, 40% less with two ... and nothing beyond",
+    is -60 alone, +10 for each other, least -50, most 0.
+
+    The others present are every other character in the holder's room that has a sheet and
+    is being played at that moment, an NPC a GM is playing included
+    (``world.roster.services.npc_lending.played_sheets_in_room``). The reader is
+    ``world.fatigue.services.fatigue_cost_for``, for the social pool only; it adds this
+    percent to the fatigue cost levers, so Shy's +50 and a 50% cut come out at nothing.
+    Rank does not multiply it.
+
+    A ``DistinctionEffect`` cannot hold it: an effect is one number for each rank on a
+    modifier target, and this number moves with a head count.
+    """
+
+    distinction = models.OneToOneField(
+        Distinction,
+        on_delete=models.CASCADE,
+        related_name="social_fatigue_presence_rule",
+        help_text="The card whose holders pay social fatigue by who else is present.",
+    )
+    percent_alone = models.SmallIntegerField(
+        default=0,
+        help_text=(
+            "Percent change to social fatigue cost with nobody else present, before the "
+            "limits below. Negative costs less: -60 is 60% less."
+        ),
+    )
+    percent_per_other = models.SmallIntegerField(
+        default=0,
+        help_text=(
+            "Percent added for each other played character in the room. -10 costs 10% "
+            "less for each; 10 gives back 10% for each."
+        ),
+    )
+    least_percent = models.SmallIntegerField(
+        default=0,
+        help_text="The lowest the percent goes, whatever the head count. -90 is at most 90% less.",
+    )
+    most_percent = models.SmallIntegerField(
+        default=0,
+        help_text="The highest the percent goes, whatever the head count. 0 never costs more.",
+    )
+
+    class Meta:
+        ordering = ["distinction_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(least_percent__lte=models.F("most_percent")),
+                name="social_fatigue_presence_rule_least_not_above_most",
+            ),
+        ]
+        verbose_name = "Social Fatigue Presence Rule"
+        verbose_name_plural = "Social Fatigue Presence Rules"
+
+    def __str__(self) -> str:
+        return (
+            f"{self.distinction}: {self.percent_alone}% alone, {self.percent_per_other}% "
+            f"for each other, from {self.least_percent}% to {self.most_percent}%"
+        )
+
+    def percent_for(self, others: int) -> int:
+        """The percent on social fatigue cost with ``others`` other characters present."""
+        raw = self.percent_alone + self.percent_per_other * max(0, others)
+        return max(self.least_percent, min(self.most_percent, raw))
+
+
 class CharacterDistinction(SharedMemoryModel):
     """
     A distinction granted to a character.

@@ -205,8 +205,8 @@ They do not use the command system, dispatchers, or handlers.
   a character whose compulsion has ended included, reverts freely. Shared by telnet and the web
   dispatcher;
   `fatigue.py` — `RestAction`, key `"rest"` (#1491/#1524), REGISTRY backend, `target_type=SELF`;
-  spend AP to gain `well_rested` for the next dawn reset. Gated by `CanRestPrerequisite`
-  (own home only, not in combat). Wraps `world.fatigue.services.rest`; shared by telnet `CmdRest`
+  spend `FatigueConfig.rest_ap_cost` action points (25) to wipe fatigue, with no daily limit
+  (#5381). Gated by `CanRestPrerequisite` (own home only, not in combat). Wraps `world.fatigue.services.rest`; shared by telnet `CmdRest`
   and the web `RestView`;
   `npc_services.py` — `StartNPCInteractionAction` / `ResolveNPCOfferAction` /
   `EndNPCInteractionAction`, keys `"npc_start"`, `"npc_resolve"`, `"npc_end"` (#1493), REGISTRY

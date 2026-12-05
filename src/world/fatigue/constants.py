@@ -62,10 +62,12 @@ EFFORT_COST_MULTIPLIER = {
 # Minimum fatigue cost (even very low effort costs at least 1)
 MIN_FATIGUE_COST = 1
 
-# The capacity formula's stat terms and the well-rested bonus are the FatigueConfig row (#5093).
+# The capacity formula's stat terms, the share of capacity a regain gives back and what
+# Rest costs in action points are the FatigueConfig row (#5093, #5381).
 
-# Rest command
-REST_AP_COST = 10
+# In-character hours between two regains (#5381 ruling 56). The regain task is registered
+# on the in-character clock at this interval (``world.game_clock.tasks``).
+REGAIN_INTERVAL_IC_HOURS = 8
 
 # Endurance stat per fatigue category
 FATIGUE_ENDURANCE_STAT = {

@@ -661,18 +661,22 @@ class ClaimingRewards(JourneyCase):
         pool.current = 5
         pool.save()
         self.assertIn(
-            "Not enough action points. Resting costs 10 AP.", self.telnet(self.ysmay, "rest")
+            "Not enough action points. Resting costs 25 AP.", self.telnet(self.ysmay, "rest")
         )
-        pool.current = 50
+        pool.current = 60
         pool.save()
-        self.assertIn(
-            "You rest and feel refreshed. You will have increased stamina tomorrow.",
-            self.telnet(self.ysmay, "rest"),
-        )
+        fatigue = get_or_create_fatigue_pool(self.ysmay.sheet_data)
+        fatigue.physical_current = 7
+        fatigue.save()
+        self.assertIn("You rest and feel refreshed.", self.telnet(self.ysmay, "rest"))
         pool.refresh_from_db()
-        self.assertEqual(pool.current, 40)
-        self.assertTrue(get_or_create_fatigue_pool(self.ysmay.sheet_data).well_rested)
-        self.assertIn("You have already rested today.", self.telnet(self.ysmay, "rest"))
+        self.assertEqual(pool.current, 35)
+        fatigue.refresh_from_db()
+        self.assertEqual(fatigue.physical_current, 0)
+        # Rest has no daily limit (#5381 ruling 60): a second Rest costs again.
+        self.assertIn("You rest and feel refreshed.", self.telnet(self.ysmay, "rest"))
+        pool.refresh_from_db()
+        self.assertEqual(pool.current, 10)
 
 
 class TrainingAndUnlocking(JourneyCase):

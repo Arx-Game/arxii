@@ -21,6 +21,7 @@ from world.distinctions.models import (
     DistinctionEffectRankSize,
     DistinctionTag,
     SheetUpdateRequest,
+    SocialFatiguePresenceRule,
 )
 from world.distinctions.types import OtherStatus
 
@@ -83,6 +84,15 @@ class DistinctionCrashoutConditionInline(admin.TabularInline):
     autocomplete_fields = ["condition"]
 
 
+class SocialFatiguePresenceRuleInline(admin.TabularInline):
+    """How this card changes what social fatigue costs its holder, by who else is present
+    (#5381). At most one row for a card; every number is a signed percent on the cost."""
+
+    model = SocialFatiguePresenceRule
+    extra = 0
+    fields = ["percent_alone", "percent_per_other", "least_percent", "most_percent"]
+
+
 @admin.register(Distinction)
 class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     list_display = [
@@ -103,6 +113,7 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         DistinctionEffectInline,
         DistinctionCodexGrantInline,
         DistinctionCrashoutConditionInline,
+        SocialFatiguePresenceRuleInline,
     ]
     readonly_fields = ["get_resonance_grants"]
     actions = ["offer_on_identity"]

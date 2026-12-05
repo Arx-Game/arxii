@@ -7,7 +7,6 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import AccountFactory
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
-from world.fatigue.constants import REST_AP_COST
 from world.fatigue.models import FatiguePool
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.roster.factories import RosterTenureFactory
@@ -40,18 +39,22 @@ class RestViewTests(APITestCase):
         self.client.force_authenticate(user=self.account)
 
     def test_rest_succeeds(self) -> None:
-        """POST rest sets well_rested and rested_today, spends AP."""
+        """POST rest wipes fatigue (#5381 ruling 60)."""
         ActionPointPool.objects.create(
             character=self.sheet,
             current=200,
             maximum=200,
         )
+        pool = get_or_create_fatigue_pool(self.sheet)
+        pool.physical_current = 20
+        pool.save()
+
         response = self.client.post("/api/fatigue/rest/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["detail"], "You rest and feel refreshed.")
 
-        pool = get_or_create_fatigue_pool(self.sheet)
-        self.assertTrue(pool.well_rested)
-        self.assertTrue(pool.rested_today)
+        pool.refresh_from_db()
+        self.assertEqual(pool.physical_current, 0)
 
     def test_rest_spends_ap(self) -> None:
         """Resting should deduct the configured AP cost."""
@@ -62,28 +65,29 @@ class RestViewTests(APITestCase):
         )
         self.client.post("/api/fatigue/rest/")
         ap_pool.refresh_from_db()
-        self.assertEqual(ap_pool.current, 200 - REST_AP_COST)
+        self.assertEqual(ap_pool.current, 200 - 25)
 
-    def test_rest_fails_when_already_rested(self) -> None:
-        """Cannot rest twice in one day."""
-        ActionPointPool.objects.create(
+    def test_rest_twice_is_two_rests(self) -> None:
+        """Rest "has no daily limit" (#5381 ruling 60): a second Rest succeeds and costs again."""
+        ap_pool = ActionPointPool.objects.create(
             character=self.sheet,
             current=200,
             maximum=200,
         )
-        pool = get_or_create_fatigue_pool(self.sheet)
-        pool.rested_today = True
-        pool.save()
 
-        response = self.client.post("/api/fatigue/rest/")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("already rested", response.data["detail"].lower())
+        first = self.client.post("/api/fatigue/rest/")
+        second = self.client.post("/api/fatigue/rest/")
+
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        ap_pool.refresh_from_db()
+        self.assertEqual(ap_pool.current, 150)
 
     def test_rest_fails_with_insufficient_ap(self) -> None:
         """Cannot rest without enough AP."""
         ActionPointPool.objects.create(
             character=self.sheet,
-            current=REST_AP_COST - 1,
+            current=24,
             maximum=200,
         )
         response = self.client.post("/api/fatigue/rest/")
@@ -98,14 +102,22 @@ class RestViewTests(APITestCase):
         other.character.home = self.room
         other.character.save()
         play_as(self.account, other)
-        ActionPointPool.objects.create(character=self.sheet, current=200, maximum=200)
-        ActionPointPool.objects.create(character=other, current=200, maximum=200)
+        mine = ActionPointPool.objects.create(character=self.sheet, current=200, maximum=200)
+        hers = ActionPointPool.objects.create(character=other, current=200, maximum=200)
+        for sheet in (self.sheet, other):
+            pool = get_or_create_fatigue_pool(sheet)
+            pool.physical_current = 20
+            pool.save()
 
         response = self.client.post("/api/fatigue/rest/")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        self.assertTrue(get_or_create_fatigue_pool(self.sheet).well_rested)
-        self.assertFalse(get_or_create_fatigue_pool(other).well_rested)
+        # The selected character paid and was wiped; the account's other character was not.
+        mine.refresh_from_db()
+        hers.refresh_from_db()
+        self.assertEqual((mine.current, hers.current), (175, 200))
+        self.assertEqual(get_or_create_fatigue_pool(self.sheet).physical_current, 0)
+        self.assertEqual(get_or_create_fatigue_pool(other).physical_current, 20)
 
     def test_unauthenticated_returns_403(self) -> None:
         """Unauthenticated requests should be rejected."""

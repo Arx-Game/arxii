@@ -40,6 +40,10 @@ _CATEGORY_DESCRIPTIONS = {
         "Percent change to the fatigue a crashout adds: a failed roll its player said is "
         "about a goal, a like or a hang-up."
     ),
+    "fatigue_regain": (
+        "Percent change to the fatigue one pool gets back: at the regain every 8 "
+        "in-character hours and at a wipe by Sleep or Rest. A condition can carry it too."
+    ),
 }
 
 

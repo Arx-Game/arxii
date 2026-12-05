@@ -65,8 +65,7 @@ class CharacterVitalsViewTests(APITestCase):
             self.assertIn("capacity", response.data["fatigue"][cat])
             self.assertIn("percentage", response.data["fatigue"][cat])
             self.assertIn("zone", response.data["fatigue"][cat])
-        self.assertIn("well_rested", response.data["fatigue"])
-        self.assertIn("rested_today", response.data["fatigue"])
+        self.assertEqual(set(response.data["fatigue"]), {"physical", "social", "mental"})
 
     def test_staff_sees_other_character(self) -> None:
         self.client.force_authenticate(user=self.staff_account)

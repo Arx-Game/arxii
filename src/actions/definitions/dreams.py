@@ -17,6 +17,10 @@ class SleepAction(Action):
     but voluntary). Sleep alone is rest: the character's perception relocates
     to the dream space only while she also holds a condition marked as opening
     the dream side (#5381, ``perceives_dreamside()``).
+
+    The first Sleep of an in-character day wipes fatigue, when the character
+    is not in a fight (#5381, ``world.fatigue.services.wipe_fatigue_on_sleep``).
+    Any other Sleep only sleeps.
     """
 
     key: str = "sleep"
@@ -35,6 +39,7 @@ class SleepAction(Action):
 
         from world.conditions.models import ConditionTemplate  # noqa: PLC0415
         from world.conditions.services import apply_condition  # noqa: PLC0415
+        from world.fatigue.services import wipe_fatigue_on_sleep  # noqa: PLC0415
         from world.vitals.constants import SLEEPING_CONDITION_NAME  # noqa: PLC0415
 
         try:
@@ -52,6 +57,7 @@ class SleepAction(Action):
             )
 
         apply_condition(target=actor, condition=template)
+        wipe_fatigue_on_sleep(sheet)
         return ActionResult(success=True, message="You drift into sleep...")
 
 

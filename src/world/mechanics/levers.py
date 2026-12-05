@@ -13,6 +13,8 @@ reveries (#5381, read in ``world.quirks.services``): the most a character holds,
 likes, hang-ups and goals each pay in a game week. Two belong to a check about a like or a
 hang-up and one to the crashout (#5381, read in ``world.quirks.check_context``): the
 difficulty tiers such a check is harder or easier, and the percent of a crashout's fatigue.
+Three belong to fatigue recovery (#5381, read in ``world.fatigue.services``): the percent
+more or less of what each fatigue pool gets back.
 Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier
@@ -49,6 +51,8 @@ from world.mechanics.constants import (
     DISGUISE_SIGHT_TARGET_NAMES,
     FATIGUE_COST_CATEGORY_NAME,
     FATIGUE_COST_TARGET_NAME,
+    FATIGUE_POOL_TARGET_NAMES,
+    FATIGUE_REGAIN_CATEGORY_NAME,
     GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
     GOAL_POINTS_CATEGORY_NAME,
     GOAL_POINTS_FLAT_BONUS_TARGET_NAME,
@@ -156,6 +160,14 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME): LeverReading(
         "fatigue from a crashout", ReadsAs.PERCENT
     ),
+    # Fatigue recovery by pool (#5381), read in ``world.fatigue.services``. Plain readings;
+    # the owner has not ruled on the words.
+    **{
+        (FATIGUE_REGAIN_CATEGORY_NAME, pool): LeverReading(
+            f"{pool} fatigue regained", ReadsAs.PERCENT
+        )
+        for pool in FATIGUE_POOL_TARGET_NAMES
+    },
 }
 
 # Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with
@@ -212,6 +224,39 @@ def lever_total(sheet: CharacterSheet, category_name: str, target_name: str) -> 
     if target is None:
         return 0
     return get_modifier_total(sheet, target)
+
+
+def lever_targets(category_name: str, target_names: Sequence[str]) -> dict[str, ModifierTarget]:
+    """The authored targets among ``target_names`` in one lever category, by name; one query.
+
+    For a reader that asks about several targets of one category at once (the three fatigue
+    pools, #5381) or that reads one target in two ways. A name staff have not authored is
+    absent, and its lever reads as 0.
+    """
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+
+    return {
+        target.name: target
+        for target in ModifierTarget.objects.filter(
+            category__name=category_name, name__in=list(target_names)
+        )
+    }
+
+
+def lever_totals(
+    sheet: CharacterSheet, category_name: str, target_names: Sequence[str]
+) -> dict[str, int]:
+    """``lever_total`` for several targets of one category, finding them in one query.
+
+    Every name asked about is a key; one staff have not authored reads as 0.
+    """
+    from world.mechanics.services import get_modifier_total  # noqa: PLC0415
+
+    targets = lever_targets(category_name, target_names)
+    return {
+        name: get_modifier_total(sheet, targets[name]) if name in targets else 0
+        for name in target_names
+    }
 
 
 def self_teaching_granted(sheet: CharacterSheet) -> bool:

@@ -141,7 +141,6 @@ class SceneFinishVowDimTests(TestCase):
 
         with (
             patch("world.scenes.scene_admin_services.on_scene_finished"),
-            patch("world.scenes.scene_admin_services.process_deferred_fatigue_resets"),
             patch("world.scenes.scene_admin_services.broadcast_scene_message"),
         ):
             finish_scene_full(scene)

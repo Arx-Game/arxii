@@ -1,7 +1,7 @@
 """Telnet face of the fatigue-rest action (#1491).
 
 Thin command: parses no args and delegates directly to the REGISTRY
-``RestAction`` so telnet players can spend AP to become Well-Rested.
+``RestAction`` so telnet players can spend AP to wipe their fatigue (#5381).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from commands.command import ArxCommand
 
 
 class CmdRest(ArxCommand):
-    """Spend AP to rest, gaining Well-Rested for the next dawn reset.
+    """Spend AP to rest, which wipes your fatigue.
 
     Usage:
       rest

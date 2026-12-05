@@ -278,7 +278,8 @@ def seed_pool_and_cap_lanes() -> None:
     Each row is the lane's per-level number times the level, so a moved rule reads the value
     it had as a coefficient. Create-if-missing, so a staff retune survives a re-seed. The
     ``FatigueConfig`` singleton is written from its shipped stat terms: 10 per 10 points of
-    the endurance stat, 3 per 10 of willpower, well rested at 150 percent.
+    the endurance stat, 3 per 10 of willpower, 30 percent of capacity regained every 8
+    in-character hours, and 25 action points for a Rest.
     """
     for lane, per_level in _POOL_LANE_PER_LEVEL:
         for level in _LEVELS:
@@ -287,7 +288,12 @@ def seed_pool_and_cap_lanes() -> None:
             )
     FatigueConfig.objects.get_or_create(
         pk=FATIGUE_SINGLETON_PK,
-        defaults={"stat_multiplier": 10, "willpower_multiplier": 3, "well_rested_percent": 150},
+        defaults={
+            "stat_multiplier": 10,
+            "willpower_multiplier": 3,
+            "regain_percent": 30,
+            "rest_ap_cost": 25,
+        },
     )
 
 

@@ -555,8 +555,8 @@ def _settings_rows(  # noqa: PLR0913 - one argument per config row the table rep
         if fatigue is None
         else (
             f"stat ×{fatigue.stat_multiplier} · willpower "
-            f"×{fatigue.willpower_multiplier} · well rested "
-            f"{fatigue.well_rested_percent}%"
+            f"×{fatigue.willpower_multiplier} · regain "
+            f"{fatigue.regain_percent}% · rest {fatigue.rest_ap_cost} AP"
         )
     )
     backfire_text = (

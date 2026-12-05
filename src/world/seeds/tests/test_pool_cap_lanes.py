@@ -89,6 +89,11 @@ class PoolCapLaneSeedTests(TestCase):
     def test_the_fatigue_config_row_is_the_shipped_terms(self) -> None:
         config = FatigueConfig.objects.get(pk=1)
         self.assertEqual(
-            (config.stat_multiplier, config.willpower_multiplier, config.well_rested_percent),
-            (10, 3, 150),
+            (
+                config.stat_multiplier,
+                config.willpower_multiplier,
+                config.regain_percent,
+                config.rest_ap_cost,
+            ),
+            (10, 3, 30, 25),
         )

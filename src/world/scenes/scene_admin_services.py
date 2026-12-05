@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 
-from world.fatigue.tasks import process_deferred_fatigue_resets
 from world.progression.services.scene_rewards import on_scene_finished
 from world.scenes.clock_services import close_scene_clocks
 from world.scenes.constants import SceneAction, SceneClockClosedReason
@@ -167,26 +166,24 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
     4. Clear ``scene.running_beat`` if set (#3425) — the session-prep run pointer
        ``RunBeatAction`` wrote only lives for the scene's duration.
     5. ``on_scene_finished(scene)`` — awards scene-completion progression rewards.
-    6. ``process_deferred_fatigue_resets`` — drains any pending fatigue-reset
-       tasks for all participant accounts.
-    7. Teardowns, when ``scene.location`` is set (#2019/#2209/#3002):
+    6. Teardowns, when ``scene.location`` is set (#2019/#2209/#3002):
        ``teardown_conjured_obstacles``, ``teardown_ramparts``, and
        ``teardown_conjured_hazards`` (disarms any Trap the scene's room holds
        whose ``created_by_sheet`` is set, i.e. a GM-placed trap rather than a
        staff-authored one).
-    8. Engagement revalidation, when ``scene.location`` is set (#2051):
+    7. Engagement revalidation, when ``scene.location`` is set (#2051):
        ``invalidate_active_scene_cache`` busts the room's in-memory active-scene
        cache, then ``revalidate_engagements`` re-checks each occupant's engaged
        covenant roles (Durance vows tied to co-presence may dim once the scene
        is gone).
-    9. ``clear_queue_on_scene_finish(scene)`` (#2356), when ``scene.location`` is
+    8. ``clear_queue_on_scene_finish(scene)`` (#2356), when ``scene.location`` is
        set — closes any active speaker queue for the room.
-    10. ``expire_scene_scoped_conditions`` (#2514) — clears scene-scoped
-        conditions (social moods, etc.) for all participants.
-    11. ``release_won_over_npcs_in_room(scene.location)`` (Decision 19), when
+    9. ``expire_scene_scoped_conditions`` (#2514) — clears scene-scoped
+       conditions (social moods, etc.) for all participants.
+    10. ``release_won_over_npcs_in_room(scene.location)`` (Decision 19), when
         ``scene.location`` is set — a still-open charmed-nameless bind window
         closes at scene end (R3).
-    12. ``broadcast_scene_message(scene, SceneAction.END)`` - pushes the END
+    11. ``broadcast_scene_message(scene, SceneAction.END)`` - pushes the END
         event over the scene's WebSocket channel.
 
     ``by_account`` is accepted for call-site symmetry (so both the web viewset
@@ -220,8 +217,6 @@ def finish_scene_full(scene: Scene, by_account: AccountDB | None = None) -> None
         scene.running_beat = None
         scene.save(update_fields=["running_beat"])
     on_scene_finished(scene)
-    participant_account_ids = set(scene.participations.values_list("account_id", flat=True))
-    process_deferred_fatigue_resets(participant_account_ids)
 
     # #2019/#2209/#3002: scene end tears down conjured obstacles, living-barrier
     # ramparts and conjured or GM-placed zone hazards in the scene's room. All

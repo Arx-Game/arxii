@@ -1,8 +1,8 @@
 """Fatigue-related player actions.
 
-``RestAction`` is the single ``action.run()`` seam for the daily rest command:
-spend AP to gain ``well_rested`` for the next dawn reset. Shared by telnet
-``CmdRest`` and the web ``RestView``.
+``RestAction`` is the single ``action.run()`` seam for the rest command: spend
+action points to wipe fatigue (#5381). Shared by telnet ``CmdRest`` and the web
+``RestView``.
 """
 
 from __future__ import annotations
@@ -52,12 +52,12 @@ class CanRestPrerequisite(Prerequisite):
 
 @dataclass
 class RestAction(Action):
-    """Spend AP to rest, gaining well_rested for the next dawn reset.
+    """Spend action points to rest, which wipes fatigue (#5381).
 
     The action resolves the actor's character sheet, checks that they are not
     in combat and are at their own home, and delegates to
-    ``world.fatigue.services.rest``. Failure reasons (not at home, in combat,
-    already rested today, insufficient AP, missing sheet) are returned as a
+    ``world.fatigue.services.rest``. Rest has no daily limit. Failure reasons
+    (not at home, in combat, insufficient AP, missing sheet) are returned as a
     failure :class:`~actions.types.ActionResult` so both telnet and web
     surfaces share the same messages and behavior.
     """

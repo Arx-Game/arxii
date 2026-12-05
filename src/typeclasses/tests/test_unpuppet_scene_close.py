@@ -39,7 +39,6 @@ class UnpuppetFinishesEmptySceneTests(TestCase):
         #4336) relocates for real."""
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             self.character.at_post_unpuppet()
@@ -57,7 +56,6 @@ class UnpuppetFinishesEmptySceneTests(TestCase):
 
         with (
             mock.patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            mock.patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             self.character.at_post_unpuppet()

@@ -91,6 +91,18 @@ COMFORT_CATEGORY_NAME = "comfort"
 COMFORT_TARGET_NAME = "comfort"
 FATIGUE_COST_CATEGORY_NAME = "fatigue_cost"
 FATIGUE_COST_TARGET_NAME = "fatigue_cost"
+# Fatigue by pool (#5381). A target named for one fatigue pool belongs to that pool alone.
+# The names are the ``ActionCategory`` values (``actions.constants``), spelled here and not
+# imported, as the disguise kinds below are, so this module keeps importing only the checks
+# constants; ``world.fatigue.tests.test_recovery`` checks the two stay the same.
+FATIGUE_POOL_TARGET_NAMES: tuple[str, ...] = ("physical", "social", "mental")
+# Regain (#5381 rulings 56 and 66): a percent more or less of what one pool gets back, at
+# the regain every 8 in-character hours and at a wipe by Sleep or Rest. Percentages add. A
+# card moves it through a distinction effect, and a condition through a
+# ``ConditionModifierEffect`` on the same target (Dismay's three levels cut mental regain
+# by 25, 50 and 100). Read in ``world.fatigue.services.fatigue_regain_percent``; a target
+# staff have not authored reads as 0.
+FATIGUE_REGAIN_CATEGORY_NAME = "fatigue_regain"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -149,6 +161,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME),
     (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME),
     (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME),
+    *((FATIGUE_REGAIN_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
 )
 
 # ModifierSource.source_type return values
