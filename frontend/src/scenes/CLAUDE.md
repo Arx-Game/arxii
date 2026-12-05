@@ -39,6 +39,27 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   Struck through with "Reward undone by the scene's GM" or "by staff" once undone; "Undo reward"
   (`useUndoResonanceGrant`, `POST /api/magic/resonance-grants/<id>/undo/`) shows only where `can_undo` is
   true and the line is not read-only. Mounted by `PoseUnit` after the prose.
+- **The Context of a roll** (#5381, `frontend/src/quirks/`): `components/CheckContext.tsx` is the one
+  menu every roll set-up mounts. It reads the active character's own active goals
+  (`GET /api/goals/my-goals/`), likes and hang-ups (`GET /api/quirks/my-quirks/`) and reveries
+  (`GET /api/quirks/reveries/`), and offers one goal, one quirk under Likes and Hang-ups, and one
+  "Reverie" checkbox with held/limit, disabled at 0 held. It shows no select it has no rows for, and
+  nothing at all for a character with no entries, no reverie held and no control from the set-up. A
+  set-up places its own controls for the same roll in it as children (`ContextField`: "Effort",
+  "Thread"). What goes out is `checkContextFields(draft)` (`tag_goal_id`, `tag_quirk_id`,
+  `spend_reverie`, each only when set), or `entryTagFields(draft)` for a pose with no roll. Mounted by
+  `ActionPanel` (at the top with the effort, closed; and in the cast card with the thread pull, open),
+  `SelfCheckPanel`, the mission `BeatCard`, the combat `ActionDeclarationCard` (focused slot, beside
+  the pull) and the composer (`CommandInput`, with the resonance mark, `rolls` only while an action is
+  attached). The persona menu's own actions dispatch at once and carry no Context. A social action sends
+  no thread pull from the web yet, though the server takes one.
+- **`quirks/components/CheckContextChips.tsx`** (#5381): the chips of a tagged roll, "Goal: <name>",
+  "Like: <name>", "Hang-up: <name>" and "Reverie", drawn by `PoseUnit` beside the check lines from the
+  row's `check_context`. It draws what the server sent this viewer and works nothing out: the server
+  sends the tags to the entry's own player and staff, the reverie to the roller, the scene's GM and
+  staff, and null to everyone else. A live frame never carries the field, so `handleInteractionPayload`
+  reads a live row with a roll again (`refreshSceneFeedRow`) for its roller's own session and for a
+  staff account, and the composer reads its own pose again once a tagged pose lands.
 - **`EndorsementControl.tsx`** (#5327): for `kind='pose'` the Endorse menu lists every resonance from the
   resonance catalog under its affinity name (never `endorsable_resonances`, which entry and style
   endorsements still use). A pick on a pose that named no resonance waits for the poser: the endorser
