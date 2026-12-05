@@ -1,0 +1,438 @@
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test, expect, type Page, type Route } from '@playwright/test';
+import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHarness';
+
+/**
+ * Review evidence for #5381, demo screens 2 and 3, on the production bundle with every
+ * `/api/**` call answered by fixtures shaped like the serializers and the socket mocked.
+ *
+ * Screen 2: a roll's set-up holds one Context menu with a goal, a like or a hang-up and one
+ * "Reverie" checkbox reading held/limit. It is shown here on the scene action panel, and on
+ * the composer with an action attached to a pose. What is expected of the request comes from
+ * the server's three fields (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`).
+ *
+ * Screen 3: the same feed row as three kinds of reader. The fixtures are the three payloads
+ * `world.quirks.readers.check_context_payload` sends: nothing to another player, the tags and
+ * the reverie to staff, and the same with the record's id to the roll's own player.
+ *
+ * The harness plays "Tehom", so the roll's own player is Tehom here where the demo names
+ * Kathryn; the other two readers watch Kathryn's roll. Run it with an output folder of its
+ * own, so the pictures of the other review specs are not cleared:
+ * `pnpm exec playwright test e2e/evidence/roll-context-5381.spec.ts --output <a scratch folder>`.
+ */
+const here = path.dirname(fileURLToPath(import.meta.url));
+const shot = (name: string) =>
+  path.join(here, '..', '..', 'test-results', 'roll-context-5381', name);
+
+const SIZES = [
+  { width: 1366, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+const THEMES = ['light', 'dark'] as const;
+
+const GOALS = {
+  goals: [
+    {
+      id: 3,
+      title: 'Win the summer tourney',
+      description: '',
+      horizon: 'short_term',
+      ordinal: 1,
+      points: 10,
+      status: 'active',
+      completed_at: null,
+      updated_at: '2026-12-01T00:00:00Z',
+    },
+    {
+      id: 4,
+      title: 'Outshine her mother',
+      description: '',
+      horizon: 'long_term',
+      ordinal: 1,
+      points: 20,
+      status: 'active',
+      completed_at: null,
+      updated_at: '2026-12-01T00:00:00Z',
+    },
+  ],
+  points_used: 30,
+  points_total: 30,
+  points_remaining: 0,
+  point_limit: 30,
+};
+
+const quirk = (id: number, kind: 'like' | 'hang_up', name: string) => ({
+  id,
+  kind,
+  name,
+  description: '',
+  status: 'active',
+  visibility: 'private',
+  is_shareable: false,
+  public_reach: '',
+  secret_level: null,
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+});
+const QUIRKS = {
+  quirks: [
+    quirk(11, 'like', 'Risking herself'),
+    quirk(12, 'like', 'A crowd watching'),
+    quirk(13, 'hang_up', 'Taking the bait'),
+    quirk(14, 'hang_up', 'Being told to wait'),
+  ],
+};
+
+const INTIMIDATE = {
+  backend: 'registry',
+  display_name: 'Intimidate',
+  description: '',
+  check_card: {
+    check_name: 'Intimidation',
+    difficulty_word: 'Normal',
+    rank_gap: 0,
+    can_kill: false,
+    results: [
+      { success_level: 1, name: 'Success', chance_percent: 55, can_kill: false, outcomes: [] },
+      { success_level: -1, name: 'Failure', chance_percent: 45, can_kill: false, outcomes: [] },
+    ],
+    modifiers: [],
+  },
+  prerequisite_met: true,
+  prerequisite_reasons: [],
+  check_type: { id: 1, name: 'Intimidation' },
+  action_template: null,
+  ref: {
+    backend: 'registry',
+    challenge_instance_id: null,
+    approach_id: null,
+    technique_id: null,
+    registry_key: 'intimidate',
+  },
+  target_spec: {
+    kind: 'persona',
+    cardinality: 'single',
+    filters: { in_same_scene: true, exclude_self: true, must_be_conscious: false },
+  },
+  enhancements: [],
+  strain: null,
+};
+
+const SCENE = {
+  id: 1,
+  name: 'Evening in the courtyard',
+  description: '',
+  date_started: '2026-12-05T12:00:00Z',
+  location: null,
+  participants: [
+    { id: CHARACTER.active_persona_id, name: CHARACTER.name },
+    { id: 99, name: 'Ser Aldric' },
+  ],
+  is_active: true,
+  is_owner: false,
+  is_ephemeral: false,
+};
+
+const TAGS = [
+  { entry_kind: 'goal', id: 3, name: 'Win the summer tourney' },
+  { entry_kind: 'hang_up', id: 13, name: 'Taking the bait' },
+];
+
+type Reader = 'bystander' | 'staff' | 'own';
+
+/** The pose and the result row of one tagged roll, as the server sends them to `reader`. */
+function feedRows(reader: Reader) {
+  const roller =
+    reader === 'own'
+      ? { id: CHARACTER.active_persona_id, name: CHARACTER.name }
+      : { id: 55, name: 'Kathryn' };
+  const when = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  const row = {
+    persona: { ...roller, thumbnail_url: null },
+    visibility: 'default',
+    scene: 1,
+    reactions: [],
+    is_favorited: false,
+    place: null,
+    place_name: null,
+    receiver_persona_ids: [],
+    action_links: [],
+    pose_kind: 'standard',
+    endorsee_sheet_id: 40,
+    endorsable_resonances: [],
+    pose_endorsers: [],
+    my_pose_endorsement: null,
+    entry_endorsers: [],
+    entry_endorsed_by_me: false,
+    act_marks: [],
+    pending_picks: [],
+  };
+  const context: Record<Reader, unknown> = {
+    bystander: null,
+    staff: { tagged_check_id: null, tags: TAGS, reverie_spent: true },
+    own: { tagged_check_id: 91, tags: TAGS, reverie_spent: true },
+  };
+  const pose = `${roller.name} sets her cup down very carefully. "Say that again," she says, already standing.`;
+  return [
+    {
+      ...row,
+      id: 901,
+      mode: 'action',
+      content: `${roller.name} attempts to intimidate Ser Aldric: Failure`,
+      timestamp: when(9),
+      target_persona_ids: [99],
+      check_lines: [
+        {
+          outcome_id: 31,
+          roller_persona_id: roller.id,
+          roller_name: roller.name,
+          check_name: 'Intimidation',
+          difficulty_word: 'Normal',
+          rank_gap: 0,
+          success_level: -1,
+          success_level_name: 'Failure',
+          outcome_label: '',
+          can_kill: false,
+          is_critical: false,
+        },
+      ],
+      check_context: context[reader],
+    },
+    {
+      ...row,
+      id: 900,
+      mode: 'pose',
+      content: pose,
+      line: pose,
+      timestamp: when(10),
+      target_persona_ids: [],
+      check_lines: [],
+      check_context: null,
+    },
+  ];
+}
+
+interface Sent {
+  actionRequests: Record<string, unknown>[];
+  poses: Record<string, unknown>[];
+}
+
+/**
+ * Reaches the scene on `/game` with the fixtures above, then sets the screen to `at`; records
+ * what the page posts. The session is reached on a wide screen because the harness waits for
+ * a status word the header hides on a phone.
+ */
+async function openScene(
+  page: Page,
+  theme: (typeof THEMES)[number],
+  at: (typeof SIZES)[number],
+  options: { reader?: Reader } = {}
+): Promise<Sent> {
+  const sent: Sent = { actionRequests: [], poses: [] };
+  await page.addInitScript((value) => window.localStorage.setItem('theme', value), theme);
+  await mockRestRoutes(page, { staff: options.reader === 'staff' });
+  await page.route('**/api/**', async (route: Route) => {
+    const url = new URL(route.request().url());
+    const p = url.pathname;
+    const method = route.request().method();
+    if (p === `/api/actions/characters/${CHARACTER.character_id}/available/`) {
+      await route.fulfill({
+        json: { count: 1, next: null, previous: null, results: [INTIMIDATE] },
+      });
+    } else if (p === '/api/scenes/1/') {
+      await route.fulfill({ json: SCENE });
+    } else if (p === '/api/goals/my-goals/') {
+      await route.fulfill({ json: GOALS });
+    } else if (p === '/api/quirks/my-quirks/') {
+      await route.fulfill({ json: QUIRKS });
+    } else if (p === '/api/quirks/reveries/') {
+      await route.fulfill({ json: { held: 2, limit: 7 } });
+    } else if (p === '/api/action-requests/castable-techniques/') {
+      await route.fulfill({ json: [] });
+    } else if (p === '/api/action-requests/' && method === 'POST') {
+      sent.actionRequests.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({ json: { id: 5, status: 'pending' } });
+    } else if (p === '/api/action-requests/') {
+      await route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } });
+    } else if (p === '/api/interactions/submit-pose/' && method === 'POST') {
+      sent.poses.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({ json: { id: 950 } });
+    } else if (p === '/api/interactions/' && url.searchParams.get('mode') === null) {
+      const results = options.reader ? feedRows(options.reader) : [];
+      await route.fulfill({ json: { results, next: null } });
+    } else {
+      await route.fallback();
+    }
+  });
+  await page.setViewportSize(SIZES[0]);
+  await reachReadySession(page);
+  await page.setViewportSize(at);
+  return sent;
+}
+
+const panelOf = (page: Page) => page.locator('[data-radix-popper-content-wrapper] > *').first();
+
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test.describe('The Context of a roll and what the feed shows of it (#5381)', () => {
+  for (const theme of THEMES) {
+    for (const at of SIZES) {
+      test(`${theme} at ${at.width}px: the scene action panel with Context open`, async ({
+        page,
+      }) => {
+        const sent = await openScene(page, theme, at);
+
+        await page.locator('.play-action-fab button').first().click();
+        const panel = panelOf(page);
+        await expect(panel.getByText('Actions', { exact: true })).toBeVisible();
+        await panel.getByRole('button', { name: 'Context' }).click();
+
+        // One goal select, one quirk select under Likes and Hang-ups, one Reverie checkbox.
+        const goal = panel.getByRole('combobox', { name: 'Goal' });
+        await expect(goal.locator('option')).toHaveText([
+          'None',
+          'Short term 1: Win the summer tourney',
+          'Long term 1: Outshine her mother',
+        ]);
+        const quirkSelect = panel.getByRole('combobox', { name: 'Quirk' });
+        await expect(quirkSelect.locator('optgroup')).toHaveCount(2);
+        expect(
+          await quirkSelect
+            .locator('optgroup')
+            .evaluateAll((groups) => groups.map((group) => group.getAttribute('label')))
+        ).toEqual(['Likes', 'Hang-ups']);
+        await expect(panel.getByRole('checkbox', { name: 'Reverie' })).toHaveCount(1);
+        await expect(panel.getByTestId('check-context-reveries')).toHaveText('2/7');
+        // Effort sits in the same menu, and the actor sets no difficulty.
+        await expect(panel.getByRole('combobox', { name: 'Effort level' })).toBeVisible();
+        await expect(panel.getByLabel('Difficulty')).toHaveCount(0);
+
+        await goal.selectOption({ label: 'Short term 1: Win the summer tourney' });
+        await quirkSelect.selectOption({ label: 'Taking the bait' });
+        await panel.getByRole('checkbox', { name: 'Reverie' }).check();
+
+        // A rule reaches the menu: it is a bordered box, and its selects are bordered too.
+        const border = (testId: string) =>
+          panel.getByTestId(testId).evaluate((el) => getComputedStyle(el).borderTopWidth);
+        expect(await border('check-context')).toBe('1px');
+        expect(await border('check-context-goal')).toBe('1px');
+
+        // The panel stays inside the screen with the Context open.
+        const box = await panel.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(at.width);
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(at.height);
+        await expectNoSidewaysScroll(page);
+        await page.screenshot({ path: shot(`panel-context-${theme}-${at.width}.png`) });
+
+        // The action, then the target, and the request carries the three fields.
+        await panel.getByRole('button', { name: /Intimidate/ }).click();
+        await expect(page.locator('p', { hasText: 'Select target' })).toBeVisible();
+        await page.screenshot({ path: shot(`panel-target-${theme}-${at.width}.png`) });
+        await page.getByRole('button', { name: 'Ser Aldric' }).click();
+        await expect.poll(() => sent.actionRequests.length).toBe(1);
+        expect(sent.actionRequests[0]).toMatchObject({
+          scene: 1,
+          action_key: 'intimidate',
+          target_persona: 99,
+          tag_goal_id: 3,
+          tag_quirk_id: 13,
+          spend_reverie: true,
+        });
+      });
+
+      test(`${theme} at ${at.width}px: an action attached to a pose, with Context open`, async ({
+        page,
+      }) => {
+        const sent = await openScene(page, theme, at);
+
+        await page.getByRole('button', { name: 'Attach action' }).click();
+        await page.getByRole('button', { name: 'Intimidate' }).click();
+        await expect(page.getByRole('button', { name: 'Detach action' })).toBeVisible();
+        const composer = page.locator('.play-composer-safe');
+        await composer
+          .getByRole('textbox')
+          .fill('sets her cup down very carefully. "Say that again," she says, already standing.');
+        await composer.getByRole('button', { name: 'Context' }).click();
+        await composer
+          .getByRole('combobox', { name: 'Goal' })
+          .selectOption({ label: 'Short term 1: Win the summer tourney' });
+        await composer
+          .getByRole('combobox', { name: 'Quirk' })
+          .selectOption({ label: 'Taking the bait' });
+        // With a roll attached the reverie is offered; a pose alone has none.
+        await composer.getByRole('checkbox', { name: 'Reverie' }).check();
+        await expect(composer.getByTestId('check-context-reveries')).toHaveText('2/7');
+        await expectNoSidewaysScroll(page);
+        await page.screenshot({ path: shot(`composer-context-${theme}-${at.width}.png`) });
+
+        await composer.getByRole('textbox').press('Enter');
+        await expect.poll(() => sent.poses.length).toBe(1);
+        await expect.poll(() => sent.actionRequests.length).toBe(1);
+        // The roll is recorded once: the three fields go with the action, none with the pose.
+        expect(sent.poses[0]).not.toHaveProperty('tag_goal_id');
+        expect(sent.poses[0]).not.toHaveProperty('tag_quirk_id');
+        expect(sent.actionRequests[0]).toMatchObject({
+          action_key: 'intimidate',
+          tag_goal_id: 3,
+          tag_quirk_id: 13,
+          spend_reverie: true,
+        });
+      });
+
+      test(`${theme} at ${at.width}px: the same feed row as three kinds of reader`, async ({
+        browser,
+      }) => {
+        const colours: Record<string, string> = {};
+        for (const reader of ['bystander', 'staff', 'own'] as const) {
+          const context = await browser.newContext({ hasTouch: true });
+          const page = await context.newPage();
+          await openScene(page, theme, at, { reader });
+
+          const line = page.getByTestId('check-line');
+          await expect(line).toHaveCount(1, { timeout: 15000 });
+          // Everyone reads the result.
+          await expect(line).toContainText('Intimidation');
+          await expect(line).toContainText('Failure');
+          const chips = page.getByTestId('check-context-chips');
+          if (reader === 'bystander') {
+            // Another player reads the result alone: no tag, no reverie mark.
+            await expect(chips).toHaveCount(0);
+            await expect(page.getByText(/Goal:|Hang-up:/)).toHaveCount(0);
+          } else {
+            await expect(chips.getByTestId('check-context-tag-goal')).toHaveText(
+              'Goal: Win the summer tourney'
+            );
+            await expect(chips.getByTestId('check-context-tag-hang_up')).toHaveText(
+              'Hang-up: Taking the bait'
+            );
+            const reverie = chips.getByTestId('check-context-reverie-spent');
+            await expect(reverie).toHaveText('Reverie');
+            // A rule reaches the chips: the reverie mark is not the colour of a tag.
+            colours[reader] = await reverie.evaluate((el) => getComputedStyle(el).color);
+            const tagColour = await chips
+              .getByTestId('check-context-tag-goal')
+              .evaluate((el) => getComputedStyle(el).color);
+            expect(colours[reader]).not.toBe(tagColour);
+            // The chips sit on the row of the roll, at the height of its result or under it.
+            const lineBox = await line.boundingBox();
+            const chipBox = await chips.boundingBox();
+            expect(chipBox!.y).toBeGreaterThanOrEqual(lineBox!.y - 1);
+          }
+          await expectNoSidewaysScroll(page);
+          await line.scrollIntoViewIfNeeded();
+          await page.screenshot({ path: shot(`feed-${reader}-${theme}-${at.width}.png`) });
+          await context.close();
+        }
+      });
+    }
+  }
+});
