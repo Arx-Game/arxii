@@ -92,6 +92,24 @@ class ObservedConditionsAccessTests(APITestCase):
         neighbour = _played_sheet(account, self.room)
         self.assertEqual(self._names(self._read(account, neighbour)), ["Known Fever"])
 
+    def test_a_scar_he_reads_is_filled_in_and_not_named(self) -> None:
+        scar = ConditionTemplateFactory(
+            name="<seen scar>",
+            is_visible_to_others=True,
+            observer_description="{name} bears <seen eye>",
+        )
+        MagicalAlterationTemplateFactory(condition_template=scar)
+        ConditionInstanceFactory(target=self.sheet.character, condition=scar)
+        account = AccountFactory()
+        neighbour = _played_sheet(account, self.room)
+
+        response = self._read(account, neighbour)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        [row] = [row for row in response.data if row["name"] != "Known Fever"]
+        self.assertEqual(row["description"], f"{self.sheet.primary_persona.name} bears <seen eye>")
+        self.assertEqual((row["name"], row["category_name"]), ("", ""))
+
     def test_her_own_player_and_staff_read_all_of_it(self) -> None:
         both = ["<covered scar>", "Known Fever"]
         self.assertEqual(self._names(self._read(self.account, self.sheet)), both)
