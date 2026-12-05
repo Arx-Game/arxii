@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { GripVertical } from 'lucide-react';
 
@@ -9,6 +9,8 @@ import { TargetMenu } from '@/game/target-menu/TargetMenu';
 import type { VisibleWornItem } from '@/inventory/api';
 import { cn } from '@/lib/utils';
 
+import { CharacterLookView } from './CharacterLookView';
+import type { CharacterLook, SightChoice } from './lookData';
 import { useDraggable } from './useDraggable';
 import { NO_DESCRIPTION } from '@/components/ui/dialog';
 
@@ -22,7 +24,31 @@ export interface LookDialogProps {
   text: string;
   isLoading: boolean;
   visibleWornItems?: VisibleWornItem[];
-  onViewSheet: () => void;
+  /** The character's parts (#5403); without them the dialog draws `text`. */
+  look?: CharacterLook | null;
+  /** The sights the viewer can cast and then look again with. */
+  sights?: SightChoice[];
+  onLookWith?: (sight: SightChoice) => void;
+  /** A sight just cast: the line it answered and the status chips, until the look arrives. */
+  cast?: { message: string; chips: string[] } | null;
+  /** Omitted for a glance, which has no footer. */
+  onViewSheet?: () => void;
+}
+
+/** The line a cast sight answered and the status chips it raised. */
+function CastNote({ message, chips }: { message: string; chips: string[] }) {
+  return (
+    <div className="mb-2 space-y-2">
+      {message && <p className="italic">{message}</p>}
+      <ul className="flex flex-wrap gap-2">
+        {chips.map((chip) => (
+          <li key={chip} className="rounded-xl border px-2.5 py-0.5 text-xs font-semibold">
+            {chip}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /**
@@ -41,6 +67,10 @@ export function LookDialog({
   text,
   isLoading,
   visibleWornItems = [],
+  look = null,
+  sights = [],
+  onLookWith,
+  cast = null,
   onViewSheet,
 }: LookDialogProps) {
   const { offset, handleProps, reset } = useDraggable();
@@ -54,6 +84,56 @@ export function LookDialog({
     // while the dialog is closed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const worn =
+    visibleWornItems.length > 0 ? (
+      <section className="mt-3 border-t pt-3" aria-label="Visible worn items">
+        <h3 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Wearing</h3>
+        <ul className="space-y-1">
+          {visibleWornItems.map((item) => (
+            <li key={`${item.id}-${item.body_region}-${item.equipment_layer}`}>
+              <TargetMenu
+                partition={partition}
+                actorId={actorId}
+                target={
+                  item.owner_persona_id === undefined
+                    ? { kind: 'items', target_id: item.id }
+                    : {
+                        kind: 'items',
+                        target_id: item.id,
+                        owner_persona_id: item.owner_persona_id,
+                      }
+                }
+              >
+                <button type="button" className="text-left hover:underline">
+                  {item.display_name}{' '}
+                  <span className="text-muted-foreground">({item.body_region})</span>
+                </button>
+              </TargetMenu>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : undefined;
+
+  let body: ReactNode;
+  if (isLoading) {
+    body = (
+      <>
+        {cast && <CastNote message={cast.message} chips={cast.chips} />}
+        Looking…
+      </>
+    );
+  } else if (look) {
+    body = <CharacterLookView look={look} wearing={worn} />;
+  } else {
+    body = (
+      <>
+        <FormattedContent content={text} className="whitespace-pre-wrap" />
+        {worn}
+      </>
+    );
+  }
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange} modal={false}>
@@ -85,49 +165,26 @@ export function LookDialog({
               &times;
             </Dialog.Close>
           </div>
-          <div className="px-3 py-3 text-sm">
-            {isLoading ? (
-              'Looking…'
-            ) : (
-              <FormattedContent content={text} className="whitespace-pre-wrap" />
-            )}
-            {!isLoading && visibleWornItems.length > 0 ? (
-              <section className="mt-3 border-t pt-3" aria-label="Visible worn items">
-                <h3 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">
-                  Wearing
-                </h3>
-                <ul className="space-y-1">
-                  {visibleWornItems.map((item) => (
-                    <li key={`${item.id}-${item.body_region}-${item.equipment_layer}`}>
-                      <TargetMenu
-                        partition={partition}
-                        actorId={actorId}
-                        target={
-                          item.owner_persona_id === undefined
-                            ? { kind: 'items', target_id: item.id }
-                            : {
-                                kind: 'items',
-                                target_id: item.id,
-                                owner_persona_id: item.owner_persona_id,
-                              }
-                        }
-                      >
-                        <button type="button" className="text-left hover:underline">
-                          {item.display_name}{' '}
-                          <span className="text-muted-foreground">({item.body_region})</span>
-                        </button>
-                      </TargetMenu>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-          </div>
-          <div className="flex justify-end border-t px-3 py-2">
-            <Button variant="outline" size="sm" onClick={onViewSheet}>
-              View sheet
-            </Button>
-          </div>
+          <div className="px-3 py-3 text-sm">{body}</div>
+          {onViewSheet && (
+            <div className="flex flex-wrap justify-end gap-2 border-t px-3 py-2">
+              {onLookWith &&
+                !isLoading &&
+                sights.map((sight) => (
+                  <Button
+                    key={sight.technique_id}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onLookWith(sight)}
+                  >
+                    Look with {sight.name}
+                  </Button>
+                ))}
+              <Button variant="outline" size="sm" onClick={onViewSheet}>
+                View sheet
+              </Button>
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

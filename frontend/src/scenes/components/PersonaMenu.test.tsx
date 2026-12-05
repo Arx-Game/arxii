@@ -259,7 +259,7 @@ describe('PersonaMenu', () => {
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels.slice(0, 2)).toEqual(['Look', 'View sheet']);
+    expect(labels.slice(0, 3)).toEqual(['Look', 'Glance', 'View sheet']);
     expect(within(menu).getByRole('menuitem', { name: /Identify/ })).toHaveAttribute(
       'aria-disabled',
       'true'
@@ -625,7 +625,7 @@ describe('PersonaMenu', () => {
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels).toEqual(['Lookhow others see you', 'View sheet']);
+    expect(labels).toEqual(['Lookhow others see you', 'Glance', 'View sheet']);
   });
 
   it('does not show the "how others see you" hint or the "(you)" header suffix on a non-self menu', async () => {
