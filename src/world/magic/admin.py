@@ -4729,6 +4729,8 @@ class MagicalAlterationTemplateAdmin(admin.ModelAdmin):
         # A form field name, not a discriminator.
         if "sight_text" in form.changed_data:  # noqa: STRING_LITERAL
             condition = obj.condition_template
+            # No form is bound to the condition, so a failed save has to be told to keep it.
+            keep_for_this_admin_post(condition)
             condition.sight_text = form.cleaned_data["sight_text"]
             condition.save(update_fields=["sight_text"])
 
