@@ -1,9 +1,9 @@
 """Body markings (#2985): grant, removal, visibility, and reveal/cover state.
 
-Markings are features of a specific body (``FormMarking.form`` → ``CharacterForm``),
-so the render composition holds: a shapeshifted or disguised body presents ITS
-form's markings, never the real form's. Markings carry no visibility state of
-their own: the shared skin predicate decides
+Markings are features of a specific body (``FormMarking.form`` → ``CharacterForm``).
+A viewer reads the true form's markings, or a kit disguise's while one is worn
+(``appearance.presented_form``); a shapeshift does not change which show.
+Markings carry no visibility state of their own: the shared skin predicate decides
 (``world.items.services.appearance.covered_regions`` — a marking shows iff every
 worn layer at its region is see-through: exposing cut, sheer material, or worn
 open via the show verb). A persona or kit that says how it hides a marking keeps
