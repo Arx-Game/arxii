@@ -119,6 +119,24 @@ FATIGUE_CAPACITY_CATEGORY_NAME = "fatigue_capacity"
 # fashion are never scaled. An unauthored target reads as 0.
 GEAR_PERCENT_CATEGORY_NAME = "gear_percent"
 GEAR_PERCENT_TARGET_NAMES: tuple[str, ...] = ("allure", "majesty")
+# A social check made AGAINST the holder (#5381). ``social_defense`` holds three flat
+# numbers of difficulty tiers (``DIFFICULTY_BAND_STEP`` points each; a negative total makes
+# the check easier), read from the TARGET's cards in
+# ``world.checks.social_target.social_defense_tiers`` and added on top of the difficulty the
+# target's player set: ``tier`` on every social check against the holder (Painfully Naive
+# -1, Cynical +1), ``subtle_tier`` only when the action is subtle (Oblivious +1: a scene
+# action whose template defaults to a whisper, and the combat verbs Demoralize and Taunt),
+# ``trusted_tier`` only when the holder has a live thread anchored on their own relationship
+# toward the one acting (Trusting -2). A target with no sheet reads none of them.
+SOCIAL_DEFENSE_CATEGORY_NAME = "social_defense"
+SOCIAL_DEFENSE_TIER_TARGET_NAME = "tier"
+SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME = "subtle_tier"
+SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME = "trusted_tier"
+SOCIAL_DEFENSE_TARGET_NAMES: tuple[str, ...] = (
+    SOCIAL_DEFENSE_TIER_TARGET_NAME,
+    SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME,
+    SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME,
+)
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -181,6 +199,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     *((FATIGUE_REGAIN_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((FATIGUE_CAPACITY_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((GEAR_PERCENT_CATEGORY_NAME, name) for name in GEAR_PERCENT_TARGET_NAMES),
+    *((SOCIAL_DEFENSE_CATEGORY_NAME, name) for name in SOCIAL_DEFENSE_TARGET_NAMES),
 )
 
 # ModifierSource.source_type return values

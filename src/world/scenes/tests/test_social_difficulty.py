@@ -219,3 +219,56 @@ class NonSocialExploitableEasingTests(TestCase):
         )
         # No exploitable condition → raw difficulty, despite high affection.
         self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+
+
+class SubtleSceneActionTests(TestCase):
+    """A scene action is subtle when its template defaults to a whisper (#5381).
+
+    The spec's note on Oblivious: "A social action whose default is a whisper counts as
+    subtle however a player delivers it."
+
+    U-keep: a module test of what the scene path passes to the shared difficulty function;
+    the action's journey covers the roll.
+    """
+
+    BASE = 60
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        from world.character_sheets.factories import CharacterSheetFactory
+        from world.mechanics.constants import (
+            SOCIAL_DEFENSE_CATEGORY_NAME,
+            SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME,
+        )
+        from world.mechanics.test_helpers import grant_lever
+
+        cls.actor_sheet = CharacterSheetFactory()
+        cls.oblivious = CharacterSheetFactory()
+        grant_lever(
+            cls.oblivious, SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME, 1
+        )
+
+    def _graded(self, default_delivery: str) -> int:
+        from world.scenes.action_services import _graded_scene_difficulty
+
+        request = SimpleNamespace(
+            action_template=SimpleNamespace(check_type=None, default_delivery=default_delivery),
+            initiator_persona=SimpleNamespace(character_sheet=self.actor_sheet),
+        )
+        return _graded_scene_difficulty(
+            action_request=request,
+            target_persona=SimpleNamespace(character_sheet=self.oblivious),
+            base=self.BASE,
+            increment=0,
+        )
+
+    def test_a_whispered_action_is_one_tier_harder_against_oblivious(self) -> None:
+        from world.scenes.action_constants import DIFFICULTY_BAND_STEP, ActionDelivery
+
+        self.assertEqual(self._graded(ActionDelivery.WHISPER), self.BASE + DIFFICULTY_BAND_STEP)
+
+    def test_any_other_action_is_unchanged(self) -> None:
+        from world.scenes.action_constants import ActionDelivery
+
+        self.assertEqual(self._graded(ActionDelivery.POSE), self.BASE)
+        self.assertEqual(self._graded(ActionDelivery.TABLE_TALK), self.BASE)

@@ -79,6 +79,10 @@ from world.mechanics.constants import (
     REVERIE_LIKES_PER_WEEK_TARGET_NAME,
     SELF_TEACHING_CATEGORY_NAME,
     SELF_TEACHING_TARGET_NAME,
+    SOCIAL_DEFENSE_CATEGORY_NAME,
+    SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME,
+    SOCIAL_DEFENSE_TIER_TARGET_NAME,
+    SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME,
     TAGGED_CHECK_TIER_CATEGORY_NAME,
     TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME,
     TAGGED_CHECK_TIER_LIKE_TARGET_NAME,
@@ -188,6 +192,17 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
         (GEAR_PERCENT_CATEGORY_NAME, quality): LeverReading(f"{quality} from gear", ReadsAs.PERCENT)
         for quality in GEAR_PERCENT_TARGET_NAMES
     },
+    (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_TIER_TARGET_NAME): LeverReading(
+        "difficulty tiers on social checks against this character", ReadsAs.NUMBER
+    ),
+    (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_SUBTLE_TIER_TARGET_NAME): LeverReading(
+        "difficulty tiers on subtle social checks against this character", ReadsAs.NUMBER
+    ),
+    (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_TRUSTED_TIER_TARGET_NAME): LeverReading(
+        "difficulty tiers on social checks from someone this character has a "
+        "relationship thread with",
+        ReadsAs.NUMBER,
+    ),
 }
 
 # Every lever the code reads has words for a player; a lever added to ``LEVER_TARGETS`` with

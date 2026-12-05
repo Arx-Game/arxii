@@ -926,6 +926,9 @@ def _graded_scene_difficulty(
     development award and fatigue, or the NPC's passive medium effort) and passed in so the
     shared function does not recompute it. ``perceiver_sheet`` is deliberately not passed:
     scenes add the relationship-gated contributions at check-modifier time already.
+
+    The action is subtle (#5381, the target's ``subtle_tier`` card term) when its template
+    defaults to a whisper, however the player delivers it this time.
     """
     from world.checks.social_target import social_target_difficulty  # noqa: PLC0415
 
@@ -936,6 +939,7 @@ def _graded_scene_difficulty(
         check_type=template.check_type if template is not None else None,
         base_difficulty=base,
         resist_increment=increment,
+        subtle=template is not None and template.default_delivery == ActionDelivery.WHISPER,
     ).difficulty
 
 

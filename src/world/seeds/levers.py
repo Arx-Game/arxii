@@ -52,6 +52,11 @@ _CATEGORY_DESCRIPTIONS = {
         "Percent change to what worn crafted pieces give one quality (allure, majesty), "
         "on their summed total and rounded down. Cards and other bonuses are not scaled."
     ),
+    "social_defense": (
+        "Difficulty tiers added to a social check made against the character: on every "
+        "such check, only on a subtle one, or only from someone the character has a "
+        "relationship thread with. A negative total makes the check easier."
+    ),
 }
 
 
