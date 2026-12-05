@@ -8,9 +8,10 @@ The rule, from the spec's test seams:
 A character has real values, each a word nothing else uses. The body may be shapeshifted or
 temporarily changed. A generated face (the primary one or a mask, with or without a kit disguise
 at any concealment level) claims some details, describes some in its own words, says how it
-hides some features and has clothing over some. The read goes through the resolver and through
-the web sheet's appearance section. Which words must be absent is worked out here from the
-spec's rules, never by asking the code under test:
+hides some features, a marking or a Mage Scar, and has clothing over some. The read goes through
+the resolver, the web sheet's appearance section, and look and glance (their text and their web
+data). Which words must be absent is worked out here from the spec's rules, never by asking the
+code under test:
 
 - a mask's box is its own: a line it never filled reads unknown, so the real species, gender,
   age, height, pronouns, eyes, hair and skin never appear;
@@ -18,6 +19,8 @@ spec's rules, never by asking the code under test:
 - a kit disguise lays over the persona, so a line it fills replaces the real one;
 - a hidden or covered trait shows no value at all, and the strongest concealment shows none;
 - a changed body replaces the real value, and a form that says nothing about a trait leaves it;
+- a marking or scar the persona says how it hides is not shown, a kit disguise shows its own
+  markings in place of the body's, and the strongest concealment hides body scars;
 - a reveal never uncovers what only clothing covers, for a viewer with some details or for one
   who knows who is under the mask.
 """
@@ -25,13 +28,18 @@ spec's rules, never by asking the code under test:
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
+from actions.definitions.perception import GlanceAction, LookAction
 from core.testing import flush_test_caches
+from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory, GenderFactory
 from world.character_sheets.serializers import _build_appearance, get_character_sheet_queryset
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.forms.constants import MarkingKind
 from world.forms.factories import (
     CharacterFormFactory,
     CharacterFormStateFactory,
@@ -49,10 +57,12 @@ from world.forms.models import (
     FormType,
     HeightBand,
     HiddenFeature,
+    LookResult,
     TraitType,
 )
 from world.forms.services import apply_disguise, get_presented_appearance, switch_form
 from world.forms.services.appearance import presented_traits, resolve_appearance, shown_claims
+from world.forms.services.markings import grant_marking
 from world.forms.types import AppearanceReveal, trait_detail_key
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
@@ -61,6 +71,7 @@ from world.items.factories import (
     ItemTemplateFactory,
     TemplateSlotFactory,
 )
+from world.magic.factories import MagicalAlterationTemplateFactory
 from world.scenes.factories import PersonaFactory
 from world.species.factories import SpeciesFactory
 
@@ -72,6 +83,8 @@ REGIONS = {
 }
 FEATURE = "tail"
 REAL_AGE = 47
+MARKING = "Qmarkingz"
+SCAR = "Qscarz"
 # Every word that stands for a value of one trait.
 VALUE_KINDS = ("real", "claim", "kit", "words", "maskwords", "shift", "temp")
 
@@ -94,6 +107,9 @@ faces = st.fixed_dictionaries(
         "kit_lines": st.booleans(),
         # A shapeshift whose form may say nothing about some or all of the traits.
         "shapeshifted": st.booleans(),
+        # Whether the mask says how it hides the body's marking, and its Mage Scar.
+        "hides_marking": st.booleans(),
+        "hides_scar": st.booleans(),
         # The traits whose real value one viewer has turned up.
         "revealed": st.sets(st.sampled_from(list(REGIONS))),
         **dict.fromkeys(REGIONS, trait_faces),
@@ -205,9 +221,22 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
         sheet.character.equipped_items.invalidate()
 
         rows = _Rows(traits, options, species, genders, bands)
+        marking = grant_marking(
+            sheet, body_region=BodyRegion.NECK, kind=MarkingKind.values[0], name=MARKING
+        )
+        scar = MagicalAlterationTemplateFactory(
+            condition_template=ConditionTemplateFactory(
+                name="<scar>", is_visible_to_others=True, observer_description=SCAR
+            )
+        )
+        ConditionInstanceFactory(target=sheet.character, condition=scar.condition_template)
         self._change_body(sheet, face, rows)
         if face["masked"]:
-            self._wear_mask(sheet, face, rows)
+            mask = self._wear_mask(sheet, face, rows)
+            if face["hides_marking"]:
+                HiddenFeature.objects.create(box=mask, marking=marking, how="how")
+            if face["hides_scar"]:
+                HiddenFeature.objects.create(box=mask, scar_template=scar, how="how")
         if face["disguise"] is not None:
             self._wear_kit(sheet, face, rows)
         return sheet, rows
@@ -227,7 +256,7 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
                     character=sheet, trait=trait, option=rows.options[name]["temp"]
                 )
 
-    def _wear_mask(self, sheet, face: dict, rows: _Rows) -> None:
+    def _wear_mask(self, sheet, face: dict, rows: _Rows) -> DetailsBox:
         persona = PersonaFactory(character_sheet=sheet, name="Mask", is_fake_name=True)
         sheet.active_persona = persona
         sheet.save(update_fields=["active_persona"])
@@ -252,6 +281,7 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
                 )
             if choice.endswith("hidden"):
                 HiddenFeature.objects.create(box=box, trait=trait, how="how")
+        return box
 
     def _wear_kit(self, sheet, face: dict, rows: _Rows) -> None:
         kit = CharacterFormFactory(character=sheet, form_type=FormType.DISGUISE)
@@ -335,6 +365,46 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
             kinds.add("maskwords")
         return [_token(kind, name) for kind in sorted(kinds)]
 
+    def _look_and_glance(self, sheet) -> str:
+        """What a stranger in the room, who has passed no roll, is sent by look and glance."""
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        viewer = CharacterSheetFactory()
+        for character in (viewer.character, sheet.character):
+            character.location = room
+            character.save()
+        sent: list[str] = []
+        for action in (LookAction(), GlanceAction()):
+            result = action.run(viewer.character, target=sheet.character)
+            self.assertTrue(result.success, result.message)
+            sent += [result.message, json.dumps(result.data)]
+            sent += [
+                f"{line['label']}|{line['value']}|{line['real']}|"
+                for line in result.data["character_look"]["box"]
+            ]
+        # With no Perception check set up, nothing was rolled, so nothing was passed.
+        self.assertFalse(LookResult.objects.exists())
+        return "\n".join(sent)
+
+    def _check_look_and_glance(self, sheet, face: dict) -> None:
+        sent = self._look_and_glance(sheet)
+        forbidden = self._forbidden_fields(face)
+        if f"|{REAL_AGE}|" in forbidden:
+            forbidden += [f"Age: {REAL_AGE}", f"({REAL_AGE})"]
+        for name in REGIONS:
+            forbidden += self._forbidden_trait(face, name)
+        disguised = face["disguise"] is not None
+        if disguised or (face["masked"] and face["hides_marking"]):
+            forbidden.append(MARKING)
+        full = face["disguise"] == ConcealmentLevel.FULL
+        if full or (face["masked"] and face["hides_scar"]):
+            forbidden.append(SCAR)
+        for word in forbidden:
+            self.assertNotIn(word, sent)
+        # An untouched face shows its marking and its scar.
+        if not face["masked"] and not disguised:
+            self.assertIn(MARKING, sent)
+            self.assertIn(SCAR, sent)
+
     @settings(max_examples=60, deadline=None)
     @given(faces)
     def test_a_viewer_who_has_not_passed_reads_nothing_changed_or_hidden(self, face) -> None:
@@ -359,6 +429,7 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
         self._check_partial_reveal(sheet, rows, face)
         if face["masked"] and face["disguise"] is None:
             self._check_seen_through(page, face)
+        self._check_look_and_glance(sheet, face)
 
     def _check_partial_reveal(self, sheet, rows: _Rows, face: dict) -> None:
         """A key opens its own detail only, and never what only clothing covers."""
