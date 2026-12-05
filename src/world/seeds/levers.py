@@ -28,6 +28,10 @@ _CATEGORY_DESCRIPTIONS = {
         "Flat changes to goals: the total of goal points, the most one goal may hold, an "
         "amount added to the goal named on a check, and the draws of a goal's bonus a day."
     ),
+    "reverie": (
+        "Flat changes to reveries: the most a character holds, and how many likes, "
+        "hang-ups and goals each pay in a game week."
+    ),
 }
 
 

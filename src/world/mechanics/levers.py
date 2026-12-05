@@ -8,7 +8,9 @@ check against that kind of disguise (``world.forms.services.identification``; a 
 reveal, since #5337). Teaching herself magic (#5326, read where weekly training is allocated,
 ``self_teaching_granted`` below) is yes or no. Four more belong to goals (#5381, read in
 ``world.goals.services``): the total of goal points, the most one goal may hold, a flat
-amount on the bonus a goal gives a check, and the draws of that bonus a day.
+amount on the bonus a goal gives a check, and the draws of that bonus a day. Four belong to
+reveries (#5381, read in ``world.quirks.services``): the most a character holds, and how many
+likes, hang-ups and goals each pay in a game week.
 Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier
@@ -58,6 +60,11 @@ from world.mechanics.constants import (
     REPUTATION_GAIN_ORGANIZATION_TARGET_NAME,
     REPUTATION_GAIN_SOCIETY_TARGET_NAME,
     REPUTATION_GAIN_TARGET_NAME,
+    REVERIE_CATEGORY_NAME,
+    REVERIE_GOALS_PER_WEEK_TARGET_NAME,
+    REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME,
+    REVERIE_HELD_LIMIT_TARGET_NAME,
+    REVERIE_LIKES_PER_WEEK_TARGET_NAME,
     SELF_TEACHING_CATEGORY_NAME,
     SELF_TEACHING_TARGET_NAME,
     ReadsAs,
@@ -114,6 +121,20 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     ),
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME): LeverReading(
         "goal bonus draws a day", ReadsAs.NUMBER
+    ),
+    # Reveries (#5381), read in ``world.quirks.services``. The words are plain readings of
+    # rulings 34 and 39; the owner has not ruled on them.
+    (REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME): LeverReading(
+        "reveries held", ReadsAs.NUMBER
+    ),
+    (REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME): LeverReading(
+        "reveries a week from likes", ReadsAs.NUMBER
+    ),
+    (REVERIE_CATEGORY_NAME, REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME): LeverReading(
+        "reveries a week from hang-ups", ReadsAs.NUMBER
+    ),
+    (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME): LeverReading(
+        "reveries a week from goals", ReadsAs.NUMBER
     ),
 }
 

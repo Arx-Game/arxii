@@ -45,5 +45,9 @@ class QuirkError(Exception):
         return cls("It has a record and cannot be deleted. Make it inactive or hide it.")
 
     @classmethod
+    def unknown_reverie_source(cls) -> QuirkError:
+        return cls("A reverie is earned from a like, a hang-up or a goal.")
+
+    @classmethod
     def from_visibility(cls, exc: EntryVisibilityError) -> QuirkError:
         return cls(exc.user_message)

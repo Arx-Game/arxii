@@ -24,6 +24,17 @@ GOAL_POINTS_TOTAL_TARGET_NAME = "total_points"
 GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME = "per_goal_limit"
 GOAL_POINTS_FLAT_BONUS_TARGET_NAME = "flat_bonus"
 GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME = "applications_per_day"
+# Reveries (#5381 rulings 34 and 39). ``reverie`` holds four flat numbers a card moves for
+# one character: the most reveries held, and how many each of the three sources (likes,
+# hang-ups, goals) pays in a game week. All four are read in ``world.quirks.services``
+# through ``lever_total``, on top of the one-row ``QuirkConfig``; each reads as 0 until
+# staff author its target. There is no lever for a weekly total: the total is only ever
+# the sum of the three sources.
+REVERIE_CATEGORY_NAME = "reverie"
+REVERIE_HELD_LIMIT_TARGET_NAME = "held_limit"
+REVERIE_LIKES_PER_WEEK_TARGET_NAME = "likes_per_week"
+REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME = "hang_ups_per_week"
+REVERIE_GOALS_PER_WEEK_TARGET_NAME = "goals_per_week"
 RESONANCE_CATEGORY_NAME = "resonance"
 CHECK_CATEGORY_NAME = "check"
 POWER_CATEGORY_NAME = "power"
@@ -94,6 +105,10 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME),
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME),
     (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_LIKES_PER_WEEK_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME),
+    (REVERIE_CATEGORY_NAME, REVERIE_GOALS_PER_WEEK_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values

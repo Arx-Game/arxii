@@ -28,8 +28,10 @@ class QuirkStatus(models.TextChoices):
 
 
 class EntryKind(models.TextChoices):
-    """Which kind of entry a row is, where likes, hang-ups and goals share one list:
-    the sheet's "known for" list (#5381). The two quirk kinds keep their values."""
+    """Which kind of entry a row is, where likes, hang-ups and goals share one column
+    (#5381): the sheet's "known for" list, and the source of a reverie earning
+    (``ReverieEarning.source``, ruling 38: a like, a hang-up, a goal). The two quirk
+    kinds keep their values."""
 
     LIKE = "like", "Like"
     HANG_UP = "hang_up", "Hang-up"
@@ -41,3 +43,9 @@ QUIRK_NAME_MAX_LENGTH = 200
 
 # The draft key a character creation draft holds its likes and hang-ups under.
 DRAFT_QUIRKS_KEY = "quirks"
+
+# Reveries (#5381 rulings 33 to 41). The numbers a character starts from live on the
+# one-row ``QuirkConfig`` (``world.quirks.models``); these are that row's field defaults,
+# and what a database with no row reads.
+DEFAULT_REVERIE_HELD_LIMIT = 7
+DEFAULT_REVERIES_PER_WEEK = 1

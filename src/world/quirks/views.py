@@ -17,7 +17,9 @@ from world.quirks.serializers import (
     QuirkListSerializer,
     QuirkSerializer,
     QuirkUpdateSerializer,
+    ReveriesSerializer,
 )
+from world.quirks.services import reverie_limit, reveries_held
 from world.secrets.entry_visibility import rumor_levels
 
 if TYPE_CHECKING:
@@ -115,3 +117,28 @@ class QuirkViewSet(CharacterContextMixin, viewsets.ViewSet):
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(tags=["quirks"])
+class ReverieViewSet(CharacterContextMixin, viewsets.ViewSet):
+    """
+    The active character's reveries.
+
+    - list: how many the character holds and the most they may hold
+
+    Requires the X-Character-ID header, as the quirks endpoints do. Read by a roll's
+    set-up, which shows the two numbers beside its reverie checkbox. Reading creates
+    nothing: a character who has never earned a reverie holds 0.
+    """
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = ReveriesSerializer
+
+    @extend_schema(responses=ReveriesSerializer)
+    def list(self, request: Request) -> Response:
+        """``{"held": 2, "limit": 7}`` for the active character."""
+        character = self._get_character(request)
+        if not character:
+            return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
+        sheet = character.sheet_data
+        return Response({"held": reveries_held(sheet), "limit": reverie_limit(sheet)})

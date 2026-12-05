@@ -1,8 +1,8 @@
-"""Service functions for personality quirks (#5381).
+"""Service functions for personality quirks and reveries (#5381).
 
 A player adds and changes likes and hang-ups in play with no restriction (ruling 14).
 Who can see one is written through ``world.secrets.entry_visibility``, the rule a goal
-shares.
+shares. Reveries are held, earned and spent here and nowhere else.
 """
 
 from __future__ import annotations
@@ -12,8 +12,16 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.quirks.constants import QUIRK_NAME_MAX_LENGTH, QuirkKind, QuirkStatus
-from world.quirks.models import Quirk
+from world.mechanics.constants import (
+    REVERIE_CATEGORY_NAME,
+    REVERIE_GOALS_PER_WEEK_TARGET_NAME,
+    REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME,
+    REVERIE_HELD_LIMIT_TARGET_NAME,
+    REVERIE_LIKES_PER_WEEK_TARGET_NAME,
+)
+from world.mechanics.levers import lever_total
+from world.quirks.constants import QUIRK_NAME_MAX_LENGTH, EntryKind, QuirkKind, QuirkStatus
+from world.quirks.models import Quirk, QuirkConfig, ReverieEarning, ReveriePool
 from world.quirks.types import QuirkError
 from world.secrets.entry_visibility import (
     PRIVATE_CHOICE,
@@ -165,3 +173,118 @@ def delete_quirk(quirk: Quirk) -> None:
     with transaction.atomic():
         retire_entry_secret(quirk)
         quirk.delete()
+
+
+# --- Reveries --------------------------------------------------------------------------
+
+#: Each source's lever target, and the ``QuirkConfig`` field holding its weekly count.
+_SOURCE_ALLOWANCE: dict[str, tuple[str, str]] = {
+    EntryKind.LIKE: (REVERIE_LIKES_PER_WEEK_TARGET_NAME, "like_reveries_per_week"),
+    EntryKind.HANG_UP: (REVERIE_HANG_UPS_PER_WEEK_TARGET_NAME, "hang_up_reveries_per_week"),
+    EntryKind.GOAL: (REVERIE_GOALS_PER_WEEK_TARGET_NAME, "goal_reveries_per_week"),
+}
+
+
+def reveries_held(sheet: CharacterSheet) -> int:
+    """How many reveries the character holds. A character with no pool row holds none
+    (#5381 ruling 34); reading never creates the row."""
+    held = ReveriePool.objects.filter(pk=sheet.pk).values_list("held", flat=True).first()
+    return held or 0
+
+
+def reverie_limit(sheet: CharacterSheet) -> int:
+    """The most reveries the character may hold (#5381 ruling 34).
+
+    ``QuirkConfig.reverie_held_limit`` (7), moved by the ``reverie/held_limit`` lever a
+    card pulls, and never below 0. A limit that drops below what the character holds
+    takes nothing away: the character earns no more until they hold fewer than the limit.
+    """
+    lever = lever_total(sheet, REVERIE_CATEGORY_NAME, REVERIE_HELD_LIMIT_TARGET_NAME)
+    return max(0, QuirkConfig.get_singleton().reverie_held_limit + lever)
+
+
+def reveries_per_week(sheet: CharacterSheet, source: str) -> int:
+    """How many reveries ``source`` (an ``EntryKind``) pays the character in a game week
+    (#5381 rulings 38 and 39).
+
+    The source's own ``QuirkConfig`` count (1), moved by that source's own lever, and
+    never below 0. No number is shared between sources, so a card that raises one source
+    raises nothing else.
+
+    Raises:
+        QuirkError: ``source`` is not a like, a hang-up or a goal.
+    """
+    if source not in _SOURCE_ALLOWANCE:
+        raise QuirkError.unknown_reverie_source()
+    target_name, config_field = _SOURCE_ALLOWANCE[source]
+    base: int = getattr(QuirkConfig.get_singleton(), config_field)
+    return max(0, base + lever_total(sheet, REVERIE_CATEGORY_NAME, target_name))
+
+
+def earn_reverie(sheet: CharacterSheet, source: str) -> bool:
+    """Pay the character one reverie from ``source`` (an ``EntryKind``) when one is owed.
+
+    One is paid only when the source still has count left this game week AND the
+    character holds fewer than their limit. A refusal writes nothing: when the pool is
+    full the source's week row is left as it was, so the source stays open and its next
+    earning, once the character holds fewer than the limit, pays (#5381 ruling 41,
+    call 108). The caller decides that something was earned (a tagged check that
+    succeeded, written progress on a goal); this decides whether it pays.
+
+    Returns:
+        True when a reverie was paid, False when nothing was written.
+
+    Raises:
+        QuirkError: ``source`` is not a like, a hang-up or a goal.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
+
+    allowance = reveries_per_week(sheet, source)
+    limit = reverie_limit(sheet)
+    game_week = get_current_game_week()
+
+    with transaction.atomic():
+        # One writer at a time for this character: the two counts are read and then
+        # written, and two earnings at once could each pass and together overpay.
+        CharacterSheet.objects.select_for_update().filter(pk=sheet.pk).exists()
+
+        # Both counts are read from the database under the lock and written back as
+        # whole values, never as "one more than the row in memory": a row in the identity
+        # map keeps a value an enclosing transaction rolled back.
+        held = reveries_held(sheet)
+        if held >= limit:
+            return False
+        paid = (
+            ReverieEarning.objects.filter(character=sheet, game_week=game_week, source=source)
+            .values_list("count", flat=True)
+            .first()
+            or 0
+        )
+        if paid >= allowance:
+            return False
+
+        ReverieEarning.objects.update_or_create(
+            character=sheet, game_week=game_week, source=source, defaults={"count": paid + 1}
+        )
+        ReveriePool.objects.update_or_create(character=sheet, defaults={"held": held + 1})
+    return True
+
+
+def spend_reverie(sheet: CharacterSheet) -> bool:
+    """Take one reverie from the character (#5381 rulings 35 and 36).
+
+    Returns:
+        True when one was taken, False when the character holds none. The count never
+        goes below zero.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    with transaction.atomic():
+        CharacterSheet.objects.select_for_update().filter(pk=sheet.pk).exists()
+        # Read from the database under the lock, for the reason ``earn_reverie`` gives.
+        held = reveries_held(sheet)
+        if held <= 0:
+            return False
+        ReveriePool.objects.update_or_create(character=sheet, defaults={"held": held - 1})
+    return True

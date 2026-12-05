@@ -53,3 +53,10 @@ class QuirkUpdateSerializer(EntryVisibilityInputMixin):
     name = serializers.CharField(max_length=QUIRK_NAME_MAX_LENGTH, required=False)
     description = serializers.CharField(required=False, allow_blank=True)
     status = serializers.ChoiceField(choices=QuirkStatus.choices, required=False)
+
+
+class ReveriesSerializer(serializers.Serializer):
+    """How many reveries the active character holds and the most they may hold."""
+
+    held = serializers.IntegerField()
+    limit = serializers.IntegerField()
