@@ -686,7 +686,8 @@ calls `_apply_disguise_kit_effects(template, user, kit_instance)` which:
 
 `UseItemResult.wears_kit_disguise` (also on the use endpoint's response and the `use_item`
 action's `data`) says the use put a disguise on; the web opens the kit editor from it (#5403).
-`use_item` also sends the room its list then, so the others read the disguise without a reload.
+`use_item` also sends the room its list then, after the use commits, so the others read the
+disguise without a reload.
 
 ### Kit-Quality Bonus in Identification
 

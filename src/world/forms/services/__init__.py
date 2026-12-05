@@ -1045,9 +1045,13 @@ def assume_alternate_self_for_audere(sheet: CharacterSheet, alt: AlternateSelf) 
     refused because she is not in control, she is told why and the chosen self does not
     come out. Any other forms refusal (bad staff data: a form or persona she does not own)
     is logged, never raised. Returns True when she assumed the chosen self.
+
+    The room is sent one list, after the swap, never the face between the two selves
+    (#5403).
     """
     from world.conditions.services import apply_condition  # noqa: PLC0415
     from world.forms.services.transformation import trigger_transformation  # noqa: PLC0415
+    from world.scenes.place_services import single_room_list  # noqa: PLC0415
     from world.scenes.services import ActivePersonaError  # noqa: PLC0415
 
     active = (
@@ -1066,49 +1070,52 @@ def assume_alternate_self_for_audere(sheet: CharacterSheet, alt: AlternateSelf) 
             sheet.character,
         )
         return False
-    if worn is not None:
+    with single_room_list(sheet):
+        if worn is not None:
+            try:
+                with transaction.atomic():
+                    revert_alternate_self(sheet)
+            except RevertBlockedError:
+                sheet.character.msg(
+                    f"You cannot leave {worn.shown_name} while not in control of yourself, "
+                    f"so {alt.shown_name} does not come out."
+                )
+                return False
+            except (AlternateSelfActiveError, FormOwnershipError, ActivePersonaError):
+                logger.warning(
+                    "Audere could not take %s out of alternate self %s for %s (#4731).",
+                    sheet.character,
+                    worn,
+                    alt,
+                    exc_info=True,
+                )
+                return False
         try:
             with transaction.atomic():
-                revert_alternate_self(sheet)
-        except RevertBlockedError:
-            sheet.character.msg(
-                f"You cannot leave {worn.shown_name} while not in control of yourself, "
-                f"so {alt.shown_name} does not come out."
-            )
-            return False
+                assumed = trigger_transformation(sheet, alt, cause=TransformationCause.AUDERE)
+                assumed.assumed_at_audere = True
+                assumed.save(update_fields=["assumed_at_audere"])
+                if alt.revert_kind == AlternateSelfRevertKind.TALKED_DOWN:
+                    applied = apply_condition(
+                        target=sheet.character, condition=alt.emergence_condition
+                    )
+                    if not applied.success:
+                        logger.warning(
+                            "Audere put %s in alternate self %s but its emergence condition "
+                            "%s did not apply (%s); she can revert at will (#4731).",
+                            sheet.character,
+                            alt,
+                            alt.emergence_condition,
+                            applied.message,
+                        )
         except (AlternateSelfActiveError, FormOwnershipError, ActivePersonaError):
             logger.warning(
-                "Audere could not take %s out of alternate self %s for %s (#4731).",
+                "Audere could not put %s in alternate self %s (#4731); the choice stands.",
                 sheet.character,
-                worn,
                 alt,
                 exc_info=True,
             )
             return False
-    try:
-        with transaction.atomic():
-            assumed = trigger_transformation(sheet, alt, cause=TransformationCause.AUDERE)
-            assumed.assumed_at_audere = True
-            assumed.save(update_fields=["assumed_at_audere"])
-            if alt.revert_kind == AlternateSelfRevertKind.TALKED_DOWN:
-                applied = apply_condition(target=sheet.character, condition=alt.emergence_condition)
-                if not applied.success:
-                    logger.warning(
-                        "Audere put %s in alternate self %s but its emergence condition "
-                        "%s did not apply (%s); she can revert at will (#4731).",
-                        sheet.character,
-                        alt,
-                        alt.emergence_condition,
-                        applied.message,
-                    )
-    except (AlternateSelfActiveError, FormOwnershipError, ActivePersonaError):
-        logger.warning(
-            "Audere could not put %s in alternate self %s (#4731); the choice stands.",
-            sheet.character,
-            alt,
-            exc_info=True,
-        )
-        return False
     sheet.character.msg(f"You assume {alt.shown_name}.")
     return True
 

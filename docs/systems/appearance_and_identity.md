@@ -149,7 +149,10 @@ artist changes persona with an *identical* body; a curse changes the body and
   `commands/persona.py`) route through `dispatch_player_action` → `action.run()`;
   `world.scenes.services.set_active_persona` remains the sole mutator underneath.
   It sends the room its list again, built for each viewer, so a switch, a new mask and an
-  alternate-self swap all reach the others without a reload (#5403).
+  alternate-self swap all reach the others without a reload (#5403). The list is sent
+  after the change commits (`broadcast_room_state_after_commit`), so a change that rolls
+  back sends nothing. A swap from one alternate self to another sends one list, of the
+  last face (`single_room_list`), never the face between the two.
   Bare `persona`/`persona list` on telnet renders the caller's own personas and marks
   the active one; `persona <name>` or `wear-face <name>` triggers the switch.
   **Scope boundary:** the pose/sdesc read-path (`record_interaction` /

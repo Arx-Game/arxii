@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
+from django.db import transaction
 from django.db.models import QuerySet
 
 from world.scenes.constants import PlaceStatus, ScenePrivacyMode
@@ -13,6 +19,7 @@ from world.scenes.place_models import Place, PlacePresence
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
 
 
@@ -98,6 +105,49 @@ def broadcast_room_state_for_persona(persona: Persona) -> None:
     location = persona.character_sheet.character.location
     if location is not None and hasattr(location, "_broadcast_room_state"):
         location._broadcast_room_state()  # noqa: SLF001
+
+
+@dataclass
+class _HeldRoomList:
+    """The one room list a ``single_room_list`` block still owes."""
+
+    sheet_id: int
+    persona: Persona | None = None
+
+
+_HELD_ROOM_LIST: ContextVar[_HeldRoomList | None] = ContextVar("held_room_list", default=None)
+
+
+def broadcast_room_state_after_commit(persona: Persona) -> None:
+    """Send the persona's room its list once the change of face has committed (#5403).
+
+    A change that rolls back sends nothing: the room must not be shown a face the wearer
+    never ended up showing. Inside ``single_room_list`` for the same character the send
+    waits for the end of that block.
+    """
+    held = _HELD_ROOM_LIST.get()
+    if held is not None and held.sheet_id == persona.character_sheet_id:
+        held.persona = persona
+        return
+    transaction.on_commit(partial(broadcast_room_state_for_persona, persona))
+
+
+@contextmanager
+def single_room_list(sheet: CharacterSheet) -> Iterator[None]:
+    """Send ``sheet``'s room one list for a change of face made in more than one step.
+
+    Without it the room is sent each face in between, which can show that two identities
+    are one person (#5403). The send follows the block, so it reads the last face. A block
+    that raises sends nothing.
+    """
+    held = _HeldRoomList(sheet.pk)
+    token = _HELD_ROOM_LIST.set(held)
+    try:
+        yield
+    finally:
+        _HELD_ROOM_LIST.reset(token)
+    if held.persona is not None:
+        broadcast_room_state_after_commit(held.persona)
 
 
 def join_place(

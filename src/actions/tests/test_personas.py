@@ -16,8 +16,14 @@ from rest_framework.test import APIClient
 from actions.definitions.items import UseItemAction
 from actions.definitions.personas import SetActivePersonaAction
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
+from world.character_creation.sheet_writers import SheetWriteError
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.group_writer import remove_persona
+from world.forms.factories import AlternateSelfFactory, CharacterFormStateFactory
+from world.forms.services import assume_alternate_self, assume_alternate_self_for_audere
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.scenes.constants import PersonaType
+from world.scenes.factories import InteractionFactory, PersonaFactory
 from world.scenes.services import ActivePersonaError, create_mask
 
 
@@ -66,9 +72,14 @@ class FaceChangeRoomListTests(TestCase):
     def _row(self) -> dict[str, Any]:
         """The changing character's row in the last room frame the watcher was sent."""
         self.assertTrue(self.heard, "the watcher was sent no room_state")
-        frame = self.heard[-1]
+        return self._row_in(self.heard[-1])
+
+    def _row_in(self, frame: dict[str, Any]) -> dict[str, Any]:
         rows = frame["characters"] + frame["objects"]
         return next(row for row in rows if row["dbref"] == self.character.dbref)
+
+    def _persona_in(self, frame: dict[str, Any]) -> int:
+        return self._row_in(frame)["persona_id"]
 
     def _kit(self) -> Any:
         template = ItemTemplateFactory(is_consumable=True, max_charges=2)
@@ -85,19 +96,22 @@ class FaceChangeRoomListTests(TestCase):
         SetActivePersonaAction().run(actor=self.character, persona_id=self.sheet.primary_persona.pk)
         self.heard.clear()
 
-        result = SetActivePersonaAction().run(actor=self.character, persona_id=mask.pk)
+        with self.captureOnCommitCallbacks(execute=True):
+            result = SetActivePersonaAction().run(actor=self.character, persona_id=mask.pk)
 
         self.assertTrue(result.success, result.message)
         self.assertEqual(self._row()["persona_id"], mask.pk)
         self.assertNotIn(self.sheet.primary_persona.name, str(self.heard[-1]))
 
     def test_putting_on_a_new_mask_sends_the_room_the_mask(self) -> None:
-        mask = create_mask(self.sheet, name="Crow Mask")
+        with self.captureOnCommitCallbacks(execute=True):
+            mask = create_mask(self.sheet, name="Crow Mask")
         self.assertEqual(self._row()["persona_id"], mask.pk)
 
     def test_wearing_a_kit_disguise_by_the_action_sends_the_room_its_list(self) -> None:
         item = self._kit()
-        result = UseItemAction().run(actor=self.character, item=item.game_object)
+        with self.captureOnCommitCallbacks(execute=True):
+            result = UseItemAction().run(actor=self.character, item=item.game_object)
         self.assertTrue(result.success, result.message)
         self.assertEqual(self._row()["persona_id"], self.sheet.primary_persona.pk)
 
@@ -105,6 +119,46 @@ class FaceChangeRoomListTests(TestCase):
         item = self._kit()
         client = APIClient()
         client.force_authenticate(user=AccountFactory(is_staff=True))
-        response = client.post(f"/api/items/inventory/{item.pk}/use/", {}, format="json")
+        with self.captureOnCommitCallbacks(execute=True):
+            response = client.post(f"/api/items/inventory/{item.pk}/use/", {}, format="json")
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self._row()["persona_id"], self.sheet.primary_persona.pk)
+
+    def test_a_refused_removal_of_the_worn_face_sends_the_room_nothing(self) -> None:
+        """Regression for #5403.
+
+        The removal switched the wearer to the true face, sent the room its list, and only
+        then failed on the face's history and rolled back.
+        """
+        mask = create_mask(self.sheet, name="Crow Mask")
+        InteractionFactory(persona=mask)
+        self.heard.clear()
+
+        with self.captureOnCommitCallbacks(execute=True), self.assertRaises(SheetWriteError):
+            remove_persona(mask)
+
+        self.assertEqual(self.heard, [])
+
+    def test_a_swap_of_alternate_selves_sends_the_room_only_the_last_face(self) -> None:
+        """Regression for #5403.
+
+        The swap took the first self off and then put the second on, and the room was sent
+        the face in between.
+        """
+        first, second = (
+            AlternateSelfFactory(
+                character=self.sheet,
+                persona=PersonaFactory(
+                    character_sheet=self.sheet, persona_type=PersonaType.ALTERNATE, name=name
+                ),
+            )
+            for name in ("First Self", "Second Self")
+        )
+        CharacterFormStateFactory(active_form__character=self.sheet)
+        assume_alternate_self(self.sheet, first)
+        self.heard.clear()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(assume_alternate_self_for_audere(self.sheet, second))
+
+        self.assertEqual([self._persona_in(frame) for frame in self.heard], [second.persona_id])

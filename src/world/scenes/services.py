@@ -183,15 +183,15 @@ def set_active_persona(sheet: CharacterSheet, persona: Persona) -> None:
     ``ActivePersonaError`` and never silently crosses identities.
 
     The room is sent its list again, built for each viewer, so the others read the new
-    face without reloading (#5403).
+    face without reloading. It is sent after the change commits (#5403).
     """
-    from world.scenes.place_services import broadcast_room_state_for_persona  # noqa: PLC0415
+    from world.scenes.place_services import broadcast_room_state_after_commit  # noqa: PLC0415
 
     if persona.character_sheet_id != sheet.pk:
         raise ActivePersonaError
     sheet.active_persona = persona
     sheet.save(update_fields=["active_persona"])
-    broadcast_room_state_for_persona(persona)
+    broadcast_room_state_after_commit(persona)
 
 
 class PersonaCreationError(ValueError):
