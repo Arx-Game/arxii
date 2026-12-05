@@ -288,7 +288,9 @@ and number, as the list shows it: `short:1`, `long:2`.
   - "Log Progress" writes a journal entry against one goal picked from the character's
     goals; the first active goal is picked until the player picks another.
 - **Character creation** (`FinalTouchesStage.tsx`): each goal is a title, a long
-  description and its points, numbered within short term and long term. The Goals heading
+  description, its points and who can see it (Private with a "Shareable" tick, or Public
+  as a rumor at one of the four secret levels or well known; the controls a like has, see
+  `docs/systems/quirks.md`), numbered within short term and long term. The Goals heading
   reads the points used out of `draft.goal_points.total`, and a points box takes at most
   `draft.goal_points.limit`. A row with no title and no description is not saved. A
   refused save shows the server's sentence under the goals.

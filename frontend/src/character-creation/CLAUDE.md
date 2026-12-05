@@ -215,19 +215,40 @@ character-creation/
     ├── IdentityStage.tsx    # Stage 9: Identity (concept, quote, worship); the name is a
     │                        #   read-only line since #4874, asked on Origin. The Background
     │                        #   is Final Touches' (#5178); this stage neither reads nor
-    │                        #   saves it. Between the quote and worship, the Personality
-    │                        #   block (#5255, owner ruling 2026-11-21): an h2 (copy
-    │                        #   `identity_personality_heading`) over `ChapterOffers
-    │                        #   chapter="identity"` as the life page's cards, two across
-    │                        #   (`pair`), signed prices, four at rest and the rest under
-    │                        #   "See N more"; once staff give the lines headings every
-    │                        #   card shows under its heading and nothing folds. Absent
-    │                        #   when no card is placed. The side panel's points line
-    │                        #   reads `useShownPicks`, so it moves with a click
-    ├── FinalTouchesStage.tsx # Stage 10: the Actor's Sheet (#3621): three questions,
-    │                        #   numbered goals by horizon, the priced enemy, The Introductions.
-    │                        #   A goal (#5381) is a title, a long description and its
-    │                        #   points; there is no domain. The Goals heading reads the
+    │                        #   saves it. The stage offers no cards: the personality
+    │                        #   cards it listed between the quote and worship (#5255) are
+    │                        #   picked on Final Touches (#5381), and the server answers
+    │                        #   `?chapter=identity` with a 400
+    ├── FinalTouchesStage.tsx # Stage 10: Final Touches (#3621, #5381). In page order: the
+    │                        #   personality grid, Likes, Hang-ups, Goals, what the held
+    │                        #   cards ask, the priced enemy, the Background, the faces'
+    │                        #   doors and The Introductions. The three questions the page
+    │                        #   once opened with are removed everywhere (#5381 ruling 4).
+    │                        #   The personality grid: an h2 (copy
+    │                        #   `finaltouches_personality_heading`) over `ChapterOffers
+    │                        #   chapter="personality"` as the Lineage stage's cards
+    │                        #   (`layout="grid"`, three across, nothing folded), grouped by
+    │                        #   the sign of `cost_per_rank` under three headings in the
+    │                        #   order the server sends the cards: advantages (a price above
+    │                        #   0), neutral cards (0), disadvantages (below 0). The
+    │                        #   headings are copy `finaltouches_personality_advantages` /
+    │                        #   `_neutral` / `_disadvantages`, printed with no count.
+    │                        #   `pricing="toned"` prints a bare number, green for an
+    │                        #   advantage and red for a disadvantage (owner ruling
+    │                        #   2026-12-05); the legend line under the grid is copy
+    │                        #   `finaltouches_personality_legend_advantage` /
+    │                        #   `_disadvantage`, each sentence's first word in its tone.
+    │                        #   The section is absent when staff have placed no card. No
+    │                        #   card wears a "Not Yet Implemented" mark. The side panel's
+    │                        #   points line reads `useShownPicks`, so it moves with a click.
+    │                        #   Likes and Hang-ups (copy `finaltouches_likes_heading` /
+    │                        #   `finaltouches_hang_ups_heading`, each a `HelpWord`) are
+    │                        #   `finaltouches/PersonalEntries`' `QuirkSection`, saved as
+    │                        #   draft_data.quirks in the stage's one PATCH. A card never
+    │                        #   writes an entry for the player.
+    │                        #   A goal (#5381) is a title, a long description, its points
+    │                        #   and who can see it (the same controls as a like's);
+    │                        #   there is no domain. The Goals heading reads the
     │                        #   points used out of the total ("10 / 30 goal points"). The
     │                        #   total and the most one goal may hold are the server's
     │                        #   (`draft.goal_points.total` / `.limit`), never a number in
@@ -252,10 +273,7 @@ character-creation/
     │                        #   `finaltouches_background_placeholder`), saved in the
     │                        #   stage's one PATCH as draft_data.background and quoted on
     │                        #   Review. A second face writes its own in its door.
-    │                        #   Directly under the three questions mounts this chapter's own
-    │                        #   offered distinctions (ChapterOffers chapter="actors_sheet",
-    │                        #   #3675 Task 15), the personality-flavored ones each prompt
-    │                        #   answers. Between the questions and the goals, the
+    │                        #   Under the goals and before the enemy, the
     │                        #   card-unlocked chapter (#4846, slice 5 of #4813): the lines
     │                        #   a held card unlocks (ChapterOffers chapter="final_touches")
     │                        #   and the prompt a held card asks (draft.final_touches_prompts;
@@ -278,6 +296,26 @@ character-creation/
     │                        #   Presumed Dead's card), and a second door of the same shape,
     │                        #   "A second face", when they include alter_ego (saved as
     │                        #   draft_data.alter_ego, null when skipped); both share FaceForm.
+    │                        #   A face is a name, a concept, a quote and a background; the
+    │                        #   server refuses any other key, so a face read from an older
+    │                        #   draft keeps only those four (`faceFromDraft`)
+    ├── finaltouches/        # The entries a player writes on Final Touches (#5381)
+    │   ├── PersonalEntries.tsx  # `QuirkSection`: the likes, or the hang-ups. Each entry
+    │   │                        #   is written in place (a name and a description, named
+    │   │                        #   by their placeholders, in a group named "Like 1") with
+    │   │                        #   a Remove door, and "Add like" / "Add hang-up" adds an
+    │   │                        #   empty one; a row with no name and no description is
+    │   │                        #   not saved. `EntryVisibilityControls`, also on a goal's
+    │   │                        #   row: Private or Public as one joined `ChoiceRow`; a
+    │   │                        #   private entry has the "Shareable" tick (`entry-mark`),
+    │   │                        #   a public one a select of the four secret levels
+    │   │                        #   ("Rumor: Uncommon Knowledge" first, the names from
+    │   │                        #   `SECRET_LEVELS` in `@/secrets/types`) then "Well known".
+    │   │                        #   A newly public entry is a rumor of Uncommon Knowledge
+    │   └── entryVisibility.ts   # `PRIVATE_ENTRY` and `visibilityFromDraft`: an entry's
+    │                            #   four visibility keys in the one shape the server
+    │                            #   stores (`VisibilityChoice.as_draft_keys`), so the
+    │                            #   stage's change check compares like with like
     ├── ReviewStage.tsx      # Stage 11: Review and submit. Each row of the record opens
     │                        #   the stage that asks for its value: Age and Birthday open
     │                        #   Appearance (#5331; they opened Heritage, which asks
@@ -515,8 +553,15 @@ changes a pick and `coverOfferId` draws that card dashed (the cover flow);
 `secretOfferIds`/`wordSecret`/`wordCover` label the secret pick and the cover on the cards.
 `pair` (#5255) puts a grid two across in the reading column (`.stances.grid.pair`, the
 Glimpse's rule) with four cards at rest where the others show three, and a grid folded
-under "See N more" keeps its cards; the Identity
-stage's Personality block uses both.
+under "See N more" keeps its cards. No stage passes `pair` since the personality cards
+moved to Final Touches (#5381).
+
+The personality grid on Final Touches (#5381) adds two props. `pricing="toned"` prints a
+grid card's price as a bare number in the tone of what the card is: `.advantage` (green,
+`--cg-award`) when the price is above 0, `.disadvantage` (red, `--cg-disadvantage`, with
+its own value on the dark ground) when it is below, and `.neutral` with a `0` for a free
+card. `groupHeading(group, count)` draws a group's heading in place of "Group (count)",
+so a caller prints its own words for a group's key and wraps them in `HelpWord`.
 
 ## A card is a box picked by its name (#5206)
 

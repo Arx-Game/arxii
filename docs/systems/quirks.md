@@ -577,6 +577,18 @@ goal's visibility once the character stands in its start room, so a level 1 rumo
 with gossip there. The waiting sheet shows the same rows and lists each rumor among the
 character's own secrets.
 
+The page is the Final Touches stage (`frontend/src/character-creation/components/
+FinalTouchesStage.tsx`, with `finaltouches/PersonalEntries.tsx`). Under the personality
+grid it has a Likes section and a Hang-ups section, each heading a help word. An entry is
+written in place: a name, a description, Private or Public, the "Shareable" tick on a
+private entry, and on a public one a choice of "Rumor: <level>" for each of the four
+secret levels (Uncommon Knowledge first and chosen until the player picks another) or
+"Well known". A goal's row has the same visibility controls. The page sends each entry's
+four keys in the shape `VisibilityChoice.as_draft_keys` stores, and saves the lists with
+the stage's one PATCH. The level names on the page are `SECRET_LEVELS` in
+`frontend/src/secrets/types.ts`, kept in step with `SecretLevel` by hand: no endpoint
+lists them.
+
 ---
 
 ## Actions & Telnet

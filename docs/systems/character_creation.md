@@ -100,7 +100,7 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | 6 | Gift | Tradition, gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
 | 8 | Appearance | Age (within `age_bounds`, below), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
-| 9 | Identity | `first_name` in draft_data; the Personality block offers the `identity` chapter's cards (#5255), all optional |
+| 9 | Identity | `first_name` in draft_data. The stage offers no cards: the personality cards are picked on Final Touches (#5381) |
 | 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the personality cards (one grid, #5381), likes and hang-ups, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
 | 11 | Review | Never "complete" -- final submission step |
 
@@ -665,8 +665,9 @@ re-picking Jailbird keeps the text). Finalize (`_write_final_touches_doors`, bot
 writes one staff-only `justice.CharacterCrimeNote` (sheet, kind, the stripped line) only
 while a held card still asks the question; no `PersonaHeat`, no `DeedCrimeTag`, no Legend
 row come of it (decision 6 of #4813), and no serializer carries the note. The
-leaf (#4848, the frontend half of the slice) mounts the chapter between the personality
-grid and the goals in `FinalTouchesStage`: `ChapterOffers chapter="final_touches"` for the
+leaf (#4848, the frontend half of the slice) mounts the chapter under the goals and
+before the enemy in `FinalTouchesStage` (the personality grid leads straight into likes,
+hang-ups and goals, #5381 ruling 6): `ChapterOffers chapter="final_touches"` for the
 lines and, per prompt in `final_touches_prompts`, its block (`crime`: a select over
 `crime_kinds` and a `CRIME_LINE_MAX_LENGTH` line, saved as `draft_data.crime` in the stage's one
 PATCH on leave, `null` when no kind is picked); the section is absent when nothing is unlocked.
