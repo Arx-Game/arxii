@@ -1104,13 +1104,7 @@ def _upgraded_chain(
     return chain
 
 
-def shown_perk_text(
-    persona: Persona,
-    name: str,
-    pronouns: PronounsData | None,
-    *,
-    thread_id: int | None = None,
-) -> ShownPerkText:
+def shown_perk_text(persona: Persona, name: str, *, thread_id: int | None = None) -> ShownPerkText:
     """What the perks switched on for ``persona`` add to a look and to a magical sight.
 
     Only held and active perks switched on for this persona count. Each line is the player's,
@@ -1119,9 +1113,9 @@ def shown_perk_text(
     line when it has one, and its whole sight entry. A sight entry carries the staff name only,
     never the player's name or description.
 
-    ``name`` is the persona's presented name and ``pronouns`` those it goes by (None means
-    they/them/their). ``thread_id`` keeps only the perks held on that thread. A persona with
-    nothing switched on costs one query.
+    ``name`` is the persona's presented name. ``thread_id`` keeps only the perks held on that
+    thread. A persona with nothing switched on costs one query. The pronouns the persona goes
+    by are read off its face only when a line will be filled.
     """
     shown = set(
         ThreadPerkShown.objects.filter(persona=persona).values_list("holding_id", flat=True)
@@ -1141,6 +1135,9 @@ def shown_perk_text(
     }
     by_thread_perk = {(row.thread_id, row.perk_id): row for row in holdings}
     rows = [row for row in holdings if row.pk in shown and (row.thread_id, row.perk_id) in active]
+    if not rows:
+        return ShownPerkText()
+    pronouns = persona_pronouns(persona)
     look: dict[int, str] = {}
     sight: dict[int, str] = {}
     replaced_look: set[int] = set()

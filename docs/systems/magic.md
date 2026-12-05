@@ -2100,7 +2100,7 @@ the cast functions and `sync_thread_perks`.
 | `rename_thread_perk(holding, custom_name, custom_description, *, custom_look_text=None, custom_sight_text=None) -> ThreadPerkHolding` | Sets her text, at no cost. Blank shows staff's. The web route and `RenameThreadPerkAction` keep a field the request does not send. |
 | `check_custom_text(name, description, look="", sight="")` | Raises `PerkTextTooLong` over the length limits, and `PerkLineRefused` for a look or sight text whose braces cannot be filled (#5403). |
 | `set_perk_shown(holding, persona, shown)` | Switches a held perk on or off for one of the owner's personas (#5403). Raises `PerkNotHeld` or `PerkPersonaNotOwn`. |
-| `shown_perk_text(persona, name, pronouns, *, thread_id=None) -> ShownPerkText`, `persona_pronouns(persona)`, `preview_perk_lines(thread, perk, look, sight) -> PerkPreview` | What the perks switched on for a persona add to a look and to a sight, the pronouns that fill them, and how typed texts read on the persona worn now (writes nothing). |
+| `shown_perk_text(persona, name, *, thread_id=None) -> ShownPerkText`, `persona_pronouns(persona)`, `preview_perk_lines(thread, perk, look, sight) -> PerkPreview` | What the perks switched on for a persona add to a look and to a sight, the pronouns that fill them, and how typed texts read on the persona worn now (writes nothing). |
 | `sync_thread_perks(sheet) -> None` | The only writer of perk conditions. For each holding whose perk has a `condition_template` it applies the condition when the perk is active, unsuppresses it when it is active again, suppresses it (`suppress_condition`) when inactive, and removes it when the holding was refunded. It is called by a buy or a refund, by `refresh_leading_resonance` (which every resonance write calls) and by every writer of a thread's `retired_at`. Nothing about where she stands or what she wears changes a perk. |
 | `held_perks(thread)`, `active_perk_holdings(thread)`, `perk_is_active(holding)` | Held rows, the active ones, and one row's state. |
 | `active_perk_levels_by_sheet(sheet_ids)`, `active_perk_ids_by_sheet(sheet_ids)` | The batch forms for readers that ask about many characters (vow rows, the situational engine), in constant queries. |
@@ -2125,8 +2125,9 @@ profiles, `apply_perk_conditions` applies every applied condition through the sh
 reads back which perk offered a held condition. `tell_perk_sights_of_cast` (#5403) puts no
 perk text on the cast line: after the cast commits it sends one private line
 (`narrate_privately`) to each onlooker who can attribute the cast and whose sight reads perks
-(`sight_reading.reads_perks`, over `conditions.sight.active_sights`), holding the persona's
-name and, for each perk on the technique's thread that is switched on for that persona, the
+(`sight_reading.reads_perks`, over `conditions.sight.active_sights`) and who is not kept from
+room lines (`resolve_broadcast_exclusions`, so a dreamside sleeper is not told), holding the
+persona's name and, for each perk on the technique's thread that is switched on for that persona, the
 staff name and the filled sight text (`shown_perk_text(..., thread_id=)`). The caster is not
 told and no sight is used up. A viewer who blocked or IC-muted that persona (or was blocked by
 it) is not told (`mute_services.account_ids_hiding_ic_rows`, which the wheel reads too). Effect

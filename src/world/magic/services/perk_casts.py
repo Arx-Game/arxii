@@ -40,12 +40,13 @@ from world.conditions.sight import active_sights
 from world.magic.constants import TargetKind
 from world.magic.models.perks import ThreadPerkAppliedCondition, ThreadPerkDamageProfile
 from world.magic.services.condition_application import apply_technique_conditions
-from world.magic.services.perks import active_perk_holdings, persona_pronouns, shown_perk_text
+from world.magic.services.perks import active_perk_holdings, shown_perk_text
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.conditions.types import AppliedConditionResult, CastApplied
+    from world.magic.models import Thread
     from world.magic.models.perks import ThreadPerkHolding
     from world.magic.models.techniques import Technique
     from world.magic.services.cast_observation import CastAudience
@@ -53,14 +54,9 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona, Scene
 
 
-def _active_holdings(character, technique: Technique) -> list[ThreadPerkHolding]:
-    """The active perk holdings on the character's thread for ``technique``, or ``[]``.
-
-    The thread comes from the cached ``character.threads`` handler, never a fresh query; a
-    technique with no live thread costs no query at all. A thread with perks costs one query for
-    its held rows (two more when a held perk needs resonance points).
-    """
-    thread = next(
+def _live_thread(character, technique: Technique) -> Thread | None:
+    """The character's live thread on ``technique``, from the cached handler (no query)."""
+    return next(
         (
             t
             for t in character.threads.all()
@@ -72,6 +68,15 @@ def _active_holdings(character, technique: Technique) -> list[ThreadPerkHolding]
         ),
         None,
     )
+
+
+def _active_holdings(character, technique: Technique) -> list[ThreadPerkHolding]:
+    """The active perk holdings on the character's thread for ``technique``, or ``[]``.
+
+    A technique with no live thread costs no query at all. A thread with perks costs one query
+    for its held rows (two more when a held perk needs resonance points).
+    """
+    thread = _live_thread(character, technique)
     if thread is None:
         return []
     return active_perk_holdings(thread)
@@ -128,14 +133,15 @@ def tell_perk_sights_of_cast(
     Only the perks on the technique's thread that are active and switched on for
     ``caster_persona`` are told, under their staff names. Only a viewer who can attribute the
     cast is told: everyone in ``location`` for an overt cast, ``audience.full`` for a
-    concealed one. The caster is not told, and no sight is used up. The line carries the
+    concealed one, less anyone the broadcast-exclusion registry keeps room lines from (a
+    dreamside sleeper). The caster is not told, and no sight is used up. The line carries the
     caster player's words under the Narrator, which no feed filter catches, so a viewer who
     blocked or IC-muted ``caster_persona`` (or was blocked by it) is not told.
 
     Each viewer gets one private line after the cast commits, so it follows the cast's own
     line; a send that fails is logged and reaches neither the cast nor the other viewers. The
     player's words are joined as plain text and never run or formatted. A technique with no
-    thread costs no query.
+    thread costs no query, and the perks are read only once someone is there to be told.
 
     Args:
         caster_persona: The persona the cast line names.
@@ -147,8 +153,8 @@ def tell_perk_sights_of_cast(
     """
     if location is None:
         return
-    lines = _cast_sight_lines(caster_persona, technique)
-    if not lines:
+    thread = _live_thread(caster_persona.character_sheet.character, technique)
+    if thread is None:
         return
     if audience.concealed:
         onlookers = [persona.character_sheet.character for persona in audience.full]
@@ -156,11 +162,21 @@ def tell_perk_sights_of_cast(
         onlookers = location.contents
     # CharacterSheet shares ObjectDB's pk; an object with no sheet bears no condition.
     viewers = {obj.pk: obj for obj in onlookers if obj.pk != caster_persona.character_sheet_id}
+    from flows.service_functions.perception_registry import (  # noqa: PLC0415
+        resolve_broadcast_exclusions,
+    )
     from world.magic.services.sight_reading import reads_perks  # noqa: PLC0415
     from world.scenes.mute_services import account_ids_hiding_ic_rows  # noqa: PLC0415
 
     readers = [viewers[pk] for pk, sight in active_sights(viewers).items() if reads_perks(sight)]
     if not readers:
+        return
+    excluded = resolve_broadcast_exclusions(location)
+    readers = [reader for reader in readers if reader not in excluded]
+    if not readers:
+        return
+    lines = _cast_sight_lines(caster_persona, thread)
+    if not lines:
         return
     hiding = account_ids_hiding_ic_rows(caster_persona)
     text = _sight_message(caster_persona.name, lines)
@@ -187,17 +203,9 @@ def _tell_after_commit(
     transaction.on_commit(_send, robust=True)
 
 
-def _cast_sight_lines(caster_persona: Persona, technique: Technique) -> list[PerkSightLine]:
-    """What a sight reads of the perks this cast carries, for the persona the cast shows."""
-    holdings = _active_holdings(caster_persona.character_sheet.character, technique)
-    if not holdings:
-        return []
-    return shown_perk_text(
-        caster_persona,
-        caster_persona.name,
-        persona_pronouns(caster_persona),
-        thread_id=holdings[0].thread_id,
-    ).sight_lines
+def _cast_sight_lines(caster_persona: Persona, thread: Thread) -> list[PerkSightLine]:
+    """What a sight reads of the perks on ``thread``, for the persona the cast shows."""
+    return shown_perk_text(caster_persona, caster_persona.name, thread_id=thread.pk).sight_lines
 
 
 def _sight_message(name: str, lines: list[PerkSightLine]) -> str:

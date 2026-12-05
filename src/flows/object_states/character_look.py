@@ -27,7 +27,7 @@ DESCRIPTION_HEADING = "Description, written by the player"
 HEALTH_LABEL = "Health:"
 UNHURT = "unhurt"
 AURA_HEADING = "Aura"
-SCARS_HEADING = "Mage scars"
+SCARS_HEADING = "Mage Scars"
 PERKS_HEADING = "Perks"
 SIGHT_TEXT_LABEL = "Sight text:"
 
@@ -70,7 +70,7 @@ def read_details(
     """
     from world.forms.models import ConcealmentLevel  # noqa: PLC0415
     from world.forms.services.appearance import resolve_appearance  # noqa: PLC0415
-    from world.magic.services.perks import persona_pronouns, shown_perk_text  # noqa: PLC0415
+    from world.magic.services.perks import shown_perk_text  # noqa: PLC0415
     from world.magic.services.sight_reading import scar_oddity_lines  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -89,7 +89,7 @@ def read_details(
         and state.active_fake_overlay.concealment_level == ConcealmentLevel.FULL
     )
     if persona is not None and not concealed:
-        perks = shown_perk_text(persona, persona.name, persona_pronouns(persona))
+        perks = shown_perk_text(persona, persona.name)
         oddities.extend(OddityLine(_PERK_LINE_KEY, line) for line in perks.look_lines)
     return appearance.box, oddities
 

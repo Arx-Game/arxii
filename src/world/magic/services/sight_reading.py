@@ -281,7 +281,7 @@ def read_with_sight(
     if reads_perks(sight):
         persona = _presented_persona(target_sheet)
         if persona is not None:
-            perks = shown_perk_text(persona, persona.name, persona_pronouns(persona)).sight_lines
+            perks = shown_perk_text(persona, persona.name).sight_lines
 
     return SightRead(
         reveal=reveal,

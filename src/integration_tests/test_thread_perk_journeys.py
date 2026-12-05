@@ -33,7 +33,7 @@ from world.magic.factories import (
 )
 from world.magic.models import ThreadLevelUnlock
 from world.magic.models.perks import ThreadPerkConfig, ThreadPerkHolding
-from world.magic.services.perks import persona_pronouns, shown_perk_text
+from world.magic.services.perks import shown_perk_text
 from world.magic.types.perks import PerkSightLine, ShownPerkText
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
@@ -491,7 +491,7 @@ class APerkShowsOnAFaceTests(ThreadPerkJourneyCase):
         self.face = self.sheet.primary_persona
 
     def shown(self) -> ShownPerkText:
-        return shown_perk_text(self.face, self.face.name, persona_pronouns(self.face))
+        return shown_perk_text(self.face, self.face.name)
 
     def switch(self, holding, shown: bool, *, actor=None):
         return self.web(
