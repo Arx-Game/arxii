@@ -192,6 +192,9 @@ class EnhancedSceneActionResult:
     """Set when this action's resolution moved a persona-bearing NPC's
     NPCStanding.affection (#1591) — a ready-to-toast qualitative message
     (#2158). None when no NPC-affection movement occurred."""
+    sight_applied: bool = False
+    """Whether a cast put a sight up on its caster (#5403). A cast can resolve and
+    still apply no sight: a roll below the sight row's minimum success level."""
 
 
 @dataclass(frozen=True)

@@ -36,6 +36,7 @@ from world.combat.cast_seed import (
     seed_or_feed_encounter_from_cast,
 )
 from world.combat.services import acknowledge_encounter_risk
+from world.conditions.types import sight_grants
 from world.magic.models.techniques import CharacterTechnique, ConditionTargetKind
 from world.magic.narration import render_cast_outcome_narration
 from world.magic.services.condition_application import (
@@ -76,7 +77,7 @@ if TYPE_CHECKING:
 
     from actions.types import PendingActionResolution
     from world.character_sheets.models import CharacterSheet
-    from world.conditions.types import CastApplied
+    from world.conditions.types import AppliedConditionResult, CastApplied
     from world.magic.models import FuryTier, Resonance, Technique
     from world.magic.services.cast_observation import CastAudience
     from world.magic.services.fury import FuryResolution
@@ -584,11 +585,13 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     position_params: dict[str, int] | None,
     soulfray_consented: bool,
     resolved_intensity: int,
+    applied: list[AppliedConditionResult],
 ) -> None:
     """What the cast does to its targets, run as the roll settles.
 
     Inside ``use_technique``'s resolution, as a fight cast's effects are, so a treatment's
     anima joins the cast's one Soulfray accrual and the caster reads one reveal (#5363).
+    Every condition row's outcome is added to ``applied``.
     """
     _take_part_by_casting(scene, character)
 
@@ -633,7 +636,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     # #5403: one record for the whole cast, so a perk or vow row never counts as a later
     # cast of a sight the technique's own row just applied.
     cast_applied: CastApplied = set()
-    apply_technique_conditions(
+    applied += apply_technique_conditions(
         technique=technique,
         success_level=success_level,
         eff_intensity=eff_intensity,
@@ -647,7 +650,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     # Thread perks (#4458): apply every active perk's cast conditions through the SAME
     # shared seam, over the same resolved targets. No-op when the thread holds no active perk
     # or none carries a condition row.
-    apply_perk_conditions(
+    applied += apply_perk_conditions(
         character=character,
         technique=technique,
         success_level=success_level,
@@ -683,7 +686,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             vow_added_effects_for_cast,
         )
 
-        apply_vow_effect_payloads(
+        vow_applied, _removed = apply_vow_effect_payloads(
             vow_added_effects_for_cast(
                 caster_persona.character_sheet,
                 technique,
@@ -699,6 +702,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             soulfray_consented=soulfray_consented,
             cast_applied=cast_applied,
         )
+        applied += vow_applied
     # Dispel/cleanse sibling (#1585): strip technique-authored conditions from the
     # same resolved targets. Independent of the apply call — a technique may apply
     # some conditions and remove others. No-op when the technique has no
@@ -756,6 +760,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
 
     difficulty = derive_cast_difficulty(technique)
 
+    applied: list[AppliedConditionResult] = []
     result, power_ledger, fury_res = _resolve_cast(
         technique=technique,
         character=character,
@@ -782,12 +787,19 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
             position_params=position_params,
             soulfray_consented=soulfray_consented,
             resolved_intensity=resolved_intensity,
+            applied=applied,
         ),
     )
 
     # Soulfray gate: use_technique returned unconfirmed — propagate without resolving.
     if result is None:
         return None, None, None
+    # #5403: read off the apply's own results, so a window that waits on a sight is told
+    # whether this cast put one up.
+    result.sight_applied = any(
+        row.success and row.target.pk == character.pk and sight_grants(row.condition)
+        for row in applied
+    )
 
     request.status = ActionRequestStatus.RESOLVED
     request.resolved_at = timezone.now()

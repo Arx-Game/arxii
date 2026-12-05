@@ -169,7 +169,9 @@ class CastTechniqueAction(Action):
 
         Returns:
             ``success=False`` when the soulfray gate fires (pending consent).
-            ``success=True`` when the cast resolves (or waits on the risk-gated hostile path).
+            ``success=True`` when the cast resolves (or waits on the risk-gated hostile path),
+            whatever the roll; ``data["sight_applied"]`` says whether it put a sight up on
+            the caster (#5403).
         """
         from world.magic.models import Technique  # noqa: PLC0415
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
@@ -262,7 +264,8 @@ class CastTechniqueAction(Action):
         if confirm_soulfray_risk:
             _drop_waiting_cast(actor.sheet_data.pk, technique_id)  # type: ignore[union-attr]
         message = _resolved_message(cast)
-        return ActionResult(success=True, message=message)
+        sight_applied = cast.result is not None and cast.result.sight_applied
+        return ActionResult(success=True, message=message, data={"sight_applied": sight_applied})
 
     def round_declaration(
         self,

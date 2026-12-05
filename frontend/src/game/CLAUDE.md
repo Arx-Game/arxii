@@ -569,7 +569,9 @@ list, the Who panel):
   (`lookData.ts`, which also reads the "Look with" sight choices and a Soulfray warning). "Look
   with <sight>" dispatches `cast_technique` as `scene_adaptive`, so inside a fight it declares into
   the round; the cast's message and status chips show above the look, and a Soulfray warning asks
-  for consent in the window. A look's footer carries the "Look with" buttons, View sheet and a
+  for consent in the window. The cast's `data.sight_applied` says whether it put a sight up: only
+  then do the chips show and the look run again. Otherwise the message shows alone and the
+  one-time look roll is kept. A look's footer carries the "Look with" buttons, View sheet and a
   Report link that opens the report page in a new tab with the persona filled in (left out on a
   look at oneself). A glance (the persona menu's Glance item, added on the client beside Look
   with Look's availability) has no footer.

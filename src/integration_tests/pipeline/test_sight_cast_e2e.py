@@ -10,7 +10,12 @@ from datetime import timedelta
 from django.test import TestCase, tag
 from django.utils import timezone
 
+from actions.definitions.cast import CastTechniqueAction
+from actions.factories import ActionTemplateFactory
+from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import EncounterOutcome
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.services import complete_encounter
@@ -20,10 +25,24 @@ from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition, get_settle_config, settled_effects_tick
 from world.conditions.sight import active_sight, consume_sight
 from world.conditions.types import CastApplied, SightGrant
-from world.magic.factories import TechniqueAppliedConditionFactory, TechniqueFactory
+from world.magic.factories import (
+    BinaryEffectTypeFactory,
+    CharacterAnimaFactory,
+    GiftFactory,
+    TechniqueAppliedConditionFactory,
+    TechniqueFactory,
+)
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.condition_application import apply_technique_conditions
-from world.scenes.factories import SceneRoundParticipantFactory
+from world.scenes.factories import SceneFactory, SceneRoundParticipantFactory
+from world.scenes.tests.cast_test_helpers import grant_technique
+from world.traits.factories import (
+    CheckSystemSetupFactory,
+    StatTraitFactory,
+    ensure_level_ladder,
+)
+from world.traits.models import CheckOutcome
+from world.vitals.models import CharacterVitals
 
 SIGHT_SECONDS = 90
 
@@ -214,3 +233,56 @@ class SightCastTests(TestCase):
 
         left = active_sight(self.sheet)
         self.assertEqual([instance.condition for instance in left.instances], [worn])
+
+
+@tag("regression")
+class SightCastReplyTests(TestCase):
+    """Regression for #5403.
+
+    A cast that failed reported the same success as one that put the sight up, so
+    "Look with" showed the sight and spent the one-time look roll with no sight there.
+    """
+
+    def setUp(self) -> None:
+        CheckSystemSetupFactory.create()
+        ensure_level_ladder()
+        profile = RoomProfileFactory()
+        sheet = CharacterSheetFactory()
+        self.character = sheet.character
+        self.character.location = profile.objectdb
+        self.character.save()
+        SceneFactory(location=profile)
+        check_type = CheckTypeFactory()
+        CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)
+        sight = ConditionTemplateFactory(
+            name="<placeholder cast sight>",
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=2,
+            sight_reads_aura=True,
+        )
+        self.technique = TechniqueFactory(
+            gift=GiftFactory(),
+            anima_cost=1,
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(check_type=check_type),
+        )
+        TechniqueAppliedConditionFactory(
+            technique=self.technique, condition=sight, target_kind=ConditionTargetKind.SELF
+        )
+        grant_technique(sheet.primary_persona, self.technique)
+        CharacterAnimaFactory(character=sheet, current=20, maximum=30)
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=50, max_health=50, base_max_health=50
+        )
+
+    def _cast_reply(self, outcome_name: str) -> dict:
+        outcome = CheckOutcome.objects.get(name=outcome_name)
+        with force_check_outcome(outcome):
+            result = CastTechniqueAction().run(actor=self.character, technique_id=self.technique.pk)
+        self.assertTrue(result.success, result.message)
+        return result.data
+
+    def test_a_cast_says_whether_a_sight_went_up(self) -> None:
+        self.assertEqual(self._cast_reply("Failure"), {"sight_applied": False})
+        self.assertEqual(self._cast_reply("Success"), {"sight_applied": True})

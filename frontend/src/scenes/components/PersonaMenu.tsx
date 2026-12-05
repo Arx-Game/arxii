@@ -370,7 +370,8 @@ export function PersonaMenu({
 
   /**
    * Cast the sight on oneself, then look again so the sight answers the look (#5403). The
-   * cast goes the way every cast does, so in a fight it is declared for the round.
+   * cast goes the way every cast does, so in a fight it is declared for the round. The look
+   * follows only a cast that says a sight went up.
    */
   function handleLookWith(sight: SightChoice, confirmSoulfrayRisk = false) {
     setSoulfrayAsk(null);
@@ -397,7 +398,15 @@ export function PersonaMenu({
           return;
         }
         refreshActionOutcome(queryClient, sceneId, characterId);
-        setCastSight({ message: result.message ?? '', chips: sight.chips });
+        const message = result.message ?? '';
+        // A cast can resolve and put no sight up: then only its line shows, and the
+        // one-time look roll is kept (#5403).
+        if (result.data?.sight_applied !== true) {
+          setCastSight({ message, chips: [] });
+          setLookLoading(false);
+          return;
+        }
+        setCastSight({ message, chips: sight.chips });
         runLook('look');
       })
       .catch((err: unknown) => {

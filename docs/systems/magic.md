@@ -2257,6 +2257,10 @@ body, but not a body scar that is hidden or covered unless the reveal reaches it
 in words (`drift.aura_in_words`, also the telnet `aura` command). A perk sight reads the perks
 switched on for the persona shown, under any concealment.
 
+A cast resolves whatever it rolls, and a sight row's `minimum_success_level` can leave it with no
+sight up. `EnhancedSceneActionResult.sight_applied` says whether a sight went up on the caster,
+read off the apply step's own results, and `cast_technique` returns it as `data["sight_applied"]`.
+
 ### Technique personalization (#4099, ADR-4099) [BUILT & WIRED]
 
 A character personalizes a technique on their own hold of it (`CharacterTechnique`),

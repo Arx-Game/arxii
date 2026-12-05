@@ -406,7 +406,11 @@ describe('PersonaMenu', () => {
             data: { soulfray_warning: warning },
           });
         }
-        return Promise.resolve({ ...reply, message: '<cast line>' });
+        return Promise.resolve({
+          ...reply,
+          message: '<cast line>',
+          data: { sight_applied: true },
+        });
       }
     );
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
@@ -430,6 +434,50 @@ describe('PersonaMenu', () => {
     });
     expect(await screen.findByText('<cast line>')).toBeInTheDocument();
     expect(screen.queryByText('<stage description>')).not.toBeInTheDocument();
+  });
+
+  // Regression for #5403: a cast that put no sight up showed the sight and spent the look.
+  it('shows only the cast line when the cast put no sight up', async () => {
+    const user = userEvent.setup();
+    const look = {
+      box: [],
+      oddities: [],
+      description: '',
+      description_written: false,
+      health: 'unhurt',
+      status: '',
+      allegiance: '',
+      wearing: '',
+      markings: '',
+      extras: [],
+      aura: '',
+      scars: [],
+      perks: [],
+    };
+    const sights = [{ technique_id: 5, name: '<sight>', chips: ['<sight chip>'] }];
+    const mutateAsync = vi.fn(({ ref }: { ref: { registry_key: string } }) => {
+      const reply = { backend: ref.registry_key, deferred: false, success: true };
+      return Promise.resolve(
+        ref.registry_key === 'look'
+          ? { ...reply, message: '', data: { character_look: look, sights } }
+          : { ...reply, message: '<cast line>', data: { sight_applied: false } }
+      );
+    });
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    mockMenu({ items: [item('look')] });
+    renderMenu();
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Look' }));
+    await user.click(await screen.findByRole('button', { name: 'Look with <sight>' }));
+
+    expect(await screen.findByText('<cast line>')).toBeInTheDocument();
+    expect(screen.queryByText('<sight chip>')).not.toBeInTheDocument();
+    const looks = mutateAsync.mock.calls.filter(([call]) => call.ref.registry_key === 'look');
+    expect(looks).toHaveLength(1);
   });
 
   it('View sheet calls openCharacterCard from context', async () => {
