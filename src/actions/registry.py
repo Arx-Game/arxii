@@ -522,7 +522,12 @@ from actions.definitions.projects import (
     LaunchPropagandaCampaignAction,
     StoryContributeAction,
 )
-from actions.definitions.quirks import CreateQuirkAction, DeleteQuirkAction, UpdateQuirkAction
+from actions.definitions.quirks import (
+    AnnotateTaggedCheckAction,
+    CreateQuirkAction,
+    DeleteQuirkAction,
+    UpdateQuirkAction,
+)
 from actions.definitions.relationships import (
     AdvanceLabelAwarenessAction,
     AdvanceRelationshipTierAction,
@@ -1044,6 +1049,7 @@ _ALL_ACTIONS: list[Action] = [
     CreateQuirkAction(),
     UpdateQuirkAction(),
     DeleteQuirkAction(),
+    AnnotateTaggedCheckAction(),
     EngageCovenantMembershipAction(),
     DisengageCovenantMembershipAction(),
     LeaveCovenantAction(),

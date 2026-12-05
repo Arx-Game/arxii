@@ -441,6 +441,7 @@ class ActionRegistryTests(TestCase):
             "create_quirk",
             "update_quirk",
             "delete_quirk",
+            "annotate_tagged_check",
             "claim_kudos",
             "nominate",
             "withdraw_nomination",

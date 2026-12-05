@@ -16,6 +16,8 @@ A quirk is named by its kind and its number there, as the list shows it: ``like:
 - ``like rumor <n> [level=<1-4>]``        : found by digging
 - ``like wellknown <n>``                  : on the sheet for everyone
 - bare ``like`` / ``like list [all]``     : the list; ``all`` shows hidden ones too
+- ``like record [<n>]``                   : each use of one quirk, or of every entry
+- ``like note <record number>=<text>``    : write the note on one use
 """
 
 from __future__ import annotations
@@ -27,7 +29,11 @@ from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
 
 if TYPE_CHECKING:
-    from world.quirks.models import Quirk
+    from evennia.objects.models import ObjectDB
+
+    from world.character_sheets.models import CharacterSheet
+    from world.goals.models import CharacterGoal
+    from world.quirks.models import Quirk, TaggedCheck
 
 CMD_QUIRK = "quirk"
 _WORD_LIKE = "like"
@@ -45,6 +51,13 @@ SUBVERB_RUMOR = "rumor"
 SUBVERB_WELL_KNOWN = "wellknown"
 #: The three verbs that say who can see an entry; ``goal`` takes the same three.
 VISIBILITY_SUBVERBS = frozenset({SUBVERB_PRIVATE, SUBVERB_RUMOR, SUBVERB_WELL_KNOWN})
+SUBVERB_RECORD = "record"
+SUBVERB_NOTE = "note"
+#: The two verbs of an entry's record; ``goal`` takes the same two.
+RECORD_SUBVERBS = frozenset({SUBVERB_RECORD, SUBVERB_NOTE})
+#: How many uses a record lists, newest first: one page of the web's list.
+RECORD_LIST_LIMIT = 20
+NOTE_USAGE = "Usage: note <record number>=<text>"
 _STATUS_SUBVERBS = frozenset({_SUBVERB_ACTIVE, _SUBVERB_INACTIVE, _SUBVERB_HIDE})
 
 _KEY_KIND = "kind"
@@ -150,6 +163,79 @@ def quirk_list_lines(
     return lines
 
 
+def _record_line(use: TaggedCheck) -> str:
+    """One use as the record lists it: its number, what it was about, the check and the
+    result. A use with no roll says so, and a spent reverie is named last."""
+    from world.quirks.constants import EntryKind  # noqa: PLC0415
+    from world.quirks.readers import entry_tags  # noqa: PLC0415
+
+    about = ", ".join(
+        f"{EntryKind(tag['entry_kind']).label}: {tag['name']}" for tag in entry_tags(use)
+    )
+    parts = [about] if about else []
+    if use.outcome is None:
+        parts.append("no roll")
+    else:
+        check = use.rolled_check
+        parts.append(f"{check.name}: {use.outcome.name}" if check else use.outcome.name)
+    if use.reverie_spent:
+        parts.append("Reverie")
+    return f"  [{use.pk}] {' - '.join(parts)}"
+
+
+def record_lines(
+    sheet: CharacterSheet,
+    *,
+    quirk: Quirk | None = None,
+    goal: CharacterGoal | None = None,
+) -> list[str]:
+    """A character's record as telnet prints it (#5381 ruling 16), newest first: every use,
+    or the uses of one quirk or one goal. Each line leads with the number ``note`` takes,
+    and a use's note is printed under it. Shared with ``goal``.
+
+    The player reads every use of their own, a very private one included; nobody else
+    reads a record on telnet. Two queries whatever the length.
+    """
+    from world.quirks.models import TaggedCheck  # noqa: PLC0415
+
+    uses = TaggedCheck.objects.filter(character=sheet)
+    if quirk is not None:
+        uses = uses.filter(quirk=quirk)
+    if goal is not None:
+        uses = uses.filter(goal=goal)
+    total = uses.count()
+    shown = uses.select_related(
+        "goal", "quirk", "outcome", "check_type", "consequence_outcome__check_type"
+    )[:RECORD_LIST_LIMIT]
+    lines = ["|wRecord|n"]
+    for use in shown:
+        lines.append(_record_line(use))
+        if use.note:
+            lines.append(f"      {use.note}")
+    if total == 0:
+        lines.append("  No uses recorded.")
+    elif total > RECORD_LIST_LIMIT:
+        lines.append(f"  {total - RECORD_LIST_LIMIT} earlier not shown.")
+    return lines
+
+
+def write_record_note(caller: ObjectDB, rest: str) -> str:
+    """Run ``note <record number>=<text>`` for ``caller`` and return what the action said.
+
+    Shared with ``goal``. Text after the ``=`` replaces the note whole; none clears it.
+    """
+    from actions.registry import get_action  # noqa: PLC0415
+
+    number, sep, text = rest.partition("=")
+    number = number.strip()
+    if not sep or not number.isdigit():
+        raise CommandError(NOTE_USAGE)
+    result = get_action("annotate_tagged_check").run(
+        actor=caller, tagged_check_id=int(number), note=text.strip()
+    )
+    return result.message or ""
+
+
 class CmdQuirk(ArxCommand):
     """Write your character's likes and hang-ups and say who can see them.
 
@@ -166,6 +252,8 @@ class CmdQuirk(ArxCommand):
         like private <n> [shareable]
         like rumor <n> [level=<1-4>]
         like wellknown <n>
+        like record [<n>]               - each use of one quirk, or of every entry
+        like note <record number>=<text>
 
     ``hangup`` takes every verb ``like`` does. Under ``quirk`` name the kind:
     ``quirk add kind=hangup name=<text>``, ``quirk rumor hangup:2``. A quirk is
@@ -197,6 +285,11 @@ class CmdQuirk(ArxCommand):
                 self._status(subverb, rest)
             elif subverb in VISIBILITY_SUBVERBS:
                 self._visibility(subverb, rest)
+            elif subverb == SUBVERB_RECORD:
+                quirk = self._resolve(rest) if rest else None
+                self.msg("\n".join(record_lines(self.caller.sheet_data, quirk=quirk)))
+            elif subverb == SUBVERB_NOTE:
+                self.msg(write_record_note(self.caller, rest))
             else:
                 self.msg(self._usage())
         except CommandError as err:
@@ -302,5 +395,6 @@ class CmdQuirk(ArxCommand):
             "add name=<text> [description=<text>] | "
             "set <n> [name=<text>] [description=<text>] | "
             "drop <n> | inactive <n> | hide <n> | active <n> | "
-            "private <n> [shareable] | rumor <n> [level=<1-4>] | wellknown <n>"
+            "private <n> [shareable] | rumor <n> [level=<1-4>] | wellknown <n> | "
+            "record [<n>] | note <record number>=<text>"
         )

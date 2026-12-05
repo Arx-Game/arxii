@@ -41,6 +41,8 @@ from typing import Any
 from unittest.mock import patch
 import uuid
 
+from evennia.utils.ansi import strip_ansi
+
 from actions.constants import ActionCategory, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
@@ -670,6 +672,41 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
             f"/api/quirks/tagged-checks/{oldest['id']}/", {"note": "Mine."}, format="json"
         )
         self.assertEqual(refused.status_code, 404, refused.content)
+
+    def test_she_reads_her_record_and_writes_a_note_from_telnet(self) -> None:
+        """``like record`` lists each use with the number ``note`` takes (ruling 16);
+        the note is hers alone to write, and another player's record lists nothing."""
+        self.roll("Success", tag_goal_id=self.goal.pk, tag_quirk_id=self.like.pk)
+        use = TaggedCheck.objects.get(character=self.sheet)
+
+        told = strip_ansi(self.telnet(self.ysmay, "like record 1"))
+        self.assertIn("Record", told)
+        self.assertIn(f"[{use.pk}] Goal: {GOAL_TITLE}, Like: {LIKE_NAME} - ", told)
+        self.assertIn(": Success", told)
+        # Her hang-up has never been used.
+        self.assertIn("No uses recorded.", strip_ansi(self.telnet(self.ysmay, "hangup record 1")))
+
+        self.assertIn(
+            "Note written.",
+            self.telnet(self.ysmay, f"like note {use.pk}=The first time she enjoyed losing."),
+        )
+        use.refresh_from_db()
+        self.assertEqual(use.note, "The first time she enjoyed losing.")
+        # The goal's command lists the same use, with the note under it.
+        of_all = strip_ansi(self.telnet(self.ysmay, "goal record"))
+        self.assertIn(f"[{use.pk}] Goal: {GOAL_TITLE}", of_all)
+        self.assertIn("The first time she enjoyed losing.", of_all)
+
+        # Hobb reads none of it and cannot write on it.
+        self.assertIn("No uses recorded.", strip_ansi(self.telnet(self.hobb, "quirk record")))
+        self.assertIn("No such record found.", self.telnet(self.hobb, f"quirk note {use.pk}=Mine."))
+        use.refresh_from_db()
+        self.assertEqual(use.note, "The first time she enjoyed losing.")
+
+        self.assertIn("Usage: note <record number>=<text>", self.telnet(self.ysmay, "goal note"))
+        self.assertIn("Note cleared.", self.telnet(self.ysmay, f"goal note {use.pk}="))
+        use.refresh_from_db()
+        self.assertEqual(use.note, "")
 
 
 class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):

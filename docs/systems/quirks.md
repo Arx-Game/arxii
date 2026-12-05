@@ -555,7 +555,9 @@ the stored roll's check for a record that names none. It and the two result fiel
 null for a tag with no roll. An entry is named as it reads
 now. Staff read any character's record (`?character=<sheet id>` narrows to one), except a
 record on a very private interaction, or on one whose pose its writer has since deleted,
-which is the player's alone. Nobody else reads a record. The note has no telnet verb.
+which is the player's alone. Nobody else reads a record. The PATCH runs the registry action
+`annotate_tagged_check`, which telnet's `quirk note` and `goal note` run too (see "Actions &
+Telnet").
 
 ### Admin
 
@@ -608,10 +610,15 @@ lists them.
 
 ## Actions & Telnet
 
-Three registry actions wrap the services (`actions/definitions/quirks.py`): `create_quirk`,
-`update_quirk` and `delete_quirk`. The web `QuirkViewSet` and telnet `CmdQuirk` both run
-them. They are off-scene acts (`OFFSCREEN_ACT_KEYS`), so the off-scene gate applies to them
-as it does to the goal actions.
+Four registry actions wrap the services (`actions/definitions/quirks.py`): `create_quirk`,
+`update_quirk`, `delete_quirk` and `annotate_tagged_check`. The web `QuirkViewSet` and
+telnet `CmdQuirk` both run the first three. `annotate_tagged_check` (kwargs
+`tagged_check_id`, `note`) writes the player's note on one use in their own record through
+`set_tagged_check_note`; the web `TaggedCheckViewSet` PATCH and telnet `quirk note` /
+`goal note` both run it, and another character's record is "No such record found.". All
+four are off-scene acts (`OFFSCREEN_ACT_KEYS`), so the off-scene gate applies to them as it
+does to the goal actions: a character who is dead, captured or unconscious is refused the
+note on both doors, as they are refused an edit to a like.
 
 `quirk` (`commands/quirks.py`) lists both kinds; typed as `like` or `hangup` it acts on that
 kind. A quirk is named by its kind and its number in the list (`like:1`, `hangup:2`), and a
@@ -624,9 +631,21 @@ like drop <n>
 like inactive <n> | like hide <n> | like active <n>
 like private <n> [shareable] | like rumor <n> [level=<1-4>] | like wellknown <n>
 like list all
+like record [<n>]
+like note <record number>=<text>
 ```
 
 `goal private|rumor|wellknown <goal>` does the same for one goal.
+
+`like record <n>` lists each use of one quirk, newest first, and `goal record <goal>` each
+use of one goal; with no entry named, either lists every use on the character's record.
+Both print `commands.quirks.record_lines`: a line leads with the record's number, then
+what the use was about, the check and its result ("no roll" for a tag on a pose), and
+"Reverie" when one was spent, with the note on the line under it. The list holds the 20
+newest uses and counts the rest. `like note <record number>=<text>` and `goal note` write
+the note on one use (`write_record_note`); text after the `=` replaces the note whole and
+none clears it. A player reads and annotates the record of the character they are on, a
+very private use included; nobody reads another character's record on telnet.
 
 Telnet `sheet` shows a character's likes, hang-ups and goals to their own player and to
 staff, each line as `quirk` and `goal` print it (`quirk_list_lines`, `goal_list_lines`); a

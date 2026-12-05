@@ -13,7 +13,6 @@ from rest_framework.response import Response
 
 from actions.registry import get_action
 from web.api.mixins import CharacterContextMixin
-from world.quirks.check_context import set_tagged_check_note
 from world.quirks.filters import QuirkFilterSet, TaggedCheckFilterSet
 from world.quirks.models import Quirk, TaggedCheck
 from world.quirks.readers import records_staff_may_read
@@ -212,12 +211,21 @@ class TaggedCheckViewSet(
     def partial_update(self, request: Request, pk: int | None = None) -> Response:
         """Write the note on one use. Only the player whose record it is may."""
         tagged_check = self.get_object()
-        if tagged_check.character_id != self._own_sheet_id():
+        character = self._get_character(request)
+        if character is None or tagged_check.character_id != character.sheet_data.pk:
             return Response(
                 {"detail": QuirkError.unknown_record().user_message},
                 status=status.HTTP_404_NOT_FOUND,
             )
         serializer = TaggedCheckNoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        set_tagged_check_note(tagged_check, serializer.validated_data["note"])
+        # The action telnet's ``quirk note`` and ``goal note`` run, so both doors pass
+        # the same gates and write through ``set_tagged_check_note``.
+        result = get_action("annotate_tagged_check").run(
+            actor=character,
+            tagged_check_id=tagged_check.pk,
+            note=serializer.validated_data["note"],
+        )
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(tagged_check).data)

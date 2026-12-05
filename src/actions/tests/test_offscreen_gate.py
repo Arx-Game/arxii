@@ -81,6 +81,7 @@ class OffscreenActStateMatrixTests(TestCase):
                     "create_quirk",
                     "update_quirk",
                     "delete_quirk",
+                    "annotate_tagged_check",
                     "set_active_persona",
                     "issue_proclamation",
                 }

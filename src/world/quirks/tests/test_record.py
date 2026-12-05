@@ -23,6 +23,8 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from commands.exceptions import CommandError
+from commands.quirks import RECORD_LIST_LIMIT, record_lines, write_record_note
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
@@ -32,6 +34,7 @@ from world.goals.factories import CharacterGoalFactory
 from world.magic.services.pose_marks import PoseViewer
 from world.quirks.check_context import (
     open_check_context,
+    set_tagged_check_note,
     settle_check_context,
     tag_interaction,
 )
@@ -314,6 +317,88 @@ class TheRecordOfAnEntry(RecordCase):
             status.HTTP_401_UNAUTHORIZED,
             status.HTTP_403_FORBIDDEN,
         )
+
+
+class TheRecordOnTelnet(RecordCase):
+    """What ``quirk record`` / ``goal record`` print and what ``note`` writes (ruling 16).
+
+    The commands are typed through the handler in
+    ``integration_tests/test_tagged_check_journeys.py``; these call the two helpers both
+    commands share and the action behind the note.
+    """
+
+    def test_the_record_lists_each_use_with_its_number_and_its_note(self) -> None:
+        rolled = self.record(reverie=True)
+        set_tagged_check_note(rolled, "She did not flinch.")
+        posed = tag_interaction(
+            self.sheet,
+            CheckContext(quirk=self.like),
+            InteractionFactory(persona=self.persona, scene=self.scene),
+        )
+
+        lines = record_lines(self.sheet)
+
+        assert lines == [
+            "|wRecord|n",
+            f"  [{posed.pk}] Like: Fine wine - no roll",
+            f"  [{rolled.pk}] Goal: Win the seat, Like: Fine wine - "
+            f"{rolled.rolled_check.name}: {rolled.outcome.name} - Reverie",
+            "      She did not flinch.",
+        ]
+
+    def test_the_record_of_one_entry_leaves_out_the_others(self) -> None:
+        other = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP, name="Taking the bait")
+        rolled = self.record()
+
+        assert record_lines(self.sheet, quirk=other) == ["|wRecord|n", "  No uses recorded."]
+        assert record_lines(self.sheet, goal=self.goal)[1].startswith(f"  [{rolled.pk}] ")
+        assert record_lines(self.hobb) == ["|wRecord|n", "  No uses recorded."]
+
+    def test_a_use_names_its_check_before_its_result(self) -> None:
+        use = TaggedCheckFactory(
+            character=self.sheet,
+            quirk=self.like,
+            check_type=CheckTypeFactory(name="Intimidation"),
+        )
+
+        assert record_lines(self.sheet)[1] == (
+            f"  [{use.pk}] Like: Fine wine - Intimidation: {use.outcome.name}"
+        )
+
+    def test_a_long_record_lists_the_newest_and_counts_the_rest(self) -> None:
+        for _ in range(RECORD_LIST_LIMIT + 3):
+            TaggedCheckFactory(character=self.sheet, quirk=self.like)
+
+        lines = record_lines(self.sheet)
+
+        assert len(lines) == RECORD_LIST_LIMIT + 2
+        assert lines[-1] == "  3 earlier not shown."
+
+    def test_the_note_is_written_replaced_and_cleared(self) -> None:
+        record = self.record()
+        character = self.sheet.character
+
+        written = write_record_note(character, f"{record.pk}= She did not flinch. ")
+        record.refresh_from_db()
+        assert (written, record.note) == ("Note written.", "She did not flinch.")
+
+        cleared = write_record_note(character, f"{record.pk}=")
+        record.refresh_from_db()
+        assert (cleared, record.note) == ("Note cleared.", "")
+
+    def test_another_players_record_is_not_found_and_keeps_its_note(self) -> None:
+        record = self.record()
+        set_tagged_check_note(record, "Hers.")
+
+        told = write_record_note(self.hobb.character, f"{record.pk}=Mine now.")
+
+        record.refresh_from_db()
+        assert (told, record.note) == ("No such record found.", "Hers.")
+
+    def test_a_line_that_names_no_record_reads_the_usage(self) -> None:
+        for line in ("", "She did not flinch.", "seven=words", "=words"):
+            with self.assertRaisesMessage(CommandError, "Usage: note <record number>=<text>"):
+                write_record_note(self.sheet.character, line)
 
 
 class ATagOnAPose(RecordCase):

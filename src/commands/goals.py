@@ -13,6 +13,8 @@ A goal is named by its horizon and its number there, as the list shows it:
 - ``goal log [goal=<goal>] title=<text> content=<text> [public]``
 - ``goal private <goal> [shareable]`` / ``goal rumor <goal> [level=<1-4>]`` /
   ``goal wellknown <goal>``                     — who can see one goal (#5381)
+- ``goal record [<goal>]``                      — each use of one goal, or of every entry
+- ``goal note <record number>=<text>``          — write the note on one use
 - bare ``goal``                                 — the goals + points used of the total
 """
 
@@ -23,7 +25,16 @@ from typing import TYPE_CHECKING, Any
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
-from commands.quirks import VISIBILITY_SUBVERBS, visibility_kwargs, visibility_mark
+from commands.quirks import (
+    RECORD_SUBVERBS,
+    SUBVERB_NOTE,
+    SUBVERB_RECORD,
+    VISIBILITY_SUBVERBS,
+    record_lines,
+    visibility_kwargs,
+    visibility_mark,
+    write_record_note,
+)
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -40,6 +51,7 @@ _VALID_SUBVERBS = (
         {_SUBVERB_ADD, _SUBVERB_SET, _SUBVERB_DROP, _SUBVERB_COMPLETE, _SUBVERB_LOG, _SUBVERB_LIST}
     )
     | VISIBILITY_SUBVERBS
+    | RECORD_SUBVERBS
 )
 
 _KEY_GOAL = "goal"
@@ -158,6 +170,8 @@ class CmdGoal(ArxCommand):
         goal private <goal> [shareable]
         goal rumor <goal> [level=<1-4>]
         goal wellknown <goal>
+        goal record [<goal>]            - each use of one goal, or of every entry
+        goal note <record number>=<text>
 
     A goal is named by its horizon and number, as the list shows it: short:1,
     long:2. Every write routes through the same actions the web uses: ``goal
@@ -185,18 +199,19 @@ class CmdGoal(ArxCommand):
             if subverb not in _VALID_SUBVERBS:
                 self.msg(self._usage())
                 return
-            if subverb == _SUBVERB_ADD:
-                self._add(rest)
-            elif subverb == _SUBVERB_SET:
-                self._set(rest)
-            elif subverb == _SUBVERB_DROP:
-                self._drop(rest)
-            elif subverb == _SUBVERB_COMPLETE:
-                self._complete(rest)
-            elif subverb == _SUBVERB_LOG:
-                self._log(rest)
-            elif subverb in VISIBILITY_SUBVERBS:
+            if subverb in VISIBILITY_SUBVERBS:
                 self._visibility(subverb, rest)
+                return
+            {
+                _SUBVERB_LIST: lambda _rest: self._show_goals(),
+                _SUBVERB_ADD: self._add,
+                _SUBVERB_SET: self._set,
+                _SUBVERB_DROP: self._drop,
+                _SUBVERB_COMPLETE: self._complete,
+                _SUBVERB_LOG: self._log,
+                SUBVERB_RECORD: self._record,
+                SUBVERB_NOTE: self._note,
+            }[subverb](rest)
         except CommandError as err:
             self.msg(str(err))
 
@@ -298,6 +313,14 @@ class CmdGoal(ArxCommand):
         if result.message:
             self.msg(result.message)
 
+    def _record(self, rest: str) -> None:
+        """The uses of one goal, or of every entry when no goal is named."""
+        goal = self._resolve_goal(rest, self._all_goals()) if rest else None
+        self.msg("\n".join(record_lines(self.caller.sheet_data, goal=goal)))
+
+    def _note(self, rest: str) -> None:
+        self.msg(write_record_note(self.caller, rest))
+
     def _dispatch_set(self, goals: list[dict[str, Any]]) -> bool:
         """Save the goals and say what the action said; True when the save was taken."""
         from actions.registry import get_action  # noqa: PLC0415
@@ -346,5 +369,6 @@ class CmdGoal(ArxCommand):
             "set <goal> [title=<text>] [points=<n>] [description=<text>] | "
             "drop <goal> | complete <goal> | "
             "log [goal=<goal>] title=<text> content=<text> [public] | "
-            "private <goal> [shareable] | rumor <goal> [level=<1-4>] | wellknown <goal>]"
+            "private <goal> [shareable] | rumor <goal> [level=<1-4>] | wellknown <goal> | "
+            "record [<goal>] | note <record number>=<text>]"
         )
