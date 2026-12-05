@@ -9,7 +9,9 @@ Two readers move from the older picks and signatures to the perks a thread holds
 * What a sight reads of a cast (#5403). Wren casts a sight that reads perks; Hobb casts none.
   Ysmay has switched one of her two perks on for the persona she shows. When she casts, Wren
   alone is privately told that perk's staff name and sight text, and the sight stays up, so
-  the next cast tells Wren again. A cast Wren cannot attribute tells Wren nothing.
+  the next cast tells Wren again. A telnet client reads the same line. A concealed cast tells
+  Wren only when Wren's roll names the caster. A sight holder who blocked or IC-muted Ysmay
+  is told nothing. In a fight, a combat cast tells a sight holder in the room the same way.
 * A vow's added effect. Ysmay and Hobb hold one Durance vow with a base row that dazes a held
   enemy and a row on the perk "Binding Grip" that also slows it. The row on the perk applies
   only while Ysmay's thread holds Binding Grip and it is active: the row is off while the
@@ -23,16 +25,18 @@ Postgres tier, so CI runs them.
 from __future__ import annotations
 
 from actions.factories import ActionTemplateFactory
+from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_succeeds
 from integration_tests.test_vow_focus_picks_in_combat_journeys import VowHoldFixture
-from world.checks.test_helpers import force_check_outcome
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.combat.constants import ParticipantStatus
 from world.combat.models import CombatParticipant
 from world.combat.services import resolve_round
 from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.services import get_active_conditions
-from world.magic.constants import TargetKind
+from world.conditions.services import apply_condition, get_active_conditions
+from world.magic.constants import DETECT_CAST_CHECK_NAME, TargetKind
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -52,8 +56,11 @@ from world.magic.factories import (
 from world.magic.models import Affinity
 from world.magic.models.perks import ThreadPerkConfig
 from world.magic.models.techniques import ConditionTargetKind
+from world.scenes.block_services import create_block
+from world.scenes.constants import InteractionVisibility
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
+from world.scenes.mute_services import set_mute
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
@@ -135,22 +142,25 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
         )
         return perk
 
+    def post_cast(self, character, technique) -> dict:
+        response = self.api(self.account_of(character)).post(
+            CAST_URL,
+            {
+                "scene": self.scene.pk,
+                "initiator_persona": character.sheet_data.primary_persona.pk,
+                "technique_id": technique.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        return response.json()
+
     def cast(self, character, technique=None) -> dict:
         with (
             force_check_outcome(CheckOutcome.objects.get(name="Success")),
             self.captureOnCommitCallbacks(execute=True),
         ):
-            response = self.api(self.account_of(character)).post(
-                CAST_URL,
-                {
-                    "scene": self.scene.pk,
-                    "initiator_persona": character.sheet_data.primary_persona.pk,
-                    "technique_id": (technique or self.technique).pk,
-                },
-                format="json",
-            )
-        self.assertEqual(response.status_code, 201, response.data)
-        return response.json()
+            return self.post_cast(character, technique or self.technique)
 
     def test_both_perks_add_their_intensity_to_her_cast(self) -> None:
         shown = self.cast(self.ysmay)["result"]["power_ledger"]["entries"][0]
@@ -180,9 +190,8 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
         for hidden in ("sight>", "perk>", "<her own words>", "<her own name>"):
             self.assertNotIn(hidden, pose)
 
-    def sight_holder(self):
-        """Wren, who has cast a sight that reads perks."""
-        wren = self.caster("Wren")
+    def sight_technique(self):
+        """A technique that puts a sight reading perks on its caster."""
         sight = TechniqueFactory(
             gift=GiftFactory(),
             intensity=20,
@@ -198,9 +207,28 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
             target_kind=ConditionTargetKind.SELF,
             minimum_success_level=0,
         )
-        grant_technique(wren.sheet_data.primary_persona, sight)
-        self.cast(wren, sight)
-        return wren
+        return sight
+
+    def sight_holders(self, *names: str) -> list:
+        """A player per name, each of whom has cast the sight."""
+        sight = self.sight_technique()
+        holders = []
+        for name in names:
+            holder = self.caster(name)
+            grant_technique(holder.sheet_data.primary_persona, sight)
+            self.cast(holder, sight)
+            holders.append(holder)
+        return holders
+
+    def told(self) -> str:
+        """The private line, worked by hand: persona, staff perk name, sight text."""
+        name = self.ysmay.sheet_data.primary_persona.name
+        return f"{name}\n<costly perk>\nSight text: <costly sight>"
+
+    def conceal_the_technique(self) -> None:
+        gift = self.technique.gift
+        gift.style = TechniqueStyleFactory(name="<veiled>", cast_concealment=3)
+        gift.save(update_fields=["style"])
 
     def switch_the_costly_perk_on(self) -> None:
         result = self.web(
@@ -213,11 +241,10 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
         self.assertTrue(result.success, result.message)
 
     def test_a_perk_sight_reads_the_switched_on_perk_in_private_each_cast(self) -> None:
-        wren = self.sight_holder()
+        (wren,) = self.sight_holders("Wren")
         self.switch_the_costly_perk_on()
         self.watch(wren, self.hobb, self.ysmay)
-        name = self.ysmay.sheet_data.primary_persona.name
-        told = f"{name}\n<costly perk>\nSight text: <costly sight>"
+        told = self.told()
 
         self.cast(self.ysmay)
         self.assertEqual(self.shown_rows(wren, "<costly perk>"), [told])
@@ -230,18 +257,115 @@ class TwoPerksOnOneTechniqueThreadEachReachACast(JourneyCase):
         self.cast(self.ysmay)
         self.assertEqual(self.shown_rows(wren, "<costly perk>"), [told, told])
 
+    def test_a_telnet_client_reads_the_same_line(self) -> None:
+        (wren,) = self.sight_holders("Wren")
+        self.switch_the_costly_perk_on()
+        self.connect_telnet(wren)
+        self.watch(wren)
+
+        self.cast(self.ysmay)
+
+        self.assertIn(self.told(), self.mailbox(wren).lines)
+
     def test_a_cast_the_sight_holder_cannot_attribute_tells_nothing(self) -> None:
-        wren = self.sight_holder()
+        (wren,) = self.sight_holders("Wren")
         self.switch_the_costly_perk_on()
         # A concealing style and no detection check authored: nobody can name the caster.
-        gift = self.technique.gift
-        gift.style = TechniqueStyleFactory(name="<veiled>", cast_concealment=3)
-        gift.save(update_fields=["style"])
+        self.conceal_the_technique()
         self.watch(wren)
 
         self.cast(self.ysmay)
 
         self.assertNotShownRow(wren, "<costly")
+
+    def test_a_concealed_cast_the_sight_holder_does_attribute_tells_them(self) -> None:
+        (wren,) = self.sight_holders("Wren")
+        self.switch_the_costly_perk_on()
+        self.conceal_the_technique()
+        CheckTypeFactory(name=DETECT_CAST_CHECK_NAME)
+        self.watch(wren)
+
+        # A critical success on every roll, so Wren's roll names the caster.
+        with (
+            force_every_check_outcome(CheckOutcome.objects.get(name="Critical Success")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.post_cast(self.ysmay, self.technique)
+
+        pose = Interaction.objects.get(pk=response["outcome_interaction"])
+        self.assertEqual(pose.visibility, InteractionVisibility.PERCEIVED_ONLY)
+        self.assertEqual(self.shown_rows(wren, "<costly perk>"), [self.told()])
+
+    def assert_told_only_to_the_one_who_does_not_hide_her(self, hider, other) -> None:
+        self.watch(hider, other)
+
+        self.cast(self.ysmay)
+
+        self.assertNotShownRow(hider, "<costly")
+        self.assertEqual(self.shown_rows(other, "<costly perk>"), [self.told()])
+
+    def test_a_sight_holder_who_blocked_the_caster_is_told_nothing(self) -> None:
+        wren, mira = self.sight_holders("Wren", "Mira")
+        self.switch_the_costly_perk_on()
+        create_block(
+            blocker_account=self.account_of(wren),
+            blocker_persona=wren.sheet_data.primary_persona,
+            blocked_persona=self.ysmay.sheet_data.primary_persona,
+            reason="<test>",
+        )
+
+        self.assert_told_only_to_the_one_who_does_not_hide_her(wren, mira)
+
+    def test_a_sight_holder_who_ic_muted_the_caster_is_told_nothing(self) -> None:
+        wren, mira = self.sight_holders("Wren", "Mira")
+        self.switch_the_costly_perk_on()
+        set_mute(
+            owner=PlayerData.objects.get(account=self.account_of(wren)),
+            muted_persona=self.ysmay.sheet_data.primary_persona,
+            ooc=False,
+        )
+
+        self.assert_told_only_to_the_one_who_does_not_hide_her(wren, mira)
+
+
+class ASightReadsAPerkOnACombatCast(VowHoldFixture):
+    """Ysmay casts Hold in a fight; Wren stands in the yard with a sight that reads perks."""
+
+    def test_the_sight_holder_alone_is_told_after_the_round_resolves(self) -> None:
+        sheet = self.ysmay.sheet_data
+        thread = ThreadFactory(
+            owner=sheet,
+            resonance=ResonanceFactory(),
+            target_kind=TargetKind.TECHNIQUE,
+            target_trait=None,
+            target_technique=self.hold,
+            level=10,
+            name="Strand",
+        )
+        holding = ThreadPerkHoldingFactory(
+            thread=thread,
+            perk=ThreadPerkFactory(name="<held perk>", sight_text="<held sight>"),
+        )
+        self.ysmay.threads.invalidate()
+        switched = self.web(
+            self.ysmay,
+            "show_thread_perk",
+            holding_id=holding.pk,
+            persona_id=sheet.primary_persona.pk,
+            shown=True,
+        ).detail
+        self.assertTrue(switched.success, switched.message)
+        wren = self.make_player("Wren", room=self.yard)
+        apply_condition(wren, ConditionTemplateFactory(name="<sight>", sight_reads_perks=True))
+        self.watch(wren, self.hobb)
+
+        self.declare_hold(self.ysmay, self.ysmays_bandit)
+        with every_check_succeeds(), self.captureOnCommitCallbacks(execute=True):
+            resolve_round(self.encounter)
+
+        told = f"{sheet.primary_persona.name}\n<held perk>\nSight text: <held sight>"
+        self.assertEqual(self.shown_rows(wren, "<held perk>"), [told])
+        self.assertNotShownRow(self.hobb, "<held sight>")
 
 
 class AVowEffectRowAppliesOnlyWhileItsPerkIsActive(VowHoldFixture):

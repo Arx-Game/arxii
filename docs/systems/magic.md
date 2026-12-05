@@ -2125,7 +2125,9 @@ perk text on the cast line: after the cast commits it sends one private line
 (`sight_reading.reads_perks`, over `conditions.sight.active_sights`), holding the persona's
 name and, for each perk on the technique's thread that is switched on for that persona, the
 staff name and the filled sight text (`shown_perk_text(..., thread_id=)`). The caster is not
-told and no sight is used up. Effect rows authored on a sub-role with no `focus_pick`
+told and no sight is used up. A viewer who blocked or IC-muted that persona (or was blocked by
+it) is not told (`mute_services.account_ids_hiding_ic_rows`, which the wheel reads too). Effect
+rows authored on a sub-role with no `focus_pick`
 already reach every member who holds that sub-role, which is how staff give a perk outright.
 
 **Requirements.** `check_requirements_for_thread_perk(character, perk)`

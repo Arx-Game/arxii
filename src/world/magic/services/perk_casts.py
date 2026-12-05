@@ -30,7 +30,6 @@ the next cast.
 
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -129,37 +128,63 @@ def tell_perk_sights_of_cast(
     Only the perks on the technique's thread that are active and switched on for
     ``caster_persona`` are told, under their staff names. Only a viewer who can attribute the
     cast is told: everyone in ``location`` for an overt cast, ``audience.full`` for a
-    concealed one. The caster is not told, and no sight is used up.
+    concealed one. The caster is not told, and no sight is used up. The line carries the
+    caster player's words under the Narrator, which no feed filter catches, so a viewer who
+    blocked or IC-muted ``caster_persona`` (or was blocked by it) is not told.
 
     Each viewer gets one private line after the cast commits, so it follows the cast's own
-    line. The player's words are joined as plain text and never run or formatted. A technique
-    with no thread costs no query.
+    line; a send that fails is logged and reaches neither the cast nor the other viewers. The
+    player's words are joined as plain text and never run or formatted. A technique with no
+    thread costs no query.
 
     Args:
         caster_persona: The persona the cast line names.
         technique: The technique that was cast.
         audience: Who perceived the cast, from ``resolve_cast_audience``.
-        location: The room the cast line was heard in.
+        location: The room the cast line was heard in. None, when no room heard it, tells
+            nobody.
         scene: The scene the cast line belongs to.
     """
+    if location is None:
+        return
     lines = _cast_sight_lines(caster_persona, technique)
     if not lines:
         return
     if audience.concealed:
         onlookers = [persona.character_sheet.character for persona in audience.full]
-    elif location is not None:
-        onlookers = location.contents
     else:
-        return
+        onlookers = location.contents
     # CharacterSheet shares ObjectDB's pk; an object with no sheet bears no condition.
     viewers = {obj.pk: obj for obj in onlookers if obj.pk != caster_persona.character_sheet_id}
     from world.magic.services.sight_reading import reads_perks  # noqa: PLC0415
+    from world.scenes.mute_services import account_ids_hiding_ic_rows  # noqa: PLC0415
+
+    readers = [viewers[pk] for pk, sight in active_sights(viewers).items() if reads_perks(sight)]
+    if not readers:
+        return
+    hiding = account_ids_hiding_ic_rows(caster_persona)
+    text = _sight_message(caster_persona.name, lines)
+    for reader in readers:
+        if reader.db_account_id not in hiding:
+            _tell_after_commit(reader, text, scene)
+
+
+def _tell_after_commit(
+    reader: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever read the cast, any puppet
+    text: str,
+    scene: Scene | None,
+) -> None:
+    """Send ``reader`` the private line once the cast has committed.
+
+    A named function, not a ``partial``: Django reads ``__qualname__`` to log a robust
+    callback that raised.
+    """
     from world.scenes.interaction_services import narrate_privately  # noqa: PLC0415
 
-    text = _sight_message(caster_persona.name, lines)
-    for sheet_id, sight in active_sights(viewers).items():
-        if reads_perks(sight):
-            transaction.on_commit(partial(narrate_privately, viewers[sheet_id], text, scene=scene))
+    def _send() -> None:
+        narrate_privately(reader, text, scene=scene)
+
+    transaction.on_commit(_send, robust=True)
 
 
 def _cast_sight_lines(caster_persona: Persona, technique: Technique) -> list[PerkSightLine]:

@@ -364,12 +364,11 @@ def _accounts_hiding(face: Persona | None) -> set[int]:
     """The accounts whose feed hides ``face``'s rows: those that blocked it (or were blocked by
     it) and those that IC-muted it. The same viewers' live wheel is not sent (the roller always
     gets their own, whatever they hold)."""
-    from world.scenes.block_services import account_ids_hiding_persona  # noqa: PLC0415
-    from world.scenes.mute_services import ic_muter_account_ids  # noqa: PLC0415
+    from world.scenes.mute_services import account_ids_hiding_ic_rows  # noqa: PLC0415
 
     if face is None:
         return set()
-    return account_ids_hiding_persona(face) | ic_muter_account_ids(persona=face)
+    return account_ids_hiding_ic_rows(face)
 
 
 def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
