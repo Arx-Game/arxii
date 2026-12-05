@@ -85,17 +85,19 @@ def marking_detail_key(marking_id: int) -> str:
 def _said_hidden_ids(sheet: CharacterSheet, persona: Persona | None = None) -> set[int]:
     """The markings a face says how it hides: the persona's rows and a worn kit's.
 
-    ``persona`` is the face read; without one it is the face worn now.
+    ``persona`` is the face read; without one it is the face worn now. A kit's rows count
+    only for the face worn now.
     """
+    from world.forms.services.appearance import worn_overlay  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     boxes = Q(pk__in=[])
     with contextlib.suppress(Persona.DoesNotExist):
         boxes |= Q(box__persona=persona or active_persona_for_sheet(sheet))
-    state = sheet.form_state_or_none
-    if state is not None and state.active_fake_overlay is not None:
-        boxes |= Q(box__disguise_form=state.active_fake_overlay)
+    overlay = worn_overlay(sheet, persona)
+    if overlay is not None:
+        boxes |= Q(box__disguise_form=overlay)
     return set(
         HiddenFeature.objects.filter(boxes, marking__isnull=False).values_list(
             "marking_id", flat=True
@@ -110,9 +112,10 @@ def revealable_marking_keys(
 
     Server side only: sending the keys to a viewer would say that something is hidden.
     """
-    from world.forms.services.appearance import presented_form  # noqa: PLC0415
+    from world.forms.services.appearance import presented_form, worn_overlay  # noqa: PLC0415
 
-    form = presented_form(sheet, pierced=False)
+    # A kit's markings go with the face worn now; any other face has the true form's.
+    form = presented_form(sheet, pierced=worn_overlay(sheet, persona) is None)
     if form is None:
         return frozenset()
     shown = {marking.pk for marking in form.markings.all()}

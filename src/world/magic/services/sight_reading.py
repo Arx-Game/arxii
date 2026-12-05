@@ -131,8 +131,9 @@ def _marks(sheet: CharacterSheet, persona: Persona | None = None) -> list[_Mark]
     if not templates or persona is None:
         return []
 
-    state = sheet.form_state_or_none
-    overlay = state.active_fake_overlay if state is not None else None
+    from world.forms.services.appearance import worn_overlay  # noqa: PLC0415
+
+    overlay = worn_overlay(sheet, persona)
     boxes = Q(box__persona=persona)
     if overlay is not None:
         boxes |= Q(box__disguise_form=overlay)

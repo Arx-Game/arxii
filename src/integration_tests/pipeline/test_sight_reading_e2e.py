@@ -8,15 +8,18 @@ only by a sight that reads scar detail, and nothing is read once the sight is us
 
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.sight import consume_sight
-from world.forms.models import DetailsBox, HiddenFeature
+from world.forms.constants import MarkingKind
+from world.forms.factories import CharacterFormFactory, CharacterFormStateFactory
+from world.forms.models import DetailsBox, FormMarking, FormType, HiddenFeature
 from world.forms.services.appearance import revealable_detail_keys
+from world.forms.services.markings import grant_marking, marking_detail_key
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     EquippedItemFactory,
@@ -144,6 +147,37 @@ class SightReadingTests(TestCase):
         consume_sight(self.viewer)
         self.assertIsNone(read_with_sight(self.viewer, self.target))
         self.assertEqual(active_sight_names(self.viewer), [])
+
+    @tag("regression")
+    def test_a_worn_kit_hides_nothing_of_a_face_not_worn(self) -> None:
+        """Regression for #5403. A kit's ways of hiding go with the face worn, no other."""
+        scar = self._scar("hidden", body_region=BodyRegion.FACE)
+        earlier = PersonaFactory(character_sheet=self.target, name="<earlier mask>")
+        true_mark = grant_marking(
+            self.target,
+            body_region=BodyRegion.FACE,
+            kind=MarkingKind.SCAR,
+            name="<true mark>",
+        )
+        kit = CharacterFormFactory(character=self.target, form_type=FormType.DISGUISE)
+        kit_mark = FormMarking.objects.create(
+            form=kit, body_region=BodyRegion.FACE, kind=MarkingKind.SCAR, name="<kit mark>"
+        )
+        state = self.target.form_state_or_none or CharacterFormStateFactory(character=self.target)
+        state.active_fake_overlay = kit
+        state.save(update_fields=["active_fake_overlay"])
+        kit_box = DetailsBox.objects.create(disguise_form=kit)
+        HiddenFeature.objects.create(box=kit_box, scar_template=scar, how="<how>")
+        HiddenFeature.objects.create(box=kit_box, marking=kit_mark, how="<how>")
+        earlier_box = DetailsBox.objects.create(persona=earlier)
+        HiddenFeature.objects.create(box=earlier_box, marking=true_mark, how="<how>")
+
+        worn = revealable_detail_keys(self.target)
+        self.assertLessEqual({scar_detail_key(scar.pk), marking_detail_key(kit_mark.pk)}, set(worn))
+        keys = revealable_detail_keys(self.target, persona=earlier)
+        self.assertIn(marking_detail_key(true_mark.pk), keys)
+        self.assertNotIn(marking_detail_key(kit_mark.pk), keys)
+        self.assertNotIn(scar_detail_key(scar.pk), keys)
 
     def test_her_own_spot_and_a_scar_that_shows_through(self) -> None:
         moved = self._scar("moved", body_region=BodyRegion.FACE)

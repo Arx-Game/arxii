@@ -248,7 +248,7 @@ def _box(**filters: object) -> DetailsBox | None:
     return DetailsBox.objects.filter(**filters).select_related(*_BOX_CLAIMS).first()
 
 
-def _worn_overlay(sheet: CharacterSheet, persona: Persona | None) -> CharacterForm | None:
+def worn_overlay(sheet: CharacterSheet, persona: Persona | None) -> CharacterForm | None:
     """The kit disguise over ``persona``: only the face worn now has one.
 
     A kit laid over any face asked about would change an earlier mask's lines the moment it
@@ -270,7 +270,7 @@ def _worn_overlay(sheet: CharacterSheet, persona: Persona | None) -> CharacterFo
 
 def _face(sheet: CharacterSheet, persona: Persona | None) -> _Face:
     primary = persona is None or persona.persona_type == PersonaType.PRIMARY
-    overlay = _worn_overlay(sheet, persona)
+    overlay = worn_overlay(sheet, persona)
     rows: list[PersonaTraitDescriptor] = []
     if persona is not None:
         rows = list(
@@ -828,7 +828,7 @@ def face_kinds(personas: Sequence[Persona]) -> dict[int, FaceKind]:
 
     One box query for the whole set, so a page of masks costs no query per face.
     """
-    overlays = {p.pk: _worn_overlay(p.character_sheet, p) for p in personas}
+    overlays = {p.pk: worn_overlay(p.character_sheet, p) for p in personas}
     mask_ids = [p.pk for p in personas if p.persona_type != PersonaType.PRIMARY]
     kit_ids = [overlay.pk for overlay in overlays.values() if overlay is not None]
     boxes: list[DetailsBox] = []
