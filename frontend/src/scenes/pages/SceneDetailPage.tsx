@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { fetchScene, SceneDetail } from '../queries';
 import { createActionRequest, fetchPlaces } from '../actionQueries';
+import type { CheckContextFields } from '@/quirks/types';
 import { AttachedActionSubmissionGuard } from '../actionSubmissionGuard';
 import { useDetachedActionIds } from '../useDetachedActionIds';
 import { SceneHeader } from '../components/SceneHeader';
@@ -290,11 +291,20 @@ export function SceneDetailPage() {
   const queryClient = useQueryClient();
 
   const submitAction = useMutation({
-    mutationFn: ({ action }: { action: ActionAttachmentInfo; clientRequestId: string }) =>
+    mutationFn: ({
+      action,
+      context,
+    }: {
+      action: ActionAttachmentInfo;
+      clientRequestId: string;
+      context?: CheckContextFields;
+    }) =>
       createActionRequest(id, {
         action_key: action.actionKey,
         target_persona_id: action.targetPersonaId,
         technique_id: action.techniqueId,
+        // What the roll is about and the reverie spent on it (#5381).
+        ...context,
       }),
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
@@ -310,11 +320,11 @@ export function SceneDetailPage() {
   const attachedActionGuard = useRef(new AttachedActionSubmissionGuard());
 
   const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string) => {
+    (action: ActionAttachmentInfo, clientRequestId?: string, context?: CheckContextFields) => {
       const correlationId =
         clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
       if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({ action, clientRequestId: correlationId });
+      submitAction.mutate({ action, clientRequestId: correlationId, context });
     },
     [submitAction]
   );

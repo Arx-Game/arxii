@@ -12,6 +12,7 @@ import type { ComposerMode } from './CommandInput';
 import type { PoseUnitAvatarClickPersona } from '@/scenes/components/PoseUnit';
 import type { Interaction } from '@/scenes/types';
 import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
+import type { CheckContextFields } from '@/quirks/types';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   dismissFeedItem,
@@ -86,7 +87,11 @@ interface GameWindowProps {
   actionAttachment?: ActionAttachmentInfo | null;
   onActionAttach?: (action: ActionAttachmentInfo) => void;
   onActionDetach?: () => void;
-  onSubmitAction?: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+  onSubmitAction?: (
+    action: ActionAttachmentInfo,
+    clientRequestId?: string,
+    context?: CheckContextFields
+  ) => void;
   pendingActionIds?: number[];
   detachedActionIds?: number[];
   onPoseSubmitted?: () => void;

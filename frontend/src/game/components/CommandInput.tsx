@@ -37,6 +37,7 @@ import {
   useRefreshRecordedActs,
   useRefreshReflectionOptions,
   useRefreshSineating,
+  useResonanceCatalog,
 } from '@/magic/queries';
 import { NO_REACH, reachFields, type ReachDraft } from '@/magic/reach';
 import { SettleAuraDialog } from '@/magic/components/SettleAuraDialog';
@@ -50,7 +51,11 @@ import {
   type ReflectionDraft,
 } from '@/magic/reflection';
 import { isSineating, NO_SINEATING, sineatingFields, type SineatingDraft } from '@/magic/sineating';
+import { CheckContext } from '@/quirks/components/CheckContext';
+import { NO_CHECK_CONTEXT, checkContextFields, entryTagFields } from '@/quirks/checkContext';
+import type { CheckContextDraft, CheckContextFields } from '@/quirks/types';
 import type { MyRosterEntry } from '@/roster/types';
+import { refreshSceneFeedRow } from '@/scenes/sceneFeedCache';
 import type { Interaction } from '@/scenes/types';
 import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
 import { createActionRequest } from '@/scenes/actionQueries';
@@ -199,7 +204,15 @@ interface CommandInputProps {
   actionAttachment?: ActionAttachmentInfo | null;
   onActionAttach?: (action: ActionAttachmentInfo) => void;
   onActionDetach?: () => void;
-  onSubmitAction?: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+  /**
+   * Send the attached action once its pose is accepted. `context` is what the action's roll
+   * is about and the reverie spent on it (#5381), from the composer's Context.
+   */
+  onSubmitAction?: (
+    action: ActionAttachmentInfo,
+    clientRequestId?: string,
+    context?: CheckContextFields
+  ) => void;
   /** Persona id for the active character — used to call submit_pose REST endpoint. */
   personaId?: number | null;
   /** IDs of the persona's unlinked ACTION interactions in this scene (from usePendingUnlinkedActions). */
@@ -345,6 +358,12 @@ export function CommandInput({
   // makes it a mark). Cleared once the pose lands.
   const [reach, setReach] = useState<ReachDraft>(NO_REACH);
   const refreshRecordedActs = useRefreshRecordedActs(characterSheetId ?? null);
+  // #5381 — the goal and the like or hang-up this pose is about and, with an action attached,
+  // the reverie spent on its roll. Cleared once the pose lands.
+  const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
+  // The Context holds the resonance mark too (call 95); with no resonance to reach for, and
+  // nothing else to show, there is no Context.
+  const hasResonances = (useResonanceCatalog().data?.length ?? 0) > 0;
   const refreshPendingActions = useRefreshPendingUnlinkedActions();
   const changeReflection = useCallback((next: ReflectionDraft) => {
     setReflection(next);
@@ -1072,6 +1091,21 @@ export function CommandInput({
       const clientRequestId = beginSend(liveSpeechMode);
       pendingSpeechRef.current = { clientRequestId, text: trimmed };
       const reachRequest = reachFields(reach);
+      // The Context (#5381). With an action attached it belongs to that action's roll and
+      // goes with the action, so the roll is recorded once; with none, the goal and the like
+      // or hang-up go with the pose itself.
+      const rollContext = checkContextFields(checkContext);
+      const poseTags = attachedAction ? {} : entryTagFields(checkContext);
+      function settleContext(response: SubmitPoseResult | undefined) {
+        setCheckContext(NO_CHECK_CONTEXT);
+        // The live frame carries no tag, so the writer's own row is read again.
+        if (Object.keys(poseTags).length > 0 && typeof response?.id === 'number') {
+          refreshSceneFeedRow(queryClient, {
+            interactionId: response.id,
+            sceneId: Number(sceneId),
+          }).catch(() => {});
+        }
+      }
       // What each structured attachment does once the pose is accepted, each kept out of the
       // ack callback below so the callback reads as the order of what happens.
       function settleReach(response: SubmitPoseResult | undefined) {
@@ -1140,14 +1174,16 @@ export function CommandInput({
         ...reflectionFields(reflection),
         ...sineatingFields(sineating),
         ...reachRequest,
+        ...poseTags,
       })
         .then((response) => {
           refreshPendingActions();
           settleReach(response);
           settleSineating(response);
           settleReflection(response);
+          settleContext(response);
           if (attachedAction && onSubmitAction) {
-            onSubmitAction(attachedAction, clientRequestId);
+            onSubmitAction(attachedAction, clientRequestId, rollContext);
           }
           // A newer edit made after the request went out survives this ack:
           // `acknowledge` only clears while the dispatched id is still the
@@ -1218,7 +1254,10 @@ export function CommandInput({
     // command dispatch itself as prose acceptance and dispatch the attached
     // action after it, never before it. Structured REST poses use the
     // correlated callback above instead.
-    if (actionAttachment && onSubmitAction) onSubmitAction(actionAttachment);
+    if (actionAttachment && onSubmitAction) {
+      onSubmitAction(actionAttachment, undefined, checkContextFields(checkContext));
+      setCheckContext(NO_CHECK_CONTEXT);
+    }
 
     // Finding 4 fix (#3760 final review) — this fallback (reached when a
     // stored whisper/tt's target/place can't be resolved right now, an
@@ -1278,6 +1317,7 @@ export function CommandInput({
     showMarkLine,
     refreshRecordedActs,
     refreshPendingActions,
+    checkContext,
   ]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1612,13 +1652,29 @@ export function CommandInput({
                 onChange={changeReflection}
                 className="m-2"
               />
-              <ReachRow
-                characterSheetId={characterSheetId ?? null}
-                value={reach}
-                onChange={setReach}
-                ephemeral={sceneDetail?.is_ephemeral === true}
+              {/* The Context of the pose (#5381, call 95): the resonance mark, a goal, a
+                  like or a hang-up and, with an action attached, the reverie for its roll.
+                  The entries ride the scene pose endpoint, so they show only in a scene. */}
+              <CheckContext
+                characterId={
+                  sceneId !== undefined && personaId != null ? (characterSheetId ?? null) : null
+                }
+                value={checkContext}
+                onChange={setCheckContext}
+                rolls={Boolean(actionAttachment)}
+                defaultOpen={reach.on}
                 className="m-2"
-              />
+              >
+                {hasResonances && (
+                  <ReachRow
+                    characterSheetId={characterSheetId ?? null}
+                    value={reach}
+                    onChange={setReach}
+                    ephemeral={sceneDetail?.is_ephemeral === true}
+                    className="border-0 p-0"
+                  />
+                )}
+              </CheckContext>
             </>
           )
         }

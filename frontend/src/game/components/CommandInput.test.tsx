@@ -239,6 +239,24 @@ vi.mock('@/magic/api', () => ({
   getRecordedActs: () => getRecordedActsMock(),
 }));
 
+// #5381 — the composer's Context reads the active character's goals, likes and hang-ups and,
+// with an action attached, their reveries. A character with none is the default.
+const fetchMyGoalsMock = vi.fn((): Promise<unknown> => Promise.resolve({ goals: [] }));
+const fetchMyQuirksMock = vi.fn((): Promise<unknown> => Promise.resolve({ quirks: [] }));
+const fetchReveriesMock = vi.fn((): Promise<unknown> => Promise.resolve({ held: 0, limit: 7 }));
+vi.mock('@/goals/api', () => ({
+  fetchMyGoals: (...args: unknown[]) => fetchMyGoalsMock(...(args as [])),
+}));
+vi.mock('@/quirks/api', () => ({
+  fetchMyQuirks: (...args: unknown[]) => fetchMyQuirksMock(...(args as [])),
+  fetchReveries: (...args: unknown[]) => fetchReveriesMock(...(args as [])),
+}));
+// The writer's own row is read again once a tagged pose lands.
+const refreshSceneFeedRowMock = vi.fn((..._args: unknown[]): Promise<void> => Promise.resolve());
+vi.mock('@/scenes/sceneFeedCache', () => ({
+  refreshSceneFeedRow: (...args: unknown[]) => refreshSceneFeedRowMock(...args),
+}));
+
 // A scene pose goes out over REST and the composer clears when it lands. Wait
 // for that, so the update happens inside the test rather than after it (#4677).
 async function poseLands(): Promise<void> {
@@ -725,7 +743,8 @@ describe('CommandInput', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
     expect(sendMock).toHaveBeenCalledWith('Alice', 'pose glares menacingly');
-    expect(onSubmitAction).toHaveBeenCalledWith(action);
+    // The third argument is the Context of the action's roll (#5381): nothing was chosen.
+    expect(onSubmitAction).toHaveBeenCalledWith(action, undefined, {});
   });
 
   it('does not call onSubmitAction when no action is attached', () => {
@@ -2743,7 +2762,13 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
     );
   }
 
+  // The mark sits in the composer's Context (#5381, call 95), which opens on a press.
+  async function openContext() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Context' }));
+  }
+
   async function reachFor31() {
+    await openContext();
     fireEvent.click(await screen.findByTestId('reach-toggle'));
     fireEvent.change(screen.getByTestId('reach-select'), { target: { value: '31' } });
   }
@@ -2887,7 +2912,174 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
 
   it('shows no claim row', async () => {
     renderComposer();
+    await openContext();
     await screen.findByTestId('reach-toggle');
     expect(screen.queryByTestId('claim-row')).toBeNull();
+  });
+});
+
+describe('the Context of a pose (#5381)', () => {
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const intimidate = {
+    actionKey: 'intimidate',
+    name: 'Intimidate',
+    requiresTarget: true,
+    target: 'Bob',
+    targetPersonaId: 501,
+  };
+
+  beforeEach(() => {
+    submitPoseMock.mockClear();
+    submitPoseMock.mockImplementation(() => Promise.resolve({ id: 77 }));
+    refreshSceneFeedRowMock.mockClear();
+    getSineatingOptionsMock.mockResolvedValue([]);
+    getRecordedActsMock.mockResolvedValue([]);
+    fetchMyGoalsMock.mockReset().mockResolvedValue({
+      goals: [
+        {
+          id: 3,
+          title: 'Win the summer tourney',
+          description: '',
+          horizon: 'short_term',
+          ordinal: 1,
+          points: 10,
+          status: 'active',
+        },
+      ],
+    });
+    fetchMyQuirksMock.mockReset().mockResolvedValue({
+      quirks: [
+        { id: 11, kind: 'like', name: 'Risking herself', status: 'active' },
+        { id: 13, kind: 'hang_up', name: 'Taking the bait', status: 'active' },
+      ],
+    });
+    fetchReveriesMock.mockReset().mockResolvedValue({ held: 2, limit: 7 });
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    queryClient.clear();
+    sessionStorage.clear();
+  });
+
+  async function openContext() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Context' }));
+  }
+
+  function write(text: string) {
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: text } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+  }
+
+  it('sends the goal and the quirk with a pose that has no roll, and offers no reverie', async () => {
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+      />
+    );
+    await openContext();
+    // The mark sits in the same Context (call 95).
+    expect(await screen.findByTestId('reach-toggle')).toBeInTheDocument();
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Goal' }), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Quirk' }), { target: { value: '13' } });
+    expect(screen.queryByRole('checkbox', { name: 'Reverie' })).not.toBeInTheDocument();
+    expect(fetchReveriesMock).not.toHaveBeenCalled();
+    // The active character's own entries, by the character's id.
+    expect(fetchMyGoalsMock).toHaveBeenCalledWith(7);
+    expect(fetchMyQuirksMock).toHaveBeenCalledWith(7);
+
+    write('Mara sets her cup down very carefully.');
+
+    expect(submitPoseMock).toHaveBeenCalledWith(
+      expect.objectContaining({ scene_id: 5, tag_goal_id: 3, tag_quirk_id: 13 })
+    );
+    expect(submitPoseMock).toHaveBeenCalledWith(
+      expect.not.objectContaining({ spend_reverie: expect.anything() })
+    );
+    await poseLands();
+    // The live frame carries no tag, so the writer's own row is read again.
+    await waitFor(() =>
+      expect(refreshSceneFeedRowMock).toHaveBeenCalledWith(expect.anything(), {
+        interactionId: 77,
+        sceneId: 5,
+      })
+    );
+    // The picks clear with the pose.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Goal' })).toHaveValue(''));
+  });
+
+  it('sends no tag field and reads no row again for a pose with nothing chosen', async () => {
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+      />
+    );
+    await openContext();
+    await screen.findByRole('combobox', { name: 'Goal' });
+    write('Mara waits.');
+
+    await poseLands();
+    const body = submitPoseMock.mock.calls[0] as unknown as [Record<string, unknown>];
+    expect(body[0]).not.toHaveProperty('tag_goal_id');
+    expect(body[0]).not.toHaveProperty('tag_quirk_id');
+    expect(refreshSceneFeedRowMock).not.toHaveBeenCalled();
+  });
+
+  it("gives an attached action's roll the whole Context, and the pose none of it", async () => {
+    const onSubmitAction = vi.fn();
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    await openContext();
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Goal' }), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Quirk' }), { target: { value: '13' } });
+    const reverie = await screen.findByRole('checkbox', { name: 'Reverie' });
+    expect(screen.getByTestId('check-context-reveries')).toHaveTextContent('2/7');
+    fireEvent.click(reverie);
+
+    write('Mara sets her cup down very carefully.');
+    await poseLands();
+
+    // One record of the roll: the entries ride the action, never the pose as well.
+    const body = submitPoseMock.mock.calls[0] as unknown as [Record<string, unknown>];
+    expect(body[0]).not.toHaveProperty('tag_goal_id');
+    expect(body[0]).not.toHaveProperty('tag_quirk_id');
+    expect(onSubmitAction).toHaveBeenCalledWith(intimidate, expect.any(String), {
+      tag_goal_id: 3,
+      tag_quirk_id: 13,
+      spend_reverie: true,
+    });
+    expect(refreshSceneFeedRowMock).not.toHaveBeenCalled();
+  });
+
+  it('offers no goal or quirk outside a scene, where the pose endpoint is not used', async () => {
+    render(<CommandInput character="Alice" characterSheetId={7} composerMode={pose} />);
+    await openContext();
+
+    expect(await screen.findByTestId('reach-toggle')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Goal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Quirk' })).not.toBeInTheDocument();
+    expect(fetchMyGoalsMock).not.toHaveBeenCalled();
+    expect(fetchMyQuirksMock).not.toHaveBeenCalled();
   });
 });

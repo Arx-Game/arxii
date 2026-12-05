@@ -11,6 +11,7 @@ import type {
   SceneStakesSummary,
 } from './types';
 import type { ReachFields } from '@/magic/reach';
+import type { EntryTagFields } from '@/quirks/types';
 import type { ReflectionFields } from '@/magic/reflection';
 import type { SineatingFields } from '@/magic/sineating';
 import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
@@ -240,7 +241,8 @@ export async function fetchPendingUnlinkedActions(
   return data.results;
 }
 
-export interface SubmitPoseBody extends ReflectionFields, SineatingFields, ReachFields {
+export interface SubmitPoseBody
+  extends ReflectionFields, SineatingFields, ReachFields, EntryTagFields {
   persona_id: number;
   scene_id?: number;
   content: string;

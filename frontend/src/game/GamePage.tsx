@@ -96,6 +96,7 @@ import { SpeakerQueueBar } from '@/scenes/components/SpeakerQueueBar';
 import { ActionPanel } from '@/scenes/components/ActionPanel';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
 import { createActionRequest, fetchPlaces } from '@/scenes/actionQueries';
+import type { CheckContextFields } from '@/quirks/types';
 import { fetchScene } from '@/scenes/queries';
 import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
 import { AttachedActionSubmissionGuard } from '@/scenes/actionSubmissionGuard';
@@ -1164,13 +1165,22 @@ export function GamePage() {
   }, [queryClient, sceneData?.id, railEncounterId]);
 
   const submitAction = useMutation({
-    mutationFn: ({ action }: { action: ActionAttachmentInfo; clientRequestId: string }) =>
+    mutationFn: ({
+      action,
+      context,
+    }: {
+      action: ActionAttachmentInfo;
+      clientRequestId: string;
+      context?: CheckContextFields;
+    }) =>
       createActionRequest(sceneId ?? '', {
         action_key: action.actionKey,
         target_persona_id: action.targetPersonaId,
         technique_id: action.techniqueId,
         // The view refuses a social action with no initiator persona (#4353).
         initiator_persona: personaId ?? undefined,
+        // What the roll is about and the reverie spent on it (#5381).
+        ...context,
       }),
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
@@ -1184,11 +1194,11 @@ export function GamePage() {
   });
 
   const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string) => {
+    (action: ActionAttachmentInfo, clientRequestId?: string, context?: CheckContextFields) => {
       const correlationId =
         clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
       if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({ action, clientRequestId: correlationId });
+      submitAction.mutate({ action, clientRequestId: correlationId, context });
     },
     [submitAction]
   );
