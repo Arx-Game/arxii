@@ -22,7 +22,12 @@ from actions.constants import (
     OffscreenActState,
 )
 from actions.definitions.communication import EmitAction, OOCSayAction, PoseAction
-from actions.definitions.perception import InventoryAction, LookAction, LookAtItemAction
+from actions.definitions.perception import (
+    GlanceAction,
+    InventoryAction,
+    LookAction,
+    LookAtItemAction,
+)
 from actions.definitions.personas import SetActivePersonaAction
 from actions.definitions.vitals import GiveDeathKudosAction, RetireCharacterAction, WakeAction
 from actions.offscreen_gate import OffscreenGateResult, offscreen_act_state
@@ -198,6 +203,7 @@ class DeadGateRegressionTests(TestCase):
             frozenset(
                 {
                     "look",
+                    "glance",
                     "look_at_item",
                     "inventory",
                     "emit",
@@ -213,6 +219,7 @@ class DeadGateRegressionTests(TestCase):
     def test_every_dead_allowed_action_is_not_dead_gated(self) -> None:
         actions_by_key = {
             "look": LookAction(),
+            "glance": GlanceAction(),
             "look_at_item": LookAtItemAction(),
             "inventory": InventoryAction(),
             "emit": EmitAction(),

@@ -426,7 +426,7 @@ class CharacterState(BaseState):
                 self.get_display_status(**kwargs),
                 self.get_display_allegiance(**kwargs),
                 self.get_display_worn(**kwargs),
-                self.get_display_markings(**kwargs),
+                self.get_display_markings(looker=kwargs.get("looker")),
             ]
         appearance = "\n".join(section for section in sections if section)
         return self.format_appearance(appearance, **kwargs)
