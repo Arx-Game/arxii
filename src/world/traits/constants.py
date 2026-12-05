@@ -118,7 +118,7 @@ CANONICAL_OUTCOME_LEVELS: dict[str, int] = {
 # They are kept out of ``CANONICAL_OUTCOME_LEVELS`` on purpose. That dict is what a table
 # keyed on a tier iterates to hold "a row for every result", and such a table needs no row
 # here: a tier above Critical Success with no row of its own reads the nearest lower
-# success tier that has one (``world.checks.outcome_utils.nearest_tier_row``).
+# success tier that has one (``world.checks.outcome_tiers.nearest_tier_row``).
 LIFTED_OUTCOME_LEVELS: dict[str, int] = {
     "Spectacular Success": 3,
     "Inhumanly Successful": 4,
