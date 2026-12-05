@@ -16,6 +16,7 @@ from world.distinctions.models import (
     CharacterDistinctionOther,
     Distinction,
     DistinctionCategory,
+    DistinctionCrashoutCondition,
     DistinctionEffect,
     DistinctionEffectRankSize,
     DistinctionTag,
@@ -71,6 +72,17 @@ class DistinctionCodexGrantInline(admin.TabularInline):
     autocomplete_fields = ["entry"]
 
 
+class DistinctionCrashoutConditionInline(admin.TabularInline):
+    """The conditions this card builds on its holder on a crashout (#5381): a failed roll
+    the player said was about a goal, a like or a hang-up."""
+
+    model = DistinctionCrashoutCondition
+    formset = OneRowPerFormSet
+    extra = 0
+    fields = ["condition", "amount", "needs_goal_tag"]
+    autocomplete_fields = ["condition"]
+
+
 @admin.register(Distinction)
 class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     list_display = [
@@ -87,7 +99,11 @@ class DistinctionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     prepopulated_fields = {"slug": ("name",)}
     autocomplete_fields = ["category", "parent_distinction"]
     filter_horizontal = ["tags", "mutually_exclusive_with"]
-    inlines = [DistinctionEffectInline, DistinctionCodexGrantInline]
+    inlines = [
+        DistinctionEffectInline,
+        DistinctionCodexGrantInline,
+        DistinctionCrashoutConditionInline,
+    ]
     readonly_fields = ["get_resonance_grants"]
     actions = ["offer_on_identity"]
 
