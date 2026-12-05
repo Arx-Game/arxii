@@ -6,7 +6,10 @@ affection shifts, comfort where a residence's comfort is read for one character,
 where an action's fatigue is charged. Sight through a mask (#4396) eases the identification
 check against that kind of disguise (``world.forms.services.identification``; a bonus, never a
 reveal, since #5337). Teaching herself magic (#5326, read where weekly training is allocated,
-``self_teaching_granted`` below) is yes or no. Every reader goes through
+``self_teaching_granted`` below) is yes or no. Five more belong to goals (#5381, read in
+``world.goals.services``): the total of goal points, the most one goal may hold, a flat
+amount and a percent on the bonus a goal gives a check, and the draws of that bonus a day.
+Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier
 breakdown names them.
@@ -40,6 +43,13 @@ from world.mechanics.constants import (
     DISGUISE_SIGHT_TARGET_NAMES,
     FATIGUE_COST_CATEGORY_NAME,
     FATIGUE_COST_TARGET_NAME,
+    GOAL_PERCENT_ALL_TARGET_NAME,
+    GOAL_PERCENT_CATEGORY_NAME,
+    GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
+    GOAL_POINTS_CATEGORY_NAME,
+    GOAL_POINTS_FLAT_BONUS_TARGET_NAME,
+    GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME,
+    GOAL_POINTS_TOTAL_TARGET_NAME,
     INCOME_CATEGORY_NAME,
     INCOME_TARGET_NAME,
     LEVER_TARGETS,
@@ -92,6 +102,23 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     ),
     (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME): LeverReading(
         "Can train magic skills without a mentor", ReadsAs.YES_OR_NO
+    ),
+    # Goals (#5381), read in ``world.goals.services``. The words follow the spec's own
+    # phrases for what each card does; the owner has not ruled on them.
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME): LeverReading(
+        "goal points", ReadsAs.NUMBER
+    ),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME): LeverReading(
+        "points one goal may hold", ReadsAs.NUMBER
+    ),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME): LeverReading(
+        "to a goal's bonus on a check", ReadsAs.NUMBER
+    ),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME): LeverReading(
+        "goal bonus draws a day", ReadsAs.NUMBER
+    ),
+    (GOAL_PERCENT_CATEGORY_NAME, GOAL_PERCENT_ALL_TARGET_NAME): LeverReading(
+        "goal bonus", ReadsAs.PERCENT
     ),
 }
 

@@ -2,106 +2,70 @@
 
 from rest_framework import serializers
 
-from world.goals.constants import GoalHorizon
-from world.goals.models import OPTIONAL_GOAL_DOMAINS, CharacterGoal, GoalJournal, GoalRevision
-from world.goals.services import MAX_GOAL_POINTS
-from world.mechanics.constants import GOAL_CATEGORY_NAME
-from world.mechanics.models import ModifierTarget
-
-
-def get_goal_domains_queryset():
-    """Get queryset of ModifierTarget entries that are goal domains."""
-    return ModifierTarget.objects.filter(category__name=GOAL_CATEGORY_NAME)
-
-
-class GoalDomainSerializer(serializers.ModelSerializer):
-    """Serializer for goal domains (ModifierTarget with category='goal')."""
-
-    is_optional = serializers.SerializerMethodField()
-
-    class Meta:
-        model = ModifierTarget
-        fields = ["id", "name", "description", "display_order", "is_optional"]
-        read_only_fields = fields
-
-    def get_is_optional(self, obj: ModifierTarget) -> bool:
-        """Check if this domain is optional (doesn't require point allocation)."""
-        return obj.name in OPTIONAL_GOAL_DOMAINS
+from world.goals.constants import GOAL_TITLE_MAX_LENGTH, MIN_ACTIVE_GOAL_POINTS, GoalHorizon
+from world.goals.models import CharacterGoal, GoalJournal
 
 
 class CharacterGoalSerializer(serializers.ModelSerializer):
     """Serializer for CharacterGoal records."""
 
-    domain_name = serializers.CharField(source="domain.name", read_only=True)
-
     class Meta:
         model = CharacterGoal
         fields = [
             "id",
-            "domain",
-            "domain_name",
+            "title",
+            "description",
             "horizon",
             "ordinal",
             "points",
-            "notes",
+            "status",
+            "completed_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "updated_at"]
+        read_only_fields = fields
 
 
 class GoalInputSerializer(serializers.Serializer):
     """
-    Serializer for a single goal input in the update request.
+    One active goal in the update request (#5381).
 
-    Uses PrimaryKeyRelatedField for domain lookup with built-in validation.
+    ``id`` names a goal the character already holds, changed in place; a row with
+    none is a new goal. Whether the ``id`` is the character's own, and whether the
+    points fit the character's total and limit for one goal, is checked by
+    ``world.goals.services.set_character_goals``, which knows the character.
     """
 
-    domain = serializers.PrimaryKeyRelatedField(queryset=get_goal_domains_queryset())
-    points = serializers.IntegerField(min_value=0)
-    notes = serializers.CharField(required=False, allow_blank=True, default="")
+    id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    title = serializers.CharField(max_length=GOAL_TITLE_MAX_LENGTH)
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+    points = serializers.IntegerField(min_value=MIN_ACTIVE_GOAL_POINTS)
     horizon = serializers.ChoiceField(choices=GoalHorizon.choices, default=GoalHorizon.SHORT_TERM)
-
-    def validate_points(self, value: int) -> int:
-        """Validate points is non-negative."""
-        if value < 0:
-            msg = "Points cannot be negative."
-            raise serializers.ValidationError(msg)
-        return value
 
 
 class CharacterGoalUpdateSerializer(serializers.Serializer):
     """
-    Serializer for updating all character goals at once.
+    Serializer for setting a character's active goals at once.
 
-    Uses nested GoalInputSerializer for proper validation with PrimaryKeyRelatedField.
-    Frontend sends domain IDs (not slugs) for standard DRF related field handling.
+    The total and the limit for one goal depend on the character's cards, so the
+    points are checked in the service (``validate_goal_points``), not here.
     """
 
     goals = GoalInputSerializer(many=True)
-
-    def validate_goals(self, value: list[dict]) -> list[dict]:
-        """Validate goal allocations."""
-        total_points = sum(g.get("points", 0) for g in value)
-        if total_points > MAX_GOAL_POINTS:
-            msg = f"Total points ({total_points}) exceeds maximum of {MAX_GOAL_POINTS}."
-            raise serializers.ValidationError(msg)
-        # Any number of goals may share a domain (#3621); they are numbered in order.
-        return value
 
 
 class GoalJournalSerializer(serializers.ModelSerializer):
     """Serializer for GoalJournal records."""
 
-    domain_name = serializers.CharField(
-        source="domain.name", read_only=True, allow_null=True, default=None
+    goal_title = serializers.CharField(
+        source="goal.title", read_only=True, allow_null=True, default=None
     )
 
     class Meta:
         model = GoalJournal
         fields = [
             "id",
-            "domain",
-            "domain_name",
+            "goal",
+            "goal_title",
             "title",
             "content",
             "is_public",
@@ -115,30 +79,24 @@ class GoalJournalCreateSerializer(serializers.ModelSerializer):
     """
     Serializer for creating a new journal entry.
 
-    Uses PrimaryKeyRelatedField for domain lookup with built-in validation.
+    ``goal`` is one of the writing character's own goals: the view passes that
+    character's goals as ``goal_queryset`` in the context, so another character's
+    goal is refused as an unknown id.
     """
 
-    domain = serializers.PrimaryKeyRelatedField(
-        queryset=get_goal_domains_queryset(),
+    goal = serializers.PrimaryKeyRelatedField(
+        queryset=CharacterGoal.objects.none(),
         required=False,
         allow_null=True,
     )
 
     class Meta:
         model = GoalJournal
-        fields = ["domain", "title", "content", "is_public"]
+        fields = ["goal", "title", "content", "is_public"]
 
-
-class GoalRevisionSerializer(serializers.ModelSerializer):
-    """Serializer for GoalRevision records."""
-
-    can_revise = serializers.SerializerMethodField()
-
-    class Meta:
-        model = GoalRevision
-        fields = ["last_revised_at", "can_revise"]
-        read_only_fields = fields
-
-    def get_can_revise(self, obj: GoalRevision) -> bool:
-        """Check if character can revise goals."""
-        return obj.can_revise()
+    def get_fields(self) -> dict[str, serializers.Field]:
+        fields = super().get_fields()
+        goal_queryset = self.context.get("goal_queryset")
+        if goal_queryset is not None:
+            fields["goal"].queryset = goal_queryset
+        return fields

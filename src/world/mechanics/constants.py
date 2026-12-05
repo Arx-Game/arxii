@@ -10,9 +10,18 @@ STAT_CATEGORY_NAME = "stat"
 #: One target per ``Aspect`` row (#4827): a distinction's +N on an Aspect is a modifier on
 #: every check that weights it, scaled by the check's aspect weight.
 ASPECT_CATEGORY_NAME = "aspect"
-GOAL_CATEGORY_NAME = "goal"
+# Goals (#5381). ``goal_percent`` holds one target, a percent on the bonus a goal gives a
+# check. ``goal_points`` holds the flat numbers: the character's total of goal points, the
+# most one goal may hold, a flat amount added to the goal named on a check, and how many
+# times a day a goal's bonus may be drawn. All five are read in ``world.goals.services``
+# through ``lever_total``; each reads as 0 until staff author its target.
 GOAL_PERCENT_CATEGORY_NAME = "goal_percent"
+GOAL_PERCENT_ALL_TARGET_NAME = "all"
 GOAL_POINTS_CATEGORY_NAME = "goal_points"
+GOAL_POINTS_TOTAL_TARGET_NAME = "total_points"
+GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME = "per_goal_limit"
+GOAL_POINTS_FLAT_BONUS_TARGET_NAME = "flat_bonus"
+GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME = "applications_per_day"
 RESONANCE_CATEGORY_NAME = "resonance"
 CHECK_CATEGORY_NAME = "check"
 POWER_CATEGORY_NAME = "power"
@@ -79,6 +88,11 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME),
     *((DISGUISE_SIGHT_CATEGORY_NAME, name) for name in DISGUISE_SIGHT_TARGET_NAMES),
     (SELF_TEACHING_CATEGORY_NAME, SELF_TEACHING_TARGET_NAME),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_FLAT_BONUS_TARGET_NAME),
+    (GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME),
+    (GOAL_PERCENT_CATEGORY_NAME, GOAL_PERCENT_ALL_TARGET_NAME),
 )
 
 # ModifierSource.source_type return values

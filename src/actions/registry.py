@@ -328,7 +328,11 @@ from actions.definitions.gm_story import (
     RunBeatAction,
 )
 from actions.definitions.gm_summon_offers import AcceptGMSummonAction, DeclineGMSummonAction
-from actions.definitions.goals import LogGoalProgressAction, SetCharacterGoalsAction
+from actions.definitions.goals import (
+    CompleteGoalAction,
+    LogGoalProgressAction,
+    SetCharacterGoalsAction,
+)
 from actions.definitions.hazards import HazardEndureAction, HazardRetreatAction
 from actions.definitions.identification import IdentifyAction
 from actions.definitions.imbue import ImbueAction
@@ -1035,6 +1039,7 @@ _ALL_ACTIONS: list[Action] = [
     SetRetortConsentAction(),
     SetCharacterGoalsAction(),
     LogGoalProgressAction(),
+    CompleteGoalAction(),
     EngageCovenantMembershipAction(),
     DisengageCovenantMembershipAction(),
     LeaveCovenantAction(),

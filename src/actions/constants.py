@@ -39,6 +39,7 @@ OFFSCREEN_ACT_KEYS: frozenset[str] = frozenset(
         "set_journal_disposition",
         "set_character_goals",
         "log_goal_progress",
+        "complete_goal",
         "set_active_persona",
         # #3412 slice 3 task 3 — IssueProclamationAction
         # (actions/definitions/organizations.py), shared by

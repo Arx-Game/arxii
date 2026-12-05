@@ -1,42 +1,56 @@
-"""Goal authoring telnet command — the ``goal <subverb>`` namespace (#1350).
+"""Goal authoring telnet command — the ``goal <subverb>`` namespace (#1350, #5381).
 
 A single ``ArxCommand`` routes the goal verbs through ``action.run()`` — the
-same seam the web ``CharacterGoalViewSet`` / ``GoalJournalViewSet`` now use.
+same seam the web ``CharacterGoalViewSet`` / ``GoalJournalViewSet`` use.
 
-- ``goal add domain=<id|name> points=<n> [notes=<text>]``  — revise one allocation
-  (weekly-gated; merges with the rest)
-- ``goal set domain=<id>:points=<n>[,...]``                — bulk replace (weekly revision-gated)
-- ``goal log [domain=<id|name>] title=<text> content=<text> [public]``
-- bare ``goal``                                            — current allocations + remaining points
+A goal is named by its horizon and its number there, as the list shows it:
+``short:1``, ``long:2``.
+
+- ``goal add title=<text> points=<n> [description=<text>] [horizon=short|long]``
+- ``goal set <goal> [title=<text>] [points=<n>] [description=<text>]`` — change one goal
+- ``goal drop <goal>``                          — remove one goal
+- ``goal complete <goal>``                      — mark one goal completed
+- ``goal log [goal=<goal>] title=<text> content=<text> [public]``
+- bare ``goal``                                 — the goals + points used of the total
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
 
+if TYPE_CHECKING:
+    from world.goals.models import CharacterGoal
+
 _SUBVERB_ADD = "add"
 _SUBVERB_SET = "set"
+_SUBVERB_DROP = "drop"
+_SUBVERB_COMPLETE = "complete"
 _SUBVERB_LOG = "log"
 _SUBVERB_LIST = "list"
-_VALID_SUBVERBS = frozenset({_SUBVERB_ADD, _SUBVERB_SET, _SUBVERB_LOG, _SUBVERB_LIST})
+_VALID_SUBVERBS = frozenset(
+    {_SUBVERB_ADD, _SUBVERB_SET, _SUBVERB_DROP, _SUBVERB_COMPLETE, _SUBVERB_LOG, _SUBVERB_LIST}
+)
 
-_KEY_DOMAIN = "domain"
+_KEY_GOAL = "goal"
 _KEY_POINTS = "points"
-_KEY_NOTES = "notes"
+_KEY_DESCRIPTION = "description"
+_KEY_HORIZON = "horizon"
 _KEY_TITLE = "title"
 _KEY_CONTENT = "content"
 _FLAG_PUBLIC = "public"
 
 # Multi-word value keys — their value runs until the next ``key=`` token or a
 # known bare flag (so ``content=Hello public`` does not swallow ``public``).
-_MULTIWORD_KEYS = frozenset({_KEY_TITLE, _KEY_CONTENT, _KEY_NOTES})
+_MULTIWORD_KEYS = frozenset({_KEY_TITLE, _KEY_CONTENT, _KEY_DESCRIPTION})
 
 # Bare-token flags — a multi-word value terminates when one appears.
 _KNOWN_FLAGS = frozenset({_FLAG_PUBLIC})
+
+_GOAL_REF_USAGE = "Name a goal as short:<n> or long:<n>."
 
 
 def _require(value: str | None, name: str) -> str:
@@ -55,23 +69,58 @@ def _require_int(value: str | None, name: str) -> int:
         raise CommandError(msg) from exc
 
 
+def _horizon_words() -> dict[str, str]:
+    """The word a player types for each horizon: ``short`` and ``long``."""
+    from world.goals.constants import GoalHorizon  # noqa: PLC0415
+
+    return {"short": GoalHorizon.SHORT_TERM, "long": GoalHorizon.LONG_TERM}
+
+
+def _horizon(value: str | None) -> str:
+    from world.goals.constants import GoalHorizon  # noqa: PLC0415
+
+    if value is None or value == "":
+        return GoalHorizon.SHORT_TERM
+    horizon = _horizon_words().get(value.lower())
+    if horizon is None:
+        msg = "horizon must be short or long."
+        raise CommandError(msg)
+    return horizon
+
+
+def _goal_ref(goal: CharacterGoal) -> str:
+    """How the list names a goal and a player names it back: ``short:1``."""
+    word = next(word for word, value in _horizon_words().items() if value == goal.horizon)
+    return f"{word}:{goal.ordinal}"
+
+
+def _goal_row(goal: CharacterGoal) -> dict[str, Any]:
+    return {
+        "id": goal.pk,
+        "title": goal.title,
+        "description": goal.description,
+        "points": goal.points,
+        "horizon": goal.horizon,
+    }
+
+
 class CmdGoal(ArxCommand):
     """Set character goals and log progress toward them.
 
     Usage:
-        goal                            - list allocations + points remaining
+        goal                            - list goals + points used of the total
         goal list                       - same as bare ``goal``
-        goal add domain=<id|name> points=<n> [notes=<text>]
-        goal set domain=<id>:points=<n>[,domain=<id>:points=<n>...]
-        goal log [domain=<id|name>] title=<text> content=<text> [public]
+        goal add title=<text> points=<n> [description=<text>] [horizon=short|long]
+        goal set <goal> [title=<text>] [points=<n>] [description=<text>]
+        goal drop <goal>
+        goal complete <goal>
+        goal log [goal=<goal>] title=<text> content=<text> [public]
 
-    Domains resolve by id or name (case-insensitive). Both ``goal set`` and
-    ``goal add`` share the weekly revision limit (they route through the same
-    ``set_character_goals`` service the web ``update_all`` uses): the first
-    goal write sets allocations freely, but further writes within a week are
-    rejected until the revision window reopens. ``goal add`` merges the chosen
-    domain into your existing allocations (replacing that one domain if already
-    set); ``goal set`` replaces all allocations at once.
+    A goal is named by its horizon and number, as the list shows it: short:1,
+    long:2. Every write routes through the same actions the web uses: ``goal
+    add``, ``goal set`` and ``goal drop`` change one goal and keep the rest;
+    the server checks the points against your total and the most one goal may
+    hold. Goals can be changed as often as you like.
     """
 
     key = "goal"
@@ -83,7 +132,7 @@ class CmdGoal(ArxCommand):
         try:
             raw = (self.args or "").strip()
             if not raw or raw.lower() == _SUBVERB_LIST:
-                self._show_allocations()
+                self._show_goals()
                 return
             parts = raw.split(maxsplit=1)
             subverb = parts[0].lower()
@@ -95,6 +144,10 @@ class CmdGoal(ArxCommand):
                 self._add(rest)
             elif subverb == _SUBVERB_SET:
                 self._set(rest)
+            elif subverb == _SUBVERB_DROP:
+                self._drop(rest)
+            elif subverb == _SUBVERB_COMPLETE:
+                self._complete(rest)
             elif subverb == _SUBVERB_LOG:
                 self._log(rest)
         except CommandError as err:
@@ -106,45 +159,52 @@ class CmdGoal(ArxCommand):
         kwargs, _flags = parse_kv_and_flags(
             rest, multiword_keys=_MULTIWORD_KEYS, known_flags=_KNOWN_FLAGS
         )
-        domain = self._resolve_domain(kwargs.get(_KEY_DOMAIN))
-        points = _require_int(kwargs.get(_KEY_POINTS), _KEY_POINTS)
-        notes = kwargs.get(_KEY_NOTES, "")
-        from world.goals.models import CharacterGoal  # noqa: PLC0415
-
-        existing = {
-            g.domain_id: g for g in CharacterGoal.objects.filter(character=self.caller.sheet_data)
-        }
-        goals = []
-        for domain_id, goal in existing.items():
-            goals.append({"domain": domain_id, "points": goal.points, "notes": goal.notes})
-        # Replace the chosen domain's row, or append.
-        goals = [g for g in goals if g["domain"] != domain.pk]
-        goals.append({"domain": domain.pk, "points": points, "notes": notes})
+        goals = [_goal_row(goal) for goal in self._active_goals()]
+        goals.append(
+            {
+                "title": _require(kwargs.get(_KEY_TITLE), _KEY_TITLE),
+                "description": kwargs.get(_KEY_DESCRIPTION, ""),
+                "points": _require_int(kwargs.get(_KEY_POINTS), _KEY_POINTS),
+                "horizon": _horizon(kwargs.get(_KEY_HORIZON)),
+            }
+        )
         self._dispatch_set(goals)
 
     def _set(self, rest: str) -> None:
-        rest = rest.strip()
-        if not rest:
-            msg = "Usage: goal set domain=<id>:points=<n>[,domain=<id>:points=<n>...]"
+        ref, _, changes = rest.partition(" ")
+        if not ref:
+            msg = "Usage: goal set <goal> [title=<text>] [points=<n>] [description=<text>]"
             raise CommandError(msg)
-        goals: list[dict[str, Any]] = []
-        for raw_chunk in rest.split(","):
-            chunk = raw_chunk.strip()
-            if not chunk or "=" not in chunk:
-                msg = "Each goal is domain=<id>:points=<n>."
-                raise CommandError(msg)
-            domain_part, _, points_part = chunk.partition(":")
-            _, _, domain_value = domain_part.partition("=")
-            _, _, points_value = points_part.partition("=")
-            domain = self._resolve_domain(domain_value)
-            goals.append(
-                {
-                    "domain": domain.pk,
-                    "points": _require_int(points_value, _KEY_POINTS),
-                    "notes": "",
-                }
-            )
+        active = self._active_goals()
+        goal = self._resolve_goal(ref, active)
+        kwargs, _flags = parse_kv_and_flags(
+            changes, multiword_keys=_MULTIWORD_KEYS, known_flags=_KNOWN_FLAGS
+        )
+        goals = []
+        for held in active:
+            row = _goal_row(held)
+            if held.pk == goal.pk:
+                if _KEY_TITLE in kwargs:
+                    row["title"] = _require(kwargs.get(_KEY_TITLE), _KEY_TITLE)
+                if _KEY_POINTS in kwargs:
+                    row["points"] = _require_int(kwargs.get(_KEY_POINTS), _KEY_POINTS)
+                if _KEY_DESCRIPTION in kwargs:
+                    row["description"] = kwargs[_KEY_DESCRIPTION]
+            goals.append(row)
         self._dispatch_set(goals)
+
+    def _drop(self, rest: str) -> None:
+        active = self._active_goals()
+        goal = self._resolve_goal(rest, active)
+        self._dispatch_set([_goal_row(held) for held in active if held.pk != goal.pk])
+
+    def _complete(self, rest: str) -> None:
+        from actions.registry import get_action  # noqa: PLC0415
+
+        goal = self._resolve_goal(rest, self._active_goals())
+        result = get_action("complete_goal").run(actor=self.caller, goal_id=goal.pk)
+        if result.message:
+            self.msg(result.message)
 
     def _log(self, rest: str) -> None:
         kwargs, flags = parse_kv_and_flags(
@@ -152,13 +212,13 @@ class CmdGoal(ArxCommand):
         )
         from actions.registry import get_action  # noqa: PLC0415
 
-        domain_value = kwargs.get(_KEY_DOMAIN)
-        domain = self._resolve_domain(domain_value) if domain_value else None
+        goal_value = kwargs.get(_KEY_GOAL)
+        goal = self._resolve_goal(goal_value, self._all_goals()) if goal_value else None
         title = _require(kwargs.get(_KEY_TITLE), _KEY_TITLE)
         content = _require(kwargs.get(_KEY_CONTENT), _KEY_CONTENT)
         result = get_action("log_goal_progress").run(
             actor=self.caller,
-            domain=domain,
+            goal=goal,
             title=title,
             content=content,
             is_public=_FLAG_PUBLIC in flags,
@@ -175,45 +235,56 @@ class CmdGoal(ArxCommand):
 
     # -- read -----------------------------------------------------------------
 
-    def _show_allocations(self) -> None:
-        from world.goals.models import CharacterGoal  # noqa: PLC0415
-        from world.goals.services import MAX_GOAL_POINTS  # noqa: PLC0415
+    def _show_goals(self) -> None:
+        from world.goals.constants import GoalStatus  # noqa: PLC0415
+        from world.goals.services import get_total_goal_points  # noqa: PLC0415
 
-        goals = list(
-            CharacterGoal.objects.filter(character=self.caller.sheet_data).select_related("domain")
-        )
-        total = sum(g.points for g in goals)
-        lines = [f"|wGoals: {total}/{MAX_GOAL_POINTS} points allocated|n"]
+        goals = self._all_goals()
+        used = sum(g.points for g in goals if g.status == GoalStatus.ACTIVE)
+        total = get_total_goal_points(self.caller.sheet_data)
+        lines = [f"|wGoals: {used}/{total} points allocated|n"]
         if not goals:
             lines.append("No goals set.")
         else:
             for goal in goals:
-                lines.append(f"  [{goal.domain.name}] {goal.points} pts")
-                if goal.notes:
-                    lines.append(f"      {goal.notes}")
+                status = (
+                    "" if goal.status == GoalStatus.ACTIVE else f" ({goal.get_status_display()})"
+                )
+                lines.append(f"  [{_goal_ref(goal)}] {goal.title} - {goal.points} pts{status}")
+                if goal.description:
+                    lines.append(f"      {goal.description}")
         self.msg("\n".join(lines))
 
     # -- helpers --------------------------------------------------------------
 
-    def _resolve_domain(self, value: str | None) -> Any:
-        if value is None or value == "":
-            msg = "domain is required (name or id)."
-            raise CommandError(msg)
-        from world.goals.serializers import get_goal_domains_queryset  # noqa: PLC0415
+    def _all_goals(self) -> list[CharacterGoal]:
+        from world.goals.models import CharacterGoal  # noqa: PLC0415
 
-        qs = get_goal_domains_queryset()
-        if value.isdigit():
-            domain = qs.filter(pk=int(value)).first()
-        else:
-            domain = qs.filter(name__iexact=value).first()
-        if domain is None:
-            msg = f"No goal domain '{value}' found."
-            raise CommandError(msg)
-        return domain
+        return list(CharacterGoal.objects.filter(character=self.caller.sheet_data))
+
+    def _active_goals(self) -> list[CharacterGoal]:
+        from world.goals.constants import GoalStatus  # noqa: PLC0415
+
+        return [goal for goal in self._all_goals() if goal.status == GoalStatus.ACTIVE]
+
+    def _resolve_goal(self, value: str | None, goals: list[CharacterGoal]) -> CharacterGoal:
+        """One of ``goals`` by its ``short:<n>`` / ``long:<n>`` name."""
+        raw = (value or "").strip().lower()
+        word, _, number = raw.partition(":")
+        horizon = _horizon_words().get(word)
+        if horizon is None or not number.isdigit():
+            raise CommandError(_GOAL_REF_USAGE)
+        for goal in goals:
+            if goal.horizon == horizon and goal.ordinal == int(number):
+                return goal
+        msg = f"No goal '{raw}' found."
+        raise CommandError(msg)
 
     def _usage(self) -> str:
         return (
-            "Usage: goal [list|add domain=<id|name> points=<n> [notes=<text>]|"
-            "set domain=<id>:points=<n>[,...]|"
-            "log [domain=<id|name>] title=<text> content=<text> [public]]"
+            "Usage: goal [list|"
+            "add title=<text> points=<n> [description=<text>] [horizon=short|long]|"
+            "set <goal> [title=<text>] [points=<n>] [description=<text>]|"
+            "drop <goal>|complete <goal>|"
+            "log [goal=<goal>] title=<text> content=<text> [public]]"
         )

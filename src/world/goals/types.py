@@ -1,53 +1,78 @@
 """Type definitions for the goals system."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
+
+if TYPE_CHECKING:
+    from world.goals.models import CharacterGoal
 
 
 class GoalInputData(TypedDict):
     """
-    Input shape for a single goal allocation.
+    Input shape for one active goal (#5381).
 
-    Used by CharacterGoalUpdateSerializer for validating goal updates.
-    Frontend sends domain ID for proper PrimaryKeyRelatedField validation.
-    Domain is a ModifierTarget with category='goal'.
+    ``id`` names a goal the character already holds, which is then changed in place
+    so its journal entries and its record stay with it; a row with no ``id`` is a
+    new goal.
     """
 
-    domain: int  # ModifierTarget primary key (category='goal')
+    id: NotRequired[int | None]
+    title: str
+    description: NotRequired[str]
     points: int
-    notes: NotRequired[str]
     horizon: NotRequired[str]  # GoalHorizon value; short term when absent (#3621)
 
 
-@dataclass
-class GoalBonusBreakdown:
-    """Breakdown of goal bonus calculation for a single domain."""
+@dataclass(frozen=True)
+class GoalPointRules:
+    """The two numbers a set of active goals is checked against (#5381)."""
 
-    base_points: int
-    percent_modifier: int
-    final_bonus: int
+    total: int
+    limit: int
 
 
-_GOAL_ERROR_MESSAGES: dict[str, str] = {
-    "REVISION_TOO_SOON": "You cannot revise your goals again yet.",
-    "OVER_POINT_CAP": "Total goal points exceed the maximum of 30.",
-}
+@dataclass(frozen=True)
+class GoalCompletion:
+    """What completing a goal did: the goal, and the XP it paid (0 after the month's first)."""
+
+    goal: CharacterGoal
+    xp_awarded: int
 
 
 class GoalError(Exception):
     """User-safe validation error from goal operations.
 
-    Always raised with one of the class-level message constants. Use
-    ``exc.user_message`` in API responses instead of ``str(exc)`` to
+    Always built by one of the class methods below, so ``user_message`` is text this
+    module wrote. Use ``exc.user_message`` in API responses instead of ``str(exc)`` to
     avoid CodeQL information-exposure warnings. Mirrors ``JournalError``.
     """
 
-    REVISION_TOO_SOON = _GOAL_ERROR_MESSAGES["REVISION_TOO_SOON"]
-    OVER_POINT_CAP = _GOAL_ERROR_MESSAGES["OVER_POINT_CAP"]
+    def __init__(self, user_message: str) -> None:
+        super().__init__(user_message)
+        self.user_message = user_message
 
-    @property
-    def user_message(self) -> str:
-        msg = self.args[0] if self.args else ""
-        if msg in _GOAL_ERROR_MESSAGES.values():
-            return msg
-        return "An unexpected goal error occurred."
+    @classmethod
+    def over_total(cls, total: int) -> GoalError:
+        return cls(f"Total goal points exceed the maximum of {total}.")
+
+    @classmethod
+    def over_limit(cls, limit: int) -> GoalError:
+        return cls(f"Points on one goal exceed the maximum of {limit}.")
+
+    @classmethod
+    def under_minimum(cls, minimum: int) -> GoalError:
+        return cls(f"Points on an active goal must be at least {minimum}.")
+
+    @classmethod
+    def title_required(cls) -> GoalError:
+        return cls("title is required.")
+
+    @classmethod
+    def unknown_goal(cls) -> GoalError:
+        return cls("No such goal found.")
+
+    @classmethod
+    def not_active(cls) -> GoalError:
+        return cls("That goal is not active.")
