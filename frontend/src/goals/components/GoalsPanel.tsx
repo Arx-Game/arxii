@@ -44,16 +44,11 @@ import {
   useMyGoalsQuery,
   useUpdateGoalsMutation,
 } from '../queries';
+import { HORIZON_LABEL, HORIZONS, goalName, inListOrder } from '../goalName';
 import type { CharacterGoal, GoalHorizon, GoalInput, GoalStatus, MyGoalsResponse } from '../types';
 
 const SELECT_CLASS =
   'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
-
-const HORIZON_LABEL: Record<GoalHorizon, string> = {
-  short_term: 'Short term',
-  long_term: 'Long term',
-};
-const HORIZONS: GoalHorizon[] = ['short_term', 'long_term'];
 
 /** The server's own labels (`GoalStatus`); an active goal carries no mark. */
 const STATUS_LABEL: Record<Exclude<GoalStatus, 'active'>, string> = {
@@ -67,17 +62,6 @@ const STATUS_LABEL: Record<Exclude<GoalStatus, 'active'>, string> = {
 const MIN_GOAL_POINTS = 1;
 /** Mirrors `GOAL_TITLE_MAX_LENGTH` on the server. */
 const GOAL_TITLE_MAX_LENGTH = 200;
-
-function goalName(goal: CharacterGoal): string {
-  return `${HORIZON_LABEL[goal.horizon]} ${goal.ordinal}: ${goal.title}`;
-}
-
-/** Short term before long term, each in the player's own numbering. */
-function inListOrder(goals: CharacterGoal[]): CharacterGoal[] {
-  return HORIZONS.flatMap((horizon) =>
-    goals.filter((goal) => goal.horizon === horizon).sort((a, b) => a.ordinal - b.ordinal)
-  );
-}
 
 function toInput(goal: CharacterGoal): GoalInput {
   return {
