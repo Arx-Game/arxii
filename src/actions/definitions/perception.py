@@ -240,13 +240,16 @@ def _chosen_look_reveal(
 
     With a cast sight up the cast already made the check, so nothing is rolled (call 90).
     Otherwise this is the one place a look rolls. A sight no cast applied adds to what the
-    roll found.
+    roll found. A look at herself, or by staff, reads everything already, so a cast sight
+    is not read by it and stays up.
     """
-    from world.conditions.sight import active_sight, cast_sights  # noqa: PLC0415
-    from world.forms.services.looks import look_reveal  # noqa: PLC0415
+    from world.conditions.sight import active_sight, cast_sights, lasting_sight  # noqa: PLC0415
+    from world.forms.services.looks import look_reveal, sees_everything  # noqa: PLC0415
     from world.magic.services.sight_reading import read_with_sight  # noqa: PLC0415
 
     sight = active_sight(viewer_sheet)
+    if sees_everything(viewer_sheet, target_sheet):
+        sight = lasting_sight(sight)
     rolled = NOTHING_REVEALED
     if not cast_sights(sight):
         rolled = look_reveal(viewer_sheet, target_sheet)
@@ -343,7 +346,7 @@ def _render_character_look(
     data["character_look"] = _character_look_data(parts)
     if viewer_sheet is not None:
         data["sights"] = _sight_choices(viewer_sheet)
-        if read is not None:
+        if read is not None and read.replaces_roll:
             consume_sight(viewer_sheet)
     return ActionResult(success=True, message=message, data=data)
 

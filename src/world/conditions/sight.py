@@ -65,6 +65,12 @@ def cast_sights(sight: ActiveSight) -> list["ConditionInstance"]:
     return [instance for instance in sight.instances if instance.cast_success_level is not None]
 
 
+def lasting_sight(sight: ActiveSight) -> ActiveSight:
+    """The part of ``sight`` no cast applied: what a look never uses up."""
+    instances = [i for i in sight.instances if i.cast_success_level is None]
+    return _sight_of(instances) if instances else ActiveSight()
+
+
 @transaction.atomic
 def consume_sight(sheet: "CharacterSheet") -> None:
     """Use up every cast sight that is up on ``sheet``.

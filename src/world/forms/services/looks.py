@@ -141,7 +141,8 @@ def drawn_detail_keys(keys: Iterable[str], *, success_level: int, seed: str) -> 
     )
 
 
-def _sees_everything(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> bool:
+def sees_everything(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> bool:
+    """Whether the viewer reads all of the character: herself, or staff."""
     return viewer_sheet.pk == target_sheet.pk or is_staff_observer(viewer_sheet.character)
 
 
@@ -153,7 +154,7 @@ def _stored_reveal(result: LookResult, keys: Iterable[str]) -> AppearanceReveal:
 
 def glance_reveal(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> AppearanceReveal:
     """What an earlier look found about the face worn now. Never rolls (call 89)."""
-    if _sees_everything(viewer_sheet, target_sheet):
+    if sees_everything(viewer_sheet, target_sheet):
         return SEES_EVERYTHING
     key = look_key(viewer_sheet, target_sheet)
     if key is None:
@@ -171,7 +172,7 @@ def look_reveal(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> A
     the kind of disguise worn (calls 83, 84). With nothing to reveal there is no roll and no
     row. When the new roll shows something, the target may notice (call 86).
     """
-    if _sees_everything(viewer_sheet, target_sheet):
+    if sees_everything(viewer_sheet, target_sheet):
         return SEES_EVERYTHING
     key = look_key(viewer_sheet, target_sheet)
     if key is None:

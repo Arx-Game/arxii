@@ -1,0 +1,75 @@
+"""``LookAction`` with a cast sight up, across the cast seam and the look reader (#5403).
+
+The expected readings are the spec's: a cast sight answers the next chosen look at someone
+else. A character reads all of herself and staff read all of anyone, so neither look has
+anything to take from the sight, and it stays up.
+"""
+
+from django.test import TestCase, tag
+from evennia import create_object
+
+from actions.definitions.perception import LookAction
+from world.character_sheets.factories import CharacterSheetFactory
+from world.conditions.constants import DurationType
+from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.sight import active_sight
+from world.magic.factories import TechniqueAppliedConditionFactory, TechniqueFactory
+from world.magic.models.techniques import ConditionTargetKind
+from world.magic.services.condition_application import apply_technique_conditions
+from world.roster.factories import RosterTenureFactory
+
+
+class LookWithACastSightTests(TestCase):
+    def setUp(self) -> None:
+        self.room = create_object("typeclasses.rooms.Room", key="<room>", nohome=True)
+        self.viewer = self._sheet_in_the_room()
+        self.target = self._sheet_in_the_room()
+        sight = ConditionTemplateFactory(
+            name="<placeholder aura sight>",
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=2,
+            sight_reads_aura=True,
+        )
+        technique = TechniqueFactory()
+        TechniqueAppliedConditionFactory(
+            technique=technique, condition=sight, target_kind=ConditionTargetKind.SELF
+        )
+        apply_technique_conditions(
+            technique=technique,
+            success_level=2,
+            eff_intensity=1,
+            targets_by_kind={ConditionTargetKind.SELF: [self.viewer.character]},
+            source_character=self.viewer.character,
+        )
+
+    def _sheet_in_the_room(self):
+        sheet = CharacterSheetFactory()
+        sheet.character.location = self.room
+        sheet.character.save()
+        return sheet
+
+    def _look(self, target) -> None:
+        result = LookAction().run(self.viewer.character, target=target.character)
+        self.assertTrue(result.success, result.message)
+
+    @tag("regression")
+    def test_a_look_at_yourself_leaves_the_cast_sight_up(self) -> None:
+        """Regression for #5403. She already reads all of herself, so the sight waits."""
+        self._look(self.viewer)
+
+        self.assertTrue(active_sight(self.viewer))
+
+        self._look(self.target)
+        self.assertFalse(active_sight(self.viewer))
+
+    @tag("regression")
+    def test_a_staff_look_leaves_the_cast_sight_up(self) -> None:
+        """Regression for #5403. A staff look reads everything without the sight."""
+        tenure = RosterTenureFactory(roster_entry__character_sheet=self.viewer)
+        account = tenure.player_data.account
+        account.is_staff = True
+        account.save(update_fields=["is_staff"])
+
+        self._look(self.target)
+
+        self.assertTrue(active_sight(self.viewer))
