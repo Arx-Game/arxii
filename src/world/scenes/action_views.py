@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from world.magic.models import Technique
     from world.quirks.types import CheckContext
     from world.scenes.boon_services import BoonAsk
+    from world.scenes.types import CastResult
     from world.worship.types import InvocationChoice
 
 # Repeated API error detail strings. Centralized to avoid the duplicated-literal
@@ -945,19 +946,47 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
         if preferred_resonance_id is not None:
             preferred_resonance = get_object_or_404(Resonance, pk=preferred_resonance_id)
 
+        cast_result = self._request_cast_or_error(
+            vd,
+            scene=scene,
+            initiator_persona=initiator_persona,
+            target_persona=target_persona,
+            technique=technique,
+            strain_commitment=strain_commitment,
+            cast_pull=cast_pull,
+            supplied_personas=supplied_personas,
+            use_base_form=use_base_form,
+            preferred_resonance=preferred_resonance,
+            cast_openly=cast_openly,
+            soulfray_consented=soulfray_consented,
+        )
+        if isinstance(cast_result, Response):
+            return cast_result
+
+        response_data = SceneActionRequestSerializer(
+            cast_result.request, context={"request": request}
+        ).data
+        self._populate_cast_response_extras(response_data, cast_result, request)
+
+        return Response(response_data, status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _request_cast_or_error(
+        validated_data: dict[str, Any], *, initiator_persona: Persona, **cast_kwargs: Any
+    ) -> CastResult | Response:
+        """Call ``request_technique_cast``, mapping a refusal to a 400 ``Response``.
+
+        ``validated_data`` carries the check context's three fields (#5381); an entry that
+        is not the caster's own, or is not active, is refused before anything is cast.
+        """
+        check_context = _check_context_or_error(validated_data, initiator_persona)
+        if isinstance(check_context, Response):
+            return check_context
         try:
-            cast_result = request_technique_cast(
-                scene=scene,
+            return request_technique_cast(
                 initiator_persona=initiator_persona,
-                target_persona=target_persona,
-                technique=technique,
-                strain_commitment=strain_commitment,
-                cast_pull=cast_pull,
-                supplied_personas=supplied_personas,
-                use_base_form=use_base_form,
-                preferred_resonance=preferred_resonance,
-                cast_openly=cast_openly,
-                soulfray_consented=soulfray_consented,
+                check_context=check_context,
+                **cast_kwargs,
             )
         except DjangoValidationError as exc:
             messages = exc.messages if hasattr(exc, "messages") else ["Unable to process cast."]
@@ -970,13 +999,6 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 {"detail": exc.user_message},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        response_data = SceneActionRequestSerializer(
-            cast_result.request, context={"request": request}
-        ).data
-        self._populate_cast_response_extras(response_data, cast_result, request)
-
-        return Response(response_data, status=status.HTTP_201_CREATED)
 
     def _populate_cast_response_extras(
         self, response_data: dict, cast_result: object, request: Request

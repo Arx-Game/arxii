@@ -243,10 +243,12 @@ class TaggedCheck(SharedMemoryModel):
     (``entry_has_record``).
 
     The roll itself is not copied here. ``consequence_outcome`` is the stored roll (its
-    check, its result, its modifiers), and ``recorded_act`` is the act the same roll wrote
-    for a resonance mark, when it wrote one. A tag with no roll has neither, so the row
-    holds its own link to the interaction. A row with neither a goal nor a quirk records a
-    reverie spent on a roll that carried no tag.
+    check, its modifiers), and ``recorded_act`` is the act the same roll wrote for a
+    resonance mark, when it wrote one. Not every roll path stores its roll (a cast in a
+    scene stores none), and a stored roll can be deleted, so the row keeps the one fact
+    every reader of a record needs: ``outcome``, the roll's final result tier. A tag with
+    no roll has none of the three, and holds its own link to the interaction. A row with
+    neither a goal nor a quirk records a reverie spent on a roll that carried no tag.
 
     Nothing is written in an ephemeral scene, whose interactions are never stored. Who may
     read a row is decided in ``world.quirks.readers``: the player, and staff unless the
@@ -284,6 +286,17 @@ class TaggedCheck(SharedMemoryModel):
         on_delete=models.SET_NULL,
         related_name="tagged_checks",
         help_text="The stored roll. Empty for a tag on an interaction with no roll.",
+    )
+    outcome = models.ForeignKey(
+        "arxii.CheckOutcome",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text=(
+            "The roll's final result tier, after any lift. Empty for a tag on an "
+            "interaction with no roll, and for a roll that found no result chart."
+        ),
     )
     # Interaction is partitioned with a composite primary key, so the database holds no
     # constraint on this link; the timestamp companion is the other half of that key, as

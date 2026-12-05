@@ -39,9 +39,15 @@ from world.scenes.action_services import (
     respond_to_action_request,
     respond_to_action_target,
 )
+from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.models import Interaction
+from world.scenes.tests.cast_test_helpers import (
+    CastScenarioMixin,
+    grant_technique,
+    make_benign_castable_technique,
+)
 from world.traits.factories import CheckSystemSetupFactory
 
 CRASHOUT = "world.quirks.check_context.run_crashout"
@@ -370,3 +376,69 @@ class ASceneActionOverTheAPI(TestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data["detail"] == ["No such goal found."]
         assert not SceneActionRequest.objects.exists()
+
+
+class ACastInAScene(CastScenarioMixin):
+    """A technique cast in a scene resolves at once; its record hangs on the cast's line."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.tiers = outcome_tiers()
+        self.technique = make_benign_castable_technique()
+        grant_technique(self.caster, self.technique)
+        self.sheet = self.caster.character_sheet
+        self.goal = CharacterGoalFactory(character=self.sheet, points=10)
+        self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
+        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP)
+
+    def cast(self, landing: str, context: CheckContext | None = None):
+        with force_check_outcome(self.tiers[landing]) as capture:
+            cast = request_technique_cast(
+                scene=self.scene,
+                initiator_persona=self.caster,
+                technique=self.technique,
+                check_context=context,
+            )
+        return cast, capture
+
+    def landed(self, cast):
+        return cast.result.action_resolution.main_result.check_result.outcome
+
+    def test_a_cast_with_no_context_rolls_as_before(self) -> None:
+        cast, capture = self.cast("Success")
+
+        assert self.landed(cast) == self.tiers["Success"]
+        assert capture.calls[-1].extra_modifiers == 0
+        assert not TaggedCheck.objects.exists()
+        assert not StoredCheckContext.objects.exists()
+
+    def test_a_tagged_cast_adds_the_goal_and_records_the_result(self) -> None:
+        cast, capture = self.cast("Success", CheckContext(goal=self.goal, quirk=self.like))
+
+        assert capture.calls[-1].extra_modifiers == 10
+        record = TaggedCheck.objects.get()
+        assert (record.goal, record.quirk, record.goal_bonus) == (self.goal, self.like, 10)
+        assert record.interaction_id == cast.outcome_interaction.pk
+        # A cast stores no roll of its own; the record keeps the result tier.
+        assert record.consequence_outcome is None
+        assert record.outcome == self.tiers["Success"]
+        assert reveries_held(self.sheet) == 1
+        assert not StoredCheckContext.objects.exists()
+
+    def test_a_reverie_lifts_the_cast(self) -> None:
+        hold(self.sheet, 1)
+
+        cast, _capture = self.cast("Success", CheckContext(spend_reverie=True))
+
+        assert self.landed(cast) == self.tiers["Critical Success"]
+        record = TaggedCheck.objects.get()
+        assert record.reverie_spent is True
+        assert record.outcome == self.tiers["Critical Success"]
+        assert reveries_held(self.sheet) == 0
+
+    def test_a_failed_tagged_cast_crashes_out(self) -> None:
+        with patch(CRASHOUT) as crashout:
+            self.cast("Failure", CheckContext(quirk=self.hang_up))
+
+        (call,) = crashout.call_args_list
+        assert call.args[1] == TaggedCheck.objects.get()

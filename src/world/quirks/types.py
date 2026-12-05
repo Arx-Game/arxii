@@ -52,6 +52,9 @@ class OpenedCheckContext:
     reverie_requested: bool = False
     #: Whether a reverie was taken. False when one was asked for and none was held.
     reverie_spent: bool = False
+    #: The id of the roller's newest ``RecordedAct`` when the context opened (0 for none),
+    #: so the act the roll itself records can be told from the ones before it.
+    last_recorded_act_id: int = 0
 
     @property
     def extra_modifiers(self) -> int:

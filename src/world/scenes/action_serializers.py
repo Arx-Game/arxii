@@ -314,6 +314,11 @@ class TechniqueCastCreateSerializer(serializers.Serializer):
     # view passes this explicitly into request_technique_cast's soulfray_consented
     # kwarg so it no longer derives from confirm_soulfray_risk on the web path.
     soulfray_consented = serializers.BooleanField(required=False, default=False)
+    # #5381: what the caster says this cast is about, and a reverie to spend on it: the
+    # same three fields as every roll path.
+    tag_goal_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    tag_quirk_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    spend_reverie = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs: dict) -> dict:
         """Cap strain by anima; cap fury by provocation; validate pull (#854)."""

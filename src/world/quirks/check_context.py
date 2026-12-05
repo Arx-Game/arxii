@@ -171,6 +171,31 @@ def _tag_difficulty_shift(sheet: CharacterSheet, quirk: Quirk | None) -> int:
     return DIFFICULTY_BAND_STEP * tiers
 
 
+def _newest_recorded_act_id(sheet: CharacterSheet) -> int:
+    """The id of the newest act recorded for ``sheet`` (#5327), or 0 when there is none."""
+    from world.magic.models import RecordedAct  # noqa: PLC0415
+
+    newest = (
+        RecordedAct.objects.filter(character_sheet=sheet)
+        .order_by("-pk")
+        .values_list("pk", flat=True)
+        .first()
+    )
+    return newest or 0
+
+
+def _act_recorded_since(opened: OpenedCheckContext) -> RecordedAct | None:
+    """The act the roll recorded for a resonance mark, when it has already written one:
+    the roller's first act newer than the one that was newest when the context opened."""
+    from world.magic.models import RecordedAct  # noqa: PLC0415
+
+    return (
+        RecordedAct.objects.filter(character_sheet=opened.sheet, pk__gt=opened.last_recorded_act_id)
+        .order_by("pk")
+        .first()
+    )
+
+
 def open_check_context(
     sheet: CharacterSheet,
     context: CheckContext,
@@ -204,6 +229,7 @@ def open_check_context(
         difficulty_shift=_tag_difficulty_shift(sheet, context.quirk),
         reverie_requested=context.spend_reverie,
         reverie_spent=context.spend_reverie and spend_reverie(sheet),
+        last_recorded_act_id=_newest_recorded_act_id(sheet),
     )
 
 
@@ -263,7 +289,9 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
 
     - Writes one ``TaggedCheck``, pointing at the stored roll and the interaction. With no
       ``consequence_outcome`` given, the roller's newest recorded roll on ``interaction``
-      is used. Nothing is written in an ephemeral scene (``ephemeral``, or an interaction
+      is used, and with no ``recorded_act`` given, the act the roller recorded since the
+      context opened. A path whose award runs after this calls ``link_recorded_act_on``.
+      Nothing is written in an ephemeral scene (``ephemeral``, or an interaction
       that is never stored): the role-play is not kept, so neither is its record (call 89).
     - Pays ``earn_reverie`` for a like or a hang-up when the final result is Success or
       better (rulings 28, 38 and 40). A goal earns from written progress, never here.
@@ -287,9 +315,10 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
         consequence_outcome=(
             None if unstored else consequence_outcome or _stored_outcome_for(sheet, linked)
         ),
+        outcome=check_result.outcome,
         interaction=linked,
         interaction_timestamp=linked.timestamp if linked is not None else None,
-        recorded_act=recorded_act,
+        recorded_act=None if unstored else recorded_act or _act_recorded_since(opened),
         goal_bonus=opened.goal_bonus,
         reverie_spent=opened.reverie_spent,
         game_week=get_current_game_week(),
