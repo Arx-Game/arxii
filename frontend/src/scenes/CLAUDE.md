@@ -49,7 +49,8 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   "Thread"). What goes out is `checkContextFields(draft)` (`tag_goal_id`, `tag_quirk_id`,
   `spend_reverie`, each only when set), or `entryTagFields(draft)` for a pose with no roll. Mounted by
   `ActionPanel` (at the top with the effort, closed; and in the cast card with the thread pull, open),
-  `SelfCheckPanel`, the mission `BeatCard`, the combat `ActionDeclarationCard` (focused slot, beside
+  `SelfCheckPanel`, `CheckCallPromptCard` (a check a GM called, sent with `answer_check_call`), the
+  mission `BeatCard`, the combat `ActionDeclarationCard` (focused slot, beside
   the pull) and the composer (`CommandInput`, with the resonance mark, `rolls` only while an action is
   attached). The persona menu's own actions dispatch at once and carry no Context. A social action sends
   no thread pull from the web yet, though the server takes one.
