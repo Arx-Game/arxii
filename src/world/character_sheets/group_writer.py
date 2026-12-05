@@ -106,16 +106,19 @@ def remove_persona(persona: Persona) -> None:
 
     A persona with poses, deeds or anything else protected behind it cannot be deleted,
     and staff are told so rather than having that history cascade away. Nor can one whose
-    details box says how it hides something: those are the player's words, and deleting
-    the persona would delete them (#5403). If the character is wearing it, they go back to
-    their own face first.
+    details box says how it hides something, or that has words written for how it looks:
+    those are the player's words, and deleting the persona would delete them (#5403). If
+    the character is wearing it, they go back to their own face first.
     """
-    from world.forms.models import HiddenFeature  # noqa: PLC0415
+    from world.forms.models import HiddenFeature, PersonaTraitDescriptor  # noqa: PLC0415
     from world.scenes.services import set_active_persona  # noqa: PLC0415
 
     _editable_persona(persona)
     if HiddenFeature.objects.filter(box__persona=persona).exists():
         msg = "That identity says how it hides things and can't be removed."
+        raise SheetWriteError(msg)
+    if PersonaTraitDescriptor.objects.filter(persona=persona).exclude(text="").exists():
+        msg = "That identity describes how it looks and can't be removed."
         raise SheetWriteError(msg)
     sheet = persona.character_sheet
     try:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest import mock
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
@@ -38,6 +38,8 @@ from world.covenants.factories import (
 )
 from world.covenants.mentorship import mentor_band_problem
 from world.covenants.models import CharacterCovenantRole, MentorBond, MentorBondConfig
+from world.forms.factories import PersonaTraitDescriptorFactory
+from world.forms.models import PersonaTraitDescriptor
 from world.narrative.models import NarrativeMessage
 from world.relationships.constants import LabelAwareness, TypeValence
 from world.relationships.factories import RelationshipTierFactory, RelationshipTypeFactory
@@ -102,6 +104,21 @@ class PersonaWriterTests(TestCase):
         with self.assertRaises(SheetWriteError):
             remove_persona(face)
         assert Persona.objects.filter(pk=face.pk).exists()
+
+    @tag("regression")
+    def test_a_face_whose_looks_its_player_wrote_stays(self) -> None:
+        """Regression for #5403.
+
+        Removing an identity with no history deleted the words its player wrote for how
+        it looks.
+        """
+        face = create_established_persona(self.sheet, "The Grey Lady")
+        PersonaTraitDescriptorFactory(persona=face, text="<hair words>")
+
+        with self.assertRaises(SheetWriteError):
+            remove_persona(face)
+
+        assert PersonaTraitDescriptor.objects.get(persona=face).text == "<hair words>"
 
 
 class TitleWriterTests(TestCase):

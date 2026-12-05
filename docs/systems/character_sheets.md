@@ -568,7 +568,8 @@ band are the presented ones. `appearance.unknown_lines` names the details lines 
 `???` on look (species, gender, age, height, and eyes, hair and skin where the shown species
 has them), and the web sheet shows that text on those rows. Telnet's own sheet reads the real
 body. A persona whose details
-box says how it hides something cannot be removed, because those are the player's words
+box says how it hides something, or that has words written for how it looks
+(`PersonaTraitDescriptor.text`), cannot be removed, because those are the player's words
 (`group_writer`).
 
 ## Character Data
