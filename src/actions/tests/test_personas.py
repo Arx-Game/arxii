@@ -17,11 +17,13 @@ from actions.definitions.items import UseItemAction
 from actions.definitions.personas import SetActivePersonaAction
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.character_creation.sheet_writers import SheetWriteError
-from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.factories import CharacterSheetFactory, GenderFactory
 from world.character_sheets.group_writer import remove_persona
 from world.forms.factories import AlternateSelfFactory, CharacterFormStateFactory
 from world.forms.services import assume_alternate_self, assume_alternate_self_for_audere
+from world.forms.services.details_editor import edit_details
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.items.services.usage import use_item
 from world.scenes.constants import PersonaType
 from world.scenes.factories import InteractionFactory, PersonaFactory
 from world.scenes.services import ActivePersonaError, create_mask
@@ -162,3 +164,29 @@ class FaceChangeRoomListTests(TestCase):
             self.assertTrue(assume_alternate_self_for_audere(self.sheet, second))
 
         self.assertEqual([self._persona_in(frame) for frame in self.heard], [second.persona_id])
+
+    def test_editing_the_worn_mask_or_kit_sends_the_room_its_list(self) -> None:
+        """Regression for #5403.
+
+        The room list names an unknown face from its claimed gender, and an edit of the
+        face being worn sent the room nothing.
+        """
+        gender = GenderFactory()
+        mask = create_mask(self.sheet, name="Crow Mask")
+        with self.captureOnCommitCallbacks(execute=True):
+            edit_details(self.sheet, persona_id=mask.pk, claims={"gender_id": gender.pk})
+        self.assertEqual([self._persona_in(frame) for frame in self.heard], [mask.pk])
+
+        use_item(item_instance=self._kit(), user=self.character)
+        self.heard.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            edit_details(self.sheet, persona_id=None, claims={"gender_id": gender.pk})
+        self.assertEqual([self._persona_in(frame) for frame in self.heard], [mask.pk])
+
+    def test_editing_a_face_not_worn_sends_the_room_nothing(self) -> None:
+        mask = create_mask(self.sheet, name="Crow Mask")
+        SetActivePersonaAction().run(actor=self.character, persona_id=self.sheet.primary_persona.pk)
+        self.heard.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            edit_details(self.sheet, persona_id=mask.pk, claims={"gender_id": GenderFactory().pk})
+        self.assertEqual(self.heard, [])

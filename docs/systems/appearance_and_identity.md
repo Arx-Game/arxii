@@ -152,7 +152,8 @@ artist changes persona with an *identical* body; a curse changes the body and
   alternate-self swap all reach the others without a reload (#5403). The list is sent
   after the change commits (`broadcast_room_state_after_commit`), so a change that rolls
   back sends nothing. A swap from one alternate self to another sends one list, of the
-  last face (`single_room_list`), never the face between the two.
+  last face (`single_room_list`), never the face between the two. `edit_details` sends the
+  list too when the face edited is the one worn (the persona or the kit).
   Bare `persona`/`persona list` on telnet renders the caller's own personas and marks
   the active one; `persona <name>` or `wear-face <name>` triggers the switch.
   **Scope boundary:** the pose/sdesc read-path (`record_interaction` /

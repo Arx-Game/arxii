@@ -367,6 +367,9 @@ def edit_details(  # noqa: PLR0913 - the one write: whose face, and each part of
 ) -> DetailsBox:
     """Save what one of this character's faces shows.
 
+    An edit of the face being worn sends the room its list again after the commit, since
+    the list names an unknown face from its claimed gender (#5403).
+
     Args:
         sheet: the character whose face it is.
         persona_id: the persona; None for the kit disguise the character wears.
@@ -401,6 +404,13 @@ def edit_details(  # noqa: PLR0913 - the one write: whose face, and each part of
             _set_kit_trait(kit, trait, edit)
     for target, how in checked_hidden:
         _set_hidden(box, target, how)
+
+    from world.scenes.place_services import broadcast_room_state_after_commit  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    worn = active_persona_for_sheet(sheet)
+    if persona is None or persona.pk == worn.pk:
+        broadcast_room_state_after_commit(worn)
     return box
 
 
