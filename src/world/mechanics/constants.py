@@ -92,6 +92,9 @@ COMFORT_TARGET_NAME = "comfort"
 FATIGUE_COST_CATEGORY_NAME = "fatigue_cost"
 FATIGUE_COST_TARGET_NAME = "fatigue_cost"
 # Fatigue by pool (#5381). A target named for one fatigue pool belongs to that pool alone.
+# ``fatigue_cost`` holds the general target above, which every pool reads, and one target
+# for each pool beside it (Shy is +50 on ``fatigue_cost`` / ``social``); a charge adds the
+# two (``world.fatigue.services.fatigue_cost_for``).
 # The names are the ``ActionCategory`` values (``actions.constants``), spelled here and not
 # imported, as the disguise kinds below are, so this module keeps importing only the checks
 # constants; ``world.fatigue.tests.test_recovery`` checks the two stay the same.
@@ -103,6 +106,10 @@ FATIGUE_POOL_TARGET_NAMES: tuple[str, ...] = ("physical", "social", "mental")
 # by 25, 50 and 100). Read in ``world.fatigue.services.fatigue_regain_percent``; a target
 # staff have not authored reads as 0.
 FATIGUE_REGAIN_CATEGORY_NAME = "fatigue_regain"
+# Capacity (#5381 ruling 62, "a card may raise capacity"): a flat number of points added
+# to one pool's capacity, or taken from it; capacity never goes below 0. Read in
+# ``world.fatigue.services.get_fatigue_capacities``; an unauthored target reads as 0.
+FATIGUE_CAPACITY_CATEGORY_NAME = "fatigue_capacity"
 # Sight through a mask (#4396): one target per ``DisguiseKind`` value (``world.forms``), named
 # by the kind. A positive total on a kind's target lets the character see who is behind a
 # disguise of that kind without the identification contest; the names are spelled here
@@ -161,7 +168,9 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_LIKE_TARGET_NAME),
     (TAGGED_CHECK_TIER_CATEGORY_NAME, TAGGED_CHECK_TIER_HANG_UP_TARGET_NAME),
     (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME),
+    *((FATIGUE_COST_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((FATIGUE_REGAIN_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
+    *((FATIGUE_CAPACITY_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
 )
 
 # ModifierSource.source_type return values

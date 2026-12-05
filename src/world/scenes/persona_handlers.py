@@ -69,10 +69,11 @@ class ScenePersonaHandler:
         standing in its room are the only evidence there is.
         """
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.roster.services.npc_lending import played_sheets_in_room  # noqa: PLC0415
         from world.scenes.participation import entered_sheet_ids, keeps_a_log  # noqa: PLC0415
 
         if not keeps_a_log(self.scene):
-            return self._played_sheets_in_room()
+            return played_sheets_in_room(self.scene.room)
         return list(CharacterSheet.objects.filter(pk__in=entered_sheet_ids(self.scene)))
 
     def took_part_personas(self) -> list[Persona]:
@@ -91,23 +92,6 @@ class ScenePersonaHandler:
             except ObjectDoesNotExist:
                 continue
         return personas
-
-    def _played_sheets_in_room(self) -> list[CharacterSheet]:
-        """The sheets of the characters in the scene's room that someone plays right now."""
-        from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
-
-        room = self.scene.room
-        if room is None:
-            return []
-        sheets: list[CharacterSheet] = []
-        for occupant in room.contents:
-            try:
-                sheet = occupant.sheet_data
-            except (AttributeError, ObjectDoesNotExist):
-                continue
-            if sheet is not None and current_player_of(sheet) is not None:
-                sheets.append(sheet)
-        return sheets
 
 
 def _present_personas(player_data: PlayerData, present_ids: set[int] | None) -> list[Persona]:

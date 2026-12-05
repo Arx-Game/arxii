@@ -15,7 +15,10 @@ _CATEGORY_DESCRIPTIONS = {
     "reputation_gain": "Percent change to reputation gained with societies and organizations.",
     "relationship_gain": "Percent change to affection a character's regard gains.",
     "comfort": "Flat shift, in comfort levels, to the comfort a residence yields the character.",
-    "fatigue_cost": "Percent change to the fatigue an action charges the character.",
+    "fatigue_cost": (
+        "Percent change to the fatigue an action charges the character: the general target "
+        "for every pool, and one target for each pool beside it."
+    ),
     "disguise_sight": (
         "Sight through a mask: a kind's target total eases the identification check against "
         "a disguise of that kind."
@@ -40,6 +43,7 @@ _CATEGORY_DESCRIPTIONS = {
         "Percent change to the fatigue a crashout adds: a failed roll its player said is "
         "about a goal, a like or a hang-up."
     ),
+    "fatigue_capacity": "Flat change, in points, to the capacity of one fatigue pool.",
     "fatigue_regain": (
         "Percent change to the fatigue one pool gets back: at the regain every 8 "
         "in-character hours and at a wipe by Sleep or Rest. A condition can carry it too."

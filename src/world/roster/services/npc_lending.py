@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from evennia.accounts.models import AccountDB
+    from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
     from world.roster.models import RosterEntry, StoryNPCSettings
@@ -118,6 +119,31 @@ def current_player_of(sheet: CharacterSheet) -> AccountDB | None:
     if loan is not None:
         return loan.borrower
     return _holder_account(entry)
+
+
+def played_sheets_in_room(room: ObjectDB | None) -> list[CharacterSheet]:  # noqa: OBJECTDB_PARAM
+    """The sheets of the characters in ``room`` that someone plays right now.
+
+    Every object in the room that has a character sheet and a current player
+    (``current_player_of``): a player's character, and an NPC a GM or a borrower is
+    playing. An NPC nobody plays, an item and an exit are not counted. No room, no sheets.
+    A room is any game object that holds others, so the parameter is the object itself.
+    Read by a scene with no log (who took part, #5288) and by the social fatigue presence
+    rule (who else is present, #5381).
+    """
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    if room is None:
+        return []
+    sheets: list[CharacterSheet] = []
+    for occupant in room.contents:
+        try:
+            sheet = occupant.sheet_data
+        except (AttributeError, ObjectDoesNotExist):
+            continue
+        if sheet is not None and current_player_of(sheet) is not None:
+            sheets.append(sheet)
+    return sheets
 
 
 def current_player_ids(sheet_ids: Iterable[int]) -> dict[int, int | None]:

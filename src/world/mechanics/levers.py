@@ -13,8 +13,9 @@ reveries (#5381, read in ``world.quirks.services``): the most a character holds,
 likes, hang-ups and goals each pay in a game week. Two belong to a check about a like or a
 hang-up and one to the crashout (#5381, read in ``world.quirks.check_context``): the
 difficulty tiers such a check is harder or easier, and the percent of a crashout's fatigue.
-Three belong to fatigue recovery (#5381, read in ``world.fatigue.services``): the percent
-more or less of what each fatigue pool gets back.
+Nine belong to one fatigue pool each (#5381, read in ``world.fatigue.services``): the
+percent on what an action charges that pool (beside the general fatigue cost lever), the
+percent more or less of what the pool gets back, and a flat change to its capacity.
 Every reader goes through
 ``get_modifier_total`` (ADR-0278: one walk, never a second), so a distinction effect, an
 achievement reward or a condition on the lever's target all count, and the sheet's modifier
@@ -49,6 +50,7 @@ from world.mechanics.constants import (
     CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
     DISGUISE_SIGHT_CATEGORY_NAME,
     DISGUISE_SIGHT_TARGET_NAMES,
+    FATIGUE_CAPACITY_CATEGORY_NAME,
     FATIGUE_COST_CATEGORY_NAME,
     FATIGUE_COST_TARGET_NAME,
     FATIGUE_POOL_TARGET_NAMES,
@@ -160,11 +162,21 @@ _READINGS: dict[tuple[str, str], LeverReading] = {
     (CRASHOUT_CATEGORY_NAME, CRASHOUT_FATIGUE_PERCENT_TARGET_NAME): LeverReading(
         "fatigue from a crashout", ReadsAs.PERCENT
     ),
-    # Fatigue recovery by pool (#5381), read in ``world.fatigue.services``. Plain readings;
-    # the owner has not ruled on the words.
+    # Fatigue by pool (#5381), read in ``world.fatigue.services``. Plain readings; the
+    # owner has not ruled on the words.
+    **{
+        (FATIGUE_COST_CATEGORY_NAME, pool): LeverReading(f"{pool} fatigue cost", ReadsAs.PERCENT)
+        for pool in FATIGUE_POOL_TARGET_NAMES
+    },
     **{
         (FATIGUE_REGAIN_CATEGORY_NAME, pool): LeverReading(
             f"{pool} fatigue regained", ReadsAs.PERCENT
+        )
+        for pool in FATIGUE_POOL_TARGET_NAMES
+    },
+    **{
+        (FATIGUE_CAPACITY_CATEGORY_NAME, pool): LeverReading(
+            f"{pool} fatigue capacity", ReadsAs.NUMBER
         )
         for pool in FATIGUE_POOL_TARGET_NAMES
     },

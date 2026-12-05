@@ -34,11 +34,12 @@ from world.fatigue.constants import (
 from world.fatigue.models import FatigueConfig, FatiguePool
 from world.fatigue.types import FatigueCollapseResult, RestResult
 from world.mechanics.constants import (
+    FATIGUE_CAPACITY_CATEGORY_NAME,
     FATIGUE_COST_CATEGORY_NAME,
     FATIGUE_COST_TARGET_NAME,
     FATIGUE_REGAIN_CATEGORY_NAME,
 )
-from world.mechanics.levers import lever_targets, lever_total, scale_by_percent
+from world.mechanics.levers import lever_targets, lever_totals, scale_by_percent
 from world.traits.constants import PrimaryStat, whole_stat_points
 from world.traits.services import ensure_stat_trait
 
@@ -71,9 +72,10 @@ def get_fatigue_capacity(character_sheet: CharacterSheet, category: str) -> int:
 
     Formula, like health (stat terms plus a per-level row, #5093):
     endurance_stat * stat_multiplier + willpower * willpower_multiplier
-    + the FATIGUE_LEVEL_BONUS lane's baseline at the character's level.
-    The multipliers are the ``FatigueConfig`` row. Resting no longer changes it (#5381).
-    Reads no fatigue pool and creates none.
+    + the FATIGUE_LEVEL_BONUS lane's baseline at the character's level
+    + the pool's flat capacity lever (#5381 ruling 62: a card may raise capacity), never
+    below 0. The multipliers are the ``FatigueConfig`` row. Resting no longer changes it
+    (#5381). Reads no fatigue pool and creates none.
 
     Args:
         character_sheet: The character's sheet.
@@ -94,19 +96,25 @@ def get_fatigue_capacities(
     The ``FatigueConfig`` row and the character's level bonus are the same for every
     category, so a caller that needs several (a status block, a serializer) asks for them
     together instead of paying for each lookup per category. See ``get_fatigue_capacity``
-    for the formula.
+    for the formula. The capacity levers of the pools asked about (category
+    ``fatigue_capacity``, one target named for each pool) are found in one query, which
+    returns nothing while staff have authored none.
     """
+    categories = tuple(categories)
     config = FatigueConfig.get_singleton()
     level_bonus = _level_bonus(character_sheet)
     willpower_value = _get_stat_points(character_sheet, PrimaryStat.WILLPOWER.value)
+    levers = lever_totals(character_sheet, FATIGUE_CAPACITY_CATEGORY_NAME, categories)
 
     capacities: dict[str, int] = {}
     for category in categories:
         endurance_value = _get_stat_points(character_sheet, FATIGUE_ENDURANCE_STAT[category])
-        capacities[category] = (
+        capacities[category] = max(
+            0,
             endurance_value * config.stat_multiplier
             + willpower_value * config.willpower_multiplier
             + level_bonus
+            + levers[category],
         )
     return capacities
 
@@ -213,20 +221,77 @@ def get_fatigue_penalty(character_sheet: CharacterSheet, category: str) -> int:
     return ZONE_PENALTIES[zone]
 
 
-def fatigue_cost_for(character_sheet: CharacterSheet, base_cost: int, effort_level: str) -> int:
-    """What ``base_cost`` actually costs this character at ``effort_level``.
+def others_present(character_sheet: CharacterSheet) -> int:
+    """How many other played characters are in the character's room right now (#5381).
+
+    "Every other character in the room that has a sheet and is being played by someone at
+    that moment. An NPC a GM is playing counts." The room is where the character's object
+    stands; a character who is nowhere has nobody present.
+    """
+    from world.roster.services.npc_lending import played_sheets_in_room  # noqa: PLC0415
+
+    room = character_sheet.character.location
+    return sum(1 for sheet in played_sheets_in_room(room) if sheet.pk != character_sheet.pk)
+
+
+def social_presence_percent(character_sheet: CharacterSheet) -> int:
+    """The percent on social fatigue cost from who else is present (#5381).
+
+    The sum of ``SocialFatiguePresenceRule.percent_for`` over the cards the character
+    holds (``world.distinctions``; a cover story grants nothing, so its card is not read),
+    each at the number of others present (``others_present``). 0 for a character who holds
+    no such card, and the room is not counted then.
+    """
+    from world.distinctions.models import SocialFatiguePresenceRule  # noqa: PLC0415
+
+    rules = list(
+        SocialFatiguePresenceRule.objects.filter(
+            distinction__character_grants__character=character_sheet,
+            distinction__character_grants__is_cover=False,
+        ).distinct()
+    )
+    if not rules:
+        return 0
+    others = others_present(character_sheet)
+    return sum(rule.percent_for(others) for rule in rules)
+
+
+def fatigue_cost_percent(character_sheet: CharacterSheet, category: str) -> int:
+    """The percent more or less an action's fatigue costs this character in one pool.
+
+    Percentages add (#5381): the general fatigue cost lever (#4394), the pool's own lever
+    (category ``fatigue_cost``, the target named for the pool: Shy is +50 on ``social``),
+    and for the social pool the presence rule of each card the character holds
+    (``social_presence_percent``: Extrovert, Introvert). Shy and a 50 percent cut cancel.
+    The two lever targets are found in one query.
+    """
+    levers = lever_totals(
+        character_sheet, FATIGUE_COST_CATEGORY_NAME, (FATIGUE_COST_TARGET_NAME, category)
+    )
+    percent = levers[FATIGUE_COST_TARGET_NAME] + levers[category]
+    if category == ActionCategory.SOCIAL:  # noqa: STRING_LITERAL
+        percent += social_presence_percent(character_sheet)
+    return percent
+
+
+def fatigue_cost_for(
+    character_sheet: CharacterSheet, category: str, base_cost: int, effort_level: str
+) -> int:
+    """What ``base_cost`` actually costs this character's ``category`` pool at ``effort_level``.
 
     ``base_cost`` times the effort multiplier, at least ``MIN_FATIGUE_COST``, then scaled by
-    the character's fatigue-cost lever (#4394: a Tireless row's ``-10 fatigue_cost`` pays 9 of
-    10; the floor holds, an action is never free). ``apply_fatigue`` charges exactly this, and
-    a caller that must know the cost before charging it (a gain that shrinks to what its payer
-    can still pay, #5327) reads it here so the lever applies once.
+    the character's fatigue cost percent for that pool (``fatigue_cost_percent``; #4394: a
+    Tireless row's ``-10 fatigue_cost`` pays 9 of 10; the floor holds, an action is never
+    free). With no lever and no presence rule authored the cost is the same number it was
+    before either existed. ``apply_fatigue`` charges exactly this, and a caller that must
+    know the cost before charging it (a gain that shrinks to what its payer can still pay,
+    #5327) reads it here so the percent applies once.
     """
     multiplier = EFFORT_COST_MULTIPLIER[effort_level]
     actual_cost = max(MIN_FATIGUE_COST, int(base_cost * multiplier))
     return scale_by_percent(
         actual_cost,
-        lever_total(character_sheet, FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME),
+        fatigue_cost_percent(character_sheet, category),
         floor=MIN_FATIGUE_COST,
     )
 
@@ -273,7 +338,7 @@ def apply_fatigue(
     Returns:
         The actual fatigue cost applied.
     """
-    actual_cost = fatigue_cost_for(character_sheet, base_cost, effort_level)
+    actual_cost = fatigue_cost_for(character_sheet, category, base_cost, effort_level)
     add_fatigue_points(character_sheet, category, actual_cost)
     return actual_cost
 
