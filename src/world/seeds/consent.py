@@ -11,7 +11,7 @@ Category tree (#2170 — a leaf with no rule inherits its parent, up to the root
     ├─ Blackmail      → Blackmail
     ├─ Manipulative   → Deceive, Persuade        (a social imperative can force action)
     └─ Theft          → (physical steal gate, #1909)
-  Romantic     → Flirt                            (root, EVERYONE — own intimacy opt-in axis)
+  Romantic     → Flirt, Seduce                    (root, EVERYONE — own intimacy opt-in axis)
   General      → Perform, Entrance, Restore to Sense  (root, EVERYONE)
 
 Every detriment-capable category hangs under All Antagonism (Apostate: anything usable to a
@@ -231,6 +231,9 @@ _CATEGORY_PARENTS: dict[str, str] = {
 # ActionTemplate.name → category key
 _TEMPLATE_CATEGORY_MAP: dict[str, str] = {
     "Flirt": "romantic",
+    # #5412: Seduce shares Flirt's group, so a player's Romantic setting, whitelist and
+    # blacklist apply to it. With no group it skipped them.
+    "Seduce": "romantic",
     "Intimidate": "hostile",
     "Blackmail": "blackmail",
     "Feed": "drain",

@@ -20,8 +20,10 @@ They do not use the command system, dispatchers, or handlers.
 - **`types.py`**: `ActionResult`, `ActionAvailability`, `ActionContext`, `TargetType`, `ActionInterrupted`
 - **`models.py`**: `ActionEnhancement` — explicit FK model linking sources to base actions
 - **`models/action_templates.py`**: `ActionTemplate` — includes `consent_category` (nullable FK →
-  `SocialConsentCategory`). Social templates are tagged by staff (or the seed loader); uncategorized
-  templates are gated only by the master `allow_social_actions` switch. See `docs/systems/consent.md`.
+  `SocialConsentCategory`). Social templates are tagged by staff (or the seed loader). A contested social template
+  (category social, single target) with no category is refused against a player character,
+  whoever acts (#5412); any other uncategorized template is gated only by the master
+  `allow_social_actions` switch. See `docs/systems/consent.md`.
   `resist_check_type` (nullable FK → `CheckType`, #4418) is the check a PC rolls when a story NPC
   uses the template on them; see "Playing the cast" below.
 - **`kwarg_parsing.py`** (#4418): `truthy_kwarg(value)`. A yes/no kwarg arrives as a JSON bool on the

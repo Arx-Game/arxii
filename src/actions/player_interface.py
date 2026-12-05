@@ -2285,9 +2285,10 @@ def _enrich_player_actions(
     if strain_config is None:
         strain_config = StrainConfig(conversion_base=0, diminishing_step=1, diminishing_floor=0)
 
-    # The consent sweep depends on the actor and the template's consent category only, so
-    # it runs once per category however many social templates are listed.
-    consent_exclusions: dict[int | None, frozenset[int]] = {}
+    # The consent sweep depends on the actor, the template's consent category and whether
+    # the template is contested with no category, so it runs once per such key however many
+    # social templates are listed.
+    consent_exclusions: dict[tuple[int | None, bool], frozenset[int]] = {}
     for action in actions:
         enhancements = _enhancements_for_action(
             action=action,
@@ -2727,14 +2728,38 @@ def _block_excluded_persona_ids(
     return excluded
 
 
+def _player_character_persona_ids(tenures: list) -> set[int]:
+    """Persona ids of the player characters among *tenures*: every one not a story NPC (#5412).
+
+    One query finds the story NPCs among the tenures' sheets, however many there are.
+    """
+    from world.roster.services.activity import story_npc_sheet_ids  # noqa: PLC0415
+
+    npc_sheet_ids = story_npc_sheet_ids(
+        tenure.roster_entry.character_sheet_id for tenure in tenures
+    )
+    persona_ids: set[int] = set()
+    for tenure in tenures:
+        if tenure.roster_entry.character_sheet_id not in npc_sheet_ids:
+            persona_ids.update(_tenure_persona_ids(tenure))
+    return persona_ids
+
+
 def _social_consent_exclusions(
-    character: ObjectDB, category: SocialConsentCategory | None
+    character: ObjectDB,
+    category: SocialConsentCategory | None,
+    *,
+    refuse_player_characters: bool = False,
 ) -> frozenset[int]:
     """Return persona IDs of characters that don't consent to social actions from *character*.
 
     Checks SocialConsentPreference for all tenures participating in the character's
     current scene. Returns a frozenset of Persona PKs to exclude from the target picker.
     *category* gates per-category enforcement (mirrors :func:`_tenure_blocks_actor`).
+
+    ``refuse_player_characters`` is set for a contested social template with no category
+    (#5412): with no group no consent setting could apply, so every player character in the
+    scene is left out, and a story NPC, who has no consent settings, stays listed.
 
     The preference / category-rule / whitelist lookups are **batched** across the whole
     participant set: a bounded number of queries per sweep (one tenure load, one
@@ -2791,6 +2816,8 @@ def _social_consent_exclusions(
         if skip_consent
         else _consent_excluded_persona_ids(tenures, tenure_ids, category, actor_tenure)
     )
+    if refuse_player_characters:
+        consent_excluded |= _player_character_persona_ids(tenures)
 
     # #1278 — a coded block also removes the blocked persona from the actor's target picker.
     actor_persona_id: int | None = None
@@ -2811,7 +2838,7 @@ def _social_consent_exclusions(
 def _target_spec_for_action(
     action: PlayerAction,
     character: ObjectDB | None = None,
-    consent_exclusions: dict[int | None, frozenset[int]] | None = None,
+    consent_exclusions: dict[tuple[int | None, bool], frozenset[int]] | None = None,
 ) -> TargetSpec | None:
     """Synthesize a ``TargetSpec`` for *action* by inspecting available metadata.
 
@@ -2825,9 +2852,10 @@ def _target_spec_for_action(
        for SELF-targeting techniques (no frontend picker needed).
     4. Anything else: ``None`` (self-action or shape we don't know yet).
 
-    ``consent_exclusions`` is a caller's dict, by consent category id, that holds each
-    category's consent sweep once the sweep has run, so a listing of many social templates
-    sweeps once per category. Without one, each call sweeps for itself.
+    ``consent_exclusions`` is a caller's dict, by consent category id and whether the
+    template is contested with no category, that holds each sweep once it has run, so a
+    listing of many social templates sweeps once per category. Without one, each call
+    sweeps for itself.
     """
     if action.ref.registry_key:
         registry_action = get_action(action.ref.registry_key)
@@ -2842,13 +2870,27 @@ def _target_spec_for_action(
     if template is not None and _template_is_social(template):
         excluded: frozenset[int] = frozenset()
         if character is not None:
-            category_id = template.consent_category_id
-            if consent_exclusions is not None and category_id in consent_exclusions:
-                excluded = consent_exclusions[category_id]
+            from world.scenes.action_services import (  # noqa: PLC0415
+                is_contested_social_template,
+            )
+
+            # A contested template with no category skips every consent setting, so no
+            # player character is listed for it (#5412). Its sweep differs from that of a
+            # template with no category that is not contested, hence the second key part.
+            refuse_pcs = template.consent_category_id is None and is_contested_social_template(
+                template
+            )
+            key = (template.consent_category_id, refuse_pcs)
+            if consent_exclusions is not None and key in consent_exclusions:
+                excluded = consent_exclusions[key]
             else:
-                excluded = _social_consent_exclusions(character, template.consent_category)
+                excluded = _social_consent_exclusions(
+                    character,
+                    template.consent_category,
+                    refuse_player_characters=refuse_pcs,
+                )
                 if consent_exclusions is not None:
-                    consent_exclusions[category_id] = excluded
+                    consent_exclusions[key] = excluded
         return TargetSpec(
             kind=TargetKind.PERSONA,
             cardinality=TargetType.SINGLE,

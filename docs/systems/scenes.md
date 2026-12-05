@@ -448,10 +448,12 @@ unheld NPC.
   400, telnet `consent` answers in words). The request and target serializers expose
   `resist_only` and, when set, the template's resist check, so the response card offers
   Roll or Believe and no refusal.
-- `_refuse_untagged_npc_action_on_pc` refuses at creation when the template has no
+- `_refuse_untagged_action_on_pc` refuses at creation when the template has no
   `resist_check_type` or no `consent_category` ("That action can't be used by an NPC on a
-  player character yet."), so an untagged template (Seduce today) can never become
-  resist-only. `actions.player_interface` also stops offering such a template to whoever
+  player character yet."), so an untagged template can never become resist-only. Since
+  #5412 it also refuses a player character's contested social template with no
+  `consent_category` aimed at a player character ("That action can't be used on a player
+  character yet."), and the seed puts Seduce in Romantic. `actions.player_interface` also stops offering such a template to whoever
   plays an NPC. The Required content dashboard lists those templates under
   `npc-resist-checks`.
 

@@ -79,8 +79,11 @@ from the other side makes it mutual. (`scenes.Rivalry`, `RivalryViewSet`
 #3957 — the mutual-label predicate replaces the dedicated double-opt-in model entirely.)
 
 **ActionTemplate link:** `ActionTemplate.consent_category` (nullable FK → `SocialConsentCategory`,
-`on_delete=SET_NULL`) tags each social template with its category. Uncategorized templates
-(`consent_category=None`) are gated only by the master `allow_social_actions` switch.
+`on_delete=SET_NULL`) tags each social template with its category. A template with no
+category (`consent_category=None`) has no settings to check beyond the master
+`allow_social_actions` switch, which is why a contested social template (category social,
+single target) with no category is refused against a player character, whoever acts (#5412,
+below). Any other uncategorized template is gated only by the master switch.
 
 ### Visibility Mixin (abstract)
 
@@ -103,7 +106,13 @@ only whether they may also *refuse*. Set on `romantic` (seeded, and by migration
 production); every other category (manipulative, hostile, general) is resist-only: the
 request stays PENDING until the PC picks an effort and DENY is refused on REST and telnet.
 A template with no `consent_category` is refused for NPC initiators on PCs, so romance
-cannot slip through as resist-only. Details in `docs/systems/scenes.md`. `commands/consent.py`
+cannot slip through as resist-only. Since #5412 the same missing category is refused for a
+player character acting on a player character too ("That action can't be used on a player
+character yet."): `_refuse_untagged_action_on_pc` in `world/scenes/action_services.py`, so a
+missing group can never again let an action past a target's settings. Seduce was the one seeded
+social template with no group; the seed now puts it in Romantic beside Flirt. A staff member
+still sets the group on a database the seed does not reach (production), and until then Seduce
+is refused against every player character there. Details in `docs/systems/scenes.md`. `commands/consent.py`
 and the story-NPC checks in `coercion.py` and `charm_asset.py` read the same
 `is_player_character` ruling.
 
@@ -113,7 +122,7 @@ Four canonical categories are seeded via `arx seed dev` (cluster `consent`):
 
 | Key | Name | Templates |
 |-----|------|-----------|
-| `romantic` | Romantic | Flirt (`refusable_from_npcs=True`, #4418) |
+| `romantic` | Romantic | Flirt, Seduce (`refusable_from_npcs=True`, #4418; Seduce joined in #5412) |
 | `hostile` | Hostile | Intimidate |
 | `manipulative` | Manipulative | Deceive, Persuade |
 | `general` | General | Perform, Entrance, Restore to Sense |
@@ -164,7 +173,9 @@ from world.consent.services import consent_blocks_targeting, theft_category
 #   resolves to the root default too (only allow_social_actions is unique to the
 #   pref row). Whitelist/blacklist are consulted anywhere on the chain (a parent
 #   whitelist admits for children); friendship/rivalry are category-independent.
-#   category=None (uncategorized) is gated only by the master switch.
+#   category=None (uncategorized) is gated only by the master switch. A contested
+#   social template with no category never gets here for a PC target: it is refused
+#   at request creation (#5412).
 
 # effective_consent_mode(pref | None, category) -> str
 #   Public helper for read surfaces (serializer / telnet) — the resolved
@@ -201,9 +212,22 @@ A query-count regression test
 (`actions/tests/test_social_consent_enforcement.py::SocialConsentExclusionsQueryBudgetTest`)
 pins that the sweep stays constant in participant count.
 
-Enforcement happens in `_target_spec_for_action()`: for any social `ActionTemplate`,
+Enforcement happens in `_target_spec_for_action()`: for a social `ActionTemplate` with no
+registry action of its own that sets `target_kind` (Feed and Drain today),
 `_social_consent_exclusions` is called with the template's `consent_category` and the
-result is wired into `TargetFilters.excluded_persona_ids`.
+result is wired into `TargetFilters.excluded_persona_ids`. A contested social template with
+no category also leaves out every player character in the scene (a story NPC stays listed),
+because with no group no setting could apply (#5412).
+
+**[BUILT, NOT WIRED] The exclusion list reaches no player.** Checked against the code in
+#5412. A template whose registry action sets `target_kind` (Flirt, Seduce, Persuade,
+Intimidate, Deceive and the rest, all built on `_SocialTemplateAction`) takes the early return
+in `_target_spec_for_action` and gets fixed filters with an empty `excluded_persona_ids`. No
+serializer (`TargetFiltersSerializer`), frontend code or dispatch check reads the field
+either. So a target's Romantic setting does not yet hide them from a typed or clicked Flirt
+or Seduce; the settings take effect today through the deny-and-blacklist write and the
+master switch. Wiring the list, or a server-side check at request creation, is a separate
+decision for the maintainer.
 
 **Read-side exposure for registry actions (#1181).** Registry actions like `challenge`
 carry no `ActionTemplate`, so they never appear in the available-actions list and get no

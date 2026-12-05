@@ -476,7 +476,7 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
             character_id=initiator_persona.character_sheet_id,
         )
 
-    _refuse_untagged_npc_action_on_pc(
+    _refuse_untagged_action_on_pc(
         initiator_persona=initiator_persona,
         targets=[target_persona, *(additional_target_personas or [])],
         action_template=action_template,
@@ -517,8 +517,9 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
 def is_contested_social_template(template: ActionTemplate | None) -> bool:
     """True for a single-target social template, the kind a PC resists from an NPC (#4418).
 
-    The flipped roll and the NPC-on-PC refusal apply only to these. The same scope as
-    the ``npc-resist-checks`` Required-content sentinel (social, single target).
+    The flipped roll and the refusal of an untagged action on a player character
+    (``_refuse_untagged_action_on_pc``) apply only to these. The same scope as the
+    ``npc-resist-checks`` Required-content sentinel (social, single target).
     """
     return (
         template is not None
@@ -527,33 +528,43 @@ def is_contested_social_template(template: ActionTemplate | None) -> bool:
     )
 
 
-def _refuse_untagged_npc_action_on_pc(
+def _refuse_untagged_action_on_pc(
     *,
     initiator_persona: Persona,
     targets: list[Persona | None],
     action_template: ActionTemplate | None,
 ) -> None:
-    """Refuse an NPC's contested social action on any PC when the template is untagged (#4418).
+    """Refuse a contested social action on any PC when the template lacks its tags (#4418, #5412).
 
-    A PC resists an NPC's action with the template's resist check, and the consent category
-    decides whether they may refuse it. A template missing either (Seduce, today) fails
-    closed rather than becoming a resist-only request. Every PC target is checked, the
-    primary and each additional target alike.
+    Only a contested social template aimed at a player character can be refused. Every PC
+    target is checked, the primary and each additional target alike.
+
+    A template with no consent category is refused whoever acts: the category is what puts a
+    target's consent settings in front of the action, so an untagged action would skip them.
+    Seduce was that action until #5412 gave it the Romantic group.
+
+    An NPC acting also needs ``resist_check_type``: a PC resists an NPC's action with that
+    check, and the consent category decides whether they may refuse it. A template missing
+    either fails closed rather than becoming a resist-only request.
     """
     from django.core.exceptions import ValidationError  # noqa: PLC0415
 
     if not is_contested_social_template(action_template):
         return
-    if (
-        action_template.resist_check_type_id is not None
-        and action_template.consent_category_id is not None
-    ):
+    if not any(target is not None and not _persona_is_npc(target) for target in targets):
         return
-    if not _persona_is_npc(initiator_persona):
-        return
-    if any(target is not None and not _persona_is_npc(target) for target in targets):
+    if _persona_is_npc(initiator_persona):
+        if (
+            action_template.resist_check_type_id is not None
+            and action_template.consent_category_id is not None
+        ):
+            return
         msg = "That action can't be used by an NPC on a player character yet."
-        raise ValidationError(msg)
+    else:
+        if action_template.consent_category_id is not None:
+            return
+        msg = "That action can't be used on a player character yet."
+    raise ValidationError(msg)
 
 
 def _validate_direct_strain_commitment(initiator_persona: Persona, strain_commitment: int) -> None:
