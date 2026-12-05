@@ -206,7 +206,7 @@ the strongest concealment shows nothing and lists no features.
 | `shown_claims` / `real_claims`, `shown_reading` / `real_reading` | The species, gender, age, height and pronouns presented or real, alone or with the traits. |
 | `unknown_box_lines(reading)` | The box lines a `FaceReading` leaves unfilled, the ones look reads as `???`. The web sheet sends them as `appearance.unknown_lines`. |
 | `apparent_height_inches`, `shown_species`, `face_kinds(personas)` | Height from what shows, the species presented, and the species and gender words list pages and `compose_sdesc` use. |
-| `body_values(sheet)`, `presented_form(sheet, *, pierced)` | The body now, and the one form whose markings a viewer sees (a kit until pierced, else the true form). |
+| `body_values(sheet)`, `presented_form(sheet, *, pierced)` | The body now, and the form whose markings a face puts on show (a worn kit's until pierced, else the true form's). `visible_markings_for` adds the true form's markings a kit covers to a reveal that found them (#5403). |
 
 `get_apparent_height` adds nothing for a trait that is hidden, covered or replaced by a kit.
 

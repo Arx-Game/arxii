@@ -2,7 +2,8 @@
 
 Markings are features of a specific body (``FormMarking.form`` → ``CharacterForm``).
 A viewer reads the true form's markings, or a kit disguise's while one is worn
-(``appearance.presented_form``); a shapeshift does not change which show.
+(``appearance.presented_form``); a shapeshift does not change which show. The true
+form's markings a kit covers are what a look can find beneath it (#5403).
 Markings carry no visibility state of their own: the shared skin predicate decides
 (``world.items.services.appearance.covered_regions`` — a marking shows iff every
 worn layer at its region is see-through: exposing cut, sheer material, or worn
@@ -105,21 +106,60 @@ def _said_hidden_ids(sheet: CharacterSheet, persona: Persona | None = None) -> s
     )
 
 
-def revealable_marking_keys(
-    sheet: CharacterSheet, *, persona: Persona | None = None
-) -> frozenset[str]:
-    """The keys of the markings a look could still turn up: those the face hides.
+def _face_markings(
+    sheet: CharacterSheet, persona: Persona | None = None
+) -> tuple[list[FormMarking], list[FormMarking]]:
+    """The markings a face puts on show, and the true form's that a worn kit covers.
 
-    Server side only: sending the keys to a viewer would say that something is hidden.
+    A kit's markings go with the face worn now; any other face has the true form's and
+    covers none.
     """
     from world.forms.services.appearance import presented_form, worn_overlay  # noqa: PLC0415
 
-    # A kit's markings go with the face worn now; any other face has the true form's.
-    form = presented_form(sheet, pierced=worn_overlay(sheet, persona) is None)
-    if form is None:
-        return frozenset()
-    shown = {marking.pk for marking in form.markings.all()}
-    return frozenset(marking_detail_key(pk) for pk in _said_hidden_ids(sheet, persona) & shown)
+    kit_worn = worn_overlay(sheet, persona) is not None
+    form = presented_form(sheet, pierced=not kit_worn)
+    shown = list(form.markings.all()) if form is not None else []
+    true_form = presented_form(sheet, pierced=True) if kit_worn else None
+    beneath = list(true_form.markings.all()) if true_form is not None else []
+    return shown, beneath
+
+
+def _needs_a_look(
+    marking: FormMarking,
+    *,
+    said_hidden: set[int],
+    beneath: set[int],
+    clothed: set[str],
+) -> bool:
+    """Whether ``marking`` shows only to a viewer whose reveal has its key.
+
+    The face says how it hides it, or a worn kit covers it and no clothing does. What only
+    clothing covers is never found.
+    """
+    return marking.pk in said_hidden or (
+        marking.pk in beneath and marking.body_region not in clothed
+    )
+
+
+def revealable_marking_keys(
+    sheet: CharacterSheet, *, persona: Persona | None = None
+) -> frozenset[str]:
+    """The keys of the markings a look could still turn up.
+
+    Those the face hides, and the true form's that a worn kit covers. Server side only:
+    sending the keys to a viewer would say that something is hidden.
+    """
+    from world.items.services.appearance import covered_regions  # noqa: PLC0415
+
+    shown, beneath = _face_markings(sheet, persona)
+    said_hidden = _said_hidden_ids(sheet, persona)
+    beneath_ids = {marking.pk for marking in beneath}
+    clothed = covered_regions(sheet.character) if beneath else set()
+    return frozenset(
+        marking_detail_key(marking.pk)
+        for marking in (*shown, *beneath)
+        if _needs_a_look(marking, said_hidden=said_hidden, beneath=beneath_ids, clothed=clothed)
+    )
 
 
 def visible_markings_for(
@@ -130,13 +170,13 @@ def visible_markings_for(
 ) -> list[FormMarking]:
     """Markings of ``character`` visible to ``observer`` (#2985).
 
-    Resolves the *presented* form first (``appearance.presented_form``): an unpierced
-    fake overlay presents the overlay form's markings — identifying marks are
-    exactly what a disguise exists to hide. MVP "unpierced" is every observer
-    except self/staff, mirroring ``visible_worn_items_for``'s bypass contract;
-    per-viewer ``PersonaDiscovery`` piercing is out of scope. Markings hold no
-    state of their own. One is hidden when the face worn now says how it hides it
-    (#5403), until ``reveal`` finds it; otherwise it shows iff every worn layer at
+    A worn kit presents its own markings and covers the true form's, since identifying
+    marks are exactly what a disguise exists to hide. A reveal that has a covered marking's
+    key reads it beside the kit's (#5403), and ``reveal.everything`` reads both in full.
+    The owner and staff, asking with no reveal, read the true form's alone.
+
+    Markings hold no state of their own. One that the face says it hides, or that the kit
+    covers, is hidden until ``reveal`` finds it; otherwise it shows iff every worn layer at
     its region is see-through (cut/material/worn-open).
 
     Missing form state or form ⇒ ``[]``, never a raise.
@@ -146,21 +186,25 @@ def visible_markings_for(
 
     bypass = observer is character or is_staff_observer(observer)
     sheet = character.character_sheet
-    form = presented_form(sheet, pierced=bypass) if sheet is not None else None
-    if form is None:
+    if sheet is None:
         return []
-    markings = list(form.markings.all())
-    if not markings or bypass or reveal.everything:
+    if bypass and not reveal.everything:
+        form = presented_form(sheet, pierced=True)
+        return list(form.markings.all()) if form is not None else []
+    shown, beneath = _face_markings(sheet)
+    markings = [*shown, *beneath]
+    if not markings or reveal.everything:
         return markings
-    covered = covered_regions(character)
+    clothed = covered_regions(character)
     said_hidden = _said_hidden_ids(sheet)
+    beneath_ids = {marking.pk for marking in beneath}
     return [
         marking
         for marking in markings
         if (
             reveal.shows(marking_detail_key(marking.pk))
-            if marking.pk in said_hidden
-            else marking.body_region not in covered
+            if _needs_a_look(marking, said_hidden=said_hidden, beneath=beneath_ids, clothed=clothed)
+            else marking.pk not in beneath_ids and marking.body_region not in clothed
         )
     ]
 
