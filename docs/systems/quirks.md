@@ -286,8 +286,9 @@ too, on a record that is never saved. In order:
    only when the failed roll was about a goal. A cover story's card is not read. Amounts
    for one condition are added together and built once, so Hubris's row, which names
    Dismay itself, makes 12 of the 2. Each condition is added as a dose of drink is
-   (`imbibe`): `apply_condition` at the amount when the character has no instance,
-   `advance_condition_severity` by the amount when she has one. Either way the bearer's
+   (`imbibe`): `apply_condition` at the amount when the character has no instance (then
+   `set_stage_from_severity`, see below), `advance_condition_severity` by the amount when
+   she has one. Either way the bearer's
    build rate for that condition applies once (Melodramatic at +100 doubles Dismay), and
    an application that lands nothing (a rate of -100 or lower, a resist, a prevention) is
    left alone. The crashout lever does not scale a condition.
@@ -305,13 +306,15 @@ too, on a record that is never saved. In order:
 any frame another player receives, and the line names no goal, no quirk and no reason
 (ruling 26). The fatigue and the conditions show through their own surfaces.
 
-**How a new condition is staged is the conditions system's rule, not this one's.** A
-character with no Dismay has it applied by `apply_condition`, which starts a new instance
-of a template with "Has progression" ticked at its first stage whatever the points, and of
-a template with it unticked at no stage. Later gains and the daily fade place the stage by
-the stages' thresholds. So the first crashout of a character with no Dismay, 2 points
-against Alas's threshold of 10, lands at Alas when the template is ticked. This is an open
-question for the owner and TehomCD, not a decision.
+**A first crashout reads its level from its points.** A character with no Dismay has it
+applied by `apply_condition`, which starts a new instance of a template with "Has
+progression" ticked at its first stage whatever the points. `_build_condition` then calls
+`set_stage_from_severity(instance)` (`world/conditions/services.py`), which places the
+stage by the stages' thresholds, the rule later gains and the daily fade already follow.
+So the first crashout of a character with no Dismay, 2 points against Alas's threshold of
+10, is at no level, and a first failed goal check with Hubris, 12 points, is at Alas. With
+a silent first level authored at 1 point, the 2 points are at that level. Only the
+crashout calls it: `apply_condition` is unchanged for every other caller.
 
 ### An action declared now and rolled later
 

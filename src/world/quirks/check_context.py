@@ -357,18 +357,26 @@ def _build_condition(character: ObjectDB, condition: ConditionTemplate, amount: 
     takes exactly one of the two branches, so the bearer's build rate for the condition
     scales it once. An application that lands nothing (a build rate of -100 or lower, a
     resist, a prevention) returns no instance, and there is nothing further to do.
+
+    A first application reads its stage from the points that landed
+    (``set_stage_from_severity``), as every later gain does: ``apply_condition`` alone
+    starts a staged condition at its first stage whatever the points, which would put a
+    first crashout's 2 Dismay at Alas, below Alas's own threshold.
     """
     from world.conditions.services import (  # noqa: PLC0415
         advance_condition_severity,
         apply_condition,
         get_condition_instance,
+        set_stage_from_severity,
     )
 
     active = get_condition_instance(character, condition)
-    if active is None:
-        apply_condition(character, condition, severity=amount)
-    else:
+    if active is not None:
         advance_condition_severity(active, amount)
+        return
+    applied = apply_condition(character, condition, severity=amount).instance
+    if applied is not None:
+        set_stage_from_severity(applied)
 
 
 @transaction.atomic

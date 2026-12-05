@@ -315,6 +315,9 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
         # A flat 10 into the social pool, on top of what the roll itself costs.
         self.assertEqual(tagged, (plain[0] + 10, plain[1], plain[2]))
         self.assertEqual(self.dismay_points(), 2)
+        # Two points are below Alas's 10, so she is at no level of Dismay yet.
+        first = ConditionInstance.objects.get(target=self.ysmay, condition=self.dismay)
+        self.assertIsNone(first.current_stage)
         self.assertEqual(
             self.fatigue_lines(self.ysmay), ["You become more socially fatigued. Fresh."]
         )

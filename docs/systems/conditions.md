@@ -264,6 +264,7 @@ from world.conditions.services import (
     severity_at_build_rate,        # The build rate arithmetic: (amount, percent) -> amount gained
     scaled_check_penalty,          # The penalty arithmetic: (value, percent) -> value
     has_condition_property,        # Does an active condition (or its current stage) carry a named Property
+    set_stage_from_severity,       # Put an instance at the stage its severity reached, after a first application (#5381)
 
     # Treatment (player surface)
     get_treatment_candidates,    # Discover which treatments can target which effects
@@ -344,6 +345,20 @@ scaled: the first corruption instance and the Soul Tether Active instance (creat
 directly), Frailty's later growth with age (`world/vitals/aging.py`; its first
 application goes through `apply_condition` and is scaled), and each step of a fall
 (`world/areas/positioning/plummet.py`).
+
+**The stage of a first application.** `apply_condition` starts a new instance of a
+staged condition at its first stage whatever the severity. `advance_condition_severity`
+and `decay_condition_severity` place the stage by the stages' `severity_threshold`: the
+stage with the highest threshold at or below the severity, and no stage
+(`current_stage` empty) below the lowest. `set_stage_from_severity(instance)` applies
+that same rule (`_new_stage_for_severity`) to an instance as it stands and returns the
+stage. A caller that adds points to a condition counted in points calls it right after a
+first application lands; the crashout is the one caller
+(`world.quirks.check_context._build_condition`), so a first crashout's 2 Dismay is below
+Alas's 10 and at no level. A move up fires the stage-entry event, aftermath and triggers
+as a gain does, with no advancement resist; a move to no stage fires
+`CONDITION_STAGE_CHANGED` as a fade does. A condition none of whose stages has a
+threshold moves by time and is left alone. `apply_condition` itself is unchanged.
 
 **Penalty.** `_check_modifier_for_target` scales each check penalty a condition gives its
 bearer by the bearer's penalty percent for that condition (`scaled_check_penalty`): -50

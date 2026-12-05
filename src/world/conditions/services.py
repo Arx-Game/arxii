@@ -4731,6 +4731,59 @@ def advance_condition_severity(
     )
 
 
+def set_stage_from_severity(instance: ConditionInstance) -> ConditionStage | None:
+    """Put ``instance`` at the stage its severity has reached, and return that stage (#5381).
+
+    For a condition counted in points, right after a first application.
+    ``apply_condition`` starts a new instance of a staged condition at its first stage
+    whatever the severity; every later gain (``advance_condition_severity``) and every
+    fade (``decay_condition_severity``) reads the stage from the stages' severity
+    thresholds. This applies that same rule (``_new_stage_for_severity``) to an instance
+    as it stands, so the first application agrees with the rest:
+
+    - severity below the lowest threshold: no stage (``current_stage`` is None, which
+      is also what a fade leaves an instance at below the lowest threshold);
+    - otherwise the stage with the highest threshold at or below the severity.
+
+    A condition none of whose stages has a severity threshold moves by time and is left
+    as it is. When the stage moves up, the stage-entry event, aftermath and triggers
+    fire as they do on a gain; when it moves to no stage, the stage-change event fires
+    as it does on a fade. No advancement resist is rolled: the points already landed.
+    """
+    previous_stage = instance.current_stage
+    new_stage = _new_stage_for_severity(instance)
+    if new_stage == previous_stage:
+        return previous_stage
+    if (
+        new_stage is None
+        and not instance.condition.stages.filter(severity_threshold__isnull=False).exists()
+    ):
+        return previous_stage
+
+    instance.current_stage = new_stage
+    instance.stage_rounds_remaining = None if new_stage is None else new_stage.rounds_to_next
+    instance.save(update_fields=["current_stage", "stage_rounds_remaining"])
+    _invalidate_condition_handler(instance.target)
+
+    if new_stage is not None:
+        _emit_stage_advanced(instance, previous_stage)
+        return new_stage
+
+    target_location = instance.target.location
+    if target_location is not None:
+        emit_event(
+            EventName.CONDITION_STAGE_CHANGED,
+            ConditionStageChangedPayload(
+                target=instance.target,
+                instance=instance,
+                old_stage=previous_stage,
+                new_stage=None,
+            ),
+            location=target_location,
+        )
+    return None
+
+
 def _perform_advancement_resist_check(
     instance: ConditionInstance,
     next_stage: ConditionStage,

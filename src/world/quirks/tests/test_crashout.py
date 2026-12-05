@@ -341,6 +341,54 @@ class Dismay(CrashoutCase):
         instance.refresh_from_db()
         assert (instance.severity, instance.current_stage) == (10, alas)
 
+    def test_a_first_crashout_lands_at_the_level_its_points_reach(self) -> None:
+        """A first crashout's 2 points read the levels by their thresholds, as later gains do.
+
+        With a silent first level at 1 point before Alas at 10, the first crashout lands
+        at the silent level; the 2 points are below Alas.
+        """
+        dismay = self.link_dismay()
+        silent, _alas, _alack, _woe = (
+            ConditionStageFactory(
+                condition=dismay,
+                stage_order=order,
+                name=name,
+                severity_threshold=threshold,
+                rounds_to_next=None,
+            )
+            for order, name, threshold in (
+                (1, "Uneasy", 1),
+                (2, "Alas", 10),
+                (3, "Alack", 30),
+                (4, "Woe", 90),
+            )
+        )
+
+        self.crash()
+
+        instance = ConditionInstance.objects.get(target=self.kathryn, condition=dismay)
+        assert (instance.severity, instance.current_stage) == (2, silent)
+
+    def test_a_first_crashout_past_a_threshold_lands_at_that_level(self) -> None:
+        """Hubris's 10 and the crashout's 2 make 12 on a first failed goal check: Alas."""
+        dismay = self.link_dismay()
+        alas, _alack, _woe = (
+            ConditionStageFactory(
+                condition=dismay,
+                stage_order=order,
+                name=name,
+                severity_threshold=threshold,
+                rounds_to_next=None,
+            )
+            for order, name, threshold in ((1, "Alas", 10), (2, "Alack", 30), (3, "Woe", 90))
+        )
+        self.card(dismay, 10, needs_goal_tag=True)
+
+        self.crash(about_goal=True)
+
+        instance = ConditionInstance.objects.get(target=self.kathryn, condition=dismay)
+        assert (instance.severity, instance.current_stage) == (12, alas)
+
     def test_with_no_condition_linked_the_dismay_is_skipped(self) -> None:
         """The owner has not written Dismay yet: the rest of the crashout still happens."""
         ConditionTemplateFactory(name="Dismay")
