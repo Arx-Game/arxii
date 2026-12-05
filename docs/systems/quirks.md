@@ -549,8 +549,10 @@ row, and a goal row carries them (see `docs/systems/goals.md`).
 
 A row is `id, goal, goal_title, quirk, quirk_name, quirk_kind, interaction, scene_id,
 scene_name, check_name, outcome_name, success_level, goal_bonus, reverie_spent, note,
-created_at`. `check_name` is null where the path stores no roll (a cast, a mission step),
-and the three result fields are null for a tag with no roll. An entry is named as it reads
+created_at`. `check_name` is the name of `TaggedCheck.rolled_check`: the record's own
+`check_type`, which every roll path fills (a cast and a mission step store no roll), and
+the stored roll's check for a record that names none. It and the two result fields are
+null for a tag with no roll. An entry is named as it reads
 now. Staff read any character's record (`?character=<sheet id>` narrows to one), except a
 record on a very private interaction, or on one whose pose its writer has since deleted,
 which is the player's alone. Nobody else reads a record. The note has no telnet verb.

@@ -198,6 +198,7 @@ class TaggedCheckViewSet(
             "goal",
             "quirk",
             "outcome",
+            "check_type",
             "consequence_outcome__check_type",
             "interaction__scene",
         )

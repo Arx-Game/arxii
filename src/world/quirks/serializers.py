@@ -67,7 +67,9 @@ class TaggedCheckSerializer(serializers.ModelSerializer):
     the scene, the check and its result where there was a roll, and the player's note.
 
     A tag on an interaction with no roll has no check and no result. The entries are named
-    as they read now.
+    as they read now. The check is named from ``TaggedCheck.rolled_check``: the record's
+    own check, because a cast in a scene and a mission step store no roll, and the stored
+    roll's check where the record names none.
     """
 
     goal_title = serializers.CharField(source="goal.title", read_only=True, default=None)
@@ -77,9 +79,7 @@ class TaggedCheckSerializer(serializers.ModelSerializer):
     scene_name = serializers.CharField(
         source="interaction.scene.name", read_only=True, default=None
     )
-    check_name = serializers.CharField(
-        source="consequence_outcome.check_type.name", read_only=True, default=None
-    )
+    check_name = serializers.CharField(source="rolled_check.name", read_only=True, default=None)
     outcome_name = serializers.CharField(source="outcome.name", read_only=True, default=None)
     success_level = serializers.IntegerField(
         source="outcome.success_level", read_only=True, default=None

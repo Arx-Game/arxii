@@ -25,6 +25,8 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckTypeFactory
+from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import make_check_result
 from world.goals.factories import CharacterGoalFactory
 from world.magic.services.pose_marks import PoseViewer
@@ -34,7 +36,7 @@ from world.quirks.check_context import (
     tag_interaction,
 )
 from world.quirks.constants import QuirkKind
-from world.quirks.factories import QuirkFactory
+from world.quirks.factories import QuirkFactory, TaggedCheckFactory
 from world.quirks.models import ReveriePool, TaggedCheck
 from world.quirks.readers import check_context_payload
 from world.quirks.types import CheckContext
@@ -202,6 +204,39 @@ class TheRecordOfAnEntry(RecordCase):
         assert row["outcome_name"] is None
         assert row["success_level"] is None
         assert row["check_name"] is None
+
+    def test_a_use_names_the_check_the_record_itself_holds(self) -> None:
+        """A cast and a mission step store no roll, so the record's own check names it."""
+        record = TaggedCheckFactory(
+            character=self.sheet,
+            quirk=self.like,
+            interaction=self.interaction,
+            check_type=CheckTypeFactory(name="Intimidation"),
+        )
+
+        row = self.as_player().get(f"{URL}{record.pk}/").data
+
+        assert record.consequence_outcome is None
+        assert row["check_name"] == "Intimidation"
+
+    def test_a_use_with_no_check_of_its_own_names_the_stored_rolls_check(self) -> None:
+        stored = ConsequenceOutcome.objects.create(
+            character=self.sheet,
+            check_type=CheckTypeFactory(name="Persuasion"),
+            action_interaction=self.interaction,
+            action_interaction_timestamp=self.interaction.timestamp,
+        )
+        record = TaggedCheckFactory(
+            character=self.sheet,
+            quirk=self.like,
+            interaction=self.interaction,
+            consequence_outcome=stored,
+        )
+
+        row = self.as_player().get(f"{URL}{record.pk}/").data
+
+        assert record.check_type is None
+        assert row["check_name"] == "Persuasion"
 
     def test_the_player_writes_and_rewrites_the_note(self) -> None:
         record = self.record()

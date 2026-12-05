@@ -15,7 +15,9 @@ a goal, a like or a hang-up (``TaggedCheck``). An action that is declared now an
 later keeps what its player chose in a ``StoredCheckContext`` until the roll happens.
 """
 
-from typing import ClassVar
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar
 
 from django.db import models
 from django.db.models import Q
@@ -32,6 +34,9 @@ from world.quirks.constants import (
     QuirkStatus,
 )
 from world.secrets.entry_visibility import VisibleEntry
+
+if TYPE_CHECKING:
+    from world.checks.models import CheckType
 
 CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
 
@@ -223,7 +228,7 @@ class QuirkConfig(SharedMemoryModel):
         verbose_name_plural = "Quirk config"
 
     @classmethod
-    def get_singleton(cls) -> "QuirkConfig":
+    def get_singleton(cls) -> QuirkConfig:
         """The row at pk 1, or an unsaved row of the field defaults when a database has none.
 
         Never writes: the numbers are read on paths that must create nothing (a page asking
@@ -399,6 +404,20 @@ class TaggedCheck(SharedMemoryModel):
                 name="tagged_check_bonus_needs_goal",
             ),
         ]
+
+    @property
+    def rolled_check(self) -> CheckType | None:
+        """The check this record's roll made, for a reader that names it.
+
+        The record's own ``check_type`` first: every roll path fills it, and a cast in a
+        scene and a mission step store no roll to read it from. A record that names none
+        reads the stored roll's check. None for a tag on an interaction with no roll.
+        """
+        if self.check_type is not None:
+            return self.check_type
+        if self.consequence_outcome is not None:
+            return self.consequence_outcome.check_type
+        return None
 
     def save(self, *args: object, **kwargs: object) -> None:
         super().save(*args, **kwargs)
