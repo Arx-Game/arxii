@@ -108,11 +108,10 @@ class CharacterStateDisplayStatusTests(TestCase):
         CharacterVitals.objects.create(character_sheet=self.sheet, health=100, max_health=100)
         self.assertEqual(self.state.get_display_status(), "")
 
-    def test_includes_wound_descriptor_when_hurt(self) -> None:
+    def test_wounds_are_the_health_line_not_a_status_clause(self) -> None:
         CharacterVitals.objects.create(character_sheet=self.sheet, health=40, max_health=100)
-        result = self.state.get_display_status()
-        self.assertIn("Status", result)
-        self.assertIn("badly wounded", result)
+        self.assertIn("badly wounded", self.state.get_display_health())
+        self.assertEqual(self.state.get_display_status(), "")
 
     def test_includes_fatigue_zone_when_fatigued(self) -> None:
         CharacterVitals.objects.create(character_sheet=self.sheet, health=100, max_health=100)

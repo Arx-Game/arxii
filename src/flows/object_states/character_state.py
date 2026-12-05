@@ -3,7 +3,14 @@ from typing import TYPE_CHECKING
 from evennia.utils.utils import iter_to_str
 
 from flows.consts import GLANCE_MODE
-from flows.object_states.base_state import BaseState
+from flows.object_states.base_state import NO_DESCRIPTION_LINE, BaseState
+from flows.object_states.character_look import (
+    UNHURT,
+    CharacterLookParts,
+    format_character_look,
+    read_details,
+)
+from world.forms.types import NOTHING_REVEALED, AppearanceReveal
 from world.items.services.appearance import visible_worn_items_for
 
 if TYPE_CHECKING:
@@ -18,16 +25,6 @@ if TYPE_CHECKING:
 
 class CharacterState(BaseState):
     """CharacterState represents the state for character objects."""
-
-    @property
-    def appearance_template(self) -> str:
-        """Template for ``return_appearance``.
-
-        Renders name, description, then optional status, allegiance, worn, and
-        markings sections. Each optional section is omitted entirely when its
-        display method returns an empty string.
-        """
-        return "{name}\n{desc}{status_section}{allegiance_section}{worn_section}{markings_section}"
 
     def get_categories(self) -> dict:
         # For now, no extra character-specific categories.
@@ -185,36 +182,65 @@ class CharacterState(BaseState):
     def get_display_markings(
         self,
         looker: "BaseState | object | None" = None,
+        reveal: AppearanceReveal = NOTHING_REVEALED,
         **kwargs: "Kwargs",
     ) -> str:
         """Return the visible body markings as look-output text (#2985).
 
-        Empty string when nothing is visible — the appearance template omits
-        the section, matching ``get_display_worn``. Visibility (coverage,
-        reveal state, disguise/overlay resolution) is entirely
-        ``visible_markings_for``'s contract.
+        Empty string when nothing is visible — the look leaves the section out,
+        matching ``get_display_worn``. Visibility (coverage, hiding,
+        disguise/overlay resolution) is entirely ``visible_markings_for``'s
+        contract. A hidden marking ``reveal`` found is drawn in parentheses, as
+        every detail seen through is (#5403).
         """
-        from world.forms.services.markings import visible_markings_for  # noqa: PLC0415
+        from world.forms.services.markings import (  # noqa: PLC0415
+            marking_detail_key,
+            visible_markings_for,
+        )
 
         observer = looker.obj if looker is not None and hasattr(looker, "obj") else None
-        visible = visible_markings_for(self.obj, observer=observer)
+        visible = visible_markings_for(self.obj, observer=observer, reveal=reveal)
         if not visible:
             return ""
-        parts = [f"{m.name} ({m.get_body_region_display().lower()})" for m in visible]
+        parts = []
+        for marking in visible:
+            text = f"{marking.name} ({marking.get_body_region_display().lower()})"
+            found = marking_detail_key(marking.pk) in reveal.keys
+            parts.append(f"({text})" if found else text)
         return f"|wMarkings:|n {iter_to_str(parts, endsep=', and')}."
+
+    def get_display_health(self) -> str:
+        """How hurt the character looks: the wound band, or unhurt (#5403)."""
+        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+        from world.vitals.constants import WOUND_DESCRIPTIONS  # noqa: PLC0415
+
+        sheet = self.obj.character_sheet
+        if sheet is None:
+            return UNHURT
+        try:
+            vitals = sheet.vitals
+        except ObjectDoesNotExist:
+            return UNHURT
+        # The top WOUND_DESCRIPTIONS band is the unhurt one; only a lower band is named.
+        if vitals.health_percentage >= WOUND_DESCRIPTIONS[0][0]:
+            return UNHURT
+        return vitals.wound_description
 
     def get_display_status(
         self,
         looker: "BaseState | object | None" = None,
         **kwargs: "Kwargs",
     ) -> str:
-        """Return a narrative status line from vitals, fatigue, and conditions.
+        """Return a narrative status line from fatigue and conditions.
 
-        Composes, in order: the wound-severity descriptor (suppressed when
-        healthy), the worst non-FRESH fatigue zone across the three pools, and
-        the observer text of each visible active condition (priority-ordered).
-        Returns ``""`` when there is nothing to report — the appearance
-        template then omits the section, matching ``get_display_worn``.
+        Composes, in order: the worst non-FRESH fatigue zone across the three
+        pools, and the observer text of each visible active condition
+        (priority-ordered). Wounds are the health line (``get_display_health``).
+        A Mage Scar is never listed here: its line sits under Oddities, where
+        clothing and a persona can hide it (#5403). Returns ``""`` when there is
+        nothing to report — the look then leaves the section out, matching
+        ``get_display_worn``.
 
         All reads go through the character's identity-mapped ``CharacterSheet``
         and its cached relations; no rows are created on look. A character looking
@@ -226,7 +252,6 @@ class CharacterState(BaseState):
         from world.conditions.services import get_active_conditions  # noqa: PLC0415
         from world.fatigue.constants import FatigueZone  # noqa: PLC0415
         from world.fatigue.services import get_fatigue_zone  # noqa: PLC0415
-        from world.vitals.constants import WOUND_DESCRIPTIONS  # noqa: PLC0415
 
         try:
             sheet = self.obj.sheet_data
@@ -234,17 +259,6 @@ class CharacterState(BaseState):
             return ""
 
         clauses: list[str] = []
-
-        # Wounds — suppress the healthy band (>= 0.9 → "healthy appearance").
-        try:
-            vitals = sheet.vitals
-        except ObjectDoesNotExist:
-            vitals = None
-        # The top WOUND_DESCRIPTIONS band ("healthy appearance") contributes no
-        # clause — only show a wound descriptor below that authored threshold.
-        healthy_floor = WOUND_DESCRIPTIONS[0][0]
-        if vitals is not None and vitals.health_percentage < healthy_floor:
-            clauses.append(vitals.wound_description)
 
         # Depletion — ONE clause for the whole tired/hungry family, worst-wins
         # (#2853 ruling: one wounds line + one depletion line, never a clause
@@ -269,10 +283,13 @@ class CharacterState(BaseState):
         # depletion pick instead of listing separately: deep hunger (severity
         # 3+, PLACEHOLDER) outranks any tiredness wording.
         looking_at_self = looker is not None and hasattr(looker, "obj") and looker.obj == self.obj
+        active = get_active_conditions(self.obj).exclude(
+            condition__magical_alteration__isnull=False
+        )
         visible = sorted(
             (
                 c
-                for c in get_active_conditions(self.obj)
+                for c in active
                 if c.condition.is_visible_to_others and (c.is_aware or not looking_at_self)
             ),
             key=lambda c: c.condition.display_priority,
@@ -348,32 +365,70 @@ class CharacterState(BaseState):
         verbs_text = ", ".join(f"{prefix} {target_name}" for prefix in verb_prefixes)
         return f"{line}\nYou can: {verbs_text}"
 
+    def appearance_parts(
+        self,
+        looker: "BaseState | object | None" = None,
+        *,
+        mode: str = "look",
+        reveal: AppearanceReveal | None = None,
+    ) -> CharacterLookParts | None:
+        """What ``looker`` is shown of this character, or None for one with no sheet.
+
+        ``reveal`` is what this viewer turned up. Left None, it is what an earlier look
+        found, so reading a character here never rolls (#5403). A glance (``GLANCE_MODE``)
+        holds the name, the details box and health alone.
+        """
+        from world.forms.services.looks import glance_reveal  # noqa: PLC0415
+
+        sheet = self.obj.character_sheet
+        if sheet is None:
+            return None
+        if reveal is None:
+            viewer = looker.obj.character_sheet if isinstance(looker, BaseState) else None
+            reveal = glance_reveal(viewer, sheet) if viewer is not None else NOTHING_REVEALED
+        box, oddities = read_details(sheet, reveal=reveal)
+        name = self.get_display_name(looker=looker)
+        health = self.get_display_health()
+        if mode == GLANCE_MODE:
+            return CharacterLookParts(name=name, box=box, oddities=oddities, health=health)
+        description = self.get_display_desc(mode=mode, looker=looker)
+        return CharacterLookParts(
+            name=name,
+            box=box,
+            oddities=oddities,
+            health=health,
+            description=description,
+            description_written=bool(description) and description != NO_DESCRIPTION_LINE,
+            status=self.get_display_status(looker=looker),
+            allegiance=self.get_display_allegiance(looker=looker),
+            wearing=self.get_display_worn(looker=looker),
+            markings=self.get_display_markings(looker=looker, reveal=reveal),
+        )
+
     def return_appearance(
         self,
         mode: str = "look",
         **kwargs: "Kwargs",
     ) -> str:
-        """Render character appearance with optional worn/status/allegiance sections.
+        """Render the character as ``looker`` (in ``**kwargs``) is shown it.
 
-        ``looker`` is propagated via ``**kwargs`` so it binds to each
-        display-component method's first positional parameter, matching the
-        pattern used by ``BaseState.return_appearance``.
+        A character with a sheet reads as ``appearance_parts``. One without a sheet has no
+        body to describe: it reads as its name, description and the sections that need no
+        sheet, and a glance reads its name alone.
         """
-        name = self.get_display_name(**kwargs)
-        desc = self.get_display_desc(mode=mode, **kwargs)
-        worn = self.get_display_worn(**kwargs)
-        status = self.get_display_status(**kwargs)
-        allegiance = self.get_display_allegiance(**kwargs)
-        markings = self.get_display_markings(**kwargs)
-
-        appearance = self.appearance_template.format(
-            name=name,
-            desc=desc,
-            status_section=f"\n{status}" if status else "",
-            allegiance_section=f"\n{allegiance}" if allegiance else "",
-            worn_section=f"\n{worn}" if worn else "",
-            markings_section=f"\n{markings}" if markings else "",
-        )
+        parts = self.appearance_parts(kwargs.get("looker"), mode=mode)
+        if parts is not None:
+            return self.format_appearance(format_character_look(parts), **kwargs)
+        sections = [self.get_display_name(**kwargs)]
+        if mode != GLANCE_MODE:
+            sections += [
+                self.get_display_desc(mode=mode, **kwargs),
+                self.get_display_status(**kwargs),
+                self.get_display_allegiance(**kwargs),
+                self.get_display_worn(**kwargs),
+                self.get_display_markings(**kwargs),
+            ]
+        appearance = "\n".join(section for section in sections if section)
         return self.format_appearance(appearance, **kwargs)
 
 

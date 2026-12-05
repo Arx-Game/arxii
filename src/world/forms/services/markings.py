@@ -6,7 +6,8 @@ form's markings, never the real form's. Markings carry no visibility state of
 their own: the shared skin predicate decides
 (``world.items.services.appearance.covered_regions`` — a marking shows iff every
 worn layer at its region is see-through: exposing cut, sheer material, or worn
-open via the show verb).
+open via the show verb). A persona or kit that says how it hides a marking keeps
+it from a viewer until a look turns it up (#5403).
 
 ``grant_marking`` is the single write seam — CG finalization, staff grants, and
 the future combat/soulfray scar writers (TehomCD's domain) all land through it.
@@ -14,16 +15,27 @@ the future combat/soulfray scar writers (TehomCD's domain) all land through it.
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING
+
+from django.db.models import Q
 
 from core_management.permissions import is_staff_observer
 from world.forms.constants import MarkingKind, MarkingSource
-from world.forms.models import CharacterForm, CharacterFormState, FormMarking, FormType
+from world.forms.models import (
+    CharacterForm,
+    CharacterFormState,
+    FormMarking,
+    FormType,
+    HiddenFeature,
+)
+from world.forms.types import NOTHING_REVEALED, AppearanceReveal
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+    from world.scenes.models import Persona
 
 
 def ensure_true_form(sheet: CharacterSheet) -> CharacterForm:
@@ -65,9 +77,53 @@ def remove_marking(marking: FormMarking) -> None:
     marking.delete()
 
 
+def marking_detail_key(marking_id: int) -> str:
+    """The detail key of one marking, as an ``AppearanceReveal`` names it (#5403)."""
+    return f"marking:{marking_id}"
+
+
+def _said_hidden_ids(sheet: CharacterSheet, persona: Persona | None = None) -> set[int]:
+    """The markings a face says how it hides: the persona's rows and a worn kit's.
+
+    ``persona`` is the face read; without one it is the face worn now.
+    """
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    boxes = Q(pk__in=[])
+    with contextlib.suppress(Persona.DoesNotExist):
+        boxes |= Q(box__persona=persona or active_persona_for_sheet(sheet))
+    state = sheet.form_state_or_none
+    if state is not None and state.active_fake_overlay is not None:
+        boxes |= Q(box__disguise_form=state.active_fake_overlay)
+    return set(
+        HiddenFeature.objects.filter(boxes, marking__isnull=False).values_list(
+            "marking_id", flat=True
+        )
+    )
+
+
+def revealable_marking_keys(
+    sheet: CharacterSheet, *, persona: Persona | None = None
+) -> frozenset[str]:
+    """The keys of the markings a look could still turn up: those the face hides.
+
+    Server side only: sending the keys to a viewer would say that something is hidden.
+    """
+    from world.forms.services.appearance import presented_form  # noqa: PLC0415
+
+    form = presented_form(sheet, pierced=False)
+    if form is None:
+        return frozenset()
+    shown = {marking.pk for marking in form.markings.all()}
+    return frozenset(marking_detail_key(pk) for pk in _said_hidden_ids(sheet, persona) & shown)
+
+
 def visible_markings_for(
     character: ObjectDB,
     observer: object | None = None,
+    *,
+    reveal: AppearanceReveal = NOTHING_REVEALED,
 ) -> list[FormMarking]:
     """Markings of ``character`` visible to ``observer`` (#2985).
 
@@ -75,9 +131,10 @@ def visible_markings_for(
     fake overlay presents the overlay form's markings — identifying marks are
     exactly what a disguise exists to hide. MVP "unpierced" is every observer
     except self/staff, mirroring ``visible_worn_items_for``'s bypass contract;
-    per-viewer ``PersonaDiscovery`` piercing is out of scope. Visibility is
-    purely the layer walk: skin shows iff every worn layer at the region is
-    see-through (cut/material/worn-open) — markings hold no state.
+    per-viewer ``PersonaDiscovery`` piercing is out of scope. Markings hold no
+    state of their own. One is hidden when the face worn now says how it hides it
+    (#5403), until ``reveal`` finds it; otherwise it shows iff every worn layer at
+    its region is see-through (cut/material/worn-open).
 
     Missing form state or form ⇒ ``[]``, never a raise.
     """
@@ -90,10 +147,19 @@ def visible_markings_for(
     if form is None:
         return []
     markings = list(form.markings.all())
-    if not markings or bypass:
+    if not markings or bypass or reveal.everything:
         return markings
     covered = covered_regions(character)
-    return [m for m in markings if m.body_region not in covered]
+    said_hidden = _said_hidden_ids(sheet)
+    return [
+        marking
+        for marking in markings
+        if (
+            reveal.shows(marking_detail_key(marking.pk))
+            if marking.pk in said_hidden
+            else marking.body_region not in covered
+        )
+    ]
 
 
 def marking_is_concealed(character: ObjectDB, marking: FormMarking) -> bool:

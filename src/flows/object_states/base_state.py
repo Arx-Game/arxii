@@ -18,6 +18,10 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona, Scene
 
 
+#: What a look reads for an object nobody has described.
+NO_DESCRIPTION_LINE = "You see nothing of note."
+
+
 def select_display_name[NameT: str | None](
     base_name: NameT,
     *,
@@ -238,7 +242,7 @@ class BaseState:
         no handler has ever defined, so every plain object, exit and item fell
         through to the fallback below. Evennia's ``desc`` Attribute is never read.
         """
-        fallback = "You see nothing of note."
+        fallback = NO_DESCRIPTION_LINE
         try:
             instance = self.obj.item_instance_or_none
             if instance is not None:
