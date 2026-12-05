@@ -363,6 +363,15 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   the plain and the technique-enhanced (`_resolve_enhanced_action` → `use_technique`)
   branches (#1293): effort is a check-roll modifier, orthogonal to the technique's
   anima/intensity/fury levers (which scale cast power).
+- **Initiator says what the roll is about** (#5381): `tag_goal_id`, `tag_quirk_id` and
+  `spend_reverie` on the create request (and on the cast request). `create_action_request`
+  keeps them with the request in a `StoredCheckContext` (`world.quirks`), and
+  `_resolve_action_against_persona` opens it as the roll happens, on the plain and the
+  technique-enhanced branch, and settles it against the result line. The reverie and the
+  goal's bonus are taken at the roll, never at the declaration; a refused request takes
+  nothing. One request is one tagged check, on its first roll. `resolved_difficulty`
+  stays what the target chose: the tag's difficulty step is added only to the roll. See
+  `docs/systems/quirks.md`, "The check context".
 - **Defender authors difficulty** via a plausibility band (`DifficultyChoice`) at consent
   time — not the initiator. The defender's choice is stored as `difficulty_choice` on
   the per-target row (`DefenderConsentFields.difficulty_choice`, default `NORMAL`).
@@ -1747,6 +1756,14 @@ reading the account's `cached_persona_ids` (one query per account per process, #
 so a places-list response never re-queries per row. Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
+
+**A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
+`tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
+built for the one reader by `world.quirks.readers.check_context_payload`: the goal and
+the like or hang-up go to their own player and to staff, "a reverie was spent" goes to
+the roller, the scene's GM and staff, a very private row's record is its player's alone,
+and everyone else gets `null`. The live `interaction` frame carries no such field. The
+rows come from `Interaction.cached_tagged_checks`, which the feed queryset prefetches.
 
 **Pose/action authorship is the worn face, derived server-side (#981 audit fix):**
 the client's `persona_id`/`initiator_persona` only *selects the acting character*

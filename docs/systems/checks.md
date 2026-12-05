@@ -386,6 +386,13 @@ result = perform_check(character, check_type, target_difficulty, outcome_lift=1)
 - `0` (the default) and anything below it lift nothing and run no query.
 - `perform_check_with_modifiers` and `start_action_resolution` take the same keyword and
   pass it through; `PendingActionResolution.outcome_lift` keeps it for a GATED resume.
+- Who passes it: the check context (`world.quirks.check_context`, #5381). A roll path
+  calls `open_check_context` before its roll and hands `opened.outcome_lift` in, with
+  `opened.extra_modifiers` (the bonus of the goal the roll is about) and
+  `opened.difficulty_shift` (the tag's difficulty step), then calls
+  `settle_check_context` with the result. The plain scene roll, the scene action, the
+  scene cast and the mission step do; a combat action does not yet. See
+  `docs/systems/quirks.md`, "The check context".
 
 **A table with no row for a tier above Critical Success.** Many tables hold one row for
 each tier (an award, a share, a pool's consequences, a mission's routes). One rule covers
@@ -1366,6 +1373,11 @@ Three loops, all thin `action.run()` dispatchers over the shared
   currently-presenting persona names the roll (never the raw character key; the
   #981 alt-leak rule, since OUTCOME-mode interactions render with no
   payload-persona name of their own).
+  It and `answer_check_call` take the check context's three kwargs (#5381):
+  `tag_goal_id`, `tag_quirk_id` and `spend_reverie`. An entry that is not the roller's
+  own or is not active is refused before anything rolls. With a context the roll opens
+  it after the favor, rolls, records its line and settles, in one transaction; with
+  none it runs as before.
 - **`CallForCheckAction`** (`call_for_check`) — JUNIOR+ GM
   (`MinimumGMLevelPrerequisite`), staff-authored catalog only (no `owner_sheet`
   scoping — a GM cannot call for a target's private synthesized check). Requires

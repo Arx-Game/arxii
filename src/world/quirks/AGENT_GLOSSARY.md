@@ -21,8 +21,24 @@ Active, inactive or hidden. Only an active quirk can be named on a check or show
 _Avoid_: archived, deleted, retired
 
 **Record (of an entry)**:
-The activity on an entry: for a goal, its written progress and its draws on a check; for a quirk, the checks tagged with it, which arrive with the check context (#5381 step 3). An entry with a record is never deleted (`entry_has_record`); it is made inactive or hidden.
+The activity on an entry: every tagged check that names it, and for a goal also its written progress. An entry with a record is never deleted (`entry_has_record`); it is made inactive or hidden. The player reads the record at `/api/quirks/tagged-checks/` and writes a note on each use.
 _Avoid_: history, log, usage
+
+**Check context** (`CheckContext`):
+What a player adds to one roll they are already making: the goal it is about, the like or hang-up it is about, and whether to spend a reverie on it. It is opened before the roll (`open_check_context`) and settled after it (`settle_check_context`). Effort and a thread pull are not part of it. On the page it is the Context menu of a roll's set-up.
+_Avoid_: roll options, check modifiers, tag set, boost
+
+**Tagged check** (`TaggedCheck`):
+One roll, or one interaction with no roll, that its player said is about a goal, a like or a hang-up, stored as one row. It points at the stored roll and the interaction, holds the roll's final result tier, the goal bonus drawn, whether a reverie was spent, and the player's note. "Tagged" is the code's and the docs' word; the player's word is that the roll "is about" the entry. Nothing is stored for a roll in an ephemeral scene.
+_Avoid_: goal application (the removed `GoalApplication`), invoked goal, goal check (a goal never calls for a check of its own), aspect
+
+**Tag**:
+The link from one roll or one interaction to the goal or the quirk it is about. A tag costs nothing to make. Only its own player and staff are shown it, even when the entry is public.
+_Avoid_: label, mark (a mark is a resonance mark on an act, #5327), flag
+
+**Crashout**:
+What a failed tagged check costs the character: extra fatigue and Dismay (ruling 25). `run_crashout` is the hook; it does nothing until step 5 of #5381.
+_Avoid_: backlash, penalty, fumble, botch (a botch is a Critical Failure tier)
 
 **Known for**:
 The sheet's list of the likes, hang-ups and goals a viewer who is neither the character's player nor staff may read: the well known ones, and the rumors that viewer's own character has learned (`known_for`).

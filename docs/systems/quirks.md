@@ -46,6 +46,8 @@ breaking free of a condition.
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `Quirk` | One like or hang-up a character holds | `character` (CharacterSheet), `kind`, `name`, `description`, `status`, `created_at`, `updated_at`, and the four visibility columns below |
+| `TaggedCheck` | One roll, or one interaction with no roll, its player said is about an entry: the record of a goal or a quirk | `character`, `goal` and `quirk` (nullable, RESTRICT), `outcome` (the final result tier), `consequence_outcome` (the stored roll, when the path stores one), `interaction` with `interaction_timestamp`, `recorded_act`, `goal_bonus`, `reverie_spent`, `note`, `game_week`, `created_at` |
+| `StoredCheckContext` | What a player chose for a roll that has not happened yet | `scene_action_request` or `combat_round_action` (exactly one, one-to-one), `goal`, `quirk`, `spend_reverie` |
 
 A quirk has no point value. Quirks are read off the sheet through
 `CharacterSheet.quirk_rows`, a cached list a quirk's own save or delete clears (ADR-0278),
@@ -190,9 +192,127 @@ Four targets in the `reverie` category (`world/mechanics/constants.py`, register
 | `reverie` / `likes_per_week` | `reveries_per_week` | Adds to the 1 a week from likes |
 | `reverie` / `hang_ups_per_week` | `reveries_per_week` | Adds to the 1 a week from hang-ups |
 | `reverie` / `goals_per_week` | `reveries_per_week` | Adds to the 1 a week from goals |
+| `tagged_check_tier` / `like` | `open_check_context` | Difficulty bands added to a check about a like (a negative total makes it easier) |
+| `tagged_check_tier` / `hang_up` | `open_check_context` | The same for a check about a hang-up |
 
 There is no lever for a weekly total. The words a player reads for each lever are in
 `world/mechanics/levers.py` and are placeholders the owner has not ruled on.
+
+---
+
+## The check context (check_context.py)
+
+A quirk or a goal never calls for a check of its own. The player is already making a
+check, and says it is about one goal, one like or hang-up, or both (ruling 22), and may
+spend a reverie on it (ruling 35). `CheckContext` (types.py) is those three things: `goal`,
+`quirk`, `spend_reverie`. Effort and a thread pull are not in it; each roll path keeps its
+own parameters for them.
+
+Every roll path calls the same pair. A roll with no context calls neither.
+
+```python
+from world.quirks.check_context import (
+    check_context_from_ids,     # the three request fields -> CheckContext | None
+    open_check_context,         # before the roll
+    settle_check_context,       # after it
+    run_crashout,               # the hook settle calls on a tagged failure (does nothing yet)
+    store_check_context,        # an action declared now and rolled later
+    open_stored_check_context,  # ... opened as its roll happens
+    release_check_context,      # ... or handed back when the roll never happened
+    tag_interaction,            # a tag on an interaction with no roll
+    link_recorded_act_on,       # point a tagged check at the act the same roll recorded
+    set_tagged_check_note,      # the player's note on one use
+)
+```
+
+| Function | What it does |
+|---|---|
+| `check_context_from_ids(sheet, *, goal_id, quirk_id, spend_reverie)` | Reads the three request fields every path names the same way (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`). None when the request names nothing. Raises `QuirkError` for an entry that is not the roller's own or is not active. |
+| `open_check_context(sheet, context, *, check_type) -> OpenedCheckContext` | Checks the entries again, draws the goal's bonus, reads the tag's difficulty lever and takes the reverie. The caller adds `opened.extra_modifiers` to the roll's modifiers and `opened.difficulty_shift` to its difficulty, and passes `opened.outcome_lift` to `perform_check`. |
+| `settle_check_context(opened, check_result, *, interaction=None, consequence_outcome=None, recorded_act=None, ephemeral=False) -> TaggedCheck \| None` | Writes the `TaggedCheck`, pays a reverie earning, and calls `run_crashout`. |
+| `run_crashout(sheet, tagged_check, check_result)` | The crashout hook. It does nothing yet; step 5 of #5381 fills it. `tagged_check` is unsaved (`pk` None) in an ephemeral scene. |
+
+**The goal's bonus** is `get_goal_bonus(goal)`, drawn when the day's budget allows: one
+draw a day for the character across all goals (`get_daily_application_budget`, the
+`goal_points/applications_per_day` lever), counted from that server date's `TaggedCheck`
+rows whose `goal_bonus` is above 0. Past the budget the tag still counts and the bonus is 0
+(call 92).
+
+**The difficulty step** is one band (`DIFFICULTY_BAND_STEP`, 15 points) for each tier of
+the lever `tagged_check_tier` / `like` or `hang_up`, read for the kind of the quirk named.
+A goal has no such lever. With no card it is 0.
+
+**The reverie** is taken by `open_check_context`, which is when the roll happens, never
+when an action is declared. If the character holds none the roll goes ahead without the
+lift and the record says no reverie was spent.
+
+**Success and failure** are judged on the final result, after any lift (ruling 28). At
+Success or better (`SUCCESS_TIER_MIN_LEVEL`) a like or a hang-up asks `earn_reverie` for
+its source's reverie; a goal earns from written progress, never from a roll. At Failure or
+worse (`FAILURE_TIER_MAX_LEVEL`) a tagged roll runs the crashout. A Partial Success
+neither earns nor costs.
+
+**Nothing is stored in an ephemeral scene** (call 89): the role-play is not kept, so no
+`TaggedCheck` is written there. The roll still counts: the reverie is spent, a success
+earns and a failure crashes out. Because the day's draws are counted from stored rows, a
+goal's bonus drawn in an ephemeral scene does not use up the day's budget. That is an open
+question for the owner, not a decision.
+
+### An action declared now and rolled later
+
+A scene action waits for its target's player to answer. `store_check_context(context,
+scene_action_request=...)` keeps the context in a `StoredCheckContext` row, which lives in
+this package and points at the stored action, so neither scenes nor combat depends on
+quirks. `open_stored_check_context` reads it as the roll happens and deletes it, so one
+stored action is one tagged check on its first roll, however many targets it has. An entry
+made inactive between the declaration and the roll is dropped without a refusal: the
+target has already answered. `release_check_context` hands the context and the reverie
+back when the roll was stopped before it was made.
+
+### The five roll paths
+
+| Path | Request fields arrive as | The pair is called in | The record hangs on |
+|---|---|---|---|
+| A plain scene roll (`scene_self_check`, `answer_check_call`) | dispatch kwargs | `_perform_and_broadcast_self_check` (`actions/definitions/scene_checks.py`) | the roll's own line |
+| A scene action | `POST /api/action-requests/` body | `_resolve_action_against_persona` (`world/scenes/action_services.py`), from the request's `StoredCheckContext` | the action's result line |
+| A cast in a scene | `POST /api/action-requests/cast/` body | `_resolve_and_pose_cast` (`world/scenes/cast_services.py`) | the cast's attributed outcome pose |
+| A mission step | `POST /api/missions/{id}/resolve/` body | `_resolve_check_option` (`world/missions/services/resolution.py`) | no interaction; the row holds the result |
+| A combat action | not wired | not wired | not wired |
+
+A cast and a mission step store no `ConsequenceOutcome`, which is why `TaggedCheck` keeps
+`outcome` itself. A PC resisting an NPC's scene action rolls the check herself, so the
+initiator's context is not opened there. A hostile cast that seeds or feeds a fight rolls
+nothing in the scene and its context is not carried into the fight. A mission's group pick
+and the telnet mission command pass no context. The combat action is the one path of
+ruling 30 that is not wired: `StoredCheckContext.combat_round_action` is the column its
+declaration will write.
+
+### A tag with no roll
+
+`POST /api/interactions/submit-pose/` takes `tag_goal_id` and `tag_quirk_id` (call 95).
+The entries are checked before the pose posts, and `tag_interaction` writes one
+`TaggedCheck` with no result, no bonus and no reverie once it has. It earns nothing and
+costs nothing.
+
+### Who reads it (readers.py)
+
+`check_context_payload(interaction, viewer)` is the one builder for the scene feed's
+`check_context` field (`InteractionListSerializer.get_check_context`). Never read
+`Interaction.cached_tagged_checks` into a payload anywhere else.
+
+| Reader | The tags | "A reverie was spent" |
+|---|---|---|
+| The record's own player | Yes, and `tagged_check_id` to annotate | Yes |
+| Staff | Yes | Yes |
+| The scene's GM (`Scene.is_gm`, never a scene owner) | No | Yes |
+| Any other player, the entry public or not | No | No |
+| Anyone but the player, on a very private interaction | No | No |
+| The room-wide live frame | No | No |
+
+A reader who may read nothing gets `null`, and so does one whose only readable part is
+empty, so the field's presence never says "this roll was tagged". The payload is
+`{tagged_check_id, tags: [{entry_kind, id, name}], reverie_spent}`. The live `interaction`
+frame carries no such field; the roller's own client refetches the row.
 
 ---
 
@@ -203,7 +323,7 @@ There is no lever for a weekly total. The words a player reads for each lever ar
 | `create_quirk(character=, kind=, name=, description=, visibility=)` | A new quirk, active, private unless told otherwise. |
 | `update_quirk(quirk, name=, description=, status=, visibility=)` | Changes a quirk in place; an argument left `None` keeps what it has. An edit rewrites a rumor. |
 | `delete_quirk(quirk)` | Deletes a quirk with no record on it and lets go of its secret. |
-| `entry_has_record(entry)` | Whether a quirk or a goal has activity on it. A goal's record is its written progress and its draws on a check. A quirk has none until the check context is built, which adds its own test here. |
+| `entry_has_record(entry)` | Whether a quirk or a goal has activity on it: any `TaggedCheck` that names it, and for a goal also its written progress. The database refuses the delete too (`TaggedCheck.goal` and `.quirk` are RESTRICT). |
 | `clean_quirk_name` / `clean_quirk_kind` / `clean_quirk_visibility` | The checks play and a draft's save share. |
 
 A player adds and changes quirks with no limit on how many or how often (ruling 14). An
@@ -238,6 +358,22 @@ row, and a goal row carries them (see `docs/systems/goals.md`).
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/quirks/reveries/` | `{"held": 2, "limit": 7}` for the active character: what a roll's set-up shows beside its reverie checkbox. Reading creates no row. |
+
+### The record of an entry
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/quirks/tagged-checks/` | The active character's record, newest first, paginated (20 a page). `?goal=<id>` or `?quirk=<id>` gives the record of one entry. |
+| GET | `/api/quirks/tagged-checks/{id}/` | One use. |
+| PATCH | `/api/quirks/tagged-checks/{id}/` | Writes the player's note. Body: `note`. Only the player whose record it is may. |
+
+A row is `id, goal, goal_title, quirk, quirk_name, quirk_kind, interaction, scene_id,
+scene_name, check_name, outcome_name, success_level, goal_bonus, reverie_spent, note,
+created_at`. `check_name` is null where the path stores no roll (a cast, a mission step),
+and the three result fields are null for a tag with no roll. An entry is named as it reads
+now. Staff read any character's record (`?character=<sheet id>` narrows to one), except a
+record on a very private interaction, or on one whose pose its writer has since deleted,
+which is the player's alone. Nobody else reads a record. The note has no telnet verb.
 
 ### The sheet
 

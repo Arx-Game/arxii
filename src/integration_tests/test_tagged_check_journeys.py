@@ -1,0 +1,337 @@
+"""Journeys for saying a roll is about a goal or a quirk, and spending a reverie (#5381).
+
+Ysmay holds a goal worth 10 points, a like and a hang-up. In the Lantern, with Hobb
+looking on and Wren running the scene:
+
+- She rolls a plain check and says it is about her goal and her like, with a reverie.
+  The owner's rules, from the issue: "The bonus on a check is the points of the one goal
+  the player names" (44); "One reverie can be spent on a roll. It lifts the final result
+  one tier" (36); "one for the first roll tagged with a like that succeeds" (38); "A
+  success bought with a reverie also counts toward earning a reverie" (40).
+- She fails a roll about her hang-up: "When a check tagged with a goal, a like or a
+  hang-up fails, the character takes extra fatigue" (25). The crashout itself is a later
+  step, so this journey only shows the roll reached it.
+- Each reader's feed row follows rulings 27 and 42: the tag for her and for staff, "a
+  reverie was spent" also for the scene's GM, nothing for Hobb, and nothing in the frame
+  pushed to the room.
+- She intimidates Hobb through the request API. "The result (and the crashout, the
+  record's outcome) exists only after the target's player has answered" (the roll set-up
+  ruling of 2026-12-05), and the reverie is taken then.
+- She poses with a tag and no roll (call 95), reads her record of the like and writes a
+  note on one use (ruling 16).
+
+Results are forced to a named tier, so nothing here depends on a chart or on the dice.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import patch
+import uuid
+
+from actions.constants import ActionCategory, ActionTargetType
+from actions.factories import ActionTemplateFactory
+from integration_tests.harness import JourneyCase
+from integration_tests.test_the_wheel_journeys import persona_of
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome
+from world.consent.factories import SocialConsentCategoryFactory
+from world.goals.factories import CharacterGoalFactory
+from world.quirks.constants import QuirkKind
+from world.quirks.factories import QuirkFactory
+from world.quirks.models import ReveriePool, StoredCheckContext, TaggedCheck
+from world.quirks.services import reveries_held
+from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
+from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
+from world.traits.factories import CheckSystemSetupFactory
+from world.traits.models import ResultChart
+from world.traits.services import ensure_canonical_check_outcome
+
+GOAL_TITLE = "Take the seat on the council"
+LIKE_NAME = "A good argument"
+HANG_UP_NAME = "Being laughed at"
+
+CRASHOUT = "world.quirks.check_context.run_crashout"
+
+
+class _TheLanternWithEntries(JourneyCase):
+    """Ysmay, Hobb and Wren in the Lantern; Wren runs the scene."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        self.seed_social_engagement()
+        self.tiers = {
+            name: ensure_canonical_check_outcome(name)
+            for name in (*CANONICAL_OUTCOME_LEVELS, *LIFTED_OUTCOME_LEVELS)
+        }
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.wren = self.make_player("Wren", room=self.room)
+        self.scene = SceneFactory(room=self.room)
+        SceneGMParticipationFactory(scene=self.scene, account=self.account_of(self.wren))
+        self.sheet = self.ysmay.sheet_data
+        self.goal = CharacterGoalFactory(character=self.sheet, title=GOAL_TITLE, points=10)
+        self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE, name=LIKE_NAME)
+        self.hang_up = QuirkFactory(character=self.sheet, kind=QuirkKind.HANG_UP, name=HANG_UP_NAME)
+        self.check = CheckTypeFactory(name="<Test check>")
+
+    def hold(self, count: int) -> None:
+        ReveriePool.objects.update_or_create(character=self.sheet, defaults={"held": count})
+
+    def roll(self, landing: str, **kwargs: Any) -> Any:
+        with force_check_outcome(self.tiers[landing]) as capture:
+            result = self.web(
+                self.ysmay,
+                "scene_self_check",
+                check_type_ref=self.check.pk,
+                difficulty="normal",
+                **kwargs,
+            )
+        self.assertTrue(result.detail.success, result.detail.message)
+        return capture
+
+    def feed_row(self, account: Any, interaction_id: int) -> dict[str, Any]:
+        response = self.api(account).get("/api/interactions/", {"scene": self.scene.pk})
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        rows = data["results"] if isinstance(data, dict) else data
+        (row,) = [row for row in rows if row["id"] == interaction_id]
+        return row
+
+    def as_ysmay(self) -> Any:
+        client = self.api(self.account_of(self.ysmay))
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.ysmay.pk))
+        return client
+
+
+class ARollAboutAGoalAndALike(_TheLanternWithEntries):
+    def test_the_goal_adds_its_points_the_reverie_lifts_and_the_like_pays(self) -> None:
+        self.hold(1)
+        plain = self.roll("Success")
+
+        tagged = self.roll(
+            "Success", tag_goal_id=self.goal.pk, tag_quirk_id=self.like.pk, spend_reverie=True
+        )
+
+        # The goal's 10 points, on top of whatever the untagged roll carried.
+        self.assertEqual(tagged.extra_modifiers, plain.extra_modifiers + 10)
+        self.assertEqual(tagged.target_difficulty, plain.target_difficulty)
+        record = TaggedCheck.objects.get()
+        self.assertEqual((record.goal, record.quirk), (self.goal, self.like))
+        self.assertEqual(record.goal_bonus, 10)
+        self.assertTrue(record.reverie_spent)
+        # A Success lifted one tier.
+        self.assertEqual(record.outcome, self.tiers["Critical Success"])
+        self.assertEqual(record.consequence_outcome.outcome, self.tiers["Critical Success"])
+        # One spent, and the like's first success of the week paid one back.
+        self.assertEqual(reveries_held(self.sheet), 1)
+
+    def test_a_second_roll_about_the_goal_the_same_day_adds_nothing(self) -> None:
+        self.roll("Success", tag_goal_id=self.goal.pk)
+        plain = self.roll("Success")
+
+        second = self.roll("Success", tag_goal_id=self.goal.pk)
+
+        self.assertEqual(second.extra_modifiers, plain.extra_modifiers)
+        self.assertEqual(
+            list(TaggedCheck.objects.order_by("pk").values_list("goal_bonus", flat=True)),
+            [10, 0],
+        )
+
+    def test_a_failed_roll_about_a_hang_up_reaches_the_crashout_once(self) -> None:
+        with patch(CRASHOUT) as crashout:
+            self.roll("Failure", tag_quirk_id=self.hang_up.pk)
+            # A Partial Success neither earns nor costs (ruling 28).
+            self.roll("Partial Success", tag_quirk_id=self.hang_up.pk)
+
+        self.assertEqual(crashout.call_count, 1)
+        self.assertEqual(crashout.call_args.args[0], self.sheet)
+        self.assertEqual(reveries_held(self.sheet), 0)
+
+    def test_someone_elses_entry_is_refused_and_nothing_rolls(self) -> None:
+        theirs = QuirkFactory(character=self.hobb.sheet_data)
+        self.hold(1)
+
+        with force_check_outcome(self.tiers["Success"]) as capture:
+            result = self.web(
+                self.ysmay,
+                "scene_self_check",
+                check_type_ref=self.check.pk,
+                difficulty="normal",
+                tag_quirk_id=theirs.pk,
+                spend_reverie=True,
+            )
+
+        self.assertFalse(result.detail.success)
+        self.assertEqual(result.detail.message, "No such like or hang-up found.")
+        self.assertEqual(capture.calls, [])
+        self.assertEqual(reveries_held(self.sheet), 1)
+
+
+class WhoIsShownTheTag(_TheLanternWithEntries):
+    def test_each_reader_gets_what_the_rulings_allow(self) -> None:
+        self.hold(1)
+        # Everyone has entered the scene, so its rows are theirs to read.
+        for character in (self.ysmay, self.hobb, self.wren):
+            self.telnet(character, "say Hello.")
+        hobb_box = self.mailbox(self.hobb)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.roll(
+                "Success", tag_goal_id=self.goal.pk, tag_quirk_id=self.like.pk, spend_reverie=True
+            )
+
+        record = TaggedCheck.objects.get()
+        row_id = record.interaction_id
+
+        mine = self.feed_row(self.account_of(self.ysmay), row_id)["check_context"]
+        self.assertEqual(mine["tagged_check_id"], record.pk)
+        self.assertEqual([tag["name"] for tag in mine["tags"]], [GOAL_TITLE, LIKE_NAME])
+        self.assertTrue(mine["reverie_spent"])
+
+        gm = self.feed_row(self.account_of(self.wren), row_id)["check_context"]
+        self.assertEqual(gm, {"tagged_check_id": None, "tags": [], "reverie_spent": True})
+
+        hobbs_row = self.feed_row(self.account_of(self.hobb), row_id)
+        self.assertIsNone(hobbs_row["check_context"])
+        self.assertNotIn(GOAL_TITLE, str(hobbs_row))
+        self.assertNotIn(LIKE_NAME, str(hobbs_row))
+
+        # The frame pushed to everyone in the room carries none of it.
+        frames = [
+            kwargs["interaction"][1] for _args, kwargs in hobb_box.calls if "interaction" in kwargs
+        ]
+        self.assertTrue(frames)
+        for frame in frames:
+            self.assertNotIn("check_context", frame)
+            self.assertNotIn(GOAL_TITLE, str(frame))
+            self.assertNotIn(LIKE_NAME, str(frame))
+
+
+class ASceneActionWaitsForItsAnswer(_TheLanternWithEntries):
+    def setUp(self) -> None:
+        super().setUp()
+        template = ActionTemplateFactory(
+            name="Intimidate",
+            category=ActionCategory.SOCIAL,
+            target_type=ActionTargetType.SINGLE,
+            check_type=CheckTypeFactory(name="<Intimidation>"),
+            consent_category=SocialConsentCategoryFactory(key="antagonism", name="<Antagonism>"),
+        )
+        template.category = ActionCategory.SOCIAL
+        template.save(update_fields=["category"])
+
+    def ask(self, **fields: Any) -> Any:
+        return self.api(self.account_of(self.ysmay)).post(
+            "/api/action-requests/",
+            {
+                "scene": self.scene.pk,
+                "initiator_persona": persona_of(self.ysmay).pk,
+                "target_persona": persona_of(self.hobb).pk,
+                "action_key": "intimidate",
+                **fields,
+            },
+            format="json",
+        )
+
+    def answer(self, request_id: int, decision: str, landing: str = "Success") -> Any:
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(self.tiers[landing]):
+            return self.api(self.account_of(self.hobb)).post(
+                f"/api/action-requests/{request_id}/respond/",
+                {"decision": decision},
+                format="json",
+            )
+
+    def test_nothing_is_taken_until_hobb_answers_and_then_one_roll_is_recorded(self) -> None:
+        self.hold(1)
+
+        asked = self.ask(tag_goal_id=self.goal.pk, tag_quirk_id=self.like.pk, spend_reverie=True)
+
+        self.assertEqual(asked.status_code, 201, asked.content)
+        self.assertEqual(reveries_held(self.sheet), 1)
+        self.assertFalse(TaggedCheck.objects.exists())
+        self.assertEqual(StoredCheckContext.objects.count(), 1)
+
+        answered = self.answer(asked.json()["id"], "accept")
+
+        self.assertEqual(answered.status_code, 200, answered.content)
+        record = TaggedCheck.objects.get()
+        self.assertEqual((record.goal, record.quirk), (self.goal, self.like))
+        self.assertEqual(record.goal_bonus, 10)
+        self.assertTrue(record.reverie_spent)
+        self.assertEqual(record.outcome, self.tiers["Critical Success"])
+        self.assertIsNotNone(record.interaction_id)
+        self.assertFalse(StoredCheckContext.objects.exists())
+        # One spent at the roll, one earned by the like's success.
+        self.assertEqual(reveries_held(self.sheet), 1)
+
+    def test_a_refusal_takes_nothing_and_records_nothing(self) -> None:
+        self.hold(1)
+        asked = self.ask(tag_goal_id=self.goal.pk, spend_reverie=True)
+
+        answered = self.answer(asked.json()["id"], "deny")
+
+        self.assertLess(answered.status_code, 300, answered.content)
+        self.assertEqual(reveries_held(self.sheet), 1)
+        self.assertFalse(TaggedCheck.objects.exists())
+
+    def test_a_goal_that_is_not_hers_is_refused_before_any_request_exists(self) -> None:
+        theirs = CharacterGoalFactory(character=self.hobb.sheet_data)
+
+        asked = self.ask(tag_goal_id=theirs.pk)
+
+        self.assertEqual(asked.status_code, 400, asked.content)
+        self.assertEqual(asked.json()["detail"], ["No such goal found."])
+
+
+class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
+    def test_she_tags_a_pose_reads_her_record_and_writes_a_note(self) -> None:
+        self.roll("Success", tag_quirk_id=self.like.pk)
+        posed = self.as_ysmay().post(
+            "/api/interactions/submit-pose/",
+            {
+                "client_request_id": str(uuid.uuid4()),
+                "persona_id": persona_of(self.ysmay).pk,
+                "scene_id": self.scene.pk,
+                "content": "Ysmay leans in, delighted to be contradicted.",
+                "tag_quirk_id": self.like.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(posed.status_code, 201, posed.content)
+        self.assertEqual(
+            [tag["name"] for tag in posed.json()["check_context"]["tags"]], [LIKE_NAME]
+        )
+
+        record = self.as_ysmay().get("/api/quirks/tagged-checks/", {"quirk": self.like.pk})
+
+        self.assertEqual(record.status_code, 200, record.content)
+        newest, oldest = record.json()["results"]
+        # The pose: no roll, so no result. The roll: a Success.
+        self.assertEqual(newest["interaction"], posed.json()["id"])
+        self.assertIsNone(newest["outcome_name"])
+        self.assertEqual(oldest["outcome_name"], "Success")
+        self.assertEqual(oldest["scene_id"], self.scene.pk)
+        # A tag with no roll earned nothing more: the roll's one reverie is all she holds.
+        self.assertEqual(reveries_held(self.sheet), 1)
+
+        noted = self.as_ysmay().patch(
+            f"/api/quirks/tagged-checks/{oldest['id']}/",
+            {"note": "The first time she enjoyed losing."},
+            format="json",
+        )
+
+        self.assertEqual(noted.status_code, 200, noted.content)
+        self.assertEqual(noted.json()["note"], "The first time she enjoyed losing.")
+        # Hobb reads none of it, and cannot write on it.
+        hobb = self.api(self.account_of(self.hobb))
+        hobb.credentials(HTTP_X_CHARACTER_ID=str(self.hobb.pk))
+        self.assertEqual(hobb.get("/api/quirks/tagged-checks/").json()["results"], [])
+        refused = hobb.patch(
+            f"/api/quirks/tagged-checks/{oldest['id']}/", {"note": "Mine."}, format="json"
+        )
+        self.assertEqual(refused.status_code, 404, refused.content)

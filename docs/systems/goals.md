@@ -55,7 +55,6 @@ The XP for the first goal completed in a calendar month is `QuirkConfig.goal_com
 |-------|---------|------------|
 | `CharacterGoal` | One goal a character holds | `character` (CharacterSheet), `title`, `description`, `horizon`, `ordinal` (the number within its horizon, unique per character and horizon), `points`, `status`, `completed_at`, `updated_at`, and the four visibility columns of `VisibleEntry` (`visibility`, `is_shareable`, `public_reach`, `rumor_secret`) |
 | `GoalJournal` | A journal entry about progress, which awards XP | `character`, `goal` (CharacterGoal, nullable, SET_NULL), `title`, `content`, `is_public`, `xp_awarded`, `game_week`, `created_at` |
-| `GoalApplication` | One use of a goal's bonus on a check (#940); the daily budget's ledger | `goal`, `bonus_granted`, `context`, `created_at`. The check context of #5381 replaces it with `TaggedCheck` |
 
 `GoalRevision` (the once-a-week limit) and `GoalInstance` (an unfinished link to a roll) were
 removed by #5381.
@@ -90,7 +89,6 @@ from world.goals.services import (
     complete_goal,
     get_goal_bonus,
     get_daily_application_budget,
-    apply_goal,
 )
 ```
 
@@ -144,10 +142,16 @@ nor deleted, so a month pays once.
 
 `get_goal_bonus(goal)` is that one goal's points, plus the `goal_points/flat_bonus` lever,
 then scaled by the `goal_percent/all` lever, in whole points. Goals are never added
-together, and a goal that is not active gives nothing. `apply_goal(goal, *, context="")`
-spends one of the day's draws (`get_daily_application_budget`: 1 plus the
-`goal_points/applications_per_day` lever, one budget for the character across all goals)
-and returns the bonus. Nothing calls `apply_goal` yet; the check context of #5381 will.
+together, and a goal that is not active gives nothing.
+
+A player draws the bonus by saying a roll is about the goal, through the check context
+(`world.quirks.check_context.open_check_context`, see `docs/systems/quirks.md`). The day's
+budget is `get_daily_application_budget`: 1 plus the `goal_points/applications_per_day`
+lever, one budget for the character across all goals, counted from that day's
+`TaggedCheck` rows that drew a bonus. Past the budget the tag still counts and the bonus is
+0. `GoalApplication` and `apply_goal`, the earlier ledger that nothing called, were removed
+by #5381: `TaggedCheck` is the record of a goal used on a check, and a goal with one is
+never deleted.
 
 ### Levers
 
