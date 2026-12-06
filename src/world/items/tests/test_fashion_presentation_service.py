@@ -11,10 +11,11 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import difficulty_step_points
+from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.events.factories import EventFactory
 from world.items.constants import (
-    FASHION_PRESENTATION_BASE_DIFFICULTY,
     FASHION_PRESENTATION_CHECK_TYPE_NAME,
     FASHION_PRESENTATION_ENDORSEMENT_WEIGHT,
     FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
@@ -31,15 +32,17 @@ from world.items.services.fashion_presentation import (
 from world.magic.factories import FacetFactory
 from world.magic.models.endorsement import PresentationEndorsement
 from world.mechanics.factories import ModifierTargetFactory
+from world.scenes.action_constants import DifficultyChoice
 from world.societies.factories import SocietyFactory
 from world.traits.factories import CheckOutcomeFactory
 
 
-class FashionPresentationServiceTests(TestCase):
+class FashionPresentationServiceTests(SeededLevelLadderMixin, TestCase):
     """Cover present_outfit + judge_presentation + recompute helpers."""
 
     @classmethod
     def setUpTestData(cls) -> None:
+        super().setUpTestData()
         # Author the ModifierTarget + CheckType the service fetches by name.
         cls.modifier_target = ModifierTargetFactory(
             name=FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
@@ -85,7 +88,7 @@ class FashionPresentationServiceTests(TestCase):
         self.assertEqual(presentation.acclaim, 0)
 
     def test_present_outfit_passes_taste_difficulty(self) -> None:
-        """Difficulty derives from base + number of in-vogue facets in the style."""
+        """Difficulty is Normal at the scene's level plus a tenth of a level per facet."""
         style = FashionStyleFactory()
         style.in_vogue_facets.add(FacetFactory(), FacetFactory())
         self.society.current_fashion_style = style
@@ -94,7 +97,7 @@ class FashionPresentationServiceTests(TestCase):
             present_outfit(self.presenter, self.event)
         self.assertEqual(
             capture.target_difficulty,
-            FASHION_PRESENTATION_BASE_DIFFICULTY + 2,
+            gm_word_difficulty(DifficultyChoice.NORMAL, 1) + difficulty_step_points(2, 1),
         )
 
     def test_present_outfit_requires_host_society(self) -> None:

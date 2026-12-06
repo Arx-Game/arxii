@@ -42,9 +42,10 @@ The only entry left genuinely unconsumed is ``MissionGiverOffering.requirements_
 (B2); everything else on this list has a live caller today.
 
 Design invariants honored here:
-  * difficulty for an AUTHORED CHECK is ``instance.template.risk_tier`` (the
-    authored DC); for a CHALLENGE CHECK it is the challenge's ``severity``
-    (design §8.4 Q4). ``base_risk`` is the surfaced "Risk" axis, never the DC.
+  * difficulty for an AUTHORED CHECK is the option's ``difficulty_word`` read at
+    the mission's level (``mission_level``, #5405), or the fulfilled OrgTask's own
+    number; for a CHALLENGE CHECK it is the challenge's ``severity`` (design §8.4
+    Q4). ``base_risk`` is the surfaced "Risk" axis, never the DC.
   * a route's authored ``consequence`` is applied when set; otherwise a
     synthetic UNSAVED fallback ``Consequence`` is built so
     ``apply_all_effects`` is still called uniformly (and returns [] for the
@@ -69,6 +70,7 @@ from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
 from world.areas.services import area_subtree_pks
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.models import Consequence
 from world.checks.outcome_tiers import nearest_tier_row
 from world.checks.outcome_utils import select_weighted
@@ -113,6 +115,7 @@ if TYPE_CHECKING:
         MissionNode,
         MissionOption,
         MissionParticipant,
+        MissionTemplate,
     )
     from world.missions.types import OptionRollReport
     from world.quirks.types import CheckContext
@@ -360,13 +363,13 @@ def _resolve_check_type(option: MissionOption) -> CheckType:
 
 
 def _contest_opposition(option: MissionOption) -> int:
-    """The passive opposition term a CONTEST adds to the template's difficulty (#3568).
+    """A CONTEST's difficulty: the opposition's own passive rating (#3568, #5405).
 
     An NPC opposition sheet (the usual case) counts as its level's baseline on the opposition
     check type at its effective combat level (#5093, ``compute_obstacle_rating`` through
     ``level_opposition``): a level and no points, and it never rolls (spec Decision 2,
-    ADR-0265). Only a player character's sheet would count as her full check total. Every
-    caller adds it to an authored difficulty, as here.
+    ADR-0265). Only a player character's sheet would count as her full check total. The
+    mission's level and the option's word play no part.
     """
     sheet = option.opposition_sheet
     return compute_obstacle_rating(
@@ -589,25 +592,31 @@ def _task_target_area(instance: MissionInstance) -> Area | None:
     return task.target_domain.area
 
 
-def _authored_check_difficulty(instance: MissionInstance) -> int:
-    """Target difficulty for an AUTHORED CHECK in this run.
+def mission_level(template: MissionTemplate) -> int:
+    """The level a mission's checks are pitched at: the bottom of its range, at least 1 (#5405)."""
+    return max(1, template.level_band_min)
+
+
+def _authored_check_difficulty(instance: MissionInstance, option: MissionOption) -> int:
+    """Target difficulty for an AUTHORED CHECK ``option`` in this run.
 
     A run fulfilling an OrgTask whose steward set ``derived_difficulty`` at
-    issue rolls against that number (#696 gap 8); every other run rolls at
-    the template's ``risk_tier``.
+    issue rolls against that number (#696 gap 8); every other run reads the
+    option's ``difficulty_word`` at the mission's level (#5405).
     """
     task = _fulfilled_task(instance)
     if task is not None and task.derived_difficulty is not None:
         return task.derived_difficulty
-    return instance.template.risk_tier
+    return gm_word_difficulty(option.difficulty_word, mission_level(instance.template))
 
 
 def option_check_difficulty(option: MissionOption, instance: MissionInstance) -> int:
     """The difficulty ``resolve_option`` rolls a CHECK or CONTEST ``option`` at.
 
-    A CHALLENGE option rolls at its challenge's severity. An AUTHORED option rolls at
-    ``_authored_check_difficulty``, plus the opposition a CONTEST adds. The one function
-    both the roll and the option's check card read.
+    A CHALLENGE option rolls at its challenge's severity, a CONTEST against its
+    opposition alone, and any other AUTHORED option at
+    ``_authored_check_difficulty``. The one function both the roll and the
+    option's check card read.
     """
     if option.source_kind == OptionSource.CHALLENGE:
         challenge = option.challenge
@@ -615,10 +624,9 @@ def option_check_difficulty(option: MissionOption, instance: MissionInstance) ->
             # DESIGN: defense-in-depth - clean() forbids this state for CHALLENGE source.
             raise ValueError(_ERR_CHALLENGE_NO_CHALLENGE.format(option_pk=option.pk))
         return difficulty_points(challenge.severity_level)
-    difficulty = _authored_check_difficulty(instance)
     if option.option_kind == OptionKind.CONTEST:
-        difficulty += _contest_opposition(option)
-    return difficulty
+        return _contest_opposition(option)
+    return _authored_check_difficulty(instance, option)
 
 
 def _teardown_spawned_room(instance: MissionInstance) -> None:
@@ -722,10 +730,10 @@ def resolve_option(  # noqa: PLR0913
 
     BRANCH options route the graph with no dice. CHECK options either:
 
-      * AUTHORED — roll ``perform_check`` at
-        ``instance.template.risk_tier``, or at the fulfilled OrgTask's
-        steward-set ``derived_difficulty`` when the run is a task pickup
-        (#696 gap 8, ``_authored_check_difficulty``).
+      * AUTHORED — roll ``perform_check`` at ``option_check_difficulty``:
+        the option's word at the mission's level (#5405), the fulfilled
+        OrgTask's steward-set ``derived_difficulty`` when the run is a task
+        pickup (#696 gap 8), or a CONTEST's opposition.
       * CHALLENGE — resolve via the player's ``chosen_approach``: run
         ``perform_check`` at the challenge's ``severity`` (or, when the
         approach is ``auto_succeeds``, synthesize a top-tier outcome with

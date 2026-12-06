@@ -170,6 +170,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
     defaults = {
         GMLevel.STARTING: {
             "max_beat_risk": RenownRisk.LOW,
+            "max_check_level": 3,
             "allow_custom_stakes": False,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
@@ -180,6 +181,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         },
         GMLevel.JUNIOR: {
             "max_beat_risk": RenownRisk.MODERATE,
+            "max_check_level": 5,
             "allow_custom_stakes": False,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
@@ -190,6 +192,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         },
         GMLevel.GM: {
             "max_beat_risk": RenownRisk.HIGH,
+            "max_check_level": 10,
             "allow_custom_stakes": False,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
@@ -200,6 +203,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         },
         GMLevel.EXPERIENCED: {
             "max_beat_risk": RenownRisk.EXTREME,
+            "max_check_level": 15,
             "allow_custom_stakes": False,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": True,
@@ -210,6 +214,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
         },
         GMLevel.SENIOR: {
             "max_beat_risk": RenownRisk.EXTREME,
+            "max_check_level": 20,
             "allow_custom_stakes": True,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": True,

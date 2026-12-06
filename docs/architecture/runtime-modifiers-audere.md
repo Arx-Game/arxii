@@ -374,8 +374,8 @@ control change or condition it is written without the room's "power surges" line
   nothing spent, clamped at 0; an owner call of 2026-10-27), and the target rolls the tuned
   check (Composure) against it. NPCs never roll. One NPC taunt per player character per
   round (it carries no subject).
-- `RALLIED`: the Rally roll is the tuning's `check_type` against the fixed
-  `RALLY_BASE_DIFFICULTY` (the Rally check found by name when no tuning exists), and
+- `RALLIED`: the Rally roll is the tuning's `check_type` at Normal for the
+  scene's level (the Rally check found by name when no tuning exists), and
   whatever its result, the ally is surged by the band that roll's outcome picks.
 - `ALLY_HURT`: `ally_hurt_spike_handler` hears `DAMAGE_APPLIED` through the
   `escalation_spike_on_damage` room trigger (installed with the other escalation

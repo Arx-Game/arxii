@@ -170,7 +170,7 @@ def _seed_template(
 ) -> MissionTemplate | None:
     """Look up (or, under SEED_SAMPLE_CONTENT, invent) one tutorial-chain MissionTemplate.
 
-    Shared shape across every T1-T7 + consent-primer template: level_band 1-5
+    Shared shape across every T1-T7 + consent-primer template: level_band 1-3
     (all seeded within the low band), ``arc_scope=GLOBAL``, no cooldown, no
     replace chance, all-equal reward split. ``**extra`` carries the per-template
     knobs (``visibility``/``availability_rule``/``report_to_role``/``epilogue``).
@@ -184,7 +184,7 @@ def _seed_template(
         "epilogue": "",
         "risk_tier": risk_tier,
         "level_band_min": 1,
-        "level_band_max": 5,
+        "level_band_max": 3,
         "base_weight": 1,
         "created_in_era": None,
         "arc_scope": ArcScope.GLOBAL,

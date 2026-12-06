@@ -336,6 +336,7 @@ def materialize_companion_as_combat_opponent(
         soak_value=archetype.soak_value,
         existing_objectdb=companion.objectdb,
         position=owner_position,
+        companion_archetype=archetype,
     )
 
     opponent.allegiance = CombatAllegiance.ALLY

@@ -15,6 +15,7 @@ from world.combat import services as _svc
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     FLEE_PARTIAL_SUCCESS_LEVEL,
+    CombatAllegiance,
     CombatManeuver,
     EngagementLockStatus,
     OpponentStatus,
@@ -38,10 +39,11 @@ from world.magic.constants import KindlingActKind
 from world.mechanics.constants import ManeuverEffectKey
 from world.mechanics.effect_targets import effect_values
 from world.scenes.constants import RoundStatus
+from world.scenes.level_services import scene_level
 from world.scenes.services import persona_names_for_sheets
 
 if TYPE_CHECKING:
-    from world.combat.models import CombatEncounter
+    from world.combat.models import CombatEncounter, FleeConfig
     from world.scenes.models import Interaction
 
 
@@ -126,14 +128,44 @@ def _deliver_flee_interaction(interaction: Interaction, encounter: CombatEncount
     tell_recorded_rolls_to_non_web(interaction, location=encounter.room, immediate=True)
 
 
+def _flee_difficulty(encounter: CombatEncounter, config: FleeConfig) -> int:
+    """The points flight from ``encounter`` rolls against (#5405).
+
+    The strongest active enemy's level (else the scene's level) plus the config's levels,
+    then the single worst (max) modifier among the active enemies' tiers.
+    """
+    # One values_list + one filter — no queries in loops.
+    enemies = list(
+        CombatOpponent.objects.filter(
+            encounter=encounter,
+            status=OpponentStatus.ACTIVE,
+            allegiance=CombatAllegiance.ENEMY,
+        ).values_list("tier", "level")
+    )
+    active_tiers = {tier for tier, _level in enemies}
+    strongest = max((level for _tier, level in enemies), default=None)
+    if strongest is None:
+        strongest = scene_level(encounter.scene)
+    anchor = strongest + config.base_difficulty_level
+    tier_modifiers = dict(
+        FleeTierModifier.objects.filter(tier__in=active_tiers).values_list(
+            "tier", "difficulty_modifier_tenths"
+        )
+    )
+    tier_term = max((tier_modifiers.get(tier, 0) for tier in active_tiers), default=0)
+    return difficulty_points(anchor) + difficulty_step_points(tier_term, anchor)
+
+
 def _resolve_flee(
     participant: CombatParticipant,
     action: CombatRoundAction,
 ) -> ActionOutcome:
     """Resolve a declared flee as a graded check (#878).
 
-    Difficulty = FleeConfig.base_difficulty_level's baseline + max(FleeTierModifier over active
-    opponents' tiers); zero active opponents → tier term 0 (no auto-success).
+    The check starts FleeConfig.base_difficulty_level levels above the strongest active enemy
+    opponent, or above the scene's level with none (#5405). Difficulty = that level's points +
+    max(FleeTierModifier over active enemies' tiers); zero active enemies → tier term 0 (no
+    auto-success). Allied opponents count for neither.
     Each same-round COVER declaration by an ACTIVE participant whose
     focused_ally_target is this participant adds that coverer's Cover escape
     bonus (the maneuver effect catalog).
@@ -154,23 +186,7 @@ def _resolve_flee(
     config = get_flee_config()
     encounter = participant.encounter
 
-    # Difficulty: base + the single worst (max) modifier among active
-    # opponents' tiers. One values_list + one filter — no queries in loops.
-    active_tiers = set(
-        CombatOpponent.objects.filter(
-            encounter=encounter,
-            status=OpponentStatus.ACTIVE,
-        ).values_list("tier", flat=True)
-    )
-    tier_modifiers = dict(
-        FleeTierModifier.objects.filter(tier__in=active_tiers).values_list(
-            "tier", "difficulty_modifier_tenths"
-        )
-    )
-    tier_term = max((tier_modifiers.get(tier, 0) for tier in active_tiers), default=0)
-    difficulty = difficulty_points(config.base_difficulty_level) + difficulty_step_points(
-        tier_term, config.base_difficulty_level
-    )
+    difficulty = _flee_difficulty(encounter, config)
 
     # Cover: each ally covering the fleer this round adds the Cover escape bonus the
     # catalog gives THAT coverer (base plus their own modifiers), labelled with their

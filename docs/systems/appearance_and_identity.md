@@ -424,11 +424,14 @@ Investigation** — seeded idempotently in `world/seeds/investigation_checks.py`
 act, per the ruling. The baseline difficulty comes from what the target is actively
 presenting, checked in order (`world/forms/services/identification.py`,
 `identification_difficulty`): an active fake overlay (`DisguiseKind` ×
-`ConcealmentLevel`, MAGICAL/FULL deliberately sits *above* the hardest authored tier —
-unbeatable by this check alone without heavy familiarity ease, matching the
-illusion-piercing boundary above); failing that, a name-only TEMPORARY mask persona
-with no overlay at all (the flat "mask floor" — a familiar glance can still catch a
-bare fake name); failing both, `IdentificationOdds(applicable=False, ...)` — nothing to
+`ConcealmentLevel`). A mundane overlay holds a difficulty word read at the target's own
+level (Easy, Normal or Hard by concealment, #5405). A magical overlay keeps fixed points
+(45, 75 and 100, #5424), and MAGICAL/FULL deliberately sits far past the rest, unbeatable
+by this check alone without heavy familiarity ease. Failing an overlay, a name-only
+TEMPORARY mask persona is Trivial at the target's level (the "mask floor" — a familiar
+glance can still catch a bare fake name). Auto-fail starts at `AUTO_FAIL_GAP` past
+Harrowing at the target's level, or at 100 points for a magical overlay. A mundane
+difficulty may fall below 0; a magical one is floored there. Failing both, `IdentificationOdds(applicable=False, ...)` — nothing to
 identify.
 
 **Familiarity staging.** Two eases apply against the baseline: an active

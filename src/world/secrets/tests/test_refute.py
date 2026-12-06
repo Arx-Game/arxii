@@ -126,7 +126,8 @@ class RefuteAccusationTests(TestCase):
             result = refute_accusation(self.refuter, self.secret, room=self._room())
         assert result.success is True
         assert capture.target_difficulty is not None
-        assert capture.target_difficulty > 0
+        # A first-grade charge at the refuter's scene level 1 is Normal, which is 0 points.
+        assert capture.target_difficulty == 0
         # PLACEHOLDER half reversal: +3 hit compensated by -(3//2)=1.
         assert self._society_value() == 2
         rebuttal = AccusationRebuttal.objects.get(secret=self.secret)

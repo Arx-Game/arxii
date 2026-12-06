@@ -154,8 +154,10 @@ class InvocationEase:
 class InvocationDifficulty:
     """How hard an invocation check is for one character and being, and why.
 
-    ``points`` is the final difficulty: ``base_points`` minus every ease, never
-    below Trivial. ``band`` is the ``DifficultyChoice`` value nearest to it.
+    ``base_points`` is the configured word at the scene's level (#5405). ``points`` is the
+    final difficulty: ``base_points`` minus every ease, never below Trivial at that level.
+    It may be 0 or negative at a low level. ``band`` is the ``DifficultyChoice`` value
+    nearest to it at that level.
     """
 
     base_points: int

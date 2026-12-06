@@ -38,7 +38,7 @@ class DefenderConsentFields(models.Model):
         default=DifficultyChoice.NORMAL,
         help_text="Plausibility band chosen by the defender at consent.",
     )
-    resolved_difficulty = models.PositiveIntegerField(
+    resolved_difficulty = models.IntegerField(
         null=True,
         blank=True,
         help_text="Numeric difficulty used for resolution.",

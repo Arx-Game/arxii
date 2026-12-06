@@ -1578,7 +1578,7 @@ def _get_technique_sources(
     ``_technique_capability_values`` (``world.conditions.services``, the agency oracle)
     uses — ``technique.intensity + context_free_power + contextual_thread_power(...)`` —
     so both oracles agree on a character's capability standing (spec decision 9:
-    combat's ``eff_intensity`` pull bumps are deliberately NOT threaded in here either,
+    combat's ``effective_power`` pull bumps are deliberately NOT threaded in here either,
     so availability doesn't flicker based on whether combat is running). The
     technique->gift mapping ``contextual_thread_power`` needs is resolved ONCE for
     every technique in this sweep, never per grant, to keep the sweep constant-query.

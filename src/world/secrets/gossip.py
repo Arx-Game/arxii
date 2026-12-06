@@ -273,12 +273,12 @@ def plant_smear(
     the target's ``hostile`` consent category open to you, and not yourself. One Gossip
     roll drives everything — a miss mints nothing (no consolation accusation); a success
     mints the ACCUSATION Secret at Level 1, seeds its ``SecretGossip`` heat at the
-    plant delta, and plants the counter-clue in the hubs of its reach with difficulty
-    seeded from the same roll (your craft sets how hard your trail is to unearth).
+    plant delta, and plants the counter-clue in the hubs of its reach at the smearer's
+    level plus the roll's tier minus one (your craft sets how hard your trail is to
+    unearth, #5405).
     """
-    from world.secrets.constants import (  # noqa: PLC0415
-        SMEAR_CLUE_BASE_DIFFICULTY,
-        SMEAR_CLUE_DIFFICULTY_PER_LEVEL,
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
     )
     from world.secrets.services import accusation_permitted, mint_accusation  # noqa: PLC0415
 
@@ -309,8 +309,8 @@ def plant_smear(
 
     from world.clues.services import create_accusation_counter_clue  # noqa: PLC0415
 
-    difficulty = SMEAR_CLUE_BASE_DIFFICULTY + tier * SMEAR_CLUE_DIFFICULTY_PER_LEVEL
-    create_accusation_counter_clue(secret, area=row.area, difficulty=difficulty)
+    level = get_character_path_level(character) + tier - 1
+    create_accusation_counter_clue(secret, area=row.area, level=level)
     return GossipResult(
         success=True,
         heat=row.heat,
@@ -323,19 +323,27 @@ def refute_accusation(character: ObjectDB, secret: Secret, *, room: ObjectDB) ->
     """Attack an accusation's credibility at a hub — the consentless defense (#1825).
 
     Anyone holding knowledge of an ACCUSATION secret (or its subject) may make the
-    case against it: a Gossip-composition check vs a level-scaled difficulty. Success
+    case against it: a Gossip-composition check, Normal at the author's level (the
+    refuter's scene's level when no author is known), harder for a graver charge
+    (#5405). Success
     applies a **partial** compensating reputation reversal (nullification via the
     investigation project is the full clear). One attempt per refuter, success or
     failure — the case has been made. **No consent gate and no skill floor** — the
     Tom/Bob/Fred rule: defending the accused is open; only naming-and-attacking the
     author (denounce) needs the author's hostile-consent opt-in.
     """
-    from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
+    from world.checks.gm_words import normal_plus_tenths  # noqa: PLC0415
+    from world.checks.services import (  # noqa: PLC0415
+        perform_check_with_modifiers,
+    )
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
     from world.secrets.constants import (  # noqa: PLC0415
-        REFUTE_BASE_DIFFICULTY,
-        REFUTE_DIFFICULTY_PER_LEVEL,
         REFUTE_REVERSAL_DENOMINATOR,
         REFUTE_REVERSAL_NUMERATOR,
+        REFUTE_TENTHS_PER_SECRET_GRADE,
         SecretProvenance,
     )
     from world.secrets.models import AccusationRebuttal  # noqa: PLC0415
@@ -350,7 +358,16 @@ def refute_accusation(character: ObjectDB, secret: Secret, *, room: ObjectDB) ->
     if AccusationRebuttal.objects.filter(secret=secret, refuter_sheet=refuter_sheet).exists():
         raise GossipError(_ALREADY_REFUTED)
 
-    difficulty = REFUTE_BASE_DIFFICULTY + secret.level * REFUTE_DIFFICULTY_PER_LEVEL
+    author = secret.author_persona
+    level = (
+        get_character_path_level(author.character_sheet.character)
+        if author is not None
+        else level_for_character_scene(character)
+    )
+    # No roll line or card shows this: the word would hint at an author nobody has found.
+    difficulty = normal_plus_tenths(
+        REFUTE_TENTHS_PER_SECRET_GRADE * max(0, secret.level - 1), level
+    )
     result = perform_check_with_modifiers(
         character, _gossip_check_type(), target_difficulty=difficulty
     )

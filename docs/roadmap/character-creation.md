@@ -9,7 +9,7 @@ questions and the personality cards sat on the Identity stage. The owner: the qu
 few concrete choices to build on, and nothing on it asks an open question.
 
 - **The three questions are removed everywhere.** `Profile.never_do`, `protect` and `fear`
-  are gone (migration 0116; no profile on production held an answer), with their draft
+  are gone (migration 0126; no profile on production held an answer), with their draft
   keys, the sheet's three keys, the telnet `sheet` lines and the same three fields of a
   cover persona's guise sheet. The owner may bring them back later.
 - **One grid of personality cards.** Final Touches shows the cards in the grid the Lineage
@@ -38,8 +38,8 @@ few concrete choices to build on, and nothing on it asks an open question.
 - **Goals are one list (owner ruling 2026-12-06).** Previously a goal was short term or
   long term, numbered within each, and Final Touches had two groups with an add button
   each. Now a character's goals are one numbered list with one "Add goal" button, and a
-  goal is named by its number in play. `CharacterGoal.horizon` is removed (migrations 0120
-  to 0122, which renumber each character's goals with the short term ones first).
+  goal is named by its number in play. `CharacterGoal.horizon` is removed (migrations 0130
+  to 0132, which renumber each character's goals with the short term ones first).
 - **Who can see an entry.** A like, a struggle and a goal are each Private or Public. A
   private entry may be marked "Shareable" (a flag only: sharing with a chosen reader is
   #4113). A public entry is a rumor, at one of the four secret levels the player picks,

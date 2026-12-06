@@ -89,7 +89,9 @@ class SocialTargetDifficultyTests(TestCase):
             drive_hits=[DriveHit(label="x", strength=3)],
             mindless_resistance=30,
         )
-        self.assertEqual(result.difficulty, 0)  # 30 - 45 clamps to 0
+        # 30 - 45: the grade can be below 0 (#5405), and a caller wanting a floor takes it.
+        self.assertEqual(result.difficulty, 30 - 3 * DIFFICULTY_BAND_STEP)
+        self.assertEqual(result.floored().difficulty, 0)
 
     def test_target_level_adds_resistance(self) -> None:
         low = social_target_difficulty(
@@ -234,10 +236,19 @@ class SocialDefenseCardTermTests(TestCase):
         self.assertEqual(self._difficulty(subtle=True), self.BASE)
         self.assertEqual(self._difficulty(), self.BASE - DIFFICULTY_BAND_STEP)
 
-    def test_the_result_is_never_below_zero(self) -> None:
+    def test_the_card_terms_are_inside_the_floor_a_caller_applies(self) -> None:
+        """The grade may be below 0 (#5405); ``floored`` holds it at 0, cards included."""
         self._card(SOCIAL_DEFENSE_TIER_TARGET_NAME, -10)
 
-        self.assertEqual(self._difficulty(), 0)
+        self.assertEqual(self._difficulty(), self.BASE - 10 * DIFFICULTY_BAND_STEP)
+        graded = social_target_difficulty(
+            actor_sheet=self.actor,
+            target_character=self.target.character,
+            check_type=self.check_type,
+            base_difficulty=self.BASE,
+            resist_increment=0,
+        )
+        self.assertEqual(graded.floored().difficulty, 0)
 
     def test_a_target_with_no_sheet_reads_no_lever(self) -> None:
         self._card(SOCIAL_DEFENSE_TIER_TARGET_NAME, 1)

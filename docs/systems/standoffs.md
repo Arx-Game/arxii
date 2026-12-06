@@ -122,8 +122,9 @@ admins in `world/standoffs/admin.py`.
   (`faction_rules.cause_effects`). Orders (#4354) fires the same way and also on a provocation: a botched
   press or terms against that group, passed to `evaluate_causes` as `provoked`/`provocation` on
   that action only. Hunger, Hatred and Territory (#4415) are in their own section below.
-  `cause_fire_reason` (`force.py`) returns why (system text), or None. Opponent level is the party average at spawn (scaling), so headcount and the
-  mission band are what move the comparison; whittling, wounding or breaking the group stops
+  `cause_fire_reason` (`force.py`) returns why (system text), or None. An opponent's level is fixed at spawn and does not follow the party's (the named
+  character's, else the creature's, else the mission's or the scene's, #5405), so headcount,
+  both sides' levels and the mission band move the comparison; whittling, wounding or breaking the group stops
   it firing, wounded party members make it likelier.
 - **NPC-initiated fight is delivered live**: `end_standoff_into_fight(initiated_by_pc_side=
   False)` sends, after commit, a Narrator OUTCOME "The <group> attack!" through

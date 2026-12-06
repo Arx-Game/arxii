@@ -44,7 +44,6 @@ if TYPE_CHECKING:
 # fail cleanly, rather than crashing, until that content lands.
 MOOD_SENSE_SPECIALIZATION_NAME = "Empathy"
 MOOD_SENSE_CHECK_TYPE_NAME = "Sense Mood"
-MOOD_SENSE_TARGET_DIFFICULTY = 20  # PLACEHOLDER magnitude, pending a real balance pass.
 
 _NO_TARGET_MESSAGE = "Sense whose mood?"
 _NOT_PRESENT_MESSAGE = "They aren't here."
@@ -212,7 +211,8 @@ class SenseMoodAction(Action):
     """Try to privately read a co-located character's declared mood (#2994).
 
     Gated on the Empathy specialization (``HasEmpathySpecializationPrerequisite``);
-    resolved via ``perform_check`` against ``MOOD_SENSE_TARGET_DIFFICULTY``. SILENT
+    resolved via ``perform_check`` against what the target counts for on that check, as
+    the obstacle (#5405). SILENT
     to the target in every outcome -- only the actor ever sees a message.
     """
 
@@ -254,12 +254,15 @@ class SenseMoodAction(Action):
             return resolved
         specialization, check_type = resolved
 
-        from world.checks.services import perform_check  # noqa: PLC0415
+        from world.checks.services import (  # noqa: PLC0415
+            compute_obstacle_rating,
+            perform_check,
+        )
 
         result = perform_check(
             actor,
             check_type,
-            target_difficulty=MOOD_SENSE_TARGET_DIFFICULTY,
+            target_difficulty=compute_obstacle_rating(target_obj, check_type),
             specialization=specialization,
         )
         if result.success_level <= 0:

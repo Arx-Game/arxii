@@ -50,7 +50,7 @@
   doctors gathered evidence into an anchored L3 accusation. Consent-gated at
   start AND re-checked at completion.
 - **Tamper quality** — `CrimeEvidence.tamper_quality`: the forger's recorded
-  craft; the Scrutinize Evidence examine check's target difficulty.
+  work, which the Scrutinize Evidence examine check adds on top of its difficulty.
 - **Nullification** — an `AccusationNullification` row: the investigation's
   proof of fabrication. Reverses reputation, zeroes gossip heat, retracts the
   crime claim, and mints the **authorship secret**. The accusation Secret stays.

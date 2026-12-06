@@ -63,13 +63,13 @@ The XP for the first goal completed in a calendar month is `QuirkConfig.goal_com
 | `GoalBonusUsage` | How many goal bonuses a character has used on one server date; what the day's budget is counted from | `character` (CharacterSheet, one-to-one, the row's key), `day`, `used` |
 
 `GoalRevision` (the once-a-week limit) and `GoalInstance` (an unfinished link to a roll) were
-removed by #5381, and so was `CharacterGoal.horizon` with `GoalHorizon` (migrations 0120 to
-0122: the old unique constraint dropped, each character's goals renumbered 1..n with the
+removed by #5381, and so was `CharacterGoal.horizon` with `GoalHorizon` (migrations 0130 to
+0132: the old unique constraint dropped, each character's goals renumbered 1..n with the
 short term goals first, then the column removed and `goal_ordinal_unique_per_character`
 added).
 
 An active goal holds at least `MIN_ACTIVE_GOAL_POINTS` (1) point, and the table says so
-(`goal_active_holds_points`, migration 0130, after 0128 made any active goal under the
+(`goal_active_holds_points`, migration 0140, after 0138 made any active goal under the
 minimum inactive). A goal with journal entries is never deleted: `GoalJournal.goal` is
 RESTRICT, and `set_character_goals` makes such a goal inactive instead. Deleting a
 character takes the goal and its entries together.

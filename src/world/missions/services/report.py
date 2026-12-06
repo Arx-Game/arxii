@@ -132,15 +132,18 @@ def _manipulation_specialization(reporter: ObjectDB) -> Specialization | None:
     return held.specialization if held is not None else None
 
 
-def _embellish_difficulty(functionary: Functionary) -> int:  # noqa: ARG001
+def _embellish_difficulty(functionary: Functionary, instance: MissionInstance) -> int:  # noqa: ARG001
     """Difficulty of the embellish check, from the giver's standing toward the reporter (#1697).
 
-    Class-1 Functionaries carry no persistent standing, so this is NORMAL today; when class-2
-    Standing NPCs become report targets the difficulty reads their ``NPCStanding.affection``.
+    Class-1 Functionaries carry no persistent standing, so this is Normal at the mission's level
+    today (#5405); when class-2 Standing NPCs become report targets the difficulty reads their
+    ``NPCStanding.affection``.
     """
-    from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
+    from world.missions.services.resolution import mission_level  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
 
-    return DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
+    return gm_word_difficulty(DifficultyChoice.NORMAL, mission_level(instance.template))
 
 
 def _run_embellish_check(
@@ -160,7 +163,7 @@ def _run_embellish_check(
     result = perform_check_with_modifiers(
         reporter,
         check_type,
-        target_difficulty=_embellish_difficulty(functionary),
+        target_difficulty=_embellish_difficulty(functionary, instance),
         specialization=_manipulation_specialization(reporter),
         situation_ctx=mission_situation_ctx(reporter, instance),
     )
@@ -190,7 +193,7 @@ def _run_consequence_dodge_check(
     result = perform_check_with_modifiers(
         reporter,
         check_type,
-        target_difficulty=_embellish_difficulty(functionary),
+        target_difficulty=_embellish_difficulty(functionary, instance),
         situation_ctx=mission_situation_ctx(reporter, instance),
     )
     return result.outcome is not None and result.outcome.success_level >= 0
@@ -230,7 +233,7 @@ def _apply_masked_deed_association(
         result = perform_check_with_modifiers(
             reporter,
             check_type,
-            target_difficulty=_embellish_difficulty(functionary),
+            target_difficulty=_embellish_difficulty(functionary, instance),
             situation_ctx=mission_situation_ctx(reporter, instance),
         )
         if result.outcome is not None and result.outcome.success_level >= 0:

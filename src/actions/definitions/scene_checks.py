@@ -251,9 +251,8 @@ def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what ride
     payload-persona name at all, so the label MUST be embedded in the content, and it
     must be the presenting face to honor the #981 alt-leak rule).
 
-    The roll's difficulty is the GM word's gap from the level the scene measures the roller
-    at (``measuring_level``). The line is ``result_text``, and the roll is recorded against
-    the Interaction that carries it.
+    The roll's difficulty is the GM word's gap from the scene's level (``scene_level``). The
+    line is ``result_text``, and the roll is recorded against the Interaction that carries it.
 
     ``invocation`` (#4333): a Call on favor rolls first; its lines reach the room
     and its bonus is added to this check. The roller's result message carries
@@ -268,13 +267,14 @@ def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what ride
     before the roll, so a refused invocation costs nothing, and settled once the roll is
     recorded against its Interaction. None rolls exactly as before.
     """
-    from world.checks.gm_words import gm_word_difficulty, measuring_level  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.checks.text import result_text  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         get_active_scene,
         record_interaction,
     )
+    from world.scenes.level_services import scene_level  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     persona = active_persona_for_sheet(actor_sheet)
@@ -306,7 +306,7 @@ def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what ride
         result = perform_check_with_modifiers(
             actor,
             check_type,
-            target_difficulty=gm_word_difficulty(band, measuring_level(scene, actor)),
+            target_difficulty=gm_word_difficulty(band, scene_level(scene)),
             extra_modifiers=favor_bonus,
             scene=scene,
         )
@@ -331,7 +331,7 @@ def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what ride
             result = perform_check_with_modifiers(
                 actor,
                 check_type,
-                target_difficulty=gm_word_difficulty(band, measuring_level(scene, actor))
+                target_difficulty=gm_word_difficulty(band, scene_level(scene))
                 + opened.difficulty_shift,
                 extra_modifiers=favor_bonus + opened.extra_modifiers,
                 scene=scene,

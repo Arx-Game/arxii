@@ -8,6 +8,7 @@ from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
+from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.factories import StrainConfigFactory
 from world.fatigue.constants import (
     MIN_FATIGUE_COST,
@@ -622,7 +623,7 @@ class GetFatiguePercentageTests(TestCase):
         assert pct == 100.0
 
 
-class AttemptEnduranceCheckTests(TestCase):
+class AttemptEnduranceCheckTests(SeededLevelLadderMixin, TestCase):
     """Tests for attempt_endurance_check using the unified check system."""
 
     def setUp(self):
@@ -630,6 +631,7 @@ class AttemptEnduranceCheckTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        super().setUpTestData()
         cls.sheet = CharacterSheetFactory()
 
     def _setup_character(self, stamina_internal: int, willpower_internal: int, fatigue: int):
@@ -670,12 +672,13 @@ class AttemptEnduranceCheckTests(TestCase):
     def test_endurance_difficulty_scales_with_fatigue(self, mock_perform_check):
         """Target difficulty should scale with fatigue percentage."""
         # Capacity = 1*10 + 1*3 = 13. fatigue=26 -> 200%
-        # target = int((200 - 60) * 3) = 420
+        # Normal at level 1 is 0 points. 119 percent past 81, 4 tenths of an 8-point level
+        # each = 380.8, so 381.
         self._setup_character(stamina_internal=10, willpower_internal=10, fatigue=26)
         mock_perform_check.return_value = MagicMock(success_level=1)
         attempt_endurance_check(self.sheet, ActionCategory.PHYSICAL)
         call_kwargs = mock_perform_check.call_args[1]
-        assert call_kwargs["target_difficulty"] == 420
+        assert call_kwargs["target_difficulty"] == 381
 
 
 class AttemptPowerThroughTests(TestCase):

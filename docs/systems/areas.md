@@ -475,9 +475,10 @@ keyed on `next_level(area)`:
   threshold only bites at NEIGHBORHOOD+ areas elevating into WARD+.
 - **Area order** - `locations.services.area_stat_total(area, StatKey.ORDER)`, summed
   across the area's own + ancestor `LocationValueModifier` rows.
-  `locations.services.area_order_difficulty(area)` turns order versus crime into a
-  check difficulty (NORMAL shifted by CRIME minus ORDER, clamped to the authored
-  bands): the collection run and a task's issue-time check both read it (#696).
+  `locations.services.area_order_difficulty(area, level)` turns order versus crime into a
+  check difficulty (Normal at `level`, moved by CRIME minus ORDER with each point a
+  tenth of a level, held between Trivial and Harrowing at that level, #5405): the
+  collection run and a task's issue-time check both read it (#696).
 
 `DeclareElevationAction` (`actions/definitions/areas.py`, REGISTRY key
 `declare_elevation`) is the in-play entry point: it gates on the declarer's active
@@ -778,7 +779,8 @@ position graph, mirroring `CmdPlaces`' shape:
 
 Registered in `commands/default_cmdsets.py` alongside `CmdPlaces`.
 
-**`src/commands/encounter.py`** — `CmdEncounter add <name> <tier> [pool [position]]` (#3385)
+**`src/commands/encounter.py`** — `CmdEncounter add <name> <tier> [pool [position]]
+[level=<number>]` (#3385, level #5405)
 gained an optional 4th token: a position name, resolved via the same shared
 `resolve_position_by_name(room, name)` helper `CmdPosition` uses
 (`commands/utils/gm_resolution.py`), forwarded as `position_id` to `AddOpponentAction` —

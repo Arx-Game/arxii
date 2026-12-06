@@ -26,11 +26,11 @@ class PricedPercentSeverityPcTargetTests(TestCase):
         CharacterClassLevelFactory(character=high_sheet, level=10)
         high_sheet.invalidate_class_level_cache()
 
-        low_severity = priced_percent_severity(eff_intensity=40, target=low_sheet.character)
-        high_severity = priced_percent_severity(eff_intensity=40, target=high_sheet.character)
+        low_severity = priced_percent_severity(effective_power=40, target=low_sheet.character)
+        high_severity = priced_percent_severity(effective_power=40, target=high_sheet.character)
 
         self.assertGreater(low_severity, high_severity)
-        # eff_intensity=40, PCT_PER_POWER_TENTHS=10 -> 40/2=20, 40/10=4
+        # effective_power=40, PCT_PER_POWER_TENTHS=10 -> 40/2=20, 40/10=4
         self.assertEqual(low_severity, 20)
         self.assertEqual(high_severity, 4)
 
@@ -39,7 +39,7 @@ class PricedPercentSeverityPcTargetTests(TestCase):
         CharacterClassLevelFactory(character=sheet, level=50)
         sheet.invalidate_class_level_cache()
 
-        severity = priced_percent_severity(eff_intensity=1, target=sheet.character)
+        severity = priced_percent_severity(effective_power=1, target=sheet.character)
 
         self.assertEqual(severity, 1)
 
@@ -48,7 +48,7 @@ class PricedPercentSeverityPcTargetTests(TestCase):
         CharacterClassLevelFactory(character=sheet, level=1)
         sheet.invalidate_class_level_cache()
 
-        severity = priced_percent_severity(eff_intensity=1000, target=sheet.character)
+        severity = priced_percent_severity(effective_power=1000, target=sheet.character)
 
         self.assertEqual(severity, TEAM_BUFF_LANE_CAP_PERCENT)
 
@@ -57,7 +57,7 @@ class PricedPercentSeverityPcTargetTests(TestCase):
         if level 1 (max(1, target_level) in the formula)."""
         sheet = CharacterSheetFactory()
 
-        severity = priced_percent_severity(eff_intensity=20, target=sheet.character)
+        severity = priced_percent_severity(effective_power=20, target=sheet.character)
 
         self.assertEqual(severity, 20)  # same as level 1: 20/1
 
@@ -68,9 +68,9 @@ class PricedPercentSeverityOpponentTargetTests(TestCase):
     def test_opponent_tier_pseudo_level_used(self):
         opponent = CombatOpponentFactory(tier=OpponentTier.ELITE)
 
-        severity = priced_percent_severity(eff_intensity=40, target=opponent.objectdb)
+        severity = priced_percent_severity(effective_power=40, target=opponent.objectdb)
 
-        # ELITE -> pseudo-level 4: eff_intensity 40 / target_level 4 = 10
+        # ELITE -> pseudo-level 4: effective_power 40 / target_level 4 = 10
         self.assertEqual(OPPONENT_TIER_LEVEL[OpponentTier.ELITE], 4)
         self.assertEqual(severity, 10)
 
@@ -78,8 +78,8 @@ class PricedPercentSeverityOpponentTargetTests(TestCase):
         mook = CombatOpponentFactory(tier=OpponentTier.MOOK)
         boss = CombatOpponentFactory(tier=OpponentTier.BOSS)
 
-        mook_severity = priced_percent_severity(eff_intensity=40, target=mook.objectdb)
-        boss_severity = priced_percent_severity(eff_intensity=40, target=boss.objectdb)
+        mook_severity = priced_percent_severity(effective_power=40, target=mook.objectdb)
+        boss_severity = priced_percent_severity(effective_power=40, target=boss.objectdb)
 
         self.assertGreater(mook_severity, boss_severity)
 
@@ -90,6 +90,6 @@ class PricedPercentSeverityOpponentTargetTests(TestCase):
 
         stray = ObjectDBFactory(db_key="Unlinked")
 
-        severity = priced_percent_severity(eff_intensity=20, target=stray)
+        severity = priced_percent_severity(effective_power=20, target=stray)
 
         self.assertEqual(severity, 20)

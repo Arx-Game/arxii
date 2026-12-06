@@ -180,7 +180,7 @@ the unified Persona identity system, and non-combat scene rounds.
   the UI display seam; OOC reveal accepted) freezes the value onto `Boon.amount` at ask time, and
   a penniless target simply presents no money option. `npc_boon_tier_shift` is the mandatory
   dial-2 NPC band (for money the chosen tier IS the band)
-  (`resolved_base_difficulty(extra_tier_modifier=…)`); a piloted defender's difficulty choice
+  (`resolved_difficulty_word(extra_tier_modifier=…)`); a piloted defender's difficulty choice
   rules — never band-shifted. Seeds: `Boon` template (`world/seeds/social_actions.py`) + `boon`
   consent category under `antagonism` (`world/seeds/consent.py`).
   **Exact-pointer predicate:** `character_has_item_pointer(*, sheet, item)` —

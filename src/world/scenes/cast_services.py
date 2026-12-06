@@ -624,7 +624,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     # Apply technique-authored conditions to resolved targets.
     main_result = resolution.main_result
     success_level = main_result.check_result.success_level if main_result is not None else 0
-    eff_intensity = ledger.total if ledger is not None else resolved_intensity
+    effective_power = ledger.total if ledger is not None else resolved_intensity
     targets_by_kind = _cast_targets_by_kind(
         technique=technique,
         caster_persona=caster_persona,
@@ -647,7 +647,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     apply_technique_conditions(
         technique=technique,
         success_level=success_level,
-        eff_intensity=eff_intensity,
+        effective_power=effective_power,
         targets_by_kind=targets_by_kind,
         source_character=character,
         position_params=position_params,
@@ -661,7 +661,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
         character=character,
         technique=technique,
         success_level=success_level,
-        eff_intensity=eff_intensity,
+        effective_power=effective_power,
         targets_by_kind=targets_by_kind,
         source_character=character,
         soulfray_consented=soulfray_consented,
@@ -673,7 +673,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     apply_technique_treatments(
         technique=technique,
         success_level=success_level,
-        eff_intensity=eff_intensity,
+        effective_power=effective_power,
         targets_by_kind=targets_by_kind,
         source_character=character,
         scene=scene,
@@ -701,7 +701,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             ),
             technique=technique,
             success_level=success_level,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             targets_by_kind=targets_by_kind,
             source_character=character,
             scene=scene,
@@ -714,7 +714,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     remove_technique_conditions(
         technique=technique,
         success_level=success_level,
-        eff_intensity=eff_intensity,
+        effective_power=effective_power,
         targets_by_kind=targets_by_kind,
         source_character=character,
     )

@@ -23,12 +23,13 @@ from world.checks.display import (
     modifier_lines,
     visible_modifier_rows,
 )
-from world.checks.gm_words import gm_word_difficulty, measuring_level
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.models import CheckCallTarget, CheckType
 from world.checks.modifier_values import ValueTable, load_value_table
 from world.checks.outcome_models import ConsequenceOutcome
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import DifficultyChoice
+from world.scenes.level_services import scene_level
 from world.scenes.models import Interaction, InteractionTargetPersona, Persona, Scene
 from world.scenes.services import is_scene_gm_or_staff, sheet_is_in_scene
 
@@ -133,7 +134,7 @@ class CheckCallTargetSerializer(serializers.Serializer):
     the generic REGISTRY action-dispatch endpoint (``answer_check_call``/
     ``decline_check_call``) rather than a DRF action here. ``check_card`` is the called
     check as the target's own character will roll it: the GM's word measured from the
-    scene's story level, or from the character's own level when the story has none.
+    scene's level.
     """
 
     id = serializers.IntegerField(read_only=True)
@@ -152,7 +153,7 @@ class CheckCallTargetSerializer(serializers.Serializer):
         card = describe_check(
             character,
             call.check_type,
-            gm_word_difficulty(call.band, measuring_level(call.scene, character)),
+            gm_word_difficulty(call.band, scene_level(call.scene)),
             scene=call.scene,
             viewer_is_staff=request is not None and request.user.is_staff,
         )
@@ -180,7 +181,7 @@ class CheckCallPreviewRollerSerializer(serializers.Serializer):
 class CheckCallPreviewSerializer(serializers.Serializer):
     """A called check as each named roller will see it (``gm_words.CheckCallPreview``)."""
 
-    story_level = serializers.IntegerField(allow_null=True)
+    story_level = serializers.IntegerField()
     rollers = CheckCallPreviewRollerSerializer(many=True)
 
 

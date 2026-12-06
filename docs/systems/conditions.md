@@ -459,10 +459,10 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
 
 ### Bounded-Percent Lane Pricing (#2643)
 
-`priced_percent_severity(*, eff_intensity, target)` computes an apply-time severity
+`priced_percent_severity(*, effective_power, target)` computes an apply-time severity
 for a percent-lane condition (authored `value=1` + `scales_with_severity=True`),
 priced inversely against the landing target's level:
-`clamp(round(eff_intensity * PCT_PER_POWER_TENTHS / 10 / max(1, target_level)), 1,
+`clamp(round(effective_power * PCT_PER_POWER_TENTHS / 10 / max(1, target_level)), 1,
 TEAM_BUFF_LANE_CAP_PERCENT)`. `target_level` resolves generically — a PC target reads
 `CharacterSheet.current_level`; a `CombatOpponent` target reads its pseudo-level from
 `combat.constants.OPPONENT_TIER_LEVEL`. Wired into the shared
@@ -597,7 +597,7 @@ gated only by `min_thread_level`.
 condition/character modifiers, `technique=None`) plus
 `CharacterThreadHandler.contextual_thread_power(ctx)` (batched tier-0 `INTENSITY_BUMP`
 from threads `_anchor_ambiently_active` confirms are genuinely engaged). **Deliberately
-excludes combat's `eff_intensity`** (spec decision 9) — a character's capability
+excludes combat's `effective_power`** (spec decision 9) — a character's capability
 standing must not flicker based on whether combat happens to be running right now.
 
 **Ambient activation — the passive sibling of the pull predicate.**
@@ -1077,7 +1077,7 @@ code names were left as they are (`ConditionStruggleBand`, `struggle_outcomes.py
 `struggle_situation`, `struggle_bands`), and every string a player or a staff member reads is
 built from `BREAK_FREE_WORDS` in `world/conditions/constants.py`, so another rename changes that
 one line. The model's own Meta names are built from it too ("Condition Break Free Band", which an
-admin history line and a delete confirmation show; migration 0124). Changing a model's Meta name
+admin history line and a delete confirmation show; migration 0134). Changing a model's Meta name
 writes an `AlterModelOptions` migration, which ADR-5415 does not remove, so another rename also
 needs `arx manage makemigrations`; that migration runs no SQL.
 
@@ -1132,7 +1132,7 @@ rescaled.
 telnet `rally <name>` and `combat rally <ally>[=<resonance>]` and by the fight's web client. Its
 one roll is `world.conditions.rally.rally_check(ally)`: against the worst hold on her
 (`rally_target_instance`), that hold's Break Free check at its Break Free difficulty; with no
-hold, in a fight only, the RALLIED surge tuning's check at `RALLY_BASE_DIFFICULTY`. Its outcome
+hold, in a fight only, the RALLIED surge tuning's check at Normal for the scene's level. Its outcome
 reads one `RallyOutcomeAward` row: `lands` (records `rallied`, #4887), `break_free_bonus` (her
 next Break Free, `pending_rally_bonus`), `breaks_free_now` (she rolls Break Free at once with the
 bonus), `severity_ease` (plus `MovementConfig.rally_ease_per_depth` per point of the rallier's

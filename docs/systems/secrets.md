@@ -421,12 +421,14 @@ nullification, denounce, case file — is in `docs/systems/justice.md`):
 - **Smear** (`gossip.plant_smear` / `SmearAction` `smear_accusation` / `gossip smear`): the
   one-move L1 tier — one Gossip roll gates hub + skill + the target's `hostile` consent,
   mints the ACCUSATION secret, seeds its heat at the hub's area, and plants the counter-clue
-  in the hubs of that reach (`clues.create_accusation_counter_clue(secret, area=...)`,
-  difficulty seeded from the roll — the
+  in the hubs of that reach (`clues.create_accusation_counter_clue(secret, area=...,
+  level=...)`; the clue stores the smearer's level plus the roll's tier minus one, #5405 — the
   cost-to-mint ↔ difficulty-to-disprove dial). A miss mints nothing.
 - **Refute** (`gossip.refute_accusation` / `RefuteAccusationAction` / `accuse/refute`,
   `AccusationRebuttal`): the **consentless defense** (Tom/Bob/Fred rule) — anyone holding
-  knowledge of an ACCUSATION may attack its credibility at a hub; a level-scaled check;
+  knowledge of an ACCUSATION may attack its credibility at a hub; a check that is Normal at
+  the author's level (the refuter's scene's level when no author is known), harder for each
+  grade of the charge above the first (#5405);
   success applies a **partial** compensating reversal via `reverse_secret_exposure`
   (nullification is the full clear). One attempt per refuter, success or failure.
 - **`reverse_secret_exposure(secret, *, numerator, denominator)`**: the compensating-bump
@@ -453,7 +455,8 @@ Each adopts the same **back-reference** pattern as distinctions (the originating
 FK into `Secret`; `Secret` stays uniform):
 
 - **Action-anchored minting — BUILT for scandals (#1464, ADR-0082):** the scandal reach fork
-  (`world/societies/scandal.py::route_deed_reach`) mints a contained Secret at scene-deed birth
+  (`world/societies/scandal.py::route_deed_reach`; its containment check is Normal at the level
+  of the roller's scene, harder for each witness, #5405) mints a contained Secret at scene-deed birth
   when a scandalous act stays private or the containment check holds — `ACTION_ANCHORED`
   provenance, `legend_deed`+`scene` anchors, archetypes copied so a later `expose_secret` fires
   the same reputation math the leak would have. Level scales with how badly the act reads

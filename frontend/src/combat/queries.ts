@@ -53,8 +53,11 @@ export const combatKeys = {
 
   featureTypes: () => [...combatKeys.all, 'feature-types'] as const,
 
-  opponentDefaults: (encounterId: number, tier: api.OpponentTier) =>
-    [...combatKeys.all, 'opponent-defaults', encounterId, tier] as const,
+  opponentDefaults: (
+    encounterId: number,
+    tier: api.OpponentTier | null,
+    subject: api.OpponentDefaultsSubject = {}
+  ) => [...combatKeys.all, 'opponent-defaults', encounterId, tier, subject] as const,
 
   creatureTemplates: (search?: string, tier?: api.OpponentTier) =>
     [...combatKeys.all, 'creature-templates', search ?? '', tier ?? ''] as const,
@@ -601,10 +604,14 @@ export function useFeatureTypes(enabled: boolean) {
  * Preview the scaling formula's stat block + stakes-gate advisory for a tier.
  * Disabled until a tier is chosen.
  */
-export function useOpponentDefaults(encounterId: number, tier: api.OpponentTier | null) {
+export function useOpponentDefaults(
+  encounterId: number,
+  tier: api.OpponentTier | null,
+  subject: api.OpponentDefaultsSubject = {}
+) {
   return useQuery({
-    queryKey: combatKeys.opponentDefaults(encounterId, tier ?? 'mook'),
-    queryFn: () => api.fetchOpponentDefaults(encounterId, tier as api.OpponentTier),
+    queryKey: combatKeys.opponentDefaults(encounterId, tier, subject),
+    queryFn: () => api.fetchOpponentDefaults(encounterId, tier as api.OpponentTier, subject),
     enabled: encounterId > 0 && tier !== null,
   });
 }
@@ -700,13 +707,19 @@ export function useEscalationCurves(enabled = true) {
  * invalidation contract matches every other GM lifecycle mutation here.
  */
 export function useSpawnCreature(encounterId: number, characterId: number) {
-  return useEncounterMutation<DispatchResult, { template: string; positionId: number | null }>(
-    encounterId,
-    ({ template, positionId }) =>
-      api.postDispatchAction(characterId, {
-        ref: { backend: 'registry', registry_key: 'spawn_creature' },
-        kwargs: { template, position_id: positionId },
-      })
+  return useEncounterMutation<
+    DispatchResult,
+    { template: string; positionId: number | null; level?: number }
+  >(encounterId, ({ template, positionId, level }) =>
+    api.postDispatchAction(characterId, {
+      ref: { backend: 'registry', registry_key: 'spawn_creature' },
+      // A blank level is left out: the action refuses an empty value (#5405).
+      kwargs: {
+        template,
+        position_id: positionId,
+        ...(level !== undefined ? { level } : {}),
+      },
+    })
   );
 }
 

@@ -100,7 +100,7 @@ def _social_combat_difficulty(
         resist_effort=effort_level,
         mindless_resistance=0 if tier_has_morale(target) else MINDLESS_MORALE_RESISTANCE,
         subtle=subtle,
-    )
+    ).floored()
 
 
 #: The social verbs that rely on subtlety (#5381, the card Oblivious: "Flirt, Seduce,

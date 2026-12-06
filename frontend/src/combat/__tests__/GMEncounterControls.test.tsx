@@ -58,7 +58,6 @@ import * as combatQueries from '../queries';
 import { usePersonaSearch } from '@/roster/usePersonaSearch';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useAppSelector } from '@/store/hooks';
-import { toast } from 'sonner';
 import { GMEncounterControls } from '../sections/GMEncounterControls';
 import type { ThreatPool } from '../api';
 import type { EncounterDetail, Opponent, Participant, PositionNode } from '../types';
@@ -507,7 +506,7 @@ describe('GMEncounterControls — spawn from bestiary', () => {
     expect(screen.getByTestId('spawn-creature-submit')).toBeDisabled();
   });
 
-  it('toasts a business-rule failure instead of closing the dialog', async () => {
+  it('shows a business-rule failure in the form instead of closing the dialog', async () => {
     mockSpawnCreatureMutate.mockImplementation((_vars, opts?: MutateOpts) => {
       opts?.onSuccess?.({ backend: 'registry', deferred: false, success: false, message: 'No.' });
     });
@@ -521,7 +520,7 @@ describe('GMEncounterControls — spawn from bestiary', () => {
     await user.selectOptions(screen.getByTestId('spawn-creature-select'), 'Gorehorn the Undying');
     await user.click(screen.getByTestId('spawn-creature-submit'));
 
-    expect(toast.error).toHaveBeenCalledWith('No.');
+    expect(screen.getByTestId('spawn-creature-error')).toHaveTextContent('No.');
     // The dialog stays open on a business-rule refusal (only isDispatchFailure
     // === false closes it) — the form is still in the document.
     expect(screen.getByTestId('add-opponent-dialog')).toBeInTheDocument();

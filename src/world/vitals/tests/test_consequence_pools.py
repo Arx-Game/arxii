@@ -81,19 +81,19 @@ class VitalsConsequenceConfigTests(TestCase):
         cfg = get_vitals_consequence_config()
 
         # --- Default values are the seeded levels' baselines (level 1 = 18, level 2 = 26) ---
-        self.assertEqual(calculate_knockout_difficulty(health_pct=0.20), 18)
-        self.assertEqual(calculate_death_difficulty(health_pct=0.0), 26)
-        wound_diff = calculate_wound_difficulty(damage=50, max_health=100)
+        self.assertEqual(calculate_knockout_difficulty(health_pct=0.20, level=1), 18)
+        self.assertEqual(calculate_death_difficulty(health_pct=0.0, level=1), 26)
+        wound_diff = calculate_wound_difficulty(damage=50, max_health=100, level=1)
         self.assertEqual(wound_diff, 18)
 
         # --- Authored override: bump knockout_base_difficulty and confirm new result ---
-        cfg.knockout_base_difficulty_level = 3
+        cfg.knockout_base_difficulty_level = 2  # two levels above the scene's level 1
         cfg.save(update_fields=["knockout_base_difficulty_level"])
         # Flush the identity-map cache so get_vitals_consequence_config re-fetches from DB.
         cfg.flush_from_cache()
 
         self.assertEqual(
-            calculate_knockout_difficulty(health_pct=0.20),
+            calculate_knockout_difficulty(health_pct=0.20, level=1),
             34,  # level 3's baseline
             "calculate_knockout_difficulty must read knockout_base_difficulty_level from config",
         )
@@ -107,19 +107,19 @@ class VitalsConsequenceConfigTests(TestCase):
         # 10 points below 0 x half a level's width (8) per point = 40 on level 2's 26
         expected = 26 + 40
         self.assertEqual(
-            calculate_death_difficulty(health_pct=-0.10),
+            calculate_death_difficulty(health_pct=-0.10, level=1),
             expected,
             "calculate_death_difficulty must read death_scaling_per_percent_tenths from config",
         )
 
         # --- Authored override: bump wound_base_difficulty ---
         cfg = get_vitals_consequence_config()
-        cfg.wound_base_difficulty_level = 2
+        cfg.wound_base_difficulty_level = 1  # one level above the scene's level 1
         cfg.save(update_fields=["wound_base_difficulty_level"])
         cfg.flush_from_cache()
 
         self.assertEqual(
-            calculate_wound_difficulty(damage=50, max_health=100),
+            calculate_wound_difficulty(damage=50, max_health=100, level=1),
             26,  # level 2's baseline
             "calculate_wound_difficulty must read wound_base_difficulty_level from config",
         )

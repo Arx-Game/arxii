@@ -9,15 +9,17 @@ invocation writes a ``FavorInvocation`` row, which is both the weekly counter an
 the log. Callers (mission options, scene checks, scene actions) own the check the
 bonus lands on and where the lines are delivered.
 
-Difficulty, in points: ``DevotionConfig.base_difficulty`` minus the Chosen ease (the
+Difficulty, in points: ``DevotionConfig.base_difficulty``, a word read at the level of the
+scene the roll happens in (``invocation_level``, #5405), minus the Chosen ease (the
 character's patron-target favor invocation total, from the Chosen distinction, read only
 for a being she is the Chosen of; #4341), minus the favor ease at the configured
 thresholds, minus the rest of her favor invocation total for the being
 (``general_favor_modifier_total``). Never below
-Trivial. Eases add (ruling 12). The worn pieces carrying a facet the being favors, the keepsakes
-of the being she carries and its Relic ease it too (``worn_services.worn_meaning``, #4520,
-#4530), within ``DevotionConfig.invocation_meaning_ease_max``; a sacrifice does not read
-them, because the item given up is its own ease.
+Trivial at that level. Eases add (ruling 12). The worn pieces carrying a facet the being
+favors, the keepsakes of the being she carries and its Relic ease it too
+(``worn_services.worn_meaning``, #4520, #4530), within
+``DevotionConfig.invocation_meaning_ease_max``; a sacrifice does not read them, because the
+item given up is its own ease.
 """
 
 from __future__ import annotations
@@ -27,12 +29,12 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.checks.constants import ModifierSourceKind
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import load_difficulty_tables
 from world.checks.types import ModifierContribution
 from world.mechanics.constants import FAVOR_INVOCATION_CATEGORY_NAME
-from world.scenes.action_constants import (
-    DIFFICULTY_VALUES,
-    MIN_DIFFICULTY_POINTS,
-)
+from world.scenes.action_constants import DifficultyChoice
+from world.scenes.level_services import level_for_character_scene, scene_level
 from world.worship.constants import FavorAwardKind
 from world.worship.exceptions import FavorInvocationRefused
 from world.worship.favor_services import (
@@ -55,6 +57,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.display import CheckCard, ModifierLine
     from world.checks.models import CheckType
+    from world.checks.services import DifficultyTables
     from world.game_clock.models import GameWeek
     from world.missions.models import MissionInstance
     from world.scenes.action_models import SceneActionRequest
@@ -84,12 +87,18 @@ def get_devotion_config() -> DevotionConfig:
     return config
 
 
-def band_for_points(points: int) -> str:
-    """The ``DifficultyChoice`` value nearest ``points``; a tie reads as the harder."""
-    return min(
-        DIFFICULTY_VALUES,
-        key=lambda band: (abs(DIFFICULTY_VALUES[band] - points), -DIFFICULTY_VALUES[band]),
-    )
+def band_for_points(points: int, level: int, tables: DifficultyTables | None = None) -> str:
+    """The ``DifficultyChoice`` value nearest ``points`` at ``level``; a tie reads as the harder."""
+    tables = load_difficulty_tables() if tables is None else tables
+    by_band = {band: gm_word_difficulty(band, level, tables) for band in DifficultyChoice.values}
+    return min(by_band, key=lambda band: (abs(by_band[band] - points), -by_band[band]))
+
+
+def invocation_level(sheet: CharacterSheet, scene: Scene | None) -> int:
+    """The level an invocation is measured at: ``scene``'s, else the character's own scene's."""
+    if scene is not None:
+        return scene_level(scene)
+    return level_for_character_scene(sheet.character)
 
 
 def invocation_check_type(being: WorshippedBeing) -> CheckType | None:
@@ -126,14 +135,19 @@ def favor_ease_for(
     return InvocationEase(label=FAVOR_EASE_LABEL.format(being=being.name), points=points)
 
 
-def invocation_difficulty(
+def invocation_difficulty(  # noqa: PLR0913 - the roll's context is co-equal keyword data
     sheet: CharacterSheet,
     being: WorshippedBeing,
     *,
+    level: int,
     worn: WornMeaning | None = None,
     include_worn: bool = True,
+    tables: DifficultyTables | None = None,
 ) -> InvocationDifficulty:
     """How hard ``sheet``'s invocation check against ``being`` is, with each ease.
+
+    The base is the configured word at ``level``, and the eases never carry it below
+    Trivial at ``level``. A loop passes one ``tables`` so the ladder loads once.
 
     The worn pieces that count with ``being`` ease it by their capped total
     (``worn_meaning``; pass ``worn`` when the caller already read it). A sacrifice passes
@@ -142,7 +156,8 @@ def invocation_difficulty(
     from world.worship.worn_services import worn_meaning  # noqa: PLC0415
 
     config = get_devotion_config()
-    base_points = DIFFICULTY_VALUES[config.base_difficulty]
+    tables = load_difficulty_tables() if tables is None else tables
+    base_points = gm_word_difficulty(config.base_difficulty, level, tables)
     eases: list[InvocationEase] = []
     if chosen_patronage_of(sheet, being) is not None:
         # No row when nothing eases it (no Chosen distinction designated or held).
@@ -168,13 +183,14 @@ def invocation_difficulty(
             names = ", ".join(piece.item_name for piece in worn.counted)
             label = CARRIED_EASE_LABEL if worn.has_carried else WORN_EASE_LABEL
             eases.append(InvocationEase(label=label.format(pieces=names), points=worn.ease))
-    points = max(base_points - sum(ease.points for ease in eases), MIN_DIFFICULTY_POINTS)
+    floor = gm_word_difficulty(DifficultyChoice.TRIVIAL, level, tables)
+    points = max(base_points - sum(ease.points for ease in eases), floor)
     return InvocationDifficulty(
         base_points=base_points,
         base_band=config.base_difficulty,
         eases=tuple(eases),
         points=points,
-        band=band_for_points(points),
+        band=band_for_points(points, level, tables),
     )
 
 
@@ -407,6 +423,8 @@ def invocation_options(sheet: CharacterSheet, scene: Scene | None = None) -> lis
     week = get_current_game_week()
     per_week = get_devotion_config().invocations_per_week
     options: list[InvocationOption] = []
+    level = invocation_level(sheet, scene)
+    tables = load_difficulty_tables()
     standings = (
         DevotionStanding.objects.filter(character_sheet=sheet, being__is_active=True)
         .select_related("being")
@@ -417,7 +435,11 @@ def invocation_options(sheet: CharacterSheet, scene: Scene | None = None) -> lis
         refusal = invocation_refusal(sheet, being, game_week=week)
         used = invocations_used(sheet, being, game_week=week)
         worn = worn_meaning(sheet, being) if standing.favor > 0 else None
-        difficulty = invocation_difficulty(sheet, being, worn=worn) if worn is not None else None
+        difficulty = (
+            invocation_difficulty(sheet, being, level=level, worn=worn, tables=tables)
+            if worn is not None
+            else None
+        )
         options.append(
             InvocationOption(
                 being=being,
@@ -495,7 +517,8 @@ def invoke_favor(  # noqa: PLR0913 - the check's context is co-equal keyword dat
     check_can_invoke(sheet, being)
     check_type = invocation_check_type(being)
     worn = worn_meaning(sheet, being)
-    difficulty = invocation_difficulty(sheet, being, worn=worn)
+    level = invocation_level(sheet, scene)
+    difficulty = invocation_difficulty(sheet, being, level=level, worn=worn)
     with transaction.atomic():
         result = perform_check_with_modifiers(
             sheet.character,

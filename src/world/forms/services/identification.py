@@ -21,9 +21,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from world.checks.gm_words import gm_word_difficulty
 from world.forms.models import ConcealmentLevel, DisguiseKind
 from world.forms.types import IdentificationOdds, IdentificationOutcome, IdentificationResult
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
+from world.progression.services.skill_development import get_character_path_level
+from world.scenes.action_constants import DifficultyChoice
 from world.societies.constants import FameTier
 
 if TYPE_CHECKING:
@@ -33,31 +35,27 @@ if TYPE_CHECKING:
 
 # --- Baseline difficulty (#1107 slice 5) — PLACEHOLDER magnitudes -----------------------------
 #
-# Anchored to the shared DIFFICULTY_VALUES tier scale (world.scenes.action_constants) so
-# Identification reads on the same Trivial..Harrowing ladder players see on every other check.
-# MAGICAL x FULL deliberately sits ABOVE Harrowing: a fully-concealing magical illusion against a
-# total stranger is meant to be unbeatable by this check alone (the illusion-piercing contest —
-# perception vs. disguise / dispel — is the senior dev's domain, #1110 slice 3); familiarity/fame
-# eases are what make an Identification attempt against it winnable at all.
-_TRIVIAL = DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL]
-_EASY = DIFFICULTY_VALUES[DifficultyChoice.EASY]
-_NORMAL = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
-_HARD = DIFFICULTY_VALUES[DifficultyChoice.HARD]
-_DAUNTING = DIFFICULTY_VALUES[DifficultyChoice.DAUNTING]
-_HARROWING = DIFFICULTY_VALUES[DifficultyChoice.HARROWING]
-
-_BASELINE_BY_KIND_AND_LEVEL: dict[tuple[str, str], int] = {
-    (DisguiseKind.MUNDANE, ConcealmentLevel.NONE): _EASY,
-    (DisguiseKind.MUNDANE, ConcealmentLevel.DESCRIPTOR): _NORMAL,
-    (DisguiseKind.MUNDANE, ConcealmentLevel.FULL): _HARD,
-    (DisguiseKind.MAGICAL, ConcealmentLevel.NONE): _NORMAL,
-    (DisguiseKind.MAGICAL, ConcealmentLevel.DESCRIPTOR): _DAUNTING,
-    (DisguiseKind.MAGICAL, ConcealmentLevel.FULL): _HARROWING + 10,  # past Harrowing on purpose
+# A mundane disguise, and a bare fake name, holds a difficulty word measured at the level of
+# the character under it (#5405). A magical disguise keeps fixed points until #5424 decides
+# what a cast sets. MAGICAL x FULL deliberately sits far past the rest: a fully-concealing
+# magical illusion against a total stranger is meant to be unbeatable by this check alone (the
+# illusion-piercing contest — perception vs. disguise / dispel — is the senior dev's domain,
+# #1110 slice 3); familiarity/fame eases are what make an Identification attempt against it
+# winnable at all.
+_MUNDANE_WORD_BY_CONCEALMENT: dict[str, str] = {
+    ConcealmentLevel.NONE: DifficultyChoice.EASY,
+    ConcealmentLevel.DESCRIPTOR: DifficultyChoice.NORMAL,
+    ConcealmentLevel.FULL: DifficultyChoice.HARD,
+}
+_MAGICAL_POINTS_BY_CONCEALMENT: dict[str, int] = {
+    ConcealmentLevel.NONE: 45,
+    ConcealmentLevel.DESCRIPTOR: 75,
+    ConcealmentLevel.FULL: 100,
 }
 
 # A name-only mask (a TEMPORARY fake-name Persona with no physical overlay, #1127) — the wearer's
-# face/body is unchanged, so a familiar glance can catch it. The easiest applicable band.
-_MASK_FLOOR_DIFFICULTY = _TRIVIAL
+# face/body is unchanged, so a familiar glance can catch it. The easiest applicable word.
+_MASK_FLOOR_WORD = DifficultyChoice.TRIVIAL
 
 # Familiarity eases — subtracted from the baseline (Decision 2). Both apply and stack when both
 # are true (an active relationship with a now-famous person eases on both counts).
@@ -91,10 +89,11 @@ _KIT_QUALITY_BASE = 10  # stat_multiplier of 1.0 → 0 bonus
 # applied only by attempt_identification (#1107 Task 2), which alone knows the guess.
 _GUESS_CORRECT_EASE = 15
 
-# Past this many points beyond Harrowing (the hardest authored tier), Identification is
-# unrollable — auto-fail rather than waste a roll (Decision 4).
+# Past this many points beyond Harrowing (the hardest word), Identification is unrollable —
+# auto-fail rather than waste a roll (Decision 4). Harrowing is read at the target's level.
 AUTO_FAIL_GAP = 10
-_AUTO_FAIL_THRESHOLD = _HARROWING + AUTO_FAIL_GAP
+# The same point for a magical disguise, whose difficulty is fixed points.
+_MAGICAL_AUTO_FAIL_POINTS = 100
 
 
 def _presents_fake_name(target_character) -> bool:
@@ -116,12 +115,20 @@ def _baseline_difficulty(target_character) -> int | None:
     """The target's presentation baseline, or ``None`` when there's nothing to identify."""
     form_state = target_character.form_state_or_none
     if form_state is not None and form_state.active_fake_overlay_id is not None:
-        overlay = form_state.active_fake_overlay
-        base = _BASELINE_BY_KIND_AND_LEVEL[(form_state.overlay_kind, overlay.concealment_level)]
+        concealment = form_state.active_fake_overlay.concealment_level
+        if form_state.overlay_kind == DisguiseKind.MAGICAL:
+            base = _MAGICAL_POINTS_BY_CONCEALMENT[concealment]
+        else:
+            base = _word_at_target(_MUNDANE_WORD_BY_CONCEALMENT[concealment], target_character)
         return base + _kit_quality_bonus(target_character)
     if _presents_fake_name(target_character):
-        return _MASK_FLOOR_DIFFICULTY
+        return _word_at_target(_MASK_FLOOR_WORD, target_character)
     return None
+
+
+def _word_at_target(word: str, target_character) -> int:
+    """``word`` in points at the level of the character under the disguise."""
+    return gm_word_difficulty(word, get_character_path_level(target_character))
 
 
 def _relationship_ease(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> int:
@@ -207,8 +214,10 @@ def identification_difficulty(viewer_sheet: CharacterSheet, target_character) ->
     (PRIMARY) persona. The viewer's sight through the presented kind of disguise eases it too
     (``_sight_ease``, #5337), added the same way. ``guess_ease`` is exposed, not applied — a
     caller subtracts it only when a named guess is correct (Decision 3). ``auto_fail=True``
-    once the post-familiarity difficulty is past ``AUTO_FAIL_GAP`` beyond Harrowing — a gap
-    no roll can close (Decision 4).
+    once the post-familiarity difficulty reaches ``AUTO_FAIL_GAP`` beyond Harrowing at the
+    target's level (fixed points for a magical disguise) — a gap no roll can close
+    (Decision 4). Only a magical disguise's difficulty is floored at 0: a mundane one may be
+    below 0 at a low level (#5405).
     """
     baseline = _baseline_difficulty(target_character)
     if baseline is None:
@@ -229,13 +238,22 @@ def identification_difficulty(viewer_sheet: CharacterSheet, target_character) ->
         familiarity_ease += _relationship_ease(viewer_sheet, target_sheet)
         familiarity_ease += _fame_ease(target_sheet)
 
-    sight_ease = _sight_ease(viewer_sheet, _presented_disguise_kind(target_character))
+    kind = _presented_disguise_kind(target_character)
+    sight_ease = _sight_ease(viewer_sheet, kind)
     raw = baseline - familiarity_ease - sight_ease
     kit_bonus = _kit_quality_bonus(target_character)
+    if kind == DisguiseKind.MAGICAL:
+        difficulty = max(0, raw)
+        auto_fail_points = _MAGICAL_AUTO_FAIL_POINTS
+    else:
+        difficulty = raw
+        auto_fail_points = (
+            _word_at_target(DifficultyChoice.HARROWING, target_character) + AUTO_FAIL_GAP
+        )
     return IdentificationOdds(
         applicable=True,
-        difficulty=max(0, raw),
-        auto_fail=raw >= _AUTO_FAIL_THRESHOLD,
+        difficulty=difficulty,
+        auto_fail=raw >= auto_fail_points,
         baseline=baseline,
         familiarity_ease=familiarity_ease,
         guess_ease=_GUESS_CORRECT_EASE,
@@ -317,16 +335,17 @@ def _target_persona_pair(target_character) -> tuple[Persona | None, Persona | No
 
 
 def _target_difficulty(
-    odds: IdentificationOdds, guess_name: str | None, true_persona: Persona | None
+    odds: IdentificationOdds, guess_name: str | None, true_persona: Persona | None, kind: str
 ) -> int:
     """``odds.difficulty``, eased by ``odds.guess_ease`` when ``guess_name`` case-insensitively
-    names the target's TRUE persona (Decision 3). Clamped at 0."""
+    names the target's TRUE persona (Decision 3). Clamped at 0 for a magical disguise."""
     guess_correct = (
         guess_name is not None
         and true_persona is not None
         and guess_name.strip().casefold() == true_persona.name.strip().casefold()
     )
-    return max(0, odds.difficulty - (odds.guess_ease if guess_correct else 0))
+    eased = odds.difficulty - (odds.guess_ease if guess_correct else 0)
+    return max(0, eased) if kind == DisguiseKind.MAGICAL else eased
 
 
 def _roll_outcome_result(
@@ -441,7 +460,9 @@ def attempt_identification(
     ):
         return _failure_result()
 
-    target_difficulty = _target_difficulty(odds, guess_name, true_persona)
+    target_difficulty = _target_difficulty(
+        odds, guess_name, true_persona, _presented_disguise_kind(target_character)
+    )
     check_type = CheckType.objects.get(name=IDENTIFICATION_CHECK_TYPE_NAME)
     result = perform_check_with_modifiers(
         viewer_character, check_type, target_difficulty=target_difficulty

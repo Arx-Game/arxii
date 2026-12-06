@@ -52,7 +52,7 @@ class ApplyTechniqueConditionsEmptyTest(TestCase):
         result = apply_technique_conditions(
             technique=self.technique,
             success_level=2,
-            eff_intensity=5,
+            effective_power=5,
             targets_by_kind={},
             source_character=self.caster_od,
         )
@@ -72,7 +72,7 @@ class ApplyTechniqueConditionsEmptyTest(TestCase):
             result = apply_technique_conditions(
                 technique=self.technique,
                 success_level=2,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.SELF: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -92,7 +92,7 @@ class ApplyTechniqueConditionsEmptyTest(TestCase):
             result = apply_technique_conditions(
                 technique=self.technique,
                 success_level=2,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={},  # no ENEMY entry
                 source_character=self.caster_od,
             )
@@ -122,7 +122,7 @@ class ApplyTechniqueConditionsMockedBulkTest(TestCase):
             results = apply_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=0,
+                effective_power=0,
                 targets_by_kind={ConditionTargetKind.SELF: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -146,7 +146,7 @@ class ApplyTechniqueConditionsMockedBulkTest(TestCase):
             results = apply_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=0,
+                effective_power=0,
                 targets_by_kind={ConditionTargetKind.SELF: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -154,8 +154,8 @@ class ApplyTechniqueConditionsMockedBulkTest(TestCase):
         self.assertEqual(len(results), 1)
         self.assertFalse(results[0].success)
 
-    def test_severity_computed_from_eff_intensity(self) -> None:
-        """base_severity + floor(multiplier × eff_intensity) reaches bulk_apply."""
+    def test_severity_computed_from_effective_power(self) -> None:
+        """base_severity + floor(multiplier × effective_power) reaches bulk_apply."""
         TechniqueAppliedConditionFactory(
             technique=self.technique,
             condition=self.cond,
@@ -170,7 +170,7 @@ class ApplyTechniqueConditionsMockedBulkTest(TestCase):
             apply_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.SELF: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -194,7 +194,7 @@ class ApplyTechniqueConditionsMockedBulkTest(TestCase):
             apply_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=0,
+                effective_power=0,
                 targets_by_kind={ConditionTargetKind.SELF: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -219,7 +219,7 @@ class ApplyTechniqueConditionsMockedBulkTest(TestCase):
             results = apply_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=0,
+                effective_power=0,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od, target2]},
                 source_character=self.caster_od,
             )
@@ -243,7 +243,7 @@ class ApplyTechniqueConditionsMockedBulkTest(TestCase):
             apply_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=0,
+                effective_power=0,
                 targets_by_kind={ConditionTargetKind.SELF: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -288,7 +288,7 @@ class ApplyTechniqueConditionsPostgresTest(TestCase):
         results = apply_technique_conditions(
             technique=self.technique,
             success_level=1,
-            eff_intensity=0,
+            effective_power=0,
             targets_by_kind={ConditionTargetKind.SELF: [self.caster_od]},
             source_character=self.caster_od,
         )
@@ -344,7 +344,7 @@ class ApplyTechniqueConditionsResistCheckTest(TestCase):
             results = apply_technique_conditions(
                 technique=self.technique,
                 success_level=2,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ENEMY: [self.target_od]},
                 source_character=self.caster_od,
             )
@@ -377,7 +377,7 @@ class ApplyTechniqueConditionsResistCheckTest(TestCase):
             results = apply_technique_conditions(
                 technique=self.technique,
                 success_level=2,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ENEMY: [self.target_od]},
                 source_character=self.caster_od,
             )
@@ -408,7 +408,7 @@ class RemoveTechniqueConditionsTest(TestCase):
         result = remove_technique_conditions(
             technique=self.technique,
             success_level=2,
-            eff_intensity=5,
+            effective_power=5,
             targets_by_kind={},
             source_character=self.caster_od,
         )
@@ -434,7 +434,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             result = remove_technique_conditions(
                 technique=self.technique,
                 success_level=2,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -461,7 +461,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             result = remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -490,7 +490,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             result = remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -531,7 +531,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             result = remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -574,7 +574,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             result = remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -606,7 +606,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             result = remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -616,7 +616,7 @@ class RemoveTechniqueConditionsTest(TestCase):
 
     def test_cure_power_multiplier_default_is_power_invariant(self) -> None:
         """cure_power_multiplier=0 (the field default) — extra_modifiers is 0 regardless
-        of eff_intensity, matching pre-#3391 (no extra_modifiers kwarg at all) exactly.
+        of effective_power, matching pre-#3391 (no extra_modifiers kwarg at all) exactly.
         """
         from unittest.mock import patch
 
@@ -636,8 +636,8 @@ class RemoveTechniqueConditionsTest(TestCase):
             target_kind=ConditionTargetKind.ALLY,
         )
         fake_result = SimpleNamespace(success_level=2)
-        for eff_intensity in (0, 10, 100):
-            with self.subTest(eff_intensity=eff_intensity):
+        for effective_power in (0, 10, 100):
+            with self.subTest(effective_power=effective_power):
                 with (
                     patch(
                         "world.magic.services.condition_application.perform_check_with_modifiers",
@@ -652,14 +652,14 @@ class RemoveTechniqueConditionsTest(TestCase):
                     remove_technique_conditions(
                         technique=self.technique,
                         success_level=1,
-                        eff_intensity=eff_intensity,
+                        effective_power=effective_power,
                         targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                         source_character=self.caster_od,
                     )
                 self.assertEqual(mock_check.call_args.kwargs["extra_modifiers"], 0)
 
     def test_cure_power_multiplier_raises_extra_modifiers(self) -> None:
-        """A nonzero cure_power_multiplier scales extra_modifiers by eff_intensity."""
+        """A nonzero cure_power_multiplier scales extra_modifiers by effective_power."""
         from unittest.mock import patch
 
         from world.checks.factories import CheckTypeFactory
@@ -691,7 +691,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=10,
+                effective_power=10,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -718,7 +718,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             result = remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=1000,
+                effective_power=1000,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -729,7 +729,7 @@ class RemoveTechniqueConditionsTest(TestCase):
 
     def test_null_cure_check_unaffected_by_power(self) -> None:
         """A null cure_check_type keeps removing unconditionally, even with power set
-        and a high eff_intensity — power scaling only ever modifies a real cure check.
+        and a high effective_power — power scaling only ever modifies a real cure check.
         """
         from unittest.mock import patch
 
@@ -754,7 +754,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             result = remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=1000,
+                effective_power=1000,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.caster_od]},
                 source_character=self.caster_od,
             )
@@ -786,7 +786,7 @@ class TechniqueAppliedUnderstandingTests(TestCase):
         apply_technique_conditions(
             technique=technique,
             success_level=1,
-            eff_intensity=0,
+            effective_power=0,
             targets_by_kind={ConditionTargetKind.SELF: [sheet.character]},
             source_character=sheet.character,
         )
@@ -809,7 +809,7 @@ class VowSeamKwargTests(TestCase):
             return apply_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=0,
+                effective_power=0,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
                 source_character=self.caster,
                 **kwargs,
@@ -908,7 +908,7 @@ class VowSeamKwargTests(TestCase):
             results = remove_technique_conditions(
                 technique=self.technique,
                 success_level=1,
-                eff_intensity=0,
+                effective_power=0,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
                 source_character=self.caster,
                 removed_condition_rows=[row],
@@ -926,7 +926,7 @@ class VowSeamKwargTests(TestCase):
         results = remove_technique_conditions(
             technique=self.technique,
             success_level=1,
-            eff_intensity=0,
+            effective_power=0,
             targets_by_kind={ConditionTargetKind.ALLY: [self.target]},
             source_character=self.caster,
             removed_condition_rows=[],

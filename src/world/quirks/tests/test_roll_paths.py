@@ -23,6 +23,7 @@ from actions.definitions.scene_checks import SceneSelfCheckAction
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, create_social_action_templates
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
 from world.goals.factories import CharacterGoalFactory
@@ -43,7 +44,7 @@ from world.quirks.models import StoredCheckContext, TaggedCheck
 from world.quirks.services import reveries_held
 from world.quirks.tests.roll_setup import hold, make_player, make_room, outcome_tiers
 from world.quirks.types import CheckContext
-from world.scenes.action_constants import DIFFICULTY_VALUES, ConsentDecision
+from world.scenes.action_constants import ConsentDecision
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.action_services import (
     create_action_request,
@@ -53,6 +54,7 @@ from world.scenes.action_services import (
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.level_services import scene_level
 from world.scenes.models import Interaction
 from world.scenes.tests.cast_test_helpers import (
     CastScenarioMixin,
@@ -272,7 +274,10 @@ class ASceneAction(TestCase):
 
         main = capture.calls[-1]
         assert main.extra_modifiers == 10
-        assert main.target_difficulty == DIFFICULTY_VALUES[request.difficulty_choice]
+        # The word the target chose, measured from the scene's level (#5429).
+        assert main.target_difficulty == gm_word_difficulty(
+            request.difficulty_choice, scene_level(request.scene)
+        )
         record = TaggedCheck.objects.get()
         request.refresh_from_db()
         assert (record.goal, record.quirk, record.goal_bonus) == (self.goal, self.like, 10)

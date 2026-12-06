@@ -1,7 +1,8 @@
 """Predation through the real spawn path: a mission option spawns the creature template.
 
-Nothing is patched but ``perform_check`` where a roll happens. Opponents are scaled to
-the party by the real spawn, so these assert what a player's standoff would do.
+Nothing is patched but ``perform_check`` where a roll happens. The creature is authored
+at the party's level, since a spawn no longer takes the party's average (#5405), so these
+assert what a player's standoff would do.
 """
 
 from types import SimpleNamespace
@@ -28,7 +29,7 @@ from world.missions.tests.test_encounter_option import EncounterOptionTestBase  
 
 
 class SpawnedPredationBase(EncounterOptionTestBase):
-    """Three level-5 characters, an unlevelled PREDATION mook line, a mission band."""
+    """Three level-5 characters, a level-5 PREDATION mook line, a mission band."""
 
     BAND = (3, 5)
     MOOKS = 3
@@ -40,7 +41,8 @@ class SpawnedPredationBase(EncounterOptionTestBase):
         self.creature.tier = OpponentTier.MOOK
         self.creature.cause = CauseKind.PREDATION
         self.creature.cause_margin_percent = 0
-        self.creature.save(update_fields=["tier", "cause", "cause_margin_percent"])
+        self.creature.level = PARTY_LEVEL
+        self.creature.save(update_fields=["tier", "cause", "cause_margin_percent", "level"])
         line = self.option.opponent_lines.get()
         line.count = self.MOOKS
         line.save(update_fields=["count"])

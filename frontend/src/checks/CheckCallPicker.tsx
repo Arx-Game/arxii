@@ -1,7 +1,6 @@
-import type { KeyboardEvent } from 'react';
-import { cn } from '@/lib/utils';
 import { DifficultyWord } from './DifficultyWord';
-import { useCheckCallPreview, useDifficultyWords } from './queries';
+import { DifficultyWordPicker } from './DifficultyWordPicker';
+import { useCheckCallPreview } from './queries';
 
 /**
  * The GM's word picker for a check call: the six difficulty words as a radio group and, once
@@ -20,62 +19,24 @@ export function CheckCallPicker({
   value: string;
   onChange: (key: string) => void;
 }) {
-  const { data: words = [] } = useDifficultyWords();
   const previewing = checkTypeId !== null && targetIds.length > 0;
   const { data: preview } = useCheckCallPreview(
     { check_type: checkTypeId ?? 0, difficulty: value, scene: sceneId, targets: targetIds },
     previewing
   );
 
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
-    const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
-    if ((!forward && !backward) || words.length === 0) return;
-    event.preventDefault();
-    const current = words.findIndex((entry) => entry.key === value);
-    const nextIndex = (current + (forward ? 1 : -1) + words.length) % words.length;
-    onChange(words[nextIndex].key);
-    event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[nextIndex]?.focus();
-  }
-
   return (
     <div
       className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-card p-3.5 text-sm text-card-foreground"
       data-testid="check-call-picker"
     >
-      {previewing && preview && preview.story_level !== null ? (
+      {previewing && preview ? (
         <div className="flex gap-3.5">
-          <span className="text-muted-foreground">Story level</span>
+          <span className="text-muted-foreground">Scene level</span>
           <span>{preview.story_level}</span>
         </div>
       ) : null}
-      <div
-        role="radiogroup"
-        aria-label="Difficulty"
-        className="flex flex-wrap gap-1.5"
-        onKeyDown={handleKeyDown}
-      >
-        {words.map((entry) => {
-          const selected = entry.key === value;
-          return (
-            <button
-              key={entry.key}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              aria-label={entry.word}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => onChange(entry.key)}
-              className={cn(
-                'rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                selected ? 'opacity-100 ring-2 ring-ring/40' : 'opacity-55'
-              )}
-            >
-              <DifficultyWord word={entry.word} gap={entry.rank_gap} />
-            </button>
-          );
-        })}
-      </div>
+      <DifficultyWordPicker value={value} onChange={onChange} />
       {previewing && preview ? (
         <>
           <div className="text-xs text-muted-foreground">Player message</div>

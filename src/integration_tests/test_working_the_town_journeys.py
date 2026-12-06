@@ -48,7 +48,6 @@ from world.npc_services.factories import (
 )
 from world.npc_services.models import NPCStanding, OfferSummons
 from world.npc_services.summons import create_summons
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
 from world.scenes.factories import PersonaFactory, PlaceFactory
 from world.scenes.models import Interaction, PersonaDiscovery
 from world.secrets.factories import SecretFactory
@@ -764,17 +763,16 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
                 "You can't place who's really underneath",
                 self.telnet(self.hobb, "identify Ysmay"),
             )
-        self.assertEqual(capture.target_difficulty, DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL])
+        # A bare false name is Trivial at her level (1): -32 on the seeded ladder.
+        self.assertEqual(capture.target_difficulty, -32)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
         # Naming the right person eases the look; naming the wrong one does not.
         with force_check_outcome(self.miss) as capture:
             self.telnet(self.hobb, "identify Ysmay=Maud")
-        self.assertEqual(capture.target_difficulty, DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL])
+        self.assertEqual(capture.target_difficulty, -32)
         with force_check_outcome(self.miss) as capture:
             self.telnet(self.hobb, "identify Ysmay=Ysmay")
-        self.assertEqual(
-            capture.target_difficulty, max(0, DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL] - 15)
-        )
+        self.assertEqual(capture.target_difficulty, -32 - 15)
 
         with force_check_outcome(self.success):
             self.assertIn("that's unmistakably Ysmay.", self.telnet(self.hobb, "identify Ysmay"))

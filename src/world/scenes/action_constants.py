@@ -1,7 +1,5 @@
 """Constants for scene action requests."""
 
-from itertools import pairwise
-
 from django.db import models
 
 #: The longest aim a player may write on an action ("into leaving with her", #5381).
@@ -53,15 +51,6 @@ class ActionDelivery(models.TextChoices):
     MUTTER = "mutter", "Mutter (partial echo)"
 
 
-DIFFICULTY_VALUES: dict[str, int] = {
-    DifficultyChoice.TRIVIAL: 15,
-    DifficultyChoice.EASY: 30,
-    DifficultyChoice.NORMAL: 45,
-    DifficultyChoice.HARD: 60,
-    DifficultyChoice.DAUNTING: 75,
-    DifficultyChoice.HARROWING: 90,
-}
-
 #: The rank gap each GM word stands for (#5373): how many ranks the check sits below (positive)
 #: or above (negative) the level it is measured from. A positive gap is an easier check.
 GM_WORD_RANK_GAPS: dict[str, int] = {
@@ -73,29 +62,18 @@ GM_WORD_RANK_GAPS: dict[str, int] = {
     DifficultyChoice.HARROWING: -5,
 }
 
-#: Points between two adjacent difficulty bands (#2865). Derived from the table
-#: above rather than re-typed as a literal, so re-tuning the bands can never
-#: leave a stale step behind. The bands are evenly spaced by construction; the
-#: assertion pins that so a future uneven table fails loudly at import instead of
-#: silently making "one band harder" mean different things at different bands.
-_DIFFICULTY_POINTS: tuple[int, ...] = tuple(DIFFICULTY_VALUES.values())
-DIFFICULTY_BAND_STEP: int = _DIFFICULTY_POINTS[1] - _DIFFICULTY_POINTS[0]
-assert all(  # noqa: S101 -- import-time invariant on an authored constant table
-    hi - lo == DIFFICULTY_BAND_STEP for lo, hi in pairwise(_DIFFICULTY_POINTS)
-), "DIFFICULTY_VALUES bands must stay evenly spaced for DIFFICULTY_BAND_STEP to be meaningful."
+#: Points one band-sized shift is worth (#2865): standoff regard and drives, standoff terms,
+#: and an NPC pressing a player character. A literal since #5405 removed the fixed point table
+#: it was derived from. A difficulty word is not turned into points here:
+#: ``world.checks.gm_words.gm_word_difficulty`` does that from a level.
+DIFFICULTY_BAND_STEP: int = 15
 
-#: One band as a GM shift on a placed challenge (#5093): a ``DIFFICULTY_BAND_STEP`` in points was
-#: three levels' worth, so the shift is stored in tenths of one level's width at two tenths a
-#: point.
-DIFFICULTY_BAND_SHIFT_TENTHS: int = DIFFICULTY_BAND_STEP * 2
+#: One band as a GM shift on a placed challenge (#5093), in tenths of one level's width. A
+#: database constraint on ``ChallengeInstance`` holds this value, so a change needs a migration.
+DIFFICULTY_BAND_SHIFT_TENTHS: int = 30
 
 #: The top authored level a placed challenge may be shifted up to (#5093).
 MAX_CHALLENGE_LEVEL: int = 30
-
-#: Lowest and highest authored difficulty in points — the bounds a per-instance
-#: severity adjustment may not shift a challenge past (refuse, never clamp).
-MIN_DIFFICULTY_POINTS: int = _DIFFICULTY_POINTS[0]
-MAX_DIFFICULTY_POINTS: int = _DIFFICULTY_POINTS[-1]
 
 
 class CastPullTier(models.IntegerChoices):
@@ -113,8 +91,8 @@ CAST_ACTION_KEY = "cast"  # sentinel marking a standalone cast request
 RESIST_FATIGUE_BASE = 1
 
 # Authored difficulty bands keyed by technique intensity ceiling. Single source
-# of truth (no inline magic numbers in logic). On the same 0-75 scale as
-# DIFFICULTY_VALUES so consequence resolution thresholds line up.
+# of truth (no inline magic numbers in logic). Raw points on the check ladder, not
+# a level and a word: what a cast touches belongs to #5424.
 CAST_DIFFICULTY_BANDS: tuple[tuple[int, int], ...] = (
     (2, 15),
     (4, 30),

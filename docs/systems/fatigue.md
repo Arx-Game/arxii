@@ -22,7 +22,7 @@ pipeline (`action_pipeline.py`) are described by their docstrings and by `checks
 | `FatigueConfig` | Singleton at pk 1, read through `get_singleton()`, which returns the field defaults without saving on a database with no row | `stat_multiplier` (10), `willpower_multiplier` (3): the stat terms of capacity. `regain_percent` (30): the share of capacity a regain gives back. `rest_ap_cost` (25): what a Rest costs |
 
 Removed by #5381: `FatiguePool.well_rested`, `rested_today`, `dawn_deferred` and
-`FatigueConfig.well_rested_percent` (migration `0112_fatigue_recovery_schema`). Rest no
+`FatigueConfig.well_rested_percent` (migration `0122_fatigue_recovery_schema`). Rest no
 longer changes capacity, and nothing wipes fatigue on a schedule.
 
 The presence rule for social fatigue is `SocialFatiguePresenceRule` in `world/distinctions/`

@@ -310,6 +310,7 @@ class PostListenerAction(Action):
     ) -> ActionResult:
         from evennia_extensions.models import RoomProfile  # noqa: PLC0415
         from world.assets.models import NPCAsset  # noqa: PLC0415
+        from world.gm.services import check_level_refusal  # noqa: PLC0415
         from world.tasking.exceptions import TaskingError  # noqa: PLC0415
         from world.tasking.listener_services import create_listener_post  # noqa: PLC0415
 
@@ -332,13 +333,17 @@ class PostListenerAction(Action):
             from world.checks.models import CheckType  # noqa: PLC0415
 
             check_type = CheckType.objects.filter(pk=kwargs["check_type_id"]).first()
+        level = max(0, int(kwargs.get("check_difficulty_level") or 0))
+        level_refusal = check_level_refusal(actor.active_account or actor.account, level)
+        if level_refusal:
+            return ActionResult(success=False, message=level_refusal)
         try:
             post = create_listener_post(
                 npc_asset,
                 room,
                 persona,
                 check_type=check_type,
-                check_difficulty_level=int(kwargs.get("check_difficulty_level") or 0),
+                check_difficulty_level=level,
             )
         except TaskingError as exc:
             return ActionResult(success=False, message=exc.user_message)

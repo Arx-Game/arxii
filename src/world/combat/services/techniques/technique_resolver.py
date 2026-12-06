@@ -629,7 +629,7 @@ class CombatTechniqueResolver:
         *,
         sl: int,
         multiplier: Decimal,
-        eff_intensity: int,
+        effective_power: int,
         technique_bonus: TechniqueDamageBonus,
         amplify_percent: int = 100,
     ) -> tuple[list[OpponentDamageResult], bool]:
@@ -684,7 +684,7 @@ class CombatTechniqueResolver:
                 target,
                 sl=sl,
                 multiplier=multiplier,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 budget_bonus=budget_bonus,
                 technique_bonus=technique_bonus,
                 target_soak=target_soak_of(target, _profile_hit_type(profile, weapon)),
@@ -777,7 +777,7 @@ class CombatTechniqueResolver:
         self,
         check_result: CheckResult,
         *,
-        eff_intensity: int,
+        effective_power: int,
         profiles: list[tuple[AbstractDamageProfile, int]] | None = None,
     ) -> list[OpponentDamageResult]:
         """Iterate technique.damage_profiles against all resolved opponent targets.
@@ -810,7 +810,7 @@ class CombatTechniqueResolver:
 
         if self.action.volatile_object_target_id is not None:
             return self._set_off_volatile_object(
-                check_result, eff_intensity=eff_intensity, profiles=profiles
+                check_result, effective_power=effective_power, profiles=profiles
             )
         targets = self._resolved_opponent_targets()
         if not targets:
@@ -839,7 +839,7 @@ class CombatTechniqueResolver:
                 weapon,
                 sl=sl,
                 multiplier=multiplier,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 technique_bonus=technique_bonus,
             )
             results.extend(target_results)
@@ -867,7 +867,7 @@ class CombatTechniqueResolver:
         self,
         check_result: CheckResult,
         *,
-        eff_intensity: int,
+        effective_power: int,
         profiles: list[tuple[AbstractDamageProfile, int]] | None,
     ) -> list[OpponentDamageResult]:
         """A cast aimed at a volatile object sets it off when the cast succeeds (#4154).
@@ -933,7 +933,7 @@ class CombatTechniqueResolver:
                 None,
                 sl=sl,
                 multiplier=multiplier,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 technique_bonus=technique_bonus,
                 amplify_percent=amplify_percent,
             )
@@ -964,7 +964,7 @@ class CombatTechniqueResolver:
         *,
         sl: int,
         multiplier: Decimal,
-        eff_intensity: int,
+        effective_power: int,
         budget_bonus: int = 0,
         technique_bonus: TechniqueDamageBonus,
         target_soak: int = 0,
@@ -1003,7 +1003,7 @@ class CombatTechniqueResolver:
         if sl < profile.minimum_success_level:
             return 0, None
         budget = profile.compute_damage_budget(
-            effective_power=eff_intensity,
+            effective_power=effective_power,
             success_level=sl,
         )
         budget, profile_damage_type = _weapon_augmented_budget(
@@ -1048,7 +1048,7 @@ class CombatTechniqueResolver:
         self,
         check_result: CheckResult,
         *,
-        eff_intensity: int,
+        effective_power: int,
         fired_vow_effects: Sequence[FiredVowEffect] = (),
     ) -> tuple[list[AppliedConditionResult], list[RemovedConditionResult]]:
         """Apply technique-authored conditions to appropriate targets.
@@ -1063,7 +1063,7 @@ class CombatTechniqueResolver:
         active (non-DEFEATED) opponents in ``_resolved_opponent_targets()`` rather
         than just the single ``focused_opponent_target``.
 
-        ``eff_intensity`` is the combined effective intensity (injected power + pull bumps)
+        ``effective_power`` is the cast's power (the power ledger's total, pull bumps included)
         computed by ``__call__`` and forwarded here.
 
         ``fired_vow_effects`` are the vow added effects riding this cast (#4581).
@@ -1116,7 +1116,7 @@ class CombatTechniqueResolver:
         applied = apply_technique_conditions(
             technique=technique,
             success_level=check_result.success_level,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             targets_by_kind=targets_by_kind,
             source_character=caster_od,
             position_params=position_params or None,
@@ -1135,7 +1135,7 @@ class CombatTechniqueResolver:
                 character=caster_od,
                 technique=technique,
                 success_level=check_result.success_level,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 targets_by_kind=targets_by_kind,
                 source_character=caster_od,
                 soulfray_consented=self.action.confirm_soulfray_risk,
@@ -1151,7 +1151,7 @@ class CombatTechniqueResolver:
         apply_technique_treatments(
             technique=technique,
             success_level=check_result.success_level,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             targets_by_kind=targets_by_kind,
             source_character=caster_od,
             scene=self.participant.encounter.scene,
@@ -1171,7 +1171,7 @@ class CombatTechniqueResolver:
                 fired_vow_effects,
                 technique=technique,
                 success_level=check_result.success_level,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 targets_by_kind=targets_by_kind,
                 source_character=caster_od,
                 scene=self.participant.encounter.scene,
@@ -1184,7 +1184,7 @@ class CombatTechniqueResolver:
         removed = remove_technique_conditions(
             technique=technique,
             success_level=check_result.success_level,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             targets_by_kind=targets_by_kind,
             source_character=caster_od,
         )
@@ -1192,7 +1192,7 @@ class CombatTechniqueResolver:
         return applied, removed
 
     def _apply_morale(
-        self, check_result: CheckResult, *, eff_intensity: int
+        self, check_result: CheckResult, *, effective_power: int
     ) -> list[SpectacleShift]:
         """Shake each enemy the cast resolved on by the technique's own morale row (#4619).
 
@@ -1217,7 +1217,7 @@ class CombatTechniqueResolver:
         success_level = check_result.success_level
         if row is None or success_level < row.minimum_success_level:
             return []
-        amount = row.compute_morale(effective_power=eff_intensity, success_level=success_level)
+        amount = row.compute_morale(effective_power=effective_power, success_level=success_level)
         if amount <= 0:
             return []
         targets = self._resolved_opponent_targets()
@@ -1411,7 +1411,7 @@ class CombatTechniqueResolver:
         bounced = False
         if not any(profile.bypasses_wards for profile, _ in profiles):
             combat_ledger, bounced = self._apply_penetration(combat_ledger)
-        eff_intensity = combat_ledger.total
+        effective_power = combat_ledger.total
 
         if bounced:
             # Bounced off the ward: no damage, no conditions. The returned
@@ -1428,12 +1428,12 @@ class CombatTechniqueResolver:
             )
 
         damage_results = self._apply_damage(
-            check_result, eff_intensity=eff_intensity, profiles=profiles
+            check_result, effective_power=effective_power, profiles=profiles
         )
         applied_conditions, removed_conditions = self._apply_conditions(
-            check_result, eff_intensity=eff_intensity, fired_vow_effects=fired
+            check_result, effective_power=effective_power, fired_vow_effects=fired
         )
-        morale_shifts = self._apply_morale(check_result, eff_intensity=eff_intensity)
+        morale_shifts = self._apply_morale(check_result, effective_power=effective_power)
         # A manifesting technique brings the caster's bound entity into the fight (#4118),
         # but only on a successful, unbounced cast: a failed roll manifests nothing.
         if (check_result.success_level or 0) >= 1:

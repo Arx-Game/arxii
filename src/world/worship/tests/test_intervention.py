@@ -19,7 +19,7 @@ from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.vitals.factories import CharacterVitalsFactory
 from world.worship.constants import (
     BelowZeroRule,
@@ -281,6 +281,7 @@ class WhenTheBeingWillNotRollTests(InterventionTestBase):
         self.assertFalse(result.rolled)
 
     def test_favor_below_zero_can_be_a_much_harder_roll_instead(self) -> None:
+        ensure_level_ladder()
         config = get_divine_intervention_config()
         config.below_zero_rule = BelowZeroRule.MUCH_HARDER
         config.save(update_fields=["below_zero_rule"])
@@ -297,7 +298,8 @@ class WhenTheBeingWillNotRollTests(InterventionTestBase):
             )
 
         self.assertTrue(result.rolled)
-        self.assertEqual(capture.target_difficulty, 90)
+        # Harrowing at level 1 (no scene) on the standard ladder.
+        self.assertEqual(capture.target_difficulty, 58)
 
     def test_without_a_check_type_nothing_happens(self) -> None:
         self.config.invocation_check_type = None

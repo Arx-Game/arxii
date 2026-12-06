@@ -10,8 +10,9 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings
 
 from world.checks.factories import CheckTypeFactory
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.test_helpers import force_check_outcome
-from world.combat.constants import RALLY_BASE_DIFFICULTY, ParticipantStatus, SurgeTriggerKind
+from world.combat.constants import ParticipantStatus, SurgeTriggerKind
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatParticipantFactory,
@@ -29,6 +30,7 @@ from world.conditions.models import ConditionInstance
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
 
@@ -83,7 +85,7 @@ class RallySurgeTests(TestCase):
             f"{self.ally.character_sheet.character.key}.",
         )
 
-    def test_rally_rolls_the_tuned_check_at_the_fixed_difficulty(self) -> None:
+    def test_rally_rolls_the_tuned_check_at_normal_for_the_scene(self) -> None:
         action = declare_rally(self.rallier, self.ally)
         with (
             patch.object(self.ally.character_sheet.character, "msg") as ally_msg,
@@ -92,7 +94,8 @@ class RallySurgeTests(TestCase):
         ):
             _resolve_rally(self.rallier, action)
         self.assertEqual(capture.check_type, self.tuning.check_type)
-        self.assertEqual(capture.target_difficulty, RALLY_BASE_DIFFICULTY)
+        # The fight's scene declares no level, so the level is 1.
+        self.assertEqual(capture.target_difficulty, gm_word_difficulty(DifficultyChoice.NORMAL, 1))
         line = ally_msg.call_args.args[0]
         self.assertIn("[Rally Surge] · Rally Success", line)
 

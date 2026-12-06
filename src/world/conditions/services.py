@@ -2422,7 +2422,7 @@ def _technique_capability_values(
     #2708: each grant's value is now computed against the SAME real power figure the
     character would cast with — ``technique.intensity + context_free_power +
     contextual_thread_power(...)`` — rather than relying on ``calculate_value()``'s bare
-    ``technique.intensity`` fallback. Deliberately excludes combat's ``eff_intensity``
+    ``technique.intensity`` fallback. Deliberately excludes combat's ``effective_power``
     pull bumps (spec decision 9): a character's capability standing must not flicker
     based on whether combat happens to be running right now. The thread handler is
     reused via the character's memoized ``.threads`` (mirrors ``_passive_capability_grants``
@@ -2953,13 +2953,13 @@ def get_condition_modifier_vow_contributions(
     return rows
 
 
-def priced_percent_severity(*, eff_intensity: int, target: "ObjectDB") -> int:  # noqa: OBJECTDB_PARAM
+def priced_percent_severity(*, effective_power: int, target: "ObjectDB") -> int:  # noqa: OBJECTDB_PARAM
     """Apply-time percent severity for the bounded team-damage-percent lane (#2643).
 
     Power buys the percentage; the price scales inversely with the buffed target's
     level — the same cast power buys a smaller percentage on a higher-level target::
 
-        severity = clamp(round(eff_intensity * PCT_PER_POWER_TENTHS / 10
+        severity = clamp(round(effective_power * PCT_PER_POWER_TENTHS / 10
                                 / max(1, target_level)),
                           1, TEAM_BUFF_LANE_CAP_PERCENT)
 
@@ -2990,7 +2990,7 @@ def priced_percent_severity(*, eff_intensity: int, target: "ObjectDB") -> int:  
         if opponent is not None:
             target_level = OPPONENT_TIER_LEVEL.get(opponent.tier, 1)
 
-    raw = eff_intensity * PCT_PER_POWER_TENTHS / 10 / max(1, target_level)
+    raw = effective_power * PCT_PER_POWER_TENTHS / 10 / max(1, target_level)
     return max(1, min(TEAM_BUFF_LANE_CAP_PERCENT, round(raw)))
 
 

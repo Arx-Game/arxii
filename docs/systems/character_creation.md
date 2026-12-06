@@ -276,7 +276,7 @@ three Actor's Sheet questions through `DistinctionOffer.prompt` (`ActorSheetProm
 #3709), and `identity`, the Identity stage's Personality block (#5255). Both are gone,
 with the column and the enum; the offers endpoint answers 400 to either old value. A line
 still stored under either (staff may have authored one before the deploy) is moved to
-`personality` by migration 0129 where its card has no personality line, and is otherwise
+`personality` by migration 0139 where its card has no personality line, and is otherwise
 skipped by the readers (`offer_chapter_or_none`, logged once), never raised on. The
 chapter is its own opener, as Identity's was: a line there sets no opener field
 (`DistinctionOffer.chapter_opener_fields` is empty and `clean()` refuses any), every
@@ -552,7 +552,7 @@ word. A second face (the Officially dead door, A second face) writes its own in 
 
 **The three questions are gone (#5381, owner ruling 4, ADR-5381-H).** "What would you never do?",
 "What would you protect at all costs?" and "What are you deathly afraid of?" were removed
-everywhere on the server: `Profile.never_do` / `protect` / `fear` (migration 0116; no
+everywhere on the server: `Profile.never_do` / `protect` / `fear` (migration 0126; no
 profile held an answer), their `ProfileTextField` members, the draft keys and their
 validation, the finalize write, the three keys of the sheet's `actor_sheet` block (which
 keeps the enemy and the Introductions) and of the waiting sheet, the telnet `sheet`

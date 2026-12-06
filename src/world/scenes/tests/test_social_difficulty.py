@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 from django.test import TestCase, override_settings
 
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
-from world.scenes.social_difficulty import resolved_base_difficulty
+from world.scenes.action_constants import DifficultyChoice
+from world.scenes.social_difficulty import resolved_difficulty_word
 
 
 def _request(*, category, tier_modifier=0):
@@ -14,45 +14,45 @@ def _request(*, category, tier_modifier=0):
     return SimpleNamespace(action_template=template, initiator_persona=None)
 
 
-class ResolvedBaseDifficultyTests(TestCase):
+class ResolvedDifficultyWordTests(TestCase):
     def test_non_social_uses_absolute_choice(self) -> None:
         req = _request(category="magic")
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req, difficulty_choice=DifficultyChoice.HARD, target_sheet=None
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.HARD])
+        self.assertEqual(value, DifficultyChoice.HARD)
 
     def test_social_neutral_no_target_is_normal(self) -> None:
         # No target_sheet → affection 0 (neutral); defender NORMAL → no shift → Normal.
         req = _request(category="social")
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req, difficulty_choice=DifficultyChoice.NORMAL, target_sheet=None
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+        self.assertEqual(value, DifficultyChoice.NORMAL)
 
     def test_defender_hard_shifts_one_tier_above_the_derived_base(self) -> None:
         # Neutral base (Normal) + defender HARD (+1 tier relative to Normal) → Hard.
         req = _request(category="social")
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req, difficulty_choice=DifficultyChoice.HARD, target_sheet=None
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.HARD])
+        self.assertEqual(value, DifficultyChoice.HARD)
 
     def test_seduce_tier_modifier_adds_a_tier(self) -> None:
         # Neutral base (Normal) + defender NORMAL (no shift) + Seduce (+1 tier) → Hard.
         req = _request(category="social", tier_modifier=1)
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req, difficulty_choice=DifficultyChoice.NORMAL, target_sheet=None
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.HARD])
+        self.assertEqual(value, DifficultyChoice.HARD)
 
     def test_clamps_at_the_top_tier(self) -> None:
         # Defender DAUNTING (+2) + Seduce (+1) from Normal base → clamps at Harrowing (top).
         req = _request(category="social", tier_modifier=1)
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req, difficulty_choice=DifficultyChoice.DAUNTING, target_sheet=None
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.HARROWING])
+        self.assertEqual(value, DifficultyChoice.HARROWING)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_smitten_condition gates on #2698
@@ -93,8 +93,8 @@ class AffectionTierLadderTests(TestCase):
             relationship.conflict = -amount
         relationship.save()
 
-    def _value(self, tier_modifier: int = 0) -> int:
-        return resolved_base_difficulty(
+    def _value(self, tier_modifier: int = 0) -> str:
+        return resolved_difficulty_word(
             action_request=self._social_request(tier_modifier),
             difficulty_choice=DifficultyChoice.NORMAL,
             target_sheet=self.target_sheet,
@@ -102,23 +102,23 @@ class AffectionTierLadderTests(TestCase):
 
     def test_one_band_of_warmth_eases_one_tier(self) -> None:
         self._give_affection(25)
-        self.assertEqual(self._value(), DIFFICULTY_VALUES[DifficultyChoice.EASY])
+        self.assertEqual(self._value(), DifficultyChoice.EASY)
 
     def test_two_bands_of_warmth_ease_two_tiers(self) -> None:
         self._give_affection(100)
-        self.assertEqual(self._value(), DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL])
+        self.assertEqual(self._value(), DifficultyChoice.TRIVIAL)
 
     def test_one_band_of_dislike_hardens_one_tier(self) -> None:
         self._give_affection(-25)
-        self.assertEqual(self._value(), DIFFICULTY_VALUES[DifficultyChoice.HARD])
+        self.assertEqual(self._value(), DifficultyChoice.HARD)
 
     def test_deep_hostility_clamps_at_harrowing(self) -> None:
         self._give_affection(-2000)
-        self.assertEqual(self._value(), DIFFICULTY_VALUES[DifficultyChoice.HARROWING])
+        self.assertEqual(self._value(), DifficultyChoice.HARROWING)
 
     def test_below_first_band_stays_normal(self) -> None:
         self._give_affection(10)
-        self.assertEqual(self._value(), DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+        self.assertEqual(self._value(), DifficultyChoice.NORMAL)
 
     def test_exploitable_condition_eases_rolls_against_the_bearer(self) -> None:
         from world.conditions.services import apply_condition
@@ -127,7 +127,7 @@ class AffectionTierLadderTests(TestCase):
         smitten = ensure_smitten_condition()
         apply_condition(self.target_sheet.character, smitten, severity=1)
         # Neutral base (Normal) − 2 exploitable tiers → Trivial.
-        self.assertEqual(self._value(), DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL])
+        self.assertEqual(self._value(), DifficultyChoice.TRIVIAL)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_smitten_condition gates on #2698
@@ -149,24 +149,24 @@ class NonSocialExploitableEasingTests(TestCase):
         return SimpleNamespace(action_template=template, initiator_persona=persona)
 
     def test_non_social_no_target_uses_absolute_choice(self) -> None:
-        """Non-social with no target → raw difficulty choice (no easing)."""
+        """Non-social with no target → the chosen word (no easing)."""
         req = self._non_social_request()
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req,
             difficulty_choice=DifficultyChoice.HARD,
             target_sheet=None,
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.HARD])
+        self.assertEqual(value, DifficultyChoice.HARD)
 
     def test_non_social_no_exploitable_condition_is_unaffected(self) -> None:
-        """Non-social with a target but no exploitable condition → raw difficulty."""
+        """Non-social with a target but no exploitable condition → the chosen word."""
         req = self._non_social_request()
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req,
             difficulty_choice=DifficultyChoice.HARD,
             target_sheet=self.target_sheet,
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.HARD])
+        self.assertEqual(value, DifficultyChoice.HARD)
 
     def test_non_social_with_exploitable_condition_eases_tiers(self) -> None:
         """Non-social with a Smitten target → eased by exploitable_tiers."""
@@ -177,12 +177,12 @@ class NonSocialExploitableEasingTests(TestCase):
         apply_condition(self.target_sheet.character, smitten, severity=1)
         req = self._non_social_request()
         # HARD (index 3) − 2 exploitable tiers → EASY (index 1).
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req,
             difficulty_choice=DifficultyChoice.HARD,
             target_sheet=self.target_sheet,
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.EASY])
+        self.assertEqual(value, DifficultyChoice.EASY)
 
     def test_non_social_exploitable_easing_clamps_at_trivial(self) -> None:
         """Easing clamps at the bottom of the tier ladder (Trivial)."""
@@ -193,12 +193,12 @@ class NonSocialExploitableEasingTests(TestCase):
         apply_condition(self.target_sheet.character, smitten, severity=1)
         req = self._non_social_request()
         # NORMAL (index 2) − 2 exploitable tiers → TRIVIAL (index 0).
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req,
             difficulty_choice=DifficultyChoice.NORMAL,
             target_sheet=self.target_sheet,
         )
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL])
+        self.assertEqual(value, DifficultyChoice.TRIVIAL)
 
     def test_non_social_exploitable_easing_no_affection_base(self) -> None:
         """Non-social easing does NOT apply affection-derived base (social-only)."""
@@ -212,13 +212,13 @@ class NonSocialExploitableEasingTests(TestCase):
         relationship.affection = 2000
         relationship.save()
         req = self._non_social_request()
-        value = resolved_base_difficulty(
+        value = resolved_difficulty_word(
             action_request=req,
             difficulty_choice=DifficultyChoice.NORMAL,
             target_sheet=self.target_sheet,
         )
-        # No exploitable condition → raw difficulty, despite high affection.
-        self.assertEqual(value, DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+        # No exploitable condition → the chosen word, despite high affection.
+        self.assertEqual(value, DifficultyChoice.NORMAL)
 
 
 class SubtleSceneActionTests(TestCase):
@@ -254,6 +254,7 @@ class SubtleSceneActionTests(TestCase):
         request = SimpleNamespace(
             action_template=SimpleNamespace(check_type=None, default_delivery=default_delivery),
             initiator_persona=SimpleNamespace(character_sheet=self.actor_sheet),
+            technique=None,
         )
         return _graded_scene_difficulty(
             action_request=request,

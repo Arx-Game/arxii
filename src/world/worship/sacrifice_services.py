@@ -9,8 +9,9 @@ come from ``world.items.services.meaning.item_meaning``.
 The difficulty starts where an invocation's does (``invocation_difficulty``: the base,
 the Chosen ease, the favor ease and the favor invocation modifiers, so those keep
 applying) and is then eased by ``points x DevotionConfig.sacrifice_ease_per_point``,
-never below Trivial. What the character wears is not read here: the item given up is its
-own ease, and a worn piece would otherwise ease the roll twice (#4520).
+never below Trivial at the level of the scene the giver is in (#5405). What the character
+wears is not read here: the item given up is its own ease, and a worn piece would otherwise
+ease the roll twice (#4520).
 """
 
 from __future__ import annotations
@@ -20,12 +21,15 @@ from typing import TYPE_CHECKING
 from django.db.models import Q
 
 from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX
-from world.scenes.action_constants import DIFFICULTY_VALUES, MIN_DIFFICULTY_POINTS
-from world.worship.constants import FavorAwardKind
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import load_difficulty_tables
+from world.scenes.action_constants import DifficultyChoice
+from world.worship.constants import ADMIN_TABLE_LEVEL, FavorAwardKind
 from world.worship.invocation_services import (
     get_devotion_config,
     invocation_check_type,
     invocation_difficulty,
+    invocation_level,
 )
 from world.worship.types import SacrificeOdds, SacrificeOddsBand, SacrificeOddsLine
 
@@ -73,9 +77,13 @@ def sacrifice_slots_left(
 
 def sacrifice_difficulty(sheet: CharacterSheet, being: WorshippedBeing, points: int) -> int:
     """The sacrifice check's difficulty in points for an item worth ``points``."""
-    eased = invocation_difficulty(sheet, being, include_worn=False).points
+    level = invocation_level(sheet, None)
+    tables = load_difficulty_tables()
+    eased = invocation_difficulty(
+        sheet, being, level=level, include_worn=False, tables=tables
+    ).points
     eased -= points * get_devotion_config().sacrifice_ease_per_point
-    return max(eased, MIN_DIFFICULTY_POINTS)
+    return max(eased, gm_word_difficulty(DifficultyChoice.TRIVIAL, level, tables))
 
 
 def sacrifice_configured(being: WorshippedBeing) -> bool:
@@ -150,22 +158,25 @@ def sacrifice_odds_bands() -> list[SacrificeOddsBand]:
     on the same chart: "1 to 2 points", "3 to 5", "6 or more" at the example settings.
 
     Starts from ``DevotionConfig.base_difficulty`` and eases it by
-    ``sacrifice_ease_per_point`` a point until the Trivial floor. The bands are derived
+    ``sacrifice_ease_per_point`` a point until the Trivial floor, with both words read at
+    level ``ADMIN_TABLE_LEVEL`` (there is no scene to read). The bands are derived
     from the charts and the config, never listed here. Empty without charts or ease.
     """
     config = get_devotion_config()
     ease = config.sacrifice_ease_per_point
-    base = DIFFICULTY_VALUES[config.base_difficulty]
     if ease <= 0:
         return []
+    tables = load_difficulty_tables()
+    base = gm_word_difficulty(config.base_difficulty, ADMIN_TABLE_LEVEL, tables)
+    floor = gm_word_difficulty(DifficultyChoice.TRIVIAL, ADMIN_TABLE_LEVEL, tables)
     bands: list[SacrificeOddsBand] = []
     points = 1
     while True:
-        difficulty = max(base - points * ease, MIN_DIFFICULTY_POINTS)
+        difficulty = max(base - points * ease, floor)
         odds = sacrifice_odds(difficulty)
         if odds is None:
             return []
-        at_floor = difficulty == MIN_DIFFICULTY_POINTS
+        at_floor = difficulty == floor
         previous = bands[-1] if bands else None
         if previous is not None and previous.odds.lines == odds.lines:
             bands[-1] = SacrificeOddsBand(previous.first_points, points, odds)

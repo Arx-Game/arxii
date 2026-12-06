@@ -13,7 +13,7 @@ deterministic here — the cast's own check via the shared ``force_check_outcome
 test-rig seam (``world/checks/test_helpers.py``), the treatment's own check via a
 scoped patch of ``world.conditions.services.perform_check_with_modifiers`` (isolated to
 that one call site so it doesn't also intercept the cast's own, separate check call).
-This keeps the journey deterministic while leaving the actual eff_intensity plumbing
+This keeps the journey deterministic while leaving the actual effective_power plumbing
 and ``mend_wound()`` cap math genuinely exercised, unmocked.
 
 Tagged ``postgres`` — the standalone cast pipeline this rides shares machinery with the
@@ -156,7 +156,7 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
     def test_higher_power_heals_more(self):
         """#3391 journey: mend_intensity_multiplier > 0 makes a higher-power caster's
         treatment mend more than a lower-power caster's — same treatment template, same
-        wound shape, only technique.intensity (and therefore eff_intensity) differs.
+        wound shape, only technique.intensity (and therefore effective_power) differs.
         """
         wound_template = ConditionTemplateFactory(name="TreatmentPowerJourneyWound3391")
         treatment_template = TreatmentTemplateFactory(

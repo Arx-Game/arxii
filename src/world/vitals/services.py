@@ -29,6 +29,7 @@ from world.conditions.services import (
     spend_condition_use,
     spend_contributing_conditions,
 )
+from world.scenes.level_services import level_for_character_scene
 from world.vitals.constants import (
     DEATH_CHECK_NAME,
     DEATH_HEALTH_THRESHOLD,
@@ -204,57 +205,73 @@ def derive_character_status(character_sheet: CharacterSheet | None) -> str:
     return DERIVED_STATUS_ALIVE
 
 
-def calculate_knockout_difficulty(*, health_pct: float) -> int:
+def _reaches_knockout(health_pct: float) -> bool:
+    return health_pct <= KNOCKOUT_HEALTH_THRESHOLD
+
+
+def _reaches_death(health_pct: float) -> bool:
+    return health_pct <= DEATH_HEALTH_THRESHOLD
+
+
+def _reaches_wound(damage: int, max_health: int) -> bool:
+    return max_health > 0 and damage / max_health >= PERMANENT_WOUND_THRESHOLD
+
+
+def calculate_knockout_difficulty(*, health_pct: float, level: int) -> int:
     """Scale knockout check difficulty by how far below 20% health.
 
-    Base difficulty and scaling are read from the VitalsConsequenceConfig singleton
-    so they can be tuned without a code deploy.
+    ``level`` is the scene's level (#5405). The check starts the config's number of
+    levels above it and scales from there; both numbers are read from the
+    VitalsConsequenceConfig singleton so they can be tuned without a code deploy.
 
     Returns 0 if above threshold (no check needed).
     """
-    if health_pct > KNOCKOUT_HEALTH_THRESHOLD:
+    if not _reaches_knockout(health_pct):
         return 0
     cfg = get_vitals_consequence_config()
+    anchor = level + cfg.knockout_base_difficulty_level
     pct_below = int((KNOCKOUT_HEALTH_THRESHOLD - health_pct) * 100)
-    return difficulty_points(cfg.knockout_base_difficulty_level) + difficulty_step_points(
-        pct_below * cfg.knockout_scaling_per_percent_tenths, cfg.knockout_base_difficulty_level
+    return difficulty_points(anchor) + difficulty_step_points(
+        pct_below * cfg.knockout_scaling_per_percent_tenths, anchor
     )
 
 
-def calculate_death_difficulty(*, health_pct: float) -> int:
+def calculate_death_difficulty(*, health_pct: float, level: int) -> int:
     """Scale death check difficulty by depth of negative health.
 
-    Base difficulty and scaling are read from the VitalsConsequenceConfig singleton
-    so they can be tuned without a code deploy.
+    ``level`` is the scene's level (#5405). The check starts the config's number of
+    levels above it and scales from there; both numbers are read from the
+    VitalsConsequenceConfig singleton so they can be tuned without a code deploy.
 
     Returns 0 if above zero (no check needed).
     """
-    if health_pct > DEATH_HEALTH_THRESHOLD:
+    if not _reaches_death(health_pct):
         return 0
     cfg = get_vitals_consequence_config()
+    anchor = level + cfg.death_base_difficulty_level
     pct_below = int(abs(health_pct) * 100)
-    return difficulty_points(cfg.death_base_difficulty_level) + difficulty_step_points(
-        pct_below * cfg.death_scaling_per_percent_tenths, cfg.death_base_difficulty_level
+    return difficulty_points(anchor) + difficulty_step_points(
+        pct_below * cfg.death_scaling_per_percent_tenths, anchor
     )
 
 
-def calculate_wound_difficulty(*, damage: int, max_health: int) -> int:
+def calculate_wound_difficulty(*, damage: int, max_health: int, level: int) -> int:
     """Scale wound check difficulty by how far damage exceeds 50% threshold.
 
-    Base difficulty and scaling are read from the VitalsConsequenceConfig singleton
-    so they can be tuned without a code deploy.
+    ``level`` is the scene's level (#5405). The check starts the config's number of
+    levels above it and scales from there; both numbers are read from the
+    VitalsConsequenceConfig singleton so they can be tuned without a code deploy.
 
     Returns 0 if below threshold (no check needed).
     """
-    if max_health <= 0:
+    if not _reaches_wound(damage, max_health):
         return 0
     damage_pct = damage / max_health
-    if damage_pct < PERMANENT_WOUND_THRESHOLD:
-        return 0
     cfg = get_vitals_consequence_config()
+    anchor = level + cfg.wound_base_difficulty_level
     pct_over = int((damage_pct - PERMANENT_WOUND_THRESHOLD) * 100)
-    return difficulty_points(cfg.wound_base_difficulty_level) + difficulty_step_points(
-        pct_over * cfg.wound_scaling_per_percent_tenths, cfg.wound_base_difficulty_level
+    return difficulty_points(anchor) + difficulty_step_points(
+        pct_over * cfg.wound_scaling_per_percent_tenths, anchor
     )
 
 
@@ -844,9 +861,12 @@ def _process_wound_tier(  # noqa: PLR0913
     Skips when wound difficulty is non-positive, the pool is missing, or the
     endurance CheckType is unauthored (seeding gap).
     """
+    if not _reaches_wound(damage_dealt, vitals.max_health):
+        return
     wound_difficulty = calculate_wound_difficulty(
         damage=damage_dealt,
         max_health=vitals.max_health,
+        level=level_for_character_scene(character_sheet.character),
     )
     wound_pool = _wound_pool(damage_type)
     if wound_difficulty <= 0 or wound_pool is None:
@@ -886,7 +906,12 @@ def _process_death_tier(  # noqa: PLR0913
     Skips when death difficulty is non-positive, the pool is missing, or the
     death CheckType is unauthored (seeding gap).
     """
-    death_difficulty = calculate_death_difficulty(health_pct=raw_health_pct)
+    if not _reaches_death(raw_health_pct):
+        return False
+    death_difficulty = calculate_death_difficulty(
+        health_pct=raw_health_pct,
+        level=level_for_character_scene(character_sheet.character),
+    )
     death_pool = _death_pool(damage_type)
     if death_difficulty <= 0 or death_pool is None:
         return False
@@ -930,8 +955,11 @@ def _process_knockout_tier(  # noqa: PLR0913
     marks the band, not the knockout. NPC opponents have no knockout tier (they have
     no ``CharacterSheet``), so the flag has nothing to stop on them.
     """
+    if not _reaches_knockout(health_pct):
+        return
     knockout_difficulty = calculate_knockout_difficulty(
         health_pct=health_pct,
+        level=level_for_character_scene(character_sheet.character),
     )
     knockout_pool = _knockout_pool()
     if knockout_difficulty <= 0 or knockout_pool is None:
@@ -1786,16 +1814,17 @@ def perceives_dreamside(character_sheet: CharacterSheet | None) -> bool:
     return has_condition_property(character_sheet.character, OPENS_DREAMSIDE_PROPERTY_NAME)
 
 
-def calculate_wake_difficulty(*, health_pct: float, rounds_elapsed: int) -> int:
+def calculate_wake_difficulty(*, health_pct: float, rounds_elapsed: int, level: int) -> int:
     """Difficulty of the per-round wake check.
 
     Scales up with missing health and eases per round spent unconscious (and
     therefore eases as healing raises ``health_pct``), floored at 0 — an
-    untended character trends toward waking, never away from it.
+    untended character trends toward waking, never away from it. It starts the
+    config's number of levels above ``level``, the scene's level (#5405).
     """
     config = get_vitals_consequence_config()
     missing_pct = int((1.0 - max(0.0, min(1.0, health_pct))) * 100)
-    anchor = config.wake_base_difficulty_level
+    anchor = level + config.wake_base_difficulty_level
     difficulty = (
         difficulty_points(anchor)
         + difficulty_step_points(missing_pct * config.wake_scaling_per_percent_tenths, anchor)
@@ -1927,7 +1956,11 @@ def attempt_wake(
         health_pct = character_sheet.vitals.health_percentage
     except (AttributeError, ObjectDoesNotExist):
         health_pct = 0.0
-    difficulty = calculate_wake_difficulty(health_pct=health_pct, rounds_elapsed=rounds_elapsed)
+    difficulty = calculate_wake_difficulty(
+        health_pct=health_pct,
+        rounds_elapsed=rounds_elapsed,
+        level=level_for_character_scene(character),
+    )
     # checks.CheckType is content-repo-owned (#2698) — degrades gracefully
     # (like the guaranteed-wake/blocked branches above) rather than crashing
     # perform_check when the Endurance CheckType isn't authored.

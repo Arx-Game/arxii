@@ -17,7 +17,12 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.justice.constants import SCRUTINIZE_EVIDENCE_CHECK_NAME, EvidenceState
-from world.justice.evidence import EvidenceError, EvidenceResult, _holds_evidence
+from world.justice.evidence import (
+    EvidenceError,
+    EvidenceResult,
+    _holds_evidence,
+    evidence_difficulty,
+)
 from world.justice.models import AccusationCrimeClaim, CrimeEvidence
 
 if TYPE_CHECKING:
@@ -90,12 +95,14 @@ def produce_case_evidence(character: ObjectDB, secret: Secret) -> CrimeEvidence:
 
 
 def examine_evidence(character: ObjectDB, evidence: CrimeEvidence) -> EvidenceResult:
-    """Scrutinize produced evidence — a check against the framer's tamper craft.
+    """Scrutinize produced evidence — a check that a forger's work makes harder.
+
+    The difficulty is Normal at the level of the examiner's scene, plus the row's
+    ``quality``, plus ``tamper_quality`` (the forger's work) on a forgery (#5405).
 
     Success on tampered evidence surfaces the accusation's counter-clue directly
     (the physical proof IS a lead) — a head start into the investigation project.
-    Untampered evidence examines clean: the check runs against its base quality
-    and success simply confirms nothing is off.
+    Untampered evidence examines clean: success simply confirms nothing is off.
     """
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
@@ -105,9 +112,7 @@ def examine_evidence(character: ObjectDB, evidence: CrimeEvidence) -> EvidenceRe
     if not _holds_evidence(character, evidence):
         raise EvidenceError(_NOT_HOLDER)
 
-    difficulty = (
-        evidence.tamper_quality if evidence.tamper_quality is not None else evidence.quality
-    )
+    difficulty = evidence_difficulty(character, evidence.quality + (evidence.tamper_quality or 0))
     check_type = CheckType.objects.get(name=SCRUTINIZE_EVIDENCE_CHECK_NAME)
     result = perform_check_with_modifiers(character, check_type, target_difficulty=difficulty)
     if result.success_level < 0:

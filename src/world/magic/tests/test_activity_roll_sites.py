@@ -254,7 +254,7 @@ class MagicServiceRollSiteTests(ActivityTermTestCase):
             lambda: remove_technique_conditions(
                 technique=row.technique,
                 success_level=1,
-                eff_intensity=1,
+                effective_power=1,
                 targets_by_kind={row.target_kind: [target]},
                 source_character=source,
             ),
@@ -738,7 +738,7 @@ class TreatmentRollSiteTests(ActivityTermTestCase):
             lambda: apply_technique_treatments(
                 technique=technique,
                 success_level=3,
-                eff_intensity=5,
+                effective_power=5,
                 targets_by_kind={ConditionTargetKind.ALLY: [self.target_sheet.character]},
                 source_character=self.helper_sheet.character,
                 scene=self.scene,

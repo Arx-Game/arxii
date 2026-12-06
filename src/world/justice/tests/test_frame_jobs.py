@@ -23,7 +23,7 @@ from world.consent.factories import (
 from world.justice.constants import DEFAULT_HEAT_WEIGHT, EvidenceState
 from world.justice.evidence import EvidenceError
 from world.justice.factories import AreaLawFactory, CrimeKindFactory
-from world.justice.frame_jobs import resolve_frame_job, start_frame_job
+from world.justice.frame_jobs import FRAME_JOB_THRESHOLD, resolve_frame_job, start_frame_job
 from world.justice.models import AccusationCrimeClaim, CrimeEvidence, PersonaHeat
 from world.justice.services import tag_deed_crimes
 from world.justice.tests.utils import set_character_location
@@ -143,6 +143,8 @@ class StartFrameJobTests(FrameJobFixture):
 class ResolveFrameJobTests(FrameJobFixture):
     def test_successful_completion_files_the_anchored_frame(self):
         project = self._start()
+        # A finished frame job has reached its threshold; the forger's work is that progress.
+        project.current_progress = FRAME_JOB_THRESHOLD
         resolve_frame_job(project, self.success)
 
         secret = Secret.objects.get(subject_sheet=self.patsy_sheet)
@@ -155,8 +157,7 @@ class ResolveFrameJobTests(FrameJobFixture):
         evidence = CrimeEvidence.objects.get(pk=self.evidence.pk)
         assert evidence.state == EvidenceState.OFF_GRID
         assert evidence.item_instance is None
-        assert evidence.tamper_quality is not None
-        assert evidence.tamper_quality > 0
+        assert evidence.tamper_quality == FRAME_JOB_THRESHOLD
 
     def test_failed_completion_restores_the_evidence(self):
         project = self._start()

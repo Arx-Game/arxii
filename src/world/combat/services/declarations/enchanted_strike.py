@@ -80,7 +80,7 @@ class StrikeEnchantment:
     resolver: CombatTechniqueResolver
     technique_bonus: TechniqueDamageBonus
     profiles: list[tuple[AbstractDamageProfile, int]]
-    eff_intensity: int
+    effective_power: int
     bounced: bool
     # Set once the cast has settled, for the technique roll's row.
     anima_cost: int = 0
@@ -132,7 +132,7 @@ class StrikeEnchantment:
                 target,
                 sl=success_level,
                 multiplier=multiplier,
-                eff_intensity=self.eff_intensity,
+                effective_power=self.effective_power,
                 budget_bonus=budget_bonus,
                 technique_bonus=self.technique_bonus,
                 target_soak=target_soak_of(target, hit_type),
@@ -349,7 +349,7 @@ class EnchantedStrikeCast:
             combat_ledger, bounced = resolver._apply_penetration(  # noqa: SLF001 - the ward
                 combat_ledger
             )
-        eff_intensity = combat_ledger.total
+        effective_power = combat_ledger.total
         skill_name, skill_rating = _technique_skill(sheet, self.cast_check)
         self.enchantment = StrikeEnchantment(
             technique=technique,
@@ -362,7 +362,7 @@ class EnchantedStrikeCast:
             if bounced
             else strike_to_hit(
                 technique,
-                effective_power=eff_intensity,
+                effective_power=effective_power,
                 success_level=technique_roll.success_level,
             ),
             resolver=resolver,
@@ -374,7 +374,7 @@ class EnchantedStrikeCast:
                 cast_resonance=self.cast_resonance,
             ),
             profiles=profiles,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             bounced=bounced,
             place_lines=place_lines,
         )
@@ -397,10 +397,10 @@ class EnchantedStrikeCast:
         # vow effect is spent only by a Strike that landed it.
         if self.landing.landed and not bounced:
             applied, removed = resolver._apply_conditions(  # noqa: SLF001 - its conditions
-                technique_roll, eff_intensity=eff_intensity, fired_vow_effects=fired
+                technique_roll, effective_power=effective_power, fired_vow_effects=fired
             )
             morale_shifts = resolver._apply_morale(  # noqa: SLF001 - its morale row
-                technique_roll, eff_intensity=eff_intensity
+                technique_roll, effective_power=effective_power
             )
             if technique_roll.success_level >= 1:
                 record_vow_effect_firings(fired, encounter=self.participant.encounter)
