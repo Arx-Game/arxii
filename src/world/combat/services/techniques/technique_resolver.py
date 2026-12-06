@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSourceKind
@@ -93,6 +93,7 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance
     from world.magic.models import Resonance, Technique
     from world.magic.models.techniques import AbstractDamageProfile
+    from world.magic.services.healing import CastRoll
     from world.magic.types.power_ledger import PowerLedger
     from world.mechanics.models import ModifierTarget
     from world.mechanics.types import TechniqueEffectContext
@@ -547,12 +548,19 @@ class CombatTechniqueResolver:
             stat_override=self._stat_override(character, style_fit),
         )
 
-    def _roll_against(self, inputs: OffenseInputs, target: CombatOpponent | None) -> CheckResult:
+    def _roll_against(
+        self,
+        inputs: OffenseInputs,
+        target: CombatOpponent | None,
+        *,
+        unopposed_difficulty: int = 0,
+    ) -> CheckResult:
         """The attack roll of ``inputs`` against ``target``'s evasion.
 
         #2707: the opponent's level (and its aspect match on this offense check) sets the
         difficulty via level_opposition. No opponent (an untargeted or ally-targeted
-        technique) stays unopposed at 0.
+        technique) stays unopposed at ``unopposed_difficulty``: 0, or the hardest wound a
+        heal cast mends (#5424).
         """
         check_fn = self.offense_check_fn or _svc.perform_check
         character = self.participant.character_sheet.character
@@ -563,7 +571,7 @@ class CombatTechniqueResolver:
                 character=target.objectdb,
             )
             if target is not None
-            else 0
+            else unopposed_difficulty
         )
         # A Strike's hit roll is its own (#5026): a technique cast into it never floors it.
         ultimate_source = None if self.strike_weapon is not None else self.action.focused_action
@@ -1197,12 +1205,37 @@ class CombatTechniqueResolver:
         )
         return scaled, damage_type
 
+    def condition_targets(self) -> dict[str, list]:
+        """The cast's condition targets by kind: SELF and ALLY single, ENEMY every opponent an
+        area cast reaches. Worked out before the roll too, so a heal's wounds set its difficulty
+        (#5424)."""
+        from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
+
+        caster_od = self.participant.character_sheet.character
+        targets_by_kind: dict[str, list] = {}
+
+        # SELF and ALLY resolve to a single target (unchanged)
+        for kind in (ConditionTargetKind.SELF, ConditionTargetKind.ALLY):
+            target = _resolve_condition_target(kind, self.action, caster_od)
+            if target is not None:
+                targets_by_kind[kind] = [target]
+
+        # ENEMY: expand to all resolved opponents for AoE; single for SINGLE/SELF
+        enemy_objectdbs = _resolve_enemy_condition_targets(
+            self._resolved_opponent_targets(), self.action, caster_od
+        )
+        if enemy_objectdbs:
+            targets_by_kind[ConditionTargetKind.ENEMY] = enemy_objectdbs
+        return targets_by_kind
+
     def _apply_conditions(
         self,
         check_result: CheckResult,
         *,
         eff_intensity: int,
         fired_vow_effects: Sequence[FiredVowEffect] = (),
+        targets_by_kind: dict[str, list] | None = None,
+        cast_roll: CastRoll | None = None,
     ) -> tuple[list[AppliedConditionResult], list[RemovedConditionResult]]:
         """Apply technique-authored conditions to appropriate targets.
 
@@ -1219,6 +1252,9 @@ class CombatTechniqueResolver:
         ``eff_intensity`` is the combined effective intensity (injected power + pull bumps)
         computed by ``__call__`` and forwarded here.
 
+        ``targets_by_kind`` is the map ``condition_targets`` made before the roll (worked out
+        here when absent). ``cast_roll`` (#5424) is the roll a heal rides.
+
         ``fired_vow_effects`` are the vow added effects riding this cast (#4581).
         Their conditions, treatments and removals run through
         ``apply_vow_effect_payloads`` over the same ``targets_by_kind``, after
@@ -1229,7 +1265,6 @@ class CombatTechniqueResolver:
             ``(applied, removed)`` — the apply results and the dispel results, both
             over the same resolved ``targets_by_kind``.
         """
-        from world.magic.models.techniques import ConditionTargetKind  # noqa: PLC0415
         from world.magic.services.condition_application import (  # noqa: PLC0415
             apply_technique_conditions,
             remove_technique_conditions,
@@ -1237,21 +1272,8 @@ class CombatTechniqueResolver:
 
         technique = self.action.focused_action
         caster_od = self.participant.character_sheet.character
-
-        targets_by_kind: dict[str, list] = {}
-
-        # SELF and ALLY resolve to a single target (unchanged)
-        for kind in (ConditionTargetKind.SELF, ConditionTargetKind.ALLY):
-            target = _resolve_condition_target(kind, self.action, caster_od)
-            if target is not None:
-                targets_by_kind[kind] = [target]
-
-        # ENEMY: expand to all resolved opponents for AoE; single for SINGLE/SELF
-        enemy_objectdbs = _resolve_enemy_condition_targets(
-            self._resolved_opponent_targets(), self.action, caster_od
-        )
-        if enemy_objectdbs:
-            targets_by_kind[ConditionTargetKind.ENEMY] = enemy_objectdbs
+        if targets_by_kind is None:
+            targets_by_kind = self.condition_targets()
 
         position_params: dict[str, int] = {}
         if self.action.cast_destination_id:
@@ -1308,6 +1330,7 @@ class CombatTechniqueResolver:
             targets_by_kind=targets_by_kind,
             source_character=caster_od,
             scene=self.participant.encounter.scene,
+            cast_roll=cast_roll,
         )
         # Vow added effects (#4581): the payloads of the covenant vow rows riding this
         # cast, over the same resolved targets (SELF is the caster). An NPC enemy is
@@ -1329,6 +1352,7 @@ class CombatTechniqueResolver:
                 source_character=caster_od,
                 scene=self.participant.encounter.scene,
                 soulfray_consented=self.action.confirm_soulfray_risk,
+                cast_roll=cast_roll,
             )
             applied.extend(vow_applied)
         # Dispel/cleanse sibling (#1585): strip technique-authored conditions from
@@ -1397,19 +1421,15 @@ class CombatTechniqueResolver:
                 shifts.append(SpectacleShift(opponent.pk, before.value, after.value))
         return shifts
 
-    def _fired_vow_effects(self, check_result: CheckResult) -> list[FiredVowEffect]:
-        """The covenant vow added effects riding this cast (#4581).
+    def _vow_effects_riding(self) -> list[FiredVowEffect]:
+        """The covenant vow added effects that would ride this cast (#4581), before its roll.
 
-        Read before the ward check so eligible vow profiles can bypass wards.
-        This read spends nothing; firings are recorded only after an unbounced cast.
-        ``[]`` when the action carries no technique, and ``[]`` below success
-        level 1: the same gate that spends a once-per-round or once-per-fight
-        row, so a cast that could not spend a row cannot use it either (a
-        payload row authored with ``minimum_success_level=0`` would otherwise
-        land on every partial success without ever being spent).
+        Read before the ward check so eligible vow profiles can bypass wards. This read spends
+        nothing; firings are recorded only after an unbounced cast. ``[]`` when the action
+        carries no technique. Whether they fire is ``_fired_vow_effects``'s gate on the roll.
         """
         technique = self.action.focused_action
-        if technique is None or (check_result.success_level or 0) < 1:
+        if technique is None:
             return []
         from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
         from world.covenants.added_effects import vow_added_effects_for_cast  # noqa: PLC0415
@@ -1420,6 +1440,18 @@ class CombatTechniqueResolver:
             resolution=CombatRoundContext(self.participant),
             target=_resolve_primary_target_sheet(self.action),
         )
+
+    def _fired_vow_effects(
+        self, check_result: CheckResult, riding: list[FiredVowEffect] | None = None
+    ) -> list[FiredVowEffect]:
+        """The vow effects riding this cast that fire on ``check_result``: ``[]`` below success
+        level 1, the same gate that spends a once-per-round or once-per-fight row, so a cast
+        that could not spend a row cannot use it either (a payload row authored with
+        ``minimum_success_level=0`` would otherwise land on every partial success without ever
+        being spent). ``riding`` is ``_vow_effects_riding()`` when the caller read it already."""
+        if (check_result.success_level or 0) < 1:
+            return []
+        return self._vow_effects_riding() if riding is None else riding
 
     def __call__(
         self,
@@ -1450,13 +1482,38 @@ class CombatTechniqueResolver:
         # (#5424): each is against that target's own evasion. The cast's costs and the
         # conditions its roll spent were settled once, by the first roll.
         inputs = self._offense_inputs()
-        check_result = self._roll_against(inputs, self.action.focused_opponent_target)
+        # A heal makes only this roll (#5424): its patients' wounds, bonds and the Magical
+        # treatment skills ride it, and its grade and roll set the amount healed.
+        from world.magic.services.condition_application import heal_roll_inputs  # noqa: PLC0415
+        from world.magic.services.healing import CastRoll  # noqa: PLC0415
+
+        condition_targets = self.condition_targets()
+        riding = self._vow_effects_riding()
+        heal = heal_roll_inputs(
+            technique=self.action.focused_action,
+            targets_by_kind=condition_targets,
+            source_character=self.participant.character_sheet.character,
+            vow_effects=riding,
+        )
+        # The heal's bond bonus and skills ride the first roll only: the attacks on the other
+        # targets of a mixed cast keep the cast's own inputs. Its wound sets the difficulty only
+        # when no opponent is targeted, since an opponent's evasion sets the difficulty then.
+        heal_inputs = replace(
+            inputs,
+            extra_modifiers=inputs.extra_modifiers + heal.extra_modifiers,
+            offense_traits=inputs.offense_traits + heal.extra_traits,
+        )
+        check_result = self._roll_against(
+            heal_inputs,
+            self.action.focused_opponent_target,
+            unopposed_difficulty=heal.difficulty_points,
+        )
         spend_contributing_conditions(inputs.breakdown)
         targets = self._resolved_opponent_targets()
         attacks = self._attack_rolls(inputs, check_result, targets)
         eff_intensity = ledger.total
 
-        fired = self._fired_vow_effects(check_result)
+        fired = self._fired_vow_effects(check_result, riding)
         profiles = [(profile, 0) for profile in self._effective_damage_profiles()]
         profiles.extend(vow_damage_profiles(fired))
 
@@ -1468,7 +1525,16 @@ class CombatTechniqueResolver:
             check_result=check_result,
         )
         applied_conditions, removed_conditions = self._apply_conditions(
-            check_result, eff_intensity=eff_intensity, fired_vow_effects=fired
+            check_result,
+            eff_intensity=eff_intensity,
+            fired_vow_effects=fired,
+            targets_by_kind=condition_targets,
+            cast_roll=CastRoll(
+                result=check_result,
+                extra_traits=heal_inputs.offense_traits,
+                context=self._level_context(),
+                stat_override=heal_inputs.stat_override,
+            ),
         )
         morale_shifts = self._apply_morale(check_result, eff_intensity=eff_intensity)
         # A manifesting technique brings the caster's bound entity into the fight (#4118),

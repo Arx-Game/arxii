@@ -146,9 +146,11 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   > 0` technique, or a ritual whose `RitualCheckConfig.sustained_rounds > 0`, defers
   instead of resolving same-round: declaring rolls Concentration ONCE
   (`perform_check_with_modifiers`, so the 26 authored `ConditionCheckModifier` rows on
-  Concentration actually apply) to set an `absorption_budget = clamp(2 +
-  success_level, 0, 4)`, then telegraphs a `SustainedAction`. Every landing hit on the
-  sustaining participant adds a downgrade (`world/combat/tests/test_sustained_erosion.py`);
+  Concentration actually apply) to size a pool, then telegraphs a `SustainedAction`
+  (#5424: the pool is the barrier-pool lane value at the commitment's level, plus the
+  roll grade's `impact_share`, kept in `absorption_budget`; before #5424 it was `clamp(2 +
+  success_level, 0, 4)` hits). Every landing hit on the sustaining participant wears the
+  pool by its damage (`downgrades` holds the damage taken; `world/combat/tests/test_sustained_erosion.py`);
   at maturation the commitment either holds — a winding-up technique clones its declaring
   `CombatRoundAction` into the maturation round (resetting `from_entrance`/`maneuver`/
   `item_instance`, preserving `confirm_soulfray_risk` and the cast geometry FKs), a

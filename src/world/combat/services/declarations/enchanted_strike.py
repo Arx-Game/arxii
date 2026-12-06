@@ -377,7 +377,9 @@ class EnchantedStrikeCast:
         morale_shifts: list = []
         # The technique's conditions and morale ride the blow: they land only when the
         # Strike does, at the technique roll's success level, as a cast's own do. A limited
-        # vow effect is spent only by a Strike that landed it.
+        # vow effect is spent only by a Strike that landed it. A treatment among them rolls its
+        # own check and mends its authored amounts: a Strike's technique roll is not a cast
+        # roll a heal rides (#5424), so no ``cast_roll`` is passed.
         if self.landing.landed:
             applied, removed = resolver._apply_conditions(  # noqa: SLF001 - its conditions
                 technique_roll, eff_intensity=eff_intensity, fired_vow_effects=fired

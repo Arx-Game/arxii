@@ -55,7 +55,13 @@ from world.magic.models import Technique, TechniqueTreatment
 from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
-from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.seeds.checks import seed_check_resolution_tables
+from world.seeds.modifier_values import seed_level_seam_tables
+from world.traits.factories import (
+    CharacterTraitValueFactory,
+    CheckSystemSetupFactory,
+    StatTraitFactory,
+)
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals, WoundDetails
 
@@ -90,11 +96,15 @@ class TwoHealersTendOneWound(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A heal reads its amount from the healing range at its level (#5424).
+        seed_level_seam_tables()
         CheckSystemSetupFactory.create()
         self.room = self.make_room("The Field Hospital")
         SceneFactory(room=self.room)
         check_type = CheckTypeFactory()
-        CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)
+        seed_check_resolution_tables()
+        self.stat = StatTraitFactory()
+        CheckTypeTraitFactory(check_type=check_type, trait=self.stat, weight=1)
         self.action_template = ActionTemplateFactory(check_type=check_type)
 
         wound_condition = ConditionTemplateFactory(name="Torn Shoulder")
@@ -154,6 +164,9 @@ class TwoHealersTendOneWound(JourneyCase):
         if knows is not None:
             grant_technique(sheet.primary_persona, knows)
         CharacterAnimaFactory(character=sheet, current=20, maximum=30)
+        # A heal reads its amount at the level of the cast roll (#5424). A stat of 30 puts it at
+        # level 2 or more, whose range starts above every cap here, so the fraction decides.
+        CharacterTraitValueFactory(character=sheet, trait=self.stat, value=30)
         CharacterVitals.objects.create(
             character_sheet=sheet, health=ILSE_HEALTH, max_health=100, base_max_health=100
         )
@@ -228,6 +241,8 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A heal reads its amount from the healing range at its level (#5424).
+        seed_level_seam_tables()
         CheckSystemSetupFactory.create()
         celestial, _primal, self.abyssal = ensure_conversion_pairs()
         AuraPowerConfigFactory(affinity_edge_percent=25)

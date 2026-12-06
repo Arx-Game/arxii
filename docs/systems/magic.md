@@ -5465,6 +5465,25 @@ that mundane first aid uses too. The scene `treat` path passes `FIRST_AID_MEND_F
 only for a mundane treatment (`conditions.services.is_magical_treatment` False); a magical
 template offered through `treat` keeps the 0.75 ceiling.
 
+**A cast heal rides the cast roll (#5424) [BUILT & WIRED]:** a treatment row that authors a
+`mend_on_*` column and is cast through a technique makes no treatment check of its own. The cast
+roll is the impact roll. `heal_roll_inputs` (`services/condition_application.py`) folds the
+patients' hardest wound difficulty, their smallest bond bonus and the Magical treatment skills
+into that roll as modifiers before it is made (in combat the wound difficulty is the roll's
+`unopposed_difficulty` when no opponent is targeted). `heal_amount` (`services/healing.py`) then
+reads the heal's level (the caster's own level on the check, plus every `LevelTarget.HEALING`
+term, plus `impact_share` of the roll's grade) and takes the amount from `healing_range(level)`
+at `roll_fraction` of the way up, with no new random roll. `perform_treatment(cast_roll=)`
+passes that amount to `mend_wound`, so the technique's `mend_cap_fraction` and the wound's
+running total still bound it. `mend_intensity_multiplier` is not read in cast mode. The scene
+`treat` command and an enchanted strike's treatments keep their own roll and authored amounts.
+Vow-added treatment rows ride the same cast roll (`apply_vow_effect_payloads(cast_roll=)`), and
+their wounds, bonds and skills are folded into `heal_roll_inputs(vow_effects=)` before the roll.
+Several patients share one cast roll: the hardest wound sets the difficulty, and the smallest bond
+bonus among treatments that author one applies. A patient the treatment would skip (no wound, no
+required bond thread, no character sheet) adds nothing. A mixed cast keeps the heal's bond bonus and
+skills on its first roll only. An enchanted Strike's treatments keep their own roll.
+
 **Service:** `apply_technique_treatments` (`services/condition_application.py`) —
 sibling to `apply_technique_conditions` / `remove_technique_conditions`. For each
 row passing the SL gate, finds the matching `ConditionInstance` (or

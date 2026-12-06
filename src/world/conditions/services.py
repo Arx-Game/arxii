@@ -128,6 +128,7 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance
     from world.magic.models import PendingAlteration, Technique, Thread
     from world.magic.models.techniques import TechniqueCapabilityGrant
+    from world.magic.services.healing import CastRoll
     from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.pull import PullActionContext
     from world.mechanics.models import ModifierTarget
@@ -5999,6 +6000,11 @@ def _apply_treatment_reduction(
     return 0, tiers_reduced, tier_result.resolved
 
 
+def treatment_mends(treatment: TreatmentTemplate) -> bool:
+    """Whether ``treatment`` authors a mend at all: any of its ``mend_on_*`` columns is above 0."""
+    return bool(treatment.mend_on_crit or treatment.mend_on_success or treatment.mend_on_partial)
+
+
 def _mend_treatment_target(  # noqa: PLR0913
     treatment: TreatmentTemplate,
     helper_sheet: "CharacterSheet",
@@ -6007,6 +6013,7 @@ def _mend_treatment_target(  # noqa: PLR0913
     check_outcome: "object",
     power_intensity: int,
     mend_cap_fraction: Decimal | None = None,
+    cast_roll: "CastRoll | None" = None,
 ) -> int:
     """Return HP mended for a successful ConditionInstance treatment (0 otherwise).
 
@@ -6020,13 +6027,22 @@ def _mend_treatment_target(  # noqa: PLR0913
     unmended-tier treatment still mends 0 regardless of power) and strictly
     before mend_wound(), whose caps remain the final, untouched word on what
     actually lands.
+
+    A cast heal (``cast_roll``, #5424) reads its amount from the healing range at the heal's
+    level instead (``heal_amount``): the cast roll's grade and roll set it, and the treatment's
+    own ``mend_on_*`` columns and intensity multiplier are not read.
     """
     # A treatment that made her Fortified has already deleted the place condition.
     if not isinstance(target_effect, ConditionInstance) or target_effect.pk is None:
         return 0
-    mend_amount = _map_outcome_to_mend(check_outcome, treatment)
-    if mend_amount > 0:
-        mend_amount += int(treatment.mend_intensity_multiplier * power_intensity)
+    if cast_roll is not None:
+        from world.magic.services.healing import heal_amount  # noqa: PLC0415
+
+        mend_amount = heal_amount(helper_sheet, cast_roll).amount
+    else:
+        mend_amount = _map_outcome_to_mend(check_outcome, treatment)
+        if mend_amount > 0:
+            mend_amount += int(treatment.mend_intensity_multiplier * power_intensity)
     if mend_amount > 0:
         from world.vitals.services import mend_wound  # noqa: PLC0415
 
@@ -6182,6 +6198,7 @@ def perform_treatment(  # noqa: PLR0913
     technique_driven: bool = False,
     mend_cap_fraction: Decimal | None = None,
     treated_with: str = "",
+    cast_roll: "CastRoll | None" = None,
 ) -> TreatmentOutcome:
     """Resolve a TreatmentTemplate against an effect instance.
 
@@ -6222,9 +6239,18 @@ def perform_treatment(  # noqa: PLR0913
     A treatment that moves a place condition (#3771) tells the helper and the patient what
     eased, on every path. ``treated_with`` is the technique name the patient reads; blank
     names the treatment.
+
+    ``cast_roll`` (#5424) is the cast a technique's heal rides. A treatment that authors a
+    mend (``treatment_mends``) then makes no roll of its own: the cast roll is the impact
+    roll, its outcome decides the severity reduction and a failure, and its grade and roll
+    set the amount healed (``healing.heal_amount``). The wound's difficulty, the bond bonus
+    and the treatment skills were folded into that roll before it was made
+    (``condition_application.heal_roll_inputs``). The scene ``treat`` command passes none and
+    keeps its own roll.
     """
     helper = helper_sheet.character
     target = target_sheet.character
+    cast_roll = cast_roll if treatment_mends(treatment) else None
 
     _treatment_pair_gates(
         _build_treatment_context(
@@ -6243,12 +6269,16 @@ def perform_treatment(  # noqa: PLR0913
     # ------------------------------------------------------------------
     # Execute: perform check
     # ------------------------------------------------------------------
-    check_result = perform_check_with_modifiers(
-        helper,
-        check_type=treatment.check_type,
-        target_difficulty=_treatment_difficulty(treatment, target, target_effect),
-        extra_modifiers=_treatment_bond_bonus(treatment, helper_sheet, target_sheet),
-        extra_traits=_treatment_skill_terms(treatment, technique_driven=technique_driven),
+    check_result = (
+        cast_roll.result
+        if cast_roll is not None
+        else perform_check_with_modifiers(
+            helper,
+            check_type=treatment.check_type,
+            target_difficulty=_treatment_difficulty(treatment, target, target_effect),
+            extra_modifiers=_treatment_bond_bonus(treatment, helper_sheet, target_sheet),
+            extra_traits=_treatment_skill_terms(treatment, technique_driven=technique_driven),
+        )
     )
 
     # ------------------------------------------------------------------
@@ -6281,6 +6311,7 @@ def perform_treatment(  # noqa: PLR0913
             check_result.outcome,
             power_intensity,
             mend_cap_fraction,
+            cast_roll,
         )
 
     # ------------------------------------------------------------------

@@ -111,8 +111,14 @@ from world.magic.services import anima as anima_services
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
+from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.combat_checks import seed_combat_check_content
-from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory, StatTraitFactory
+from world.traits.factories import (
+    CharacterTraitValueFactory,
+    CheckOutcomeFactory,
+    CheckSystemSetupFactory,
+    StatTraitFactory,
+)
 from world.traits.models import (
     CharacterTraitValue,
     CheckOutcome,
@@ -480,7 +486,12 @@ class TheWoundClock(SeededLevelLadderMixin, _TheYard):
 
     def _a_mending_technique(self) -> Technique:
         check_type = CheckTypeFactory()
-        CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)
+        stat = StatTraitFactory()
+        CheckTypeTraitFactory(check_type=check_type, trait=stat, weight=1)
+        # A heal reads its amount at the level of the cast roll (#5424). A stat of 60 puts it at
+        # level 6, whose range starts above the mend cap, so the cap decides what closes.
+        seed_check_resolution_tables()
+        CharacterTraitValueFactory(character=self.ilse.sheet_data, trait=stat, value=60)
         self.binding = TreatmentTemplateFactory(
             name="Binding the Wound",
             target_kind=TreatmentTargetKind.PRIMARY,
