@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
-from django.db.models import Model, QuerySet
+from django.db.models import Model, QuerySet, prefetch_related_objects
 from django.db.models.query import Prefetch
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
@@ -527,16 +527,27 @@ _APPEARANCE_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
 
 
 def _resolve_active_persona(sheet: CharacterSheet) -> Persona | None:
-    """The presented face, resolved from prefetched ``cached_personas`` (0 queries).
+    """The presented face, resolved from prefetched ``cached_personas`` (0 queries, unless
+    the worn face was made after the list was read: then the list is read again).
 
     Mirrors ``scenes.services.active_persona_for_sheet`` (the ``active_persona`` FK,
     else the PRIMARY persona) but reads the prefetch so the builder stays query-free.
     """
     personas: list[Persona] = sheet.cached_personas
     active_id = sheet.active_persona_id
-    if active_id is not None:
-        return next((p for p in personas if p.pk == active_id), None)
-    return next((p for p in personas if p.persona_type == PersonaType.PRIMARY), None)
+    if active_id is None:
+        return next((p for p in personas if p.persona_type == PersonaType.PRIMARY), None)
+    worn = next((p for p in personas if p.pk == active_id), None)
+    if worn is None:
+        # The list is a ``to_attr`` prefetch kept on the shared sheet instance, and Django
+        # does not run one again while the attribute is there (ADR-0263). A face made since
+        # the list was read is missing from it, and reading "the worn face is not in the
+        # list" as "no face" showed the real character behind a new alternate identity
+        # (#5381). Read the list again, once, and look for the worn face in it.
+        sheet.__dict__.pop("cached_personas", None)
+        prefetch_related_objects([sheet], *_PERSONAS_PREFETCH_RELATED)
+        worn = next((p for p in sheet.cached_personas if p.pk == active_id), None)
+    return worn
 
 
 def _presented_bio_profile(
