@@ -74,7 +74,7 @@ class SeduceFollowsHerConsentSettings(JourneyCase):
     def test_denying_a_seduce_with_the_blacklist_choice_remembers_him(self) -> None:
         """Regression for #5412. Deny and blacklist on a Seduce writes the Romantic row."""
         told = self.telnet(self.hobb, "seduce Ysmay")
-        self.assertIn("You move to seduce Ysmay.", told)
+        self.assertIn("You try to seduce Ysmay.", told)
 
         told = self.telnet(self.ysmay, "deny/blacklist")
         self.assertIn("You deny the action against you.", told)
@@ -116,7 +116,7 @@ class SeduceFollowsHerConsentSettings(JourneyCase):
 
         told = self.telnet(self.hobb, "seduce Tam")
 
-        self.assertIn("You move to seduce Tam.", told)
+        self.assertIn("You try to seduce Tam.", told)
         self.assertNotIn(NOT_YET_LINE, told)
 
     def test_a_template_with_no_group_is_absent_from_the_menu_for_a_player_character(
