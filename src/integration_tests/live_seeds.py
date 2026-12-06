@@ -6340,10 +6340,13 @@ def _levels_fight() -> tuple[int, int]:
 
     The fight is declaring, round 1, and the character stands in the Lane able to dodge. Every
     run turns the dodge back on, points it at no landing and reopens the round, so the spec
-    always starts from a set dodge.
+    always starts from a set dodge. Her anima is empty, so the strike's enchantment costs more
+    than she has and its Soulfray warning shows. A scene cast never shows the chance of losing
+    the character, because a scene cast is never lethal; a cast in a deadly fight does.
     """
     from world.combat.constants import RiskLevel  # noqa: PLC0415
     from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.magic.models import CharacterAnima  # noqa: PLC0415
 
     thrown = seed_thrown_strike_spec(username="e2e_test_account")
     participant = CombatParticipant.objects.filter(encounter_id=thrown.encounter_id).get()
@@ -6354,6 +6357,7 @@ def _levels_fight() -> tuple[int, int]:
     participant.dodge_enabled = True
     participant.dodge_landing = None
     participant.save(update_fields=["dodge_enabled", "dodge_landing"])
+    CharacterAnima.objects.filter(character=participant.character_sheet).update(current=0)
     return thrown.character_id, thrown.encounter_id
 
 
@@ -6425,11 +6429,11 @@ def _levels_soulfray_loss_chance(character_id: int) -> None:
 def seed_combat_levels_spec() -> CombatLevelsSeed:
     """Everything the #5424 evidence spec reads, in an ``rt_`` database only.
 
-    The combat panel: ``e2e_test_account``'s Strike Tester in a deadly fight, able to dodge.
-    The scene: the shadow caster of :func:`seed_soulfray_shortfall_spec`, owned by
-    ``rt_5424_scene``, whose Fraying stage can lose the character and whose death check and
-    resilience roll can be read. The technique builder: a staff account, two damage types and a
-    gift so the page loads. Idempotent.
+    The combat panel: ``e2e_test_account``'s Strike Tester in a deadly fight, able to dodge,
+    with no anima left. The Soulfray rows: the Fraying stage can lose the character, and its
+    death check and resilience roll can be read. The scene: the shadow caster of
+    :func:`seed_soulfray_shortfall_spec`, owned by ``rt_5424_scene``. The technique builder: a
+    staff account, two damage types and a gift so the page loads. Idempotent.
     """
     from world.conditions.models import DamageType  # noqa: PLC0415
     from world.magic.models import Gift  # noqa: PLC0415

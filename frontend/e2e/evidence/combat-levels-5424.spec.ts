@@ -12,8 +12,10 @@ import { test, expect, type Page } from '@playwright/test';
  *    titled "Defend without magic in a deadly fight" asks first, with "Keep using magic" and
  *    "Defend without magic". "Keep using magic" closes it and leaves the dodge set; "Defend
  *    without magic" turns it off.
- *  - The cast card's Soulfray warning, for a shadow caster whose Fraying stage holds a row that
- *    can lose the character, reads "Chance of losing the character: N%." with N above 0.
+ *  - In the deadly fight, with no anima left, choosing the strike's enchantment shows the
+ *    Soulfray warning, which reads "Chance of losing the character: N%." with N above 0 because
+ *    the Fraying stage holds a row that can lose the character. A scene cast never shows this
+ *    line: a scene cast is never lethal.
  *  - The scene action panel has no slider and no "Strain commitment" text on any action.
  *  - The technique builder's damage row has a "Size" select (Trace to Major) where the "Base
  *    dmg" and "x Intensity" number fields were.
@@ -28,6 +30,7 @@ const SCENE_ACCOUNT = 'rt_5424_scene';
 const STAFF_ACCOUNT = 'rt_5424_staff';
 const SCENE_NAME = 'Shadows in the Hall';
 const TECHNIQUE = 'Veil of Dusk';
+const STRIKE_ENCHANTMENT = 'Wreathe the blade';
 const SIZE_NAMES = [
   'Trace',
   'Tiny',
@@ -145,23 +148,24 @@ test.describe('combat levels (#5424)', () => {
     page,
   }, testInfo) => {
     test.setTimeout(120_000);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openSceneCast(page);
-    await page.getByRole('button', { name: /Cast/ }).click();
-    await page
-      .locator('#cast-section')
-      .getByRole('button', { name: new RegExp(TECHNIQUE) })
-      .first()
+    await page.setViewportSize({ width: 1500, height: 1100 });
+    await logIn(page, FIGHT_ACCOUNT);
+    await openCombat(page);
+    await page.getByTestId('leading-pick').click();
+    const control = page.getByTestId('strike-control');
+    await control
+      .locator('[data-testid^="strike-enchant-"]', { hasText: STRIKE_ENCHANTMENT })
       .click();
 
-    const gate = page.getByTestId('cast-shortfall-gate');
+    const gate = control.getByTestId('soulfray-accept-gate');
     await expect(gate).toBeVisible({ timeout: 15000 });
     await gate.scrollIntoViewIfNeeded();
-    await expect(gate.getByRole('heading')).toHaveText('Soulfray Warning');
     const chance = gate.getByTestId('soulfray-loss-chance');
     await expect(chance).toHaveText(/^Chance of losing the character: [1-9]\d*%\.$/);
     await page.screenshot({ path: testInfo.outputPath('soulfray-warning-loss-chance.png') });
-    await gate.screenshot({ path: testInfo.outputPath('soulfray-warning-loss-chance-gate.png') });
+    await control.screenshot({
+      path: testInfo.outputPath('soulfray-warning-loss-chance-gate.png'),
+    });
   });
 
   test('the scene action panel has no strain slider', async ({ page }, testInfo) => {
@@ -180,7 +184,9 @@ test.describe('combat levels (#5424)', () => {
       .getByRole('button', { name: new RegExp(TECHNIQUE) })
       .first()
       .click();
-    await expect(page.getByTestId('cast-shortfall-gate')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: new RegExp(`^Cast ${TECHNIQUE}$`) })).toBeVisible(
+      { timeout: 15000 }
+    );
     await expect(page.getByRole('slider')).toHaveCount(0);
     await expect(page.getByText('Strain commitment')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('action-panel-cast-card.png') });
