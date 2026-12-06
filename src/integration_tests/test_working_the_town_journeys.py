@@ -763,31 +763,33 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
         )
 
         with force_check_outcome(self.miss) as capture:
-            self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Ysmay"))
+            self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Stag Mask"))
         # A bare false name is Trivial at her level (1): -32 on the seeded ladder.
         self.assertEqual(capture.target_difficulty, -32)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
         # One roll against a face: asking again, or guessing now, tells the same miss (#5403).
         with force_check_outcome(self.success) as capture:
-            self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Ysmay"))
-            self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Ysmay=Ysmay"))
+            self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Stag Mask"))
+            self.assertIn(CANT_PLACE, self.telnet(self.hobb, "identify Stag Mask=Ysmay"))
         self.assertEqual(capture.calls, [])
         self.assertEqual(PersonaDiscovery.objects.count(), 0)
         # Naming the right person eases the look; naming the wrong one does not.
         with force_check_outcome(self.miss) as capture:
-            self.telnet(self.maud, "identify Ysmay=Maud")
+            self.telnet(self.maud, "identify Stag Mask=Maud")
         self.assertEqual(capture.target_difficulty, -32)
         with force_check_outcome(self.miss) as capture:
-            self.telnet(self.wat, "identify Ysmay=Ysmay")
+            self.telnet(self.wat, "identify Stag Mask=Ysmay")
         self.assertEqual(capture.target_difficulty, -32 - 15)
 
         # A scene gives each of them a new roll.
         self.telnet(self.hobb, "scene start The Second Hour")
         with force_check_outcome(self.success):
-            self.assertIn("that's unmistakably Ysmay.", self.telnet(self.hobb, "identify Ysmay"))
+            self.assertIn(
+                "that's unmistakably Ysmay.", self.telnet(self.hobb, "identify Stag Mask")
+            )
         self.assertEqual(PersonaDiscovery.objects.count(), 1)
         self.assertIn(
-            "You already know exactly who this is.", self.telnet(self.hobb, "identify Ysmay")
+            "You already know exactly who this is.", self.telnet(self.hobb, "identify Stag Mask")
         )
         self.assertEqual(PersonaDiscovery.objects.count(), 1)
 
@@ -797,11 +799,11 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
         with force_check_outcome(self.botch):
             self.assertIn(
                 "You'd swear that's Old Marta... but you're wrong.",
-                self.telnet(self.maud, "identify Ysmay"),
+                self.telnet(self.maud, "identify Stag Mask"),
             )
         # The repeat of a botch names nobody.
         with force_check_outcome(self.success):
-            told = self.telnet(self.maud, "identify Ysmay")
+            told = self.telnet(self.maud, "identify Stag Mask")
         self.assertIn(CANT_PLACE, told)
         self.assertNotIn("Old Marta", told)
         self.assertEqual(PersonaDiscovery.objects.count(), 1)
@@ -810,7 +812,7 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
         self.telnet(self.ysmay, "persona mask Stag Mask")
         self.telnet(self.hobb, "scene start The Masked Hour")
         with force_check_outcome(self.miss):
-            self.telnet(self.hobb, "identify Ysmay")
+            self.telnet(self.hobb, "identify Stag Mask")
         logged = Interaction.objects.get(content__contains="studies someone closely")
         self.assertEqual(logged.persona, self.hobb.sheet_data.primary_persona)
         self.assertNotIn("Ysmay", logged.content)

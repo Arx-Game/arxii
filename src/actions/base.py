@@ -84,6 +84,12 @@ class Action:
     template_name: str = ""
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset()
+    # Kwargs that carry a persona id aimed at a character. ``check_availability`` refuses any
+    # of them that names a face the character is not wearing now, with the one look refusal
+    # line (#5403). An action that also reads an integer ``target`` as a persona id (the persona
+    # menu sends it so) adds ``"target"``. A character already resolved (telnet) is
+    # never checked. Give checks its recipient's face itself, with its own neutral line.
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset({"target_persona_id"})
     required_input_names: ClassVar[frozenset[str]] = frozenset()
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -159,6 +165,17 @@ class Action:
 
         return ActionTemplate.objects.filter(name=self.template_name).first()
 
+    def persona_not_worn_refusal(self, actor: ObjectDB, kwargs: dict[str, Any]) -> str | None:
+        """The refusal line when a persona id in ``kwargs`` is a face not worn now (#5403).
+
+        The one gate every persona-id-taking action goes through: ``check_availability`` (so
+        ``run()``, the persona menu and the availability reads all agree) and the round
+        declaration path, which skips ``run()``.
+        """
+        from actions.target_resolution import persona_not_worn_refusal  # noqa: PLC0415
+
+        return persona_not_worn_refusal(actor, kwargs, self.persona_target_kwargs)
+
     def is_applicable(self, actor: ObjectDB, *, kwargs: dict[str, Any]) -> bool:
         """Whether this action is meaningful for bound inputs, separately from permission."""
         return True
@@ -181,6 +198,10 @@ class Action:
                 Availability with pending inputs does not authorize execution.
         """
         kwargs = (context or {}).get("kwargs", {})
+        not_worn = self.persona_not_worn_refusal(actor, kwargs)
+        if not_worn is not None:
+            # Alone: any other reason would tell the asker something about who stands there.
+            return ActionAvailability(action_key=self.key, available=False, reasons=[not_worn])
         if not pending_inputs.issubset(self.required_input_names):
             message = "Pending inputs must be declared by the action."
             raise ValueError(message)

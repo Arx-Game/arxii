@@ -17,12 +17,9 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 
 from actions.constants import PersonaMenuGroupKey
-from actions.definitions.perception import (
-    LOOK_NOT_VISIBLE_MESSAGE,
-    look_target_visible,
-    persona_answers_for,
-)
+from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE, look_target_visible
 from actions.registry import get_action
+from actions.target_resolution import persona_answers_for
 from actions.types import PersonaMenu, PersonaMenuCondition, PersonaMenuGroup, PersonaMenuItem
 
 if TYPE_CHECKING:

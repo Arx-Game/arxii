@@ -78,6 +78,7 @@ from actions.constants import ActionBackend, ActionCategory, TargetKind
 from actions.errors import ActionDispatchError
 from actions.registry import get_action
 from actions.round_context import RoundContext, get_active_round_context
+from actions.target_resolution import persona_not_worn_refusal
 from actions.types import (
     ActionRef,
     ActionResult,
@@ -325,6 +326,18 @@ def _scene_adaptive_target(kwargs: dict[str, Any]) -> Any:
         return None
 
 
+def _refuse_during_anti_spam_cooldown(sheet: CharacterSheet | None) -> None:
+    """Raise ``ANTI_SPAM_COOLDOWN`` when the sheet acted too recently for a scene action."""
+    from commands.pending_actions import check_anti_spam  # noqa: PLC0415
+    from world.scenes.models import get_scene_round_defaults_config  # noqa: PLC0415
+
+    if sheet is None:
+        return
+    cooldown = check_anti_spam(sheet.pk, get_scene_round_defaults_config().anti_spam_seconds)
+    if cooldown is not None:
+        raise ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN)
+
+
 def _dispatch_scene_adaptive(
     character: ObjectDB,
     ref: ActionRef,
@@ -342,18 +355,20 @@ def _dispatch_scene_adaptive(
        b. Otherwise check is_repeat_blocked; raise ROUND_REPEAT_BLOCKED if blocked.
     4. Run immediately, mark acted, feed the pose-order ledger.
     """
-    from commands.pending_actions import check_anti_spam, mark_acted  # noqa: PLC0415
-    from world.scenes.models import get_scene_round_defaults_config  # noqa: PLC0415
+    from commands.pending_actions import mark_acted  # noqa: PLC0415
 
     sheet = _get_character_sheet(character)
-    if sheet is not None:
-        cooldown = check_anti_spam(sheet.pk, get_scene_round_defaults_config().anti_spam_seconds)
-        if cooldown is not None:
-            raise ActionDispatchError(ActionDispatchError.ANTI_SPAM_COOLDOWN)
+    _refuse_during_anti_spam_cooldown(sheet)
 
     action_obj = get_action(ref.registry_key or "")
     if action_obj is None:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)
+
+    # A round declaration skips ``run()``, so the not-worn face is refused here as well (#5403).
+    not_worn = persona_not_worn_refusal(character, kwargs, action_obj.persona_target_kwargs)
+    if not_worn is not None:
+        refusal = ActionResult(success=False, message=not_worn)
+        return DispatchResult(backend=ActionBackend.SCENE_ADAPTIVE, deferred=False, detail=refusal)
 
     target_persona = _scene_adaptive_target(kwargs)
     run_kwargs = dict(kwargs)

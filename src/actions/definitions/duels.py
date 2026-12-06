@@ -13,7 +13,7 @@ Exposes:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 
@@ -173,6 +173,9 @@ class ChallengeAction(Action):
     Both participants must have a PRIMARY persona (ensured by CharacterSheet)
     and be in the same room.  Self-challenge is rejected.
     """
+
+    # The web persona menu sends the face as an integer ``target`` (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
 
     key: str = "challenge"
     name: str = "Challenge"

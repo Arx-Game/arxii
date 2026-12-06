@@ -9,7 +9,10 @@ from __future__ import annotations
 from django.db.models import Q
 from evennia.objects.models import ObjectDB
 
+from actions.constants import CANNOT_SEE_THEM_MESSAGE
+from actions.kwarg_parsing import id_kwarg
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest, ResolvedMenuTarget
+from core_management.permissions import is_staff_observer
 from flows.object_states.base_state import project_display_name
 from flows.service_functions.serializers.room_state import exit_hidden_from_viewer
 from world.conditions.services import can_perceive, passes_concealment_check
@@ -17,7 +20,7 @@ from world.items.models import EquippedItem, ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.models import Persona
 from world.scenes.place_services import active_places
-from world.scenes.services import active_persona_for_sheet
+from world.scenes.services import active_persona_for_sheet, persona_discovery_between
 
 
 def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:
@@ -37,6 +40,54 @@ def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:
     if persona is None:
         return None
     return persona.character_sheet.character
+
+
+def persona_answers_for(actor: ObjectDB, persona_id: object) -> bool:
+    """Whether an action aimed at this persona may reach the character behind it (#5403).
+
+    Only the face being worn is answered, so a click on an old pose never connects one face
+    to another. The character, staff, and a viewer whose ``PersonaDiscovery`` already links
+    the two faces are answered for any of them. An id that names no persona answers True:
+    there is no one behind it to give away.
+
+    This is the one rule a look, the persona menu and ``Action.check_availability`` (for every
+    action that takes a persona id) share.
+    """
+    pk = id_kwarg(persona_id)
+    persona = None if pk is None else Persona.objects.filter(pk=pk).first()
+    if persona is None:
+        return True
+    sheet = persona.character_sheet
+    if sheet.pk == actor.pk or is_staff_observer(actor):
+        return True
+    try:
+        worn = active_persona_for_sheet(sheet)
+    except Persona.DoesNotExist:
+        return False
+    if worn.pk == persona.pk:
+        return True
+    viewer_sheet = actor.character_sheet
+    return viewer_sheet is not None and (
+        persona_discovery_between(persona, worn, viewer_sheet) is not None
+    )
+
+
+def persona_not_worn_refusal(
+    actor: ObjectDB, kwargs: dict[str, object], persona_kwargs: frozenset[str]
+) -> str | None:
+    """The refusal line when a persona id in ``kwargs`` names a face not worn now, else None.
+
+    ``persona_kwargs`` names the kwargs that carry a persona id for this action. A value that
+    is already a resolved character (telnet resolves a typed name to the face worn) or is
+    absent is not a persona id and is skipped.
+    """
+    for name in persona_kwargs:
+        value = kwargs.get(name)
+        if value is None or isinstance(value, ObjectDB):
+            continue
+        if not persona_answers_for(actor, value):
+            return CANNOT_SEE_THEM_MESSAGE
+    return None
 
 
 # Keep typed context rejection and existing ITEMS routing explicit at this boundary.

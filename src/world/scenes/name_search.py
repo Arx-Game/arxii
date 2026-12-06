@@ -1,0 +1,103 @@
+"""Which characters a typed name finds, by the face each one wears (#5403).
+
+Evennia's search matches a typed name against a character's key and aliases, which are the
+real name. A character in a mask must not be found that way: someone typing every real name in
+the roster would learn who is under the mask. So a searcher finds a character by the name of
+the persona worn now, and by the real name only where the searcher may know who is under the
+face (their own character, staff, a face they have seen through, or a face that hides nothing).
+
+``ObjectParent.get_search_result`` calls ``narrow_to_worn_names`` on every result of a search,
+which is the one seam every typed lookup (look, glance, and any command that resolves a typed
+name through ``caller.search``) passes.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from core_management.permissions import is_staff_observer
+from world.scenes.models import Persona
+from world.scenes.persona_display import identity_revealed_to_viewer
+from world.scenes.services import active_persona_for_sheet
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from evennia.objects.models import ObjectDB
+
+    from world.character_sheets.models import CharacterSheet
+
+
+def _worn_persona(character: ObjectDB) -> Persona | None:
+    """The face this object wears now, or None for anything with no sheet or no persona."""
+    sheet = character.character_sheet
+    if sheet is None:
+        return None
+    try:
+        return active_persona_for_sheet(sheet)
+    except Persona.DoesNotExist:
+        return None
+
+
+def _real_name_hidden(character: ObjectDB, viewer_sheet: CharacterSheet | None) -> bool:
+    """Whether the viewer may not know who is under the face ``character`` wears."""
+    persona = _worn_persona(character)
+    return persona is not None and not identity_revealed_to_viewer(
+        persona, viewer_sheet=viewer_sheet
+    )
+
+
+def _matching_worn_names(
+    characters: Iterable[ObjectDB], searchdata: str, *, exact: bool
+) -> list[ObjectDB]:
+    """Characters whose worn persona's name is ``searchdata`` (exact, else a prefix of it).
+
+    Evennia prefers an exact match and falls back to a prefix; this does the same.
+    """
+    wanted = searchdata.strip().lower()
+    named = [(c, p.name.lower()) for c in characters if (p := _worn_persona(c)) is not None]
+    exact_matches = [c for c, name in named if name == wanted]
+    if exact_matches or exact:
+        return exact_matches
+    return [c for c, name in named if name.startswith(wanted)]
+
+
+def _globally_worn(searchdata: str) -> list[ObjectDB]:
+    """Every character now wearing a persona named ``searchdata`` (a global search is exact)."""
+    personas = Persona.objects.filter(name__iexact=searchdata.strip()).select_related(
+        "character_sheet__character"
+    )
+    return [
+        persona.character_sheet.character
+        for persona in personas
+        if active_persona_for_sheet(persona.character_sheet).pk == persona.pk
+    ]
+
+
+def narrow_to_worn_names(
+    searcher: ObjectDB,
+    searchdata: object,
+    results: Iterable[ObjectDB],
+    *,
+    candidates: Iterable[ObjectDB] | None,
+    exact: bool,
+) -> list[ObjectDB]:
+    """``results`` of a name search, with characters matched only by the face they wear.
+
+    A character whose real name the searcher may not know is dropped from ``results``; every
+    character (other than the searcher) whose worn persona carries the typed name is added.
+    Staff, and a searcher who is looking at their own character, are left as Evennia found
+    them. ``candidates`` is None for a global search.
+    """
+    found = list(results)
+    if not isinstance(searchdata, str) or not searchdata.strip() or is_staff_observer(searcher):
+        return found
+    viewer_sheet = searcher.character_sheet
+    kept = [obj for obj in found if obj == searcher or not _real_name_hidden(obj, viewer_sheet)]
+    pool: Iterable[ObjectDB] = _globally_worn(searchdata) if candidates is None else candidates
+    by_face: list[Any] = _matching_worn_names(
+        (c for c in pool if c != searcher and c.character_sheet is not None),
+        searchdata,
+        exact=exact or candidates is None,
+    )
+    return kept + [c for c in by_face if c not in kept]

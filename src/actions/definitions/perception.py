@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 from evennia.objects.models import ObjectDB
 
 from actions.base import Action
+from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.definitions.item_helpers import emit_typed_item_intent, resolve_typed_item
 from actions.definitions.room_target_helpers import (
     MENU_TARGET_KEY,
@@ -18,10 +19,13 @@ from actions.definitions.room_target_helpers import (
     emit_room_intent,
     room_target,
 )
-from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
-from actions.target_resolution import resolve_menu_target, resolve_persona_pk_to_character
+from actions.target_resolution import (
+    persona_answers_for,
+    resolve_menu_target,
+    resolve_persona_pk_to_character,
+)
 from actions.types import ActionContext, ActionResult, TargetType
 from core_management.permissions import is_staff_observer
 from flows.consts import GLANCE_MODE
@@ -41,7 +45,7 @@ if TYPE_CHECKING:
 
 _LOOK_AT_WHAT_MESSAGE = "Look at what?"
 _GLANCE_AT_WHAT_MESSAGE = "Glance at what?"
-LOOK_NOT_VISIBLE_MESSAGE = "You can't see them from here."
+LOOK_NOT_VISIBLE_MESSAGE = CANNOT_SEE_THEM_MESSAGE
 #: The chip beside a sight's name when the sight raises Perception while it lasts.
 PERCEPTION_RAISED_CHIP = "Perception raised"
 
@@ -65,39 +69,6 @@ def look_target_visible(actor: ObjectDB, target: ObjectDB) -> bool:
     from world.conditions.services import can_perceive  # noqa: PLC0415
 
     return can_perceive(actor, target)
-
-
-def persona_answers_for(actor: ObjectDB, persona_id: object) -> bool:
-    """Whether a look or glance at this persona may show ``actor`` the character (#5403).
-
-    Only the face being worn is answered, so a click on an old pose never connects one face
-    to another. The character, staff, and a viewer whose ``PersonaDiscovery`` already links
-    the two faces are answered for any of them. An id that names no persona answers True:
-    there is no one behind it to give away.
-    """
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.services import (  # noqa: PLC0415
-        active_persona_for_sheet,
-        persona_discovery_between,
-    )
-
-    pk = id_kwarg(persona_id)
-    persona = None if pk is None else Persona.objects.filter(pk=pk).first()
-    if persona is None:
-        return True
-    sheet = persona.character_sheet
-    if sheet.pk == actor.pk or is_staff_observer(actor):
-        return True
-    try:
-        worn = active_persona_for_sheet(sheet)
-    except Persona.DoesNotExist:
-        return False
-    if worn.pk == persona.pk:
-        return True
-    viewer_sheet = actor.character_sheet
-    return viewer_sheet is not None and (
-        persona_discovery_between(persona, worn, viewer_sheet) is not None
-    )
 
 
 def _resolve_look_target(kwargs: dict[str, Any]) -> ObjectDB | None:
@@ -617,7 +588,6 @@ class LookAtItemAction(Action):
         container_id: int,
         item_name: str,
     ) -> ActionResult:
-        from core_management.permissions import is_staff_observer  # noqa: PLC0415
         from flows.object_states.item_state import ItemState  # noqa: PLC0415
 
         try:

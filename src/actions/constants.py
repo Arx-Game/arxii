@@ -6,6 +6,10 @@ from django.db import models
 
 from world.character_sheets.types import LifecycleState
 
+#: The one refusal for an action aimed at a character that is not there to be seen, or at a
+#: face that character is not wearing now (#5403). It never names the target.
+CANNOT_SEE_THEM_MESSAGE = "You can't see them from here."
+
 # #2287 — the ghost interlude: a dead character keeps the puppet (spectator
 # perception + OOC/channels) but IC verbs are whitelisted, not blacklisted.
 # ``emit``/``pose`` are further bounded by GhostWindowPrerequisite (death

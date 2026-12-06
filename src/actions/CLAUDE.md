@@ -669,9 +669,23 @@ They do not use the command system, dispatchers, or handlers.
   resolved via `target_resolution.resolve_persona_pk_to_character` (#4030): the persona menu
   dispatches this way, so it works on a masked persona. A persona id is answered only for the
   persona being worn, unless the actor is that character, is staff, or has a `PersonaDiscovery`
-  linking the two (`persona_answers_for`, #5403; the persona menu asks the same function).
-  Every refused target, absent, concealed or an unanswered persona, gets the one message
-  `LOOK_NOT_VISIBLE_MESSAGE`, which never names the target.
+  linking the two (`target_resolution.persona_answers_for`, #5403; the persona menu asks the same
+  function). Every refused target, absent, concealed or an unanswered persona, gets the one message
+  `LOOK_NOT_VISIBLE_MESSAGE` (`actions.constants.CANNOT_SEE_THEM_MESSAGE`), which never names the target.
+  **No action reaches a character through a face not worn now (#5403).** `Action.check_availability`
+  asks `persona_answers_for` for every kwarg named in `Action.persona_target_kwargs` (default
+  `target_persona_id`; `challenge`, `identify`, `sense_mood` and `rally` add an integer `target`,
+  which the persona menu sends as a persona id) and, on a face not worn,
+  refuses with that one line and no other reason. It runs first in `run()`, the persona menu and the
+  availability reads, and `_dispatch_scene_adaptive` asks it too because a round declaration skips
+  `run()`. A new action that takes a persona id needs nothing; one that reads a persona id under
+  another kwarg name adds that name to `persona_target_kwargs`. A resolved character (telnet resolves a
+  typed name first, see `world.scenes.name_search`) is never checked here. Not covered: kwargs that
+  name a role other than "who the action is aimed at" (`persona_id` for the actor's own face,
+  `sender_persona_id`, `holder_persona_id`, `mentor_persona_id`, `tenant_persona_id`,
+  `npc_persona_id`, `invited_by_persona_id`, `on_behalf_of_persona_id`), a missive's `recipient_persona_id` (a letter is addressed to a
+  face, `world.messengers`) and `give`'s `recipient_persona_id`, which checks the worn face itself and
+  answers with its own neutral line.
   **A look at a character with a sheet (#5403)** asks reactions first (`gather_examine_extras`,
   so a cancelled examine rolls nothing), then rolls once where there is something to reveal
   (`forms.services.looks.look_reveal`; a cast sight that is up replaces the roll), composes the

@@ -157,3 +157,37 @@ class ObjectParent:
             looker_state = looker.scene_state if looker else None
             return state.get_display_name(looker_state, **kwargs)
         return super().get_display_name(looker, **kwargs)
+
+    def get_search_result(  # noqa: PLR0913 - mirrors Evennia's signature exactly
+        self: Union[Self, "DefaultObject"],
+        searchdata,
+        attribute_name=None,
+        typeclass=None,
+        candidates=None,
+        exact=False,
+        use_dbref=None,
+        tags=None,
+        **kwargs,
+    ):
+        """Evennia's name search, with a character matched only by the face it wears (#5403).
+
+        Every typed lookup (``look``, any command that resolves a name through ``search``)
+        passes here. A character whose real name the searcher may not know is never found by
+        it, and is found by the name of the persona worn now. Searches by attribute or by
+        dbref are Evennia's own.
+        """
+        results = super().get_search_result(
+            searchdata,
+            attribute_name=attribute_name,
+            typeclass=typeclass,
+            candidates=candidates,
+            exact=exact,
+            use_dbref=use_dbref,
+            tags=tags,
+            **kwargs,
+        )
+        if attribute_name is not None or (isinstance(searchdata, str) and searchdata[:1] == "#"):
+            return results
+        from world.scenes.name_search import narrow_to_worn_names
+
+        return narrow_to_worn_names(self, searchdata, results, candidates=candidates, exact=exact)

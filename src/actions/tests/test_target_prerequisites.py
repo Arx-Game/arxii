@@ -97,6 +97,9 @@ class SuccorFindsAMaskedAllyByPersonaIdTests(django.test.TestCase):
             persona_type=PersonaType.TEMPORARY,
             is_fake_name=True,
         )
+        # The mask is the face the ally wears now; a face not worn is refused (#5403).
+        self.ally_sheet.active_persona = self.mask
+        self.ally_sheet.save(update_fields=["active_persona"])
         self.scene_round = SceneRound.objects.create(
             room=RoomProfileFactory(objectdb=self.room),
             status=RoundStatus.DECLARING,

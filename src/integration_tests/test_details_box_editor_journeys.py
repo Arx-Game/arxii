@@ -87,9 +87,12 @@ class _RookWithATail(JourneyCase):
             return client.get(url, **header)
         return client.post(url, body or {}, format="json", **header)
 
+    # The name Wren types: the face Rook wears now, never his real name under another face.
+    worn_name = "Rook"
+
     def glance(self) -> tuple[list[str], str]:
-        """What Wren is told by ``glance Rook``: its lines, and the text under Oddities."""
-        told = strip_ansi(self.telnet(self.wren, "glance Rook"))
+        """What Wren is told by ``glance`` at the face Rook wears: its lines and Oddities."""
+        told = strip_ansi(self.telnet(self.wren, f"glance {self.worn_name}"))
         self.assertIn("Physical characteristics", told)
         oddities = told.partition("\nOddities\n")[2].partition("\nHealth:")[0]
         return told.splitlines(), oddities
@@ -106,6 +109,8 @@ class _RookWithATail(JourneyCase):
 
 
 class PersonaEditorJourneyTests(_RookWithATail):
+    worn_name = "The Stag"
+
     def setUp(self) -> None:
         super().setUp()
         self.stag = PersonaFactory(

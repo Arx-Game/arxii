@@ -145,7 +145,7 @@ class DisguiseFaceCase(JourneyCase):
         return response.json()
 
     def hobb_looks(self) -> str:
-        return strip_ansi(self.telnet(self.hobb, "look Ysmay"))
+        return strip_ansi(self.telnet(self.hobb, "look Owl Mask"))
 
     def start_scene(self) -> None:
         self.telnet(self.ysmay, "scene start")

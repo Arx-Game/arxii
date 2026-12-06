@@ -20,7 +20,7 @@ way (SILENT).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory, TargetKind
@@ -215,6 +215,9 @@ class SenseMoodAction(Action):
     the obstacle (#5405). SILENT
     to the target in every outcome -- only the actor ever sees a message.
     """
+
+    # The web persona menu sends the face as an integer ``target`` (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = Action.persona_target_kwargs | {"target"}
 
     key: str = "sense_mood"
     name: str = "Sense Mood"

@@ -103,7 +103,7 @@ class _LookCase(JourneyCase):
 
 class GlanceAndLookJourneyTests(_LookCase):
     def test_glance_shows_the_box_and_health_and_look_adds_the_description(self) -> None:
-        glanced = self.told("glance Rook")
+        glanced = self.told("glance Stag Mask")
         self.assertIn("Physical characteristics", glanced)
         self.assertIn(f"Species: {CLAIMED}", glanced)
         self.assertIn("Health: unhurt", glanced)
@@ -112,7 +112,7 @@ class GlanceAndLookJourneyTests(_LookCase):
         self.assertFalse(LookResult.objects.exists())
 
         with force_every_check_outcome(self.failure):
-            looked = self.told("look Rook")
+            looked = self.told("look Stag Mask")
         self.assertIn(f"Species: {CLAIMED}", looked)
         self.assertIn("Description, written by the player", looked)
         self.assertIn(DESCRIPTION, looked)
@@ -122,10 +122,10 @@ class GlanceAndLookJourneyTests(_LookCase):
         SceneFactory(room=self.room)
         seen = f"Species: {CLAIMED} ({REAL})"
         with force_every_check_outcome(self.success):
-            self.assertIn(seen, self.told("look Rook"))
+            self.assertIn(seen, self.told("look Stag Mask"))
         with force_every_check_outcome(self.failure):
-            self.assertIn(seen, self.told("look Rook"))
-        self.assertIn(seen, self.told("glance Rook"))
+            self.assertIn(seen, self.told("look Stag Mask"))
+        self.assertIn(seen, self.told("glance Stag Mask"))
         self.assertEqual(LookResult.objects.count(), 1)
 
         data = self.web(self.wren, "glance", target_persona_id=self.mask.pk).detail.data
@@ -139,10 +139,10 @@ class GlanceAndLookJourneyTests(_LookCase):
         )
         box = DetailsBox.objects.get(persona=self.mask)
         HiddenFeature.objects.create(box=box, marking=marking, how="<how>")
-        self.assertNotIn(MARKING, self.told("glance Rook"))
+        self.assertNotIn(MARKING, self.told("glance Stag Mask"))
 
         with force_every_check_outcome(self.success):
-            self.assertIn(f"Markings: ({MARKING} (neck)).", self.told("look Rook"))
+            self.assertIn(f"Markings: ({MARKING} (neck)).", self.told("look Stag Mask"))
         self.assertEqual(LookResult.objects.count(), 1)
 
         # The web is told which marking was seen through, not left to read the brackets.
@@ -192,15 +192,15 @@ class GlanceAndLookJourneyTests(_LookCase):
         self.rook.equipped_items.invalidate()
 
         with force_every_check_outcome(self.success):
-            self.assertNotIn(SCAR_EYE, self.told("look Rook"))
-        self.assertNotIn(SCAR_EYE, self.told("glance Rook"))
+            self.assertNotIn(SCAR_EYE, self.told("look Stag Mask"))
+        self.assertNotIn(SCAR_EYE, self.told("glance Stag Mask"))
         self.assertIn(SCAR_EYE, strip_ansi(self.telnet(self.rook, "look me")))
 
         worn.delete()
         self.rook.equipped_items.invalidate()
-        self.assertIn(f"Oddities\n{SCAR_EYE}", self.told("glance Rook"))
+        self.assertIn(f"Oddities\n{SCAR_EYE}", self.told("glance Stag Mask"))
         # Under Oddities only: the status line does not print it again.
-        self.assertEqual(self.told("look Rook").count(SCAR_EYE), 1)
+        self.assertEqual(self.told("look Stag Mask").count(SCAR_EYE), 1)
 
 
 class CastSightJourneyTests(_LookCase):
@@ -272,7 +272,7 @@ class CastSightJourneyTests(_LookCase):
         [choice] = before["sights"]
         self.assertEqual(choice["name"], SIGHT_TECHNIQUE)
         self.assertEqual(choice["chips"], [SIGHT_TECHNIQUE])
-        self.assertNotIn(SCAR_SIGHT, self.told("look Rook"))
+        self.assertNotIn(SCAR_SIGHT, self.told("look Stag Mask"))
         rolls = LookResult.objects.count()
 
         cast = self.look_with(choice["technique_id"])
@@ -281,7 +281,7 @@ class CastSightJourneyTests(_LookCase):
         self.assertTrue(cast.data["sight_applied"])
 
         # A glance and the look at the room leave the sight up.
-        self.assertNotIn(SCAR_SIGHT, self.told("glance Rook"))
+        self.assertNotIn(SCAR_SIGHT, self.told("glance Stag Mask"))
         self.told("look")
 
         seen = self.look_on_the_web()["character_look"]
