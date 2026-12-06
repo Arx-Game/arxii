@@ -137,7 +137,8 @@ class APullOnItsOwn(_PullsInTheCellar):
         self.resolve(RecordingRoll(2, 2))
 
         self.assertEqual(self.technique_rolls.extras, [FLAT_BONUS, FLAT_BONUS])
-        self.assertEqual(self.anima(self.ondrelle), 19 - 2 - 2)  # two dodges, 2 each
+        # Two dodges: 2 for the first, and the second this round costs a Minor step more (#5424).
+        self.assertEqual(self.anima(self.ondrelle), 19 - 2 - 3)
 
     def test_it_is_gone_next_round(self) -> None:
         self.pull(self.strand)
