@@ -421,3 +421,29 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertIn("You accept the action against you.", told)
         request.refresh_from_db()
         self.assertNotEqual(request.status, ActionRequestStatus.PENDING)
+
+    # -- behaviour 13: a direct dispatch refuses with the same sentence -------------------
+
+    def test_a_direct_dispatch_of_a_closed_social_action_is_refused_with_the_one_line(
+        self,
+    ) -> None:
+        """Regression for #5412. ``Action.run()`` reads the same settings as the request path.
+
+        Hobb sends Seduce at Ysmay through the web's registry dispatch, which creates no
+        request. Her Romantic group is closed to him, so the action's own prerequisite refuses
+        with the sentence a typed `seduce Ysmay` reads, and then it opens for Wat.
+        """
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+
+        refused = self.web(self.hobb, "seduce", target_persona_id=persona_of(self.ysmay).pk)
+
+        self.assertFalse(refused.detail.success)
+        self.assertEqual(refused.detail.message, NOT_RECEPTIVE_YSMAY)
+        self.assertEqual(self.requests(), 0)
+        refused_for_the_whole_group = self.web(
+            self.hobb, "flirt", target_persona_id=persona_of(self.ysmay).pk
+        )
+        self.assertEqual(refused_for_the_whole_group.detail.message, NOT_RECEPTIVE_YSMAY)
+        # Wat is on her whitelist, so the same dispatch is not refused for him.
+        admitted = self.web(self.wat, "seduce", target_persona_id=persona_of(self.ysmay).pk)
+        self.assertNotEqual(admitted.detail.message, NOT_RECEPTIVE_YSMAY)

@@ -18,6 +18,7 @@ NOT_HOLDING_MESSAGE = "You aren't holding that."
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from actions.base import Action
     from world.areas.models import Area
     from world.scenes.models import Scene
 
@@ -878,6 +879,50 @@ class LeverageHeldPrerequisite(Prerequisite):
         if has_leverage(holder_sheet=actor_sheet, subject_sheet=target_persona.character_sheet):
             return True, ""
         return False, "You hold no leverage over them."
+
+
+@dataclass
+class SocialConsentPrerequisite(Prerequisite):
+    """A social action is refused when the named target's settings close it to the actor (#5412).
+
+    Reads ``target_persona_id`` from the kwargs-via-context convention and asks the same
+    decision the request service asks, so ``Action.run()`` refuses a closed social action with
+    the same sentence the request path does (ADR-4030). It passes when no target is named: a
+    check with no one to aim at has no settings to read. ``action`` is the social action this
+    prerequisite belongs to, which knows its own template.
+    """
+
+    action: Action
+
+    def is_met(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict | None = None,
+    ) -> tuple[bool, str]:
+        from world.scenes.action_services import (  # noqa: PLC0415
+            not_receptive_refusal,
+            social_action_closed_to_sender,
+        )
+        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+        target_persona_id = (context or {}).get("kwargs", {}).get("target_persona_id")
+        actor_sheet = resolve_actor_sheet(actor)
+        if target_persona_id is None or actor_sheet is None:
+            return True, ""
+        target_persona = (
+            Persona.objects.filter(pk=target_persona_id).select_related("character_sheet").first()
+        )
+        if target_persona is None:
+            return True, ""
+        if social_action_closed_to_sender(
+            initiator_persona=active_persona_for_sheet(actor_sheet),
+            target_persona=target_persona,
+            action_template=self.action.resolve_action_template(),
+        ):
+            return False, not_receptive_refusal(target_persona)
+        return True, ""
 
 
 def _is_visible_to(actor, target) -> bool:
