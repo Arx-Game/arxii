@@ -154,8 +154,9 @@ class ReconcileSunlightExposureTest(TestCase):
         ):
             reconcile_sunlight_exposure(char, room=MagicMock())
         expected = sun_severity(SunSensitivity.BANE, _exposure())
-        ac.assert_called_once_with(char, self.template, severity=1)
-        adv.assert_called_once_with(applied, expected - 1)
+        # The sun's severity is mirrored exactly, so a card's build rate is left out (#5381).
+        ac.assert_called_once_with(char, self.template, severity=1, apply_build_rate=False)
+        adv.assert_called_once_with(applied, expected - 1, apply_build_rate=False)
 
     def test_severity_delta_advances_existing_instance(self):
         char = self._char()
@@ -179,7 +180,7 @@ class ReconcileSunlightExposureTest(TestCase):
         ):
             reconcile_sunlight_exposure(char, room=MagicMock())
         expected = sun_severity(SunSensitivity.BANE, _exposure())
-        adv.assert_called_once_with(instance, expected - 2)
+        adv.assert_called_once_with(instance, expected - 2, apply_build_rate=False)
 
     def test_severity_delta_decays_existing_instance(self):
         char = self._char()
@@ -275,4 +276,4 @@ class ReconcileSunlightExposureTest(TestCase):
             patch("world.species.services.ensure_round_for_acute_condition"),
         ):
             reconcile_sunlight_exposure(char, room=MagicMock())
-        adv.assert_called_once_with(instance, base_target + 2 - 5)
+        adv.assert_called_once_with(instance, base_target + 2 - 5, apply_build_rate=False)

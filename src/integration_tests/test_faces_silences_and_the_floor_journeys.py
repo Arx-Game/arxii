@@ -135,7 +135,9 @@ class WearingAnotherFace(JourneyCase):
         self.assertIn("Guise bio for The Grey Lady:", told)
         self.assertIn("Concept: A widow of means", told)
         self.assertIn("Quote: Grief is a long road", told)
-        self.assertIn("Fear: (unset)", told)
+        # The three Actor's Sheet answers (never do, protect, fear) left with #5381.
+        self.assertIn("Background: (unset)", told)
+        self.assertNotIn("Fear:", told)
 
         told = self.telnet(self.ysmay, "persona profile Ysmay concept=Not a cover")
         self.assertIn(

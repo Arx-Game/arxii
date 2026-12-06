@@ -215,6 +215,10 @@ class ARollAboutAGoalAndALike(_TheLanternWithEntries):
     def test_a_roll_in_an_ephemeral_scene_uses_the_days_bonus_too(self) -> None:
         # The owner, 2026-12-06: "we need to care about it being used, even if the
         # interaction is not recorded."
+        # An ephemeral scene can be held only in a room that is not publicly listed.
+        profile = self.room.room_profile
+        profile.is_public = False
+        profile.save(update_fields=["is_public"])
         self.scene.privacy_mode = ScenePrivacyMode.EPHEMERAL
         self.scene.save()
         plain = self.roll("Success")
