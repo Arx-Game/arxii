@@ -1,5 +1,7 @@
 """Django admin configuration for personality quirks and reveries (#5381)."""
 
+from typing import Any
+
 from django.contrib import admin
 from django.db.models import QuerySet
 from django.http import HttpRequest
@@ -13,6 +15,7 @@ from world.quirks.models import (
     TaggedCheck,
 )
 from world.quirks.readers import records_staff_may_read
+from world.secrets.entry_visibility import sync_rumor_secret
 
 
 @admin.register(Quirk)
@@ -37,6 +40,11 @@ class QuirkAdmin(admin.ModelAdmin):
     list_select_related = ["character"]
     raw_id_fields = ["character"]
     readonly_fields = ["visibility", "is_shareable", "public_reach", "rumor_secret"]
+
+    def save_model(self, request: HttpRequest, obj: Quirk, form: Any, change: bool) -> None:
+        """Save, then rewrite a rumor's secret so it repeats the words just saved (call 94)."""
+        super().save_model(request, obj, form, change)
+        sync_rumor_secret(obj)
 
 
 @admin.register(QuirkJournalLink)

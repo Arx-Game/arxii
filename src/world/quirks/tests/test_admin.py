@@ -4,17 +4,25 @@ The rule for which records staff read is call 89: "A VERY_PRIVATE interaction is
 so its record is kept, for the player alone (not staff)."
 """
 
-from django.test import TestCase
+from django.contrib import admin
+from django.test import RequestFactory, TestCase, tag
 from django.urls import reverse
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.goals.factories import CharacterGoalFactory
+from world.goals.models import CharacterGoal
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory, TaggedCheckFactory
-from world.quirks.models import TaggedCheck
+from world.quirks.models import Quirk, TaggedCheck
+from world.quirks.services import create_quirk
+from world.quirks.tests.test_services import QuirkCase, rumor_at
 from world.scenes.constants import InteractionVisibility
 from world.scenes.factories import InteractionFactory, PersonaFactory, SceneFactory
+from world.secrets.constants import SecretLevel
+from world.secrets.entry_visibility import set_entry_visibility
+from world.secrets.models import Secret
 
 CHANGELIST = reverse("admin:arxii_taggedcheck_changelist")
 
@@ -103,3 +111,36 @@ class TaggedCheckAdminTests(TestCase):
         self.assertEqual((add.status_code, edit.status_code, delete.status_code), (403, 403, 403))
         self.rolled.refresh_from_db()
         self.assertEqual(self.rolled.note, "She did not flinch.")
+
+
+@tag("regression")
+class AdminEditOfARumorEntry(QuirkCase):
+    """Regression for #5381. A staff edit of a rumor entry's words rewrites the secret's
+    copy of them, as a player's edit does (call 94)."""
+
+    def _save_in_admin(self, entry: Quirk | CharacterGoal, **changes: str) -> None:
+        for field, value in changes.items():
+            setattr(entry, field, value)
+        entry_admin = admin.site._registry[type(entry)]
+        request = RequestFactory().post("/")
+        entry_admin.save_model(request, entry, form=None, change=True)
+
+    def test_a_quirk_saved_in_the_admin_keeps_its_rumor_in_step(self) -> None:
+        quirk = create_quirk(character=self.sheet, kind=QuirkKind.LIKE, name="Fine wine")
+        set_entry_visibility(quirk, rumor_at(SecretLevel.UNCOMMON_KNOWLEDGE))
+
+        self._save_in_admin(quirk, name="Old brandy", description="Never watered.")
+
+        assert Secret.objects.get(pk=quirk.rumor_secret_id).content == (
+            f"{self.name}: Old brandy. Never watered."
+        )
+
+    def test_a_goal_saved_in_the_admin_keeps_its_rumor_in_step(self) -> None:
+        goal = CharacterGoalFactory(character=self.sheet, ordinal=1, title="Keep the door")
+        set_entry_visibility(goal, rumor_at(SecretLevel.UNCOMMON_KNOWLEDGE))
+
+        self._save_in_admin(goal, title="Bar the door", description="Nobody passes.")
+
+        assert Secret.objects.get(pk=goal.rumor_secret_id).content == (
+            f"{self.name}: Bar the door. Nobody passes."
+        )
