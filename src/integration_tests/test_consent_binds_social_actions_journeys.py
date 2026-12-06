@@ -405,6 +405,167 @@ class ConsentBindsSocialActions(JourneyCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
+    # -- behaviour 11: the face worn decides, never the persona id the client names -------
+
+    def listed_for(self, viewer, persona: Persona) -> set[str]:
+        """The scene action names ``viewer``'s menu lists for the persona id it names."""
+        url = f"/api/actions/characters/{viewer.pk}/personas/{persona.pk}/menu/"
+        response = self.api(self.account_of(viewer)).get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return {row["display_name"] for row in response.json()["scene_actions"]}
+
+    def _wears(self, character, face_name: str) -> Persona:
+        """``character`` switches to a face it already owns, and the game confirms it."""
+        told = self.telnet(character, f"persona {face_name}")
+        self.assertIn(face_name, told)
+        face = Persona.objects.get(character_sheet=sheet_of(character), name=face_name)
+        sheet_of(character).refresh_from_db()
+        self.assertEqual(sheet_of(character).active_persona_id, face.pk)
+        return face
+
+    def test_naming_her_own_face_while_she_wears_a_mask_reads_as_a_stranger(self) -> None:
+        """Regression for #5412. The mask she wears decides, not the persona id Hobb names.
+
+        Hobb is on Ysmay's Romantic whitelist and she wears a mask he has not seen through. A
+        client can name her primary persona's id whatever she wears. If her lists answered
+        that id, the answer would tell Hobb the mask is Ysmay, so on the menu, on the request
+        endpoint and on a direct dispatch he reads exactly what Wat, a stranger, reads.
+        """
+        self.telnet(self.ysmay, "consent category romantic=whitelist")
+        self.telnet(self.ysmay, "consent whitelist add Hobb to romantic")
+        self._ysmay_in_a_mask()
+        own_face = persona_of(self.ysmay)
+
+        hobb_menu = self.listed_for(self.hobb, own_face)
+        wat_menu = self.listed_for(self.wat, own_face)
+        hobb_post = self.post_request(self.hobb, own_face, "flirt")
+        wat_post = self.post_request(self.wat, own_face, "flirt")
+        hobb_dispatch = self.web(self.hobb, "flirt", target_persona_id=own_face.pk)
+        wat_dispatch = self.web(self.wat, "flirt", target_persona_id=own_face.pk)
+
+        self.assertLessEqual({"Intimidate", "Persuade"} | GENERAL_ACTIONS, hobb_menu)
+        self.assertNotIn("Flirt", hobb_menu)
+        self.assertNotIn("Seduce", hobb_menu)
+        self.assertEqual(hobb_menu, wat_menu)
+        self.assertEqual(hobb_post.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(hobb_post.json(), {"detail": [NOT_RECEPTIVE_YSMAY]})
+        self.assertEqual(hobb_post.json(), wat_post.json())
+        self.assertEqual(hobb_dispatch.detail.message, NOT_RECEPTIVE_YSMAY)
+        self.assertEqual(hobb_dispatch.detail.message, wat_dispatch.detail.message)
+        self.assertEqual(self.requests(), 0)
+
+    def test_naming_a_mask_she_is_not_wearing_does_not_get_past_her_blacklist(self) -> None:
+        """Regression for #5412. Wat is blacklisted and names a mask Ysmay owns and is not in.
+
+        Ysmay is barefaced, so nothing hides her from Wat and her blacklist binds him. The
+        refusal names the persona as he addressed it. Hobb, whom she has not listed, is
+        admitted through the same id, so the refusal comes from the list.
+        """
+        self.telnet(self.ysmay, "consent category romantic=everyone")
+        self.telnet(self.ysmay, "consent blacklist add Wat to romantic")
+        mask = self._ysmay_in_a_mask()
+        self._wears(self.ysmay, "Ysmay")
+
+        listed = self.listed_for(self.wat, mask)
+        response = self.post_request(self.wat, mask, "flirt")
+        dispatch = self.web(self.wat, "flirt", target_persona_id=mask.pk)
+
+        self.assertLessEqual({"Intimidate", "Persuade"} | GENERAL_ACTIONS, listed)
+        self.assertNotIn("Flirt", listed)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json(), {"detail": ["Owl Mask is not receptive."]})
+        self.assertEqual(dispatch.detail.message, "Owl Mask is not receptive.")
+        self.assertEqual(self.requests(), 0)
+        self.assertIn("Flirt", self.listed_for(self.hobb, mask))
+        admitted = self.post_request(self.hobb, mask, "flirt")
+        self.assertEqual(admitted.status_code, status.HTTP_201_CREATED)
+
+    def test_a_blacklisted_sender_in_a_mask_is_admitted_where_everyone_is(self) -> None:
+        """Regression for #5412. A disguise on the sender hides him from her blacklist too.
+
+        Barefaced, Wat is refused. Under a mask Ysmay has not seen through he is a stranger,
+        and Romantic is open to everyone, so his Flirt reaches her and she is asked.
+        """
+        self.telnet(self.ysmay, "consent category romantic=everyone")
+        self.telnet(self.ysmay, "consent blacklist add Wat to romantic")
+        self.assertEqual(self.telnet(self.wat, "flirt Ysmay").strip(), NOT_RECEPTIVE_YSMAY)
+        self.telnet(self.wat, "persona mask Fox Mask")
+
+        told = self.telnet(self.wat, "flirt Ysmay")
+
+        self.assertRegex(
+            told, r"You move to flirt Ysmay\. Awaiting their response \(request #\d+\)\."
+        )
+        request = SceneActionRequest.objects.get()
+        self.assertEqual(request.status, ActionRequestStatus.PENDING)
+        self.assertEqual(request.initiator_persona.name, "Fox Mask")
+
+    def test_a_whitelisted_sender_in_a_mask_is_refused_like_a_stranger(self) -> None:
+        """Regression for #5412. Wat is on her whitelist, and under a mask the list is not read."""
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+        self.telnet(self.wat, "persona mask Fox Mask")
+
+        told = self.telnet(self.wat, "flirt Ysmay")
+        stranger_told = self.telnet(self.hobb, "flirt Ysmay")
+
+        self.assertEqual(told.strip(), NOT_RECEPTIVE_YSMAY)
+        self.assertEqual(told, stranger_told)
+        self.assertEqual(self.requests(), 0)
+        # Barefaced again, her whitelist admits him: the mask was what refused him.
+        self._wears(self.wat, "Wat")
+        self.assertRegex(
+            self.telnet(self.wat, "flirt Ysmay"),
+            r"You move to flirt Ysmay\. Awaiting their response \(request #\d+\)\.",
+        )
+
+    def test_a_friends_named_alter_ego_is_refused_like_a_stranger(self) -> None:
+        """Regression for #5412. A named alter ego hides its owner as a mask does.
+
+        Ysmay's Romantic group is friends-only and Hobb is her friend. If his alter ego's Flirt
+        went through, Ysmay would learn that a friend of hers plays the Grey Pilgrim. So the
+        alter ego reads what Wat, a stranger, reads, and Hobb's own face is admitted.
+        """
+        self.telnet(self.ysmay, "friend Hobb")
+        self.telnet(self.ysmay, "consent category romantic=friends")
+        self.telnet(self.hobb, "persona create Grey Pilgrim")
+        self._wears(self.hobb, "Grey Pilgrim")
+
+        told = self.telnet(self.hobb, "flirt Ysmay")
+        stranger_told = self.telnet(self.wat, "flirt Ysmay")
+
+        self.assertEqual(told.strip(), NOT_RECEPTIVE_YSMAY)
+        self.assertEqual(told, stranger_told)
+        self.assertEqual(self.requests(), 0)
+        self._wears(self.hobb, "Hobb")
+        self.assertRegex(
+            self.telnet(self.hobb, "flirt Ysmay"),
+            r"You move to flirt Ysmay\. Awaiting their response \(request #\d+\)\.",
+        )
+
+    def test_a_whitelisted_friend_is_a_stranger_to_her_named_alter_ego(self) -> None:
+        """Regression for #5412. Hobb is on her whitelist and she acts as a named alter ego.
+
+        An alter ego's tie to its owner stays hidden. If her whitelist admitted Hobb at Lady
+        Grey, he would learn that Lady Grey is Ysmay, so he reads what a stranger reads.
+        """
+        self.telnet(self.ysmay, "consent category romantic=whitelist")
+        self.telnet(self.ysmay, "consent whitelist add Hobb to romantic")
+        self.telnet(self.ysmay, "persona create Lady Grey")
+        alter_ego = self._wears(self.ysmay, "Lady Grey")
+
+        hobb_menu = self.listed_for(self.hobb, alter_ego)
+        wat_menu = self.listed_for(self.wat, alter_ego)
+        hobb_post = self.post_request(self.hobb, alter_ego, "flirt")
+        wat_post = self.post_request(self.wat, alter_ego, "flirt")
+
+        self.assertLessEqual({"Intimidate", "Persuade"} | GENERAL_ACTIONS, hobb_menu)
+        self.assertNotIn("Flirt", hobb_menu)
+        self.assertEqual(hobb_menu, wat_menu)
+        self.assertEqual(hobb_post.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(hobb_post.json(), {"detail": ["Lady Grey is not receptive."]})
+        self.assertEqual(hobb_post.json(), wat_post.json())
+        self.assertEqual(self.requests(), 0)
+
     # -- behaviour 12: an admitted sender still waits for the target ----------------------
 
     def test_an_admitted_sender_waits_for_the_target_who_then_answers(self) -> None:
