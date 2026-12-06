@@ -4,17 +4,17 @@ Every mode a player can set (everyone, whitelist, all-but-blacklist, friends, ri
 the category's default) and the master switch are typed and then tried, through
 ``consent ...`` and ``carry_body``, in ``integration_tests/test_membership_and_consent_journeys.py``
 (``KeepingHandsOffHerBody``). What stays here: the branches for an actor with no tenure
-(a general-visibility probe, which no player types), and the query budget of the batched
-exclusion sweep, which no reply reads back.
+(a general-visibility probe, which no player types), and the query budget of the decision the
+persona menu asks for every social template at once, which no reply reads back.
 """
 
 from __future__ import annotations
 
 import django.test
-from evennia.objects.models import ObjectDB
 
-from actions.player_interface import _social_consent_exclusions, _tenure_blocks_actor
-from evennia_extensions.factories import ObjectDBFactory
+from actions.constants import ActionCategory
+from actions.factories import ActionTemplateFactory
+from actions.player_interface import _tenure_blocks_actor
 from world.character_sheets.factories import CharacterSheetFactory
 from world.consent.constants import ConsentMode
 from world.consent.factories import (
@@ -22,8 +22,8 @@ from world.consent.factories import (
     SocialConsentCategoryRuleFactory,
     SocialConsentPreferenceFactory,
 )
-from world.roster.factories import RosterEntryFactory, RosterTenureFactory
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.roster.factories import RosterTenureFactory, grant_test_tenure
+from world.scenes.action_services import social_actions_closed_to_sender
 
 
 class TenureBlocksUnknownActorTests(django.test.TestCase):
@@ -60,68 +60,61 @@ class TenureBlocksUnknownActorTests(django.test.TestCase):
         self.assertTrue(_tenure_blocks_actor(tenure, None, cat))
 
 
-class SocialConsentExclusionsQueryBudgetTest(django.test.TestCase):
-    """Pin the batched query budget for the exclusion sweep (#1248).
+class ClosedSocialActionsQueryBudgetTest(django.test.TestCase):
+    """Pin the query budget of the social-action decision the persona menu asks (#1248, #5412).
 
-    The sweep must batch its preference / category-rule / whitelist lookups so the
-    query count is **constant in the number of scene participants** -- not the
-    per-tenure fan-out it replaced. The scaling assertion is the real guard: adding
-    non-blocking participants must not add queries.
+    The menu asks about every social template at once, so the settings must be read once per
+    consent group and not once per template. The scaling assertion is the real guard: more
+    templates in the same group must not add queries.
     """
 
-    def _build_scene(self, num_targets: int, category: object):
-        """Build a fresh scene: one actor + *num_targets* non-blocking targets.
-
-        Every target opts into an EVERYONE rule for *category* (master on), so the
-        sweep resolves them as allowed and never walks the persona-id path -- keeping
-        the measured budget purely the batched loads, independent of target count.
-        """
-        room = ObjectDBFactory(db_key=f"BudgetRoom{num_targets}")
-
-        actor_sheet = CharacterSheetFactory()
-        actor_char = actor_sheet.character
-        ObjectDB.objects.filter(pk=actor_char.pk).update(db_location=room)
-        actor_char.db_location = room
-        actor_entry = RosterEntryFactory(character_sheet=actor_sheet)
-        actor_tenure = RosterTenureFactory(roster_entry=actor_entry, end_date=None)
-
-        scene = SceneFactory(room=room, is_active=True)
-        SceneParticipationFactory(scene=scene, account=actor_tenure.player_data.account)
-
-        for _ in range(num_targets):
-            target_sheet = CharacterSheetFactory()
-            target_entry = RosterEntryFactory(character_sheet=target_sheet)
-            target_tenure = RosterTenureFactory(roster_entry=target_entry, end_date=None)
-            SceneParticipationFactory(scene=scene, account=target_tenure.player_data.account)
-            pref = SocialConsentPreferenceFactory(tenure=target_tenure, allow_social_actions=True)
-            SocialConsentCategoryRuleFactory(
-                preference=pref, category=category, mode=ConsentMode.EVERYONE
+    def _templates(self, count: int, category: object) -> list:
+        return [
+            ActionTemplateFactory(
+                name=f"Budget Action {category.pk}-{count}-{index}",
+                category=ActionCategory.SOCIAL,
+                consent_category=category,
             )
+            for index in range(count)
+        ]
 
-        return actor_char
-
-    def _sweep_query_count(self, actor_char, category) -> int:
+    def _query_count(self, sender, target, templates) -> int:
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
 
         with CaptureQueriesContext(connection) as ctx:
-            _social_consent_exclusions(actor_char, category)
+            social_actions_closed_to_sender(
+                initiator_persona=sender,
+                target_persona=target,
+                action_templates=templates,
+            )
         return len(ctx.captured_queries)
 
-    def test_query_count_is_constant_in_participant_count(self) -> None:
-        """Adding non-blocking participants must not add queries (no per-tenure fan-out)."""
+    def test_query_count_is_constant_in_the_number_of_templates_in_a_group(self) -> None:
+        """More templates in one consent group must not add queries (no per-template read)."""
         category = SocialConsentCategoryFactory()
+        sender_sheet = CharacterSheetFactory()
+        target_sheet = CharacterSheetFactory()
+        grant_test_tenure(sender_sheet)
+        target_tenure = grant_test_tenure(target_sheet)
+        SocialConsentCategoryRuleFactory(
+            preference=SocialConsentPreferenceFactory(tenure=target_tenure),
+            category=category,
+            mode=ConsentMode.ALLOWLIST,
+        )
+        sender, target = sender_sheet.primary_persona, target_sheet.primary_persona
 
-        # Warm process-global caches (content types, etc.) so neither measured run pays
-        # a one-off cost the other doesn't.
-        self._sweep_query_count(self._build_scene(1, category), category)
+        # Warm process-global caches so neither measured run pays a one-off cost.
+        self._query_count(sender, target, self._templates(1, category))
 
-        small = self._sweep_query_count(self._build_scene(2, category), category)
-        large = self._sweep_query_count(self._build_scene(8, category), category)
+        small_templates = self._templates(2, category)
+        large_templates = self._templates(8, category)
+        small = self._query_count(sender, target, small_templates)
+        large = self._query_count(sender, target, large_templates)
 
         self.assertEqual(
             small,
             large,
-            f"Sweep query count must not scale with participants "
-            f"(2 targets: {small}, 8 targets: {large}) -- per-tenure fan-out regressed.",
+            f"Decision query count must not scale with templates "
+            f"(2 templates: {small}, 8 templates: {large}) -- a per-template read regressed.",
         )

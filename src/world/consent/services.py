@@ -135,16 +135,15 @@ def decide_consent_block(  # noqa: PLR0913 — keyword-only signal flags, one pe
 ) -> bool:
     """Per-category consent decision, given a pref exists with the master switch on.
 
-    Shared by the public :func:`consent_blocks_targeting` and the batched
-    ``actions.player_interface._consent_excluded_persona_ids`` so the mode logic lives
-    in one place (#1909 — moved here from ``actions/player_interface.py``). Returns
+    The mode logic of the public :func:`consent_blocks_targeting`, kept in one place
+    (#1909 — moved here from ``actions/player_interface.py``). Returns
     ``True`` when the actor is *blocked* from targeting the owner in this category.
 
     - ``None`` / ``EVERYONE`` → never blocked (default allow).
     - ``ALL_BUT_BLACKLIST`` → blocked only when the actor is on the blacklist; an unknown
       actor (general-visibility probe) is allowed. :func:`consent_outcome` refuses a
       blacklisted actor in every mode before this decision runs (#5412), so there the
-      ``blacklisted`` flag is always false; the batched picker sweep still passes it.
+      ``blacklisted`` flag is always false.
     - ``FRIENDS_WHITELIST`` → allowed only for an OOC friend or a whitelisted actor;
       everyone else — including an unknown actor — is blocked.
     - ``RIVALS`` → allowed only for a declared *mutual* rival or a whitelisted actor;
@@ -228,8 +227,9 @@ def consent_outcome(
     on the chain (a whitelist on a parent admits the actor for its children too);
     friendship/rivalry are category-independent. An absent preference row is NOT auto-allow:
     it still resolves to the category's default (only the ``allow_social_actions`` master
-    switch is unique to the preference row). The scene-wide picker sweep batches the same
-    decision in ``actions.player_interface._consent_excluded_persona_ids``.
+    switch is unique to the preference row). The social-action refusal, the action's
+    prerequisite and the persona menu ask it through
+    ``world.scenes.action_services.social_actions_closed_to_sender`` (#5412).
 
     A known actor with a blacklist row on the chain is refused first, in every mode, ahead of
     the whitelist and friendship (#5412). An unknown actor (no tenure) is never on a list, so

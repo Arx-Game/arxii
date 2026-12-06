@@ -619,9 +619,12 @@ def social_actions_closed_to_sender(
 
     - a template that is not a social template is never closed;
     - a target that is not a player character has no settings, so nothing is closed;
-    - a Story NPC sender is not refused in a group that players cannot refuse from NPCs: the
-      player character resists such an action and may not decline it (ADR-4418);
-    - a block or an IC mute between the two closes the template;
+    - a contested social template with no consent group is closed, the same case
+      ``_refuse_untagged_action_on_pc`` refuses on a request;
+    - a block or an IC mute between the two closes the template, whoever sends it;
+    - a Story NPC sender is not refused by consent settings in a group that players cannot
+      refuse from NPCs: the player character resists such an action and may not decline it
+      (ADR-4418);
     - otherwise the target's consent settings decide. When a disguise stands between the two
       (the target's persona hides its owner and the sender has not seen through it, or the
       sender's does and the target has not), the sender is read as a stranger: the decision is
@@ -650,15 +653,25 @@ def social_actions_closed_to_sender(
     )
     sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
     templates_by_group: dict[int | None, list[ActionTemplate]] = {}
-    for template in social:
-        templates_by_group.setdefault(template.consent_category_id, []).append(template)
     closed: set[int] = set()
+    for template in social:
+        if template.consent_category_id is None and is_contested_social_template(template):
+            # No group puts no setting in front of the action, so the request path refuses it
+            # against a player character (``_refuse_untagged_action_on_pc``); the menu must not
+            # offer it either.
+            closed.add(template.pk)
+            continue
+        templates_by_group.setdefault(template.consent_category_id, []).append(template)
     for group_templates in templates_by_group.values():
         category = group_templates[0].consent_category
-        if category is not None and sender_is_story_npc and not category.is_refusable_from_npcs():
-            continue
-        if blocked or consent_blocks_targeting(
-            owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
+        skips_consent = (
+            category is not None and sender_is_story_npc and not category.is_refusable_from_npcs()
+        )
+        if blocked or (
+            not skips_consent
+            and consent_blocks_targeting(
+                owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
+            )
         ):
             closed.update(template.pk for template in group_templates)
     return closed

@@ -15,7 +15,6 @@ from rest_framework import status
 from actions.constants import ActionCategory, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from actions.models import ActionTemplate
-from actions.player_interface import get_player_actions
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
 from world.consent.models import SocialConsentBlacklist
@@ -50,10 +49,13 @@ class SeduceFollowsHerConsentSettings(JourneyCase):
         ensure_social_action_templates()
         seed_social_consent_categories()
 
-    def _excluded_for(self, actor, action_name: str) -> list[int]:
-        """The persona ids the actor's list of targets leaves out for the named action."""
-        action = next(a for a in get_player_actions(actor) if a.display_name == action_name)
-        return sorted(action.target_spec.filters.excluded_persona_ids)
+    def _listed_for(self, viewer, target) -> set[str]:
+        """The names of the scene actions ``viewer``'s persona menu for ``target`` lists."""
+        response = self.api(self.account_of(viewer)).get(
+            f"/api/actions/characters/{viewer.pk}/personas/{persona_of(target).pk}/menu/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return {row["display_name"] for row in response.json()["scene_actions"]}
 
     def _clear_seduces_group(self) -> None:
         """Seduce as production held it before #5412: a template in no consent group."""
@@ -117,13 +119,14 @@ class SeduceFollowsHerConsentSettings(JourneyCase):
         self.assertIn("You move to seduce Tam.", told)
         self.assertNotIn(NOT_YET_LINE, told)
 
-    def test_a_template_with_no_group_lists_no_player_character_but_still_lists_an_npc(
+    def test_a_template_with_no_group_is_absent_from_the_menu_for_a_player_character(
         self,
     ) -> None:
-        """Regression for #5412. With no group Hobb's list leaves out Ysmay, not a played NPC.
+        """Regression for #5412. With no group Hobb's menu leaves out Ysmay's, not a played NPC's.
 
-        The template has no registry action of its own, which is the shape whose list
-        carries consent exclusions (Seduce and Flirt carry fixed filters instead).
+        The template has no registry action of its own, the shape the menu lists from the
+        scene's actions. The request path refuses it against a player character (above), so the
+        menu does not offer it.
         """
         ActionTemplateFactory(
             name="Wooing",
@@ -136,7 +139,5 @@ class SeduceFollowsHerConsentSettings(JourneyCase):
         tam.sheet_data.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
         SceneParticipationFactory(scene=self.scene, account=self.account_of(tam))
 
-        excluded = self._excluded_for(self.hobb, "Wooing")
-
-        self.assertIn(persona_of(self.ysmay).pk, excluded)
-        self.assertNotIn(persona_of(tam).pk, excluded)
+        self.assertNotIn("Wooing", self._listed_for(self.hobb, self.ysmay))
+        self.assertIn("Wooing", self._listed_for(self.hobb, tam))

@@ -5,9 +5,10 @@ between these two (player, persona) sides?" Block is mutual — it hides each si
 and keyed on PlayerData (account), so it follows the *person* across re-rosters.
 
 Slice 1 added resolution + lifecycle; slice 2 wired the **profile gate**
-(``sheet_blocked_for_viewer``); slice 3 wired the **scene target picker**
-(``actions.player_interface._block_excluded_persona_ids``); slice 4 wired **feed visibility**
-(``hidden_persona_ids_for_viewer`` → the interaction feed excludes the blocked party's content).
+(``sheet_blocked_for_viewer``); slice 3 wired the **scene target picker**, since replaced by
+``social_control_excluded_target_ids`` read in the social-action refusal (#5412); slice 4 wired
+**feed visibility** (``hidden_persona_ids_for_viewer`` → the interaction feed excludes the blocked
+party's content).
 The Mute sibling, the awareness/flag + generic "Character Has You Blocked" surface, and the cron
 job remain follow-up slices.
 """
