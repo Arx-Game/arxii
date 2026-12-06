@@ -13,12 +13,15 @@ from integration_tests.test_boss_fight_scenario_journeys import BossFightScenari
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.factories import CombatPullFactory, CombatPullResolvedEffectFactory
-from world.combat.models import CombatParticipant
+from world.combat.models import CombatOpponent, CombatParticipant
+from world.combat.services import begin_declaration_phase, resolve_round
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition
+from world.fatigue.constants import EffortLevel
 from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget
 from world.magic.factories import ThreadPullEffectFactory
+from world.magic.models import CharacterTechnique, Technique
 from world.magic.services import survivability_save_baselines
 from world.traits.models import CheckOutcome
 
@@ -29,6 +32,54 @@ PULLED_KNOCKOUT = 2
 
 
 class BossFightBugRegressions(BossFightScenarioCase):
+    # -- what a player does, through the seams a player reaches -----------------
+
+    def known_technique(self, character, *, effect_type_id: int) -> Technique:
+        """The technique of that effect type the character knows."""
+        return CharacterTechnique.objects.get(
+            character=character.sheet_data, technique__effect_type_id=effect_type_id
+        ).technique
+
+    def declare_technique(self, character, technique: Technique, opponent: CombatOpponent):
+        """Declare ``technique`` at ``opponent`` the way the web client does: through the
+        action dispatch endpoint of the player's own account."""
+        response = self.api(self.account_of(character)).post(
+            f"/api/actions/characters/{character.pk}/dispatch/",
+            {
+                "ref": {
+                    "backend": "combat",
+                    "technique_id": technique.pk,
+                    "action_slot": "focused",
+                },
+                "kwargs": {
+                    "effort_level": EffortLevel.MEDIUM,
+                    "focused_opponent_target_id": opponent.pk,
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def declare_combo_round(self) -> None:
+        """The caster and the evasion tank each declare their combo slot's technique at the
+        boss, then chain it into the combo."""
+        boss = self.boss()
+        combo = self.combo()
+        pairs = []
+        for slot in combo.slots.order_by("slot_number"):
+            character = self.caster() if slot.slot_number == 1 else self.tank("evasion")
+            technique = self.known_technique(character, effect_type_id=slot.required_action_type_id)
+            self.declare_technique(character, technique, boss)
+            pairs.append(character)
+        for character in pairs:
+            result = self.web(character, "combat_combo", combo_id=combo.pk)
+            self.assertTrue(result.detail.success, result.detail.message)
+
+    def resolve_with(self, outcome_name: str) -> None:
+        """Resolve the open round with every roll landing as ``outcome_name``."""
+        with force_every_check_outcome(CheckOutcome.objects.get(name=outcome_name)):
+            resolve_round(self.encounter())
+
     @tag("regression")
     def test_regression_thread_saves(self) -> None:
         """Regression for #5424. A thread's passive and pulled vital bonuses reach the
@@ -116,3 +167,23 @@ class BossFightBugRegressions(BossFightScenarioCase):
             ConditionInstance.objects.filter(target=boss.objectdb, condition=template).exists()
         )
         self.assertFalse(on_player.success, "A player's own resist roll no longer rolls.")
+
+    @tag("regression")
+    def test_regression_combo_bonus_needs_a_hit(self) -> None:
+        """Regression for #5424. A combo's bonus damage lands only when the attack lands.
+
+        Round 1: the caster and the evasion tank chain their techniques into the combo and
+        every roll is a Failure, so both attacks miss; the boss loses nothing. Round 2: the
+        same chain with every roll a Success; the bonus lands on each attack and bypasses
+        the boss's soak.
+        """
+        self.open_fight()
+        self.declare_combo_round()
+        self.resolve_with("Failure")
+        self.assertEqual(self.boss().health, 100, "The combo's bonus damage landed on a miss.")
+
+        begin_declaration_phase(self.encounter())
+        self.declare_combo_round()
+        self.resolve_with("Success")
+        bonus = self.combo().bonus_damage
+        self.assertLessEqual(self.boss().health, 100 - 2 * bonus)

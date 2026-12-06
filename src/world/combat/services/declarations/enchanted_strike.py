@@ -486,6 +486,7 @@ def resolve_enchanted_strike(
         finish_strike,
         land_strike,
     )
+    from world.combat.services.techniques.intensity import is_miss  # noqa: PLC0415
     from world.combat.services.techniques.technique_targets import (  # noqa: PLC0415
         _build_affected_targets,
         _resolve_primary_target_sheet,
@@ -557,8 +558,9 @@ def resolve_enchanted_strike(
     enchantment.added_types = _authored_types(enchantment)
     # The technique roll's row is the first recorded; refresh it now the cost is known.
     cast.landing.rolls[0] = enchantment.roll_row()
-    if action.combo_upgrade and target is not None:
-        # A combo slot this enchanted Strike filled adds its rider, as a cast's does.
+    if action.combo_upgrade and target is not None and not is_miss(cast.landing.hit.success_level):
+        # A combo slot this enchanted Strike filled adds its rider, as a cast's does, and
+        # only when the Strike's hit roll landed (#5424).
         _apply_combo_rider(participant, action, target, outcome)
     finish_strike(
         participant,

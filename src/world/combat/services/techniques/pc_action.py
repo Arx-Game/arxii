@@ -172,6 +172,23 @@ def _broadcast_cast_stopped(
     transaction.on_commit(lambda: character.msg(reason))
 
 
+def _attack_missed(combat_result: CombatTechniqueResult | CombatTechniqueResolution | None) -> bool:
+    """Whether the cast's attack roll missed: it failed (success level below 1).
+
+    A cast with no attack roll (a pipeline that did not run, or one that rolled none) did
+    not miss, so what rides on a landed attack still applies to it.
+    """
+    if not isinstance(combat_result, CombatTechniqueResult):
+        return False
+    use = combat_result.technique_use_result
+    check = use.resolution_result.check_result if use.resolution_result else None
+    if check is None:
+        return False
+    from world.combat.services.techniques.intensity import is_miss  # noqa: PLC0415
+
+    return is_miss(check.success_level)
+
+
 def _maybe_record_miss(
     participant: CombatParticipant,
     target: CombatOpponent | None,
@@ -181,19 +198,13 @@ def _maybe_record_miss(
 
     ``target`` is the action's opponent: no opponent, no attack, no miss.
     """
-    if target is None or not isinstance(combat_result, CombatTechniqueResult):
-        return
-    use = combat_result.technique_use_result
-    check = use.resolution_result.check_result if use.resolution_result else None
-    if check is None:
+    if target is None or not _attack_missed(combat_result):
         return
     from world.combat.services.techniques.intensity import (  # noqa: PLC0415
-        is_miss,
         record_miss_intensity,
     )
 
-    if is_miss(check.success_level):
-        record_miss_intensity(participant)
+    record_miss_intensity(participant)
 
 
 def _resolve_pc_action(
@@ -340,7 +351,8 @@ def resolve_pc_technique(
 
     # Combo rider: appended in addition to the pipeline result when the
     # action is combo-upgraded and the target is alive.
-    if action.combo_upgrade and target is not None:
+    # The rider is the bonus of an attack that landed: a miss earns none (#5424).
+    if action.combo_upgrade and target is not None and not _attack_missed(combat_result):
         _apply_combo_rider(participant, action, target, outcome)
 
     # #4091 Decision 16: one break-attempt roll per opponent this action
