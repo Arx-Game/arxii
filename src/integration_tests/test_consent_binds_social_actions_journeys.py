@@ -19,6 +19,7 @@ maintainer's rulings, not from what the code prints:
 from __future__ import annotations
 
 from django.test import tag
+from django.utils import timezone
 from rest_framework import status
 
 from actions.models import ActionTemplate
@@ -49,6 +50,7 @@ SCANDAL_REFUSAL = (
     "against them."
 )
 THEFT_REFUSAL = "You can't bring yourself to take that."
+UNTAGGED_REFUSAL = "That action can't be used on a player character yet."
 # The social check types the seed reads; the seed skips a template whose check is missing.
 SOCIAL_CHECK_NAMES = (
     "Seduction",
@@ -564,6 +566,37 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(hobb_post.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(hobb_post.json(), {"detail": ["Lady Grey is not receptive."]})
         self.assertEqual(hobb_post.json(), wat_post.json())
+        self.assertEqual(self.requests(), 0)
+
+    def test_an_action_with_no_group_is_closed_on_every_path_for_a_character_between_players(
+        self,
+    ) -> None:
+        """Regression for #5412. Flirt has lost its consent group and Ysmay has no tenure.
+
+        Her last player's tenure has ended while the character is still puppeted, so she is
+        a player character with no settings to read. The request endpoint already refused a
+        social action with no consent group at her. The menu and a direct dispatch read the
+        same rule: the menu does not list it and the dispatch gives the same sentence.
+        """
+        flirt = ActionTemplate.objects.get(name="Flirt")
+        flirt.consent_category = None
+        flirt.save()
+        entry = sheet_of(self.ysmay).roster_entry
+        tenure = entry.current_tenure
+        tenure.end_date = timezone.now()
+        tenure.save()
+        entry.invalidate_tenure_cache()
+
+        listed = self.listed(self.hobb, self.ysmay)
+        post = self.post_request(self.hobb, persona_of(self.ysmay), "flirt")
+        dispatch = self.web(self.hobb, "flirt", target_persona_id=persona_of(self.ysmay).pk)
+
+        self.assertLessEqual({"Seduce", "Intimidate"} | GENERAL_ACTIONS, listed)
+        self.assertNotIn("Flirt", listed)
+        self.assertEqual(post.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(post.json(), {"detail": [UNTAGGED_REFUSAL]})
+        self.assertFalse(dispatch.detail.success)
+        self.assertEqual(dispatch.detail.message, UNTAGGED_REFUSAL)
         self.assertEqual(self.requests(), 0)
 
     # -- behaviour 12: an admitted sender still waits for the target ----------------------
