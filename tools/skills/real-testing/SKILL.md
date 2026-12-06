@@ -159,9 +159,26 @@ and post only factory or seed data, never anything copied from the dev database.
 
 ### Form B: your own server (when the ports are free and the machine has room)
 
-Only from a worktree. A worktree has no `src/.env`, so settings read
-`DATABASE_URL` from the environment; in the main checkout `src/.env` wins and
-the server would use `arxiidev`.
+Only from a worktree. `arx` loads `src/.env` over the environment, so wherever
+that file names a `DATABASE_URL`, a `DATABASE_URL=...` in front of a command is
+ignored and the command uses `arxiidev`. The main checkout always has that file.
+A worktree has it too once someone has copied it in, which is the usual way to
+give a worktree its `MFA_SECRETS_KEY`.
+
+**Before any command that writes, prove which database you are on**, through
+the same launcher the pass uses:
+
+```bash
+DATABASE_URL=postgres://arxii:arxii@db:5432/rt_4246 uv run arx manage shell -c "
+from django.db import connection; print('CONNECTED_TO', connection.settings_dict['NAME'])"
+```
+
+Go on only when it prints your own database's name. If it prints `arxiidev`,
+the worktree's `src/.env` carries a `DATABASE_URL` line: delete that one line
+(the file is not tracked, and the container's environment supplies the
+default), run the check again, and put the check in your report. Both live
+passes for #5381 skipped this, migrated `arxiidev` to their branch and seeded
+test rows into it while their reports named a throwaway database.
 
 1. Make your own throwaway database. Pick a name nobody else uses, for example
    `rt_<issue number>`:
