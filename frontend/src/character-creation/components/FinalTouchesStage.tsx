@@ -84,6 +84,7 @@ import {
 } from '../types';
 import { ApiError } from '@/lib/errors';
 import { cgRecord } from '../cgRecord';
+import { countNoun } from '../utils';
 import { useShownPicks } from '../useShownPicks';
 
 interface FinalTouchesStageProps {
@@ -449,7 +450,8 @@ function saveKey(state: StageState): string {
 }
 
 function announceText(remaining: number): string {
-  return remaining < 0 ? `${Math.abs(remaining)} points over.` : `${remaining} points remain.`;
+  if (remaining < 0) return `${countNoun(Math.abs(remaining), 'point')} over.`;
+  return `${countNoun(remaining, 'point')} ${remaining === 1 ? 'remains' : 'remain'}.`;
 }
 
 function priceFor(

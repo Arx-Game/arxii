@@ -244,6 +244,31 @@ describe('FinalTouchesStage', () => {
     expect(heading).toHaveTextContent('16 / 40 goal points');
   });
 
+  it('announces the points over or remaining in the number the count takes', async () => {
+    const user = userEvent.setup();
+    const draft = createMockDraft({
+      goal_points: { total: 30, limit: 30 },
+      draft_data: { goals: [{ title: 'Rule the docks', description: '', points: 28 }] },
+    });
+    renderWithCharacterCreationProviders(
+      <FinalTouchesStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
+    );
+    const points = screen.getByLabelText('Points');
+    const line = () => screen.getAllByRole('status')[0];
+    await user.clear(points);
+    await user.type(points, '29');
+    expect(line()).toHaveTextContent('1 point remains.');
+    await user.clear(points);
+    await user.type(points, '28');
+    expect(line()).toHaveTextContent('2 points remain.');
+    await user.clear(points);
+    await user.type(points, '30');
+    await user.click(screen.getByRole('button', { name: 'Add goal' }));
+    expect(line()).toHaveTextContent('1 point over.');
+    await user.click(screen.getByRole('button', { name: 'Add goal' }));
+    expect(line()).toHaveTextContent('2 points over.');
+  });
+
   it('saves goals as title, description and points, and no blank row (#5381)', async () => {
     const user = userEvent.setup();
     let leave: (() => Promise<boolean>) | null = null;
