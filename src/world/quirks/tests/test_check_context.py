@@ -25,12 +25,16 @@ The journeys (``integration_tests/test_tagged_check_journeys.py``) run on the Po
 tier only, so these are what proves the services on the SQLite tier.
 """
 
+from dataclasses import replace
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.db.models import RestrictedError
 from django.test import TestCase, tag
 
+from actions.constants import ResolutionPhase
+from actions.types import PendingActionResolution
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
@@ -63,6 +67,7 @@ from world.quirks.factories import QuirkFactory
 from world.quirks.models import ReveriePool, StoredCheckContext, TaggedCheck
 from world.quirks.services import delete_quirk, entry_has_record, reveries_held
 from world.quirks.types import CheckContext, QuirkError
+from world.scenes.action_services import _settle_request_check_context
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import (
     InteractionFactory,
@@ -548,6 +553,37 @@ class AStoredAction(CheckContextCase):
         again = self.open_stored()
         assert (again.goal, again.quirk, again.reverie_spent) == (self.goal, self.like, True)
         assert again.goal_bonus == 10
+
+    def test_a_paused_resolution_keeps_nothing_the_release_gave_back(self) -> None:
+        """A resolution that paused before its main check resumes plain: the reverie's lift,
+        the goal's bonus and the shifted difficulty leave it with the release."""
+        hold(self.sheet, 1)
+        store_check_context(
+            CheckContext(goal=self.goal, spend_reverie=True), scene_action_request=self.request
+        )
+        opened = replace(self.open_stored(), difficulty_shift=2)
+        pending = PendingActionResolution(
+            template_id=1,
+            character_id=self.sheet.pk,
+            target_difficulty=10 + opened.difficulty_shift,
+            resolution_context_data={},
+            current_phase=ResolutionPhase.GATE_PENDING,
+            extra_modifiers=3 + opened.extra_modifiers,
+            outcome_lift=opened.outcome_lift,
+            awaiting_confirmation=True,
+        )
+        assert (pending.outcome_lift, pending.extra_modifiers) == (1, 13)
+
+        _settle_request_check_context(
+            opened, self.request, SimpleNamespace(action_resolution=pending), None
+        )
+
+        assert (pending.outcome_lift, pending.extra_modifiers, pending.target_difficulty) == (
+            0,
+            3,
+            10,
+        )
+        assert reveries_held(self.sheet) == 1
 
     def test_releasing_a_roll_that_got_no_bonus_gives_no_use_back(self) -> None:
         self.roll(SUCCESS, goal=self.goal)

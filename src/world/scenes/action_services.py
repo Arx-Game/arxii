@@ -1590,7 +1590,10 @@ def _settle_request_check_context(
     """Record the roll an opened check context rode, once its result line exists (#5381).
 
     A resolution whose main check never rolled (a gate aborted it, or it paused) hands the
-    context back to the request, with the reverie, for the action's next roll.
+    context back to the request, with the reverie, for the action's next roll. What the
+    context added to the resolution (the reverie's lift, the goal's bonus and the shifted
+    difficulty) is taken back out of it too, so a paused resolution that resumes rolls
+    without what was given back.
     """
     if opened is None:
         return
@@ -1599,9 +1602,13 @@ def _settle_request_check_context(
         settle_check_context,
     )
 
-    main = result.action_resolution.main_result
+    pending = result.action_resolution
+    main = pending.main_result
     if main is None:
         release_check_context(opened, scene_action_request=action_request)
+        pending.outcome_lift -= opened.outcome_lift
+        pending.extra_modifiers -= opened.extra_modifiers
+        pending.target_difficulty -= opened.difficulty_shift
         return
     settle_check_context(
         opened, main.check_result, interaction=interaction, ephemeral=interaction is None
