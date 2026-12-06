@@ -83,7 +83,8 @@ class ConsentRequestCommand(PullParsingMixin, ArxCommand):
 
     # ``aim=`` and its text, up to the next pull keyword or the end of the line.
     _AIM_RE: ClassVar[re.Pattern[str]] = re.compile(
-        r"(?:^|\s)aim=(?P<aim>.*?)(?=\s+(?:pull|resonance|tier|beseech)=|$)",
+        r"(?:^|\s)aim=(?P<aim>(?:(?!\s+(?:pull|resonance|tier|beseech)=).)*)"
+        r"(?=\s+(?:pull|resonance|tier|beseech)=|$)",
         re.IGNORECASE | re.DOTALL,
     )
 
