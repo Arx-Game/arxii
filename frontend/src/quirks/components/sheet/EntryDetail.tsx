@@ -42,6 +42,13 @@ function otherEntry(use: TaggedCheck, entry: SheetEntryRef): string | null {
   return `with the ${ENTRY_LABELS[use.quirk_kind].one.toLowerCase()} ${use.quirk_name}`;
 }
 
+/** What one use rolled and how it came out, or "no roll" for an interaction with none. */
+function rolledLabel(use: TaggedCheck): string {
+  if (!use.check_name) return 'no roll';
+  const outcome = use.outcome_name ? `: ${use.outcome_name}` : '';
+  return `${use.check_name}${outcome}`;
+}
+
 /** One use: the day, what it was, and the player's note under it. */
 function UseRow({
   characterId,
@@ -56,9 +63,7 @@ function UseRow({
   const saveNote = useTaggedCheckNoteMutation(characterId);
   const refusal = saveNote.error instanceof Error ? saveNote.error.message : null;
 
-  const rolled = use.check_name
-    ? `${use.check_name}${use.outcome_name ? `: ${use.outcome_name}` : ''}`
-    : 'no roll';
+  const rolled = rolledLabel(use);
   const tail = [rolled, otherEntry(use, entry), use.reverie_spent ? 'Reverie' : null].filter(
     Boolean
   );
