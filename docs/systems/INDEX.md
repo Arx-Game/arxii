@@ -11656,7 +11656,7 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   `world/seeds/social_actions.py`.
 - **Affection-tier difficulty ladder (#1697):** `resolved_difficulty_word`
   (`world/scenes/social_difficulty.py`) picks the difficulty word, which
-  `points_against_target` reads at the target's level plus the target's resist above that
+  `points_against_target` reads at the target's level plus the target's resist relative to that
   level (#5405). It reads its bands off the single `RelationshipTier`
   ladder's `depth_threshold` rungs — one tier easier/harder per band the net affection
   crosses, neutral = Normal (fallback constants when unseeded). Also applies

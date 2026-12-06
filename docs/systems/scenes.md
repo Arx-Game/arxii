@@ -402,8 +402,9 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   `compute_resist_increment(defender, resist_effort)` in `world.checks.services` resolves
   the `Composure` CheckType (willpower-weighted) and combines it with the effort modifier.
   The base is the difficulty word at the target's level (`points_against_target`,
-  `world/scenes/social_difficulty.py`, #5405). Only what the increment carries above that level's
-  bare strength is added to it, never below 0, to form `difficulty_override`; a technique-carried
+  `world/scenes/social_difficulty.py`, #5405). What the increment carries relative to that level's
+  bare strength is added to it to form `difficulty_override`: below 0 for an NPC's penalty such
+  as Flustered, held at 0 or more for a player character; a technique-carried
   action instead takes fixed points and the whole increment. The defender is charged
   `RESIST_FATIGUE_BASE` units of social fatigue.
 - **NPC/area fallback.** When there is no consenting player, `difficulty_choice` defaults

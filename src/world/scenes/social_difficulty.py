@@ -191,15 +191,26 @@ def points_against_target(
     """``(base, increment)`` for ``word`` rolled against ``target_character`` (#5405).
 
     The base is the word at the target's level. The increment is what the target's resist
-    rating carries above that level's bare strength, never below 0, so the level counts once.
+    rating carries relative to that level's bare strength, so the level counts once.
+
+    An NPC resists as its level's strength plus what it carries (``compute_obstacle_rating``),
+    so the increment is exactly what it carries, and a penalty such as Flustered makes it
+    easier to persuade (#4720). A player character's resist is its own rating, so its
+    increment is held at 0 or more: a character with few stats is not easier than the word.
     A technique-carried action takes the fixed points and the whole increment.
     """
     if action_request.technique is not None:
         return _CAST_CARRIED_POINTS[word], resist_increment
+    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+
     tables = load_difficulty_tables()
     level = get_character_path_level(target_character)
-    above_level = max(0, resist_increment - level_strength(level, tables))
-    return gm_word_difficulty(word, level, tables), above_level
+    relative = resist_increment - level_strength(level, tables)
+    # A persona's body always has its sheet.
+    sheet = target_character.sheet_data
+    if is_player_character(sheet):
+        relative = max(0, relative)
+    return gm_word_difficulty(word, level, tables), relative
 
 
 def points_in_scene(action_request: SceneActionRequest, scene: Scene | None) -> int:

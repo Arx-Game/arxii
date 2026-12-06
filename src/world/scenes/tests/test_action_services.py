@@ -11,6 +11,7 @@ from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckTypeFactory
 from world.checks.gm_words import gm_word_difficulty
 from world.checks.services import level_strength
 from world.checks.test_helpers import SeededLevelLadderMixin, make_check_double_recordable
@@ -103,6 +104,8 @@ class TestRespondToActionRequest(SeededLevelLadderMixin, TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        # Production seeds Composure; an NPC target resists at its level through it.
+        CheckTypeFactory(name="Composure")
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         cls.target = PersonaFactory()
@@ -574,6 +577,8 @@ class TestRespondToActionTarget(SeededLevelLadderMixin, TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        # Production seeds Composure; an NPC target resists at its level through it.
+        CheckTypeFactory(name="Composure")
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         cls.action_template = ActionTemplateFactory()
@@ -1214,6 +1219,8 @@ class TestDefenderSetsPlausibilityBandAtConsent(SeededLevelLadderMixin, TestCase
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        # Production seeds Composure; an NPC target resists at its level through it.
+        CheckTypeFactory(name="Composure")
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         cls.primary_target = PersonaFactory()
@@ -1783,6 +1790,8 @@ class TestNPCAndAreaFallbackDifficulty(SeededLevelLadderMixin, TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        # Production seeds Composure; an NPC target resists at its level through it.
+        CheckTypeFactory(name="Composure")
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()
         # NPC additional target: PersonaFactory leaves db_account as None by default.
