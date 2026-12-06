@@ -2365,6 +2365,34 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     )
 
 
+def _route_like_source_interaction(
+    action_request: SceneActionRequest,
+    receivers: list[Persona],
+) -> tuple[str, Place | None, list[Persona] | None] | None:
+    """Route a result to the readers of the interaction its action was sent with (#5381).
+
+    Returns None when the request has no stored interaction, or when that interaction was
+    heard by the whole room, so the caller falls back to the action's own default. The
+    people told are the ones recorded as having received the interaction, not whoever
+    stands at the place when the target answers.
+    """
+    source = action_request.source_interaction
+    if source is None:
+        return None
+    heard = [row.persona for row in source.receivers.select_related("persona")]
+    # The target answered the prompt, so the target is always told the result.
+    told = heard + [persona for persona in receivers if persona not in heard]
+    if source.mode == InteractionMode.WHISPER:
+        return InteractionMode.WHISPER, None, told
+    if source.mode == InteractionMode.MUTTER:
+        return InteractionMode.MUTTER, None, told
+    if source.place_id is not None:
+        # receivers=None lets create_interaction read the place's presence, which is the
+        # only audience left to name when the interaction stored no receiver rows.
+        return InteractionMode.ACTION, source.place, told if heard else None
+    return None
+
+
 def _route_delivery(
     action_request: SceneActionRequest,
     receivers: list[Persona],
@@ -2374,7 +2402,16 @@ def _route_delivery(
     Invariant (from #900): the persisted log never shows more than the room
     heard — WHISPER mode and place scoping are receiver-scoped in feed +
     detail, so routing here is the whole privacy story.
+
+    A request that names no delivery and was sent with a whisper, a mutter or table talk
+    is routed like that interaction (#5381): its result reaches the people who read the
+    interaction and nobody else. A pose or say to the room decides nothing, so the
+    action's own default still applies there.
     """
+    if not action_request.delivery:
+        carried = _route_like_source_interaction(action_request, receivers)
+        if carried is not None:
+            return carried
     delivery = resolve_delivery(
         requested=action_request.delivery,
         template=action_request.action_template,

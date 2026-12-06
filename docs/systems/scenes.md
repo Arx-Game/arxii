@@ -403,6 +403,14 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
     delivered does not decide it. A request sent with no interaction (the action panel's
     set-up card, a telnet verb) shows nothing until its result, and so does a request in an
     ephemeral scene, which stores no interaction. A reader who is not signed in gets none.
+  - **Who reads the result.** A request that names no `delivery` and was sent with a
+    whisper, a mutter or table talk is routed like that interaction
+    (`_route_like_source_interaction`, called first by `_route_delivery`): the result
+    reaches the people recorded as having received the interaction, plus the target, and
+    nobody else. A pose or say to the room decides nothing, so the action row's
+    `default_delivery` applies there, and an explicit `delivery` on the request always
+    wins. Previously a whispered Seduce's result went to the whole room, because the
+    action's row routes to the room by default.
   - The line carries the act, the target and the aim, never the difficulty, the effort or
     the check context. The target is named as the reader knows them (`shown_names`, the
     naming an act mark's label uses), so a mask stays a mask; the actor is the name the row

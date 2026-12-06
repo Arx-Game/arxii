@@ -1,7 +1,7 @@
 """Delivery routing on scene action requests (#903)."""
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.factories import ActionTemplateFactory
 from world.scenes.action_constants import ActionDelivery
@@ -12,6 +12,8 @@ from world.scenes.action_services import (
 )
 from world.scenes.constants import InteractionMode, ScenePrivacyMode
 from world.scenes.factories import (
+    InteractionFactory,
+    InteractionReceiverFactory,
     PersonaFactory,
     PlaceFactory,
     PlacePresenceFactory,
@@ -138,6 +140,58 @@ class ResultInteractionRoutingTests(TestCase):
     def test_blank_delivery_uses_template_default(self) -> None:
         template = ActionTemplateFactory(default_delivery=ActionDelivery.WHISPER)
         request = self._request(delivery="", action_template=template)
+        interaction = _create_result_interaction(
+            action_request=request, result=_make_enhanced_result()
+        )
+        assert interaction.mode == InteractionMode.WHISPER
+        assert can_view_interaction(interaction, self.outsider) is False
+
+    @tag("regression")
+    def test_result_of_an_action_sent_with_a_whisper_stays_with_the_whisper(self) -> None:
+        """Regression for #5381. A whispered action's result reached the whole room.
+
+        The action's row routes to the room by default and the request names no delivery,
+        so the result went out as a public row while the whisper that carried it did not.
+        """
+        confidant = PersonaFactory()
+        whisper = InteractionFactory(
+            persona=self.initiator, scene=self.scene, mode=InteractionMode.WHISPER
+        )
+        InteractionReceiverFactory(interaction=whisper, persona=self.target)
+        InteractionReceiverFactory(interaction=whisper, persona=confidant)
+        template = ActionTemplateFactory(default_delivery=ActionDelivery.POSE)
+        request = self._request(delivery="", action_template=template, source_interaction=whisper)
+        interaction = _create_result_interaction(
+            action_request=request, result=_make_enhanced_result()
+        )
+        assert interaction.mode == InteractionMode.WHISPER
+        assert can_view_interaction(interaction, self.target) is True
+        assert can_view_interaction(interaction, confidant) is True
+        assert can_view_interaction(interaction, self.outsider) is False
+
+    @tag("regression")
+    def test_result_of_an_action_sent_with_table_talk_stays_at_the_table(self) -> None:
+        """Regression for #5381. The result follows the table talk that carried the action."""
+        place = PlaceFactory()
+        table_talk = InteractionFactory(
+            persona=self.initiator, scene=self.scene, mode=InteractionMode.SAY, place=place
+        )
+        InteractionReceiverFactory(interaction=table_talk, persona=self.target)
+        template = ActionTemplateFactory(default_delivery=ActionDelivery.POSE)
+        request = self._request(
+            delivery="", action_template=template, source_interaction=table_talk
+        )
+        interaction = _create_result_interaction(
+            action_request=request, result=_make_enhanced_result()
+        )
+        assert interaction.place_id == place.pk
+        assert can_view_interaction(interaction, self.target) is True
+        assert can_view_interaction(interaction, self.outsider) is False
+
+    def test_result_of_an_action_sent_with_a_pose_keeps_the_rows_default(self) -> None:
+        pose = InteractionFactory(persona=self.initiator, scene=self.scene)
+        template = ActionTemplateFactory(default_delivery=ActionDelivery.WHISPER)
+        request = self._request(delivery="", action_template=template, source_interaction=pose)
         interaction = _create_result_interaction(
             action_request=request, result=_make_enhanced_result()
         )

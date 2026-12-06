@@ -310,7 +310,10 @@ the unified Persona identity system, and non-combat scene rounds.
   `SceneActionRequestSerializer.attempt_line` the consent prompt's sentence.
   `notify_request_interaction_changed` is called by `create_action_request` and
   `respond_to_action_request` so readers read the row again. Never put anything else of the request
-  in that payload: no difficulty, no check context.
+  in that payload: no difficulty, no check context. The result follows the same interaction:
+  a request with no explicit `delivery` that was sent with a whisper, a mutter or table talk
+  is routed to that interaction's receivers and the target
+  (`action_services._route_like_source_interaction`), never to the room.
 
 ### `line_rendering.py` (#3858, ADR-0299)
 - **`render_line(name, mode, content, *, language_name=None, place_name=None,
