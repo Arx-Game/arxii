@@ -211,6 +211,26 @@ def quirk_list_lines(
     return lines
 
 
+def quirk_by_number(quirks: list[Quirk], kind: str, number: str, *, typed: str) -> Quirk:
+    """One of ``quirks`` by its kind and its number in the list. Shared with ``goal log``.
+
+    ``quirks`` is every quirk of the character ordered by kind and id, hidden ones
+    included, so a hidden quirk keeps its number. ``typed`` is what the player wrote to
+    name it, for the line that says no such quirk exists.
+
+    Raises:
+        CommandError: ``number`` is no number, or no quirk of the kind has it.
+    """
+    if not number.isdigit():
+        raise CommandError(_ref_usage())
+    of_kind = [quirk for quirk in quirks if quirk.kind == kind]
+    position = int(number)
+    if not 1 <= position <= len(of_kind):
+        msg = f"No quirk '{typed}' found."
+        raise CommandError(msg)
+    return of_kind[position - 1]
+
+
 def _record_line(use: TaggedCheck) -> str:
     """One use as the record lists it: its number, what it was about, the check and the
     result. A use with no roll says so, and a spent reverie is named last."""
@@ -414,14 +434,9 @@ class CmdQuirk(ArxCommand):
             kind = kind_words().get(word)
         else:
             kind, number = self._typed_kind(), raw
-        if kind is None or not number.isdigit():
+        if kind is None:
             raise CommandError(_ref_usage())
-        of_kind = [quirk for quirk in self._quirks() if quirk.kind == kind]
-        position = int(number)
-        if not 1 <= position <= len(of_kind):
-            msg = f"No quirk '{raw}' found."
-            raise CommandError(msg)
-        return of_kind[position - 1]
+        return quirk_by_number(self._quirks(), kind, number, typed=raw)
 
     def _usage(self) -> str:
         # Spaces around every separator: a bare ``|h`` or ``|a`` is an Evennia colour code.

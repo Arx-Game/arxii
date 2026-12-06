@@ -4,7 +4,14 @@ from django.contrib import admin
 from django.db.models import QuerySet
 from django.http import HttpRequest
 
-from world.quirks.models import Quirk, QuirkConfig, ReverieEarning, ReveriePool, TaggedCheck
+from world.quirks.models import (
+    Quirk,
+    QuirkConfig,
+    QuirkJournalLink,
+    ReverieEarning,
+    ReveriePool,
+    TaggedCheck,
+)
 from world.quirks.readers import records_staff_may_read
 
 
@@ -30,6 +37,37 @@ class QuirkAdmin(admin.ModelAdmin):
     list_select_related = ["character"]
     raw_id_fields = ["character"]
     readonly_fields = ["visibility", "is_shareable", "public_reach", "rumor_secret"]
+
+
+@admin.register(QuirkJournalLink)
+class QuirkJournalLinkAdmin(admin.ModelAdmin):
+    """Which like or struggle a journal entry is about (#5381).
+
+    The entry itself is a goal journal entry and is read and edited on its own admin
+    page. A link is written by play with the entry, in the service that also pays the
+    entry's XP, so none is added or changed here. Deleting one leaves the entry as an
+    entry about nothing, and lets its quirk be deleted if it has no other record.
+    """
+
+    list_display = ["journal", "quirk", "quirk_kind"]
+    list_filter = ["quirk__kind"]
+    search_fields = [
+        "quirk__character__character__db_key",
+        "quirk__name",
+        "journal__title",
+    ]
+    list_select_related = ["journal", "quirk"]
+    raw_id_fields = ["journal", "quirk"]
+
+    @admin.display(description="Kind", ordering="quirk__kind")
+    def quirk_kind(self, obj: QuirkJournalLink) -> str:
+        return obj.quirk.get_kind_display()
+
+    def has_add_permission(self, request: HttpRequest) -> bool:  # noqa: ARG002
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: object = None) -> bool:  # noqa: ARG002
+        return False
 
 
 @admin.register(ReveriePool)

@@ -2,7 +2,12 @@
 
 from django.urls import path
 
-from world.quirks.views import QuirkViewSet, ReverieViewSet, TaggedCheckViewSet
+from world.quirks.views import (
+    QuirkJournalViewSet,
+    QuirkViewSet,
+    ReverieViewSet,
+    TaggedCheckViewSet,
+)
 
 app_name = "quirks"
 
@@ -21,6 +26,11 @@ urlpatterns = [
         "reveries/",
         ReverieViewSet.as_view({"get": "list"}),
         name="reveries",
+    ),
+    path(
+        "journals/",
+        QuirkJournalViewSet.as_view({"get": "list", "post": "create"}),
+        name="journals-list",
     ),
     path(
         "tagged-checks/",

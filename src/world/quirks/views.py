@@ -13,11 +13,14 @@ from rest_framework.response import Response
 
 from actions.registry import get_action
 from web.api.mixins import CharacterContextMixin
-from world.quirks.filters import QuirkFilterSet, TaggedCheckFilterSet
+from world.goals.models import GoalJournal
+from world.quirks.filters import QuirkFilterSet, QuirkJournalFilterSet, TaggedCheckFilterSet
 from world.quirks.models import Quirk, TaggedCheck
 from world.quirks.readers import records_staff_may_read
 from world.quirks.serializers import (
     QuirkCreateSerializer,
+    QuirkJournalCreateSerializer,
+    QuirkJournalSerializer,
     QuirkListSerializer,
     QuirkSerializer,
     QuirkUpdateSerializer,
@@ -229,3 +232,76 @@ class TaggedCheckViewSet(
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(tagged_check).data)
+
+
+class QuirkJournalPagination(PageNumberPagination):
+    """Pagination for the journal entries about a character's quirks."""
+
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+@extend_schema(tags=["quirks"])
+class QuirkJournalViewSet(CharacterContextMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    """
+    The journal entries a player has written about their character's likes and struggles
+    (#5381): a player writes about a like or a struggle as they write about a goal.
+
+    - list: the active character's entries about its quirks, newest first. ``?quirk=``
+      gives the entries about one quirk and ``?kind=`` the entries about one kind.
+    - create: write an entry about one of the character's own quirks
+
+    An entry is a goal journal entry (there is one journal), so it counts against the
+    same weekly XP cap and ``is_public`` decides who else reads it, through the public
+    journal list (``/api/goals/journals/public/``), which names no quirk. This list is the
+    writer's own: the X-Character-ID header says which of the account's characters it is,
+    and nobody reads another character's here. The write runs the action telnet's
+    ``goal log`` runs.
+    """
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = QuirkJournalSerializer
+    pagination_class = QuirkJournalPagination
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = QuirkJournalFilterSet
+
+    def get_queryset(self) -> QuerySet[GoalJournal]:
+        character = self._get_character(self.request)
+        if character is None:
+            return GoalJournal.objects.none()
+        return (
+            GoalJournal.objects.filter(
+                character_id=character.sheet_data.pk, quirk_link__isnull=False
+            )
+            .select_related("quirk_link__quirk")
+            .order_by("-created_at", "-id")
+        )
+
+    @extend_schema(request=QuirkJournalCreateSerializer, responses={201: QuirkJournalSerializer})
+    def create(self, request: Request) -> Response:
+        """Write an entry about one of the character's own likes or struggles.
+
+        ``{"quirk": 4, "title": "...", "content": "...", "is_public": false}``. The first
+        few entries a game week pay XP, counted together with the goal entries.
+        """
+        character = self._get_character(request)
+        if not character:
+            return Response(_NO_CHARACTER, status=status.HTTP_404_NOT_FOUND)
+        serializer = QuirkJournalCreateSerializer(
+            data=request.data,
+            context={"quirk_queryset": Quirk.objects.filter(character=character.sheet_data)},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        result = get_action("log_goal_progress").run(
+            actor=character,
+            quirk=serializer.validated_data["quirk"],
+            title=serializer.validated_data["title"],
+            content=serializer.validated_data["content"],
+            is_public=serializer.validated_data.get("is_public", False),
+        )
+        if not result.success:
+            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
+        journal = self.get_queryset().get(pk=result.data["journal_id"])
+        return Response(self.get_serializer(journal).data, status=status.HTTP_201_CREATED)

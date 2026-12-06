@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from actions.registry import get_action
 from web.api.mixins import CharacterContextMixin
 from world.goals.constants import GoalStatus
-from world.goals.filters import PublicGoalJournalFilterSet
+from world.goals.filters import GoalJournalFilterSet, PublicGoalJournalFilterSet
 from world.goals.models import CharacterGoal, GoalJournal
 from world.goals.serializers import (
     CharacterGoalSerializer,
@@ -158,7 +158,8 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
     pagination_class = JournalPagination
 
     def list(self, request: Request) -> Response:
-        """Get character's journal entries."""
+        """Get character's journal entries, newest first. ``?goal=`` gives the entries
+        written about one goal."""
         character = self._get_character(request)
         if not character:
             return Response({"detail": "No character found."}, status=status.HTTP_404_NOT_FOUND)
@@ -168,7 +169,8 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
             .select_related("goal")
             .order_by("-created_at")
         )
-        return Response(GoalJournalSerializer(journals, many=True).data)
+        filterset = GoalJournalFilterSet(request.query_params, queryset=journals)
+        return Response(GoalJournalSerializer(filterset.qs, many=True).data)
 
     def create(self, request: Request) -> Response:
         """

@@ -19,6 +19,13 @@ class GoalStatus(models.TextChoices):
 # surface has always claimed to award.
 GOAL_LOG_XP = [1, 1, 1]
 
+# What a paid journal entry reads as in the writer's XP record. An entry that names a
+# goal is progress on it. An entry that names none is a reflection, or an entry about
+# something another package links to it (a like or a struggle); its line names nothing,
+# because staff read the XP record and such an entry may be about a private thing.
+GOAL_LOG_XP_DESCRIPTION = "Goal progress: {title}"
+JOURNAL_ENTRY_XP_DESCRIPTION = "Journal entry: {title}"
+
 # The longest title a goal may carry, on the model, in the API and in a draft.
 GOAL_TITLE_MAX_LENGTH = 200
 

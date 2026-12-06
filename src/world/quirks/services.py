@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from world.goals.models import GoalJournal
+from world.goals.services import log_goal_progress
 from world.mechanics.constants import (
     REVERIE_CATEGORY_NAME,
     REVERIE_GOALS_PER_WEEK_TARGET_NAME,
@@ -21,7 +23,7 @@ from world.mechanics.constants import (
 )
 from world.mechanics.levers import lever_total
 from world.quirks.constants import QUIRK_NAME_MAX_LENGTH, EntryKind, QuirkKind, QuirkStatus
-from world.quirks.models import Quirk, QuirkConfig, ReverieEarning, ReveriePool
+from world.quirks.models import Quirk, QuirkConfig, QuirkJournalLink, ReverieEarning, ReveriePool
 from world.quirks.types import QuirkError
 from world.secrets.entry_visibility import (
     PRIVATE_CHOICE,
@@ -45,9 +47,10 @@ def entry_has_record(entry: VisibleEntry) -> bool:
     An entry with a record is never deleted: it can be made inactive or hidden, so a
     later player of the character can take it up again. The record is every
     ``TaggedCheck`` that names the entry (a roll, or an interaction with no roll), and
-    for a goal also its written progress.
+    every journal entry written about it: a goal's written progress, and a like's or a
+    struggle's entries (``QuirkJournalLink``).
     """
-    from world.goals.models import CharacterGoal, GoalJournal  # noqa: PLC0415
+    from world.goals.models import CharacterGoal  # noqa: PLC0415
     from world.quirks.models import TaggedCheck  # noqa: PLC0415
 
     if isinstance(entry, CharacterGoal):
@@ -56,7 +59,10 @@ def entry_has_record(entry: VisibleEntry) -> bool:
             or TaggedCheck.objects.filter(goal=entry).exists()
         )
     if isinstance(entry, Quirk):
-        return TaggedCheck.objects.filter(quirk=entry).exists()
+        return (
+            QuirkJournalLink.objects.filter(quirk=entry).exists()
+            or TaggedCheck.objects.filter(quirk=entry).exists()
+        )
     return False
 
 
@@ -175,6 +181,43 @@ def delete_quirk(quirk: Quirk) -> None:
     with transaction.atomic():
         retire_entry_secret(quirk)
         quirk.delete()
+
+
+# --- Journal entries about a quirk -----------------------------------------------------
+
+
+def log_quirk_entry(
+    *,
+    character: CharacterSheet,
+    quirk: Quirk,
+    title: str,
+    content: str,
+    is_public: bool = False,
+) -> GoalJournal:
+    """Write a journal entry about one of the character's likes or struggles (#5381).
+
+    A player writes about a like or a struggle as they write about a goal (the owner's
+    ruling of 2026-12-06). There is one journal and one XP path: the entry is written by
+    ``world.goals.services.log_goal_progress`` as an entry that names no goal, so it
+    counts against the same weekly XP cap as goal entries and earns no reverie, and a
+    ``QuirkJournalLink`` then says which quirk it is about. Both are written in one
+    transaction.
+
+    An entry is about at most one thing: this takes no goal, and ``log_goal_progress``
+    takes no quirk. A quirk of any status can be written about, as a goal of any status
+    can. Who reads the entry is ``is_public``, as for a goal entry.
+
+    Raises:
+        QuirkError: ``quirk`` is another character's.
+    """
+    if quirk.character_id != character.pk:
+        raise QuirkError.unknown_quirk()
+    with transaction.atomic():
+        journal = log_goal_progress(
+            character=character, goal=None, title=title, content=content, is_public=is_public
+        )
+        QuirkJournalLink.objects.create(journal=journal, quirk=quirk)
+    return journal
 
 
 # --- Reveries --------------------------------------------------------------------------

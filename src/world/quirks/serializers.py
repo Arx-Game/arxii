@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 
+from world.goals.models import GoalJournal
 from world.quirks.constants import QUIRK_NAME_MAX_LENGTH, QuirkKind, QuirkStatus
 from world.quirks.models import Quirk, TaggedCheck
 from world.secrets.entry_visibility_serializers import (
@@ -112,3 +113,54 @@ class TaggedCheckNoteSerializer(serializers.Serializer):
     """The one thing a player writes on a record: their note."""
 
     note = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+
+class QuirkJournalSerializer(serializers.ModelSerializer):
+    """One journal entry about a like or a struggle, as its own player reads it (#5381).
+
+    The entry is a goal journal entry (``GoalJournal``); the quirk it is about is read
+    through its ``QuirkJournalLink``. The quirk is named as it reads now.
+    """
+
+    quirk = serializers.IntegerField(source="quirk_link.quirk_id", read_only=True)
+    quirk_name = serializers.CharField(source="quirk_link.quirk.name", read_only=True)
+    quirk_kind = serializers.ChoiceField(
+        source="quirk_link.quirk.kind", choices=QuirkKind.choices, read_only=True
+    )
+
+    class Meta:
+        model = GoalJournal
+        fields = [
+            "id",
+            "quirk",
+            "quirk_name",
+            "quirk_kind",
+            "title",
+            "content",
+            "is_public",
+            "xp_awarded",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class QuirkJournalCreateSerializer(serializers.ModelSerializer):
+    """A new journal entry about one of the writing character's likes or struggles.
+
+    ``quirk`` is one of the character's own: the view passes that character's quirks as
+    ``quirk_queryset`` in the context, so another character's quirk is refused as an
+    unknown id, the way ``GoalJournalCreateSerializer`` treats a goal.
+    """
+
+    quirk = serializers.PrimaryKeyRelatedField(queryset=Quirk.objects.none())
+
+    class Meta:
+        model = GoalJournal
+        fields = ["quirk", "title", "content", "is_public"]
+
+    def get_fields(self) -> dict[str, serializers.Field]:
+        fields = super().get_fields()
+        quirk_queryset = self.context.get("quirk_queryset")
+        if quirk_queryset is not None:
+            fields["quirk"].queryset = quirk_queryset
+        return fields

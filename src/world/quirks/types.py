@@ -155,6 +155,12 @@ class QuirkError(Exception):
         return cls("It has a record and cannot be deleted. Make it inactive or hide it.")
 
     @classmethod
+    def entry_about_one(cls) -> QuirkError:
+        """A journal entry was asked to be about a goal and a quirk at once."""
+        entries = one_of_entries(GOAL_ENTRY_NAMES, LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)
+        return cls(f"An entry is about one thing: {entries}.")
+
+    @classmethod
     def unknown_goal(cls) -> QuirkError:
         return cls("No such goal found.")
 

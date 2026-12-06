@@ -2,6 +2,7 @@
 
 import django_filters
 
+from world.goals.models import GoalJournal
 from world.quirks.constants import QuirkKind, QuirkStatus
 from world.quirks.models import Quirk, TaggedCheck
 
@@ -27,3 +28,16 @@ class TaggedCheckFilterSet(django_filters.FilterSet):
     class Meta:
         model = TaggedCheck
         fields = ["goal", "quirk", "character"]
+
+
+class QuirkJournalFilterSet(django_filters.FilterSet):
+    """Narrow the journal entries about a character's quirks to one quirk or one kind."""
+
+    quirk = django_filters.NumberFilter(field_name="quirk_link__quirk_id")
+    kind = django_filters.ChoiceFilter(
+        field_name="quirk_link__quirk__kind", choices=QuirkKind.choices
+    )
+
+    class Meta:
+        model = GoalJournal
+        fields = ["quirk", "kind"]

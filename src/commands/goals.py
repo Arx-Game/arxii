@@ -12,6 +12,8 @@ term), and a goal keeps its number.
 - ``goal drop <goal>``                          — remove one goal
 - ``goal complete <goal>``                      — mark one goal completed
 - ``goal log [goal=<goal>] title=<text> content=<text> [public]``
+  (``like=<n>`` or ``struggle=<n>`` in place of ``goal=`` writes about a like or a
+  struggle, #5381; the two words come from the kinds' own names)
 - ``goal private <goal> [shareable]`` / ``goal rumor <goal> [level=<1-4>]`` /
   ``goal wellknown <goal>``                     — who can see one goal (#5381)
 - ``goal record [<goal>]``                      — each use of one goal, or of every entry
@@ -31,6 +33,8 @@ from commands.quirks import (
     SUBVERB_NOTE,
     SUBVERB_RECORD,
     VISIBILITY_SUBVERBS,
+    kind_words,
+    quirk_by_number,
     record_lines,
     visibility_kwargs,
     visibility_mark,
@@ -41,6 +45,7 @@ from world.secrets.constants import LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.goals.models import CharacterGoal
+    from world.quirks.models import Quirk
 
 _SUBVERB_ADD = "add"
 _SUBVERB_SET = "set"
@@ -150,6 +155,8 @@ def goal_help() -> str:
         goal drop <goal>
         goal complete <goal>
         goal log [goal=<goal>] title=<text> content=<text> [public]
+        goal log {like.typed_word}=<n> title=<text> content=<text> [public]
+        goal log {struggle.typed_word}=<n> title=<text> content=<text> [public]
         goal private <goal> [shareable]
         goal rumor <goal> [level=<1-4>]
         goal wellknown <goal>
@@ -288,17 +295,37 @@ class CmdGoal(ArxCommand):
 
         goal_value = kwargs.get(_KEY_GOAL)
         goal = self._resolve_goal(goal_value, self._all_goals()) if goal_value else None
+        quirk = self._logged_quirk(kwargs)
         title = _require(kwargs.get(_KEY_TITLE), _KEY_TITLE)
         content = _require(kwargs.get(_KEY_CONTENT), _KEY_CONTENT)
         result = get_action("log_goal_progress").run(
             actor=self.caller,
             goal=goal,
+            quirk=quirk,
             title=title,
             content=content,
             is_public=_FLAG_PUBLIC in flags,
         )
         if result.message:
             self.msg(result.message)
+
+    def _logged_quirk(self, kwargs: dict[str, str]) -> Quirk | None:
+        """The like or struggle a ``goal log`` line names (``like=2``), or None. Each
+        kind's key is the word its own command is typed as. The action refuses an entry
+        that names a goal as well, and one that names both kinds is refused here."""
+        named = [(word, kind) for word, kind in kind_words().items() if kwargs.get(word)]
+        if not named:
+            return None
+        if len(named) > 1:
+            from world.quirks.types import QuirkError  # noqa: PLC0415
+
+            raise CommandError(QuirkError.entry_about_one().user_message)
+        from world.quirks.models import Quirk  # noqa: PLC0415
+
+        word, kind = named[0]
+        number = kwargs[word].strip()
+        quirks = list(Quirk.objects.filter(character=self.caller.sheet_data).order_by("kind", "id"))
+        return quirk_by_number(quirks, kind, number, typed=f"{word}:{number}")
 
     def _record(self, rest: str) -> None:
         """The uses of one goal, or of every entry when no goal is named."""
@@ -348,12 +375,14 @@ class CmdGoal(ArxCommand):
     def _usage(self) -> str:
         # Spaces around every separator: a bare ``|a`` or ``|s`` is an Evennia colour
         # code, and the unspaced line lost those letters on telnet.
+        like, struggle = LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES
         return (
             "Usage: goal [list | "
             "add title=<text> points=<n> [description=<text>] | "
             "set <goal> [title=<text>] [points=<n>] [description=<text>] | "
             "drop <goal> | complete <goal> | "
-            "log [goal=<goal>] title=<text> content=<text> [public] | "
+            f"log [goal=<goal>] [{like.typed_word}=<n>] [{struggle.typed_word}=<n>] "
+            "title=<text> content=<text> [public] | "
             "private <goal> [shareable] | rumor <goal> [level=<1-4>] | wellknown <goal> | "
             "record [<goal>] | note <record number>=<text>]"
         )

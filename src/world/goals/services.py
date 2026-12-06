@@ -19,6 +19,8 @@ from world.goals.constants import (
     DEFAULT_GOAL_POINTS,
     EDITABLE_GOAL_STATUSES,
     GOAL_LOG_XP,
+    GOAL_LOG_XP_DESCRIPTION,
+    JOURNAL_ENTRY_XP_DESCRIPTION,
     MIN_ACTIVE_GOAL_POINTS,
     GoalStatus,
 )
@@ -307,6 +309,13 @@ def log_goal_progress(
     grant XP to the character's account; entries past the cap are recorded with
     ``xp_awarded=0``.
 
+    This is the one journal and the one XP path for a character's personal entries. A
+    caller that writes an entry about something other than a goal passes ``goal=None``
+    and links the entry from its own side (``world.quirks.services.log_quirk_entry``
+    does, for a like or a struggle). Such an entry counts against the same weekly cap,
+    earns no reverie, and reads "Journal entry: <title>" in the XP record, where an entry
+    that names a goal reads "Goal progress: <title>".
+
     Written progress on a goal is one of the three sources of a reverie (#5381 ruling
     38): an entry that names a goal asks ``earn_reverie`` for the goal source's reverie,
     which pays the week's first and, while the character holds their limit, waits for a
@@ -364,7 +373,9 @@ def log_goal_progress(
             award_xp(
                 account=account,
                 amount=xp_amount,
-                description=f"Goal progress: {title}",
+                description=(
+                    GOAL_LOG_XP_DESCRIPTION if goal is not None else JOURNAL_ENTRY_XP_DESCRIPTION
+                ).format(title=title),
                 character=character,
             )
 

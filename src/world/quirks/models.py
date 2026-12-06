@@ -10,6 +10,9 @@ to lift the result of a roll one tier. ``ReveriePool`` is how many a character h
 ``ReverieEarning`` is what each source has paid in a game week, and the one-row
 ``QuirkConfig`` holds the numbers staff tune.
 
+A journal entry about a like or a struggle is a goal journal entry with a
+``QuirkJournalLink`` naming the quirk; there is no second journal.
+
 A tagged check is one roll, or one interaction with no roll, that its player said is about
 a goal, a like or a struggle (``TaggedCheck``). An action that is declared now and rolled
 later keeps what its player chose in a ``StoredCheckContext`` until the roll happens.
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
@@ -100,6 +104,65 @@ class Quirk(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
 
     def rumor_words(self) -> tuple[str, str]:
         return self.name, self.description
+
+
+class QuirkJournalLink(SharedMemoryModel):
+    """Says that one journal entry is about one like or struggle (#5381).
+
+    A player writes about a like or a struggle as they write about a goal (the owner's
+    ruling of 2026-12-06). There is one journal: the entry itself is a ``GoalJournal``
+    row, written by ``world.goals.services.log_goal_progress``, which pays the week's
+    capped XP for it. This row only says which quirk the entry is about. It lives here
+    and points at the entry, so the goals package never depends on quirks (ADR-0010,
+    ADR-5381-K).
+
+    An entry is about at most one thing. The entry's own ``goal`` column holds at most one
+    goal, and this row shares the entry's key, so an entry has at most one quirk. That an
+    entry never has both is kept by the only writer, ``world.quirks.services.
+    log_quirk_entry``, which writes an entry that names no goal, and is checked again in
+    ``clean``; no database constraint can state a rule across the two tables.
+
+    A quirk with an entry about it is never deleted (``entry_has_record``), and RESTRICT
+    holds that at the database, as it does for a ``TaggedCheck``. Deleting the entry takes
+    this row with it.
+    """
+
+    journal = models.OneToOneField(
+        "arxii.GoalJournal",
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="quirk_link",
+        help_text="The journal entry.",
+    )
+    # RESTRICT, not CASCADE: a quirk with an entry about it is never deleted. Not PROTECT
+    # either, so deleting a character (whose quirks and entries go together) works.
+    quirk = models.ForeignKey(
+        Quirk,
+        on_delete=models.RESTRICT,
+        related_name="journal_links",
+        help_text=(
+            f"The {either_entry_name(LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES)} the entry is about."
+        ),
+    )
+
+    class Meta:
+        ordering = ["-journal_id"]
+
+    def clean(self) -> None:
+        super().clean()
+        journal, quirk = self.journal, self.quirk
+        if journal.goal_id is not None:
+            msg = (
+                "This entry is already about "
+                f"{GOAL_ENTRY_NAMES.with_article}. An entry is about one thing."
+            )
+            raise ValidationError(msg)
+        if journal.character_id != quirk.character_id:
+            msg = "The entry and what it is about belong to different characters."
+            raise ValidationError(msg)
+
+    def __str__(self) -> str:
+        return f"QuirkJournalLink(journal={self.journal_id}, quirk={self.quirk_id})"
 
 
 class ReveriePool(SharedMemoryModel):

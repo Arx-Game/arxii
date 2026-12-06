@@ -105,7 +105,10 @@ class GoalJournal(SharedMemoryModel):
     Writing journal entries awards XP and helps players reflect on
     their character's motivations. For roster characters, journals
     provide continuity for new players. An entry records progress on one
-    goal (#5381); an entry that names none is a reflection on no goal.
+    goal (#5381); an entry that names none is a reflection on no goal, or an
+    entry about something another package links to it from its own side (an
+    entry about a like or a struggle carries such a link). An entry is about
+    at most one thing.
     """
 
     character = models.ForeignKey(

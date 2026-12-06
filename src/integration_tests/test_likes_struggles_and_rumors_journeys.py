@@ -17,9 +17,10 @@ from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_creation.factories import RealmFactory
 from world.checks.test_helpers import force_check_outcome
-from world.goals.models import CharacterGoal
+from world.goals.models import CharacterGoal, GoalJournal
 from world.quirks.constants import QuirkKind, QuirkStatus
-from world.quirks.models import Quirk
+from world.quirks.models import Quirk, QuirkJournalLink
+from world.quirks.services import reveries_held
 from world.secrets.constants import PLAYER_RUMOR_SEED_HEAT, SecretLevel, SecretProvenance
 from world.secrets.models import Secret, SecretGossip, SecretKnowledge
 from world.seeds.checks import seed_check_resolution_tables
@@ -30,6 +31,7 @@ from world.societies.factories import SocietyFactory
 from world.traits.factories import CheckOutcomeFactory
 
 QUIRKS = "/api/quirks/my-quirks/"
+QUIRK_JOURNALS = "/api/quirks/journals/"
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the Gossip check's content gates on it
@@ -292,6 +294,96 @@ class LikesStrugglesAndRumors(JourneyCase):
         self.assertIn(
             "Usage: like or struggle, then one of: list [all] | add",
             self.telnet(self.kathryn, "quirk frobnicate"),
+        )
+
+    def test_she_writes_about_a_like_and_a_struggle_as_she_would_a_goal(self) -> None:
+        """Owner ruling 2026-12-06: a like or a struggle can be journaled about. One
+        journal: the entries share the week's XP with goal entries and earn no reverie,
+        an entry is about one thing, and a quirk with an entry on it is never deleted."""
+        self.telnet(self.kathryn, "like add name=Being admired")
+        self.telnet(self.kathryn, "struggle add name=Flattery")
+        self.telnet(self.kathryn, "goal add title=Keep the favorites close points=10")
+        like = Quirk.objects.get(character=self.kathryn.sheet_data, kind=QuirkKind.LIKE)
+        struggle = Quirk.objects.get(character=self.kathryn.sheet_data, kind=QuirkKind.STRUGGLE)
+
+        # From telnet, with the verb that writes a goal entry.
+        self.assertIn(
+            "You write about your like: A room that turned.",
+            self.telnet(
+                self.kathryn,
+                "goal log like=1 title=A room that turned content=They all looked. public",
+            ),
+        )
+        entry = GoalJournal.objects.get(character=self.kathryn.sheet_data)
+        self.assertEqual(
+            (entry.goal_id, entry.content, entry.is_public, entry.xp_awarded),
+            (None, "They all looked.", True, 1),
+        )
+        self.assertEqual(QuirkJournalLink.objects.get(journal=entry).quirk_id, like.pk)
+        # Written progress on a goal earns a reverie; an entry about a quirk earns none.
+        self.assertEqual(reveries_held(self.kathryn.sheet_data), 0)
+
+        # From the web, about the struggle; then a goal entry, the week's third paid one.
+        written = self._as_kathryn(
+            "post",
+            QUIRK_JOURNALS,
+            quirk=struggle.pk,
+            title="Won over again",
+            content="He only had to say it nicely.",
+        )
+        self.assertEqual(written.status_code, 201, written.data)
+        self.assertEqual(
+            (written.data["quirk_name"], written.data["quirk_kind"], written.data["xp_awarded"]),
+            ("Flattery", "struggle", 1),
+        )
+        self.assertIn(
+            "You log progress: A step.",
+            self.telnet(self.kathryn, "goal log goal=1 title=A step content=Tea with the queen."),
+        )
+        # One cap for the week across every entry: the fourth is recorded and pays nothing.
+        self.telnet(self.kathryn, "goal log struggle=1 title=And again content=Twice in a day.")
+        fourth = GoalJournal.objects.get(character=self.kathryn.sheet_data, title="And again")
+        self.assertEqual(fourth.xp_awarded, 0)
+
+        # She reads the entries under each quirk.
+        about_struggle = self._as_kathryn("get", f"{QUIRK_JOURNALS}?quirk={struggle.pk}")
+        self.assertEqual(
+            [row["title"] for row in about_struggle.data["results"]],
+            ["And again", "Won over again"],
+        )
+        likes = self._as_kathryn("get", f"{QUIRK_JOURNALS}?kind=like")
+        self.assertEqual([row["title"] for row in likes.data["results"]], ["A room that turned"])
+
+        # Who else reads one is the entry's own: Hobb reads the public entry, which names
+        # no quirk, and none of the private ones.
+        public = self.api(self.account_of(self.hobb)).get(
+            f"/api/goals/journals/public/?character_id={self.kathryn.sheet_data.pk}"
+        )
+        self.assertEqual([row["title"] for row in public.data["results"]], ["A room that turned"])
+        self.assertNotIn("quirk", public.data["results"][0])
+
+        # A quirk with an entry about it is kept: it can be hidden, never dropped.
+        self.assertIn(
+            "It has a record and cannot be deleted. Make it inactive or hide it.",
+            self.telnet(self.kathryn, "like drop 1"),
+        )
+        self.assertTrue(Quirk.objects.filter(pk=like.pk).exists())
+
+        # What she is told when a line cannot be read.
+        self.assertIn(
+            "An entry is about one thing: a goal, a like or a struggle.",
+            self.telnet(self.kathryn, "goal log goal=1 like=1 title=Both content=No."),
+        )
+        self.assertIn(
+            "An entry is about one thing: a goal, a like or a struggle.",
+            self.telnet(self.kathryn, "goal log like=1 struggle=1 title=Both content=No."),
+        )
+        self.assertIn(
+            "No quirk 'like:9' found.",
+            self.telnet(self.kathryn, "goal log like=9 title=Lost content=No."),
+        )
+        self.assertFalse(
+            GoalJournal.objects.filter(character=self.kathryn.sheet_data, title="Both").exists()
         )
 
     def test_the_telnet_sheet_shows_her_own_entries_and_what_she_is_known_for(self) -> None:

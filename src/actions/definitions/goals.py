@@ -2,7 +2,8 @@
 
 Thin REGISTRY Actions over the extracted ``world.goals.services`` write
 functions; the web ViewSet and telnet ``CmdGoal`` converge on ``action.run()``
-(ADR-0001).
+(ADR-0001). The journal entry action also writes an entry about a like or a
+struggle, through ``world.quirks.services.log_quirk_entry``: there is one journal.
 """
 
 from __future__ import annotations
@@ -57,10 +58,16 @@ class SetCharacterGoalsAction(Action):
 
 @dataclass
 class LogGoalProgressAction(Action):
-    """Log a journal entry about progress on one goal (weekly-capped XP, #3004).
+    """Log a journal entry about one goal, like or struggle (weekly-capped XP, #3004).
 
     Grants 1 XP for each of the first three entries a character logs per
-    game week; entries past the cap are recorded but grant nothing.
+    game week; entries past the cap are recorded but grant nothing. The cap is one
+    count across every entry, whatever it is about.
+
+    Kwargs: ``title``, ``content``, ``is_public``, and at most one of ``goal`` (a
+    ``CharacterGoal``) and ``quirk`` (a ``Quirk``, #5381: a player writes about a like or
+    a struggle as about a goal). An entry is about at most one thing, so a request that
+    names both is refused; one that names neither is a reflection.
     """
 
     key: str = "log_goal_progress"
@@ -77,26 +84,41 @@ class LogGoalProgressAction(Action):
     ) -> ActionResult:
         from world.goals.services import log_goal_progress  # noqa: PLC0415
         from world.goals.types import GoalError  # noqa: PLC0415
+        from world.quirks.constants import QuirkKind  # noqa: PLC0415
+        from world.quirks.services import log_quirk_entry  # noqa: PLC0415
+        from world.quirks.types import QuirkError  # noqa: PLC0415
 
         title = kwargs.get("title")
         content = kwargs.get("content")
         if not title or not content:
             return ActionResult(success=False, message="A title and content are required.")
+        goal, quirk = kwargs.get("goal"), kwargs.get("quirk")
+        is_public = bool(kwargs.get("is_public", False))
+        if goal is not None and quirk is not None:
+            return ActionResult(success=False, message=QuirkError.entry_about_one().user_message)
         try:
-            journal = log_goal_progress(
-                character=actor.sheet_data,
-                goal=kwargs.get("goal"),
-                title=title,
-                content=content,
-                is_public=bool(kwargs.get("is_public", False)),
-            )
-        except GoalError as exc:
+            if quirk is not None:
+                journal = log_quirk_entry(
+                    character=actor.sheet_data,
+                    quirk=quirk,
+                    title=title,
+                    content=content,
+                    is_public=is_public,
+                )
+                kind = QuirkKind(quirk.kind).names.lower
+                message = f"You write about your {kind}: {journal.title}."
+            else:
+                journal = log_goal_progress(
+                    character=actor.sheet_data,
+                    goal=goal,
+                    title=title,
+                    content=content,
+                    is_public=is_public,
+                )
+                message = f"You log progress: {journal.title}."
+        except (GoalError, QuirkError) as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(
-            success=True,
-            message=f"You log progress: {journal.title}.",
-            data={"journal_id": journal.pk},
-        )
+        return ActionResult(success=True, message=message, data={"journal_id": journal.pk})
 
 
 @dataclass
