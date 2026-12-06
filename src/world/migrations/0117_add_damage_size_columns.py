@@ -2,7 +2,7 @@
 
 """Add the damage size column to the five damage profile tables that lack it (#5424).
 
-Schema only. The technique damage profile table gained ``damage_size`` in 0104; the miracle,
+Schema only. The technique damage profile table gained ``damage_size`` in 0114; the miracle,
 technique draft, technique variant, thread perk and vow added effect damage profile tables
 gain it here. The data migration that follows sets a default size on every row that has a
 damage budget and no size, and the one after that drops the budget columns.
