@@ -23,7 +23,8 @@ _MSG_USAGE = (
     "  consent whitelist add <name> to <category>       (people you always allow)\n"
     "  consent whitelist remove <name> from <category>\n"
     "  consent whitelist list [category]\n"
-    "  consent blacklist add <name> to <category>       (people barred under 'blacklist' mode)\n"
+    # PLACEHOLDER (agent-drafted player-facing copy - Apostate to rewrite, #5412).
+    "  consent blacklist add <name> to <category>       (people barred in every mode)\n"
     "  consent blacklist remove <name> from <category>\n"
     "  consent blacklist list [category]"
 )

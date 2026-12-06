@@ -38,6 +38,9 @@ import { fetchPlayContext } from './playQueries';
 import { wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
 import * as playQueries from './playQueries';
 import type { EncounterDetail } from '@/combat/types';
+import { toast } from 'sonner';
+import { throwApiError } from '@/lib/errors';
+import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
 
 const ACTIVE_NAME = 'Aria';
 
@@ -244,6 +247,20 @@ vi.mock('@/scenes/components/ActionPanel', () => ({
   ActionPanel: () => <div data-testid="action-panel">ActionPanel</div>,
 }));
 
+// Wraps the real composer and records the props GamePage hands it, so a test can call
+// `onSubmitAction` the way the composer does after a pose is accepted (#5412).
+const mockCommandInputProps = vi.fn();
+vi.mock('@/game/components/CommandInput', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/game/components/CommandInput')>();
+  return {
+    ...actual,
+    CommandInput: (props: React.ComponentProps<typeof actual.CommandInput>) => {
+      mockCommandInputProps(props);
+      return <actual.CommandInput {...props} />;
+    },
+  };
+});
+
 vi.mock('@/scenes/components/PendingActionAttachments', () => ({
   PendingActionAttachments: () => (
     <div data-testid="pending-action-attachments">PendingActionAttachments</div>
@@ -261,10 +278,12 @@ const mockFetchPlaces = vi.fn((_sceneId: string) =>
   })
 );
 
+const mockCreateActionRequest = vi.fn();
 vi.mock('@/scenes/actionQueries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/scenes/actionQueries')>();
   return {
     ...actual,
+    createActionRequest: (...args: unknown[]) => mockCreateActionRequest(...args),
     fetchPlaces: (...args: Parameters<typeof actual.fetchPlaces>) => mockFetchPlaces(...args),
   };
 });
@@ -1589,6 +1608,44 @@ describe('GamePage', () => {
       expect(screen.getByTestId('place-bar')).toBeInTheDocument();
       expect(screen.getByTestId('action-panel')).toBeInTheDocument();
       expect(screen.getByTestId('pending-action-attachments')).toBeInTheDocument();
+    });
+
+    it("shows the server's sentence when an attached action is refused (#5412)", async () => {
+      const errorSpy = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-id');
+      // The real error parser turns the 400 body into the thrown error, so this also proves
+      // the sentence arrives bare, with no field name in front of it.
+      mockCreateActionRequest.mockImplementation(() =>
+        throwApiError(
+          new Response(JSON.stringify({ detail: ['Kess is not receptive.'] }), { status: 400 }),
+          'Failed to perform action'
+        )
+      );
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithRoom();
+      renderWithProviders(<GamePage />);
+
+      await screen.findByTestId('action-panel');
+      const props = mockCommandInputProps.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+      };
+      const action: ActionAttachmentInfo = {
+        actionKey: 'intimidate',
+        name: 'Intimidate',
+        requiresTarget: true,
+        targetPersonaId: 9,
+      };
+      try {
+        act(() => props.onSubmitAction(action, 'attempt-1'));
+
+        await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Kess is not receptive.'));
+        // The retry guard was released: the same attempt can be sent again.
+        const latest = mockCommandInputProps.mock.calls.at(-1)?.[0] as typeof props;
+        act(() => latest.onSubmitAction(action, 'attempt-1'));
+        await waitFor(() => expect(mockCreateActionRequest).toHaveBeenCalledTimes(2));
+      } finally {
+        errorSpy.mockRestore();
+        mockCreateActionRequest.mockReset();
+      }
     });
 
     it('does not render the scene toolset when there is no active scene', () => {

@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import TestCase, tag
 
 from evennia_extensions.factories import AccountFactory
-from world.checks.factories import create_social_action_templates
+from world.checks.factories import create_consent_tagged_social_action_templates
 from world.checks.models import ConsequenceOutcome
 from world.checks.test_helpers import force_every_check_outcome
 from world.conditions.factories import (
@@ -27,7 +27,7 @@ class SceneActionOutcomeModifiersRegressionTest(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckSystemSetupFactory.create()
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         cls.template = next(t for t in templates if t.name == "Intimidate")
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()

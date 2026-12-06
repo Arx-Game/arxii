@@ -149,7 +149,7 @@ export async function removeWhitelist(id: number): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Blacklist (#1698 — antagonism blacklist, consulted under ALL_BUT_BLACKLIST)
+// Blacklist (#1698 - antagonism blacklist; a row refuses in every consent mode, #5412)
 // ---------------------------------------------------------------------------
 
 export async function fetchBlacklist(

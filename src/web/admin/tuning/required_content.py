@@ -4344,27 +4344,28 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
         ),
         ContentDependency(
-            key="hostile-social-consent-category",
-            label="Hostile social consent category",
+            key="antagonism-social-consent-category",
+            label="All Antagonism social consent category",
             tier=DependencyTier.REQUIRED,
             consumer=(
-                "world/secrets/services.py:218 accusation_permitted() - literal, "
-                "no constant. Looked up by `key`, not `name` "
-                "(NaturalKeyConfig.fields = ['key']), so a name-only probe would "
-                "check the wrong column"
+                "world/secrets/services.py accusation_permitted() and "
+                "world/societies/standing_services.py _consent_blocks_disfavor() - both "
+                "read ANTAGONISM_CATEGORY_KEY (world/consent/constants.py). Looked up by "
+                "`key`, not `name` (NaturalKeyConfig.fields = ['key']), so a name-only "
+                "probe would check the wrong column"
             ),
             consequence=(
-                "The hostile-consent gate silently allows every accusation, even "
-                "against a tenure that has blocked hostile targeting - the safety "
-                "gate never applies."
+                "The antagonism-consent gate silently allows every accusation, frame job "
+                "and declared disfavor, even against a tenure that has not opened itself to "
+                "antagonism - the safety gate never applies."
             ),
             probe=FilteredRowProbe(
                 label="SocialConsentCategory",
                 # key__iexact: natural-key text components match case-insensitively
                 # (core/natural_keys.py) - an exact filter here would be a false RED
                 # for a row the game's own get_by_natural_key() resolves fine.
-                filters=(("key__iexact", "hostile"),),
-                absent_detail="No SocialConsentCategory row with key='hostile'.",
+                filters=(("key__iexact", "antagonism"),),
+                absent_detail="No SocialConsentCategory row with key='antagonism'.",
             ),
         ),
         ContentDependency(

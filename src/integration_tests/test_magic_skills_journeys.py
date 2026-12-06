@@ -28,7 +28,7 @@ from integration_tests.harness import JourneyCase
 from world.checks.factories import (
     CheckTypeFactory,
     CheckTypeTraitFactory,
-    create_social_action_templates,
+    create_consent_tagged_social_action_templates,
 )
 from world.checks.services import perform_check
 from world.checks.test_helpers import CheckCapture, force_check_outcome
@@ -302,7 +302,7 @@ class FlirtingWithATechniqueSkill(JourneyCase):
         self.skill = SkillFactory()
         self.parlor = self.make_room("The Parlor")
         self.scene = SceneFactory(room=self.parlor)
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         self.flirt = next(t for t in templates if t.name == "Flirt")
         self.ysmay = self.make_player("Ysmay", room=self.parlor)
         self.hobb = self.make_player("Hobb", room=self.parlor)

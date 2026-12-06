@@ -343,10 +343,12 @@ class SmearGossipTests(TestCase):
         from world.secrets.gossip import plant_smear
 
         tenure = RosterTenureFactory()
-        hostile = SocialConsentCategoryFactory(key="hostile", default_mode=ConsentMode.EVERYONE)
+        antagonism = SocialConsentCategoryFactory(
+            key="antagonism", default_mode=ConsentMode.EVERYONE
+        )
         pref = SocialConsentPreferenceFactory(tenure=tenure)
         SocialConsentCategoryRuleFactory(
-            preference=pref, category=hostile, mode=ConsentMode.ALLOWLIST
+            preference=pref, category=antagonism, mode=ConsentMode.ALLOWLIST
         )
         with self.assertRaises(GossipError):
             plant_smear(

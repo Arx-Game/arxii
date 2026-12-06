@@ -1,48 +1,64 @@
-"""Consent seed — the antagonism category tree + inherited opt-in default (#1680/#2170).
+"""Consent seed: the antagonism category tree and each group's own default (#1680/#2170/#5412).
 
 The seed builds an **All Antagonism** root (FRIENDS_WHITELIST) and parents the antagonism
-leaves (Hostile, Blackmail) under it, so they inherit the opt-in default while keeping their
-own ``default_mode`` field legible for the orphaned-row case. Romantic/Manipulative/General
-stay independent default-allow roots.
+groups under it. A player's rule on a group, or on any group above it, applies first; with no
+rule on the chain a group's own default applies (#5412), so the social groups open to everyone
+except the player's blacklist while theft, estates, secrets and tasking stay friends-only.
+Romantic and General stay independent default-allow roots.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.consent.constants import ConsentMode
 from world.consent.models import SocialConsentCategory
 from world.consent.services import effective_consent_mode
 from world.seeds.consent import _TEMPLATE_CATEGORY_MAP, seed_social_consent_categories
 
+# The default each group is seeded with, which is what a player who set nothing gets.
+SEEDED_DEFAULTS = {
+    "antagonism": ConsentMode.FRIENDS_WHITELIST,
+    "romantic": ConsentMode.EVERYONE,
+    "general": ConsentMode.EVERYONE,
+    "hostile": ConsentMode.ALL_BUT_BLACKLIST,
+    "manipulative": ConsentMode.ALL_BUT_BLACKLIST,
+    "blackmail": ConsentMode.ALL_BUT_BLACKLIST,
+    "drain": ConsentMode.ALL_BUT_BLACKLIST,
+    "boon": ConsentMode.ALL_BUT_BLACKLIST,
+    "theft": ConsentMode.FRIENDS_WHITELIST,
+    "receiving-stolen-goods": ConsentMode.FRIENDS_WHITELIST,
+    "espionage": ConsentMode.FRIENDS_WHITELIST,
+    "embezzlement": ConsentMode.FRIENDS_WHITELIST,
+    "secret-investigation": ConsentMode.FRIENDS_WHITELIST,
+}
+
 
 class BlackmailConsentCategoryTests(TestCase):
-    def test_seeds_blackmail_category_with_optin_default(self) -> None:
+    def test_seeds_blackmail_category_with_its_own_open_default(self) -> None:
         seed_social_consent_categories()
         cat = SocialConsentCategory.objects.get(key="blackmail")
         self.assertEqual(cat.name, "Blackmail")
-        self.assertEqual(cat.default_mode, ConsentMode.FRIENDS_WHITELIST)
+        self.assertEqual(cat.default_mode, ConsentMode.ALL_BUT_BLACKLIST)
 
-    def test_legacy_leaf_default_mode_field_unchanged(self) -> None:
-        # A leaf's own ``default_mode`` field is left as-is (only the root's is consulted
-        # while parented) — Hostile stays EVERYONE on the field, but *inherits* the root.
+    @tag("regression")
+    def test_every_group_is_seeded_with_the_default_a_player_who_set_nothing_gets(self) -> None:
+        """Regression for #5412. Eight rows changed; the others keep the value they had."""
         seed_social_consent_categories()
-        for key in ("romantic", "hostile", "manipulative", "general"):
-            self.assertEqual(
-                SocialConsentCategory.objects.get(key=key).default_mode,
-                ConsentMode.EVERYONE,
-            )
+        for key, mode in SEEDED_DEFAULTS.items():
+            with self.subTest(key=key):
+                cat = SocialConsentCategory.objects.get(key=key)
+                self.assertEqual(cat.default_mode, mode)
+                self.assertEqual(effective_consent_mode(None, cat), mode)
 
     def test_antagonism_root_and_tree_wired(self) -> None:
         seed_social_consent_categories()
         root = SocialConsentCategory.objects.get(key="antagonism")
         self.assertEqual(root.default_mode, ConsentMode.FRIENDS_WHITELIST)
         self.assertIsNone(root.parent_id)
-        # Every detriment-capable category hangs under All Antagonism (#2170) — including
-        # theft, whose effective default therefore moves from ALLOWLIST to FRIENDS_WHITELIST.
-        for key in ("hostile", "blackmail", "manipulative", "theft"):
+        # Every detriment-capable category hangs under All Antagonism (#2170), so a player's
+        # one setting on the root closes every group beneath it.
+        for key in ("hostile", "blackmail", "manipulative", "theft", "boon", "drain"):
             leaf = SocialConsentCategory.objects.get(key=key)
             self.assertEqual(leaf.parent_id, root.pk, msg=f"{key} should hang under All Antagonism")
-            # No preference row → the leaf resolves to the root's opt-in default via inheritance.
-            self.assertEqual(effective_consent_mode(None, leaf), ConsentMode.FRIENDS_WHITELIST)
 
     def test_romantic_and_general_stay_independent_roots(self) -> None:
         seed_social_consent_categories()
@@ -50,6 +66,16 @@ class BlackmailConsentCategoryTests(TestCase):
             cat = SocialConsentCategory.objects.get(key=key)
             self.assertIsNone(cat.parent_id, msg=f"{key} stays an independent EVERYONE root")
             self.assertEqual(effective_consent_mode(None, cat), ConsentMode.EVERYONE)
+
+    def test_a_rerun_does_not_touch_a_row_staff_edited(self) -> None:
+        seed_social_consent_categories()
+        hostile = SocialConsentCategory.objects.get(key="hostile")
+        hostile.default_mode = ConsentMode.ALLOWLIST
+        hostile.save(update_fields=["default_mode"])
+        seed_social_consent_categories()
+        self.assertEqual(
+            SocialConsentCategory.objects.get(key="hostile").default_mode, ConsentMode.ALLOWLIST
+        )
 
     def test_idempotent(self) -> None:
         seed_social_consent_categories()
@@ -62,7 +88,7 @@ class BlackmailConsentCategoryTests(TestCase):
         self.assertEqual(_TEMPLATE_CATEGORY_MAP["Blackmail"], "blackmail")
 
     def test_boon_ask_flavors_mapped_to_the_shared_boon_category(self) -> None:
-        # #2540 slice 3: one opt-in covers every ask flavor of the same structured ask.
+        # #2540 slice 3: one group covers every ask flavor of the same structured ask.
         for name in ("Boon", "Con a Boon", "Charm a Boon", "Menace a Boon"):
             self.assertEqual(_TEMPLATE_CATEGORY_MAP[name], "boon", name)
 

@@ -48,12 +48,6 @@ export interface ScenePersona {
    * scene (#4888).
    */
   character_sheet?: number | null;
-  /**
-   * Whether this persona's character may be socially targeted. Mirrors the
-   * challenge consent gate; the scene UI hides the duel-challenge affordance when
-   * false (#1181). Defaults to true server-side.
-   */
-  allow_social_actions?: boolean;
 }
 
 /** Compact public representation of a room position (id + name). */

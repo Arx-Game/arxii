@@ -1,6 +1,6 @@
 """``consent_outcome``: the three-valued decision for categories that act on the target (#4187)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.consent.constants import ConsentMode, ConsentOutcome
 from world.consent.factories import (
@@ -13,8 +13,10 @@ from world.consent.services import (
     add_social_consent_whitelist,
     consent_blocks_targeting,
     consent_outcome,
+    set_social_consent_category_rule,
 )
 from world.roster.factories import RosterTenureFactory
+from world.scenes.friend_services import add_friend
 
 
 class ConsentOutcomeAskingCategoryTests(TestCase):
@@ -116,11 +118,33 @@ class ConsentOutcomeOrdinaryCategoryTests(TestCase):
         )
         self.assertEqual(self.outcome(), ConsentOutcome.ALLOW)
 
-    def test_blacklist_only_counts_under_all_but_blacklist(self):
+    @tag("regression")
+    def test_a_blacklist_row_refuses_in_every_mode(self):
+        """Regression for #5412. The row beats the mode, the whitelist and a friendship."""
         add_social_consent_blacklist(self.owner, self.actor, self.category)
-        self.assertEqual(self.outcome(), ConsentOutcome.ALLOW)
+        add_social_consent_whitelist(self.owner, self.actor, self.category)
+        add_friend(friender_tenure=self.owner, friend_tenure=self.actor)
         pref = SocialConsentPreferenceFactory(tenure=self.owner)
-        SocialConsentCategoryRuleFactory(
-            preference=pref, category=self.category, mode=ConsentMode.ALL_BUT_BLACKLIST
-        )
+        for mode in ConsentMode.values:
+            with self.subTest(mode=mode):
+                set_social_consent_category_rule(pref, self.category, mode)
+                self.assertEqual(self.outcome(), ConsentOutcome.REFUSE)
+
+    @tag("regression")
+    def test_with_no_rule_at_all_a_blacklist_row_still_refuses(self):
+        """Regression for #5412. The category's own default is open, and the row still wins."""
+        add_social_consent_blacklist(self.owner, self.actor, self.category)
         self.assertEqual(self.outcome(), ConsentOutcome.REFUSE)
+
+    @tag("regression")
+    def test_a_blacklist_row_on_a_parent_refuses_for_its_child(self):
+        """Regression for #5412. The list is read anywhere up the chain."""
+        root = SocialConsentCategoryFactory(key="antagonism", default_mode=ConsentMode.EVERYONE)
+        child = SocialConsentCategoryFactory(
+            key="blackmail", default_mode=ConsentMode.EVERYONE, parent=root
+        )
+        add_social_consent_blacklist(self.owner, self.actor, root)
+        self.assertEqual(
+            consent_outcome(owner_tenure=self.owner, category=child, actor_tenure=self.actor),
+            ConsentOutcome.REFUSE,
+        )

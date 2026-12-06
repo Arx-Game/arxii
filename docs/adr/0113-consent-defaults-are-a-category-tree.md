@@ -21,3 +21,8 @@ a leaf fully inherits its parent, so setting the root wide open also opens its c
 All Antagonism, to preserve the #1909 steal gate.
 
 > Status: accepted · Source: #2170, Apostate ratification 2026-07-11
+
+> Superseded in part by ADR-5412-B (#5412): a group's own `default_mode` now applies when the
+> player set no rule anywhere on its chain, so the root's default no longer governs every child,
+> and the seed puts `theft` under All Antagonism with its own default. The rest of this record
+> (the tree, the nearest-rule walk-up, the chain-wide lists) stands.

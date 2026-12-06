@@ -8218,8 +8218,8 @@ export interface paths {
     /**
      * @description ViewSet for consent antagonism-blacklist entries (#1698).
      *
-     *     Blacklist entries bar specific tenures from targeting the owner when the owner's
-     *     category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+     *     A blacklist entry bars a specific tenure from targeting the owner in the entry's
+     *     category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
      *     player's own owner tenures. Write endpoints route through the shared REGISTRY action
      *     seam. The blocked party is never told.
      */
@@ -8243,8 +8243,8 @@ export interface paths {
     /**
      * @description ViewSet for consent antagonism-blacklist entries (#1698).
      *
-     *     Blacklist entries bar specific tenures from targeting the owner when the owner's
-     *     category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+     *     A blacklist entry bars a specific tenure from targeting the owner in the entry's
+     *     category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
      *     player's own owner tenures. Write endpoints route through the shared REGISTRY action
      *     seam. The blocked party is never told.
      */
@@ -8252,8 +8252,8 @@ export interface paths {
     /**
      * @description ViewSet for consent antagonism-blacklist entries (#1698).
      *
-     *     Blacklist entries bar specific tenures from targeting the owner when the owner's
-     *     category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+     *     A blacklist entry bars a specific tenure from targeting the owner in the entry's
+     *     category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
      *     player's own owner tenures. Write endpoints route through the shared REGISTRY action
      *     seam. The blocked party is never told.
      */
@@ -8266,8 +8266,8 @@ export interface paths {
     /**
      * @description ViewSet for consent antagonism-blacklist entries (#1698).
      *
-     *     Blacklist entries bar specific tenures from targeting the owner when the owner's
-     *     category rule is ALL_BUT_BLACKLIST mode. Results are scoped to the requesting
+     *     A blacklist entry bars a specific tenure from targeting the owner in the entry's
+     *     category, whatever consent mode the owner has set (#5412). Results are scoped to the requesting
      *     player's own owner tenures. Write endpoints route through the shared REGISTRY action
      *     seam. The blocked party is never told.
      */
@@ -48651,7 +48651,7 @@ export interface components {
       preference?: number;
       category?: number;
       /**
-       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
        *
        *     * `everyone` - Everyone
        *     * `ask` - Ask me each time
@@ -49961,17 +49961,6 @@ export interface components {
       readonly roster_entry: {
         [key: string]: number | string;
       } | null;
-      /**
-       * @description Whether this persona's character may be targeted by social actions.
-       *
-       *     Mirrors the challenge consent gate (``_tenure_blocks_actor`` with
-       *     ``category=None``): blocked only when the active tenure's
-       *     ``SocialConsentPreference`` has ``allow_social_actions=False``. Lets the
-       *     scene UI hide/disable the duel-challenge affordance for opted-out
-       *     characters (#1181); the backend still enforces the full gate at dispatch.
-       *     Defaults to True when there is no tenure or preference row.
-       */
-      readonly allow_social_actions: boolean;
       readonly guise_concept: string;
       readonly guise_quote: string;
       readonly guise_never_do: string;
@@ -53599,7 +53588,7 @@ export interface components {
      * @description Read-only serializer for social consent categories.
      *
      *     Exposes ``parent`` and ``default_mode`` (#2170) so the frontend can render the category
-     *     tree (nested by ``parent``) and show the root's inherited default; ``parent=None`` marks
+     *     tree (nested by ``parent``) and show each group's own default; ``parent=None`` marks
      *     a root group like "All Antagonism".
      */
     SocialConsentCategory: {
@@ -53612,10 +53601,10 @@ export interface components {
       readonly description: string;
       /** @description Sort order in the consent UI. */
       readonly display_order: number;
-      /** @description Parent category in the consent tree (#2170); None = a root group. A category with no player rule of its own inherits its parent's effective mode, walking up to the root's default_mode. Lets a player set one node (e.g. 'All Antagonism') and have every category beneath it follow, overriding only where they want an exception. */
+      /** @description Parent category in the consent tree (#2170); None = a root group. A player rule on a group, or on any group above it, applies to it: the nearest rule wins. Lets a player set one node (e.g. 'All Antagonism') and have every category beneath it follow, overriding only where they want an exception. When the player has set no rule anywhere up the chain, the group's own default mode applies. */
       readonly parent: number | null;
       /**
-       * @description Targeting mode when NOTHING is set anywhere up this category's parent chain. Only consulted on the ROOT of a tree (a category with no parent) — a non-root category inherits its parent instead of consulting its own default_mode. EVERYONE is default-allow; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make it opt-in.
+       * @description Targeting mode for a player who has set no rule on this group or on any group above it. A group under a parent uses its own default here, not its parent's: set it to open one group beneath a closed parent, or to close one beneath an open parent. EVERYONE is default-allow, and ALL_BUT_BLACKLIST reads the same because a blacklist row refuses in every mode; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make it opt-in.
        *
        *     * `everyone` - Everyone
        *     * `ask` - Ask me each time
@@ -53636,7 +53625,7 @@ export interface components {
       preference: number;
       category: number;
       /**
-       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
        *
        *     * `everyone` - Everyone
        *     * `ask` - Ask me each time
@@ -53652,7 +53641,7 @@ export interface components {
       preference: number;
       category: number;
       /**
-       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
+       * @description EVERYONE (anyone), ALL_BUT_BLACKLIST (anyone but this category's blacklist; a blacklist row refuses in every mode), FRIENDS_WHITELIST (OOC friends + whitelist), or ALLOWLIST (only whitelisted actors).
        *
        *     * `everyone` - Everyone
        *     * `ask` - Ask me each time

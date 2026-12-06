@@ -62,8 +62,10 @@ describe('flattenCategoryTree', () => {
 describe('resolveEffectiveMode', () => {
   const byId = new Map(all.map((c) => [c.id, c]));
 
-  it('inherits the root default when a leaf has no rule', () => {
-    expect(resolveEffectiveMode(hostile.id, byId, new Map())).toBe('friends_whitelist');
+  it("uses the group's own default when no rule is on its chain (#5412)", () => {
+    // Hostile's own default is everyone, even though its parent's default is friends_whitelist.
+    expect(resolveEffectiveMode(hostile.id, byId, new Map())).toBe('everyone');
+    expect(resolveEffectiveMode(blackmail.id, byId, new Map())).toBe('friends_whitelist');
   });
 
   it("uses a leaf's own rule over the inherited default", () => {
@@ -74,6 +76,19 @@ describe('resolveEffectiveMode', () => {
   it('inherits a rule set on an ancestor', () => {
     const rules = new Map([[antagonism.id, rule(antagonism.id, 'rivals')]]);
     expect(resolveEffectiveMode(blackmail.id, byId, rules)).toBe('rivals');
+  });
+
+  it('a rule on a group above wins over the nearer group own default (#5412)', () => {
+    const rules = new Map([[antagonism.id, rule(antagonism.id, 'allowlist')]]);
+    expect(resolveEffectiveMode(hostile.id, byId, rules)).toBe('allowlist');
+  });
+
+  it('the nearest rule on the chain wins over a rule further up (#5412)', () => {
+    const rules = new Map([
+      [antagonism.id, rule(antagonism.id, 'allowlist')],
+      [hostile.id, rule(hostile.id, 'rivals')],
+    ]);
+    expect(resolveEffectiveMode(hostile.id, byId, rules)).toBe('rivals');
   });
 
   it('falls back to a root category own default_mode', () => {

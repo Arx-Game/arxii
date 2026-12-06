@@ -15,7 +15,7 @@ from rest_framework.test import APITestCase
 
 from actions.models import ActionEnhancement
 from evennia_extensions.factories import AccountFactory
-from world.checks.factories import create_social_action_templates
+from world.checks.factories import create_consent_tagged_social_action_templates
 from world.magic.constants import TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -46,7 +46,7 @@ class TechniqueSocialPullTests(APITestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckSystemSetupFactory.create()
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         cls.flirt_template = next(t for t in templates if t.name == "Flirt")
         cls.scene = SceneFactory()
         cls.initiator = PersonaFactory()

@@ -6248,6 +6248,214 @@ def seed_thread_perks_spec(*, username: str) -> ThreadPerksSeed:  # noqa: PLR091
     )
 
 
+@dataclass(frozen=True)
+class ConsentBindsCharacter:
+    """One character in the Lantern scene: who plays them and the ids a spec looks up."""
+
+    name: str
+    character_id: int
+    persona_id: int
+    username: str
+
+
+@dataclass(frozen=True)
+class ConsentBindsSeed:
+    """What `frontend/e2e/evidence/consent-binds-5412.spec.ts` reads back (#5412)."""
+
+    scene_id: int
+    password: str
+    hobb: ConsentBindsCharacter
+    ysmay: ConsentBindsCharacter
+    wat: ConsentBindsCharacter
+    tam: ConsentBindsCharacter
+
+
+#: The scene and the people in it, as the journey in
+#: `test_consent_binds_social_actions_journeys.py` sets them.
+CONSENT_BINDS_ROOM = "The Lantern"
+CONSENT_BINDS_SCENE = "Evening at The Lantern"
+CONSENT_BINDS_PASSWORD = "TestPass123!"  # noqa: S105 - a throwaway rt_ database only
+CONSENT_BINDS_WAT_ACCOUNT = "consent5412_wat"
+CONSENT_BINDS_TAM_ACCOUNT = "consent5412_tam"
+#: The social check types the seeded social actions read; a template whose check is missing
+#: is skipped, so each must exist before `ensure_social_action_templates` runs.
+CONSENT_BINDS_CHECKS = (
+    "Seduction",
+    "Intimidation",
+    "Persuasion",
+    "Deceive",
+    "Performance",
+    "Presence",
+    "Con",
+)
+
+
+def _consent_binds_account(username: str) -> AccountDB:
+    """A verified account *username* with the spec's password, made once."""
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+
+    seed_test_account(
+        username=username, email=f"{username}@example.com", password=CONSENT_BINDS_PASSWORD
+    )
+    account = AccountDB.objects.get(username=username)
+    account.set_password(CONSENT_BINDS_PASSWORD)
+    account.save()
+    return account
+
+
+def _consent_binds_game_rows() -> None:
+    """The social actions, consent groups and kudos category the game seeds, on a fresh database.
+
+    The same calls the journey's setUp makes: the check types first (a template whose check is
+    missing is skipped), then the action templates, the consent groups, the kudos category an
+    accepted action awards, and the Composure check a Story NPC's social action resists with.
+    """
+    from actions.models import ActionTemplate  # noqa: PLC0415
+    from world.checks.factories import CheckTypeFactory  # noqa: PLC0415
+    from world.checks.models import CheckType  # noqa: PLC0415
+    from world.progression.seeds import seed_social_engagement_kudos_category  # noqa: PLC0415
+    from world.seeds.consent import seed_social_consent_categories  # noqa: PLC0415
+    from world.seeds.social_actions import ensure_social_action_templates  # noqa: PLC0415
+
+    for name in (*CONSENT_BINDS_CHECKS, "Composure"):
+        if not CheckType.objects.filter(name=name).exists():
+            CheckTypeFactory(name=name)
+    ensure_social_action_templates()
+    seed_social_consent_categories()
+    seed_social_engagement_kudos_category()
+    composure = CheckType.objects.get(name="Composure")
+    for template in ActionTemplate.objects.filter(name__in=["Intimidate", "Flirt"]):
+        template.resist_check_type = composure
+        template.save(update_fields=["resist_check_type"])
+
+
+def _consent_binds_closes_romantic(ysmay: RosterTenure, wat: RosterTenure) -> None:
+    """Ysmay's Romantic group is her whitelist alone, and Wat is on it; Hobb is not.
+
+    The service functions the Privacy page and the telnet `consent` command both reach, in the
+    order `consent category romantic=whitelist` and `consent whitelist add Wat to romantic`
+    run them. Nothing else of hers is set, so every other group reads as its own default.
+    """
+    from world.consent.constants import ConsentMode  # noqa: PLC0415
+    from world.consent.models import SocialConsentCategory  # noqa: PLC0415
+    from world.consent.services import (  # noqa: PLC0415
+        add_social_consent_whitelist,
+        set_social_consent_category_rule,
+        set_social_consent_preference,
+    )
+
+    romantic = SocialConsentCategory.objects.get(key="romantic")
+    preference = set_social_consent_preference(ysmay, True)
+    set_social_consent_category_rule(preference, romantic, ConsentMode.ALLOWLIST)
+    add_social_consent_whitelist(ysmay, wat, romantic)
+
+
+def _consent_binds_story_npc(tenure: RosterTenure) -> None:
+    """Move *tenure*'s character to the NPC roster, as a Story NPC a GM plays."""
+    from world.roster.factories import RosterFactory  # noqa: PLC0415
+    from world.roster.models.choices import RosterType  # noqa: PLC0415
+
+    entry = tenure.roster_entry
+    if entry.roster.roster_type != RosterType.NPC:
+        entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
+
+
+def _consent_binds_pose(sheet: CharacterSheet, scene: Scene, text: str) -> None:
+    """One pose by *sheet*'s face in *scene*, made once, so the web scene page lists them."""
+    from world.scenes.constants import InteractionMode  # noqa: PLC0415
+    from world.scenes.interaction_services import create_interaction  # noqa: PLC0415
+    from world.scenes.models import Interaction  # noqa: PLC0415
+
+    persona = sheet.primary_persona
+    if Interaction.objects.filter(persona=persona, scene=scene).exists():
+        return
+    create_interaction(  # noqa: UNDELIVERED - a seed row, read from the scene's feed
+        persona=persona, content=text, mode=InteractionMode.POSE, scene=scene
+    )
+
+
+def seed_consent_binds_spec(*, username: str, target_username: str) -> ConsentBindsSeed:
+    """The Lantern, as the #5412 journey sets it, for `consent-binds-5412.spec.ts`.
+
+    Run once on a fresh `rt_5412` database (schema and *username*'s account already there); it
+    refuses any database whose name does not start with `rt_`.
+
+    *username*'s account plays Hobb and *target_username*'s account (made here, password
+    "TestPass123!") plays Ysmay. Wat is a player character on a third account and Tam is a
+    Story NPC on a fourth. All four stand in The Lantern, in one running scene with a
+    participation row each and one pose each, so the web scene page lists them and the
+    persona menu's scene actions fill. The game's own social action templates, consent groups
+    and kudos category are seeded. Ysmay's Romantic group is her whitelist alone with Wat on
+    it and Hobb not; every other setting of hers is a default, so Hostile reads "Everyone
+    except blacklist" and Theft & Antagonism reads "Friends + whitelist". Hobb sees no Flirt
+    or Seduce on Ysmay, and both on Wat and on Tam.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+
+    _require_throwaway_database()
+    with transaction.atomic():
+        hobb_account = AccountDB.objects.get(username=username)
+        ysmay_account = _consent_binds_account(target_username)
+        wat_account = _consent_binds_account(CONSENT_BINDS_WAT_ACCOUNT)
+        tam_account = _consent_binds_account(CONSENT_BINDS_TAM_ACCOUNT)
+        _consent_binds_game_rows()
+
+        room = _attested_room(CONSENT_BINDS_ROOM)
+        tenures = {
+            name: _played_character(account, name, room)
+            for name, account in (
+                ("Hobb", hobb_account),
+                ("Ysmay", ysmay_account),
+                ("Wat", wat_account),
+                ("Tam", tam_account),
+            )
+        }
+        # The web client acts as the account's selected character.
+        for account, name in ((hobb_account, "Hobb"), (ysmay_account, "Ysmay")):
+            set_selected_entry(PlayerData.objects.get(account=account), tenures[name].roster_entry)
+        _consent_binds_story_npc(tenures["Tam"])
+        scene = _attested_scene(
+            room,
+            tuple(
+                (account, False, False)
+                for account in (hobb_account, ysmay_account, wat_account, tam_account)
+            ),
+            name=CONSENT_BINDS_SCENE,
+        )
+        for name, text in (
+            ("Ysmay", "Ysmay turns the lantern wick down and waits."),
+            ("Wat", "Wat sets a cup on the bar and watches the door."),
+            ("Tam", "Tam leans against the post by the stairs."),
+            ("Hobb", "Hobb takes the stool nearest the fire."),
+        ):
+            _consent_binds_pose(tenures[name].roster_entry.character_sheet, scene, text)
+        _consent_binds_closes_romantic(tenures["Ysmay"], tenures["Wat"])
+
+    def character(name: str, account: AccountDB) -> ConsentBindsCharacter:
+        sheet = tenures[name].roster_entry.character_sheet
+        return ConsentBindsCharacter(
+            name=sheet.primary_persona.name,
+            character_id=sheet.character_id,
+            persona_id=sheet.primary_persona.pk,
+            username=account.username,
+        )
+
+    return ConsentBindsSeed(
+        scene_id=scene.pk,
+        password=CONSENT_BINDS_PASSWORD,
+        hobb=character("Hobb", hobb_account),
+        ysmay=character("Ysmay", ysmay_account),
+        wat=character("Wat", wat_account),
+        tam=character("Tam", tam_account),
+    )
+
+
 CHECK_LEVELS_GM = "check-levels-gm"
 CHECK_LEVELS_STAFF = "check-levels-staff"
 CHECK_LEVELS_PARTICIPANT = "check-levels-participant"

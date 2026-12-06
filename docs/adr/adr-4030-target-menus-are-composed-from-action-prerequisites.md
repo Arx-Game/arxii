@@ -16,6 +16,8 @@ frontend edit (#4030); and the 2025 `BaseState.dispatcher_tags` per-object comma
 never shipped a production caller and stayed empty (`[]`) in every real payload it was meant to
 carry.
 
+2026-12-06 exception (#5412): the Challenge item is absent, not shown with a reason, when the target's master switch or a block closes the challenge, and a refused challenge reads the one sentence `<target> is not receptive.` in place of the two sentences chosen here (ADR-5412-A).
+
 ## #4032 typed-target extension
 
 Target menus distinguish semantic applicability from temporary availability. An entry requiring declared input may be available to begin selection after every check decidable from bound inputs passes and at least one viewer-visible, semantically applicable complete choice can pass the same shared checks. Only those declared pending inputs may defer dependent checks; unrelated bound checks and central lifecycle gates still run. A complete input must pass the same `Action.check_availability` used by `Action.run`, which repeats after intent/enhancements and before costs and execution. Menu reads never run actions or authorize later execution. A zero-eligible-choice action is disabled with a safe explanation, not an empty enabled chooser.

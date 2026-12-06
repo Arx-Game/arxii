@@ -380,10 +380,11 @@ actions, backends, and service functions.
   `deny`, `accept/<band> <id>`, `deny/blacklist`, nothing pending) is typed through the
   handler in `integration_tests/test_faces_silences_and_the_floor_journeys.py`
   (`PressingSomeoneInAScene`, #3657 tranche 9); `tests/test_consent_commands.py` keeps only
-  the action-key registry map and the pull-token parsing. Two gaps are open on #3657:
-  `create_action_request` consults no consent rule, so the blacklist bars only the web's
-  target picker and a telnet `intimidate <name>` still opens the request; and the telnet
-  target is never told a request opened (the actor alone sees the request number).
+  the action-key registry map and the pull-token parsing. One gap is open on #3657: the telnet
+  target is never told a request opened (the actor alone sees the request number). The other
+  gap, that `create_action_request` consulted no consent rule so a telnet `intimidate <name>`
+  still opened the request, is fixed by #5412: a closed action reads `<name> is not receptive.`
+  and writes nothing (`journeys.md`, "Consent settings bind social actions").
 - **`social/friends.py`**: `CmdFriend` (`friend <name>`, `friend/all <name>`), `CmdUnfriend`,
   `CmdFriends` — the OOC friends list, per character or across every character of the
   account; a character who has blocked the caller is "not available" with the block never
@@ -1726,7 +1727,7 @@ actions, backends, and service functions.
   <crime-kind> : <the claim>`) opens a frame-job project from your held gathered
   evidence at a Workshop of Iniquity; bare `frame` lists what you hold. The mint, the
   consent refusal, `accuse/crime` against a real crime kind, and the refute and
-  denounce lists are typed against a target who opens and closes the hostile category
+  denounce lists are typed against a target who opens and closes the All Antagonism group
   in `integration_tests/test_minding_your_own_affairs_journeys.py`
   (`ManufacturingAScandal`, #3657 tranche 18; the hand-built
   `tests/test_accuse_command.py`, four parse checks, is gone). The accusation actions

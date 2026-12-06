@@ -73,8 +73,8 @@ player-flavor).
 scandal about someone else* that must carry real weight (mint heat/reputation like a true one
 until disproven). So `ACCUSATION` is deliberately **exempt** from both `clean()` caps — it may
 sit at any level and anchor to an *alleged* deed. Its abuse guard is not the model but the
-**consent gate at the mint action** (`accusation_permitted` → the target's `hostile`
-antagonism-consent category, #2170); NPCs are always frameable. Falsity stays emergent. Do not
+**consent gate at the mint action** (`accusation_permitted` → the target's All Antagonism
+consent group, #2170, #5412; Hostile is not read); NPCs are always frameable. Falsity stays emergent. Do not
 widen the `PLAYER_FLAVOR` caps to catch it.
 
 ## Services (`services.py`)
@@ -95,7 +95,8 @@ widen the `PLAYER_FLAVOR` caps to catch it.
   where subject ≠ actor; rejects self-framing, clamps to `ACCUSATION_MAX_LEVEL` (PLACEHOLDER).
 - `accusation_permitted(*, framer_sheet, target_sheet) -> bool` (#1825) — the target-side consent
   gate (mirrors `steal_permitted`): NPC always frameable; a played target must have opened their
-  `hostile` category. Enforced by `MintAccusationAction` (key `mint_accusation`, telnet `accuse
+  All Antagonism group (`ANTAGONISM_CATEGORY_KEY`, #5412; it read Hostile before, which now carries
+  its own open default for Intimidate). Enforced by `MintAccusationAction` (key `mint_accusation`, telnet `accuse
   <char> = <claim>`); the minted accusation then leaks/mints heat + reputation via the existing
   `expose_secret` / `accrue_heat` machinery like any scandal.
 - `grant_secret_knowledge(*, roster_entry, secret, knows_category=False, knows_consequences=False)`
@@ -381,7 +382,7 @@ The offense/defense pair riding this app (the justice side — evidence, frame j
 nullification, denounce, case file — is in `docs/systems/justice.md`):
 
 - **Smear** (`gossip.plant_smear` / `SmearAction` `smear_accusation` / `gossip smear`): the
-  one-move L1 tier — one Gossip roll gates hub + skill + the target's `hostile` consent,
+  one-move L1 tier: one Gossip roll gates hub + skill + the target's All Antagonism consent,
   mints the ACCUSATION secret, seeds its heat at the hub's area, and plants the counter-clue
   in the hubs of that reach (`clues.create_accusation_counter_clue(secret, area=...,
   level=...)`; the clue stores the smearer's level plus the roll's tier minus one, #5405 — the

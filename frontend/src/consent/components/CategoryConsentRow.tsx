@@ -12,8 +12,9 @@ import {
   ASKING_MODE_ORDER,
   INHERIT_VALUE,
   MODE_ORDER,
+  findNearestRule,
+  modeGoverning,
   modeLabel,
-  resolveEffectiveMode,
   type ConsentMode,
 } from '../consentModes';
 import type { SocialConsentCategory, SocialConsentCategoryRule } from '../types';
@@ -48,11 +49,13 @@ export function CategoryConsentRow({
 
   // No rule of my own = inherit from the parent chain (the Select shows "Inherit …").
   const selectValue: string = rule?.mode ?? INHERIT_VALUE;
-  // The mode that actually governs this category right now — the explicit rule, or the
-  // resolved inherited mode. Drives which manager (whitelist/blacklist) to show + the copy.
-  const effectiveMode: ConsentMode =
-    rule?.mode ?? resolveEffectiveMode(category.id, categoriesById, ruleByCategoryId);
-  const isRoot = category.parent == null;
+  // The nearest player rule on this category's chain, found once: the row's own rule, else a
+  // rule on a group above it. With none anywhere the group's own default applies (#5412).
+  const nearestRule = findNearestRule(category.id, categoriesById, ruleByCategoryId);
+  const ruleAbove = rule == null ? nearestRule : undefined;
+  // The mode that actually governs this category right now. Drives which manager
+  // (whitelist/blacklist) to show + the copy.
+  const effectiveMode: ConsentMode = modeGoverning(category, nearestRule);
   // A category that asks before acting (a makeover, #4187) offers Ask me / Always allow /
   // Never in place of the social-action modes, and both person lists always apply.
   const asking = Boolean(category.asks_before_acting);
@@ -74,11 +77,11 @@ export function CategoryConsentRow({
     }
   }
 
-  // A root category has no parent to inherit from — "Inherit" would just mean its own
-  // default, so offer "Everyone" as the open option instead of an Inherit sentinel.
-  const inheritOptionLabel = isRoot
-    ? `Default (${label(effectiveMode)})`
-    : `Inherit from parent (${label(effectiveMode)})`;
+  // With no player rule on the chain the option names the group's own default; with a rule
+  // above, it names the mode that rule hands down.
+  const inheritOptionLabel = ruleAbove
+    ? `Inherit from parent (${label(effectiveMode)})`
+    : `Default (${label(effectiveMode)})`;
 
   return (
     <div className="space-y-2" style={{ marginLeft: depth * 20 }} data-testid="category-row">
@@ -88,9 +91,9 @@ export function CategoryConsentRow({
           {category.description ? (
             <p className="text-sm text-muted-foreground">{category.description}</p>
           ) : null}
-          {rule == null && !isRoot ? (
+          {ruleAbove ? (
             <p className="text-xs italic text-muted-foreground">
-              Inheriting {label(effectiveMode)} from “{parentName(category, categoriesById)}”.
+              Inheriting {label(effectiveMode)} from “{ruleGroupName(ruleAbove, categoriesById)}”.
             </p>
           ) : null}
         </div>
@@ -116,8 +119,9 @@ export function CategoryConsentRow({
         <p className="text-xs text-muted-foreground">{guidanceByMode.get(effectiveMode)}</p>
       ) : null}
       {/* Allowlist / friends / rivals all consult the whitelist (friends & mutual rivals
-          auto-pass); all-but-blacklist consults the blacklist. Keyed off the EFFECTIVE mode
-          so an inherited allowlist still surfaces its whitelist manager. */}
+          auto-pass), keyed off the EFFECTIVE mode so an inherited allowlist still surfaces
+          its whitelist manager. The blacklist refuses in every mode (#5412), so its manager
+          always shows: a player can see and undo a "deny and blacklist". */}
       {asking ? (
         <>
           {/* PLACEHOLDER (agent-drafted player-facing copy, #4187). */}
@@ -134,19 +138,16 @@ export function CategoryConsentRow({
             effectiveMode === 'rivals') && (
             <WhitelistManager tenureId={tenureId} categoryId={category.id} />
           )}
-          {effectiveMode === 'all_but_blacklist' && (
-            <BlacklistManager tenureId={tenureId} categoryId={category.id} />
-          )}
+          <BlacklistManager tenureId={tenureId} categoryId={category.id} />
         </>
       )}
     </div>
   );
 }
 
-function parentName(
-  category: SocialConsentCategory,
+function ruleGroupName(
+  rule: SocialConsentCategoryRule,
   categoriesById: Map<number, SocialConsentCategory>
 ): string {
-  const parent = category.parent != null ? categoriesById.get(category.parent) : undefined;
-  return parent?.name ?? 'default';
+  return categoriesById.get(rule.category)?.name ?? 'default';
 }
