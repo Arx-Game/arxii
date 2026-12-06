@@ -94,14 +94,16 @@ class ResolveNpcAttackTests(TestCase):
             CheckOutcomeFactory(name=f"<result at {level}>", success_level=level)
         return MagicMock(return_value=make_check_result(success_level))
 
-    def _full_blow(self) -> int:
-        """What the entry deals before a defense roll scales it (#5424): the opponent's level
-        and the entry's strength in its damage range, less the defender's toughness."""
-        from world.combat.services.damage_level import npc_blow_damage
-
-        blow = npc_blow_damage(self.opponent, self.entry, self.sheet)
-        self.assertGreater(blow, 0)
-        return blow
+    # The seeded tables fix every number below. The opponent is level 1 and the entry has no
+    # attack size, so the blow is damage level 1, whose range is 10 to 15 (the middle, 12.5,
+    # rounds half up to 13). The defender has no class, so her toughness is 0 and the gap is
+    # 1 - 0 = 1, where mitigation takes 25 percent: 13 x 0.75 = 9.75, which rounds to 10.
+    FULL_BLOW = 10
+    # A Success on the defense roll caps her toughness roll at Success, which takes 0.3 of a
+    # level (the seeded impact share) off the blow: level 0.7 still reads the level 1 range
+    # (13), and the gap 0.7 sits 70 percent of the way from 40 to 25 percent mitigation,
+    # 29.5 percent: 13 x 0.705 = 9.165, which rounds to 9.
+    CAPPED_AT_SUCCESS_BLOW = 9
 
     def test_defense_success_or_better_avoids_the_hit(self) -> None:
         for level in (1, 2):
@@ -126,18 +128,13 @@ class ResolveNpcAttackTests(TestCase):
     def test_partial_success_is_an_npc_success_that_caps_the_toughness_roll(self) -> None:
         """A Partial Success is an NPC Success: it caps her toughness roll at Success, so a
         critical toughness roll counts as a Success and takes that share of a level off."""
-        from world.combat.services.damage_level import impact_share, npc_blow
-
         result = resolve_npc_attack(
             self.npc_action,
             self.participant,
             self.mock_check_type,
             perform_check_fn=self._make_rolls(defense=0, toughness=2),
         )
-        expected = npc_blow(
-            self.opponent, self.entry, self.sheet, defended_levels=impact_share(1)
-        ).damage
-        self.assertEqual(result.final_damage, expected)
+        self.assertEqual(result.final_damage, self.CAPPED_AT_SUCCESS_BLOW)
 
     def test_a_miss_by_two_is_an_npc_crit_that_caps_the_toughness_roll_at_partial(self) -> None:
         """A failure is an NPC crit: it caps her toughness roll at Partial Success, so the
@@ -148,7 +145,7 @@ class ResolveNpcAttackTests(TestCase):
             self.mock_check_type,
             perform_check_fn=self._make_rolls(defense=-1, toughness=2),
         )
-        self.assertEqual(result.final_damage, self._full_blow())
+        self.assertEqual(result.final_damage, self.FULL_BLOW)
 
     def test_damage_applies_to_participant(self) -> None:
         """Health is reduced after the attack resolves."""
