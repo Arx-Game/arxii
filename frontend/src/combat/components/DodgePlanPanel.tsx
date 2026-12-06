@@ -8,11 +8,24 @@
  *
  * #5066: the technique answering her dodges, whether to keep dodging into Soulfray, and
  * an automatic defensive thread pull, all through the `dodge_settings` registry action.
+ *
+ * #5424: the stance is held across the fight, so dropping it in a lethal fight asks first.
+ * Combat never pauses for a dodge, so this is the one place the question is asked.
  */
 
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   Select,
   SelectContent,
@@ -35,6 +48,8 @@ export interface DodgePlanPanelProps {
   isLocked: boolean;
   dispatchAction: (params: DispatchActionRequest) => Promise<DispatchResult>;
   onDispatched?: () => void;
+  /** The fight can kill: dropping the held stance then asks for confirmation first. */
+  lethal?: boolean;
 }
 
 export function DodgePlanPanel({
@@ -43,6 +58,7 @@ export function DodgePlanPanel({
   isLocked,
   dispatchAction,
   onDispatched,
+  lethal = false,
 }: DodgePlanPanelProps) {
   const send = (kwargs: Record<string, unknown>) => {
     dispatchPlan(dodgeRequest(kwargs));
@@ -72,6 +88,7 @@ export function DodgePlanPanel({
           plan={plan}
           currentPositionId={currentPositionId}
           isLocked={isLocked}
+          lethal={lethal}
           send={send}
           sendSettings={(kwargs) => dispatchPlan(dodgeSettingsRequest(kwargs))}
         />
@@ -86,15 +103,18 @@ function DodgeSection({
   plan,
   currentPositionId,
   isLocked,
+  lethal,
   send,
   sendSettings,
 }: {
   plan: DodgePlan;
   currentPositionId: number | null;
   isLocked: boolean;
+  lethal: boolean;
   send: Send;
   sendSettings: Send;
 }) {
+  const [confirmingDrop, setConfirmingDrop] = useState(false);
   const elsewhere = plan.options.filter((option) => option.id !== currentPositionId);
   const inPlace = plan.enabled && plan.landing_id === null;
 
@@ -134,8 +154,31 @@ function DodgeSection({
         chosen={!plan.enabled}
         disabled={isLocked}
         testId="dodge-off"
-        onClick={() => send({ dodge: false })}
+        onClick={() => (lethal && plan.enabled ? setConfirmingDrop(true) : send({ dodge: false }))}
       />
+      <AlertDialog open={confirmingDrop} onOpenChange={setConfirmingDrop}>
+        <AlertDialogContent data-testid="dodge-drop-confirm">
+          <AlertDialogHeader>
+            {/* TODO(5424-copy) */}
+            <AlertDialogTitle>Stop dodging in a deadly fight</AlertDialogTitle>
+            {/* TODO(5424-copy) */}
+            <AlertDialogDescription>
+              Attacks that land on you can kill. Nothing dodges for you until you set a dodge again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            {/* TODO(5424-copy) */}
+            <AlertDialogCancel>Keep dodging</AlertDialogCancel>
+            {/* TODO(5424-copy) */}
+            <AlertDialogAction
+              data-testid="dodge-drop-confirm-action"
+              onClick={() => send({ dodge: false })}
+            >
+              Stop dodging
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <p className="text-xs text-muted-foreground" data-testid="dodge-cost">
         {plan.cost_line}
       </p>

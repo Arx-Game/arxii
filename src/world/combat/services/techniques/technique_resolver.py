@@ -36,6 +36,7 @@ from world.combat.services.damage_level import (
     ImpactRoll,
     fire_crit_pool,
     profile_deals_damage,
+    resistance_shift_levels,
     resolve_impact,
     roll_impact,
     toughness_level,
@@ -820,6 +821,7 @@ class CombatTechniqueResolver:
                     # #2643: the profile IS in hand here, the cleanest seam to thread
                     # execute from.
                     execute_missing_health_multiplier=profile.execute_missing_health_multiplier,
+                    bypass_wards=profile.bypasses_wards,
                 )
             )
             weapon_landed = weapon_landed or (profile.uses_equipped_weapon and weapon is not None)
@@ -867,7 +869,7 @@ class CombatTechniqueResolver:
         amount = _amplified(
             scaled_outgoing_damage(
                 self.participant.character_sheet.character,
-                self._mitigated(level, impact, target, weapon_type),
+                self._mitigated(level, impact, target, weapon_type, profile),
                 weapon_type,
             ),
             amplify_percent,
@@ -883,6 +885,7 @@ class CombatTechniqueResolver:
             damage_type=weapon_type,
             source_sheet=self.participant.character_sheet,
             execute_missing_health_multiplier=profile.execute_missing_health_multiplier,
+            bypass_wards=profile.bypasses_wards,
         )
 
     def _mitigated(
@@ -891,15 +894,25 @@ class CombatTechniqueResolver:
         impact: ImpactRoll,
         target: CombatOpponent,
         damage_type: DamageType | None,
+        profile: AbstractDamageProfile | None = None,
     ) -> int:
         """The damage of a part at ``level``: read from its range at the impact roll's grade,
-        less what ``target``'s toughness to ``damage_type`` mitigates (#5424)."""
+        less what ``target``'s toughness to ``damage_type`` mitigates (#5424).
+
+        A profile that ``ignores_soak`` is mitigated by nothing, and one with a
+        ``resistance_shift`` takes that many points (as levels at the target's width) off the
+        target's toughness for this hit.
+        """
+        toughness = toughness_level(
+            target, damage_type=damage_type, encounter=self.participant.encounter
+        )
+        if profile is not None:
+            toughness -= resistance_shift_levels(profile.resistance_shift, target)
         return resolve_impact(
             level,
             impact=impact,
-            toughness=toughness_level(
-                target, damage_type=damage_type, encounter=self.participant.encounter
-            ),
+            toughness=toughness,
+            ignores_toughness=profile is not None and profile.ignores_soak,
         ).damage
 
     def _effective_damage_profiles(self) -> list[AbstractDamageProfile]:
@@ -1179,7 +1192,7 @@ class CombatTechniqueResolver:
         )
         scaled = scaled_outgoing_damage(
             self.participant.character_sheet.character,
-            self._mitigated(level, impact, target, damage_type),
+            self._mitigated(level, impact, target, damage_type, profile),
             damage_type,
         )
         return scaled, damage_type

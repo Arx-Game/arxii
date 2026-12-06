@@ -9,13 +9,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckType
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
-from world.combat.constants import (
-    DEFENSE_CRITICAL_MULTIPLIER,
-    DEFENSE_FULL_MULTIPLIER,
-    DEFENSE_REDUCED_MULTIPLIER,
-)
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -24,10 +19,7 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.models import CombatOpponentAction
-from world.combat.services import (
-    _damage_multiplier_for_success,
-    resolve_npc_attack,
-)
+from world.combat.services import resolve_npc_attack
 from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -54,36 +46,6 @@ from world.traits.factories import (
 )
 from world.traits.models import ResultChart
 from world.vitals.models import CharacterVitals
-
-
-class DamageMultiplierTests(TestCase):
-    """Tests for _damage_multiplier_for_success."""
-
-    def test_great_success_no_damage(self) -> None:
-        self.assertEqual(_damage_multiplier_for_success(2), 0.0)
-        self.assertEqual(_damage_multiplier_for_success(3), 0.0)
-
-    def test_partial_success_reduced(self) -> None:
-        self.assertEqual(
-            _damage_multiplier_for_success(1),
-            DEFENSE_REDUCED_MULTIPLIER,
-        )
-
-    def test_failure_full_damage(self) -> None:
-        self.assertEqual(
-            _damage_multiplier_for_success(0),
-            DEFENSE_FULL_MULTIPLIER,
-        )
-
-    def test_critical_failure_extra(self) -> None:
-        self.assertEqual(
-            _damage_multiplier_for_success(-1),
-            DEFENSE_CRITICAL_MULTIPLIER,
-        )
-        self.assertEqual(
-            _damage_multiplier_for_success(-3),
-            DEFENSE_CRITICAL_MULTIPLIER,
-        )
 
 
 class ResolveNpcAttackTests(TestCase):
@@ -126,12 +88,11 @@ class ResolveNpcAttackTests(TestCase):
         self.mock_check_type = MagicMock()
 
     def _make_mock_check(self, success_level: int) -> MagicMock:
-        mock_fn = MagicMock()
-        mock_result = MagicMock()
-        mock_result.success_level = success_level
-        mock_result.outcome = None
-        mock_fn.return_value = mock_result
-        return mock_fn
+        """Every roll the attack makes (the defense and the toughness roll) lands at
+        ``success_level``."""
+        for level in range(-1, 3):
+            CheckOutcomeFactory(name=f"<result at {level}>", success_level=level)
+        return MagicMock(return_value=make_check_result(success_level))
 
     def _full_blow(self) -> int:
         """What the entry deals before a defense roll scales it (#5424): the opponent's level
@@ -142,47 +103,43 @@ class ResolveNpcAttackTests(TestCase):
         self.assertGreater(blow, 0)
         return blow
 
-    def test_great_success_no_damage(self) -> None:
-        mock_fn = self._make_mock_check(success_level=2)
-        result = resolve_npc_attack(
-            self.npc_action,
-            self.participant,
-            self.mock_check_type,
-            perform_check_fn=mock_fn,
-        )
-        self.assertEqual(result.final_damage, 0)
-        self.assertEqual(result.damage_multiplier, 0.0)
+    def test_defense_success_or_better_avoids_the_hit(self) -> None:
+        for level in (1, 2):
+            result = resolve_npc_attack(
+                self.npc_action,
+                self.participant,
+                self.mock_check_type,
+                perform_check_fn=self._make_mock_check(success_level=level),
+            )
+            self.assertEqual(result.final_damage, 0)
+            self.assertEqual(result.damage_multiplier, 0.0)
 
-    def test_partial_success_half_damage(self) -> None:
-        mock_fn = self._make_mock_check(success_level=1)
+    def test_partial_success_lands_the_whole_blow(self) -> None:
+        """A Partial Success is an NPC Success: its toughness roll is floored at Partial, which
+        takes no share off the blow."""
         result = resolve_npc_attack(
             self.npc_action,
             self.participant,
             self.mock_check_type,
-            perform_check_fn=mock_fn,
-        )
-        self.assertEqual(result.final_damage, int(self._full_blow() * DEFENSE_REDUCED_MULTIPLIER))
-        self.assertEqual(result.damage_multiplier, DEFENSE_REDUCED_MULTIPLIER)
-
-    def test_failure_full_damage(self) -> None:
-        mock_fn = self._make_mock_check(success_level=0)
-        result = resolve_npc_attack(
-            self.npc_action,
-            self.participant,
-            self.mock_check_type,
-            perform_check_fn=mock_fn,
+            perform_check_fn=self._make_mock_check(success_level=0),
         )
         self.assertEqual(result.final_damage, self._full_blow())
 
-    def test_critical_failure_extra_damage(self) -> None:
-        mock_fn = self._make_mock_check(success_level=-1)
+    def test_a_miss_by_two_counts_as_an_npc_crit(self) -> None:
+        """A failure is an NPC crit, which floors the toughness roll at Success and so takes
+        that share of a level off the blow."""
+        from world.combat.services.damage_level import impact_share, npc_blow
+
         result = resolve_npc_attack(
             self.npc_action,
             self.participant,
             self.mock_check_type,
-            perform_check_fn=mock_fn,
+            perform_check_fn=self._make_mock_check(success_level=-1),
         )
-        self.assertEqual(result.final_damage, int(self._full_blow() * DEFENSE_CRITICAL_MULTIPLIER))
+        expected = npc_blow(
+            self.opponent, self.entry, self.sheet, defended_levels=impact_share(1)
+        ).damage
+        self.assertEqual(result.final_damage, expected)
 
     def test_damage_applies_to_participant(self) -> None:
         """Health is reduced after the attack resolves."""
@@ -243,6 +200,8 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
     def _resolve_and_capture_difficulty(
         self, *, attacker_level: int, defender_class_level: int
     ) -> tuple[int, object]:
+        for level in range(-1, 3):
+            CheckOutcomeFactory(name=f"<result at {level}>", success_level=level)
         """Resolve one NPC attack; return (captured target_difficulty, opponent)."""
         from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 
@@ -274,13 +233,11 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
 
         def spy(character, check_type, *args, **kwargs) -> MagicMock:
             captured.append(kwargs.get("target_difficulty"))
-            result = MagicMock()
-            result.success_level = 0
-            result.outcome = None
-            return result
+            return make_check_result(0)
 
         resolve_npc_attack(npc_action, participant, self.check_type, perform_check_fn=spy)
-        self.assertEqual(len(captured), 1, "expected exactly one defensive check to roll")
+        # The first roll is the defense; a hit that lands is then met by her toughness roll.
+        self.assertGreaterEqual(len(captured), 1, "expected the defensive check to roll")
         return captured[0], opponent
 
     def test_difficulty_rises_with_attacking_opponents_level_not_defenders(self) -> None:
@@ -418,11 +375,8 @@ class DefensiveFashionWiringTests(TestCase):
         captured: dict = {}
 
         def spy(character, check_type, *args, **kwargs) -> MagicMock:
-            captured["extra_modifiers"] = kwargs.get("extra_modifiers", 0)
-            result = MagicMock()
-            result.success_level = 0
-            result.outcome = None
-            return result
+            captured.setdefault("extra_modifiers", kwargs.get("extra_modifiers", 0))
+            return make_check_result(0)
 
         return spy, captured
 

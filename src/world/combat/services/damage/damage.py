@@ -277,8 +277,13 @@ def apply_damage_to_participant(  # noqa: PLR0913
     delivery: str = StrikeDelivery.MELEE,
     is_area: bool = False,
     execute_missing_health_multiplier: Decimal = Decimal(0),
+    flat: bool = False,
 ) -> ParticipantDamageResult:
     """Apply damage to a PC via their CharacterVitals.
+
+    ``flat=True`` marks an amount with no damage level of its own (a reflected or redirected
+    blow, a fall): its level is read back from the damage ranges and the PC's toughness mitigates
+    it here (``mitigate_flat_damage``), before any interception.
 
     Worn armor takes nothing off here any more (#5424): it is part of the defender's toughness,
     which an attack's mitigation reads before the damage reaches this function. It still wears
@@ -329,6 +334,15 @@ def apply_damage_to_participant(  # noqa: PLR0913
 
     # Untyped damage is Physical (#4742): resolve once so every read below agrees.
     damage_type = resolved_damage_type(damage_type)
+    if flat:
+        from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+
+        damage = mitigate_flat_damage(
+            damage,
+            participant.character_sheet,
+            damage_type=damage_type,
+            encounter=participant.encounter,
+        )
 
     if not bypass_pre_apply:
         damage = apply_rampart_interception(

@@ -2357,6 +2357,7 @@ def _apply_round_tick_damage(
         return
     from world.combat.constants import OpponentStatus  # noqa: PLC0415
     from world.combat.models import CombatOpponent  # noqa: PLC0415
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
 
     opponent = CombatOpponent.objects.filter(
         objectdb_id=target.pk, status=OpponentStatus.ACTIVE
@@ -2370,7 +2371,11 @@ def _apply_round_tick_damage(
     except (AttributeError, ObjectDoesNotExist):
         return
     from actions.round_context import get_active_round_context  # noqa: PLC0415
-    from world.conditions.services import resolve_damage_type_resistance  # noqa: PLC0415
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.conditions.services import (  # noqa: PLC0415
+        resolve_damage_type_resistance,
+        resolved_damage_type,
+    )
     from world.magic.services import (  # noqa: PLC0415
         apply_damage_reduction_from_threads,
         coherence_cache_scope,
@@ -2403,6 +2408,15 @@ def _apply_round_tick_damage(
             effective = resolve_damage_type_resistance(target, effective, damage_type)
             if effective <= 0:
                 continue
+            # The tick is a flat amount (#5424): its level is read back from the damage ranges
+            # and the target's toughness mitigates it, as it does any hit.
+            fight = round_ctx.participant if isinstance(round_ctx, CombatRoundContext) else None
+            effective = mitigate_flat_damage(
+                effective,
+                sheet,
+                damage_type=resolved_damage_type(damage_type),
+                encounter=fight.encounter if fight is not None else None,
+            )
             vitals.health -= effective
             vitals.save(update_fields=["health"])
             process_damage_consequences(
@@ -2421,7 +2435,8 @@ def _apply_round_tick_damage_to_opponent(
     An NPC opponent's health lives on the CombatOpponent row (it may have a sheet, but
     hits and defeat read the row). Each (damage_type, amount) goes through
     ``apply_damage_to_opponent``, which handles defeat. The amount is flat, with no damage
-    level for the opponent's toughness to mitigate (#5424), so it lands whole. Like PC DoT,
+    level for the opponent's toughness to mitigate (#5424), so its level is read back from the
+    damage ranges and the tick meets the opponent's toughness (``flat=True``). Like PC DoT,
     the tick skips armor soak (``bypass_soak``), the
     DAMAGE_PRE_APPLY band (``bypass_pre_apply``) and condition-damage interactions
     (``skip_condition_interactions``): it is not a blow to intercept, and the PC tick
@@ -2442,6 +2457,7 @@ def _apply_round_tick_damage_to_opponent(
             bypass_pre_apply=True,
             skip_condition_interactions=True,
             damage_type=damage_type,
+            flat=True,
         )
         if opponent.status != OpponentStatus.ACTIVE:
             break

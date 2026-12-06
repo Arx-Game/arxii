@@ -163,14 +163,13 @@ def apply_equipped_armor_soak(
     result (all compatible pieces, regardless of the scaled soak's magnitude; incompatible
     pieces only when they win the ``max``).
 
-    Mitigation's weakness (#4759): while a much higher-level NPC's blow resolves against
-    a mitigation defender (``world.covenants.defense.mitigation_leak``), part of what the
-    armor stopped leaks through. Returns post-soak damage, floored at 0.
+    Returns post-soak damage, floored at 0. No live blow calls this any more (#5424): armor is
+    part of the defender's toughness (``damage_level.toughness_level``) and a mitigation
+    defender's armor no longer leaks. Its tests read it; the cleanup task decides its fate.
     """
     if damage <= 0:
         return damage
 
-    from world.covenants.defense import mitigation_leak  # noqa: PLC0415
     from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
 
     soak, contributors = _worn_soak(character, damage_type)
@@ -181,7 +180,7 @@ def apply_equipped_armor_soak(
         decrement_item_durability(item_instance=inst)
 
     soaked = min(soak, damage)
-    return damage - soaked + mitigation_leak(character, soaked)
+    return damage - soaked
 
 
 def wear_armor_that_stood(

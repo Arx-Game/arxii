@@ -20,15 +20,27 @@ def _sum_active_flat_bonuses(
     technique: Technique,
     cast_check: CastCheck | None,
 ) -> int:
-    """What this round's committed pulls add, as points, to one use of ``technique`` (#5424).
+    """What this round's committed pulls and the vow's attack bonuses add, as points, to one
+    use of ``technique`` (#5424).
 
     A pull's boost reaches only the uses its threads relate to (#5066): the pull terms are
     matched against this use by the test that decided what could be pulled, and read as level
-    terms at the holder's width (``pull_roll_points``).
+    terms at the holder's width (``pull_roll_points``). The vow's sized ATTACK bonuses count
+    on a use that is an attack aimed at an opponent (``is_attack_on_opponent``), read as level
+    terms at the holder's width (``covenant_roll_points``) since the modifier seam adds them as
+    nothing.
     """
+    from world.checks.constants import LevelTarget  # noqa: PLC0415
     from world.combat.pull_helpers import pull_roll_points  # noqa: PLC0415
+    from world.mechanics.level_terms import covenant_roll_points  # noqa: PLC0415
 
-    return pull_roll_points(participant, technique=technique, cast_check=cast_check)
+    points = pull_roll_points(participant, technique=technique, cast_check=cast_check)
+    action = CombatRoundAction.objects.filter(
+        participant=participant, round_number=participant.encounter.round_number
+    ).first()
+    if action is not None and is_attack_on_opponent(action):
+        points += covenant_roll_points(participant.character_sheet, target=LevelTarget.ATTACK)
+    return points
 
 
 def compute_intensity_for_clash(
@@ -82,43 +94,66 @@ def is_attack_on_opponent(action: CombatRoundAction) -> bool:
     )
 
 
-def intensity_to_hit_contribution(
-    participant: CombatParticipant, action: CombatRoundAction
-) -> ModifierContribution | None:
-    """What the attacker's engagement intensity adds to an attack roll, or None.
+def _intensity_points(participant: CombatParticipant) -> int:
+    """What her engagement intensity is worth on one roll: the points per point of intensity
+    times her intensity, never below 0 (``intensity_modifier`` on her COMBAT engagement for this
+    encounter, the one a miss raises, ``combat_engagement_of``).
 
-    Only an attack aimed at an opponent (``is_attack_on_opponent``) gains it. Each point
-    of ``intensity_modifier`` on her COMBAT engagement for this encounter (the one a miss
-    raises, ``combat_engagement_of``) adds "Intensity: to hit per point" (the maneuver
-    effect catalog: its base plus modifiers scoped to that effect alone; a broad to-hit
-    modifier is a flat bonus, not a rate). Nothing at 0 or below.
+    The rate is the maneuver effect catalog's "Intensity: to hit per point" (its base plus
+    modifiers scoped to that effect alone; a broad to-hit modifier is a flat bonus, not a rate).
     """
-    from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
-    from world.checks.types import ModifierContribution  # noqa: PLC0415
-    from world.combat.constants import INTENSITY_MODIFIER_LABEL  # noqa: PLC0415
     from world.combat.dig_deep import combat_engagement_of  # noqa: PLC0415
     from world.mechanics.constants import ManeuverEffectKey  # noqa: PLC0415
     from world.mechanics.effect_targets import effect_modifier_total  # noqa: PLC0415
     from world.mechanics.maneuver_effects import get_maneuver_effect  # noqa: PLC0415
 
-    if not is_attack_on_opponent(action):
-        return None
     engagement = combat_engagement_of(participant)
     intensity = engagement.intensity_modifier if engagement is not None else 0
     if intensity <= 0:
-        return None
+        return 0
     key = ManeuverEffectKey.INTENSITY_TO_HIT
     per_point = max(
         0,
         get_maneuver_effect(key).base_value
         + effect_modifier_total(participant.character_sheet, key, kind_wide=False),
     )
-    if per_point <= 0:
+    return intensity * per_point
+
+
+def intensity_to_hit_contribution(
+    participant: CombatParticipant, action: CombatRoundAction
+) -> ModifierContribution | None:
+    """What the attacker's engagement intensity adds to an attack roll, or None.
+
+    Only an attack aimed at an opponent (``is_attack_on_opponent``) gains it. Each point
+    of ``intensity_modifier`` on her COMBAT engagement for this encounter adds "Intensity: to hit
+    per point". Nothing at 0 or below.
+    """
+    if not is_attack_on_opponent(action):
+        return None
+    return _intensity_contribution(_intensity_points(participant))
+
+
+def intensity_defense_contribution(participant: CombatParticipant) -> ModifierContribution | None:
+    """What her engagement intensity adds to a defense roll and to a toughness roll, or None.
+
+    Fight intensity boosts defense as it boosts attacks (#5424, ruling 42), at the same rate
+    per point (``_intensity_points``). An NPC's defense never ramps.
+    """
+    return _intensity_contribution(_intensity_points(participant))
+
+
+def _intensity_contribution(points: int) -> ModifierContribution | None:
+    from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
+    from world.checks.types import ModifierContribution  # noqa: PLC0415
+    from world.combat.constants import INTENSITY_MODIFIER_LABEL  # noqa: PLC0415
+
+    if points <= 0:
         return None
     return ModifierContribution(
         source_kind=ModifierSourceKind.CHARACTER,
         source_label=INTENSITY_MODIFIER_LABEL,
-        value=intensity * per_point,
+        value=points,
     )
 
 

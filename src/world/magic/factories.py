@@ -1563,6 +1563,21 @@ def wire_audere_power_multipliers(*, audere_delta: int = 100, majora_delta: int 
             modifier_target=target,
             defaults={"value": delta},
         )
+    # No check botches while the character is in Audere or Audere Majora (#5424, ruling 46).
+    from world.mechanics.constants import BOTCH_IMMUNITY_CATEGORY_NAME
+    from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+    from world.mechanics.models import ModifierTarget
+
+    no_botch = ModifierTargetFactory(
+        category=ModifierCategoryFactory(name=BOTCH_IMMUNITY_CATEGORY_NAME),
+        name="Audere: no botch on any check",
+        scope_all_checks=True,
+    )
+    for condition in (audere, majora):
+        ConditionModifierEffect.objects.update_or_create(
+            condition=condition, modifier_target=no_botch, defaults={"value": 1}
+        )
+    ModifierTarget.clear_trait_cache()
     fatigue_immune_prop = FatigueCollapseImmunePropertyFactory()
     audere.properties.add(fatigue_immune_prop)
     majora.properties.add(fatigue_immune_prop)

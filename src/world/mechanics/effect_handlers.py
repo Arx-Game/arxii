@@ -1421,6 +1421,7 @@ def _remove_flight(
             damage_type=DamageType.objects.filter(name=FALL_DAMAGE_TYPE_NAME).first(),
             bypass_soak=True,
             skip_condition_interactions=True,
+            flat=True,
         )
     return AppliedEffect(
         effect_type=EffectType.REMOVE_FLIGHT,

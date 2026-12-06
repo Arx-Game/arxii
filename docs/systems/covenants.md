@@ -1503,11 +1503,11 @@ shrinks; an elevated sidekick's bonus grows.
   defense style, all armor counts, the behavior before #4759. Since #4975 the vow's defense
   profile is no longer a fallback (the table is gone, `from_combat_style` and
   `engaged_primary_defense_profile` went with it).
-- `NpcHitDefense` / `npc_hit_defense(...)` is the context `resolve_npc_attack` sets for a
-  barrier or mitigation defender. `barrier_absorb_fraction(character)` rolls the barrier
-  ward's check (called by `absorb_pool`). `mitigation_leak(character, soaked)` and
-  `mitigation_tuning()` read `MovementConfig.mitigation_level_gap_cap` and
-  `mitigation_leak_percent`, falling back to the field defaults when there is no row.
+- `barrier_answered()` and `wards_bypassed()` (context managers over the `BARRIER_ANSWERED` and
+  `WARDS_BYPASSED` variables) tell `absorb_pool` that a defense roll already ran the barrier for
+  the blow, or that the technique's profile `bypasses_wards` (#5424). The `NpcHitDefense` context,
+  the barrier ward's own re-roll (`barrier_absorb_fraction`) and `mitigation_leak` are gone: the
+  defense roll sets the barrier's leak (`resolve_barrier_hit`) and armor is toughness.
 
 The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles".
 
@@ -1539,7 +1539,7 @@ The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles
 - Readers: `CombatTechniqueResolver.roll_check_with_breakdown` (the shared attack-roll
   seam: Strike, technique, joust) adds the term; a Strike also hits with `hit_stat`
   (`_stat_override`), a technique keeps its weapon's stat. `resolve_npc_attack` adds it to
-  the PC defense roll and hands it to a barrier's re-roll (`NpcHitDefense.extra_traits`).
+  the PC defense roll and to the toughness roll that meets a landed hit (#5424).
   A combat cast's TRAIT thread pulls (`pull_helpers._with_style_skill`) see the style
   skill's trait while it counts.
 - The Strike records the style at roll time on `ConsequenceOutcome` (`style_name`,

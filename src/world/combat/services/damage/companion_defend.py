@@ -70,6 +70,7 @@ def _try_companion_defend(
         pre_payload.amount,
         damage_type=pre_payload.damage_type,
         skip_guardian_shield=True,
+        flat=True,
     )
 
     # If companion survived, zero out the damage to the ally

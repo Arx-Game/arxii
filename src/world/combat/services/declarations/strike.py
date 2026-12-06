@@ -431,15 +431,24 @@ def _roll_hit(
     attack rolls boosts (#5092).
     """
     extra = (enchantment.to_hit_contribution,) if enchantment and enchantment.to_hit else ()
+    from world.checks.constants import LevelTarget  # noqa: PLC0415
     from world.combat.pull_helpers import strike_pull_bonus  # noqa: PLC0415
     from world.combat.services.techniques.technique_resolver import (  # noqa: PLC0415
         CombatTechniqueResolver,
     )
+    from world.mechanics.level_terms import covenant_roll_points  # noqa: PLC0415
 
+    # The vow's attack bonus boosts each attack once (ADR-5092): an enchanted Strike's
+    # technique roll is the attack that takes it, never its hit roll as well.
+    vow_attack_points = (
+        0
+        if enchantment is not None
+        else covenant_roll_points(participant.character_sheet, target=LevelTarget.ATTACK)
+    )
     resolver = CombatTechniqueResolver(
         participant=participant,
         action=action,
-        pull_flat_bonus=strike_pull_bonus(participant, check_type=check_type),
+        pull_flat_bonus=strike_pull_bonus(participant, check_type=check_type) + vow_attack_points,
         fatigue_category=ActionCategory.PHYSICAL,
         offense_check_type=check_type,
         offense_check_fn=None,
@@ -774,6 +783,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
                 damage_type=part.damage_type,
                 source_sheet=sheet,
                 execute_missing_health_multiplier=part.profile.execute_missing_health_multiplier,
+                bypass_wards=part.profile.bypasses_wards,
             )
         )
         landing.part_labels.append(_damage_type_word(part.damage_type))

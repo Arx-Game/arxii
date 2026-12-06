@@ -27,6 +27,7 @@ the Strike goes on as a plain Strike.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -107,10 +108,11 @@ class StrikeEnchantment:
         """Each damage part the enchantment adds to a landed Strike on ``target``.
 
         One ``(amount, damage type)`` per profile that reaches its minimum success level
-        on the technique roll: a damage level of the caster's own level (on the technique's
-        check), the profile's size and every boost, with the technique-scoped damage modifiers
-        added once, as a technique's own damage adds them. It is read inside its range at the
-        Strike's impact roll (``impact``) and mitigated by the target's toughness to its type.
+        on the technique roll. Its damage level is its own size and the technique-scoped damage
+        modifiers, added once as a technique's own damage adds them: the hit's base level and
+        boosts count once per hit and are already in the weapon's part. It is read inside its
+        range at the Strike's impact roll (``impact``) and mitigated by the target's toughness
+        to its type.
         A profile with no damage type of its own that uses the weapon joins the weapon's part,
         so its type comes back as None.
         """
@@ -118,7 +120,11 @@ class StrikeEnchantment:
 
         success_level = self.roll.success_level
         self.technique_bonus.read_opponent(target.objectdb)
-        gatherer = self.resolver.damage_gatherer(inputs=None)
+        # The hit's base level and boosts count once, in the weapon's part (#5424): a typed part
+        # adds only its own sources (the technique's size and its damage modifiers).
+        gatherer = dataclasses.replace(
+            self.resolver.damage_gatherer(inputs=None), base=(), boosts=()
+        )
         parts: list[TypedPart] = []
         for profile, budget_bonus in self.profiles:
             if success_level < profile.minimum_success_level or not profile_deals_damage(profile):
@@ -509,7 +515,6 @@ def resolve_enchanted_strike(
         technique=technique,
         resolve_fn=cast,
         confirm_soulfray_risk=action.confirm_soulfray_risk,
-        strain_commitment=action.strain_commitment,
         combat_burn_for=PullBurnAction.CAST,
         targets=_build_affected_targets(participant, action),
         lethal=participant.encounter.is_lethal,

@@ -164,6 +164,45 @@ describe('DodgePlanPanel', () => {
   });
 });
 
+describe('DodgePlanPanel dropping the held stance in a lethal fight', () => {
+  it('asks first, and drops the stance only when she confirms', async () => {
+    const dispatch = ok();
+    render(
+      <DodgePlanPanel
+        plan={PLAN}
+        currentPositionId={13}
+        isLocked={false}
+        dispatchAction={dispatch}
+        lethal
+      />
+    );
+    await userEvent.click(screen.getByText("Don't dodge"));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(screen.getByTestId('dodge-drop-confirm')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('dodge-drop-confirm-action'));
+    expect(dispatch).toHaveBeenLastCalledWith({
+      ref: { backend: 'registry', registry_key: 'combat_dodge' },
+      kwargs: { dodge: false },
+    });
+  });
+
+  it('keeps the stance when she backs out', async () => {
+    const dispatch = ok();
+    render(
+      <DodgePlanPanel
+        plan={PLAN}
+        currentPositionId={13}
+        isLocked={false}
+        dispatchAction={dispatch}
+        lethal
+      />
+    );
+    await userEvent.click(screen.getByText("Don't dodge"));
+    await userEvent.click(screen.getByText('Keep dodging'));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
 describe('DodgePlanPanel dodge settings', () => {
   function renderPanel(plan: DodgePlan, dispatch = ok(), isLocked = false) {
     render(

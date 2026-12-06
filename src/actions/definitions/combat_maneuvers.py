@@ -1174,7 +1174,8 @@ class MarkAction(Action):
 
 _DODGE_KWARG = "dodge"
 _NO_DODGE_MSG = "Nothing you have lets you dodge."
-_DODGE_OFF_MSG = "You won't dodge this round."
+# TODO(5424-copy): the stance is held across rounds, so turning it off holds too.
+_DODGE_OFF_MSG = "You won't dodge until you set a dodge again."
 _DODGE_IN_PLACE_MSG = "If you're attacked, you'll dodge in place."
 _DODGE_TO_MSG = "If you're attacked, you'll dodge to {place}."
 _DODGE_CANNOT_REACH_MSG = "Your dodge can't reach {place}."
@@ -1188,7 +1189,8 @@ class DodgePlanAction(Action):
     The dodge itself is automatic (``world.combat.services.reactions``); this only
     says whether to dodge and where to land. Kwargs: ``dodge`` (false turns dodging
     off), and ``position_id`` (web) or ``place`` (telnet name) for the landing; with
-    neither she dodges in place. A plan is private and resets each round.
+    neither she dodges in place. A plan is private. Whether to dodge is a stance held across
+    rounds (#5424); the landing is the round's own and resets each round.
     """
 
     key: str = "combat_dodge"

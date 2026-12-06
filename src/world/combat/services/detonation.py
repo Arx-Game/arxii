@@ -583,6 +583,7 @@ def _damage_each_caught(  # noqa: PLR0913 - keyword-only trigger options
                     bypass_pre_apply=bypass_pre_apply,
                     damage_type=damage_type,
                     source_sheet=source_sheet,
+                    flat=True,
                 )
             )
     return results

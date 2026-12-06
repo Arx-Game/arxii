@@ -54,6 +54,7 @@ from world.combat.services.damage.swarm import _apply_swarm_damage, _zero_oppone
 from world.combat.services.declarations.redirect import _redirect_away, _redirect_to_object
 from world.combat.services.encounter.threat import _accumulate_damage_threat
 from world.combat.types import OpponentDamageResult
+from world.covenants.defense import wards_bypassed
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, get_fatigue_penalty
 from world.mechanics.types import ChallengeResolutionResult
@@ -198,12 +199,20 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     skip_guardian_shield: bool = False,
     execute_missing_health_multiplier: Decimal = Decimal(0),
     skip_condition_interactions: bool = False,
+    flat: bool = False,
+    bypass_wards: bool = False,
 ) -> OpponentDamageResult:
     """Apply damage to an NPC opponent that has already met its toughness.
 
     The damage arrives mitigated (#5424): an attacker's hit is read from its damage level and
     reduced by the target's toughness before this call (``resolve_impact``), so nothing is
     subtracted here for soak or resistance. Probing and the other reactions still run.
+
+    ``flat=True`` marks an amount with no damage level of its own (a damage-over-time tick, a
+    reflected or redirected blow, a retaliation, a combo's or a detonation's damage): its level
+    is read back from the damage ranges and the target's toughness mitigates it here
+    (``mitigate_flat_damage``). ``bypass_wards=True`` is a technique profile's
+    ``bypasses_wards``: the hit skips the target's barrier pool.
 
     ``bypass_soak=True`` is a combo's damage: it is the reward for probing, so it adds none.
 
@@ -245,6 +254,12 @@ def apply_damage_to_opponent(  # noqa: PLR0913
 
     # Untyped damage is Physical (#4742): resolve once so every read below agrees.
     damage_type = resolved_damage_type(damage_type)
+    if flat:
+        from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+
+        raw_damage = mitigate_flat_damage(
+            raw_damage, opponent, damage_type=damage_type, encounter=opponent.encounter
+        )
 
     # DAMAGE_PRE_APPLY (cancellable, amount mutable). bypass_pre_apply=True skips
     # emit + mutation; the bounced-reflect path uses this to terminate re-emission
@@ -253,13 +268,14 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     if not bypass_pre_apply:
         # DAMAGE_PRE_APPLY, then guardian-shields-a-summon (#2207) for
         # ALLY-allegiance opponents — see _resolve_opponent_pre_apply.
-        raw_damage, dropped = _resolve_opponent_pre_apply(
-            opponent,
-            raw_damage,
-            damage_type,
-            source_sheet,
-            skip_guardian_shield=skip_guardian_shield,
-        )
+        with wards_bypassed(bypass_wards):
+            raw_damage, dropped = _resolve_opponent_pre_apply(
+                opponent,
+                raw_damage,
+                damage_type,
+                source_sheet,
+                skip_guardian_shield=skip_guardian_shield,
+            )
     if dropped or raw_damage <= 0:
         return _zero_opponent_damage_result(opponent)
 
@@ -1019,7 +1035,9 @@ def _redirect_to_opponent(
     """Apply the saved damage to the declared chosen-enemy opponent and broadcast it."""
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
 
-    _svc.apply_damage_to_opponent(opponent, saved, bypass_pre_apply=True, damage_type=damage_type)
+    _svc.apply_damage_to_opponent(
+        opponent, saved, bypass_pre_apply=True, damage_type=damage_type, flat=True
+    )
     narration = f"{interposer_label} hurls the blow back — it slams into {opponent.name}!"
     broadcast_action_outcome(encounter=encounter, narration=narration)
 
@@ -1093,6 +1111,7 @@ def _fire_rampart_retaliation(
         profile.signature_value,
         bypass_pre_apply=True,
         damage_type=profile.signature_damage_type,
+        flat=True,
     )
 
 

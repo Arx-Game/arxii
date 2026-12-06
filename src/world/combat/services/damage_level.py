@@ -43,6 +43,7 @@ from world.checks.levels import (
     points_to_level,
     value_at_level,
 )
+from world.checks.modifier_values import load_baselines
 from world.checks.types import round_half_up
 from world.combat.constants import OpponentTier
 from world.mechanics.level_terms import (
@@ -415,6 +416,75 @@ def npc_damage_level(opponent: CombatOpponent, entry: ThreatPoolEntry) -> Damage
     return DamageLevel.of(terms)
 
 
+@dataclass(frozen=True)
+class NpcBlow:
+    """What an NPC blow comes to against one target before a barrier or a defense roll.
+
+    ``raw`` is the damage read at the middle of the blow's level range, ``percent`` the share
+    toughness mitigates, ``multiplier`` the opponent's own damage multiplier (a boss enrage) and
+    ``damage_scale`` the wind-up ladder's scale.
+    """
+
+    level: Decimal
+    raw: int
+    percent: Decimal
+    multiplier: Decimal
+    damage_scale: float
+
+    def scaled(self, amount: int) -> int:
+        """``amount`` after the opponent's multiplier and the wind-up scale, in two steps so the
+        Decimal multiplier never meets the float scale in one multiplication."""
+        return int(int(amount * self.multiplier) * self.damage_scale)
+
+    def mitigate(self, amount: int) -> int:
+        """``amount`` less the share toughness mitigates; a blow that lands never does less
+        than 1, and nothing in means nothing out."""
+        if amount <= 0:
+            return 0
+        return max(1, round_half_up(Decimal(amount) * (Decimal(100) - self.percent) / Decimal(100)))
+
+    @property
+    def unmitigated(self) -> int:
+        """The blow as it reaches a barrier: scaled, with no mitigation taken off."""
+        return self.scaled(self.raw)
+
+    @property
+    def damage(self) -> int:
+        """The blow with no barrier in the way: mitigated, then scaled."""
+        return self.scaled(self.mitigate(self.raw))
+
+
+def npc_blow(
+    opponent: CombatOpponent,
+    entry: ThreatPoolEntry,
+    target: CharacterSheet | CombatOpponent,
+    *,
+    damage_scale: float = 1.0,
+    defended_levels: Decimal = Decimal(0),
+) -> NpcBlow:
+    """An NPC blow on ``target``: its level plus the attack's own strength, read at the middle of
+    that level's range, less the toughness mitigation (#5424).
+
+    An NPC never rolls, so its damage level is ``npc_damage_level``. ``defended_levels`` is what
+    the player's own toughness roll takes off that level (``impact_share`` of its grade), the
+    way an attacker's impact roll adds to it. The target's toughness to the entry's damage type
+    sets the mitigation percent.
+    """
+    level = npc_damage_level(opponent, entry).total - defended_levels
+    low, high = damage_range(level)
+    raw = round_half_up(Decimal(low) + (Decimal(high) - Decimal(low)) * MIDDLE_OF_RANGE)
+    percent = mitigation_percent(
+        level - toughness_level(target, damage_type=entry.damage_type, encounter=opponent.encounter)
+    )
+    return NpcBlow(
+        level=level,
+        raw=raw,
+        percent=percent,
+        multiplier=Decimal(opponent.damage_multiplier),
+        damage_scale=damage_scale,
+    )
+
+
 def npc_blow_damage(
     opponent: CombatOpponent,
     entry: ThreatPoolEntry,
@@ -422,25 +492,9 @@ def npc_blow_damage(
     *,
     damage_scale: float = 1.0,
 ) -> int:
-    """What an NPC blow deals to ``target`` after its toughness, before any defense roll.
-
-    An NPC never rolls (#5424): its damage level is its level plus the attack's own strength
-    (``npc_damage_level``), read at the middle of that level's range. The target's toughness
-    to the entry's damage type takes its flat share off, and the hit never does less than 1.
-    The opponent's own damage multiplier (a boss enrage) and the wind-up ladder's
-    ``damage_scale`` then scale it, in two steps so the Decimal multiplier never meets the
-    float scale in one multiplication.
-    """
-    level = npc_damage_level(opponent, entry)
-    low, high = damage_range(level.total)
-    raw = round_half_up(Decimal(low) + (Decimal(high) - Decimal(low)) * MIDDLE_OF_RANGE)
-    percent = mitigation_percent(
-        level.total
-        - toughness_level(target, damage_type=entry.damage_type, encounter=opponent.encounter)
-    )
-    mitigated = max(1, round_half_up(Decimal(raw) * (Decimal(100) - percent) / Decimal(100)))
-    scaled = int(mitigated * opponent.damage_multiplier)
-    return int(scaled * damage_scale)
+    """What an NPC blow deals to ``target`` after its toughness, before any defense roll
+    (``npc_blow(...).damage``)."""
+    return npc_blow(opponent, entry, target, damage_scale=damage_scale).damage
 
 
 # ---------------------------------------------------------------------------
@@ -492,26 +546,44 @@ def _sheet_toughness(
         context=LevelTermContext(encounter=encounter, damage_type=damage_type),
     )
     total += sum((t.levels for t in terms), Decimal(0))
-    armor = _armor_toughness_levels(sheet, holder_level)
+    armor = _armor_toughness_levels(sheet, holder_level, damage_type)
     return total + armor
 
 
-def _armor_toughness_levels(sheet: CharacterSheet, holder_level: int) -> Decimal:
-    """What the best worn armor adds to toughness: a fraction of a level at the armor's level,
-    shifted by quality (mundane armor adds only a fraction)."""
+def _armor_toughness_levels(
+    sheet: CharacterSheet, holder_level: int, damage_type: DamageType | None = None
+) -> Decimal:
+    """What the best worn armor adds to toughness against ``damage_type``: a fraction of a
+    level at the armor's level, shifted by quality (mundane armor adds only a fraction).
+
+    Armor stands only against the types it covers (ADR-5026-B): every piece stops Physical, and
+    another type meets only the pieces whose template lists it in ``also_protects_against``.
+    The wearer's combat style says how much of her armor counts (``armor_share_tenths``), so an
+    evasion style counts part of it and a mitigation style all of it.
+    """
+    from world.combat.services.equipment.armor_soak import _templates_covering  # noqa: PLC0415
+    from world.covenants.defense import defense_style_for  # noqa: PLC0415
     from world.items.constants import ARMOR_ARCHETYPES, GearArchetype  # noqa: PLC0415
 
+    pieces = [
+        equipped.item_instance
+        for equipped in sheet.character.equipped_items
+        if equipped.item_instance.template.gear_archetype in ARMOR_ARCHETYPES
+        and equipped.item_instance.template.gear_archetype != GearArchetype.SHIELD
+        and not equipped.item_instance.is_broken
+    ]
+    if not pieces:
+        return Decimal(0)
+    covering = _templates_covering({item.template_id for item in pieces}, damage_type)
     best = Decimal(0)
-    for equipped in sheet.character.equipped_items:
-        item = equipped.item_instance
-        if item.template.gear_archetype not in ARMOR_ARCHETYPES:
-            continue
-        if item.template.gear_archetype == GearArchetype.SHIELD or item.is_broken:
+    for item in pieces:
+        if item.template_id not in covering:
             continue
         share = item_level_share(item, ARMOR_TOUGHNESS_SIZE, holder_level)
         if share is not None and share > best:
             best = share
-    return best
+    tenths = defense_style_for(sheet.character).armor_share_tenths
+    return best * Decimal(tenths) / Decimal(10)
 
 
 def _opponent_toughness(
@@ -602,23 +674,110 @@ def roll_impact(  # noqa: PLR0913 - the roll's inputs: who, what, against what
 
 
 def resolve_impact(
-    damage_level: DamageLevel, *, impact: ImpactRoll, toughness: Decimal
+    damage_level: DamageLevel,
+    *,
+    impact: ImpactRoll,
+    toughness: Decimal,
+    ignores_toughness: bool = False,
 ) -> ImpactResult:
     """The damage of one hit: read from its level, less what toughness mitigates.
 
     The impact roll's grade adds its share of a level. The damage is read inside the range at
     that level, ``impact.fraction`` of the way from the minimum to the maximum. Mitigation is a
-    flat percent set by how far the damage level sits above ``toughness``. A hit that lands
-    never does less than 1.
+    flat percent set by how far the damage level sits above ``toughness``; a hit that
+    ``ignores_toughness`` (a technique profile's ``ignores_soak``) is mitigated by nothing. A hit
+    that lands never does less than 1.
     """
     level = damage_level.total + impact_share(impact.success_level)
+    return _read_damage(level, impact.fraction, toughness, ignores_toughness=ignores_toughness)
+
+
+def _read_damage(
+    level: Decimal, fraction: Decimal, toughness: Decimal, *, ignores_toughness: bool = False
+) -> ImpactResult:
+    """The damage at ``level``, ``fraction`` of the way through its range, less mitigation."""
     low, high = damage_range(level)
-    raw = round_half_up(Decimal(low) + (Decimal(high) - Decimal(low)) * impact.fraction)
-    percent = mitigation_percent(level - toughness)
+    raw = round_half_up(Decimal(low) + (Decimal(high) - Decimal(low)) * fraction)
+    percent = Decimal(0) if ignores_toughness else mitigation_percent(level - toughness)
     damage = max(1, round_half_up(Decimal(raw) * (Decimal(100) - percent) / Decimal(100)))
     return ImpactResult(
         damage_level=level, raw_damage=raw, mitigation_percent=percent, damage=damage
     )
+
+
+def level_of_damage_amount(amount: int) -> Decimal:
+    """The damage level whose range holds a flat ``amount``: the level whose middle is it.
+
+    A flat amount (a damage-over-time tick, a fall, a reflected blow) carries no damage level of
+    its own, so its level is read back from the damage ranges (#5424). Below the middle of level
+    1 it reads level 1, and above the top row the lane's last width carries it on.
+    """
+    previous_level = 1
+    previous_middle = _middle_of_range(Decimal(previous_level))
+    if amount <= previous_middle:
+        return Decimal(previous_level)
+    top = max(load_baselines(ModifierLane.DAMAGE_MAX).levels)
+    for level in range(2, top + 1):
+        middle = _middle_of_range(Decimal(level))
+        if amount <= middle:
+            progress = (Decimal(amount) - previous_middle) / (middle - previous_middle)
+            return Decimal(previous_level) + progress
+        previous_level, previous_middle = level, middle
+    step = _middle_of_range(Decimal(top)) - _middle_of_range(Decimal(top - 1))
+    return Decimal(top) + (Decimal(amount) - previous_middle) / step
+
+
+def _middle_of_range(level: Decimal) -> Decimal:
+    low = value_at_level(level, ModifierLane.DAMAGE_MIN)
+    high = value_at_level(level, ModifierLane.DAMAGE_MAX)
+    return (low + high) / 2
+
+
+def mitigate_flat_damage(
+    amount: int,
+    target: CharacterSheet | CombatOpponent,
+    *,
+    damage_type: DamageType | None,
+    encounter: CombatEncounter | None = None,
+) -> int:
+    """What a flat ``amount`` comes to once ``target``'s toughness mitigates it (#5424).
+
+    Every flat-amount path (a damage-over-time tick, a fall, a reflected or redirected blow, a
+    retaliation, a combo's or a detonation's damage) meets toughness the way a hit does: the amount
+    is read back as a damage level (``level_of_damage_amount``) and the flat percent that level's
+    gap to the target's toughness sets comes off. Nothing is immune: a landed amount does at
+    least 1. An amount of 0 or less stays 0. A flat amount also lands outside a fight (a poison
+    tick in a scene, a fall), so a game whose damage lanes are not seeded has no level ladder to
+    read it against and the amount stands whole, rather than raising mid-round as a blow's damage
+    read does.
+    """
+    if amount <= 0:
+        return amount
+    try:
+        level = level_of_damage_amount(amount)
+    except ModifierConfigError:
+        return amount
+    percent = mitigation_percent(
+        level - toughness_level(target, damage_type=damage_type, encounter=encounter)
+    )
+    return max(1, round_half_up(Decimal(amount) * (Decimal(100) - percent) / Decimal(100)))
+
+
+def resistance_shift_levels(shift: int, target: CharacterSheet | CombatOpponent) -> Decimal:
+    """A technique profile's ``resistance_shift`` (points) as levels of toughness it takes off.
+
+    The points turn into a share of a level at the target's level width, the one place points
+    become a level. 0 when there is no shift or the check ladder has no width for the level.
+    """
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
+
+    if not shift:
+        return Decimal(0)
+    level = max(1, target.level) if isinstance(target, CombatOpponent) else holder_level_of(target)
+    try:
+        return points_as_levels(shift, holder_level=level)
+    except ModifierConfigError:
+        return Decimal(0)
 
 
 def fire_crit_pool(

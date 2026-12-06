@@ -7,7 +7,9 @@ ward is on her. Each dodge is one use of that source (``movement_use``): with a 
 is a cast of it, paid, rolled and powered as a cast, and the roll's strength is added to her
 defense roll and sets how far she may land (the shared bands); with anything else it costs
 physical fatigue and its value is the bonus. Each reaction she has already made this round
-takes ``MovementConfig.reaction_difficulty_step`` off the roll. There is no cap.
+takes ``MovementConfig.reaction_difficulty_step`` off the roll, and every anima-paid dodge after
+the first also costs more anima, one step of the size ladder (``step_up``) higher each time
+(``ramp_surcharge``, #5424). There is no cap.
 
 Her plan (``CombatParticipant.dodge_enabled`` / ``dodge_landing`` / ``dodge_technique`` /
 ``dodge_into_soulfray``) says whether to dodge, where to land, which technique answers
@@ -34,7 +36,8 @@ from world.areas.positioning.services import (
     reachable_landings,
 )
 from world.areas.positioning.traversal import MovementSource, matched_movement, reach_for_strength
-from world.combat.constants import DEFENSE_REDUCED_THRESHOLD
+from world.checks.constants import ModifierSize, step_up
+from world.combat.constants import DEFENSE_AVOIDS_HIT_LEVEL
 from world.combat.models import MovementConfig
 from world.combat.types import Steadier, SteadyResult
 
@@ -137,6 +140,19 @@ def reaction_tuning() -> ReactionTuning:
 def reaction_penalty(participant: CombatParticipant) -> int:
     """The roll penalty for her next reaction: one step per reaction made this round."""
     return reaction_tuning().reaction_difficulty_step * participant.reactions_used
+
+
+def ramp_surcharge(base_anima: int, reactions_before: int) -> int:
+    """The anima one more dodge costs on top of ``base_anima`` after ``reactions_before`` reactions
+    this round (#5424): nothing for the first, then a share of the base that climbs one size of the
+    ladder (``step_up``) with each reaction, rounded up. Evasion ramps hardest against many
+    attacks in a round."""
+    if reactions_before <= 0 or base_anima <= 0:
+        return 0
+    size: int = ModifierSize.MINOR
+    for _ in range(reactions_before - 1):
+        size = step_up(size) or size
+    return -(-base_anima * size // 100)
 
 
 def record_reaction(participant: CombatParticipant) -> None:
@@ -299,9 +315,15 @@ def make_dodge(participant: CombatParticipant, dodge: Dodge) -> Dodge | None:
         from world.conditions.services import spend_condition_use  # noqa: PLC0415
         from world.magic.services.effect_handlers import _try_spend_reactive  # noqa: PLC0415
 
-        if not _try_spend_reactive(dodge.source.ward):
+        ward = dodge.source.ward
+        if not _try_spend_reactive(ward):
             return None
-        spend_condition_use(dodge.source.ward)
+        _charge_ramp(
+            participant.character_sheet.character,
+            ward.condition.reactive_anima_cost,
+            participant.reactions_used,
+        )
+        spend_condition_use(ward)
         return dodge
     from world.combat.services.movement_use import use_movement_source  # noqa: PLC0415
 
@@ -319,12 +341,27 @@ def make_dodge(participant: CombatParticipant, dodge: Dodge) -> Dodge | None:
     )
     if not use.went_off:
         return None
+    use.anima_paid += _charge_ramp(character, use.anima_paid, participant.reactions_used)
     landing = dodge.landing
     if landing is not None:
         current = position_of(character)
         if landing not in reachable_landings(current, use.reach, way=dodge.source.way):
             landing = None
     return Dodge(source=dodge.source, landing=landing, use=use)
+
+
+def _charge_ramp(character: ObjectDB, base_anima: int, reactions_before: int) -> int:  # noqa: OBJECTDB_PARAM - the dodger's game object
+    """Charge a dodge after the first this round its rising extra anima (#5424), and return it.
+
+    The extra is paid like the dodge itself, but never lethally: it clamps to the anima she has,
+    so a dodge she did not choose by hand cannot draw life-force.
+    """
+    from world.magic.services.anima import deduct_anima  # noqa: PLC0415
+
+    extra = ramp_surcharge(base_anima, reactions_before)
+    if extra > 0:
+        deduct_anima(character, extra, lethal=False)
+    return extra
 
 
 def dodge_label(dodge: Dodge) -> str:
@@ -350,7 +387,7 @@ def dodge_label(dodge: Dodge) -> str:
 
 def land_dodge(participant: CombatParticipant, dodge: Dodge, success_level: int) -> bool:
     """Move her to her landing when the roll at least partly succeeded; True if she moved."""
-    if dodge.landing is None or success_level < DEFENSE_REDUCED_THRESHOLD:
+    if dodge.landing is None or success_level < DEFENSE_AVOIDS_HIT_LEVEL:
         return False
     force_move_to_position(participant.character_sheet.character, dodge.landing)
     return True
@@ -408,17 +445,18 @@ def dodge_cost_line(participant: CombatParticipant, source: DodgeSource) -> str:
         )
     else:
         cost = ""
+    # TODO(5424-copy): the dodge cost lines now say a later dodge costs more anima.
     if source.technique_id is not None:
         return (
             f"Each dodge casts {source.name}: {cost} and a roll whose strength is the bonus. "
-            "Each dodge after the first this round is harder."
+            "Each dodge after the first this round is harder and costs more anima."
         )
     if source.movement is not None and gear_condition_with_cost(
         participant.character_sheet.character, source.movement
     ):
         return (
             f"Each dodge costs {cost}, and past your anima it draws Soulfray. "
-            "Each dodge after the first this round is harder."
+            "Each dodge after the first this round is harder and costs more anima."
         )
     return f"Each dodge costs {cost}. Each dodge after the first this round is harder."
 

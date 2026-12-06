@@ -11,11 +11,12 @@ spawned beside them with a 10-damage strike that carries a defence check.
 - Shot at three times in one round, Ondrelle dodges each time automatically: each dodge is
   a cast of Blink Step, so each costs its 2 anima, and each technique roll (forced to a bare
   success) gives strength 4, added to her defence roll; each one after the first is 2
-  harder (bonus 4, then 2, then 0). No cap: all three fire.
+  harder (bonus 4, then 2, then 0) and costs a rising extra step of anima (#5424). No cap:
+  all three fire.
 - She sets where to land while declaring ("If you're attacked, you'll dodge to Gallery."),
   and a dodge that at least partly succeeds puts her there; a failed one leaves her in place.
-  Turned off ("You won't dodge this round.") she pays nothing and gets no bonus. The plan
-  resets each round.
+  Turned off ("You won't dodge until you set a dodge again.") she pays nothing and gets no
+  bonus, and it stays off in later rounds (#5424). The landing resets each round.
 - Strength 4 reaches a neighbouring place (the MovementConfig bands: 1 a neighbour, 5 two
   places, 10 anywhere), so her plan offers the Floor and the Gallery beside her Stage.
   A failed technique roll still pays and gives no strength: she dodges in place.
@@ -113,7 +114,7 @@ from world.vitals.seeds import ensure_foundational_capabilities
 STRIKE = 10
 DODGED_TO = "If you're attacked, you'll dodge to {place}."
 DODGE_IN_PLACE = "If you're attacked, you'll dodge in place."
-DODGE_OFF = "You won't dodge this round."
+DODGE_OFF = "You won't dodge until you set a dodge again."
 CANNOT_REACH = "Your dodge can't reach {place}."
 NO_DODGE = "Nothing you have lets you dodge."
 
@@ -142,13 +143,9 @@ class RollByCharacter(RecordingRoll):
         self.by_name = levels
         self.default = default
 
-    def __call__(self, character: Any, *_args: object, **kwargs: Any) -> MagicMock:
+    def __call__(self, character: Any, *_args: object, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
-        return MagicMock(
-            success_level=self.by_name.get(character.db_key, self.default),
-            outcome=None,
-            chart=None,
-        )
+        return make_check_result(self.by_name.get(character.db_key, self.default))
 
 
 def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
@@ -289,7 +286,9 @@ class DodgingAutomatically(_TheCellar):
 
         self.assertEqual(roll.extras(), [4, 2, 0])
         self.assertEqual(self.participant(self.ondrelle).reactions_used, 3)
-        self.assertEqual(self.anima(self.ondrelle), 20 - 3 * 2)
+        # Each dodge casts Blink Step for 2 anima; each one after the first costs a rising
+        # step more (#5424): 12 percent of the 2, then 25 percent, each rounded up to 1.
+        self.assertEqual(self.anima(self.ondrelle), 20 - (2 + (2 + 1) + (2 + 1)))
         self.assertEqual(position_of(self.ondrelle), self.stage)  # no landing set: in place
 
     def test_her_defense_card_shows_what_the_dodge_added(self) -> None:
@@ -380,18 +379,21 @@ class DodgingAutomatically(_TheCellar):
 
         self.resolve(roll)
 
-        self.assertEqual(roll.extras(), [0])
+        # The defense roll, then the toughness roll that meets the hit it did not avoid.
+        self.assertEqual(roll.extras(), [0, 0])
         self.assertEqual(self.anima(self.ondrelle), 20)
         self.assertEqual(self.participant(self.ondrelle).reactions_used, 0)
 
-    def test_the_plan_resets_each_round(self) -> None:
+    def test_the_stance_is_held_and_the_landing_and_reactions_reset_each_round(self) -> None:
+        """The stance persists across rounds (#5424): turned off, it stays off. The planned
+        landing and the count of reactions made are the round's own and reset."""
         self.blade("Archer", at=self.gallery)  # the fight goes on to round 2
         self.web(self.ondrelle, "combat_dodge", dodge=False)
         self.resolve(RecordingRoll())
         begin_declaration_phase(self.encounter)
 
         plan = self.participant(self.ondrelle)
-        self.assertTrue(plan.dodge_enabled)
+        self.assertFalse(plan.dodge_enabled)
         self.assertIsNone(plan.dodge_landing)
         self.assertEqual(plan.reactions_used, 0)
 
@@ -425,7 +427,7 @@ class DodgingAutomatically(_TheCellar):
         self.assertEqual(
             own["cost_line"],
             "Each dodge casts Blink Step: 2 anima and a roll whose strength is the bonus. "
-            "Each dodge after the first this round is harder.",
+            "Each dodge after the first this round is harder and costs more anima.",
         )
         self.assertEqual(
             own["techniques"],
@@ -465,7 +467,7 @@ class ReachAndCost(_TheCellar):
 
         self.resolve(roll)
 
-        self.assertEqual(roll.extras(), [0])
+        self.assertEqual(roll.extras(), [0, 0])  # the defense roll, then the toughness roll
         self.assertEqual(self.anima(bram), 20)
 
     def test_an_acrobatic_dodge_costs_fatigue_not_anima(self) -> None:

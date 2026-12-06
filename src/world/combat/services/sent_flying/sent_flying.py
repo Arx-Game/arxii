@@ -181,6 +181,7 @@ def _resolve_one_sent_flying_landing(
         participant,
         impact,
         damage_type=damage_type,
+        flat=True,
     )
     process_damage_consequences(
         character_sheet=participant.character_sheet,

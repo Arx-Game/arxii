@@ -490,20 +490,22 @@ COMBO_DISCOVERY_GRANT: int = 10
 
 
 # ---------------------------------------------------------------------------
-# Defensive check damage multipliers
+# Defense against an NPC attack (#5424)
 #
-# Maps success_level from perform_check to a damage multiplier.
-# success_level >= 2: no damage (great success)
-# success_level == 1: reduced damage (partial success)
-# success_level == 0: full damage (failure)
-# success_level <= -1: extra damage (critical failure)
+# A player's defense roll at or above DEFENSE_AVOIDS_HIT_LEVEL (a Success) avoids the hit. Missing
+# by one step counts as an NPC Success and missing by two or more as an NPC crit; that grade
+# floors the player's toughness roll. A barrier defender's roll sets how much of the blow
+# leaks past the pool instead (BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL: placeholders, a Critical
+# Success deflects the hit free).
 # ---------------------------------------------------------------------------
 
-DEFENSE_NO_DAMAGE_THRESHOLD: int = 2
-DEFENSE_REDUCED_THRESHOLD: int = 1
-DEFENSE_REDUCED_MULTIPLIER: float = 0.5
-DEFENSE_FULL_MULTIPLIER: float = 1.0
-DEFENSE_CRITICAL_MULTIPLIER: float = 1.5
+DEFENSE_AVOIDS_HIT_LEVEL: int = 1
+
+#: The percent of what a barrier would absorb that leaks through, by the defense roll's success
+#: level: a Partial Success leaks 30, a Success 15; a roll below Partial Success leaks
+#: ``BARRIER_LEAK_PERCENT_ON_FAILURE``. Placeholders staff tune.
+BARRIER_LEAK_PERCENT_BY_SUCCESS_LEVEL: dict[int, int] = {0: 30, 1: 15}
+BARRIER_LEAK_PERCENT_ON_FAILURE: int = 60
 
 # ---------------------------------------------------------------------------
 # Offensive check damage scaling

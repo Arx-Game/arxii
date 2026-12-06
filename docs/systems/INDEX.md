@@ -10120,10 +10120,12 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `edge_crossing_cost`, `strike_reaches`); see `docs/systems/areas.md`.
 - **Defense styles (#4809, slice 5 of #4759) [BUILT & WIRED]:** see
   `docs/systems/COMBAT_DEFENSES.md` "Defense styles". `world/covenants/defense.py`:
-  `defense_style_for` (the combat style, else no defense style and all armor, #4975), `NpcHitDefense` /
-  `npc_hit_defense`, `barrier_absorb_fraction` (the barrier ward rolls), `mitigation_leak`.
-  Tuning: `MovementConfig.mitigation_level_gap_cap` / `mitigation_leak_percent`; also on the
-  row for slice 6, `wound_cap_shrink_per_round` / `reactive_save_max_cut` (percent).
+  `defense_style_for` (the combat style, else no defense style and all armor, #4975), the
+  `barrier_answered` / `wards_bypassed` context managers (#5424). The player's defense roll,
+  toughness roll and barrier pool live in `world/combat/services/npc/player_defense.py` and
+  `world/magic/services/effect_handlers.py` (`resolve_barrier_hit`, `barrier_pool_max`,
+  `refill_barrier_pools`). `MovementConfig.mitigation_level_gap_cap` / `mitigation_leak_percent`
+  are no longer read; also on the row for slice 6, `wound_cap_shrink_per_round` / `reactive_save_max_cut` (percent).
 - **Reactions and area attacks (#4676, slice 4 of #4651, ADR-4676) [BUILT & WIRED]:** see
   `docs/systems/COMBAT_DEFENSES.md` "Dodging and area attacks".
   - Rising reaction costs and the healer's reactive save (#4810): `interception.rising_reaction_cost`

@@ -7,14 +7,7 @@ from collections import defaultdict
 from django.db.models import F, Sum
 
 from world.combat import services as _svc
-from world.combat.constants import (
-    DEFENSE_CRITICAL_MULTIPLIER,
-    DEFENSE_FULL_MULTIPLIER,
-    DEFENSE_NO_DAMAGE_THRESHOLD,
-    DEFENSE_REDUCED_MULTIPLIER,
-    DEFENSE_REDUCED_THRESHOLD,
-    OpponentStatus,
-)
+from world.combat.constants import OpponentStatus
 from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
@@ -214,29 +207,6 @@ def _signature_clause_for(
     return None
 
 
-# ---------------------------------------------------------------------------
-# Defensive check integration
-# ---------------------------------------------------------------------------
-
-
-def _damage_multiplier_for_success(success_level: int) -> float:
-    """Map a check success_level to a damage multiplier.
-
-    Args:
-        success_level: The ``CheckResult.success_level`` value.
-
-    Returns:
-        Float multiplier applied to NPC base damage.
-    """
-    if success_level >= DEFENSE_NO_DAMAGE_THRESHOLD:
-        return 0.0
-    if success_level >= DEFENSE_REDUCED_THRESHOLD:
-        return DEFENSE_REDUCED_MULTIPLIER
-    if success_level <= -1:
-        return DEFENSE_CRITICAL_MULTIPLIER
-    return DEFENSE_FULL_MULTIPLIER
-
-
 def _apply_combo_rider(
     participant: CombatParticipant,
     action: CombatRoundAction,
@@ -270,6 +240,7 @@ def _apply_combo_rider(
         scaled_outgoing_damage(participant.character_sheet.character, combo.bonus_damage, None),
         bypass_soak=combo.bypass_soak,
         source_sheet=participant.character_sheet,
+        flat=True,
     )
     outcome.combo_used = combo
     outcome.damage_results.append(dmg_result)

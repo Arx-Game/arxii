@@ -18,8 +18,8 @@ Where each source reaches:
 
 The damage level (``world.combat.services.damage_level``) reads these terms and nothing else for
 a boost, so a pull, a burn and a Charge reach damage once: the damage budget and the
-``eff_intensity`` route they used to ride are retired. A burned part's strain units still go
-through ``strain_to_intensity`` into a cast's power until control and intensity become levels.
+``eff_intensity`` route they used to ride are retired. A burned part's strain units go through
+no curve: they are a level term here and the cast's burn power elsewhere.
 
 Points become a level once. A pull's points and a burn's strain units turn into levels by
 dividing by the holder's level width (``points_as_levels``), with no curve of their own.
@@ -183,6 +183,25 @@ def covenant_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTer
         *covenant_role_level_terms(sheet, target=target),
         *covenant_level_level_terms(sheet, target=target),
     ]
+
+
+def covenant_roll_points(sheet: CharacterSheet, *, target: str) -> int:
+    """What the engaged vow's role and level bonuses on ``target`` add to one roll, as points.
+
+    A sized covenant bonus on a combat target is a level term and adds no points through the
+    modifier seam (``covenant_role_bonus`` and ``covenant_level_bonus`` return 0 for it), so the
+    roll that target belongs to counts it here, at the holder's own level width: ATTACK on a hit
+    roll and DEFENSE on a defense roll. Toughness is read once, as her toughness level. 0 for a
+    character who is not engaged.
+    """
+    from world.checks.levels import levels_to_points  # noqa: PLC0415
+
+    terms = covenant_level_terms(sheet, target=target)
+    if not terms:
+        return 0
+    return levels_to_points(
+        sum((term.levels for term in terms), Decimal(0)), holder_level=holder_level_of(sheet)
+    )
 
 
 def charge_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]:
