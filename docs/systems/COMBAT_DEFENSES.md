@@ -224,7 +224,10 @@ fight (`dodge_technique`; unset falls back to her saved `CharacterTechnique.defa
 most one per character, then her strongest source), `dodge_into_soulfray`, and the auto-pull
 with its saved tier. The participant payload's `dodge_plan` carries all of it
 (`techniques` with each one's `cost_line`, `technique_id`, `into_soulfray`, `auto_pull`,
-`auto_pull_tier`, `soulfray_check_in`) and reaches its owner only.
+`auto_pull_tier`, `soulfray_check_in`) and reaches its owner only. `has_magic` is true when any of
+her sources is magic (`reactions.is_magic_source`, the same test `choose_dodge` uses when the
+magic switch is off); the panel shows "No magic in defense" and "Defend even into Soulfray"
+only then.
 
 **Area attacks.** `ThreatPoolEntry.covers_place` hits everyone in the target's place
 (`world/combat/services/npc/area_attacks.cover_place`, run before reach in
