@@ -85,10 +85,25 @@ test that computes its expected value by calling the function under test, or by
 a copy of its body, proves nothing. The reference must be written from the
 docstring or the spec, in different terms from the implementation.
 
+**11. A scenario rebuilt per test.** A test or `setUp` that builds the same
+boss, party or world again for every test (`BossFightScenarioFactory.create_full`
+inside `setUp`, a `_make_world()` called by each test) when the situation is the
+same and only one piece differs. Since #5424 a situation many rules act on is
+built once in `setUpTestData` and each test varies one piece inside its own
+savepoint (`docs/testing/README.md`, "One scenario, many variations"). Ask for a
+variation of the shared scenario.
+
+**12. A model instance held on the class.** `cls.boss = ...create()` or
+`cls.tank = character` in `setUpTestData`, or a scenario base class that keeps an
+instance rather than its primary key. The idmapper hands the same cached object to
+every later test, so one test's change leaks into the next. The class holds `pk`
+values only, the last line of `setUpTestData` calls `flush_cache()`, and accessors
+re-fetch by key.
+
 ## How to report
 
 One row per finding: file:line, the layer the test is in, the layer it should
 be in (or `R` with its reason), the one-line fix. End with a verdict:
-**clean**, **fix before PR** (findings 1, 2, 6, 7, 8 or 9 present), or
+**clean**, **fix before PR** (findings 1, 2, 6, 7, 8, 9, 11 or 12 present), or
 **candidates to confirm** (only 3, 4, 5 or 10). Never grade a test by how many
 lines it has or whether it passes.
