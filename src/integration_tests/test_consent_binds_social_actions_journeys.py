@@ -1,0 +1,423 @@
+"""Journeys for a player's consent settings binding social actions (#5412).
+
+Ysmay sets who may use each group of social actions on her character. Before #5412 those
+settings stopped nothing for a registered social action: the request service read no setting,
+so a sender her settings excluded still opened a request and the target was asked anyway.
+
+The scene is The Lantern, on the game's own seeded groups and social actions. Ysmay, Hobb and
+Wat are player characters and nobody is anybody's friend. Tam is a Story NPC that a GM plays.
+Each journey types what a player types, or sends what the web client sends, and asserts what
+the sender was told and what the rows hold. The expected sentences come from the spec and the
+maintainer's rulings, not from what the code prints:
+
+- the refusal is the one neutral line "<target> is not receptive.", whatever closed the action;
+- a closed action is absent from the sender's menu for that character, never present and grey;
+- a blacklist row refuses in every mode, and a disguise is read as a stranger;
+- antagonism is open until the player closes it, while framing, disfavor and theft stay closed.
+"""
+
+from __future__ import annotations
+
+from django.test import tag
+from rest_framework import status
+
+from actions.models import ActionTemplate
+from evennia_extensions.factories import ObjectDBFactory
+from integration_tests.harness import JourneyCase
+from world.checks.factories import CheckTypeFactory
+from world.consent.models import SocialConsentBlacklist
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.items.models import ItemInstance
+from world.roster.factories import RosterFactory
+from world.roster.models.choices import RosterType
+from world.scenes.action_constants import ActionRequestStatus
+from world.scenes.action_models import SceneActionRequest
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.models import Persona
+from world.scenes.services import record_persona_discovery
+from world.secrets.models import Secret
+from world.seeds.consent import seed_social_consent_categories
+from world.seeds.social_actions import ensure_social_action_templates
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.societies.models import StandingDeclaration
+
+NOT_RECEPTIVE_YSMAY = "Ysmay is not receptive."
+NOT_RECEPTIVE_WAT = "Wat is not receptive."
+TREAT_REASON = "Nothing you can treat on them right now."
+SCANDAL_REFUSAL = (
+    "Wat has not opened themselves to being antagonised. You can't manufacture a scandal "
+    "against them."
+)
+THEFT_REFUSAL = "You can't bring yourself to take that."
+# The social check types the seed reads; the seed skips a template whose check is missing.
+SOCIAL_CHECK_NAMES = (
+    "Seduction",
+    "Intimidation",
+    "Persuasion",
+    "Deceive",
+    "Performance",
+    "Presence",
+    "Con",
+)
+GENERAL_ACTIONS = {"Perform", "Entrance", "Restore to Sense"}
+BOON_ASKS = {"Boon", "Con a Boon", "Charm a Boon", "Menace a Boon"}
+
+
+def persona_of(character):
+    return character.sheet_data.primary_persona
+
+
+def sheet_of(character):
+    return character.sheet_data
+
+
+@tag("regression")
+class ConsentBindsSocialActions(JourneyCase):
+    """The Lantern: Ysmay, Hobb and Wat are player characters; Tam is a Story NPC."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        self.wat = self.make_player("Wat", room=self.room)
+        self.tam = self.make_player("Tam", room=self.room)
+        self.tam.sheet_data.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
+        self.scene = SceneFactory(room=self.room)
+        for player in (self.ysmay, self.hobb, self.wat, self.tam):
+            SceneParticipationFactory(scene=self.scene, account=self.account_of(player))
+        for name in SOCIAL_CHECK_NAMES:
+            CheckTypeFactory(name=name)
+        ensure_social_action_templates()
+        seed_social_consent_categories()
+        # An accepted action awards the social-engagement kudos, which the SQLite tier lacks.
+        self.seed_social_engagement()
+        # A Story NPC's social action also needs the check a player character resists it
+        # with, the way staff author it (the "npc-resist-checks" required-content row).
+        composure = CheckTypeFactory(name="Composure")
+        for template in ActionTemplate.objects.filter(name__in=["Intimidate", "Flirt"]):
+            template.resist_check_type = composure
+            template.save()
+
+    # -- what each persona sees and does -------------------------------------------------
+
+    def requests(self) -> int:
+        return SceneActionRequest.objects.count()
+
+    def menu(self, viewer, target) -> dict:
+        """The persona menu ``viewer`` reads for ``target`` through the REST endpoint."""
+        url = f"/api/actions/characters/{viewer.pk}/personas/{persona_of(target).pk}/menu/"
+        response = self.api(self.account_of(viewer)).get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return response.json()
+
+    def listed(self, viewer, target) -> set[str]:
+        """The names of the scene actions ``viewer``'s menu for ``target`` lists."""
+        return {row["display_name"] for row in self.menu(viewer, target)["scene_actions"]}
+
+    def post_request(self, sender, target_persona: Persona, action_key: str):
+        """A hand-written ``POST /api/action-requests/`` as the web client sends one."""
+        return self.api(self.account_of(sender)).post(
+            "/api/action-requests/",
+            {
+                "scene": self.scene.pk,
+                "initiator_persona": persona_of(sender).pk,
+                "target_persona": target_persona.pk,
+                "action_key": action_key,
+            },
+            format="json",
+        )
+
+    def ysmay_closes_romantic_to_a_whitelist_holding_wat(self) -> None:
+        """Ysmay: Romantic is her whitelist alone, and Wat is on it."""
+        self.telnet(self.ysmay, "consent category romantic=whitelist")
+        self.telnet(self.ysmay, "consent whitelist add Wat to romantic")
+
+    # -- behaviour 1: a group setting closes the action on telnet -------------------------
+
+    def test_a_closed_romantic_group_refuses_seduce_and_tells_ysmay_nothing(self) -> None:
+        """Regression for #5412. Hobb is not on Ysmay's whitelist, so Seduce is refused."""
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+        told_before = self.said(self.ysmay)
+
+        told = self.telnet(self.hobb, "seduce Ysmay")
+
+        self.assertIn(NOT_RECEPTIVE_YSMAY, told)
+        self.assertNotIn("You move to seduce Ysmay.", told)
+        self.assertEqual(self.requests(), 0)
+        self.assertEqual(self.said(self.ysmay), told_before)
+
+    def test_closing_antagonism_refuses_every_action_beneath_it(self) -> None:
+        """Regression for #5412. One All Antagonism setting closes Intimidate, Persuade, Deceive."""
+        self.telnet(self.ysmay, "consent category antagonism=friends")
+
+        for line in ("intimidate Ysmay", "persuade Ysmay", "deceive Ysmay"):
+            with self.subTest(line=line):
+                told = self.telnet(self.hobb, line)
+                self.assertIn(NOT_RECEPTIVE_YSMAY, told)
+                self.assertNotIn("You move to", told)
+        self.assertEqual(self.requests(), 0)
+
+    # -- behaviour 2: the blacklist and the master switch give the same line --------------
+
+    def test_a_blacklist_row_and_the_master_switch_refuse_with_the_same_line(self) -> None:
+        """Regression for #5412. Whitelist mode, then Everyone, then the master switch off."""
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+        # Wat is on her whitelist, so his Seduce reaches her and waits for her answer.
+        told = self.telnet(self.wat, "seduce Ysmay")
+        self.assertRegex(
+            told, r"You move to seduce Ysmay\. Awaiting their response \(request #\d+\)\."
+        )
+        told = self.telnet(self.ysmay, "deny/blacklist")
+        self.assertIn(
+            "You deny the action against you. "
+            "They can no longer target you with actions of this kind.",
+            told,
+        )
+        refusals = [self.telnet(self.wat, "seduce Ysmay")]
+
+        # Everyone mode: the blacklist row still beats the mode, and a stranger is admitted.
+        self.telnet(self.ysmay, "consent category romantic=everyone")
+        refusals.append(self.telnet(self.wat, "seduce Ysmay"))
+        self.assertRegex(
+            self.telnet(self.hobb, "seduce Ysmay"),
+            r"You move to seduce Ysmay\. Awaiting their response \(request #\d+\)\.",
+        )
+
+        # The master switch closes every social action for everyone, Hobb included.
+        self.telnet(self.ysmay, "consent off")
+        refusals.append(self.telnet(self.wat, "seduce Ysmay"))
+        refusals.append(self.telnet(self.hobb, "seduce Ysmay"))
+
+        for told in refusals:
+            self.assertEqual(told.strip(), NOT_RECEPTIVE_YSMAY)
+        # Wat's first request and Hobb's: none was added by a refusal.
+        self.assertEqual(self.requests(), 2)
+        self.assertTrue(SocialConsentBlacklist.objects.filter(category__key="romantic").exists())
+
+    # -- behaviour 3: the menu is per target and a closed action is absent ----------------
+
+    def test_a_closed_action_is_absent_from_the_menu_for_that_target_only(self) -> None:
+        """Regression for #5412. Ysmay's Romantic is closed to Hobb; Wat has changed nothing."""
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+
+        for_ysmay = self.listed(self.hobb, self.ysmay)
+        for_wat = self.listed(self.hobb, self.wat)
+
+        self.assertNotIn("Flirt", for_ysmay)
+        self.assertNotIn("Seduce", for_ysmay)
+        self.assertLessEqual({"Intimidate", "Persuade", "Deceive"}, for_ysmay)
+        self.assertLessEqual(GENERAL_ACTIONS, for_ysmay)
+        self.assertLessEqual({"Flirt", "Seduce", "Intimidate"}, for_wat)
+
+    def test_a_closed_action_is_absent_and_never_present_but_disabled(self) -> None:
+        """Regression for #5412. The menu carries no row at all for a consent-closed action."""
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+
+        menu = self.menu(self.hobb, self.ysmay)
+
+        everything = [*menu["items"], *menu["scene_actions"]]
+        for row in everything:
+            text = " ".join(str(value) for value in row.values()).lower()
+            self.assertNotIn("flirt", text)
+            self.assertNotIn("seduce", text)
+
+    def test_antagonism_closed_removes_antagonism_from_the_menu(self) -> None:
+        """Regression for #5412. After Ysmay closes antagonism, and then everything."""
+        self.telnet(self.ysmay, "consent category antagonism=friends")
+        listed = self.listed(self.hobb, self.ysmay)
+        self.assertFalse({"Intimidate", "Persuade", "Deceive"} & listed)
+        self.assertLessEqual({"Flirt", "Seduce"} | GENERAL_ACTIONS, listed)
+
+        self.telnet(self.ysmay, "consent off")
+        self.assertEqual(self.listed(self.hobb, self.ysmay), set())
+        self.assertIn(NOT_RECEPTIVE_YSMAY, self.telnet(self.hobb, "perform Ysmay"))
+
+    # -- behaviour 4: another reason still shows ------------------------------------------
+
+    def test_an_item_unavailable_for_another_reason_keeps_its_reason(self) -> None:
+        """Regression for #5412. Treat is present, unavailable, with its own reason."""
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+
+        treat = next(
+            row for row in self.menu(self.hobb, self.ysmay)["items"] if row["key"] == "treat"
+        )
+
+        self.assertFalse(treat["available"])
+        self.assertEqual(treat["reason"], TREAT_REASON)
+
+    # -- behaviour 5: the request endpoint refuses and writes nothing ---------------------
+
+    def test_a_hand_written_request_is_refused_with_the_one_line_and_writes_nothing(self) -> None:
+        """Regression for #5412. Hobb posts a Flirt at Ysmay, whose Romantic is closed."""
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+
+        response = self.post_request(self.hobb, persona_of(self.ysmay), "flirt")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json(), {"detail": [NOT_RECEPTIVE_YSMAY]})
+        self.assertEqual(self.requests(), 0)
+
+    # -- behaviour 6: antagonism is open until closed, and framing is not -----------------
+
+    def test_intimidate_is_open_by_default_and_closes_when_antagonism_closes(self) -> None:
+        """Regression for #5412. On the new seed Wat has set nothing; then he closes it."""
+        told = self.telnet(self.hobb, "intimidate Wat")
+        self.assertRegex(
+            told, r"You move to intimidate Wat\. Awaiting their response \(request #\d+\)\."
+        )
+        self.assertEqual(self.requests(), 1)
+
+        self.telnet(self.wat, "consent category antagonism=friends")
+        told = self.telnet(self.hobb, "intimidate Wat")
+
+        self.assertIn(NOT_RECEPTIVE_WAT, told)
+        self.assertEqual(self.requests(), 1)
+
+    def test_a_stranger_cannot_frame_a_player_with_default_settings(self) -> None:
+        """Regression for #5412. Framing reads All Antagonism, which defaults to friends."""
+        told = self.telnet(self.hobb, "accuse Wat = he waters the wine")
+
+        self.assertIn(SCANDAL_REFUSAL, told)
+        self.assertFalse(Secret.objects.filter(subject_sheet=sheet_of(self.wat)).exists())
+
+    def test_opening_hostile_does_not_open_framing(self) -> None:
+        """Regression for #5412. Wat's Hostile setting covers Intimidate only."""
+        self.telnet(self.wat, "consent category hostile=everyone")
+
+        told = self.telnet(self.hobb, "accuse Wat = he waters the wine")
+
+        self.assertIn(SCANDAL_REFUSAL, told)
+        self.assertFalse(Secret.objects.filter(subject_sheet=sheet_of(self.wat)).exists())
+
+    def test_a_stranger_cannot_declare_disfavor_on_a_player_with_default_settings(self) -> None:
+        """Regression for #5412. Declared disfavor reads All Antagonism too."""
+        guild = OrganizationFactory(name="The Silver Hand")
+        OrganizationMembershipFactory(organization=guild, persona=persona_of(self.hobb), rank=1)
+        OrganizationMembershipFactory(organization=guild, persona=persona_of(self.wat), rank=5)
+
+        told = self.telnet(self.hobb, "org disfavor Wat in The Silver Hand=A debtor.")
+
+        self.assertNotIn("You declare Wat disfavored", told)
+        self.assertFalse(StandingDeclaration.objects.exists())
+
+    def test_a_stranger_cannot_steal_from_a_player_with_default_settings(self) -> None:
+        """Regression for #5412. The theft group stays friends-only by default."""
+        purse = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="Leather Purse"),
+            game_object=ObjectDBFactory(db_key="Leather Purse", location=self.room),
+            holder_character_sheet=sheet_of(self.wat),
+        )
+
+        told = self.telnet(self.hobb, "steal Leather Purse")
+
+        self.assertIn(THEFT_REFUSAL, told)
+        self.assertEqual(
+            ItemInstance.objects.get(pk=purse.pk).holder_character_sheet_id, self.wat.pk
+        )
+
+    # -- behaviour 8: an NPC stays open, and an NPC sender's settings still bind ----------
+
+    def test_a_social_action_aimed_at_a_story_npc_resolves_at_once(self) -> None:
+        """Regression for #5412. Tam has no settings to read; Hobb's Intimidate is not held."""
+        told = self.telnet(self.hobb, "intimidate Tam")
+
+        self.assertIn("You move to intimidate Tam.", told)
+        self.assertNotIn("not receptive", told)
+        request = SceneActionRequest.objects.get()
+        self.assertNotEqual(request.status, ActionRequestStatus.PENDING)
+        self.assertLessEqual({"Flirt", "Seduce", "Intimidate"}, self.listed(self.hobb, self.tam))
+
+    def test_a_story_npc_may_intimidate_a_player_who_closed_antagonism(self) -> None:
+        """Regression for #5412. Intimidate is not refusable from an NPC, so the GM's NPC acts."""
+        self.telnet(self.ysmay, "consent category antagonism=friends")
+
+        told = self.telnet(self.tam, "intimidate Ysmay")
+
+        self.assertIn("You move to intimidate Ysmay.", told)
+        self.assertNotIn(NOT_RECEPTIVE_YSMAY, told)
+        self.assertEqual(self.requests(), 1)
+
+    def test_a_story_npcs_romance_is_refused_when_her_romantic_group_is_closed(self) -> None:
+        """Regression for #5412. Romantic is the one group a player may refuse from an NPC."""
+        self.telnet(self.ysmay, "consent category romantic=whitelist")
+
+        told = self.telnet(self.tam, "flirt Ysmay")
+
+        self.assertIn(NOT_RECEPTIVE_YSMAY, told)
+        self.assertEqual(self.requests(), 0)
+
+    # -- behaviour 10: a disguise changes nothing the sender can read ---------------------
+
+    def _ysmay_in_a_mask(self) -> Persona:
+        self.telnet(self.ysmay, "persona mask Owl Mask")
+        return Persona.objects.get(character_sheet=sheet_of(self.ysmay), name="Owl Mask")
+
+    def test_a_whitelisted_friend_is_a_stranger_to_a_disguised_target(self) -> None:
+        """Regression for #5412. Hobb is on Ysmay's Romantic whitelist and she is masked."""
+        self.telnet(self.ysmay, "consent category romantic=whitelist")
+        self.telnet(self.ysmay, "consent whitelist add Hobb to romantic")
+        mask = self._ysmay_in_a_mask()
+
+        hobb_menu = {
+            row["display_name"]
+            for row in self.api(self.account_of(self.hobb))
+            .get(f"/api/actions/characters/{self.hobb.pk}/personas/{mask.pk}/menu/")
+            .json()["scene_actions"]
+        }
+        wat_menu = {
+            row["display_name"]
+            for row in self.api(self.account_of(self.wat))
+            .get(f"/api/actions/characters/{self.wat.pk}/personas/{mask.pk}/menu/")
+            .json()["scene_actions"]
+        }
+        hobb_post = self.post_request(self.hobb, mask, "flirt")
+        wat_post = self.post_request(self.wat, mask, "flirt")
+
+        self.assertNotIn("Flirt", hobb_menu)
+        self.assertEqual(hobb_menu, wat_menu)
+        self.assertEqual(hobb_post.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(hobb_post.json(), wat_post.json())
+        self.assertEqual(hobb_post.json(), {"detail": ["Owl Mask is not receptive."]})
+        self.assertEqual(self.requests(), 0)
+
+    def test_a_blacklisted_sender_is_not_stopped_by_the_list_through_a_disguise(self) -> None:
+        """Regression for #5412. Everyone mode admits him; a disguise hides the blacklist row."""
+        self.telnet(self.ysmay, "consent category romantic=everyone")
+        self.telnet(self.ysmay, "consent blacklist add Hobb to romantic")
+        mask = self._ysmay_in_a_mask()
+
+        response = self.post_request(self.hobb, mask, "flirt")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.requests(), 1)
+
+    def test_a_sender_who_has_seen_through_the_mask_meets_her_lists_again(self) -> None:
+        """Regression for #5412. Once Hobb has seen through it, her whitelist admits him."""
+        self.telnet(self.ysmay, "consent category romantic=whitelist")
+        self.telnet(self.ysmay, "consent whitelist add Hobb to romantic")
+        mask = self._ysmay_in_a_mask()
+        record_persona_discovery(
+            persona=mask, linked=persona_of(self.ysmay), discovered_by=sheet_of(self.hobb)
+        )
+
+        response = self.post_request(self.hobb, mask, "flirt")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    # -- behaviour 12: an admitted sender still waits for the target ----------------------
+
+    def test_an_admitted_sender_waits_for_the_target_who_then_answers(self) -> None:
+        """Regression for #5412. Wat is on Ysmay's whitelist: his Seduce waits for her accept."""
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+
+        told = self.telnet(self.wat, "seduce Ysmay")
+        self.assertIn("Awaiting their response", told)
+        request = SceneActionRequest.objects.get()
+        self.assertEqual(request.status, ActionRequestStatus.PENDING)
+
+        told = self.telnet(self.ysmay, "accept")
+
+        self.assertIn("You accept the action against you.", told)
+        request.refresh_from_db()
+        self.assertNotEqual(request.status, ActionRequestStatus.PENDING)
