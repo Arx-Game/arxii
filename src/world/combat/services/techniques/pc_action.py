@@ -17,6 +17,7 @@ from world.combat.constants import (
     OpponentStatus,
 )
 from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.services.boss.break_bar_contributions import cast_was_critical
 from world.combat.services.combos.combo_outcome import _apply_combo_rider
 from world.combat.services.declarations.charge import _resolve_charge_movement
 from world.combat.services.declarations.rally import _resolve_rally, rally_survives
@@ -322,6 +323,8 @@ def resolve_pc_technique(
             _broadcast_cast_stopped(participant, action, technique, combat_result)
             return outcome
         outcome.damage_results.extend(combat_result.damage_results)
+        if target is not None and cast_was_critical(combat_result):
+            outcome.crit_opponent_id = target.pk
         _maybe_record_miss(participant, target, combat_result)
         award_for_technique_cast(participant, action, combat_result, cast_check)
         if action.from_entrance:

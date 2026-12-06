@@ -31,7 +31,7 @@ def assess_break_bar(
 ) -> None:
     """Assess break-bar depletion for all boss opponents with a break bar (#2642).
 
-    Diversity-weighted, not per-hit: five feeds (DAMAGE / COMBO / HOLD / DEBUFF /
+    Diversity-weighted, not per-hit: six feeds (DAMAGE / COMBO / CRIT / HOLD / DEBUFF /
     SUPPRESSION — ``BreakContributionKind``) are each persisted as a
     ``BreakBarContribution`` row. Depletion sums 1 unit per distinct (actor, kind)
     pair this round, doubled for a pair's first-ever (kind, effect_type)
@@ -144,6 +144,19 @@ def _break_bar_events_this_round(
             and outcome.participant_id is not None
             and outcome.effect_type_id is not None
             and _outcome_damaged_boss(outcome, boss.pk)
+        )
+    )
+
+    # CRIT feed: a PC's critical hit on this boss (#5424), its own kind beside DAMAGE so a
+    # crit counts as a different pressure from a plain hit.
+    events.extend(
+        (BreakContributionKind.CRIT, outcome.participant_id, outcome.effect_type_id)
+        for outcome in action_outcomes
+        if (
+            outcome.crit_opponent_id == boss.pk
+            and outcome.entity_type == ENTITY_TYPE_PC
+            and outcome.participant_id is not None
+            and outcome.effect_type_id is not None
         )
     )
 

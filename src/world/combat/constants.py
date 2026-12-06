@@ -926,6 +926,7 @@ class BreakContributionKind(models.TextChoices):
     HOLD = "hold", "Hold"  # PC-side LOCK-clash win against the boss this round.
     DEBUFF = "debuff", "Debuff"  # New behavior-altering condition landed on the boss.
     SUPPRESSION = "suppression", "Suppression"  # A lieutenant became suppressed.
+    CRIT = "crit", "Crit"  # A PC's attack roll was a critical success (#5424).
 
 
 # Pacing-floor scaling factor (used only by minimum_break_bar_threshold): the

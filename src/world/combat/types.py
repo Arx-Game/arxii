@@ -199,6 +199,12 @@ class ActionOutcome:
         default_factory=list,
     )
     combo_used: ComboDefinition | None = None
+    # A finisher combo this action set up instead of firing: it landed, so it moves the
+    # actor's build-up forward in the round's post-pass (#5424).
+    combo_set_up: ComboDefinition | None = None
+    # The opponent a critical success landed on (#5424): the break bar counts a crit as a feed
+    # of its own. None when the attack roll was no crit.
+    crit_opponent_id: int | None = None
     damage_consequences: list[DamageConsequenceResult] = field(default_factory=list)
     participant_id: int | None = None
     effect_type_id: int | None = None
