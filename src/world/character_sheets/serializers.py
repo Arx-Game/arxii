@@ -33,6 +33,7 @@ from world.character_sheets.models import (
 )
 from world.character_sheets.services import can_edit_character_sheet, can_edit_npc_sheet
 from world.character_sheets.types import (
+    SHEET_ACCESS_MASKED,
     SHEET_VISIBILITY_RANK,
     ActorSheetSection,
     AnimaRitualSection,
@@ -577,11 +578,34 @@ def _viewer_is_privileged(sheet: CharacterSheet, user: Any) -> bool:
     return current is not None and current.player_data.account_id == user.pk
 
 
-def _viewer_access_level(sheet: CharacterSheet, user: Any, privileged: bool) -> int:
+def _kit_disguise_worn(sheet: CharacterSheet) -> bool:
+    """Whether a kit disguise lies over the character's face (a prefetched read, no query)."""
+    form_state = sheet.form_state_or_none
+    return form_state is not None and form_state.active_fake_overlay_id is not None
+
+
+def _presents_a_mask(sheet: CharacterSheet, active: Persona | None) -> bool:
+    """Whether the character is masked now (#5403): a non-primary face or a kit disguise.
+
+    The one answer to "is this sheet read through a mask". It reads the same state as the
+    appearance resolver (``_read_face``, ``_reads_true_character``), so the permissions and
+    the body can never disagree about whether Alice is masked.
+    """
+    return (
+        active is not None and active.persona_type != PersonaType.PRIMARY
+    ) or _kit_disguise_worn(sheet)
+
+
+def _viewer_access_level(
+    sheet: CharacterSheet, user: Any, privileged: bool, *, masked: bool = False
+) -> int:
     """The viewer's section-visibility openness (#1271): 2=SELF, 1=FRIENDS, 0=PUBLIC.
 
     Privileged (owner/staff) see everything, and cost nothing: they return above the
-    check. For everyone else the FRIENDS check (is the viewer's account on the sheet
+    check. While the character is ``masked`` (#5403), everyone else is below every tier
+    (``SHEET_ACCESS_MASKED``): what she normally shows friends or everyone would give her
+    away, so it is hidden from others until the mask comes off. A masked sheet pays no
+    allow-list query. For everyone else the FRIENDS check (is the viewer's account on the sheet
     owner's ``PlayerAllowList``) runs at most once, and only when some section is
     actually gated to FRIENDS.
 
@@ -602,6 +626,8 @@ def _viewer_access_level(sheet: CharacterSheet, user: Any, privileged: bool) -> 
     """
     if privileged:
         return 2
+    if masked:
+        return SHEET_ACCESS_MASKED
     if user is None or not user.is_authenticated:
         return 0
     gated = tuple(getattr(sheet, field_name) for field_name in sheet.visibility_field_names())
@@ -687,9 +713,7 @@ def _reads_true_character(
     sheet: CharacterSheet, *, reveal_identity: bool, privileged: bool
 ) -> bool:
     """The owner, staff, or a viewer who knows who this is and sees no kit disguise (#5403)."""
-    form_state = sheet.form_state_or_none
-    disguised = form_state is not None and form_state.active_fake_overlay_id is not None
-    return privileged or (reveal_identity and not disguised)
+    return privileged or (reveal_identity and not _kit_disguise_worn(sheet))
 
 
 def _read_face(
@@ -2507,7 +2531,11 @@ class CharacterSheetSerializer(serializers.Serializer):
         # viewer's openness level (SELF=2 privileged, FRIENDS=1 allow-list, PUBLIC=0); a
         # section shows when access meets its tier. Defaults are SELF, so this preserves the
         # #1109 "private by default" behaviour until a player opens a section up.
-        access = _viewer_access_level(sheet, user, privileged)
+        # #5403: while the character is masked the sheet uses masked permissions, so a tier
+        # she opened to friends or everyone does not reach another viewer.
+        access = _viewer_access_level(
+            sheet, user, privileged, masked=_presents_a_mask(sheet, active)
+        )
         show_stats = _section_visible(access, sheet.stats_visibility)
         show_skills = _section_visible(access, sheet.skills_visibility)
         show_magic = _section_visible(access, sheet.magic_visibility)
