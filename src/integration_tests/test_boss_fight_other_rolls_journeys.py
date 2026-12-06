@@ -203,9 +203,10 @@ class OtherRollVariations(BossFightScenarioCase):
         """Round of the caster casting Binding Light at the mitigation tank's fresh wound, every
         roll landing as ``outcome``. Returns how much of the wound it mended."""
         tank = self.tank("mitigation")
+        caster = self.caster()
+        self.watch(caster)
         self.start_round()
         wound = self.wound(tank)
-        caster = self.caster()
         response = self.api(self.account_of(caster)).post(
             f"/api/actions/characters/{caster.pk}/dispatch/",
             {
@@ -225,6 +226,7 @@ class OtherRollVariations(BossFightScenarioCase):
         with force_every_check_outcome(CheckOutcome.objects.get(name=outcome)) as capture:
             resolve_round(self.encounter())
         self.heal_rolls = [c for c in capture.calls if c.check_type.name == "Mending Cast"]
+        self.assertShownRow(caster, f"{caster.key} uses Binding Light.")
         return WoundDetails.objects.get(pk=wound.pk).health_mended_total
 
     def test_heal_scales_like_damage(self) -> None:

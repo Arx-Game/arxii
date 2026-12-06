@@ -98,9 +98,11 @@ class ClashVariations(BossFightScenarioCase):
     def contribute(self, character: ObjectDB, clash: Clash, technique, *, effort: int = 0):
         """The player's contribution to ``clash``, with the roll forced to a Success.
 
-        Returns the contribution and what the roll was made against.
+        Returns the contribution and what the roll was made against. The player is shown the
+        contribution's line.
         """
         sheet = character.sheet_data
+        self.watch(character)
         anima = CharacterAnima.objects.get(character=sheet)
         anima.current = anima.maximum = ANIMA_POOL
         anima.save()
@@ -113,6 +115,7 @@ class ClashVariations(BossFightScenarioCase):
                 config_clash=ClashConfigFactory(),
                 effort_level=effort,
             )
+        self.assertShownRow(character, f"{technique.name} \N{RIGHTWARDS ARROW} clash contribution")
         return result, rolled
 
     # -- the variations ---------------------------------------------------
