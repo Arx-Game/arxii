@@ -243,12 +243,13 @@ def absorb_pool(*, payload: Any) -> None:
     Mechanics:
     - Finds the bearer's oldest active ConditionInstance holding a buffer
       (``absorb_remaining > 0``), whatever its template is named.
-    - Pays reactive_anima_cost (fizzles if unaffordable, narrated by
-      ``_try_spend_reactive``, unless the instance is consented (#3573)).
-    - Reduces payload.amount by min(buffer, amount); decrements absorb_remaining.
-      While an NPC blow resolves against a BARRIER defender (#4759), the ward first
+    - While an NPC blow resolves against a BARRIER defender (#4759), the ward first
       rolls the attack's defense check (``world.covenants.defense.barrier_absorb_fraction``)
       and takes only that share of the blow: all, half or none.
+    - Pays reactive_anima_cost only for a blow it takes, after that roll (fizzles if
+      unaffordable, narrated by ``_try_spend_reactive``, unless the instance is
+      consented (#3573)). A ward that takes none of the blow pays and spends nothing (#5424).
+    - Reduces payload.amount by min(buffer, amount); decrements absorb_remaining.
     - A once-only (``UNTIL_USED``) barrier soaks one blow and ends through
       ``spend_condition_use`` (#4584), whatever buffer is left, so CONDITION_REMOVED,
       the stories hook and the trigger refresh run as for every other spend.
@@ -266,15 +267,18 @@ def absorb_pool(*, payload: Any) -> None:
         .order_by("pk")  # oldest first — pk is monotone; no applied_at on this model
         .first()
     )
-    if instance is None or not _try_spend_reactive(instance):
+    if instance is None:
         return
     from world.covenants.defense import barrier_absorb_fraction  # noqa: PLC0415
 
     # A barrier defender's ward rolls before it absorbs (#4759); otherwise it takes
-    # the whole blow, as it always has.
+    # the whole blow, as it always has. The roll comes first, so the ward is paid for and
+    # spent only by a blow it takes (#5424).
     fraction = barrier_absorb_fraction(payload.target)
     takes = payload.amount if fraction is None else int(Decimal(payload.amount) * fraction)
     soaked = min(instance.absorb_remaining, takes)
+    if soaked <= 0 or not _try_spend_reactive(instance):
+        return
     payload.amount -= soaked
     instance.absorb_remaining -= soaked
     if spend_condition_use(instance):

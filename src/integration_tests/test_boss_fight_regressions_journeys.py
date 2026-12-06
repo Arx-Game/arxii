@@ -11,23 +11,25 @@ from django.test import override_settings, tag
 
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.test_helpers import force_every_check_outcome, make_check_result
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import (
     CombatPullFactory,
     CombatPullResolvedEffectFactory,
     wire_flee_config,
 )
-from world.combat.models import CombatOpponent, CombatParticipant
-from world.combat.services import begin_declaration_phase, resolve_round
-from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.models import ConditionInstance
-from world.conditions.services import apply_condition
+from world.combat.models import CombatOpponent, CombatOpponentAction, CombatParticipant
+from world.combat.services import _resolve_npc_action, begin_declaration_phase, resolve_round
+from world.conditions.constants import FORCE_FIELD_CONDITION_NAME, DurationType
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.services import _install_reactive_side_effects, apply_condition
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget
+from world.magic.effect_palette_content import ensure_force_field_content
 from world.magic.factories import ThreadPullEffectFactory
-from world.magic.models import CharacterTechnique, Technique
+from world.magic.models import CharacterAnima, CharacterTechnique, Technique
 from world.magic.services import survivability_save_baselines
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.traits.models import CheckOutcome
@@ -36,6 +38,7 @@ PASSIVE_DEATH = 5
 PASSIVE_KNOCKOUT = 3
 PULLED_DEATH = 7
 PULLED_KNOCKOUT = 2
+WARD_BUFFER = 10
 
 
 class BossFightBugRegressions(BossFightScenarioCase):
@@ -293,3 +296,94 @@ class BossFightBugRegressions(BossFightScenarioCase):
         self.assertEqual([kind for kind, _ in before], [kind for kind, _ in after])
         added = [(b, a) for (_, b), (_, a) in zip(before, after, strict=True) if b != a]
         self.assertEqual([(a or 0) - (b or 0) for b, a in added], [6])
+
+    # -- the barrier tank's ward, and a blow of the boss on it -------------------
+
+    def ward_the_barrier_tank(self, *, once_only: bool = False) -> ConditionInstance:
+        """The barrier tank under a 10-point force field that costs 1 anima each time a
+        blow reaches it; ``once_only`` ends it the first time it answers one."""
+        ensure_force_field_content()
+        template = ConditionTemplate.objects.get(name=FORCE_FIELD_CONDITION_NAME)
+        if once_only:
+            template.default_duration_type = DurationType.UNTIL_USED
+            template.save(update_fields=["default_duration_type"])
+        tank = self.tank("barrier")
+        ward = ConditionInstanceFactory(condition=template, target=tank)
+        ward.absorb_remaining = WARD_BUFFER
+        ward.save(update_fields=["absorb_remaining"])
+        _install_reactive_side_effects(tank, template, ward)
+        tank.trigger_handler.refresh()
+        return ward
+
+    def blow_on_barrier_tank(self, *ward_rolls: int) -> None:
+        """The boss's big blow lands on the barrier tank. The tank's defense roll is a plain
+        failure; the ward then rolls ``ward_rolls``, one success level for each blow."""
+        encounter = self.encounter()
+        tank = self.tank("barrier")
+        participant = CombatParticipant.objects.get(
+            character_sheet=tank.sheet_data, encounter=encounter
+        )
+        for ward_roll in ward_rolls:
+            rolls = iter([0, ward_roll])
+
+            def defence_then_ward(*_args: object, _rolls=rolls, **_kwargs: object):
+                return make_check_result(next(_rolls))
+
+            action = CombatOpponentAction.objects.create(
+                opponent=self.boss(),
+                round_number=encounter.round_number,
+                threat_entry=self.threat("blow"),
+            )
+            action.targets.add(participant)
+            _resolve_npc_action(
+                self.boss(),
+                action,
+                None,
+                defence_then_ward,
+            )
+
+    def barrier_anima(self) -> int:
+        return CharacterAnima.objects.get(character_id=self.tank_pks["barrier"]).current
+
+    @tag("regression")
+    def test_regression_barrier_pays_only_when_it_absorbs(self) -> None:
+        """Regression for #5424. A barrier rolls first and pays anima only for a blow it takes.
+
+        The barrier tank's ward costs 1 anima a blow. A blow whose ward roll fails is taken
+        by no one: the ward absorbs none of it and the tank pays nothing. A blow whose ward
+        roll is clean is absorbed up to the field's buffer and costs the 1.
+        """
+        self.open_fight()
+        ward = self.ward_the_barrier_tank()
+        anima = self.barrier_anima()
+
+        self.blow_on_barrier_tank(0)
+
+        self.assertEqual(self.barrier_anima(), anima, "A barrier that absorbed nothing was paid.")
+        self.assertEqual(ConditionInstance.objects.get(pk=ward.pk).absorb_remaining, WARD_BUFFER)
+
+        self.blow_on_barrier_tank(2)
+
+        # The 40-point blow is taken up to the buffer's 10, which spends the field.
+        self.assertEqual(self.barrier_anima(), anima - 1)
+        self.assertFalse(ConditionInstance.objects.filter(pk=ward.pk).exists())
+
+    @tag("regression")
+    def test_regression_once_only_barrier_is_spent_by_absorbing(self) -> None:
+        """Regression for #5424. A once-only barrier ends when it takes a blow, not when it
+        is rolled against and takes nothing.
+
+        A blow whose ward roll fails leaves the barrier standing with its whole buffer. The
+        next blow, with a clean ward roll, is absorbed and ends it.
+        """
+        self.open_fight()
+        ward = self.ward_the_barrier_tank(once_only=True)
+
+        self.blow_on_barrier_tank(0)
+
+        self.assertTrue(ConditionInstance.objects.filter(pk=ward.pk).exists())
+        self.assertEqual(ConditionInstance.objects.get(pk=ward.pk).absorb_remaining, WARD_BUFFER)
+
+        self.blow_on_barrier_tank(2)
+
+        self.assertFalse(ConditionInstance.objects.filter(pk=ward.pk).exists())
