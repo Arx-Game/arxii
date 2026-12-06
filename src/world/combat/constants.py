@@ -534,10 +534,11 @@ PENETRATION_CHECK_TYPE_NAME: str = "penetration"
 FLEE_CHECK_TYPE_NAME: str = "flee"
 FLEE_BASE_DIFFICULTY_LEVEL: int = 1
 
-# PARTIAL's authored success_level. At or above it the fleer escapes; at or
-# below it the selected pool consequence applies (PARTIAL = escape at a cost;
-# FAILURE/BOTCH = stays in the fight, consequence still lands).
-FLEE_PARTIAL_SUCCESS_LEVEL: int = -1
+# Partial Success's canonical success_level. At or above it the fleer escapes; at or
+# below it the selected pool consequence applies (Partial Success = escape at a cost;
+# Failure and Critical Failure = stays in the fight, consequence still lands). A plain
+# Failure (-1) is not an escape (#5424).
+FLEE_PARTIAL_SUCCESS_LEVEL: int = 0
 
 # ---------------------------------------------------------------------------
 # Elevation advantage (#2011)

@@ -7,12 +7,17 @@ against the unfixed code first, and its failing run is the evidence the bug was 
 
 from __future__ import annotations
 
-from django.test import tag
+from django.test import override_settings, tag
 
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
-from world.combat.factories import CombatPullFactory, CombatPullResolvedEffectFactory
+from world.combat.constants import ParticipantStatus
+from world.combat.factories import (
+    CombatPullFactory,
+    CombatPullResolvedEffectFactory,
+    wire_flee_config,
+)
 from world.combat.models import CombatOpponent, CombatParticipant
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.conditions.factories import ConditionTemplateFactory
@@ -187,3 +192,38 @@ class BossFightBugRegressions(BossFightScenarioCase):
         self.resolve_with("Success")
         bonus = self.combo().bonus_damage
         self.assertLessEqual(self.boss().health, 100 - 2 * bonus)
+
+    @tag("regression")
+    def test_regression_flee_needs_more_than_a_plain_failure(self) -> None:
+        """Regression for #5424. A flee that fails does not get the fleer out.
+
+        Escape needs a Partial Success or better, and a Partial Success is an escape at a
+        cost. Round 1: the evasion tank flees and every roll is a Failure; the tank stays
+        in the fight. Round 2: the same flee at Partial Success gets the tank out. The
+        seeded flee pool is keyed to the canonical outcome tiers the roll actually lands on.
+        """
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            config = wire_flee_config()
+        tank = self.tank("evasion")
+        participant = CombatParticipant.objects.get(
+            character_sheet=tank.sheet_data, encounter=self.encounter()
+        )
+
+        self.open_fight()
+        self.assertTrue(self.web(tank, "combat_flee").detail.success)
+        self.resolve_with("Failure")
+        participant.refresh_from_db()
+        self.assertEqual(participant.status, ParticipantStatus.ACTIVE)
+
+        begin_declaration_phase(self.encounter())
+        self.assertTrue(self.web(tank, "combat_flee").detail.success)
+        self.resolve_with("Partial Success")
+        participant.refresh_from_db()
+        self.assertEqual(participant.status, ParticipantStatus.FLED)
+
+        tiers = set(
+            config.consequence_pool.entries.values_list(
+                "consequence__outcome_tier__name", flat=True
+            )
+        )
+        self.assertEqual(tiers, {"Partial Success", "Failure", "Critical Failure"})

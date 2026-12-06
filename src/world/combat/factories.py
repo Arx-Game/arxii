@@ -1713,27 +1713,19 @@ def wire_flee_config():
     from world.checks.models import Consequence
     from world.combat.constants import (
         FLEE_BASE_DIFFICULTY_LEVEL,
-        FLEE_CHECK_TYPE_NAME,
         FLEE_PARTIAL_SUCCESS_LEVEL,
     )
     from world.combat.models import FleeConfig, FleeTierModifier, OpponentTier
-    from world.traits.models import CheckOutcome
+    from world.traits.services import ensure_check_outcome
 
     # --- Outcome tiers for the starter pool ---
-    # PARTIAL = the escape-at-cost threshold (FLEE_PARTIAL_SUCCESS_LEVEL = -1).
-    # FAILURE (-2) and BOTCH (-3) mean the fleer stays in the fight.
-    partial_outcome, _ = CheckOutcome.objects.get_or_create(
-        name=f"{FLEE_CHECK_TYPE_NAME}_partial",
-        defaults={"success_level": FLEE_PARTIAL_SUCCESS_LEVEL},  # -1
-    )
-    failure_outcome, _ = CheckOutcome.objects.get_or_create(
-        name=f"{FLEE_CHECK_TYPE_NAME}_failure",
-        defaults={"success_level": -2},
-    )
-    botch_outcome, _ = CheckOutcome.objects.get_or_create(
-        name=f"{FLEE_CHECK_TYPE_NAME}_botch",
-        defaults={"success_level": -3},
-    )
+    # The canonical tiers a flee roll actually lands on (#5424): Partial Success is the
+    # escape-at-cost threshold (FLEE_PARTIAL_SUCCESS_LEVEL = 0), and Failure and Critical
+    # Failure mean the fleer stays in the fight. Written through ``ensure_check_outcome``
+    # so the rows carry the canonical levels whichever seed ran first.
+    partial_outcome = ensure_check_outcome("Partial Success", FLEE_PARTIAL_SUCCESS_LEVEL)
+    failure_outcome = ensure_check_outcome("Failure", -1)
+    botch_outcome = ensure_check_outcome("Critical Failure", -2)
 
     # --- Starter consequence pool ---
     pool, _ = ConsequencePool.objects.get_or_create(
