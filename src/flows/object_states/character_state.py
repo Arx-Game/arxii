@@ -460,7 +460,7 @@ class CharacterState(BaseState):
         if mode != GLANCE_MODE:
             sections += [
                 self.get_display_desc(mode=mode, **kwargs),
-                self.get_display_status(**kwargs),
+                self.get_display_status(looker=kwargs.get("looker")),
                 self.get_display_allegiance(**kwargs),
                 self.get_display_worn(**kwargs),
                 self.get_display_markings(looker=kwargs.get("looker")),
