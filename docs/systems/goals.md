@@ -26,7 +26,7 @@ from world.goals.constants import GoalStatus, GoalHorizon
 | `GOAL_TITLE_MAX_LENGTH` | 200 | The longest title, on the model, in the API and in a draft. |
 | `GOAL_COMPLETION_XP_MESSAGE` | the owner's line | "You completed a goal for the month. Hurray! {xp} xp awarded.", with the amount paid in the place of `{xp}`. |
 | `GOAL_LOG_XP` | `[1, 1, 1]` | XP for the first three progress entries of a game week. |
-| `DEFAULT_APPLICATIONS_PER_DAY` | 1 | Draws of a goal's bonus a day, before any card. |
+| `DEFAULT_APPLICATIONS_PER_DAY` | 1 | Rolls a day that may be made with a goal's bonus, before any card. |
 | `EDITABLE_GOAL_STATUSES` | active, inactive | The statuses a player's edit may reach. |
 
 The XP for the first goal completed in a calendar month is `QuirkConfig.goal_completion_xp`
@@ -55,6 +55,7 @@ The XP for the first goal completed in a calendar month is `QuirkConfig.goal_com
 |-------|---------|------------|
 | `CharacterGoal` | One goal a character holds | `character` (CharacterSheet), `title`, `description`, `horizon`, `ordinal` (the number within its horizon, unique per character and horizon), `points`, `status`, `completed_at`, `updated_at`, and the four visibility columns of `VisibleEntry` (`visibility`, `is_shareable`, `public_reach`, `rumor_secret`) |
 | `GoalJournal` | A journal entry about progress, which awards XP | `character`, `goal` (CharacterGoal, nullable, SET_NULL), `title`, `content`, `is_public`, `xp_awarded`, `game_week`, `created_at` |
+| `GoalBonusUsage` | How many goal bonuses a character has used on one server date; what the day's budget is counted from | `character` (CharacterSheet, one-to-one, the row's key), `day`, `used` |
 
 `GoalRevision` (the once-a-week limit) and `GoalInstance` (an unfinished link to a roll) were
 removed by #5381.
@@ -90,6 +91,9 @@ from world.goals.services import (
     complete_goal,
     get_goal_bonus,
     get_daily_application_budget,
+    goal_bonuses_used_today,   # read from GoalBonusUsage; never writes
+    use_goal_bonus,            # count one use under the sheet's row lock; False past the budget
+    return_goal_bonus_use,     # give one back for a roll that did not happen
 )
 ```
 
@@ -145,14 +149,26 @@ nor deleted, so a month pays once.
 then scaled by the `goal_percent/all` lever, in whole points. Goals are never added
 together, and a goal that is not active gives nothing.
 
-A player draws the bonus by saying a roll is about the goal, through the check context
+A player gets the bonus by saying a roll is about the goal, through the check context
 (`world.quirks.check_context.open_check_context`, see `docs/systems/quirks.md`). The day's
 budget is `get_daily_application_budget`: 1 plus the `goal_points/applications_per_day`
-lever, one budget for the character across all goals, counted from that day's
-`TaggedCheck` rows that drew a bonus. Past the budget the tag still counts and the bonus is
-0. `GoalApplication` and `apply_goal`, the earlier ledger that nothing called, were removed
-by #5381: `TaggedCheck` is the record of a goal used on a check (ADR-5381-A), and a goal
-with one is never deleted.
+lever, one budget for the character across all goals. Past the budget the tag still counts
+and the bonus is 0.
+
+The budget is counted from use (the owner's ruling of 2026-12-06, ADR-5381-J): a bonus is
+used when a check is rolled with it, whether or not anything of the roll is stored.
+`use_goal_bonus(sheet)` counts one use on the character's `GoalBonusUsage` row and answers
+False when the day's budget is already used. It reads and writes under the character
+sheet's row lock, in the roll's own transaction, so two rolls at once cannot both pass.
+`goal_bonuses_used_today(sheet)` reads the count and `return_goal_bonus_use(sheet)` gives
+one back for a roll that was stopped before it was made. The row holds the character, a
+server date and a count: no goal, no roll, no scene and no time of day, so it keeps
+nothing of the role-play. A row for an earlier date reads as none used today, so no task
+resets it. The day is the server date (`timezone.now().date()`).
+
+`GoalApplication` and `apply_goal`, the earlier ledger that nothing called, were removed
+by #5381: `TaggedCheck` is the record of a goal used on a stored check (ADR-5381-A), and a
+goal with one is never deleted. The budget is not counted from `TaggedCheck`.
 
 ### Levers
 
@@ -165,7 +181,7 @@ are constants in `world/mechanics/constants.py`.
 | `goal_points` / `total_points` | `get_total_goal_points` | Adds to the 30 goal points |
 | `goal_points` / `per_goal_limit` | `get_goal_point_limit` | Adds to the 30 one goal may hold |
 | `goal_points` / `flat_bonus` | `get_goal_bonus` | Adds to the goal named on a check |
-| `goal_points` / `applications_per_day` | `get_daily_application_budget` | Adds draws of the bonus a day |
+| `goal_points` / `applications_per_day` | `get_daily_application_budget` | Adds rolls a day that may be made with the bonus |
 | `goal_percent` / `all` | `get_goal_bonus` | Percent on the bonus |
 
 The four `goal_points` targets are in `LEVER_TARGETS`, so `ensure_lever_targets` authors

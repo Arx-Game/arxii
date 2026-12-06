@@ -1930,6 +1930,7 @@
   - gm_prompts <- gm.GMPrompt
   - goals <- goals.CharacterGoal
   - goal_journals <- goals.GoalJournal
+  - goal_bonus_usage <- goals.GoalBonusUsage
   - owned_instances <- instances.InstancedRoom
   - owned_items <- items.ItemInstance
   - crafted_items <- items.ItemInstance
@@ -5117,6 +5118,10 @@
   - journal_entries <- goals.GoalJournal
   - tagged_checks <- quirks.TaggedCheck
 
+### GoalBonusUsage
+**Foreign Keys:**
+  - character -> character_sheets.CharacterSheet [OneToOne]
+
 ### GoalJournal
 **Foreign Keys:**
   - character -> character_sheets.CharacterSheet [FK]
@@ -5127,21 +5132,24 @@
 - `active_goal_points_used(character: 'CharacterSheet') -> int - The points the character's active goals hold together.`
 - `clean_visibility_choice(data: 'Mapping[str, object]') -> 'VisibilityChoice' - The four visibility keys of ``data`` as one checked choice (#5381).`
 - `complete_goal(goal: world.goals.models.CharacterGoal) -> world.goals.types.GoalCompletion - Mark an active goal completed, and pay the month's first completion (#5381).`
-- `get_daily_application_budget(character: 'CharacterSheet') -> int - How many times a day this character may draw a goal's bonus (#940, #5381 call 92).`
+- `get_daily_application_budget(character: 'CharacterSheet') -> int - How many rolls a day this character may make with a goal's bonus (#940, #5381 call 92).`
 - `get_goal_bonus(goal: world.goals.models.CharacterGoal) -> int - The bonus one goal gives a check its owner says is about it (#5381 ruling 44).`
 - `get_goal_point_limit(character: 'CharacterSheet') -> int - The most points one of the character's goals may hold (#5381).`
 - `get_goal_point_rules(character: 'CharacterSheet') -> world.goals.types.GoalPointRules - The total and the limit for one goal, as ``validate_goal_points`` takes them.`
 - `get_total_goal_points(character: 'CharacterSheet') -> int - The goal points a character may place on active goals.`
+- `goal_bonuses_used_today(character: 'CharacterSheet') -> int - How many goal bonuses the character has used this server date (#5381).`
 - `goal_point_limit_for(lever: int) -> int - The limit for one goal given its lever's total; shared with a draft, which has`
 - `has_visibility_keys(data: 'Mapping[str, object]') -> 'bool' - Whether ``data`` says anything about who can see the entry.`
 - `lever_total(sheet: 'CharacterSheet', category_name: 'str', target_name: 'str') -> 'int' - The character's total on one lever target, 0 when the target is not authored.`
 - `log_goal_progress(*, character: 'CharacterSheet', goal: world.goals.models.CharacterGoal | None, title: str, content: str, is_public: bool = False) -> world.goals.models.GoalJournal - Create a goal-progress journal entry and grant weekly-capped XP.`
 - `retire_entry_secret(entry: 'VisibleEntry') -> 'None' - Let go of the entry's secret before the entry itself is deleted.`
+- `return_goal_bonus_use(character: 'CharacterSheet') -> None - Give back one use counted for a roll that then did not happen (#5381).`
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
 - `set_character_goals(*, character: 'CharacterSheet', goals: list['GoalInputData']) -> list[world.goals.models.CharacterGoal] - Set the character's active goals to ``goals``, with no limit on how often (#5381).`
 - `set_entry_visibility(entry: 'VisibleEntry', choice: 'VisibilityChoice') -> 'None' - Set who can see ``entry`` and keep its rumor's secret in step (#5381).`
 - `sync_rumor_secret(entry: 'VisibleEntry') -> 'None' - Rewrite the rumor's text after its entry was edited (call 94). No-op otherwise.`
 - `total_goal_points_for(lever: int) -> int - The total of goal points given its lever's total; shared with a draft.`
+- `use_goal_bonus(character: 'CharacterSheet') -> bool - Count one use of a goal's bonus against the day's budget, when the budget allows.`
 - `validate_goal_points(active_points: collections.abc.Iterable[int], *, total: int, limit: int) -> None - The one check on goal points, run by the draft, by finalize and by play (#5381).`
 
 

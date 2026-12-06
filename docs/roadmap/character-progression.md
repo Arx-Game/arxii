@@ -384,8 +384,10 @@ in `honor_deed` checks life-state.
   target, and the personality cards need their effects
 - Not built in combat: a Strike, the other maneuvers and a clash contribution take no
   check context, and the telnet `cast` verb in a fight passes none
-- The goal's bonus is not a labelled line in a roll's breakdown, and a goal's bonus drawn
-  in an ephemeral scene does not use up the day's draw (an open question for the owner)
+- The goal's bonus is not a labelled line in a roll's breakdown
+- The day's budget of goal bonuses is counted from use (`GoalBonusUsage`, the owner's
+  ruling of 2026-12-06): a roll in an ephemeral scene, or outside any interaction, uses
+  the day's bonus as a stored roll does
 - Deferred to their own issues: addiction and withdrawal (#5427), sharing an entry with a
   chosen reader (#4113), cheering a character up (#5411)
 

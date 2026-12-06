@@ -353,15 +353,32 @@ from world.quirks.check_context import (
 | Function | What it does |
 |---|---|
 | `check_context_from_ids(sheet, *, goal_id, quirk_id, spend_reverie)` | Reads the three request fields every path names the same way (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`). None when the request names nothing. Raises `QuirkError` for an entry that is not the roller's own or is not active. |
-| `open_check_context(sheet, context, *, check_type) -> OpenedCheckContext` | Checks the entries again, draws the goal's bonus, reads the tag's difficulty lever and takes the reverie. The caller adds `opened.extra_modifiers` to the roll's modifiers and `opened.difficulty_shift` to its difficulty, and passes `opened.outcome_lift` to `perform_check`. |
+| `open_check_context(sheet, context, *, check_type) -> OpenedCheckContext` | Checks the entries again, uses the goal's bonus (counted against the day's budget here), reads the tag's difficulty lever and takes the reverie. The caller adds `opened.extra_modifiers` to the roll's modifiers and `opened.difficulty_shift` to its difficulty, and passes `opened.outcome_lift` to `perform_check`. |
 | `settle_check_context(opened, check_result, *, interaction=None, consequence_outcome=None, recorded_act=None, ephemeral=False) -> TaggedCheck \| None` | Writes the `TaggedCheck`, pays a reverie earning, and calls `run_crashout`. |
 | `run_crashout(sheet, tagged_check, check_result)` | The crashout: fatigue, Dismay, the conditions the roller's cards name, and one line to the player alone (see "The crashout"). `tagged_check` is unsaved (`pk` None) in an ephemeral scene. |
 
-**The goal's bonus** is `get_goal_bonus(goal)`, drawn when the day's budget allows: one
-draw a day for the character across all goals (`get_daily_application_budget`, the
-`goal_points/applications_per_day` lever), counted from that server date's `TaggedCheck`
-rows whose `goal_bonus` is above 0. Past the budget the tag still counts and the bonus is 0
-(call 92).
+**The goal's bonus** is `get_goal_bonus(goal)`, used when the day's budget allows: one
+use a day for the character across all goals (`get_daily_application_budget`, the
+`goal_points/applications_per_day` lever). Past the budget the tag still counts and the
+bonus is 0 (call 92).
+
+**The budget is counted from use, never from a record of the roll** (the owner's ruling of
+2026-12-06, ADR-5381-J). A bonus is used when a check is rolled with it, wherever the roll
+is made: a stored scene, an ephemeral scene, a very private interaction, or no interaction
+at all. `open_check_context` asks `world.goals.services.use_goal_bonus(sheet)`, which
+counts one use on the character's `GoalBonusUsage` row (the server date and a count,
+nothing else) under the character sheet's row lock, and answers False when the day's
+budget is already used. The lock is held until the roll's transaction ends, so two rolls
+at once cannot both get the day's last bonus. A goal whose bonus comes to 0 uses nothing.
+`release_check_context` gives the use back (`return_goal_bonus_use`) for a roll that was
+stopped before it was made. `TaggedCheck.goal_bonus` is the record of what a stored roll
+received, and the budget is not read from it.
+
+An action that waits for its target uses nothing when it is declared. Its bonus is asked
+for when it rolls. When two actions wait at once and the first to roll uses the day's last
+bonus, the second still rolls: without the bonus, still about its goal, and its record
+shows a bonus of 0. An action whose target refuses or never answers rolls no check and
+uses none.
 
 **The difficulty step** is one band (`DIFFICULTY_BAND_STEP`, 15 points) for each tier of
 the lever `tagged_check_tier` / `like` or `struggle`, read for the kind of the quirk named.
@@ -378,10 +395,8 @@ worse (`FAILURE_TIER_MAX_LEVEL`) a tagged roll runs the crashout (below). A Part
 Success neither earns nor costs.
 
 **Nothing is stored in an ephemeral scene** (call 89): the role-play is not kept, so no
-`TaggedCheck` is written there. The roll still counts: the reverie is spent, a success
-earns and a failure crashes out. Because the day's draws are counted from stored rows, a
-goal's bonus drawn in an ephemeral scene does not use up the day's budget. That is an open
-question for the owner, not a decision.
+`TaggedCheck` is written there. The roll still counts: the reverie is spent, the goal's
+bonus is counted against the day's budget, a success earns and a failure crashes out.
 
 ### The crashout
 
@@ -524,7 +539,8 @@ quirks. `open_stored_check_context` reads it as the roll happens and deletes it,
 stored action is one tagged check on its first roll, however many targets it has. An entry
 made inactive between the declaration and the roll is dropped without a refusal: the
 target has already answered. `release_check_context` hands the context and the reverie
-back when the roll was stopped before it was made.
+back, and gives back the use of the day's goal bonus, when the roll was stopped before it
+was made.
 
 ### The five roll paths
 
@@ -574,7 +590,8 @@ this package through function-local imports only.
   and the context with it, before it declares its own attack. `resolve_pc_technique`
   opens nothing for a row marked `declared_by_compulsion`.
 - **An action that never rolls only loses its tag.** A cast stopped before its roll (the
-  Soulfray gate, a pre-cast trigger) hands the reverie back (`release_check_context`).
+  Soulfray gate, a pre-cast trigger) hands the reverie and the use of the day's goal bonus
+  back (`release_check_context`).
   `release_unrolled_combat_contexts(encounter)` drops every context still stored when a
   round has resolved (`resolve_round`) and when the fight ends
   (`cleanup_completed_encounter`): the target left reach, the character was taken out

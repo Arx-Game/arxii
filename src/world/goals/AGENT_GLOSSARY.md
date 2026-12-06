@@ -16,6 +16,10 @@ _Avoid_: goal tier, goal length
 Who can see a goal: private, a rumor or well known, set by its player. The rule and its words are shared with likes and struggles; see Entry in the quirks glossary and Entry visibility in the secrets glossary.
 _Avoid_: "goals are never public" (the #4106 ruling this replaced), goal privacy tier
 
+**Goal bonus use** (#5381):
+One roll made with a goal's bonus. A character has a budget of them for each server date (one, plus what a card adds), across all goals. A use is counted when the check is rolled, on the character's `GoalBonusUsage` row, whether or not anything of the roll is stored, and a roll past the budget is still about its goal and gets a bonus of 0 (ADR-5381-J).
+_Avoid_: counting uses from tagged checks or interactions, goal application (the removed ledger)
+
 **Goal Domain** (removed):
 The category a goal used to sit in, a `ModifierTarget` row with `category='goal'`. Removed by #5381; a goal now stands alone.
 _Avoid_: using the term for anything current

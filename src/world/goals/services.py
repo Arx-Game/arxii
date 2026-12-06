@@ -465,8 +465,7 @@ def get_goal_bonus(goal: CharacterGoal) -> int:
 
 
 def get_daily_application_budget(character: "CharacterSheet") -> int:
-    """How many times a day this character may roll with a goal's bonus (#940, #5381
-    call 92).
+    """How many rolls a day this character may make with a goal's bonus (#940, #5381 call 92).
 
     One budget for the character across all goals: ``DEFAULT_APPLICATIONS_PER_DAY`` (1)
     plus the ``goal_points/applications_per_day`` lever. The check context
