@@ -1174,7 +1174,6 @@ class MarkAction(Action):
 
 _DODGE_KWARG = "dodge"
 _NO_DODGE_MSG = "Nothing you have lets you dodge."
-# TODO(5424-copy): the stance is held across rounds, so turning it off holds too.
 _DODGE_OFF_MSG = "Your magic won't help you defend until you turn it on again."
 _DODGE_IN_PLACE_MSG = "If you're attacked, you'll dodge in place."
 _DODGE_TO_MSG = "If you're attacked, you'll dodge to {place}."

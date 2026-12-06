@@ -556,6 +556,12 @@ class DodgePlanSerializer(serializers.Serializer):
     """Schema-only shape of the viewer's own dodge plan (#4676, #5066). Private to its owner."""
 
     enabled = serializers.BooleanField()
+    has_magic = serializers.BooleanField(
+        help_text=(
+            "Whether any way she has to defend is magic: the switch that turns magic off in "
+            "defense, and Soulfray with it, only shows when it is true."
+        )
+    )
     landing_id = serializers.IntegerField(allow_null=True)
     options = DodgeLandingSerializer(many=True)
     cost_line = serializers.CharField()
@@ -896,6 +902,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             dodge_cost_line,
             dodge_landing_options,
             dodge_sources,
+            is_magic_source,
         )
         from world.magic.models import CharacterTechnique  # noqa: PLC0415
 
@@ -919,6 +926,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
         ]
         return {
             "enabled": obj.dodge_enabled,
+            "has_magic": any(is_magic_source(obj, source) for source in sources),
             "landing_id": obj.dodge_landing_id,
             "options": [{"id": p.pk, "name": p.name} for p in dodge_landing_options(obj)],
             "cost_line": dodge_cost_line(obj, sources[0]),

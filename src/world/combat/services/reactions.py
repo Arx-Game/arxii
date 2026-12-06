@@ -281,9 +281,12 @@ def _reachable_dodge_source(
     )
 
 
-def _is_magic_source(participant: CombatParticipant, source: DodgeSource) -> bool:
+def is_magic_source(participant: CombatParticipant, source: DodgeSource) -> bool:
     """True when this dodge source is magic: a technique, the Phase Step ward, or worn gear
-    whose power costs anima per use (#5074). Trained movement and plain gear are not."""
+    whose power costs anima per use (#5074). Trained movement and plain gear are not.
+
+    The one definition: ``choose_dodge`` drops these sources when the magic switch is off, and
+    the dodge plan hides the "No magic in defense" controls for a character with none."""
     if source.ward is not None or source.technique_id is not None:
         return True
     if source.movement is None:
@@ -308,7 +311,7 @@ def choose_dodge(
     """
     sources = dodge_sources(participant)
     if not participant.dodge_enabled:
-        sources = [s for s in sources if not _is_magic_source(participant, s)]
+        sources = [s for s in sources if not is_magic_source(participant, s)]
     if not sources:
         return None
     current = position_of(participant.character_sheet.character)
@@ -469,7 +472,6 @@ def dodge_cost_line(participant: CombatParticipant, source: DodgeSource) -> str:
         )
     else:
         cost = ""
-    # TODO(5424-copy): every anima-paid defense, a ward's too, says a later one costs more anima.
     if source.technique_id is not None:
         return (
             f"Each defense casts {source.name}: {cost} and a roll whose strength is the bonus. "
@@ -487,7 +489,7 @@ def dodge_cost_line(participant: CombatParticipant, source: DodgeSource) -> str:
             f"Each defense costs {cost}. "
             "Each defense after the first this round is harder and costs more anima."
         )
-    return f"Each dodge costs {cost}. Each dodge after the first this round is harder."
+    return f"Each defense costs {cost}. Each defense after the first this round is harder."
 
 
 def steady_capability_value(participant: CombatParticipant) -> int:

@@ -34906,6 +34906,8 @@ export interface components {
     /** @description Schema-only shape of the viewer's own dodge plan (#4676, #5066). Private to its owner. */
     DodgePlan: {
       enabled: boolean;
+      /** @description Whether any way she has to defend is magic: the switch that turns magic off in defense, and Soulfray with it, only shows when it is true. */
+      has_magic: boolean;
       landing_id: number | null;
       options: components['schemas']['DodgeLanding'][];
       cost_line: string;

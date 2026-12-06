@@ -427,8 +427,8 @@ class DodgingAutomatically(_TheCellar):
         self.assertEqual({o["name"] for o in own["options"]}, {"Stage", "Floor", "Gallery"})
         self.assertEqual(
             own["cost_line"],
-            "Each dodge casts Blink Step: 2 anima and a roll whose strength is the bonus. "
-            "Each dodge after the first this round is harder and costs more anima.",
+            "Each defense casts Blink Step: 2 anima and a roll whose strength is the bonus. "
+            "Each defense after the first this round is harder and costs more anima.",
         )
         self.assertEqual(
             own["techniques"],
@@ -525,6 +525,21 @@ class MagicOffInDefense(_TheCellar):
             tired_before,
             "the trained dodge costs fatigue as before",
         )
+
+    def test_only_a_character_with_a_magic_way_to_defend_is_offered_the_switch(self) -> None:
+        malvaine = self.trained_blinker()
+        tumbler = self.fighter("Tumbler", at=self.stage, capability=self.traversal, value=3)
+        url = f"/api/combat/{self.encounter.pk}/"
+
+        def has_magic(viewer, character) -> bool:
+            payload = self.api(self.account_of(viewer)).get(url).json()
+            seat = self.participant(character).pk
+            return next(p for p in payload["participants"] if p["id"] == seat)["dodge_plan"][
+                "has_magic"
+            ]
+
+        self.assertTrue(has_magic(malvaine, malvaine), "Blink Step is a technique")
+        self.assertFalse(has_magic(tumbler, tumbler), "trained Tumble alone is not magic")
 
 
 class GettingClearOfAnAreaAttack(_TheCellar):

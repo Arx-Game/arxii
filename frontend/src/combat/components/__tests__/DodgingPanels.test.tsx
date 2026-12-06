@@ -69,12 +69,13 @@ type DodgePlan = components['schemas']['DodgePlan'];
 
 const PLAN: DodgePlan = {
   enabled: true,
+  has_magic: true,
   landing_id: null,
   options: [
     { id: 13, name: 'Stage' },
     { id: 14, name: 'Gallery' },
   ],
-  cost_line: 'Each dodge costs 2 anima. Each dodge after the first this round is harder.',
+  cost_line: 'Each defense costs 2 anima. Each defense after the first this round is harder.',
   techniques: [],
   technique_id: null,
   into_soulfray: false,
@@ -246,9 +247,19 @@ describe('DodgePlanPanel dodge settings', () => {
     expect(screen.queryByTestId('dodge-technique')).not.toBeInTheDocument();
   });
 
+  it('shows neither the no-magic option nor the Soulfray switch without a magic way to defend', () => {
+    renderPanel({ ...PLAN, has_magic: false });
+    expect(screen.getByTestId('dodge-in-place')).toBeInTheDocument();
+    expect(screen.queryByTestId('dodge-off')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('dodge-into-soulfray')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('switch', { name: 'Defend even into Soulfray' })
+    ).not.toBeInTheDocument();
+  });
+
   it('turns dodging into Soulfray on', async () => {
     const dispatch = renderPanel(TECHNIQUE_PLAN);
-    const toggle = screen.getByRole('switch', { name: 'Dodge even into Soulfray' });
+    const toggle = screen.getByRole('switch', { name: 'Defend even into Soulfray' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     await userEvent.click(toggle);
     expect(dispatch).toHaveBeenLastCalledWith({
@@ -313,7 +324,7 @@ describe('DodgePlanPanel dodge settings', () => {
   it('locks every setting once her turn is locked', () => {
     renderPanel(TECHNIQUE_PLAN, ok(), true);
     expect(screen.getByRole('combobox', { name: 'Dodge with' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'Dodge even into Soulfray' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Defend even into Soulfray' })).toBeDisabled();
     expect(
       screen.getByRole('switch', { name: 'Pull threads for defense when attacked' })
     ).toBeDisabled();

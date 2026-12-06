@@ -58824,8 +58824,8 @@ components:
           type: string
           readOnly: true
           nullable: true
-        base_damage:
-          type: integer
+        damage_size_label:
+          type: string
           readOnly: true
         uses_equipped_weapon:
           type: boolean
@@ -58843,8 +58843,8 @@ components:
           type: integer
           readOnly: true
       required:
-      - base_damage
       - bypasses_wards
+      - damage_size_label
       - damage_type
       - ignores_soak
       - minimum_success_level
@@ -59848,6 +59848,11 @@ components:
       properties:
         enabled:
           type: boolean
+        has_magic:
+          type: boolean
+          description: 'Whether any way she has to defend is magic: the switch that
+            turns magic off in defense, and Soulfray with it, only shows when it is
+            true.'
         landing_id:
           type: integer
           nullable: true
@@ -59885,6 +59890,7 @@ components:
       - auto_pull_tier
       - cost_line
       - enabled
+      - has_magic
       - into_soulfray
       - landing_id
       - options

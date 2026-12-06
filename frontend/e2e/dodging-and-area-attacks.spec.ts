@@ -85,13 +85,15 @@ function participant(id: number, sheet: number, name: string, positionId: number
 
 const PLAN = {
   enabled: true,
+  // Trained movement only: nothing magic answers her dodges (#5424).
+  has_magic: false,
   landing_id: null,
   options: [
     { id: 2, name: 'Floor' },
     { id: 1, name: 'Doorway' },
     { id: 3, name: 'Stage' },
   ],
-  cost_line: 'Each dodge costs 1 fatigue. Each dodge after the first this round is harder.',
+  cost_line: 'Each defense costs 1 fatigue. Each defense after the first this round is harder.',
   // The serializer's other fields (#5066): no technique answers her dodges here.
   techniques: [],
   technique_id: null,

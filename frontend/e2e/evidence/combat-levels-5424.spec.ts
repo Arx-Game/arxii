@@ -8,10 +8,9 @@ import { test, expect, type Page } from '@playwright/test';
  * Expected, written from the issue before running:
  *  - Your turn panel: no strain slider or strain commitment anywhere. A dodge is set ("Dodge in
  *    place" pressed) and stays set after a full reload, because the stance is held across the
- *    fight. In a deadly fight, "No magic in defense" does not drop the stance at once: a dialog
- *    titled "Defend without magic in a deadly fight" asks first, with "Keep using magic" and
- *    "Defend without magic". "Keep using magic" closes it and leaves the dodge set; "Defend
- *    without magic" turns it off.
+ *    fight. She has only trained Tumble, so neither "No magic in defense" nor the Soulfray
+ *    switch shows for her (a character with a magic way to defend sees both; the vitest case
+ *    for the dialog covers that).
  *  - In the deadly fight, with no anima left, choosing the strike's enchantment shows the
  *    Soulfray warning, which reads "Chance of losing the character: N%." with N above 0 because
  *    the Fraying stage holds a row that can lose the character. A scene cast never shows this
@@ -113,34 +112,13 @@ test.describe('combat levels (#5424)', () => {
       .getByTestId('reactions')
       .screenshot({ path: testInfo.outputPath('your-turn-dodge-set-reactions.png') });
 
-    // Dropping the stance in a deadly fight asks first.
-    await page.getByTestId('dodge-off').click();
-    const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('Defend without magic in a deadly fight');
-    await expect(dialog.getByRole('button', { name: 'Keep using magic' })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Defend without magic' })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('dodge-stop-dialog.png') });
-
-    // Keep using magic: the dialog closes and the dodge is still set.
-    await dialog.getByRole('button', { name: 'Keep using magic' }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByTestId('dodge-in-place')).toHaveAttribute('aria-pressed', 'true');
-
-    // Defend without magic: the stance goes off. Put it back so the next run starts set.
-    await page.getByTestId('dodge-off').click();
-    await dialog.getByRole('button', { name: 'Defend without magic' }).click();
-    await expect(page.getByTestId('dodge-off')).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 15000,
-    });
-    await page.getByTestId('reactions').scrollIntoViewIfNeeded();
+    // She has only trained Tumble, no magic way to defend: nothing to turn off, so neither the
+    // no-magic option nor the Soulfray switch shows. The dialog is covered by the vitest case.
+    await expect(page.getByTestId('dodge-off')).toHaveCount(0);
+    await expect(page.getByTestId('dodge-into-soulfray')).toHaveCount(0);
     await page.screenshot({
-      path: testInfo.outputPath('your-turn-dodge-stopped.png'),
+      path: testInfo.outputPath('your-turn-no-magic-controls-absent.png'),
       fullPage: true,
-    });
-    await page.getByTestId('dodge-in-place').click();
-    await expect(page.getByTestId('dodge-in-place')).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 15000,
     });
   });
 
