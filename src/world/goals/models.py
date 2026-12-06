@@ -17,7 +17,7 @@ from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.mixins import RelatedCacheClearingMixin
-from world.goals.constants import GOAL_TITLE_MAX_LENGTH, GoalStatus
+from world.goals.constants import GOAL_TITLE_MAX_LENGTH, MIN_ACTIVE_GOAL_POINTS, GoalStatus
 from world.secrets.entry_visibility import VisibleEntry
 
 # Lazy model references (Django app_label.ModelName), extracted to satisfy S1192.
@@ -89,6 +89,13 @@ class CharacterGoal(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
                 fields=["character", "ordinal"],
                 name="goal_ordinal_unique_per_character",
             ),
+            # An active goal holds points, so a bonus on a check is never 0 (the service
+            # and the serializer say the same; this is the table's own guard).
+            models.CheckConstraint(
+                condition=~models.Q(status=GoalStatus.ACTIVE)
+                | models.Q(points__gte=MIN_ACTIVE_GOAL_POINTS),
+                name="goal_active_holds_points",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -118,11 +125,14 @@ class GoalJournal(SharedMemoryModel):
     )
     goal = models.ForeignKey(
         CharacterGoal,
-        on_delete=models.SET_NULL,
+        on_delete=models.RESTRICT,
         related_name="journal_entries",
         null=True,
         blank=True,
-        help_text="The one goal this entry records progress on, when it names one.",
+        help_text=(
+            "The one goal this entry records progress on, when it names one. A goal with "
+            "entries is never deleted."
+        ),
     )
     title = models.CharField(max_length=200)
     content = models.TextField()

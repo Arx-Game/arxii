@@ -284,7 +284,7 @@ class QuirkConfig(SharedMemoryModel):
     )
     dismay_condition = models.ForeignKey(
         "arxii.ConditionTemplate",
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="+",

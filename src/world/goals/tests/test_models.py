@@ -1,6 +1,7 @@
 """Tests for goals models."""
 
 from django.db import IntegrityError
+from django.db.models import RestrictedError
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -33,6 +34,18 @@ class CharacterGoalModelTests(TestCase):
         with self.assertRaises(IntegrityError):
             CharacterGoalFactory(character=self.character, ordinal=1)
 
+    def test_an_active_goal_holds_at_least_a_point(self):
+        with self.assertRaises(IntegrityError):
+            CharacterGoal.objects.create(
+                character=self.character, title="A note", points=0, status=GoalStatus.ACTIVE
+            )
+
+    def test_an_inactive_goal_may_hold_none(self):
+        goal = CharacterGoal.objects.create(
+            character=self.character, title="A note", points=0, status=GoalStatus.INACTIVE
+        )
+        assert goal.points == 0
+
     def test_two_characters_may_each_hold_a_goal_1(self):
         CharacterGoalFactory(character=self.character, ordinal=1)
         CharacterGoalFactory(ordinal=1)
@@ -46,15 +59,25 @@ class GoalJournalModelTests(TestCase):
     def setUpTestData(cls):
         cls.character = CharacterSheetFactory()
 
-    def test_an_entry_names_one_goal_and_outlives_it(self):
+    def test_a_goal_with_entries_is_never_deleted(self):
         goal = CharacterGoalFactory(character=self.character)
         journal = GoalJournalFactory(character=self.character, goal=goal)
         assert list(goal.journal_entries.all()) == [journal]
 
-        goal.delete()
+        with self.assertRaises(RestrictedError):
+            goal.delete()
 
-        journal = GoalJournal.objects.get(pk=journal.pk)
-        assert journal.goal_id is None
+        assert GoalJournal.objects.get(pk=journal.pk).goal_id == goal.pk
+
+    def test_deleting_the_character_takes_the_goal_and_its_entries_with_it(self):
+        sheet = CharacterSheetFactory()
+        goal = CharacterGoalFactory(character=sheet)
+        GoalJournalFactory(character=sheet, goal=goal)
+
+        sheet.delete()
+
+        assert not CharacterGoal.objects.filter(pk=goal.pk).exists()
+        assert not GoalJournal.objects.filter(character_id=sheet.pk).exists()
 
     def test_an_entry_may_name_no_goal(self):
         journal = GoalJournal.objects.create(
