@@ -15,13 +15,14 @@ if TYPE_CHECKING:
     from world.standoffs.services.placement import OpponentLine
 
 
-def spawn_from_creature_template(
+def spawn_from_creature_template(  # noqa: PLR0913 - each kwarg is one choice about the spawn
     encounter: CombatEncounter,
     template: CreatureTemplate,
     *,
     position: Position | None = None,
     acting_account: AccountDB | None = None,
     line: OpponentLine | None = None,
+    level: int | None = None,
 ) -> CombatOpponent:
     """Spawn a CombatOpponent from a CreatureTemplate bestiary entry (#2016).
 
@@ -32,6 +33,9 @@ def spawn_from_creature_template(
     Stamps the standoff profile (#4361): cause, margin, affiliation, switched-off faction
     rules and drives, from the template and ``line``'s placement edits when the opponent
     comes from an authored opponent line.
+
+    ``level`` (#5405) is a level the caller chose; left None, ``add_opponent`` takes
+    the named character's, else the template's, else the scene's.
     """
     from world.combat.models import CreaturePhaseTemplate  # noqa: PLC0415
     from world.standoffs.services.placement import (  # noqa: PLC0415
@@ -61,6 +65,8 @@ def spawn_from_creature_template(
         auto_phases=not has_authored_phases,
         position=position,
         acting_account=acting_account,
+        level=level,
+        creature_template=template,
     )
     opp.creature_template = template
     opp.save(update_fields=["creature_template"])

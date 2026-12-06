@@ -38,6 +38,54 @@ class VitalsConsequenceConfigAdmin(admin.ModelAdmin):
         "default_death_pool",
         "updated_at",
     ]
+    fieldsets = [
+        (
+            None,
+            {
+                "fields": [
+                    "knockout_pool",
+                    "default_wound_pool",
+                    "default_death_pool",
+                    "physical_damage_type",
+                    "bleed_out_condition",
+                    "plummeting_condition",
+                    "surrounded_condition",
+                ]
+            },
+        ),
+        (
+            None,
+            {
+                "fields": [
+                    "death_base_difficulty_level",
+                    "knockout_base_difficulty_level",
+                    "wound_base_difficulty_level",
+                    "wake_base_difficulty_level",
+                ]
+            },
+        ),
+        (
+            None,
+            {
+                "fields": [
+                    "death_scaling_per_percent_tenths",
+                    "knockout_scaling_per_percent_tenths",
+                    "wound_scaling_per_percent_tenths",
+                    "wake_scaling_per_percent_tenths",
+                    "wake_ease_per_round_tenths",
+                    "wake_guaranteed_rounds",
+                    "stamina_to_health_weight",
+                    "aging_difficulty_per_year_tenths",
+                    "frailty_fail_severity",
+                    "frailty_partial_severity",
+                    "aging_floor_fraction",
+                    "aging_death_window_ic_days",
+                    "auto_retire_days",
+                    "death_condolence_body",
+                ]
+            },
+        ),
+    ]
     autocomplete_fields = [
         "knockout_pool",
         "default_wound_pool",

@@ -632,26 +632,30 @@ def _collection_band_pct(success_level: int) -> int | None:
     return None
 
 
-def _collection_target_difficulty(streams: list[OrgIncomeStream]) -> int:
+def _collection_target_difficulty(streams: list[OrgIncomeStream], level: int) -> int:
     """Difficulty of the collection run from local order/crime (#696 item 1).
 
     The run is as hard as its worst stop: for each stream with an authored
     ``area``, net pressure = area CRIME total - area ORDER total
     (``area_stat_total`` — the bare-area read that closed the old "cascade
-    reads rooms" blocker); the max across streams shifts the base NORMAL
-    difficulty point-for-point, clamped to the authored band range.
-    PLACEHOLDER tuning: point-for-point shift and worst-stop-wins are first
+    reads rooms" blocker); the max across streams moves Normal at ``level``,
+    each point a tenth of a level, held between Trivial and Harrowing (#5405).
+    PLACEHOLDER tuning: a tenth per point and worst-stop-wins are first
     guesses — revisit with real turf-war stat magnitudes.
     """
+    from world.checks.services import load_difficulty_tables  # noqa: PLC0415
     from world.locations.services import area_order_difficulty  # noqa: PLC0415
 
     # area_order_difficulty clamps monotonically, so the worst stop's difficulty
     # is the max of the per-stop difficulties; a run with no located stop is a
-    # quiet run at NORMAL (#696 gap 8 factored the derivation out).
+    # quiet run at Normal (#696 gap 8 factored the derivation out).
+    tables = load_difficulty_tables()
     difficulties = [
-        area_order_difficulty(stream.area) for stream in streams if stream.area_id is not None
+        area_order_difficulty(stream.area, level, tables)
+        for stream in streams
+        if stream.area_id is not None
     ]
-    return max(difficulties, default=area_order_difficulty(None))
+    return max(difficulties) if difficulties else area_order_difficulty(None, level, tables)
 
 
 @transaction.atomic
@@ -678,6 +682,7 @@ def collect_org_income(
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.currency.constants import TAX_COLLECTION_CHECK_NAME  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     streams = list(
         OrgIncomeStream.objects.filter(
@@ -722,7 +727,9 @@ def collect_org_income(
         result = perform_check_with_modifiers(
             character,
             check_type,
-            target_difficulty=_collection_target_difficulty(streams),
+            target_difficulty=_collection_target_difficulty(
+                streams, level_for_character_scene(character)
+            ),
         )
         success_level = result.success_level
 
@@ -1090,13 +1097,12 @@ def collect_asset_income(*, asset, character_sheet) -> CollectionResult:
     Raises:
         ValidationError: If the pool is empty (nothing to collect).
     """
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.currency.constants import TAX_COLLECTION_CHECK_NAME  # noqa: PLC0415
-    from world.scenes.action_constants import (  # noqa: PLC0415
-        DIFFICULTY_VALUES,
-        DifficultyChoice,
-    )
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     gathered = asset.uncollected_pool
     if gathered <= 0:
@@ -1108,10 +1114,13 @@ def collect_asset_income(*, asset, character_sheet) -> CollectionResult:
     check_type = CheckType.objects.filter(name__iexact=TAX_COLLECTION_CHECK_NAME).first()
     success_level = 0  # unseeded world: every collection is an unremarkable partial
     if check_type is not None:
+        character = character_sheet.character
         result = perform_check_with_modifiers(
-            character_sheet.character,
+            character,
             check_type,
-            target_difficulty=DIFFICULTY_VALUES[DifficultyChoice.NORMAL],
+            target_difficulty=gm_word_difficulty(
+                DifficultyChoice.NORMAL, level_for_character_scene(character)
+            ),
         )
         success_level = result.success_level
 
@@ -1144,6 +1153,7 @@ def improve_org_domain(*, organization: Organization, character) -> ImprovementR
     crackdown; failure changes nothing (backfire texture is a later pass).
     All magnitudes PLACEHOLDER.
     """
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.currency.constants import (  # noqa: PLC0415
@@ -1151,7 +1161,8 @@ def improve_org_domain(*, organization: Organization, character) -> ImprovementR
         IMPROVEMENT_GRAFT_STEP,
         IMPROVEMENT_GROSS_PCT,
     )
-    from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     check_type = CheckType.objects.filter(name__iexact=DOMAIN_INVESTMENT_CHECK_NAME).first()
     success_level = -1  # unseeded world: investment simply fails, nothing moves
@@ -1159,7 +1170,9 @@ def improve_org_domain(*, organization: Organization, character) -> ImprovementR
         result = perform_check_with_modifiers(
             character,
             check_type,
-            target_difficulty=DIFFICULTY_VALUES[DifficultyChoice.NORMAL],
+            target_difficulty=gm_word_difficulty(
+                DifficultyChoice.NORMAL, level_for_character_scene(character)
+            ),
         )
         success_level = result.success_level
 

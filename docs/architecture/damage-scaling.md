@@ -130,13 +130,13 @@ _resolve_pc_action(participant, action)
         │     ├─ target.refresh_from_db(); skip if DEFEATED
         │     ├─ profiles = list(technique.damage_profiles.select_related("damage_type"))
         │     │       (no profiles → return [])
-        │     ├─ eff_intensity = compute_effective_intensity(participant, action)
+        │     ├─ effective_power = combat_ledger.total
         │     ├─ multiplier = get_damage_multiplier(check_result.success_level)
         │     │       (≤ 0 → return [])
         │     │
         │     └─ for each profile:
         │           skip if SL < profile.minimum_success_level
-        │           budget = profile.compute_damage_budget(eff_intensity, SL)
+        │           budget = profile.compute_damage_budget(effective_power, SL)
         │           scaled = int(budget * multiplier)
         │           skip if scaled ≤ 0
         │           ▼
@@ -477,7 +477,7 @@ def _apply_damage(
         return []
 
     sl = check_result.success_level
-    eff_intensity = compute_effective_intensity(self.participant, self.action)
+    effective_power = combat_ledger.total
     multiplier = get_damage_multiplier(sl)
     if multiplier <= 0:
         return []
@@ -487,7 +487,7 @@ def _apply_damage(
         if sl < profile.minimum_success_level:
             continue
         budget = profile.compute_damage_budget(
-            effective_intensity=eff_intensity, success_level=sl,
+            effective_power=effective_power, success_level=sl,
         )
         scaled = int(budget * multiplier)
         if scaled <= 0:
@@ -704,7 +704,7 @@ Tests that exercise damage resolution call `DamageSuccessLevelMultiplierFactory(
 ### Magic — `TechniqueDamageProfile` (`world/magic/tests/test_technique_damage_profile.py`)
 
 - `test_compute_damage_budget_baseline` — base only, regardless of intensity/SL.
-- `test_compute_damage_budget_intensity_scaling` — `intensity_mult × eff_intensity` term.
+- `test_compute_damage_budget_intensity_scaling` — `intensity_mult × effective_power` term.
 - `test_compute_damage_budget_sl_kicker` — `per_extra_sl × (SL − min_sl)` term.
 - `test_compute_damage_budget_below_min_sl_unaffected_by_kicker`.
 - `test_unique_constraint_per_technique_per_typed_pair` — second row with same `(technique, damage_type)` where damage_type is non-null raises IntegrityError.

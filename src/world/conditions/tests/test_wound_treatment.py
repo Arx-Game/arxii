@@ -199,7 +199,7 @@ class WoundTreatmentMendTests(TestCase):
 
 
 class WoundTreatmentPowerLegTests(TestCase):
-    """#3391 — power (eff_intensity) leg on the treatment mend amount.
+    """#3391 — power (effective_power) leg on the treatment mend amount.
 
     ``mend_intensity_multiplier`` (default 0 on every existing row) scales the
     outcome-tier mend amount by the caster's ``power_intensity`` before

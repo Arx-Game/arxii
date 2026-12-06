@@ -7,7 +7,8 @@ defender's Composure rating -- and therefore the difficulty a resisting target a
 aspect match on their Path, not trait points alone. This mirrors
 ``test_action_services.py``'s ``TestActiveResistanceRaisesDifficultyAndChargesFatigue``
 setup, but varies the TARGET across three defenders instead of asserting a single
-fixed increment.
+fixed increment. The difficulty is the chosen word read at the target's level, plus what the
+resist rating carries above that level (#5405).
 """
 
 from decimal import Decimal
@@ -19,6 +20,7 @@ from actions.constants import ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from world.checks.factories import CheckTypeAspectFactory, create_resistance_check_types
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.test_helpers import make_check_double_recordable
 from world.classes.factories import (
     AspectFactory,
@@ -28,8 +30,8 @@ from world.classes.factories import (
     PathFactory,
 )
 from world.progression.factories import CharacterPathHistoryFactory
+from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import (
-    DIFFICULTY_VALUES,
     ActionRequestStatus,
     ConsentDecision,
     DifficultyChoice,
@@ -285,7 +287,8 @@ class LevelOpposedSocialJourneyTests(TestCase):
         self.assertEqual(result.aspect_bonus, 18)
 
     def test_base_difficulty_is_the_floor(self) -> None:
-        """Sanity check: every resolved difficulty is at least the flat base tier."""
-        base = DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
+        """Sanity check: resistance never takes the difficulty below the word at the level."""
+        character = self.low_level_target.character_sheet.character
+        base = gm_word_difficulty(DifficultyChoice.NORMAL, get_character_path_level(character))
         low = self._resolved_difficulty_against(self.low_level_target)
         self.assertGreaterEqual(low, base)

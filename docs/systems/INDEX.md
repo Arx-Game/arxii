@@ -1106,7 +1106,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `resolve_targets(*, technique, initiator_persona, scene, supplied_personas) -> list[Persona]` —
     expands `Technique.target_type` to concrete personas (SELF→caster; SINGLE→one;
     AREA→all eligible in scene; FILTERED_GROUP→supplied ∩ eligible).
-    `apply_technique_conditions(*, technique, success_level, eff_intensity, targets_by_kind,
+    `apply_technique_conditions(*, technique, success_level, effective_power, targets_by_kind,
     source_character) -> list[AppliedConditionResult]` (`world/magic/services/condition_application.py`)
     — shared by both combat and standalone cast paths; extracted from combat's `_apply_conditions`.
     `Technique.target_prerequisites` (#1793, M2M to `mechanics.Prerequisite`) — Property-gated
@@ -1553,10 +1553,15 @@ Check resolution engine — converts trait values to ranks and rolls against res
   (`actions/definitions/scene_checks.py`) and `combat_roll_recorder`
   (`world/combat/interaction_services.py`). Frontend: `frontend/src/checks/` (`CheckCard`, `CheckLine`,
   `CheckModifiers`, `CheckWheel`, `useViewerSheetId`). See "One check display" in [checks.md](checks.md).
-- **The GM's words (#5373, ADR-5373-B):** `world/checks/gm_words.py` (`measuring_level`,
-  `gm_word_difficulty`, `gm_words`, `preview_check_call`); `GM_WORD_RANK_GAPS`
-  (`world/scenes/action_constants.py`). Each of the six stored words is a rank gap from the running
-  beat's target level, else the roller's own level.
+- **The GM's words (#5373, ADR-5373-B; #5405, ADR-5405):** `world/checks/gm_words.py`
+  (`gm_word_difficulty`, `held_between_gm_words`, `gm_words`, `preview_check_call`);
+  `GM_WORD_RANK_GAPS` (`world/scenes/action_constants.py`). Each of the six stored words is a rank
+  gap from a level, and `gm_word_difficulty` is the only way from a word and a level to points.
+- **What level a check is pitched at (#5405):** `world/scenes/level_services.py` (`scene_level`:
+  `Scene.level`, else the running beat's `target_level`, else 1; `scene_for_character`;
+  `level_for_character_scene`) and `mission_level` (`world/missions/services/resolution.py`). A
+  difficulty is never scaled to the roller. See "What level a check is pitched at" in
+  [checks.md](checks.md).
 - **The one selection function and the wheel (#5373):** `select_consequence_from_result`
   (`world/checks/consequence_resolution.py`) is the one draw among consequence rows by tier and
   returns a `PendingResolution` with `rows` and `hidden_ids`. `world/checks/theater.py`
@@ -2493,8 +2498,8 @@ Social structures, organizations, reputation, and legend tracking.
   titles) and its standout stacking is preserved battle-side.
 - **Mission Legend (#3468):** both mission Legend paths price through
   `world.missions.services.legend_pricing`. A mission is its own settled context —
-  its template's `risk_tier` is the declaration and its `level_band_max` is the
-  threat level, so no `StakeContractActivation` is consulted (which is what makes the
+  its template's `risk_tier` is the declaration and the bottom of its level range
+  (`mission_level`, #5405) is the threat level, so no `StakeContractActivation` is consulted (which is what makes the
   deferred POST_CRON payout tractable, since the contract has long closed by cron
   time). `_grant_legend_points` is unsealed: a queued `LEGEND_POINTS` row now mints a
   priced solo deed stamped at station, and a row that prices to **zero** still flips
@@ -2548,7 +2553,8 @@ Social structures, organizations, reputation, and legend tracking.
   `witness_approaches_for(character, household=)` is the one eligibility
   predicate; a declared bribery attempt tags the deed with the `bribery`
   CrimeKind), else the legacy auto-pick (Household Command for own-household
-  witnesses, Con/Intimidation by stat). Act-time Stealth is wired:
+  witnesses, Con/Intimidation by stat). Both rolls are Normal at the level of the roller's
+  scene, harder for each witness (#5405). Act-time Stealth is wired:
   `concealed=True` on the deed services rolls `reduce_witnesses_by_stealth`
   (weakest link on group events; full success sheds all outsiders AND
   auto-contains via `fully_concealed`); a Stealth mission `ChallengeApproach`
@@ -2655,7 +2661,7 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
   layer: [family-authoring-recipes.md](family-authoring-recipes.md) (recipes 4-7 and 9
   use the houses layer); design record: ADR-0268, ADR-0269.
 - **Key Services:** `full_display_name` (degree-aware particle naming, #3261) / `resolve_particle` (+ `particles_for_families`, the batched form the families list uses, #3654) / `sync_name_aliases` (derived-name telnet aliases), `recognize_birth` / `acknowledge_into_family`, `derive_succession_candidates` / `pass_title` / `register_gifted_power_rater`, `swear_fealty` / `release_fealty` (ends one oath and its tithe together, #4064) / `vassals_of` / `liege_chain_of`, `sign_marriage_pact` / `dissolve_pact` / `handle_death_for_pacts` / `breach_commitment`, `create_domain` / `add_holding`, `start_domain_improvement` (+ `DOMAIN_IMPROVEMENT` `ProjectKind` handler), `is_org_leader` / `can_administer_domain` (#2239 — the in-play domain-management gate: leader OR `domain-steward` office), the house ORG channel via `world.channels.services.provision_org_channel` (#3299; `sync_house_channel` retired); `house_feed_for` lives in `world/tidings/services.py`. **In-play surface (#2239):** the CG/seed-only `add_holding`/`start_domain_improvement` are now reachable via `actions/definitions/domains.py` (`add_domain_holding` / `start_domain_improvement` / `appoint_domain_office` / `vacate_domain_office`) + telnet `CmdDomain` (`domain <subverb>`). **Garrison (#696 gap 5):** `effective_defenses(domain)` = `Domain.defenses` + `garrison_term(domain)` (a seam returning 0 until TehomCD's military side wires a real garrison bonus off `DomainGarrisonPost` units); `assign_garrison`/`relieve_garrison` (gated on `can_administer_domain`, unit's `owner_org` must match) are reachable via `AssignGarrisonAction`/`RelieveGarrisonAction` (`actions/definitions/domains.py`, registry keys `assign_garrison`/`relieve_garrison`).
-- **Proclamations & edicts (#2842, ADR-0178):** `StanceArchetype` (sibling of `PhilosophicalArchetype` — positions, not deed-judgments) + `Proclamation` (issuer, optional org voice, stance, display-only prose, stored roll) in societies; `issue_proclamation` applies the renown dot-product per society with asymmetric roll scaling (support earned on success only; provocation mitigated by success, amplified on botch) — `world/societies/proclamations.py`. `EdictKind` (inherent stance + payload: income %, weekly unrest, upkeep) + `DomainEdict` (one active per domain) in houses; `enact_edict` proclaims the stance and persists the payload, read by `accrue_income_stream`, the weekly `edict_weekly_tick` rollover processor, spy `domain_report`, and the PROCLAMATION feed kind. Seeds: `proclamations` cluster (9 stances + 6 edict kinds). API: `/api/societies/proclamations/` (+`proclaim`, #3412 slice 3 — now dispatches through `IssueProclamationAction.run()`, `actions/definitions/organizations.py`, instead of calling the `proclamations` service functions directly; the offscreen-act gate (ADR-0246) now refuses a captured/unconscious/dead issuer before the service layer's own leadership/domain-authority checks ever run).
+- **Proclamations & edicts (#2842, ADR-0178):** `StanceArchetype` (sibling of `PhilosophicalArchetype` — positions, not deed-judgments) + `Proclamation` (issuer, optional org voice, stance, display-only prose, stored roll) in societies; the oratory roll is made at the level of the speaker's scene plus `levels_above` (default 0, #5405); `issue_proclamation` applies the renown dot-product per society with asymmetric roll scaling (support earned on success only; provocation mitigated by success, amplified on botch) — `world/societies/proclamations.py`. `EdictKind` (inherent stance + payload: income %, weekly unrest, upkeep) + `DomainEdict` (one active per domain) in houses; `enact_edict` proclaims the stance and persists the payload, read by `accrue_income_stream`, the weekly `edict_weekly_tick` rollover processor, spy `domain_report`, and the PROCLAMATION feed kind. Seeds: `proclamations` cluster (9 stances + 6 edict kinds). API: `/api/societies/proclamations/` (+`proclaim`, #3412 slice 3 — now dispatches through `IssueProclamationAction.run()`, `actions/definitions/organizations.py`, instead of calling the `proclamations` service functions directly; the offscreen-act gate (ADR-0246) now refuses a captured/unconscious/dead issuer before the service layer's own leadership/domain-authority checks ever run).
 - **Threat/opportunity loop (#2837, ADR-0177):** `DomainCrisisType` gains `valence` (threat/opportunity) + `audience` (domain/org/criminal-org); `DomainCrisis` gains a nullable `org` leg (exactly-one-of), `surfaces_at` (generated crises spawn covert for `COVERT_WINDOW_DAYS`; hidden even from their target until surfaced or swept), and `CrisisIntel` (org × crisis early knowledge, minted by spy sweeps). `crisis_generation_tick` (weekly rollover processor) ambient-spawns per domain and per eligible org (active income streams or covert org type); opportunities expire after `OPPORTUNITY_LIFETIME_DAYS`; org-target threats skim stream accrual (`org_crisis_income_factor` in `accrue_income_stream`); MISSION options now actually mint (`choose_crisis_option` → `staff_assign_mission`); `apply_crisis_boon` pays seizure (owner: prosperity; anyone else: treasury coppers). Catalog seeded by the `crisis_types` cluster (`world/seeds/crisis_types.py`). Spy counterplay: `reveal_schemes` / `crisis_severity_delta` / `exploit_crisis` route payouts + `TaskTargetKind.CRISIS` (see tasking).
 - **Civ-stats drive gameplay (#2238):** `Domain.income_multiplier` (prosperity / `DOMAIN_PROSPERITY_BASELINE`) scales a holding's gross in `currency.accrue_income_stream` — prosperity now drives income, not just display. `unrest_crisis_chance` / `maybe_open_unrest_crisis` roll a `DomainCrisis` when unrest is high (called from the weekly `domain_consumption_tick`). Unrest also skims food collection (`agriculture._apply_unrest_skim`) and a well-fed week recovers prosperity/unrest toward equilibrium (`agriculture` recovery drift). Still deferred (own PR): unrest→justice-heat *suppression* + crackdown loop (unrest makes a domain heat-safe until a crackdown spikes heat)
 - **DRF:** `OrganizationSerializer.house` block + `/api/societies/organizations/{id}/feed/`
@@ -3070,9 +3076,11 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
   (see Justice, #1825) — wild L2 (named crime, no real deed → easily refuted) vs L3 frame
   (a real deed pinned on someone who didn't do it → robust)
 - **Counter-play, secrets side (#1825):** `gossip.plant_smear` (one-move L1 smear:
-  Gossip roll gates mint + heat seed + counter-clue; `SmearAction`, `gossip smear`),
+  Gossip roll gates mint + heat seed + counter-clue; the clue's level is the smearer's level
+  plus the roll's tier minus one, #5405; `SmearAction`, `gossip smear`),
   `gossip.refute_accusation` + `AccusationRebuttal` (the consentless defense — partial
-  compensating reversal; `RefuteAccusationAction`, `accuse/refute`),
+  compensating reversal; Normal at the author's level, else the refuter's scene's level,
+  harder for a graver charge, #5405; `RefuteAccusationAction`, `accuse/refute`),
   `reverse_secret_exposure` (the shared compensating-bump seam; full reversal =
   justice's nullification), public `hub_area_for`/`societies_for_area`/`heat_for` seams.
 - **Reach (#4085, ADR-0324):** `SecretGossip.area` is the highest area a rumor has climbed
@@ -4716,7 +4724,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   `BoonAction` (`actions/definitions/social.py`) + `ActionTemplate`/`boon`-consent-category seeds,
   `npc_boon_tier_shift` (the mandatory dial-2 NPC band — for money and material, the chosen tier
   IS the band, fed into
-  `resolved_base_difficulty(extra_tier_modifier=…)`; piloted defenders are never band-shifted),
+  `resolved_difficulty_word(extra_tier_modifier=…)`; piloted defenders are never band-shifted),
   and the `boon` resolver (`register_resolver`) — fulfillment + the per-Boon stacking affection
   cost (`BOON_AFFECTION_COST`, PLACEHOLDER) fire on BOTH consent paths, never via `execute()`.
   Every kind fulfills: MONEY via `currency.transfer`, VAULT_ITEM via the org vault's audited
@@ -4957,7 +4965,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   per-viewer content shape/tiering on a recorded event (Axis 2, ADR-0170 snapshot vs
   ADR-0214 live recompute — deliberately not unified), and downstream read-time
   feed filtering (Axis 3, mute/block/`visible_to`). Orthogonal canonical check seam:
-  `resolve_perception_check(observer_sheet, *, difficulty, specialization=None)`
+  `resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL, specialization=None)`
   (`world/checks/perception_services.py`) — the one AD&D-style roll every
   perceive-the-real mechanic resolves through; ADR-0033 boundary: reveals wrongness,
   never identity. See [scenes.md](scenes.md) §"Perception & altered reality" for the
@@ -5540,8 +5548,9 @@ consumers, not systems.
   `ListenerPost` (buzz meter on a LISTENER `NPCAssignment` + hidden counterplay
   state), `ListenerHarvest` (caught Secret XOR planted red herring)
 - **Services:** `create_task` (derives `derived_difficulty` at issue: local order via
-  `locations.services.area_order_difficulty` shifted by the steward's own check,
-  `DIFFICULTY_STEP_PER_LEVEL` per success level; the roll is never stored), `assign_agent`
+  the template's level moved by `locations.services.area_order_pressure` and then by the
+  steward's own check, `BRIEFING_TENTHS_PER_SUCCESS` per success level, #5405; the roll is
+  never stored), `assign_agent`
   (own or issuing-org agents),
   `resolve_task` (risk via consequence pool with `ResolutionContext.npc_asset`
   scoping per ADR-0092), `resolve_due_tasks` (hourly cron), `accept_task` +
@@ -5996,8 +6005,8 @@ enters, the intruder rolls Stealth vs. a difficulty constant.
   `Character.at_post_move` as a `run_safely` block. Resolves the room's active
   GUARD; an unauthorized arrival branches on the sneak stance (#3288): a loud
   (non-sneaking) entrant is noticed automatically — no roll — while a sneaking
-  entrant contests `resolve_security_check(SNEAK)` against
-  `GUARD_DETECTION_DIFFICULTY` (PLACEHOLDER 50); a guard win strips the stance.
+  entrant contests `resolve_security_check(SNEAK)` at
+  Normal for the scene's level (#5405); a guard win strips the stance.
   On detection: room echo + owner `.msg()` if online and co-located.
 - **Actions:** `assign_guard` / `unassign_guard` / `list_guard_assignments`
   (REGISTRY, `IsRoomOwnerPrerequisite`-gated, `target_type=SELF`).
@@ -6017,7 +6026,7 @@ stance quietly and the arrival is a normal visible one.
 
 - **Services:** `world.stealth.services` — `is_sneaking` / `start_sneaking` /
   `stop_sneaking` (instance-scoped by `source_description="sneaking"`),
-  `roll_sneak` (SNEAK oracle vs `SNEAK_BASE_DIFFICULTY`, PLACEHOLDER 25),
+  `roll_sneak` (SNEAK oracle at Normal for the scene's level, #5405),
   `reroll_on_arrival`, per-room token helpers, `refresh_room_state`.
 - **Oracle:** `resolve_security_check` (`world.checks.security_services`) now
   delegates to `perform_check_with_modifiers` — conditions/equipment reach
@@ -6240,12 +6249,11 @@ state is node position + snapshots + already-applied consequences, never a scrat
   does (a fight is incidental to the objective, never grades the beat by itself).
 - **CONTEST option and track nodes - multi-stage scenes on the scenario graph, not a second
   engine (#3568, ADR-0265):** `OptionKind.CONTEST` resolves inside `resolve_option` exactly
-  like an AUTHORED CHECK, except the target difficulty is `instance.template.risk_tier +
-  _contest_opposition(option)`, where `_contest_opposition` adds
-  `level_opposition(option.opposition_check_type, level=effective_combat_level
-  (option.opposition_sheet), character=option.opposition_sheet.character)` - the opposition
-  is an authored `CharacterSheet` (usually an NPC's), never a second roller; its passive level
-  term is the only cost. `MissionOption.clean()`'s `_contest_errors` requires AUTHORED source,
+  like an AUTHORED CHECK, except the target difficulty is `_contest_opposition(option)`
+  alone (#5405): `compute_obstacle_rating(option.opposition_sheet.character,
+  option.opposition_check_type, level_override=effective_combat_level
+  (option.opposition_sheet))`. The opposition is an authored `CharacterSheet` (usually an
+  NPC's), never a second roller, and the mission's level and the option's word play no part. `MissionOption.clean()`'s `_contest_errors` requires AUTHORED source,
   both check types, `opposition_sheet`, and forbids `branch_target` (a CONTEST is always a
   dice resolution, like a CHECK). A **track node** is a `MissionNode` with both
   `track_successes`/`track_failures` set (`is_track`): its CHECK/CONTEST options' routes may
@@ -6489,12 +6497,14 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   Investment (intellect + Scholarship + Economics), seeded by the `governance` cluster
 - **Collection difficulty (#696 item 1):** `_collection_target_difficulty` derives the Tax
   Collection check's target difficulty from local order/crime — worst-stop wins: for each
-  stream with an authored `area`, `world.locations.services.area_order_difficulty(area)`
-  (net pressure = area CRIME total − area ORDER total via `area_stat_total`, shifting the
-  base NORMAL difficulty point-for-point, clamped to TRIVIAL..HARROWING; the derivation
+  stream with an authored `area`, `world.locations.services.area_order_difficulty(area, level)`
+  (net pressure = area CRIME total − area ORDER total via `area_stat_total`, moving Normal at
+  the level of the collector's scene with each point a tenth of a level, held between Trivial
+  and Harrowing at that level, #5405; the derivation
   the steward's issue-time check shares, #696 gap 8), and the MAX across an org's streams
-  is the run's difficulty.
-  PLACEHOLDER tuning — point-for-point shift and worst-stop-wins are first guesses pending
+  is the run's difficulty. `collect_asset_income` and `improve_org_domain` roll Normal at
+  the level of the collector's scene.
+  PLACEHOLDER tuning — a tenth per point and worst-stop-wins are first guesses pending
   real turf-war stat magnitudes. `collect_org_income`'s `success_level_override` lets a
   caller that already resolved the run's outcome elsewhere (a mission's terminal grade, via
   `tasking.TaskOutcomeRoute.collection_success_level`) skip the check and band on that grade
@@ -7543,7 +7553,8 @@ collection entirely (pool stays intact). After the outcome resolves,
 `FOOD_COLLECTED` fires with a frozen `FoodCollectedPayload` for post-hoc
 reactions (spawn a bandit ambush on catastrophe, etc.). Pool size scales
 difficulty: pools above `FoodConfig.pool_difficulty_threshold` add +1 difficulty
-per `pool_difficulty_step`, capped at `pool_difficulty_max_bonus`.
+per `pool_difficulty_step`, capped at `pool_difficulty_max_bonus`; the roll reads each
+point as a tenth of a level above Normal at the level of the collector's scene (#5405).
 
 - **Models** (`world.agriculture.models`):
   - `CropType` — staff-authored catalog (name, base_production, description).
@@ -9261,6 +9272,15 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `CombatEncounterViewSet.remove_opponent` (`opponent_id`, gated `IsEncounterGMOrStaff`),
     `RemoveOpponentAction` (`actions/definitions/gm_combat.py`, key `remove_opponent`), and
     telnet `encounter removenpc <opponent>` — symmetric with `add_opponent`/`remove_participant`.
+  - **Opponent level (#5405):** a typed level wins; blank is
+    `world.combat.services.resolve_opponent_level` (the named character's own, else
+    `CreatureTemplate.level` / `CompanionArchetype.level`, else the scene's, else 1). A mission
+    passes its level to `spawn_opponent_lines(default_level=...)`. A spell's summons do
+    not follow this: `summon_ally` makes a level 1 ally and a being's avatar takes the
+    party's average level (what a cast touches is #5424). `add_opponent`,
+    `spawn_creature`, telnet `encounter add ... level=<number>` and the REST `add_opponent`
+    hold a typed level to the GM's rank limit (`check_level_refusal`);
+    `opponent-defaults` returns `blank_level`.
   - **Bestiary spawn (#3424):** `world.combat.services.spawn_from_creature_template(encounter,
     template, *, position=None, acting_account=None)` — previously built but zero-caller
     (Django-admin-only) — is now GM-reachable: `SpawnCreatureAction` (key `spawn_creature`,
@@ -9566,7 +9586,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   (`ThreatPoolEntry.taunt_potency` per pool entry, no damage, resolved in
   `npc_action._resolve_npc_taunt_on_target`; acts on player characters only, so an entry aimed
   at an opponent is skipped; one per target per round), Rally (`rally._surge_rallied_ally`:
-  the Rally roll is the tuning's `check_type` against `RALLY_BASE_DIFFICULTY`, or the place's
+  the Rally roll is the tuning's `check_type` at Normal for the scene's level, or the place's
   difficulty when the ally carries a place condition and it is higher (#3771), which
   the roll line shows, and its outcome picks the band; the rallier's "Rally: surge intensity" maneuver
   effect (base 100, a percentage) scales the intensity by value / 100, `apply_rolled_surge(vow_scaled=True)`, #4739, #4783), and a hurt bonded ally
@@ -11231,7 +11251,7 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   `PhilosophicalArchetype` when converting away from an already-declared faith so
   `route_deed_reach` (#1464) judges it),
   `abandon_ceremony`, `open_funeral_for` (ghost container); `run_twisted_rite_leak`
-  (`ceremonies/leak.py` — consent-gated Search roll → clue on the worship Secret).
+  (`ceremonies/leak.py` — consent-gated Search roll → clue on the worship Secret; rolled `leak_detect_difficulty_level` levels above the level of the rite's scene, #5405).
   Exceptions: `CeremonyError` (user_message). `respond_to_conversion_offer` (#2361,
   account-scoped accept/decline, mirrors `respond_to_seance_offer`; accepting records
   the heart-vs-lip-service choice on the offer — the actual repoint happens at finish),
@@ -11646,8 +11666,10 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   `UniqueConstraint(relationship, scene, effect)` first-per-scene-per-pair rule; boon-keyed
   rows dedup on the Boon O2O so serial granted boons stack. Seeded in
   `world/seeds/social_actions.py`.
-- **Affection-tier difficulty ladder (#1697):** `resolved_base_difficulty`
-  (`world/scenes/social_difficulty.py`) reads its bands off the single `RelationshipTier`
+- **Affection-tier difficulty ladder (#1697):** `resolved_difficulty_word`
+  (`world/scenes/social_difficulty.py`) picks the difficulty word, which
+  `points_against_target` reads at the target's level plus the target's resist relative to that
+  level (#5405). It reads its bands off the single `RelationshipTier`
   ladder's `depth_threshold` rungs — one tier easier/harder per band the net affection
   crosses, neutral = Normal (fallback constants when unseeded). Also applies
   `ConditionTemplate.exploitable_tiers` — checks rolled at a Smitten bearer resolve 2 tiers

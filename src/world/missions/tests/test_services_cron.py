@@ -74,19 +74,20 @@ class ApplyMissionRewardBatchLegendPointsTests(TestCase):
     and never paid. That was the bug, not the contract.
     """
 
-    def _row(self, *, risk_tier: int, amount: int, level: int = 3, band_max: int = 3):
+    def _row(self, *, risk_tier: int, amount: int, level: int = 3, band_min: int = 3):
         from world.classes.factories import CharacterClassLevelFactory
 
         actor = CharacterSheetFactory(
-            character__db_key=f"LpActor{risk_tier}{amount}{level}{band_max}"
+            character__db_key=f"LpActor{risk_tier}{amount}{level}{band_min}"
         )
         CharacterClassLevelFactory(character=actor, level=level, is_primary=True)
         deed = MissionDeedRecordFactory(actor=actor)
-        # level_band_max is the THREAT LEVEL — the character level the mission
-        # was written for. risk_tier is how dangerous it is. Different scales.
+        # level_band_min is the THREAT LEVEL, the level the mission's checks sit at
+        # (#5405). risk_tier is how dangerous it is. Different scales. The top of the
+        # band is far above, so a price read from it would show.
         deed.instance.template.risk_tier = risk_tier
-        deed.instance.template.level_band_min = max(1, band_max - 1)
-        deed.instance.template.level_band_max = band_max
+        deed.instance.template.level_band_min = band_min
+        deed.instance.template.level_band_max = 20
         deed.instance.template.save(update_fields=["risk_tier", "level_band_min", "level_band_max"])
         line = MissionDeedRewardLineFactory(
             deed=deed,
@@ -143,12 +144,15 @@ class ApplyMissionRewardBatchLegendPointsTests(TestCase):
         self.assertFalse(LegendEntry.objects.filter(persona=actor.primary_persona).exists())
 
     def test_overlevelled_earner_applies_the_row_and_mints_nothing(self) -> None:
-        """Same rule from the other direction: a tier-4 run is no danger at 20."""
+        """Same rule from the other direction: a tier-4 run is no danger at 20.
+
+        The band reaches 20, but its bottom is what the earner is priced against (#5405).
+        """
         from world.societies.models import LegendEntry
 
-        # Mission banded for level 4; the earner is level 20. compute_effective_risk
+        # Mission banded from level 4; the earner is level 20. compute_effective_risk
         # decays HIGH far below the floor at that gap, so they earn nothing.
-        row, actor = self._row(risk_tier=4, amount=5_000, level=20, band_max=4)
+        row, actor = self._row(risk_tier=4, amount=5_000, level=20, band_min=4)
         apply_mission_reward_batch()
         row.refresh_from_db()
         self.assertTrue(row.applied)

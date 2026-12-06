@@ -14,8 +14,8 @@ Shape (Decision 1, #2121): one BOARD-kind ``MissionGiver`` whose ``target`` is
 an examinable notice-board Object physically located in the canonical starting
 room (``ensure_canonical_fallback_room``, #2121) — so ``mission opportunities``
 finds something at spawn (``_here_postings``, ``services/opportunities.py``);
-three ``OPEN``-visibility ``MissionTemplate`` rows spanning distinct
-risk_tier/level_band, each a single-``is_entry``-node graph with one plain
+three ``OPEN``-visibility ``MissionTemplate`` rows of distinct
+risk_tier, all banded 1 to 3, each a single-``is_entry``-node graph with one plain
 CHECK-sourced ``MissionOption`` (no ``ChallengeTemplate`` attach) covering
 every canonical ``CheckOutcome`` tier and resolving to a reward line.
 
@@ -78,8 +78,8 @@ _CHECK_TYPE_NAME = "Fieldwork"
 _CHECK_STAT_NAME = "wits"
 
 #: (name, summary, risk_tier, level_band_min, level_band_max, base_reward).
-#: Distinct risk_tier/level_band per row so the draw isn't degenerate, but all
-#: kept low (max level_band 15, risk_tier <= 3 of 5) — an OPEN template's
+#: Distinct risk_tier per row so the draw isn't degenerate. Every band is 1 to 3
+#: (#5405) and risk_tier stays <= 3 of 5 — an OPEN template's
 #: level_band is NOT filtered by opportunities_for_character/postings_for_giver
 #: today (verified against code, #2121 "Verified leak analysis"), so a level-1
 #: character can see every row here; none offers outsized risk.
@@ -90,7 +90,7 @@ _TEMPLATES: tuple[tuple[str, str, int, int, int, int], ...] = (
         "city — find it before a rival house does.",
         1,
         1,
-        5,
+        3,
         50,
     ),
     (
@@ -99,15 +99,15 @@ _TEMPLATES: tuple[tuple[str, str, int, int, int, int], ...] = (
         "before it becomes everyone's problem.",
         2,
         1,
-        10,
+        3,
         100,
     ),
     (
         "The Merchant's Debt",
         "A moneylender wants a debt collected from someone who very much does not want to pay.",
         3,
+        1,
         3,
-        15,
         175,
     ),
 )

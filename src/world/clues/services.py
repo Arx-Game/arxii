@@ -64,19 +64,17 @@ def find_clue(roster_entry: RosterEntry, clue: Clue) -> CharacterClue:
 ACCUSATION_CLUE_HUB_CAP = 3
 
 
-def create_accusation_counter_clue(secret: Secret, *, area: Area, difficulty: int) -> Clue:
+def create_accusation_counter_clue(secret: Secret, *, area: Area, level: int) -> Clue:
     """Plant the investigable trail an accusation leaves behind (#1825). Idempotent.
 
     Creates (or reuses) a RESEARCH-resolution SECRET clue targeting ``secret`` and
     places it in up to ``ACCUSATION_CLUE_HUB_CAP`` of the social hubs inside ``area``
     (the rumor's reach, or the room's own area for a trail with no rumor, #4085) at
-    ``detect_difficulty_level`` the highest level whose baseline is at or below ``difficulty``
-    (points) — the accuser's own roll sets how hard their trail is to unearth. Existing
-    placements keep their original difficulty (no
-    silent re-difficulty on re-runs). Clue name/description are PLACEHOLDER prose.
+    ``detect_difficulty_level`` ``level``: how hard the trail is to unearth, which the caller
+    takes from the character who left it (#5405). Existing placements keep their original
+    difficulty (no silent re-difficulty on re-runs). Clue name/description are PLACEHOLDER
+    prose.
     """
-    from world.checks.services import difficulty_level_for_points  # noqa: PLC0415
-
     clue, _ = Clue.objects.get_or_create(
         target_kind=ClueTargetKind.SECRET,
         target_secret=secret,
@@ -93,7 +91,7 @@ def create_accusation_counter_clue(secret: Secret, *, area: Area, difficulty: in
         RoomClue.objects.get_or_create(
             room_profile=profile,
             clue=clue,
-            defaults={"detect_difficulty_level": difficulty_level_for_points(difficulty)},
+            defaults={"detect_difficulty_level": level},
         )
     return clue
 

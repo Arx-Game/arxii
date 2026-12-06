@@ -33,7 +33,8 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX
-from world.scenes.action_constants import DIFFICULTY_VALUES
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import load_difficulty_tables
 from world.worship.constants import (
     ANSWER_FACT_MIN_SUCCESS_LEVEL,
     ANSWER_FOLLOW_UP_MIN_SUCCESS_LEVEL,
@@ -48,6 +49,7 @@ from world.worship.invocation_services import (
     get_devotion_config,
     invocation_check_type,
     invocation_difficulty,
+    invocation_level,
     is_secret_faith,
     outcome_award,
     partial_success_outcome,
@@ -168,19 +170,28 @@ def _refusal_status(
 
 
 def _difficulty(
-    praying: CharacterSheet, being: WorshippedBeing, cfg: DivineInterventionConfig, favor: int
+    praying: CharacterSheet,
+    being: WorshippedBeing,
+    cfg: DivineInterventionConfig,
+    favor: int,
+    scene: Scene | None,
 ) -> InvocationDifficulty:
-    """The roll's difficulty: the invocation difficulty, or the much harder roll below 0."""
+    """The roll's difficulty: the invocation difficulty, or the much harder roll below 0.
+
+    Both are read at the level of ``scene``, else of the praying character's own scene (#5405).
+    """
+    level = invocation_level(praying, scene)
     if favor < 0:
-        points = DIFFICULTY_VALUES[cfg.below_zero_difficulty]
+        tables = load_difficulty_tables()
+        points = gm_word_difficulty(cfg.below_zero_difficulty, level, tables)
         return InvocationDifficulty(
             base_points=points,
             base_band=cfg.below_zero_difficulty,
             eases=(),
             points=points,
-            band=band_for_points(points),
+            band=band_for_points(points, level, tables),
         )
-    return invocation_difficulty(praying, being)
+    return invocation_difficulty(praying, being, level=level)
 
 
 def _roll(
@@ -512,7 +523,7 @@ def _intervene(  # noqa: PLR0913 - the roll's whole context, keyword-only
         return InterventionResult(InterventionStatus.NO_CHECK_TYPE, praying, target, being=being)
 
     favor = favor_with(praying, being)
-    difficulty = _difficulty(praying, being, cfg, favor)
+    difficulty = _difficulty(praying, being, cfg, favor, scene)
     check_result = _roll(praying, being, difficulty, scene)
     outcome = check_result.outcome
     level = outcome.success_level

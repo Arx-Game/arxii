@@ -11,8 +11,6 @@ DEFAULT_HEAT_WEIGHT = 10
 HEAT_DECAY_PER_DAY = 5
 
 # --- Crime evidence (#1825) — all PLACEHOLDER magnitudes -----------------------------
-# Difficulty of the gather/dispose Skulduggery checks (and the untampered examine).
-EVIDENCE_BASE_QUALITY = 10
 # When ALL of a deed's evidence is DISPOSED, deed-knowledge heat accrual is scaled to
 # this percentage (the "much less likely to be discovered" dampener).
 DISPOSED_EVIDENCE_HEAT_FACTOR = 25

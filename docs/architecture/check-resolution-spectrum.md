@@ -116,6 +116,13 @@ Examples:
 
 ---
 
+## Where a difficulty comes from
+
+A difficulty is a level, or a difficulty word read at a level (`gm_word_difficulty`). The level
+is the target's, else the scene's, else 1, and a mission uses the bottom of its range. The level
+of the character who rolls never sets it (#5405, ADR-5405; the full list is in
+`docs/systems/checks.md`, "What level a check is pitched at").
+
 ## Difficulty Preview
 
 `preview_check_difficulty(character, check_type, target_difficulty)` in the checks app

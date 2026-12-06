@@ -46,7 +46,9 @@ from world.combat.services.boss.opponent import (
     _resolve_objectdb_for_opponent,
     _resolve_opponent_stat_fields,
     add_opponent,
+    own_opponent_level,
     remove_opponent,
+    resolve_opponent_level,
 )
 from world.combat.services.boss.phase_narration import (
     _narrate_phase_transition,
@@ -851,6 +853,7 @@ __all__ = [
     "maybe_pause_encounter_for_disconnect",
     "maybe_resolve_on_ready",
     "minimum_break_bar_threshold",
+    "own_opponent_level",
     "perform_check",
     "plan_opponent_round",
     "random",
@@ -860,6 +863,7 @@ __all__ = [
     "resolve_cast_position_params",
     "resolve_combat_technique",
     "resolve_npc_attack",
+    "resolve_opponent_level",
     "resolve_round",
     "revert_combo_upgrade",
     "roll_sustained_absorption_budget",

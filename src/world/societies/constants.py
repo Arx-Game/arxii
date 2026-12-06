@@ -298,9 +298,9 @@ PRINCIPLE_FIELD_NAMES: tuple[str, ...] = (
 # that society's principles is at or below this (negative) threshold.
 SCANDAL_THRESHOLD = -10
 
-# Containment difficulty grows with the crowd: base + step per witness.
-CONTAINMENT_BASE_DIFFICULTY = 0
-CONTAINMENT_DIFFICULTY_PER_WITNESS = 2
+# Containment is Normal at the level of the roller's scene, plus this many tenths of that
+# level for each witness (#5405).
+CONTAINMENT_TENTHS_PER_WITNESS = 3
 
 # Act-time concealment (#1824): a declared-sneaky deed rolls Stealth against
 # the crowd before witnesses are minted. success_level at/past FULL removes

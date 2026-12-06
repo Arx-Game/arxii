@@ -1457,7 +1457,7 @@ A lane condition is authored `ConditionModifierEffect(modifier_target=
 team_damage_percent, value=1, scales_with_severity=True)`. At apply time (both cast
 paths, via the shared `world.magic.services.condition_application
 .apply_technique_conditions` seam) `world.conditions.services.priced_percent_severity`
-computes `severity = clamp(round(eff_intensity * PCT_PER_POWER_TENTHS / 10 /
+computes `severity = clamp(round(effective_power * PCT_PER_POWER_TENTHS / 10 /
 max(1, target_level)), 1, TEAM_BUFF_LANE_CAP_PERCENT)` and that becomes the
 `ConditionInstance.severity` — overriding the row's own authored severity formula for
 that one row. `target_level` resolves generically for whoever the condition lands on
@@ -1854,7 +1854,7 @@ three as the `Targets` / `Gap` columns and an "authoring gap" filter.
 targeting.
 
 **Shared condition application** (`world/magic/services/condition_application.py`):
-`apply_technique_conditions(*, technique, success_level, eff_intensity, targets_by_kind, source_character, applied_condition_rows=None)`
+`apply_technique_conditions(*, technique, success_level, effective_power, targets_by_kind, source_character, applied_condition_rows=None)`
 — extracted from combat's `_apply_conditions`; used by **both** combat and standalone
 cast paths. Callers build `targets_by_kind` before calling; the service iterates
 `TechniqueAppliedCondition` rows and batches them via `bulk_apply_conditions`.
@@ -5509,7 +5509,7 @@ treatment editor yet; treatments are authored in the Technique admin.
 
 **Power leg (#3391) [BUILT & WIRED]:** `TreatmentTemplate.mend_intensity_multiplier`
 (`DecimalField`, default 0) scales the mend amount by the caster's effective intensity, so a
-stronger cast heals more. `apply_technique_treatments` gained a required `eff_intensity: int`
+stronger cast heals more. `apply_technique_treatments` gained a required `effective_power: int`
 kwarg, forwarded to `perform_treatment` as `power_intensity` (default 0 for the mundane
 `treat_condition` caller, which has no power concept). Inside `perform_treatment`, once
 `_map_outcome_to_mend` returns a nonzero base (a failed/unmended-tier outcome still mends 0
@@ -7200,7 +7200,7 @@ axis; a negative `ConditionCapabilityEffect` is still how impairment works.
   technique- or thread-contextual. `contextual_thread_power(ctx)` sums the batched,
   level-scaled tier-0 `INTENSITY_BUMP` of every owned thread that
   `_anchor_ambiently_active` (below) confirms is genuinely engaged by `ctx` right now.
-  **Deliberately excludes combat's `eff_intensity`** — a character's capability standing
+  **Deliberately excludes combat's `effective_power`** — a character's capability standing
   must not flicker based on whether combat happens to be running.
 - **Thread-passive `CAPABILITY_GRANT` rows** — sensitivity is
   `thread_level_multiplier(thread.level)` (the same #1718 level-bucketing helper pull

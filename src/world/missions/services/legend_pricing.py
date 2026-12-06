@@ -31,7 +31,7 @@ def mission_settlement_context(
 
     Two scales are in play and they are not the same one. ``risk_tier`` (1-5) is
     how dangerous the mission is; ``level_band_min``/``level_band_max`` are the
-    CHARACTER LEVELS it is pitched at. The threat level is the band, not the
+    CHARACTER LEVELS it is open to. The threat level comes from the band, not the
     tier — comparing a character's level to a 1-5 tier is apples to oranges,
     and an earlier pass at this (#3463) did exactly that.
 
@@ -40,28 +40,30 @@ def mission_settlement_context(
     * **declared risk** is ``risk_tier_to_renown_risk(risk_tier)`` — what the
       mission claims to be worth, on the shared ``RenownRisk`` ladder that the
       #2051 legend floor already uses.
-    * **threat level** is ``level_band_max`` — the top of the band the mission
-      was written for.
+    * **threat level** is ``mission_level`` — the bottom of the band, which is
+      where the mission's checks sit (#5405).
     * **personal risk** prices that declaration against THIS earner's level
       through ``compute_effective_risk`` (ADR-0077), which is the same ladder
-      shift every other source uses. A level-20 running a mission banded for
-      level 4 decays below the floor and earns nothing, however lethal the
+      shift every other source uses. A level-20 running a mission whose band
+      starts at level 4 decays below the floor and earns nothing, however lethal the
       mission is to the people it was written for. Personal risk is table
       stakes (ADR-0249).
     * **station** is ``min(earner level, threat level)``.
 
-    Returns ``(None, 0)`` for a mission with no band or no tier, which prices
+    Returns ``(None, 0)`` for a mission with no band (``level_band_max`` of 0) or
+    no tier, which prices
     to no Legend. ``CharacterSheet.current_level`` is 0 for a character with no
     class assignments, which also yields station 0 — correct for a classless NPC.
     """
     from world.missions.constants import risk_tier_to_renown_risk  # noqa: PLC0415
+    from world.missions.services.resolution import mission_level  # noqa: PLC0415
     from world.societies.legend_settlement import station_for  # noqa: PLC0415
     from world.stories.services.stakes import compute_effective_risk  # noqa: PLC0415
 
     tier = int(template.risk_tier or 0)
-    threat_level = int(template.level_band_max or 0)
-    if tier <= 0 or threat_level <= 0:
+    if tier <= 0 or int(template.level_band_max or 0) <= 0:
         return None, 0
+    threat_level = mission_level(template)
     declared = risk_tier_to_renown_risk(tier)
     level = sheet.current_level
     personal_risk = compute_effective_risk(declared, threat_level, level)

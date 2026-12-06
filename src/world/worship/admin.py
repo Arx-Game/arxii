@@ -10,8 +10,10 @@ from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
 
 from world.admin_utils import OneRowPerFormSet
-from world.scenes.action_constants import DIFFICULTY_VALUES, MIN_DIFFICULTY_POINTS, DifficultyChoice
-from world.worship.constants import InvocationPieceSource
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import load_difficulty_tables
+from world.scenes.action_constants import DifficultyChoice
+from world.worship.constants import ADMIN_TABLE_LEVEL, InvocationPieceSource
 from world.worship.models import (
     Answer,
     AnswerSacrificeLine,
@@ -54,6 +56,7 @@ from world.worship.models import (
 
 if TYPE_CHECKING:
     from world.checks.models import ConsequenceEffect
+    from world.checks.services import DifficultyTables
 
 
 @admin.register(WorshipTradition)
@@ -647,7 +650,7 @@ class DivineInterventionConfigAdmin(admin.ModelAdmin):
             for row in rows
         )
 
-    @admin.display(description="Odds by example character")
+    @admin.display(description="Odds by example character, at level 1")
     def intervention_odds(self, obj: DivineInterventionConfig) -> SafeString | str:
         """The chance of each result for four example characters, each row stating the favor,
         invocation modifier and difficulty behind it, read from the real result charts (#4349)."""
@@ -871,10 +874,10 @@ _BASE_DIFFICULTY_FIELD = "base_difficulty"
 _EXAMPLE_INVOCATION_MODIFIER = 15
 
 
-def _band_label(points: int) -> str:
+def _band_label(points: int, tables: DifficultyTables) -> str:
     from world.worship.invocation_services import band_for_points  # noqa: PLC0415
 
-    return DifficultyChoice(band_for_points(points)).label
+    return DifficultyChoice(band_for_points(points, ADMIN_TABLE_LEVEL, tables)).label
 
 
 def invocation_difficulty_rows(config: DevotionConfig, chosen_ease: int) -> list[list[str]]:
@@ -882,9 +885,12 @@ def invocation_difficulty_rows(config: DevotionConfig, chosen_ease: int) -> list
 
     One row per favor band, one column per kind of character: a stranger, a
     holder of an example +15 favor invocation modifier, a Chosen, and a Chosen
-    holding the modifier. Each cell is the difficulty band the eases add up to.
+    holding the modifier. Each cell is the difficulty band the eases add up to, with the
+    words read at level ``ADMIN_TABLE_LEVEL`` (#5405).
     """
-    base = DIFFICULTY_VALUES[config.base_difficulty]
+    tables = load_difficulty_tables()
+    base = gm_word_difficulty(config.base_difficulty, ADMIN_TABLE_LEVEL, tables)
+    floor = gm_word_difficulty(DifficultyChoice.TRIVIAL, ADMIN_TABLE_LEVEL, tables)
     low, high = config.favor_ease_low_threshold, config.favor_ease_high_threshold
     bands = (
         (f"1 to {low - 1}", 0),
@@ -900,7 +906,7 @@ def invocation_difficulty_rows(config: DevotionConfig, chosen_ease: int) -> list
     return [
         [label]
         + [
-            _band_label(max(base - favor_ease - chosen - modifier, MIN_DIFFICULTY_POINTS))
+            _band_label(max(base - favor_ease - chosen - modifier, floor), tables)
             for chosen, modifier in columns
         ]
         for label, favor_ease in bands
@@ -1088,7 +1094,7 @@ class DevotionConfigAdmin(admin.ModelAdmin):
     def eases_rule(self, obj: DevotionConfig) -> str:
         del obj
         return (
-            "All eases add, in points; 15 points is one band; never below Trivial (15). "
+            "All eases add as points. The difficulty never drops below Trivial. "
             "The Chosen ease is on Chosen favor config; favor invocation modifiers come "
             "from the modifier system."
         )
@@ -1103,10 +1109,11 @@ class DevotionConfigAdmin(admin.ModelAdmin):
         )
 
     def formfield_for_choice_field(self, db_field, request, **kwargs):
-        """Show each difficulty band with its points ("Daunting (75 points)")."""
+        """Show each difficulty band with its points at level ``ADMIN_TABLE_LEVEL``."""
         if db_field.name == _BASE_DIFFICULTY_FIELD:
+            tables = load_difficulty_tables()
             kwargs["choices"] = [
-                (value, f"{label} ({DIFFICULTY_VALUES[value]} points)")
+                (value, f"{label} ({gm_word_difficulty(value, ADMIN_TABLE_LEVEL, tables)} points)")
                 for value, label in DifficultyChoice.choices
             ]
         return super().formfield_for_choice_field(db_field, request, **kwargs)

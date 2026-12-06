@@ -58,12 +58,11 @@ from world.pacts.models import CharacterPact
 from world.projects.constants import ProjectKind, ProjectStatus
 from world.projects.services import scan_active_projects
 from world.roster.factories import grant_test_tenure
-from world.scenes.action_constants import MIN_DIFFICULTY_POINTS
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.worship.constants import (
     PASSIVE_DEED_SOURCES,
     BeingResonanceTier,
@@ -621,7 +620,8 @@ class SacrificeTests(PledgeTestBase):
         self.assertIsNotNone(ItemInstance.objects.get(pk=item.pk).destroyed_at)
 
     def test_meaning_eases_the_check_and_the_price_never_does(self) -> None:
-        """Daunting 75 with the Chosen ease (favor 0), 2 points x 10 eased off."""
+        """Daunting at level 1 with the Chosen ease (favor 0), 2 points x 10 eased off."""
+        ensure_level_ladder()
         cheap = self._carried_item(1)
         dear = self._carried_item(9000)
 
@@ -629,8 +629,9 @@ class SacrificeTests(PledgeTestBase):
         _, second = self._sacrifice("Success", dear)
 
         self.assertEqual(first.target_difficulty, second.target_difficulty)
-        base = invocation_difficulty(self.sheet, self.being).points
-        self.assertEqual(first.target_difficulty, max(base - 20, MIN_DIFFICULTY_POINTS))
+        base = invocation_difficulty(self.sheet, self.being, level=1).points
+        # Never below Trivial, which is -32 at level 1.
+        self.assertEqual(first.target_difficulty, max(base - 20, -32))
 
     def test_the_outcome_picks_the_base_favor(self) -> None:
         results = {

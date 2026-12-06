@@ -10,6 +10,7 @@ The fix adds ``BeatViewSet.get_queryset()`` (mirroring
 ``internal_description`` in ``BeatSerializer.to_representation``.
 """
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -176,3 +177,17 @@ class BeatInternalDescriptionGateTest(APITestCase):
                 return
         msg = "beat not found in list results"
         raise AssertionError(msg)
+
+    @tag("regression")
+    def test_target_level_is_hidden_from_a_reader_who_runs_nothing(self):
+        """Regression for #5405.
+
+        Any reader of a beat read its target level.
+        """
+        self.beat.target_level = 7
+        self.beat.save(update_fields=["target_level"])
+        url = reverse("beat-detail", kwargs={"pk": self.beat.pk})
+        self.client.force_authenticate(user=self.outsider)
+        assert self.client.get(url).data["target_level"] is None
+        self.client.force_authenticate(user=self.owner)
+        assert self.client.get(url).data["target_level"] == 7

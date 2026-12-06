@@ -68,7 +68,8 @@ class SeeingThroughAMask(JourneyCase):
                 self.assertEqual(self._sheet_name_seen_by(viewer), "a person wearing a Stag Mask")
 
         plain = self._difficulty_for(self.wat)
-        self.assertEqual(self._difficulty_for(self.hobb), max(0, plain - SIGHT))
+        # A plain mask is not floored at 0, so the whole sight comes off.
+        self.assertEqual(self._difficulty_for(self.hobb), plain - SIGHT)
         # An eye for glamours is no help against a plain mask.
         self.assertEqual(self._difficulty_for(self.maud), plain)
         self.assertEqual(PersonaDiscovery.objects.count(), 0)

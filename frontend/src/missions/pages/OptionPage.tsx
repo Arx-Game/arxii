@@ -36,6 +36,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { OpponentLineDraft, OpponentLinesEditor } from '@/stories/components/OpponentLinesEditor';
 import { placementFieldsFromLine, placementPayload } from '@/stories/components/placementDraft';
 import { useCheckTypeCatalog } from '@/gm-adjudication/queries';
+import { DifficultyWordPicker } from '@/checks/DifficultyWordPicker';
 
 import {
   coercePredicate,
@@ -62,7 +63,7 @@ import {
 } from '../queries';
 import { optionLabel } from '../optionLabel';
 import { studioBaseFromPath, studioPaths } from '../studioPaths';
-import type { MissionOption } from '../types';
+import type { MissionOption, MissionTemplate } from '../types';
 import { useMutation } from '@tanstack/react-query';
 
 const KINDS = ['branch', 'check', 'contest', 'external_act', 'encounter'] as const;
@@ -169,7 +170,7 @@ export function OptionPage() {
       {isLoading || !option ? (
         <Skeleton className="h-64 w-full" />
       ) : (
-        <OptionEditor option={option} />
+        <OptionEditor option={option} template={template} />
       )}
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
@@ -226,6 +227,7 @@ function optionDraftFromOption(o: MissionOption) {
     authored_ic_framing: o.authored_ic_framing ?? '',
     authored_ic_framing_needs_rewrite: o.authored_ic_framing_needs_rewrite ?? false,
     authored_base_risk: o.authored_base_risk ?? 0,
+    difficulty_word: o.difficulty_word ?? 'normal',
     authored_check_type: o.authored_check_type ?? null,
     visibility_rule: (o.visibility_rule ?? {}) as PredicateNode,
     encounter_risk_level: o.encounter_risk_level ?? '',
@@ -270,7 +272,19 @@ function optionalSelectId(value: number | null): string {
   return value === null ? 'none' : String(value);
 }
 
-function OptionEditor({ option }: { option: MissionOption }) {
+/** The level a mission's checks are measured from: the bottom of its range, at least 1 (#5405). */
+function missionLevelText(template: Pick<MissionTemplate, 'level_band_min' | 'level_band_max'>) {
+  const { level_band_min: min = 1, level_band_max: max = 1 } = template;
+  return `${Math.max(1, min)}, the bottom of the range ${min} to ${max}`;
+}
+
+function OptionEditor({
+  option,
+  template,
+}: {
+  option: MissionOption;
+  template: Pick<MissionTemplate, 'level_band_min' | 'level_band_max'> | undefined;
+}) {
   const qc = useQueryClient();
   const leaves = usePredicateLeaves();
   const { data: checkTypes = [] } = useCheckTypeCatalog('', true);
@@ -368,6 +382,27 @@ function OptionEditor({ option }: { option: MissionOption }) {
               }
             />
           </div>
+        ) : null}
+        {/* An AUTHORED CHECK reads its difficulty word at the mission's level (#5405). */}
+        {isCheck && draft.source_kind === 'authored' ? (
+          <>
+            {template ? (
+              <div className="md:col-span-2" data-testid="option-mission-level">
+                <p className="text-sm font-medium leading-none">Mission level</p>
+                <p className="mt-1 text-sm">{missionLevelText(template)}</p>
+              </div>
+            ) : null}
+            <div className="space-y-1 md:col-span-2">
+              <p className="text-sm font-medium leading-none">Difficulty</p>
+              <DifficultyWordPicker
+                value={draft.difficulty_word}
+                onChange={(key) =>
+                  setDraft({ ...draft, difficulty_word: key as OptionDraft['difficulty_word'] })
+                }
+                showGap={false}
+              />
+            </div>
+          </>
         ) : null}
         {/* authored_check_type resolves an AUTHORED CHECK or a CONTEST (#3568). */}
         {isCheck || isContest ? (

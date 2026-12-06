@@ -88,8 +88,12 @@ The initiator's declared exertion on a social action (`EffortLevel`: very low / 
 _Avoid_: intensity, difficulty (effort is the initiator's input, not the target's)
 
 **Difficulty Choice**:
-The defender's authored plausibility band (`DifficultyChoice`: trivial / easy / normal / hard / daunting) selected at consent time — the defender, never the initiator, sets how hard the action is to land. Frontend labels map to bands ("It works" → easy, "Hard but possible" → hard, "No way" → daunting).
+The stored difficulty word (`DifficultyChoice`: trivial / easy / normal / hard / daunting / harrowing). On a social action the defender, never the initiator, picks it at consent time, and it sets how hard the action is to land. Frontend labels map to words ("It works" → easy, "Hard but possible" → hard, "No way" → daunting). A word is always read at a level (see the checks glossary, Difficulty word).
 _Avoid_: difficulty rating, target number (for the player-facing choice)
+
+**Scene level** (#5405):
+The level a scene's checks with no target are pitched at: the level a GM set on the scene (`Scene.level`), else the running story beat's target level, else 1 (`scene_level`). It has nothing to do with how strong the resonance in a room is, and it never changes an opponent's own level.
+_Avoid_: story level (the label before #5405), party level, average level, room level
 
 **Highlight reel**:
 A read-only curated digest of a scene: one fully-sealed featured moment (highest-ranked GM-tagged pose, else most-ranked pose) plus a ranked index of remaining nominated-or-reacted poses, capped at ten. Ranked by all-time `progression.Nomination` count first (the popularity axis, persists past weekly XP settlement; never shown, a nomination is invisible, #3738), `InteractionReaction` count as tie-break, recency last (#2161 — previously reaction-count-only). Filtered through interaction read-visibility so it can never surface a pose the viewer cannot see. Each pose carries a `NominateButton` (see `progression/AGENT_GLOSSARY.md`'s Nomination entry) so applause and reel ranking are driven by the same click.

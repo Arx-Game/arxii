@@ -19,10 +19,12 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.checks.consequence_resolution import apply_resolution
-from world.checks.services import difficulty_points, load_difficulty_tables, perform_check
+from world.checks.gm_words import normal_at_own_level
+from world.checks.services import load_difficulty_tables, perform_check
 from world.checks.types import ResolutionContext
 from world.conditions.services import get_effective_capability_value
 from world.missions.services._situation import mission_situation_ctx
+from world.missions.services.resolution import mission_level
 from world.missions.types import SupportMove
 from world.predicates.predicates import CharacterPredicateContext, evaluate
 
@@ -102,6 +104,7 @@ def _node_challenge_category_ids(node: MissionNode) -> set[int]:
 def _gem_support_moves(
     gems: list[MissionNodeSupportOption],
     character: ObjectDB,
+    level: int,
 ) -> list[SupportMove]:
     """Authored-gem support moves whose qualifier passes (or that are rumored)."""
     moves: list[SupportMove] = []
@@ -118,7 +121,7 @@ def _gem_support_moves(
                 label=gem.flavor_template or "Support",
                 capability_name=gem.capability.name if gem.capability_id else None,
                 check_type_name=gem.support_check_type.name,
-                difficulty=difficulty_points(gem.difficulty_level, tables),
+                difficulty=normal_at_own_level(gem.difficulty_level, level, tables),
                 easing=gem.easing,
                 flavor=gem.flavor_template,
                 rumored=is_rumored and not qualifies,
@@ -128,7 +131,7 @@ def _gem_support_moves(
     return moves
 
 
-def _pattern_support_moves(node: MissionNode, character: ObjectDB) -> list[SupportMove]:
+def _pattern_support_moves(node: MissionNode, character: ObjectDB, level: int) -> list[SupportMove]:
     """Active pattern-catalog support moves whose context matches ``node``.
 
     Context match: at least one check_type or challenge_category axis
@@ -168,7 +171,7 @@ def _pattern_support_moves(node: MissionNode, character: ObjectDB) -> list[Suppo
                 label=pattern.name,
                 capability_name=(pattern.capability.name if pattern.capability_id else None),
                 check_type_name=pattern.support_check_type.name,
-                difficulty=difficulty_points(pattern.difficulty_level, tables),
+                difficulty=normal_at_own_level(pattern.difficulty_level, level, tables),
                 easing=pattern.easing,
                 flavor=pattern.flavor_template,
                 rumored=is_rumored and not qualifies,
@@ -179,7 +182,7 @@ def _pattern_support_moves(node: MissionNode, character: ObjectDB) -> list[Suppo
 
 
 def support_moves_for(
-    instance: MissionInstance,  # noqa: ARG001
+    instance: MissionInstance,
     node: MissionNode,
     character: ObjectDB,
 ) -> list[SupportMove]:
@@ -197,11 +200,12 @@ def support_moves_for(
     # --- Authored gems ---
     gems = list(node.support_options.all())
     suppress = any(gem.suppress_patterns for gem in gems)
-    moves = _gem_support_moves(gems, character)
+    level = mission_level(instance.template)  # for a move with no level of its own
+    moves = _gem_support_moves(gems, character, level)
 
     # --- Pattern catalog (unless suppressed) ---
     if not suppress:
-        moves.extend(_pattern_support_moves(node, character))
+        moves.extend(_pattern_support_moves(node, character, level))
 
     return moves
 
@@ -265,7 +269,9 @@ def _roll_and_bank(  # noqa: PLR0913
         result = perform_check(
             character,
             move.support_check_type,
-            target_difficulty=difficulty_points(move.difficulty_level),
+            target_difficulty=normal_at_own_level(
+                move.difficulty_level, mission_level(instance.template)
+            ),
             situation_ctx=mission_situation_ctx(character, instance),
         )
         is_success = result.success_level >= 1

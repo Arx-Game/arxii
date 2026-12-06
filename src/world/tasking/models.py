@@ -58,8 +58,7 @@ class TaskTemplate(NaturalKeyMixin, SharedMemoryModel):
     check_difficulty_level = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Target difficulty for both dispatch and resolution rolls. Authored as a "
-            "level (0 = no difficulty): the roll meets that level's baseline."
+            "A level. 0 means no difficulty for the task roll. A briefing reads 0 as level 1."
         ),
     )
     duration = models.DurationField(
@@ -300,16 +299,17 @@ class OrgTask(SharedMemoryModel, DiscriminatorMixin):
         help_text="The issuing organization.",
     )
     # #696 gap 8: the target difficulty a PC run of this task rolls against,
-    # set once at issue from the local order (CRIME minus ORDER at the target's
-    # area) shifted by the steward's own check. Only the number survives; the
-    # roll is never stored. Null means the mission template's risk tier applies.
+    # set once at issue from the template's level, the local order (CRIME minus
+    # ORDER at the target's area) and the steward's own check. Only the number
+    # survives; the roll is never stored. Null means each option's difficulty
+    # word is read at the mission's level (#5405).
     derived_difficulty = models.IntegerField(
         null=True,
         blank=True,
         help_text=(
-            "Target difficulty for a PC run of this task, set at issue from the local "
-            "order and the steward's check (#696 gap 8). Null: the mission template's "
-            "risk tier applies."
+            "Set at issue from local order and the steward's check. Blank means the "
+            "template's level applies. A mission run reads each choice's word at the "
+            "mission's level."
         ),
     )
     issued_by = models.ForeignKey(
@@ -492,7 +492,8 @@ class ListenerPost(SharedMemoryModel):
     check_difficulty_level = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Authored as a level (0 = no difficulty): the roll meets that level's baseline."
+            "A level. 0 means the scene's level. The weekly sweep has no scene and reads "
+            "0 as level 1."
         ),
     )
     buzz = models.IntegerField(

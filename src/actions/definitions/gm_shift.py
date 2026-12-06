@@ -24,14 +24,13 @@ from world.checks.services import (
 )
 from world.scenes.action_constants import (
     DIFFICULTY_BAND_SHIFT_TENTHS,
-    DIFFICULTY_VALUES,
     MAX_CHALLENGE_LEVEL,
+    DifficultyChoice,
 )
 
-# Ascending TRIVIAL..HARROWING order -- DIFFICULTY_VALUES is authored in this order
-# and dicts preserve insertion order, so this is the single source of truth for
-# "one band up/down" shifts.
-DIFFICULTY_ORDER: tuple[str, ...] = tuple(DIFFICULTY_VALUES.keys())
+# Ascending TRIVIAL..HARROWING order -- DifficultyChoice declares its members in this
+# order, so this is the single source of truth for "one band up/down" shifts.
+DIFFICULTY_ORDER: tuple[str, ...] = tuple(DifficultyChoice.values)
 
 ERR_BOTH_REASONS = "Shift with edge or setback, not both."
 ERR_ALREADY_EASIEST = "Already at the easiest band."

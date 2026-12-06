@@ -152,20 +152,32 @@ export interface OpponentDefaults {
   phases: { phase_number: number; health_trigger_percentage: number | null }[];
   stakes_ok: boolean;
   stakes_message: string;
+  /** The level the opponent takes if its level is left blank (#5405). */
+  blank_level: number;
+}
+
+/** Whose own level a blank would take (#5405): a named NPC, or a bestiary creature. */
+export interface OpponentDefaultsSubject {
+  personaId?: number | null;
+  creatureTemplateId?: number | null;
 }
 
 /**
  * Preview the scaling formula's stat block for a tier, plus the stakes-gate
  * advisory (never blocks the preview itself — only a real add_opponent call).
- * GET /api/combat/{encounterId}/opponent-defaults/?tier=<tier>
+ * GET /api/combat/{encounterId}/opponent-defaults/?tier=<tier>[&persona_id=][&creature_template_id=]
  */
 export async function fetchOpponentDefaults(
   encounterId: number,
-  tier: OpponentTier
+  tier: OpponentTier,
+  subject: OpponentDefaultsSubject = {}
 ): Promise<OpponentDefaults> {
-  const res = await apiFetch(
-    `/api/combat/${encounterId}/opponent-defaults/?tier=${encodeURIComponent(tier)}`
-  );
+  const params = new URLSearchParams({ tier });
+  if (subject.personaId != null) params.set('persona_id', String(subject.personaId));
+  if (subject.creatureTemplateId != null) {
+    params.set('creature_template_id', String(subject.creatureTemplateId));
+  }
+  const res = await apiFetch(`/api/combat/${encounterId}/opponent-defaults/?${params.toString()}`);
   if (!res.ok) await throwApiError(res, 'Failed to load opponent defaults');
   return res.json() as Promise<OpponentDefaults>;
 }

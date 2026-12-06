@@ -16,16 +16,20 @@ from django.db import transaction
 from world.action_points.models import ActionPointPool
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
+from world.checks.gm_words import normal_plus_tenths
 from world.checks.models import CheckCategory, CheckType, CheckTypeTrait
 from world.checks.modifier_values import load_baselines
 from world.checks.services import perform_check_with_modifiers
 from world.fatigue.constants import (
     COLLAPSE_RISK_ZONES,
     EFFORT_COST_MULTIPLIER,
+    ENDURANCE_BUILD_UP_FROM_PERCENT,
+    ENDURANCE_TENTHS_PER_PERCENT,
     EXHAUSTION_DAMAGE_TYPE_NAME,
     FATIGUE_ENDURANCE_STAT,
     MIN_FATIGUE_COST,
     REST_AP_COST,
+    STRAIN_TENTHS_PER_POINT,
     ZONE_PENALTIES,
     ZONE_THRESHOLDS,
     ActionCategory,
@@ -35,6 +39,7 @@ from world.fatigue.models import FatigueConfig, FatiguePool
 from world.fatigue.types import FatigueCollapseResult, RestResult
 from world.mechanics.constants import FATIGUE_COST_CATEGORY_NAME, FATIGUE_COST_TARGET_NAME
 from world.mechanics.levers import lever_total, scale_by_percent
+from world.scenes.level_services import level_for_character_scene
 from world.traits.constants import PrimaryStat, whole_stat_points
 from world.traits.services import ensure_stat_trait
 
@@ -516,21 +521,20 @@ def _ensure_willpower_check_type() -> CheckType:
 def attempt_endurance_check(character_sheet: CharacterSheet, category: str) -> bool:
     """Endurance check against fatigue via the unified check system.
 
-    Target difficulty scales with fatigue percentage: ``(percentage - 60) * 3``.
-    All modifiers (spells, conditions, relationships, GM adjustments) apply
-    automatically through the check pipeline. GMs can also trigger this check
-    directly via the check system.
+    Target difficulty is Normal at the scene's level (#5405), harder for each percent of
+    fatigue past where Overexerted starts. All modifiers (spells, conditions,
+    relationships, GM adjustments) apply automatically through the check pipeline. GMs
+    can also trigger this check directly via the check system.
 
     Requires populated CheckRank and ResultChart fixture data. Without it,
     ``success_level`` defaults to 0 and the check always counts as failure.
-
-    TODO: Migrate difficulty formula to shared check resolution system.
     """
     check_type = _ensure_endurance_check_type(category)
     percentage = get_fatigue_percentage(character_sheet, category)
 
-    # Scale difficulty: at 81% it's moderate, at 150%+ it's very hard
-    target_difficulty = int((percentage - 60) * 3)
+    level = level_for_character_scene(character_sheet.character)
+    excess = max(0, int(percentage - ENDURANCE_BUILD_UP_FROM_PERCENT))
+    target_difficulty = normal_plus_tenths(ENDURANCE_TENTHS_PER_PERCENT * excess, level)
 
     result = perform_check_with_modifiers(
         character=character_sheet.character,
@@ -546,8 +550,9 @@ def attempt_power_through(
 ) -> tuple[bool, int]:
     """Willpower check to power through collapse via the unified check system.
 
-    Target difficulty = ``50 + (strain_damage * 3)``. Strain damage scales
-    with over-capacity ratio and is applied regardless of check outcome.
+    Target difficulty is Normal at the scene's level (#5405), harder for each point of
+    strain past the first. Strain damage scales with over-capacity ratio and is applied
+    regardless of check outcome.
 
     All modifiers apply automatically. Intensity bonuses from combat or
     dramatic context should be passed as extra_modifiers when that
@@ -567,7 +572,8 @@ def attempt_power_through(
     over_ratio = max(0, (current - capacity)) / max(1, capacity)
     strain_damage = max(1, int(over_ratio * 10))
 
-    target_difficulty = 50 + (strain_damage * 3)
+    level = level_for_character_scene(character_sheet.character)
+    target_difficulty = normal_plus_tenths(STRAIN_TENTHS_PER_POINT * (strain_damage - 1), level)
 
     result = perform_check_with_modifiers(
         character=character_sheet.character,

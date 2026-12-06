@@ -28,7 +28,11 @@ from world.scenes.action_services import create_action_request, respond_to_actio
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.models import InteractionTargetPersona
 from world.scenes.place_models import InteractionReceiver
-from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
+from world.traits.factories import (
+    CheckOutcomeFactory,
+    CheckSystemSetupFactory,
+    ensure_level_ladder,
+)
 from world.traits.models import CharacterTraitValue, Trait
 
 
@@ -73,6 +77,7 @@ class TestSceneActionIntegration(_BaseActionIntegrationTest):
     def setUpTestData(cls) -> None:
         # Check system: outcomes, charts, ranks
         CheckSystemSetupFactory.create()
+        ensure_level_ladder()
 
         # Social action templates + check types + trait weights (creates stat traits too)
         templates = create_consent_tagged_social_action_templates()
@@ -175,7 +180,8 @@ class TestSceneActionIntegration(_BaseActionIntegrationTest):
 
         assert result is not None
         request.refresh_from_db()
-        assert request.resolved_difficulty == 60  # HARD = 60
+        # Hard at level 1 on the standard ladder is 26 points.
+        assert request.resolved_difficulty == 26
 
     def test_accept_resolves_with_disposition_message_for_npc_target(self) -> None:
         """Accepting against a persona-bearing NPC target moves real disposition.

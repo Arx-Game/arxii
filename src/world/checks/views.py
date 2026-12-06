@@ -25,7 +25,6 @@ from world.checks.filters import (
 from world.checks.gm_words import (
     gm_word_difficulty,
     gm_words,
-    measuring_level,
     preview_check_call,
 )
 from world.checks.models import CheckCallTarget, CheckType, CheckTypeTrait
@@ -44,6 +43,7 @@ from world.gm.permissions import IsGMOrStaff
 from world.roster.services.selection import selected_character
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
+from world.scenes.level_services import scene_level
 from world.scenes.models import Interaction, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
 
@@ -242,7 +242,7 @@ class CheckCardView(APIView):
         card = describe_check(
             character,
             data["check_type"],
-            gm_word_difficulty(data["difficulty"], measuring_level(scene, character)),
+            gm_word_difficulty(data["difficulty"], scene_level(scene)),
             scene=scene,
             viewer_is_staff=request.user.is_staff,
         )

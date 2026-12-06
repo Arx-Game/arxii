@@ -19,7 +19,8 @@ combat, poison, spells, exhaustion, and any other damage source.
   eligibility; null for offscreen deaths) and `retired_at` (set by `retire_character`; the final
   puppet lock — see "Death off-ramp" below).
 - **`VitalsConsequenceConfig`** (singleton pk=1): tunable difficulty scaling (`knockout_base_difficulty_level`,
-  `death_base_difficulty_level`, `wound_base_difficulty_level` + per-percent scalars) and the global
+  `death_base_difficulty_level`, `wound_base_difficulty_level` + per-percent scalars; each base
+  column, and the wake one below, counts levels above the scene's level, #5405) and the global
   `knockout_pool`, `default_wound_pool`, `default_death_pool`, and `physical_damage_type` (the
   type untyped damage is, read by `conditions.services.resolved_damage_type`, #4742). #2287 adds the wake-arc knobs
   (`wake_base_difficulty_level`, `wake_scaling_per_percent_tenths`, `wake_ease_per_round_tenths`,

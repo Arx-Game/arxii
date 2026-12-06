@@ -43,7 +43,7 @@ describe('check reads', () => {
   });
 
   it('reads a call preview with the scene and one targets value for each roller', async () => {
-    answer({ story_level: null, rollers: [] });
+    answer({ story_level: 1, rollers: [] });
 
     await fetchCheckCallPreview({ check_type: 7, difficulty: 'hard', scene: 3, targets: [1, 2] });
 

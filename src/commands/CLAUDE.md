@@ -354,7 +354,9 @@ actions, backends, and service functions.
   resolved against the caller's room via the same shared `resolve_position_by_name` helper
   `CmdPosition` uses (`commands/utils/gm_resolution.py`) and forwarded as `position_id` to
   `AddOpponentAction`, closing telnet's gap with the web `AddOpponentDialog`'s position
-  picker (#2005).
+  picker (#2005). A `level=<number>` token (#5405), taken out before the positional parse, is
+  forwarded as `level`; the action refuses one that is not 1-30 or is above the GM's rank
+  limit.
   `encounter stakes|risk|pace|timer|curve <value>` (#3383, `curve` #3552) all dispatch the
   single `UpdateEncounterSettingsAction` (key `update_encounter_settings`), each supplying
   exactly one of `stakes_level`/`risk_level`/`pace_mode`/`pace_timer_minutes`/

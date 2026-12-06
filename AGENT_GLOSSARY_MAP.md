@@ -22,7 +22,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   (ADR-4581-A): Vow added effect, Upgrade (of a vow added effect), Added-effect firing
   (_Avoid_: vow rider, vow switch); and Focus pick (a thread perk made for a vow, #4458) and Combat style (#4759, ADR-4759)
 - [help](src/world/help/AGENT_GLOSSARY.md) - Help entry, Mouse-over text, Alias (of a help entry), Earlier version, Edit switch (#5346, ADR-5346)
-- [scenes](src/world/scenes/AGENT_GLOSSARY.md), also holds the #4418 playing-the-cast terms (ADR-4418):
+- [scenes](src/world/scenes/AGENT_GLOSSARY.md), also holds Scene level (#5405) and the #4418 playing-the-cast terms (ADR-4418):
   Cast list, Crowd voice, Resist card, Flipped roll (_Avoid_: "cast" alone for the list, which is a technique cast);
   and the #4889 face terms (ADR-4889): Placeholder portrait, Mask description, Face portrait
 - [combat](src/world/combat/AGENT_GLOSSARY.md), also holds the #4091 allegiance terms, and hop budget, tactics level and move plan (#4607), the waiting strike (#4608), unanswerable attacker, progress guarantee and bash (#4609), the encounter state ping (#4644), and dodge, dodge plan and area attack (#4676), and rolled surge, surge tuning, degree band and taunt potency (#4737, ADR-4737), and feeding condition (#4739), and steadying and compulsion resist (#4802), and Strike and strike skill (#4858), and turn blink (#5019), and dodge settings (#5066), and thrown Strike, enchanted Strike, technique roll and wall (#5026)
@@ -91,7 +91,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   Closed by route, and (#3983) Believed Dead. Character Creation's own terms live in its
   glossary file, listed above.
 - [species](src/world/species/AGENT_GLOSSARY.md)
-- [missions](src/world/missions/AGENT_GLOSSARY.md), incl. MissionTheme (#5124)
+- [missions](src/world/missions/AGENT_GLOSSARY.md), incl. MissionTheme (#5124) and Mission level (#5405)
 - [journals](src/world/journals/AGENT_GLOSSARY.md)
 - [npc_services](src/world/npc_services/AGENT_GLOSSARY.md), incl. the #2827 tier-ladder terms
   and a pointer to where the #4091 allegiance terms actually live (combat and conditions, above); and (#4457, ADR-4457-A)

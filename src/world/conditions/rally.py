@@ -55,10 +55,12 @@ def rally_check(
     worst first): that hold's Break Free check at its Break Free difficulty, which climbs with
     its severity, and never below the hardest place she also carries. Against a place
     condition it is the place's resist check at the difficulty the place sets (#3771). With
-    no hold it is the RALLIED surge tuning's check at ``RALLY_BASE_DIFFICULTY``, which only a
-    fight uses. ``aimed`` is a hold the Rally names, which it reaches instead of the worst.
+    no hold it is the RALLIED surge tuning's check at Normal for the level of her scene
+    (#5405), which only a fight uses. ``aimed`` is a hold the Rally names, which it reaches
+    instead of the worst.
     """
-    from world.combat.constants import RALLY_BASE_DIFFICULTY, SurgeTriggerKind  # noqa: PLC0415
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
+    from world.combat.constants import SurgeTriggerKind  # noqa: PLC0415
     from world.combat.surge_rolls import surge_tuning_for  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         break_free_check_type,
@@ -66,6 +68,8 @@ def rally_check(
         is_place_condition,
         rally_target_instances,
     )
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     holds = tuple(rally_target_instances(ally))
     hold = aimed or (holds[0] if holds else None)
@@ -81,7 +85,8 @@ def rally_check(
     tuning = surge_tuning_for(SurgeTriggerKind.RALLIED, warn=False)
     # An inactive check type counts as unset, the same rule Taunt follows.
     if tuning is not None and tuning.check_type.is_active:
-        return RallyCheck(tuning.check_type, RALLY_BASE_DIFFICULTY, None, holds)
+        difficulty = gm_word_difficulty(DifficultyChoice.NORMAL, level_for_character_scene(ally))
+        return RallyCheck(tuning.check_type, difficulty, None, holds)
     return None
 
 

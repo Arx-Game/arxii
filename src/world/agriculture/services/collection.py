@@ -47,7 +47,8 @@ def _pool_difficulty_bonus(field_instance, _character=None) -> int:
     and attention drawn.  Reads ``FoodConfig.pool_difficulty_*`` knobs:
 
     - No bonus while pool ≤ ``pool_difficulty_threshold``.
-    - Each full ``pool_difficulty_step`` above the threshold adds +1 difficulty.
+    - Each full ``pool_difficulty_step`` above the threshold adds +1, which the
+      roll reads as a tenth of a level (#5405).
     - Capped at ``pool_difficulty_max_bonus``.
 
     The ``_character`` parameter is accepted for API symmetry with future
@@ -204,30 +205,31 @@ def collect_field_food(character, field_instance) -> FoodCollectionResult:
 def _roll_collection_check(character, pool_bonus: int, difficulty_modifier: int) -> int:
     """Roll the Food Collection check at the effective difficulty (#2218).
 
-    Effective difficulty = base (NORMAL) + pool bonus + reactive modifier,
-    clamped to the [TRIVIAL, HARROWING] range.  Returns ``success_level``.
+    Effective difficulty = Normal at the level of the collector's scene, plus a
+    tenth of that level per point of pool bonus, plus the reactive modifier in
+    points, held between Trivial and Harrowing at that level (#5405).  Returns
+    ``success_level``.
     """
     from world.agriculture.constants import FOOD_COLLECTION_CHECK_NAME  # noqa: PLC0415
+    from world.checks.gm_words import held_between_gm_words, normal_plus_tenths  # noqa: PLC0415
     from world.checks.models import CheckType  # noqa: PLC0415
-    from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
-    from world.scenes.action_constants import (  # noqa: PLC0415
-        DIFFICULTY_VALUES,
-        DifficultyChoice,
+    from world.checks.services import (  # noqa: PLC0415
+        load_difficulty_tables,
+        perform_check_with_modifiers,
     )
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     check_type = CheckType.objects.filter(name__iexact=FOOD_COLLECTION_CHECK_NAME).first()
     if check_type is None:
         return 0  # unseeded world: unremarkable partial
 
-    effective_difficulty = (
-        DIFFICULTY_VALUES[DifficultyChoice.NORMAL] + pool_bonus + difficulty_modifier
-    )
-    effective_difficulty = min(effective_difficulty, DIFFICULTY_VALUES[DifficultyChoice.HARROWING])
-    effective_difficulty = max(effective_difficulty, DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL])
+    level = level_for_character_scene(character)
+    tables = load_difficulty_tables()
+    effective_difficulty = normal_plus_tenths(pool_bonus, level, tables) + difficulty_modifier
     result = perform_check_with_modifiers(
         character,
         check_type,
-        target_difficulty=effective_difficulty,
+        target_difficulty=held_between_gm_words(effective_difficulty, level, tables),
     )
     return result.success_level
 

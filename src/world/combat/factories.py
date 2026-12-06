@@ -602,7 +602,7 @@ class EncounterAftermathRuleFactory(factory_django.DjangoModelFactory):
     outcome = EncounterOutcome.DEFEAT
     risk_level = RiskLevel.MODERATE
     check_type = factory.SubFactory("world.checks.factories.CheckTypeFactory")
-    base_difficulty_level = 2
+    base_difficulty_level = 0
     consequence_pool = None
 
 

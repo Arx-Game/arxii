@@ -4,6 +4,7 @@ Both are computed from the current settings and never listed in code: the odds f
 result charts a roll uses, the cost from the award rows in Devotion config with the favor
 softening applied. Each odds row is an example character whose inputs are stated beside it, so
 a number can be traced to the favor, invocation modifier and difficulty that produced it.
+The odds read the difficulty words at level ``ADMIN_TABLE_LEVEL``, as there is no scene (#5405).
 """
 
 from __future__ import annotations
@@ -11,10 +12,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from world.scenes.action_constants import DIFFICULTY_VALUES, MIN_DIFFICULTY_POINTS
-from world.worship.constants import FavorAwardKind
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import load_difficulty_tables
+from world.scenes.action_constants import DifficultyChoice
+from world.worship.constants import ADMIN_TABLE_LEVEL, FavorAwardKind
 
 if TYPE_CHECKING:
+    from world.checks.services import DifficultyTables
     from world.worship.models import DevotionConfig
 
 #: The favor invocation modifier the example faith niche holds (spec section 4, example value).
@@ -58,10 +62,10 @@ def _favor_ease(favor: int, config: DevotionConfig) -> int:
     return 0
 
 
-def _band_words(points: int) -> str:
+def _band_words(points: int, tables: DifficultyTables) -> str:
     from world.worship.invocation_services import band_for_points  # noqa: PLC0415
 
-    return f"{band_for_points(points).title()} {points}"
+    return f"{band_for_points(points, ADMIN_TABLE_LEVEL, tables).title()} {points}"
 
 
 def _example(  # noqa: PLR0913 - one example character's inputs
@@ -72,12 +76,14 @@ def _example(  # noqa: PLR0913 - one example character's inputs
     immune: bool,
     config: DevotionConfig,
     roller: int,
+    tables: DifficultyTables,
 ) -> OddsRow | None:
     from world.worship.sacrifice_services import sacrifice_odds  # noqa: PLC0415
 
     ease = _favor_ease(favor, config)
-    base = DIFFICULTY_VALUES[config.base_difficulty]
-    difficulty = max(base - ease - modifier, MIN_DIFFICULTY_POINTS)
+    base = gm_word_difficulty(config.base_difficulty, ADMIN_TABLE_LEVEL, tables)
+    floor = gm_word_difficulty(DifficultyChoice.TRIVIAL, ADMIN_TABLE_LEVEL, tables)
+    difficulty = max(base - ease - modifier, floor)
     odds = sacrifice_odds(difficulty, roller_points=roller)
     if odds is None:
         return None
@@ -90,7 +96,7 @@ def _example(  # noqa: PLR0913 - one example character's inputs
         percents[-1] = percents.get(-1, 0) + percents.pop(-2, 0)
     inputs = (
         f"favor {favor} (ease {ease}), favor invocation modifier +{modifier}, "
-        f"{_band_words(difficulty)}" + (", botch immune" if immune else "")
+        f"{_band_words(difficulty, tables)}" + (", botch immune" if immune else "")
     )
     return OddsRow(archetype=archetype, inputs=inputs, difficulty=difficulty, percents=percents)
 
@@ -120,6 +126,7 @@ def odds_rows() -> list[OddsRow]:
         ("Low-favor outsider", outsider, 0, False),
         ("Estranged Chosen", outsider, chosen or EXAMPLE_FAVOR_MODIFIER, False),
     )
+    tables = load_difficulty_tables()
     rows = [
         _example(
             archetype=name,
@@ -128,6 +135,7 @@ def odds_rows() -> list[OddsRow]:
             immune=immune,
             config=config,
             roller=roller,
+            tables=tables,
         )
         for name, favor, modifier, immune in examples
     ]

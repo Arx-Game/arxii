@@ -34,7 +34,11 @@ from world.missions.services.play import (
 )
 from world.missions.services.run import share_mission, staff_assign_mission
 from world.narrative.models import NarrativeMessageDelivery
-from world.traits.factories import CheckOutcomeFactory, CheckRankFactory
+from world.traits.factories import (
+    CheckOutcomeFactory,
+    CheckRankFactory,
+    ensure_level_ladder,
+)
 from world.worship.constants import FavorAwardKind
 from world.worship.factories import (
     DevotionConfigFactory,
@@ -138,6 +142,8 @@ class SoloMissionInvocationTests(MissionInvocationBase):
 
         CheckRankFactory(name="Competent", rank=2, min_points=25)
         expert = CheckRankFactory(name="Expert", rank=3, min_points=50)
+        # A whole ladder of ranks, so a difficulty word has a rank to land on.
+        ensure_level_ladder()
         # The rank factory writes level baselines of its own; the size words need these.
         set_size_worths()
         option_results = []
@@ -163,8 +169,9 @@ class SoloMissionInvocationTests(MissionInvocationBase):
                 invoke=InvocationChoice(being_id=self.being.pk, player_line="[player line]"),
             )
 
-        # The invocation rolled first, at 75 - 30 (Chosen) - 15 (favor 44) = 30.
-        self.assertEqual(invocation_check.call_args.kwargs["target_difficulty"], 30)
+        # The invocation rolled first. Daunting at level 1 on this 10-wide ladder is 40:
+        # 40 - 30 (Chosen) - 15 (favor 44) = -5.
+        self.assertEqual(invocation_check.call_args.kwargs["target_difficulty"], -5)
         # The option's check rolled with the +10 bonus.
         self.assertEqual(option_results, [10])
         invocation = result.invocation

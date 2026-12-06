@@ -293,7 +293,7 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
     # this condition is active (#1697): the "exploitable state" seam — Smitten
     # eases social/scene actions rolled at its bearer by 2 tiers (PLACEHOLDER).
     # 0 (the default) means the condition never eases anything. Consumed by
-    # world.scenes.social_difficulty.resolved_base_difficulty.
+    # world.scenes.social_difficulty.resolved_difficulty_word.
     exploitable_tiers = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
@@ -2373,7 +2373,7 @@ class TreatmentTemplate(SharedMemoryModel):
         decimal_places=2,
         default=Decimal(0),
         help_text=(
-            "Multiplied by the caster's eff_intensity and added to the outcome-tier "
+            "Multiplied by the cast's power and added to the outcome-tier "
             "mend amount, before mend_wound()'s never-to-full cap is applied "
             "(0 = power has no effect, today's behavior)."
         ),
