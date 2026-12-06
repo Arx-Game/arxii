@@ -26,7 +26,7 @@ PLANNED-UNBUILT tier here. Where a planned system *does* already have an issue/m
 
 - **Damage/condition immunity & vulnerability framework** — "people who can't drown," vampires harmed
   by sunlight, fire-immune species, etc. `partial` — **#1740/#1588** built the core unified seam
-  (`resolve_damage_type_resistance`; immunity = high resistance not boolean, ADR-0073) plus the first
+  (resistance counts as extra levels of toughness through `mitigate_flat_damage` and `toughness_level` since #5424; immunity = high resistance not boolean, ADR-0073) plus the first
   live trigger (Sunlight Exposure); **#1714** routed vehicle-hazard drowning/falling through it;
   **#1744** (ADR-0069) shipped the companion/location mitigation layer. Species-specific triggers
   beyond sunlight and the vehicle-hazard pair are still unbuilt.

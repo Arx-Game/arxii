@@ -10912,7 +10912,7 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   participant's `place` FK and applies a drowning (ship/kraken) or falling
   (airship/dragon) hazard consequence (ADR-0073) — abstract units take a flat
   strength penalty unless they carry the matching `flying`/`aquatic` `Property`; real
-  participants route damage through `resolve_damage_type_resistance` then
+  participants route damage through `mitigate_flat_damage` (resistance counts as toughness) then
   `process_damage_consequences`. Reposition movement resolution is built
   (`_resolve_reposition_success` in `resolution.py`), and its `CmdBattle` telnet
   subcommand (`battle declare reposition <place> <dx> <dy> with <technique>`)

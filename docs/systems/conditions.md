@@ -352,7 +352,7 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
   `VitalsConsequenceConfig.physical_damage_type` when it is empty (set by migration 0311 and the
   survivability seeder; code never looks Physical up by name). Every damage seam calls it at
   entry: `apply_damage_to_participant`, `apply_damage_to_opponent`, `apply_resolved_damage`,
-  `process_damage_consequences`, `resolve_damage_type_resistance` and
+  `process_damage_consequences` and
   `CombatTechniqueResolver._profile_damage`. So Physical and all-types resistance rows, cover,
   property bonuses, damage interactions and Physical's consequence pools all meet weapon hits.
   With no Physical row configured (an empty database) untyped damage stays untyped.
