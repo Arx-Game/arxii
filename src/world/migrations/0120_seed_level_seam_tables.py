@@ -12,8 +12,10 @@ missing. It touches no row that exists.
 The values are copied as literals from ``world/seeds/modifier_values.py``
 (``seed_level_seam_tables`` and ``seed_anima_cost_multipliers``, with ``_SIZE_FRACTIONS``), so
 the migration reads the same as the seed did when it was written and does not change when the
-seed does. Every number is a placeholder for staff to tune. Not reversible: the reverse does nothing, because a row staff
-may have edited cannot be told apart from one this wrote.
+seed does. Every number is a placeholder for staff to tune. The reverse deletes only what has no
+place before this migration: the baselines of the new lanes and the fractions of the new sizes.
+Rows of the older lanes and tables stay, because a row staff may have edited cannot be told
+apart from one this wrote.
 """
 
 # seed-data-ok: carries the level tables the level shape reads into a database that never ran
