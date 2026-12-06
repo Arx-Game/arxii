@@ -3458,35 +3458,47 @@ def _check_modifier_for_target(
             else 0
         )
         for mod in mods:
-            modifier_value = mod.modifier_value
-            vow_part = 0
-            priced = _priced_sized_modifier(instance, mod.modifier_value, value_table)
-
-            # effective_severity already folds in the stage multiplier, so scaling
-            # by severity and by the stage are mutually exclusive — if/elif, not two
-            # ifs, mirroring get_condition_modifier_total. (Two ifs double-applied
-            # the stage multiplier for a staged, severity-scaled modifier.)
-            if priced is not None:
-                # The level already carries the cast's power and outcome, so a sized
-                # value is never scaled again by severity or stage. #4747: it carries
-                # the caster's vow size step, kept apart as the untapered vow part.
-                modifier_value, vow_part = priced
-            elif mod.scales_with_severity:
-                modifier_value = int(modifier_value * instance.effective_severity)
-            elif instance.current_stage:
-                modifier_value = int(modifier_value * instance.current_stage.severity_multiplier)
-
-            # A card's penalty percent lessens or deepens a penalty and never touches a
-            # bonus; a total of -100 or lower leaves no penalty and never a bonus.
-            modifier_value, vow_part = (
-                -scale_by_percent(-part, penalty_percent) if part < 0 else part
-                for part in (modifier_value, vow_part)
+            modifier_value, vow_part = _scaled_check_modifier(
+                instance, mod, value_table, penalty_percent
             )
-
             result.total_modifier += modifier_value
             result.breakdown.append((instance, modifier_value, vow_part))
 
     return result
+
+
+def _scaled_check_modifier(
+    instance: ConditionInstance,
+    mod: "ConditionCheckModifier",
+    value_table: ValueTable | None,
+    penalty_percent: int,
+) -> tuple[int, int]:
+    """One check-modifier row's value for ``instance`` and its untapered vow part."""
+    modifier_value = mod.modifier_value
+    vow_part = 0
+    priced = _priced_sized_modifier(instance, mod.modifier_value, value_table)
+
+    # effective_severity already folds in the stage multiplier, so scaling
+    # by severity and by the stage are mutually exclusive — if/elif, not two
+    # ifs, mirroring get_condition_modifier_total. (Two ifs double-applied
+    # the stage multiplier for a staged, severity-scaled modifier.)
+    if priced is not None:
+        # The level already carries the cast's power and outcome, so a sized
+        # value is never scaled again by severity or stage. #4747: it carries
+        # the caster's vow size step, kept apart as the untapered vow part.
+        modifier_value, vow_part = priced
+    elif mod.scales_with_severity:
+        modifier_value = int(modifier_value * instance.effective_severity)
+    elif instance.current_stage:
+        modifier_value = int(modifier_value * instance.current_stage.severity_multiplier)
+
+    # A card's penalty percent lessens or deepens a penalty and never touches a
+    # bonus; a total of -100 or lower leaves no penalty and never a bonus.
+    modifier_value, vow_part = (
+        -scale_by_percent(-part, penalty_percent) if part < 0 else part
+        for part in (modifier_value, vow_part)
+    )
+    return modifier_value, vow_part
 
 
 def _instance_check_modifiers(
