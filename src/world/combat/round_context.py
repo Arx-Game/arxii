@@ -180,6 +180,35 @@ def _resist_paid_pull(participant: CombatParticipant, kwargs: dict[str, Any]) ->
         resist_declared_pull(paid_pull, participant.character_sheet)
 
 
+def _named_fury(kwargs: dict[str, Any]) -> tuple[FuryTier | None, Resonance | None]:
+    """The fury tier and resonance a declaration names by id, each None when it names none."""
+    fury_commitment = None
+    fury_commitment_id = kwargs.get("fury_commitment_id")
+    if fury_commitment_id is not None:
+        from world.magic.models import FuryTier  # noqa: PLC0415
+
+        fury_commitment = FuryTier.objects.filter(pk=fury_commitment_id).first()
+
+    fury_resonance = None
+    fury_resonance_id = kwargs.get("fury_resonance_id")
+    if fury_resonance_id is not None:
+        from world.magic.models import Resonance  # noqa: PLC0415
+
+        fury_resonance = Resonance.objects.filter(pk=fury_resonance_id).first()
+    return fury_commitment, fury_resonance
+
+
+def _declared_effort(kwargs: dict[str, Any], existing: CombatRoundAction | None) -> str:
+    """The effort level named, else the existing row's, else Medium."""
+    from world.fatigue.constants import EffortLevel  # noqa: PLC0415
+
+    return (
+        kwargs.get(_EFFORT_LEVEL_KEY)
+        or (existing.effort_level if existing else None)
+        or EffortLevel.MEDIUM
+    )
+
+
 def _named_cast_resonance(resonance_id: Any) -> Resonance | None:
     """The Resonance a cast names by id, None when it names none (#5231).
 
@@ -642,21 +671,8 @@ class CombatRoundContext(RoundContext):
         from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
             DeclarationRefusedError,
         )
-        from world.fatigue.constants import EffortLevel  # noqa: PLC0415
 
-        fury_commitment = None
-        fury_commitment_id = kwargs.get("fury_commitment_id")
-        if fury_commitment_id is not None:
-            from world.magic.models import FuryTier  # noqa: PLC0415
-
-            fury_commitment = FuryTier.objects.filter(pk=fury_commitment_id).first()
-
-        fury_resonance = None
-        fury_resonance_id = kwargs.get("fury_resonance_id")
-        if fury_resonance_id is not None:
-            from world.magic.models import Resonance  # noqa: PLC0415
-
-            fury_resonance = Resonance.objects.filter(pk=fury_resonance_id).first()
+        fury_commitment, fury_resonance = _named_fury(kwargs)
 
         # The resonance the cast is to be worked in (#5231): the web body key and telnet's
         # variant= both arrive as preferred_resonance_id. declare_action refuses one the
@@ -714,11 +730,7 @@ class CombatRoundContext(RoundContext):
                 else None
             )
 
-        effort = (
-            kwargs.get(_EFFORT_LEVEL_KEY)
-            or (existing.effort_level if existing else None)
-            or EffortLevel.MEDIUM
-        )
+        effort = _declared_effort(kwargs, existing)
 
         confirm_soulfray_risk: bool = bool(kwargs.get("confirm_soulfray_risk", False))
         strain_commitment = int(kwargs.get("strain_commitment", 0) or 0)
