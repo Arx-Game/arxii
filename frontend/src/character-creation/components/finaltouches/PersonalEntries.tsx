@@ -129,10 +129,9 @@ export function QuirkSection({
     <>
       <h2 className="section-h">{heading}</h2>
       {entries.map(({ key, quirk }, index) => (
-        <div
-          className="personal-entry"
+        <fieldset
+          className="personal-entry m-0 min-w-0 border-x-0 border-b-0"
           key={key}
-          role="group"
           aria-label={`${words.one} ${index + 1}`}
         >
           <input
@@ -163,7 +162,7 @@ export function QuirkSection({
               Remove
             </button>
           </div>
-        </div>
+        </fieldset>
       ))}
       <p className="ledger-line">
         <button type="button" className="btn-small" onClick={onAdd}>
