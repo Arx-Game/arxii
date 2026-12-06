@@ -2601,8 +2601,6 @@ class CharacterSheetSerializer(serializers.Serializer):
     def to_representation(self, instance: Any) -> dict[str, Any]:
         sheet: CharacterSheet = instance
         request: Request | None = self.context.get("request")
-        from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
         roster_entry = sheet.roster_entry
         user = request.user if request else None
 
@@ -2621,8 +2619,7 @@ class CharacterSheetSerializer(serializers.Serializer):
         # discoveries and sight decide what a mask reveals, and whose audience each tie card
         # takes. Read only when something asks: a mask to a non-privileged viewer, or a tie;
         # a plain face with no ties never reads the viewer's player data.
-        masked = active is not None and active.is_fake_name and not privileged
-        viewer_sheet = resolve_viewer_sheet(request) if masked or tie_sides else None
+        viewer_sheet = _viewer_sheet_if_needed(request, active, privileged, tie_sides)
         display_name, reveal_identity = _resolve_presented_identity(
             sheet, active, user, privileged, viewer_sheet
         )
@@ -2674,7 +2671,6 @@ class CharacterSheetSerializer(serializers.Serializer):
             # Story reads from the presented face's profile (cover identities show their own).
             "story": _build_story(sheet=sheet, bio_profile=bio_profile, privileged=privileged),
             "goals": _build_goals(sheet) if show_goals else [],
-            "quirks": _build_quirks(sheet) if privileged else [],
             # What another viewer may read of the three (#5381): never under a mask or
             # a hidden alt, where the list would name the character behind the face.
             "known_for": (
@@ -2682,8 +2678,6 @@ class CharacterSheetSerializer(serializers.Serializer):
                 if privileged
                 else _build_known_for(sheet, request, identity_revealed=reveal_identity)
             ),
-            # The beats of the life (#4124): the private sheet's, owner and staff only.
-            "beats": _build_beats(sheet) if privileged else [],
             # #3906 — Ties' rail. Standing rides its own tier; covenant roles are
             # public, the way the Titles block beside them has always been, but only
             # for a revealed identity (#4207).
@@ -2710,12 +2704,6 @@ class CharacterSheetSerializer(serializers.Serializer):
             # Worn things are visible things, so this is ungated by tier — only the
             # layer walk decides, and only a covered piece is owner-only.
             "worn": _build_worn(sheet, privileged=privileged),
-            # #4898 — claws, a bite or horns a gift gave them. The sheet's own mechanics,
-            # so owner and staff only; anyone else sees them under Wearing.
-            "natural_weapons": _build_natural_weapons(sheet) if privileged else [],
-            # #4921: how the character was taught to fight, with its skill value. The
-            # sheet's own mechanics, so owner and staff only, like the natural weapons.
-            "combat_style": _build_combat_style(sheet) if privileged else None,
             # Ties' Mentors block. Owner and staff only, like the covenant roles it
             # sits beside.
             "mentors": _build_mentors(sheet, privileged=privileged),
@@ -2729,8 +2717,40 @@ class CharacterSheetSerializer(serializers.Serializer):
             # read the SAME loaded sides, so the block costs one query on a sheet with
             # no ties rather than one per consumer plus their batched reads.
             "ties": _build_ties(tie_sides, viewer_sheet, privileged=privileged),
-            "ties_ap_this_week": _ties_ap_this_week(tie_sides) if privileged else None,
+            **_owner_only_sections(sheet, tie_sides, privileged=privileged),
         }
+
+
+def _viewer_sheet_if_needed(
+    request: Request | None,
+    active: Persona | None,
+    privileged: bool,
+    tie_sides: list[Any],
+) -> CharacterSheet | None:
+    """Who is looking, as which of their own characters (#3957, #4413), read only when
+    something asks: a mask to a non-privileged viewer, or a tie."""
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+
+    masked = active is not None and active.is_fake_name and not privileged
+    return resolve_viewer_sheet(request) if masked or tie_sides else None
+
+
+def _owner_only_sections(
+    sheet: CharacterSheet, tie_sides: list[Any], *, privileged: bool
+) -> dict[str, Any]:
+    """The payload's sections only the owner and staff read, empty for anyone else.
+
+    Beats (#4124), the likes and struggles (#5381), claws, a bite or horns a gift gave them
+    (#4898), how the character was taught to fight with its skill value (#4921) and the
+    weekly AP total of the ties block (#3957).
+    """
+    return {
+        "quirks": _build_quirks(sheet) if privileged else [],
+        "beats": _build_beats(sheet) if privileged else [],
+        "natural_weapons": _build_natural_weapons(sheet) if privileged else [],
+        "combat_style": _build_combat_style(sheet) if privileged else None,
+        "ties_ap_this_week": _ties_ap_this_week(tie_sides) if privileged else None,
+    }
 
 
 def _bonus_and_secret_sections(
