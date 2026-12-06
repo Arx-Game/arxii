@@ -424,6 +424,30 @@ function faceToSave(face: DraftOfficiallyDead): DraftOfficiallyDead | null {
   return face.face_name.trim() ? face : null;
 }
 
+/** The stage's local state as the shape a save compares: what would be sent. */
+interface StageState {
+  quirks: DraftQuirk[];
+  background: string;
+  goals: DraftGoal[];
+  enemy: DraftEnemy | null;
+  intros: DraftIntroductions;
+  face: DraftOfficiallyDead;
+  crime: CrimeDraft;
+  stories: Record<string, string>;
+  orgPicks: Record<string, number | null>;
+  alterEgo: DraftOfficiallyDead;
+  ties: Record<string, DraftTie | null>;
+}
+
+function saveKey(state: StageState): string {
+  return JSON.stringify({
+    ...state,
+    quirks: quirksToSave(state.quirks),
+    goals: goalsToSave(state.goals),
+    stories: storiesToSave(state.stories),
+  });
+}
+
 function announceText(remaining: number): string {
   return remaining < 0 ? `${Math.abs(remaining)} points over.` : `${remaining} points remain.`;
 }
@@ -583,46 +607,35 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     alterEgo,
     ties,
   };
-  const hasChangesRef = useRef(false);
-  useEffect(() => {
-    const current = JSON.stringify({
-      ...payloadRef.current,
-      quirks: quirksToSave(payloadRef.current.quirks),
-      goals: goalsToSave(payloadRef.current.goals),
-      stories: storiesToSave(payloadRef.current.stories),
-    });
-    const server = JSON.stringify({
-      quirks: quirksToSave((draftData.quirks ?? []).map(quirkFromDraft)),
+  // What the server holds, as the stage's own state shape: the draft as it came in, then
+  // each payload a save sent that the server accepted. A save is wanted when the page
+  // differs from this. It is compared at the moment a save runs, never kept as a flag
+  // cleared when a save answers: an edit made while a save was in flight differs from
+  // what that save sent, and a flag cleared by the answer hid it, so the save its blur
+  // asked for found nothing to send and the last edit was never saved.
+  const savedKeyRef = useRef<string | null>(null);
+  if (savedKeyRef.current === null) {
+    savedKeyRef.current = saveKey({
+      quirks: (draftData.quirks ?? []).map(quirkFromDraft),
       background: draftData.background ?? '',
-      goals: goalsToSave((draftData.goals ?? []).map(goalFromDraft)),
+      goals: (draftData.goals ?? []).map(goalFromDraft),
       enemy: draftData.enemy ?? null,
       intros: { ...EMPTY_INTRODUCTIONS, ...(draftData.introductions ?? {}) },
       face: faceFromDraft(draftData.officially_dead),
       crime: crimeFromDraft(draftData.crime),
-      stories: storiesToSave(draftData.prestige_stories ?? {}),
+      stories: draftData.prestige_stories ?? {},
       orgPicks: draftData.organizations ?? {},
       alterEgo: faceFromDraft(draftData.alter_ego),
       ties: draftData.ties ?? {},
     });
-    hasChangesRef.current = current !== server;
-  }, [
-    quirks,
-    background,
-    goals,
-    enemy,
-    intros,
-    face,
-    crime,
-    stories,
-    orgPicks,
-    alterEgo,
-    ties,
-    draftData,
-  ]);
+  }
 
   const save = useCallback<BeforeLeave>(
     async (options) => {
-      if (!hasChangesRef.current) {
+      // The page as it stands now; the refs hold the latest render's values.
+      const sent = payloadRef.current;
+      const sentKey = saveKey(sent);
+      if (sentKey === savedKeyRef.current) {
         // What is on the page is what the server holds, so nothing stands refused.
         showRefusal(null);
         return true;
@@ -639,7 +652,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         orgPicks: o,
         alterEgo: ae,
         ties: t,
-      } = payloadRef.current;
+      } = sent;
       try {
         await updateDraft.mutateAsync({
           draftId: draft.id,
@@ -659,7 +672,8 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
             },
           },
         });
-        hasChangesRef.current = false;
+        // What was sent is now held; an edit made since differs from it and is still owed.
+        savedKeyRef.current = sentKey;
         showRefusal(null);
         return true;
       } catch (error) {
