@@ -59,7 +59,7 @@ The XP for the first goal completed in a calendar month is `QuirkConfig.goal_com
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `CharacterGoal` | One goal a character holds | `character` (CharacterSheet), `title`, `description`, `ordinal` (the goal's number, unique for its character), `points`, `status`, `completed_at`, `updated_at`, and the four visibility columns of `VisibleEntry` (`visibility`, `is_shareable`, `public_reach`, `rumor_secret`) |
-| `GoalJournal` | A journal entry, which awards XP. It is about one goal, or about a like or a struggle (linked from the quirks side, see "One journal" below), or about nothing | `character`, `goal` (CharacterGoal, nullable, SET_NULL), `title`, `content`, `is_public`, `xp_awarded`, `game_week`, `created_at` |
+| `GoalJournal` | A journal entry, which awards XP. It is about one goal, or about a like or a struggle (linked from the quirks side, see "One journal" below), or about nothing | `character`, `goal` (CharacterGoal, nullable, RESTRICT: a goal with entries is never deleted), `title`, `content`, `is_public`, `xp_awarded`, `game_week`, `created_at` |
 | `GoalBonusUsage` | How many goal bonuses a character has used on one server date; what the day's budget is counted from | `character` (CharacterSheet, one-to-one, the row's key), `day`, `used` |
 
 `GoalRevision` (the once-a-week limit) and `GoalInstance` (an unfinished link to a roll) were
@@ -67,6 +67,12 @@ removed by #5381, and so was `CharacterGoal.horizon` with `GoalHorizon` (migrati
 0122: the old unique constraint dropped, each character's goals renumbered 1..n with the
 short term goals first, then the column removed and `goal_ordinal_unique_per_character`
 added).
+
+An active goal holds at least `MIN_ACTIVE_GOAL_POINTS` (1) point, and the table says so
+(`goal_active_holds_points`, migration 0130, after 0128 made any active goal under the
+minimum inactive). A goal with journal entries is never deleted: `GoalJournal.goal` is
+RESTRICT, and `set_character_goals` makes such a goal inactive instead. Deleting a
+character takes the goal and its entries together.
 
 Who can see a goal is the goal's own (#5381, which replaced #4106's "never public";
 ADR-5381-D supersedes that half of ADR-0327). A goal
@@ -262,7 +268,10 @@ goal. A row that sends none of the four keeps the visibility its goal has.
   entries that name no goal, entries about a like or a struggle among them
 - `POST /api/goals/journals/` - Create journal entry (awards 1 XP for the first three entries each game week)
 - `GET /api/goals/journals/public/` - List public journal entries (paginated). A public
-  entry about a like or a struggle is listed here too, with no quirk named
+  entry about a like or a struggle is listed here too, with no quirk named. The list names
+  no goal either (`PublicGoalJournalSerializer` has neither `goal` nor `goal_title`): the
+  entry's text is public because its writer chose that, and the goal it is about keeps its
+  own visibility. The writer's own list (`GET /api/goals/journals/`) carries both.
 - Entries about a like or a struggle are written and read at `/api/quirks/journals/`
   (`docs/systems/quirks.md`)
 

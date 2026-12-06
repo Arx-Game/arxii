@@ -125,7 +125,7 @@ climbed). Legendary, a third public kind above well known, is ruled and not buil
 |---|---|
 | `clean_visibility_choice(data)` | The four keys (`visibility`, `is_shareable`, `public_reach`, `secret_level`) as one checked `VisibilityChoice`. Used by the API, telnet, a draft's save and finalize. Raises `EntryVisibilityError`. |
 | `set_entry_visibility(entry, choice)` | The one writer of the four columns. Saves the entry and keeps its rumor's secret in step. |
-| `sync_rumor_secret(entry)` | Rewrites the rumor's text after the entry was edited. |
+| `sync_rumor_secret(entry)` | Rewrites the rumor's text after the entry was edited, by a player or by staff in the admin (`QuirkAdmin` and `CharacterGoalAdmin` call it from `save_model`). |
 | `retire_entry_secret(entry)` | Lets go of the secret before the entry itself is deleted. |
 | `release_rumor_secret(secret)` | Deletes a let-go secret unless something else stands on it. |
 | `entries_shown_to_others(entries, viewer_sheet=)` | The one read rule for a viewer who is neither the entry's player nor staff. |
@@ -199,7 +199,7 @@ No column holds a weekly total. The total is only ever the sum of the three sour
 | `goal_completion_xp` | 10 | `world.goals.services.complete_goal` |
 | `crashout_fatigue` | 10 | `crashout_fatigue_for`: the flat fatigue a crashout adds, before the crashout lever. |
 | `crashout_dismay` | 2 | `run_crashout`: the points of Dismay a crashout adds, before the bearer's build rate. |
-| `dismay_condition` | empty | `run_crashout`: the `ConditionTemplate` that is Dismay, set by staff. While it is empty a crashout adds no Dismay, and the Required content page lists it (`dismay-condition`). What Dismay does to recovery is content on the condition, read by the fatigue system and never by this app: a modifier effect on each level, on the target `fatigue_regain` / `mental` (25, 50 and 100 percent less mental fatigue regained; Required content row `dismay-slows-mental-regain`; see `fatigue.md`). |
+| `dismay_condition` | empty | (PROTECT: a condition template that is Dismay cannot be deleted) `run_crashout`: the `ConditionTemplate` that is Dismay, set by staff. While it is empty a crashout adds no Dismay, and the Required content page lists it (`dismay-condition`). What Dismay does to recovery is content on the condition, read by the fatigue system and never by this app: a modifier effect on each level, on the target `fatigue_regain` / `mental` (25, 50 and 100 percent less mental fatigue regained; Required content row `dismay-slows-mental-regain`; see `fatigue.md`). |
 | `tagged_check_first_xp` | 3 | `tagged_nomination_awards`: the first step of a character's second nomination award of the week, the one for nominations of tagged rolls. It is 3 as the regular award's first step is (see "Rewards from a tagged check"). |
 | `tagged_development_cap_per_level` | 100 | `tagged_development_weekly_cap`: the most development the cards pay a character in a game week, for each level of the character. |
 
@@ -219,6 +219,11 @@ source's week row is left as it was, so the source stays open, and its next earn
 the character holds fewer than the limit (ruling 41, call 108). A limit that drops below
 what a character holds takes nothing away. Both writers lock the character sheet's row, read
 the counts from the database and write whole values.
+
+A reverie that is paid is told to its player in one private line, `REVERIE_EARNED_LINE`
+("You gain a reverie. 3 of 7."; placeholder wording), through `tell_player` once the
+enclosing transaction commits, so neither caller sends it. Bare `quirk` on telnet ends its
+list with the reveries held (`REVERIES_HELD_LINE`, "Reveries held: 3 of 7.").
 
 The caller decides that something was earned. Two callers exist:
 `world.goals.services.log_goal_progress` asks for the goal source's reverie when an entry
@@ -438,8 +443,11 @@ too, on a record that is never saved. In order:
 3. **The line.** `crashout_line(pool, zone)` is the owner's wording and the only thing the
    player is told: "You become more socially fatigued. <New state>.", with "mentally" for
    the mental pool and the fatigue zone's own name (`FatigueZone`: Fresh, Strained, Tired,
-   Overexerted, Exhausted) as the new state. It is sent whether or not the zone changed,
-   and only when fatigue was added. It goes through `tell_player`
+   Overexerted, Exhausted) as the new state. It is sent whether or not the zone changed.
+   A crashout that added no fatigue (a card at -100% on `crashout/fatigue_percent`) still
+   builds Dismay and the card's conditions, and no condition tells its bearer when it is
+   applied, so the player is sent the second sentence alone (`CRASHOUT_STATE_LINE`,
+   "Fresh."). It goes through `tell_player`
    (`world/magic/services/gain_fatigue.py`): a SYSTEM narrative message with one
    delivery, to the roller's character sheet, pushed to that character's own sessions
    once the roll's transaction commits and kept for a player who is not connected. No
@@ -624,7 +632,7 @@ costs nothing.
 
 | Reader | The tags | "A reverie was spent" |
 |---|---|---|
-| The record's own player | Yes, and `tagged_check_id` to annotate | Yes |
+| The record's own player (the viewer's active character, `viewer.sheet`; with none, any sheet the account plays) | Yes, and `tagged_check_id` to annotate | Yes |
 | Staff | Yes | Yes |
 | The scene's GM (`Scene.is_gm`, never a scene owner) | No | Yes |
 | Any other player, the entry public or not | No | No |

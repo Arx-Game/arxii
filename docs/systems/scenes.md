@@ -381,7 +381,9 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   - **The attempt phrase** is `ActionTemplate.attempt_phrase`, one staff-written field with
     the target placed in it (`intimidate {target}`, `flirt with {target}`,
     `calm {target} down`; `{they}`, `{them}` and `{their}` give the target's pronouns, the
-    neutral ones behind a mask). `ActionTemplate.clean` refuses an unknown placeholder and a
+    neutral ones unless the reader may see who is behind the face the target presents,
+    `identity_revealed_to_viewer`: a mask or a named alternate identity whose link stays
+    hidden reads neutral). `ActionTemplate.clean` refuses an unknown placeholder and a
     phrase with no `{target}`. A blank phrase reads as the action's name in lower case
     followed by the target. `actions/attempt_phrases.py` holds the rules. The seeder writes a
     starting phrase on a new row only; an existing row's phrase is staff's.

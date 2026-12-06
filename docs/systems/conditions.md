@@ -269,7 +269,6 @@ from world.conditions.services import (
     get_condition_penalty_percent_modifier,    # How hard its check penalties land on the character
     get_condition_control_percent_modifier,    # Control loss rate; no rule reads it yet
     severity_at_build_rate,        # The build rate arithmetic: (amount, percent) -> amount gained
-    scaled_check_penalty,          # The penalty arithmetic: (value, percent) -> value
     has_condition_property,        # Does an active condition (or its current stage) carry a named Property
     set_stage_from_severity,       # Put an instance at the stage its severity reached, after a first application (#5381)
 
@@ -342,12 +341,14 @@ returns a result that adds nothing (`_handle_soulfray_accumulation`), and a cras
 (`world.quirks.check_context.run_crashout`) builds the next condition.
 
 A caller that sets the severity to an exact value worked out elsewhere passes
-`apply_build_rate=False` to `apply_condition` or `advance_condition_severity`. No caller
-passes it today. The callers that move a condition toward a value held in another
-counter (hunger, sunlight, a place's stage, the corruption condition, a covenant rite's
-buff, a compulsion) are scaled like every other, which changes nothing until staff give
-one of those conditions a build rate lever; a lever there would make the condition
-overshoot the value it mirrors. Severity written without those three functions is not
+`apply_build_rate=False` to `apply_condition` or `advance_condition_severity`. The callers
+that move a condition to a value held in another counter pass it: hunger (Ravenous,
+`magic/services/appetites.py`), sunlight (`species/services.py`), a place's stage
+(`magic/services/place_conditions.py`), a compulsion's stage (`magic/services/impulses.py`)
+and a stage's on-entry aftermath condition (`on_entry_assocs`). A lever on one of
+those conditions would otherwise make it overshoot, or never reach, the value it mirrors.
+A gain that is an amount to add (a crashout's Dismay, a drink's dose, harm, a helper's
+backlash, the corruption condition, a covenant rite's buff) is scaled like every other. Severity written without those three functions is not
 scaled: the first corruption instance and the Soul Tether Active instance (created
 directly), Frailty's later growth with age (`world/vitals/aging.py`; its first
 application goes through `apply_condition` and is scaled), and each step of a fall
@@ -368,7 +369,8 @@ as a gain does, with no advancement resist; a move to no stage fires
 threshold moves by time and is left alone. `apply_condition` itself is unchanged.
 
 **Penalty.** `_check_modifier_for_target` scales each check penalty a condition gives its
-bearer by the bearer's penalty percent for that condition (`scaled_check_penalty`): -50
+bearer by the bearer's penalty percent for that condition (`world.mechanics.levers.scale_by_percent`
+applied to the size of the penalty): -50
 halves it, +100 doubles it, and -100 or lower leaves none. A bonus the condition gives is
 never scaled and a penalty never turns into a bonus. The roll's breakdown shows the
 scaled number. The percent is read once per condition instance, and only for an instance

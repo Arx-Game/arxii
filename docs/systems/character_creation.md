@@ -274,7 +274,10 @@ and 5; stored value `personality`) is the chapter of the one grid of personality
 Final Touches. It replaced two chapters: `actors_sheet`, whose lines hung off one of the
 three Actor's Sheet questions through `DistinctionOffer.prompt` (`ActorSheetPrompt`,
 #3709), and `identity`, the Identity stage's Personality block (#5255). Both are gone,
-with the column and the enum; the offers endpoint answers 400 to either old value. The
+with the column and the enum; the offers endpoint answers 400 to either old value. A line
+still stored under either (staff may have authored one before the deploy) is moved to
+`personality` by migration 0129 where its card has no personality line, and is otherwise
+skipped by the readers (`offer_chapter_or_none`, logged once), never raised on. The
 chapter is its own opener, as Identity's was: a line there sets no opener field
 (`DistinctionOffer.chapter_opener_fields` is empty and `clean()` refuses any), every
 active line shows to every draft, and its `opener_label` is the chapter's own name.
