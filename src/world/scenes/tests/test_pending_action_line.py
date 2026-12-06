@@ -17,6 +17,7 @@ from unittest.mock import patch
 import uuid
 
 from django.core.exceptions import ValidationError
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -30,7 +31,7 @@ from world.scenes.action_constants import (
     ConsentDecision,
 )
 from world.scenes.action_services import create_action_request, respond_to_action_request
-from world.scenes.constants import InteractionMode, ScenePrivacyMode
+from world.scenes.constants import InteractionMode, PersonaType, ScenePrivacyMode
 from world.scenes.factories import (
     InteractionFactory,
     PersonaFactory,
@@ -207,6 +208,32 @@ class PendingActionLineTests(_SceneWithAnAction):
 
         staff = AccountFactory(is_staff=True)
         assert self.target.name in self._row(staff)["pending_actions"][0]["target_name"]
+
+    @tag("regression")
+    def test_a_reader_who_cannot_see_behind_an_alternate_identity_reads_neutral_pronouns(
+        self,
+    ) -> None:
+        """Regression for #5381. A named alternate identity keeps its link to the real
+        character hidden, so a reader outside it reads neutral pronouns, as behind a mask.
+        The character's own player reads the real ones."""
+        alternate = PersonaFactory(
+            character_sheet=self.target_sheet,
+            persona_type=PersonaType.ESTABLISHED,
+            name="Brother Tuck",
+        )
+        self.target_sheet.active_persona = alternate
+        self.target_sheet.pronoun_possessive = "his"
+        self.target_sheet.save(update_fields=["active_persona", "pronoun_possessive"])
+        self.template.attempt_phrase = "talk {target} out of {their} rage"
+        self.template.save(update_fields=["attempt_phrase"])
+        self._request(target=alternate)
+
+        assert self._lines(self.bystander) == [
+            f"{self.actor.name} is trying to talk Brother Tuck out of their rage."
+        ]
+        assert self._lines(self.target_account) == [
+            f"{self.actor.name} is trying to talk Brother Tuck out of his rage."
+        ]
 
     def test_a_reader_who_is_not_signed_in_reads_no_line(self) -> None:
         self._request()

@@ -683,13 +683,29 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
         builder writes the line a reader of the interaction sees; a request is sent only
         to its initiator and its target, so both are named by the request's own personas.
         Blank for a request with no action template or no target (a cast, an area action).
+        The target's pronouns are the ones the reader may read: the initiator's player reads
+        them as the initiator, anyone else this serializer is shown to as the target.
         """
         from world.scenes.pending_actions import attempt_line  # noqa: PLC0415
 
         if obj.action_template_id is None or obj.target_persona_id is None:
             return ""
+        request = self.context.get("request")
+        user = request.user if request is not None else None
+        viewer_sheet = None
+        if user is not None and user.is_authenticated:
+            reader = (
+                obj.initiator_persona
+                if _initiator_player_id(self.context, obj) == user.pk
+                else obj.target_persona
+            )
+            viewer_sheet = reader.character_sheet
         return attempt_line(
-            obj, actor_name=obj.initiator_persona.name, target_name=obj.target_persona.name
+            obj,
+            actor_name=obj.initiator_persona.name,
+            target_name=obj.target_persona.name,
+            viewer_sheet=viewer_sheet,
+            is_staff=bool(user is not None and user.is_staff),
         )
 
     @extend_schema_field(CheckCardSerializer(allow_null=True))

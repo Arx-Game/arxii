@@ -31,9 +31,12 @@ Rules, each a leak the line must not open:
   interaction for the line to ride.
 - The target is named as the viewer knows them (``shown_names``, the naming an act mark's
   label uses), so a mask the viewer has not seen through stays a mask, and the target's
-  pronouns are the neutral ones behind a mask. The actor is named as the row names its
-  writer for this viewer. The room-wide live frame has no viewer and carries no line;
-  ``notify_request_interaction_changed`` makes each page read the row again.
+  pronouns are the neutral ones unless the viewer may see who is behind the face the target
+  presents (``identity_revealed_to_viewer``, the rule for every identity-linked word), so a
+  named alternate identity whose link stays hidden is neutral too. The actor is named as
+  the row names its writer for this viewer. The room-wide live frame has no viewer and
+  carries no line; ``notify_request_interaction_changed`` makes each page read the row
+  again.
 """
 
 from __future__ import annotations
@@ -52,9 +55,11 @@ from actions.attempt_phrases import (
 from world.scenes.action_constants import ACTION_AIM_MAX_LENGTH, ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.models import Interaction
+from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.types import PendingActionPayload
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
     from world.magic.services.pose_marks import PoseViewer
     from world.scenes.models import Persona, Scene
 
@@ -107,20 +112,37 @@ def source_interaction_for(
     return interaction
 
 
-def target_pronouns(action_request: SceneActionRequest) -> TargetPronouns:
-    """The target's pronouns as the line may use them.
+def target_pronouns(
+    action_request: SceneActionRequest,
+    *,
+    viewer_sheet: CharacterSheet | None,
+    is_staff: bool = False,
+) -> TargetPronouns:
+    """The target's pronouns as ``viewer_sheet`` may read them.
 
-    The neutral set behind a mask (a persona with a made-up name): the true character's
-    pronouns would say something the mask does not.
+    The true character's pronouns only when the viewer may see who is behind the face the
+    target presents now (``identity_revealed_to_viewer``: their own face, staff, the primary
+    public face, a mask they have seen through). Behind a mask, and behind a named alternate
+    identity whose link to the primary stays hidden, they are the neutral set: the true
+    character's pronouns would say something that face does not.
     """
     persona = action_request.target_persona
-    if persona is None or persona.is_fake_name:
+    if persona is None:
         return NEUTRAL_PRONOUNS
     sheet = persona.character_sheet
+    face = sheet.active_persona if sheet.active_persona_id else persona
+    if not identity_revealed_to_viewer(face, viewer_sheet=viewer_sheet, is_staff=is_staff):
+        return NEUTRAL_PRONOUNS
     return pronouns_from(sheet.pronoun_subject, sheet.pronoun_object, sheet.pronoun_possessive)
 
 
-def attempt_text(action_request: SceneActionRequest, *, target_name: str) -> str:
+def attempt_text(
+    action_request: SceneActionRequest,
+    *,
+    target_name: str,
+    viewer_sheet: CharacterSheet | None,
+    is_staff: bool = False,
+) -> str:
     """The act, the target and the aim: "seduce Ser Aldric into leaving with her".
 
     Nothing else of the request is read here, and nothing else may be added.
@@ -130,7 +152,7 @@ def attempt_text(action_request: SceneActionRequest, *, target_name: str) -> str
         template.attempt_phrase,
         action_name=template.name,
         target_name=target_name,
-        pronouns=target_pronouns(action_request),
+        pronouns=target_pronouns(action_request, viewer_sheet=viewer_sheet, is_staff=is_staff),
     )
     aim = action_request.aim.strip()
     return f"{attempt} {aim}" if aim else attempt
@@ -143,24 +165,41 @@ def _sentence(pattern: str, **parts: str) -> str:
     return body if body.endswith(_SENTENCE_ENDINGS) else line
 
 
-def attempt_line(action_request: SceneActionRequest, *, actor_name: str, target_name: str) -> str:
+def attempt_line(
+    action_request: SceneActionRequest,
+    *,
+    actor_name: str,
+    target_name: str,
+    viewer_sheet: CharacterSheet | None,
+    is_staff: bool = False,
+) -> str:
     """The sentence a reader of the interaction is shown."""
     return _sentence(
         ATTEMPT_LINE,
         actor=actor_name,
-        attempt=attempt_text(action_request, target_name=target_name),
+        attempt=attempt_text(
+            action_request,
+            target_name=target_name,
+            viewer_sheet=viewer_sheet,
+            is_staff=is_staff,
+        ),
     )
 
 
 def own_attempt_line(action_request: SceneActionRequest) -> str:
     """What the initiator is told when the request opens: "You try to calm Hobb down."
 
-    The initiator named the target themselves, so it reads by the target persona's name.
+    The initiator named the target themselves, so it reads by the target persona's name
+    and the pronouns are the ones the initiator may read (``target_pronouns``).
     """
     target = action_request.target_persona
     return _sentence(
         OWN_ATTEMPT_LINE,
-        attempt=attempt_text(action_request, target_name=target.name),
+        attempt=attempt_text(
+            action_request,
+            target_name=target.name,
+            viewer_sheet=action_request.initiator_persona.character_sheet,
+        ),
     )
 
 
@@ -219,7 +258,13 @@ def pending_actions_payload(
             PendingActionPayload(
                 action_name=row.action_template.name,
                 target_name=target_name,
-                line=attempt_line(row, actor_name=actor_name, target_name=target_name),
+                line=attempt_line(
+                    row,
+                    actor_name=actor_name,
+                    target_name=target_name,
+                    viewer_sheet=viewer.sheet,
+                    is_staff=viewer.is_staff,
+                ),
             )
         )
     return payload
