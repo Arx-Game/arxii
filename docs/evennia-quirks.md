@@ -27,6 +27,16 @@ below). `core_management.tests.test_command_resolution` is the standing guard.
 
 **Details**: See `core_management/CLAUDE.md` for full technical documentation of the solution.
 
+### A help text or choices edit needs no migration (#5415, ADR-5415)
+
+Stock Django writes an `AlterField` for any change to a field's definition. Ours does
+not: an edit that changes only `help_text`, `verbose_name`, `choices`, `validators`,
+`error_messages` or `limit_choices_to` writes no migration, because the database stores
+none of them. `makemigrations` reports "No changes detected" after such an edit, and
+the `check-migrations` hook and CI's drift check agree with it. Do not write the
+`AlterField` by hand. Every other field edit still needs its migration, `related_name`
+and `on_delete` included. `core_management/CLAUDE.md` has the detail.
+
 ### makemigrations in a fresh worktree (no local dev DB)
 
 `arx manage makemigrations <app>` can fail in a freshly created worktree: the

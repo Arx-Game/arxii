@@ -20,6 +20,7 @@ from django.urls import reverse
 from actions.constants import ActionTargetType
 from actions.models import ActionEnhancement
 from evennia_extensions.factories import RoomProfileFactory
+from integration_tests.harness import AdminJourneyCase, untouched_fields, untouched_post
 from integration_tests.test_cast_resonance_journeys import _author_a_tier_one_pull, _strand_on
 from integration_tests.test_charged_rooms_journeys import (
     BREAK_FREE_SPENT,
@@ -43,7 +44,6 @@ from integration_tests.test_charged_rooms_journeys import (
     resisted,
 )
 from integration_tests.test_losing_control_journeys import _CompelledMira
-from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase, _filled
 from world.checks.factories import create_social_action_templates
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
@@ -882,7 +882,7 @@ class AConditionSheDoesNotKnowOf(_AbyssalPlace):
 # Staff pages ------------------------------------------------------------------------------
 
 
-class StaffPagesRefuse(_PlaceWorld, RefusedAdminSaveCase):
+class StaffPagesRefuse(_PlaceWorld, AdminJourneyCase):
     PLACE_FIELDS: ClassVar[tuple[str, str]] = ("place_condition_id", "fortified_condition_id")
 
     def setUp(self) -> None:
@@ -960,17 +960,14 @@ class StaffPagesRefuse(_PlaceWorld, RefusedAdminSaveCase):
 
         def save_granting(condition):
             page = self.client.get(url)
-            data = _filled(page.context["adminform"].form)
+            data = untouched_post(page)
             for inline in page.context["inline_admin_formsets"]:
                 formset = inline.formset
-                data.update(_filled(formset.management_form))
-                for form in formset.forms:
-                    data.update(_filled(form))
                 if formset.model is not TechniqueAppliedCondition:
                     continue
                 index = len(formset.forms)
                 data[f"{formset.prefix}-TOTAL_FORMS"] = str(index + 1)
-                for name, value in _filled(formset.empty_form).items():
+                for name, value in untouched_fields(formset.empty_form).items():
                     data[name.replace("__prefix__", str(index))] = value
                 data[f"{formset.prefix}-{index}-condition"] = str(condition.pk)
             return self.client.post(url, data)

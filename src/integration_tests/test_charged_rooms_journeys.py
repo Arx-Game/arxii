@@ -45,7 +45,7 @@ from flows.constants import EventName
 from flows.consts import FlowActionChoices
 from flows.factories import FlowDefinitionFactory, FlowStepDefinitionFactory
 from flows.models import Trigger
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from integration_tests.test_blinking_journeys import _TheCellar as _HedgedCellar
 from integration_tests.test_cast_resonance_journeys import (
     _author_a_tier_one_pull,
@@ -55,7 +55,6 @@ from integration_tests.test_cast_resonance_journeys import (
     _strand_on,
 )
 from integration_tests.test_dodging_journeys import RecordingRoll, _TheCellar
-from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase
 from integration_tests.test_thrown_and_enchanted_strike_journeys import _ThrowingField
 from typeclasses.characters import Character as PlayedCharacter
 from world.battles.constants import BattleActionKind, BattleSideRole
@@ -2636,7 +2635,7 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
         )
 
 
-class StaffForms(_PlaceWorld, RefusedAdminSaveCase):
+class StaffForms(_PlaceWorld, AdminJourneyCase):
     """Verification 10: the pairing form refuses a condition a place cannot lay."""
 
     def setUp(self) -> None:

@@ -17,12 +17,11 @@ staff read back is what the row does, never free prose.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils.html import escape
 
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_fields
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionTemplateFactory,
@@ -136,45 +135,29 @@ class VowAddedEffectSummaryTests(TestCase):
         )
 
 
-def _filled(bound_fields) -> dict[str, str]:
-    """What a browser posts for these bound fields untouched; unchecked boxes are left out."""
-    data: dict[str, str] = {}
-    for bound in bound_fields:
-        value = bound.value()
-        if isinstance(value, bool):
-            if value:
-                data[bound.html_name] = "on"
-        else:
-            data[bound.html_name] = "" if value is None else str(value)
-    return data
-
-
 class StaffAuthorVowAddedEffectsInAdmin(JourneyCase):
     """Staff add, read and refuse vow added effects in plain admin."""
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.role = CovenantRoleFactory()
 
     def add_post(self, inline: str | None = None, row: dict[str, object] | None = None, **header):
         """The add form's post, with one inline row filled in when asked for."""
         page = self.client.get(reverse("admin:arxii_vowaddedeffect_add"))
         self.assertEqual(page.status_code, 200)
-        data = _filled(page.context["adminform"].form)
+        data = untouched_fields(page.context["adminform"].form)
         data.update({"covenant_role": str(self.role.pk), "function": TechniqueFunction.HOLD})
         data.update({key: str(value) for key, value in HEADER_DEFAULTS.items()})
         data.update({key: str(value) for key, value in header.items()})
         for inline_formset in page.context["inline_admin_formsets"]:
             formset = inline_formset.formset
-            data.update(_filled(formset.management_form))
+            data.update(untouched_fields(formset.management_form))
             if formset.prefix != inline:
                 continue
             data[f"{formset.prefix}-TOTAL_FORMS"] = "1"
-            prefilled = _filled(formset.empty_form)
+            prefilled = untouched_fields(formset.empty_form)
             for name, value in prefilled.items():
                 data[name.replace("__prefix__", "0")] = value
             for name, value in (row or {}).items():

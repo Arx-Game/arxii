@@ -40,7 +40,6 @@ Hobb no text line in this harness, so there is no narration to pin here.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from actions.constants import ActionBackend, ActionTargetType
@@ -311,10 +310,7 @@ class TheSoakInputOnTheEffectAdminPage(_WolfFangField):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.distinction = DistinctionFactory(name="Plate-breaker", slug="plate-breaker")
 
     def save_effect(self, target):

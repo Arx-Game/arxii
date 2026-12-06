@@ -21,17 +21,15 @@ Expected values are the rows built here, not anything the code computes.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.test import tag
 from django.urls import reverse
 
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_post
 from integration_tests.test_audere_control_journeys import (
     SPARK_INTENSITY,
     TEARING_SEVERITY,
     _HighControlOpensAudere,
 )
-from integration_tests.test_refused_admin_saves_journeys import _filled
 from integration_tests.test_surge_rolls_journeys import (
     BOND_DEPTH,
     PARTIAL_INTENSITY,
@@ -96,22 +94,12 @@ DESIGNATION_KEYS = (
 class _StaffRenameRows:
     """Staff signed in to the admin, renaming a row through its change form."""
 
-    def sign_in_staff(self) -> None:
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
-
     def rename(self, admin_name: str, pk: int, new_name: str) -> None:
         """Post the change form at ``admin:arxii_<admin_name>_change`` with a new name."""
         url = reverse(f"admin:arxii_{admin_name}_change", args=[pk])
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
-        data = _filled(page.context["adminform"].form)
-        for inline in page.context["inline_admin_formsets"]:
-            data.update(_filled(inline.formset.management_form))
-            for form in inline.formset.forms:
-                data.update(_filled(form))
+        data = untouched_post(page)
         data["name"] = new_name
         saved = self.client.post(url, data)
         self.assertEqual(saved.status_code, 302, saved.context and saved.context.get("errors"))

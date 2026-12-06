@@ -27,12 +27,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.urls import reverse
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_post
 from integration_tests.test_holding_the_line_journeys import (
     GRACE_HEALTH,
     GRACE_SWING,
@@ -71,35 +70,12 @@ if TYPE_CHECKING:
 BRUTE = "Hired Brute"
 
 
-def _posted(page) -> dict[str, str | list[str]]:
-    """What a browser posts for the change form and its inlines, every field untouched."""
-    bound_forms = [page.context["adminform"].form]
-    for inline in page.context["inline_admin_formsets"]:
-        bound_forms.append(inline.formset.management_form)
-        bound_forms.extend(inline.formset.forms)
-    data: dict[str, str | list[str]] = {}
-    for form in bound_forms:
-        for bound in form:
-            value = bound.value()
-            if isinstance(value, bool):
-                if value:
-                    data[bound.html_name] = "on"
-            elif isinstance(value, (list, tuple)):
-                data[bound.html_name] = [str(item) for item in value]
-            else:
-                data[bound.html_name] = "" if value is None else str(value)
-    return data
-
-
 class AuthoringAReactiveLine(JourneyCase):
     """Staff write a guard line on a condition's own admin page."""
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.guard = ConditionTemplateFactory(name="Bodyguard's Oath", source_guards_bearer=True)
         self.url = reverse("admin:arxii_conditiontemplate_change", args=[self.guard.pk])
 
@@ -107,7 +83,7 @@ class AuthoringAReactiveLine(JourneyCase):
         page = self.client.get(self.url)
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "guard_narration")
-        data = _posted(page)
+        data = untouched_post(page)
         data["guard_narration"] = line
         return self.client.post(self.url, data)
 
@@ -172,7 +148,7 @@ class _TheYardWatched(_TheYard):
     def assertNotInRoomFeed(self, line: str, since: int) -> None:  # noqa: N802
         """``line`` is in no OUTCOME row since ``since`` and Dara was never pushed it."""
         self.assertNotIn(line, self._lines_since(since))
-        self.assertFalse(any(line in row for row in self.mailbox(self.dara).rows))
+        self.assertNotShownRow(self.dara, line)
 
 
 class StrikeBackIsNarrated(_TheYardWatched):
@@ -526,4 +502,4 @@ class SpentIsNarrated(_TheYardWatched):
         self.assertNotIn(line, self._lines_since(mark))
         self.assertShownRow(self.dara, line)
         self.assertShownRow(self.cassian, line)
-        self.assertFalse(any(line in row for row in self.mailbox(self.brenna).rows))
+        self.assertNotShownRow(self.brenna, line)

@@ -50,12 +50,20 @@ reading where the maintainer's words should be. The first session run this way
    Write one short scene of a character going through the whole design in play,
    then list only what *you* inferred or filled in. Those few items are all they
    need to check.
-7. **End with a pitch.** Spin what was decided into why it is compelling: the play
+7. **Have the gaps looked for.** Once the rules have settled, dispatch
+   `design-gap-reviewer` (`tools/agents/design-gap-reviewer.md`) with the
+   transcript path, the extracted rules, your inferences, the open items and code
+   pointers. It runs on Opus; pass `model: fable` only for a design the maintainer
+   calls very important. Check each finding against the code yourself. Settle what the rules
+   already answer, and bring the real choices back into the loop as prompts, one
+   or two at a time. Do this once, and again only if a later ruling changes the
+   design much.
+8. **End with a pitch.** Spin what was decided into why it is compelling: the play
    moment, what it lets a player or GM do, how it makes narrative play richer, how
    often it comes up, what it costs, and the strongest case against. Give no
    verdict of your own; the maintainer decides. A case against may come from a
    critic agent. If the pitch does not grab them, more work is needed.
-8. **File from the session.** When the maintainer agrees, write the issue (or
+9. **File from the session.** When the maintainer agrees, write the issue (or
    update the existing one): the rules grouped in collapsed sections with the maintainer's
    quotes, a separate section for the inferences the maintainer agreed to, ideas the maintainer floated
    that are not rules, and the discovery marker with `state=complete`. Redact

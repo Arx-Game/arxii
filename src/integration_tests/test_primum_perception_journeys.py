@@ -227,7 +227,7 @@ class BeingToldWhatSheSenses(_Magesight):
     def assertOnlyMiraReads(self, line: str, told: str) -> None:  # noqa: N802
         self.assertIn(line, told)
         self.assertNotIn(line, self.said(self.tomas))
-        self.assertFalse(any(line in row for row in self.mailbox(self.tomas).rows))
+        self.assertNotShownRow(self.tomas, line)
 
     @tag("regression")
     def test_a_web_cast_tells_the_caster_alone_what_she_senses(self) -> None:

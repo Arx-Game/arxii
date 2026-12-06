@@ -244,6 +244,9 @@ is closed.
 ## Checklist
 
 - [ ] Read every operation in the generated file
+- [ ] No `AlterField` that changes only `help_text`, `verbose_name`, `choices`, `validators`,
+      `error_messages` or `limit_choices_to`. `makemigrations` no longer writes one (ADR-5415),
+      so it was written by hand or by a stock autodetector: delete it
 - [ ] No `RunPython`/`RunSQL` sharing a migration with a schema operation
 - [ ] No CHECK constraint pairing a column added nullable in this migration with an old one
 - [ ] Backfill (if any) carries real per-row information, verified against the dump

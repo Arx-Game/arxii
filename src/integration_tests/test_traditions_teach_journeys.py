@@ -28,7 +28,6 @@ Names are invented.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -275,10 +274,7 @@ class StaffSavingACourse(_TeachingCase):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.check = CheckTypeFactory(name="Study a magical skill")
 
     def course_on(self, tradition: Tradition | None) -> NPCServiceOffer:
@@ -680,10 +676,7 @@ class StaffChoosingWhatATraditionTeaches(_TeachingCase):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         # The Ashen Court's list starts empty: staff have not ticked anything on it yet.
         self.ashen.taught_skills.clear()
         self.reflection = self.skills["Reflection"]

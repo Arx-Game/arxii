@@ -23,6 +23,7 @@ from django.core.management.commands.migrate import Command as MigrateCommand
 from django.db import connections
 from django.db.migrations.recorder import MigrationRecorder
 
+from core_management.migration_autodetector import SchemaAutodetector
 from core_management.migration_generations import (
     APP_LABEL,
     GENERATIONS_PATH,
@@ -33,6 +34,10 @@ from core_management.migration_generations import (
 
 class Command(MigrateCommand):
     GENERATION_GUARD_BYPASS_ENV: ClassVar[str] = "ARX_SKIP_GENERATION_GUARD"
+
+    # ``migrate`` warns when models have changes no migration records. It asks the same
+    # class ``makemigrations`` does, so a help text edit raises no warning (ADR-5415).
+    autodetector = SchemaAutodetector
 
     def handle(self, *args: Any, **options: Any) -> Any:
         if not os.environ.get(self.GENERATION_GUARD_BYPASS_ENV) and GENERATIONS_PATH.exists():

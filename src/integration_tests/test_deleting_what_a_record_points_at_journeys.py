@@ -22,7 +22,6 @@ production database does.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.db.models import ProtectedError
 from django.test import tag
 from django.urls import reverse
@@ -53,10 +52,7 @@ from world.scenes.models import Interaction
 
 
 def _staff_client(case: JourneyCase):
-    staff = get_user_model().objects.create_user(
-        username="warden", password="pw", is_staff=True, is_superuser=True
-    )
-    case.client.force_login(staff)
+    case.sign_in_staff()
     return case.client
 
 

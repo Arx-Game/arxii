@@ -22,7 +22,6 @@ holder's level; every other kind takes flat amounts only.
 
 from __future__ import annotations
 
-from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.urls import reverse
 
@@ -158,10 +157,7 @@ class SizesOnTheEffectAdminPage(_ChargeField):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.distinction = DistinctionFactory(name="Trampler")
 
     def save_effect(self, target: ModifierTarget, size: int):

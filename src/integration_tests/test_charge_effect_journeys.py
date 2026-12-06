@@ -21,7 +21,6 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from actions.factories import ActionTemplateFactory
@@ -302,10 +301,7 @@ class ChargeReadsTheCatalog(_ChargeField):
         self.assertEqual(damage, 0)
 
     def test_edited_base_value_is_used(self) -> None:
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         row = get_maneuver_effect(ManeuverEffectKey.CHARGE_DAMAGE)
 
         response = self.client.post(

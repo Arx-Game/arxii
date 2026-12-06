@@ -39,6 +39,8 @@ from django_linear_migrations.management.commands.makemigrations import (
     Command as BaseCommand,
 )
 
+from core_management.migration_autodetector import SchemaAutodetector
+
 logger = logging.getLogger(__name__)
 
 
@@ -74,6 +76,10 @@ def _resolved_dependency(
 
 class Command(BaseCommand):
     """Override makemigrations to default to our custom apps only."""
+
+    # A help text or choices edit writes no migration (ADR-5415). ``migrate`` and
+    # ``tools/check_migrations.py`` use this same class, so the three cannot disagree.
+    autodetector = SchemaAutodetector
 
     # Apps that we should exclude from migrations (Evennia + common third-party)
     EXCLUDED_APPS: ClassVar[set[str]] = {

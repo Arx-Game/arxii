@@ -25,8 +25,7 @@ from django.urls import reverse
 from evennia.objects.models import ObjectDB
 from rest_framework import status
 
-from integration_tests.harness import JourneyCase
-from integration_tests.test_refused_admin_saves_journeys import RefusedAdminSaveCase
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
@@ -555,7 +554,7 @@ class ABlockedRevertDoesNotStopTheFightEnding(_AudereSelfJourney):
         )
 
 
-class StaffAuthorTheAudereSelfInTheAdmin(RefusedAdminSaveCase):
+class StaffAuthorTheAudereSelfInTheAdmin(AdminJourneyCase):
     """Staff give a character's alternate self its ultimates and set how it ends, on the
     stock admin page."""
 

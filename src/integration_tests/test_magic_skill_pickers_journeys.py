@@ -25,7 +25,6 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.admin.widgets import RelatedFieldWidgetWrapper
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.forms.widgets import MultiWidget, SelectMultiple
 from django.urls import reverse
@@ -138,10 +137,7 @@ class StaffSetAMagicSkillInAdmin(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
         self.thaumaturgy = _magic_skill("Thaumaturgy")
         self.persuasion = SkillFactory(name="Persuasion", category=TraitCategory.SOCIAL)
         # A combat style's own skill is a Magic skill no picker offers (#4921), so every
@@ -502,10 +498,7 @@ class StaffSeeWhichCheckTypesWeightAMagicSkill(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="warden", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff()
 
     def test_the_row_lists_the_check_types_and_links_to_them(self) -> None:
         occult = _magic_skill("Occult Theory")

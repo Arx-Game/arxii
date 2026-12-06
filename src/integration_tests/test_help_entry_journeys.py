@@ -13,7 +13,7 @@ from evennia.help.models import HelpEntry
 from evennia.utils.create import create_help_entry
 from rest_framework import status
 
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_post
 from world.help.constants import HelpTextField
 from world.help.models import HelpHoverText, HelpTextVersion
 
@@ -404,30 +404,6 @@ class EditingCopyInPlaceTests(HelpEntryCase):
         self.save_copy("heritage_intro", "The first wording.")
         row = CGExplanation.objects.get(key="heritage_intro")
         self.assertEqual(row.written_by.name, "warden")
-
-
-def untouched_post(page) -> dict[str, str | list[str]]:
-    """What a browser posts for an admin form page with nothing edited."""
-
-    def filled(bound_fields) -> dict[str, str | list[str]]:
-        data: dict[str, str | list[str]] = {}
-        for bound in bound_fields:
-            value = bound.value()
-            if isinstance(value, bool):
-                if value:
-                    data[bound.html_name] = "on"
-            elif isinstance(value, (list, tuple)):
-                data[bound.html_name] = [str(item) for item in value]
-            else:
-                data[bound.html_name] = "" if value is None else str(value)
-        return data
-
-    data = filled(page.context["adminform"].form)
-    for inline in page.context["inline_admin_formsets"]:
-        data.update(filled(inline.formset.management_form))
-        for form in inline.formset.forms:
-            data.update(filled(form))
-    return data
 
 
 class AdminPageTests(HelpEntryCase):

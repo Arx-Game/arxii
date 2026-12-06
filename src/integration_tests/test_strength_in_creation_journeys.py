@@ -26,8 +26,7 @@ from evennia.objects.models import ObjectDB
 from rest_framework import status
 
 from evennia_extensions.factories import AccountFactory
-from integration_tests.harness import JourneyCase
-from integration_tests.test_mending_a_wound_journeys import _filled
+from integration_tests.harness import JourneyCase, untouched_post
 from integration_tests.test_several_resonances_journeys import _aura_payload, _share_rows
 from world.character_creation.models import CharacterDraft
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
@@ -184,11 +183,7 @@ class ChoosingWhatGivesACharacterStrength(FinalizationTestMixin, JourneyCase):
         page = admin_client.get(url)
         self.assertEqual(page.status_code, 200)
         self.assertIn('type="color"', page.content.decode())
-        data = _filled(page.context["adminform"].form)
-        for inline in page.context["inline_admin_formsets"]:
-            data.update(_filled(inline.formset.management_form))
-            for form in inline.formset.forms:
-                data.update(_filled(form))
+        data = untouched_post(page)
         data["color_hex"] = "#C0392B"
         saved = admin_client.post(url, data)
         self.assertEqual(saved.status_code, 302, saved.content[:2000])

@@ -20,12 +20,11 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory, ConsequencePoolFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, untouched_post
 from web.admin.tuning.checks_analytics import compute_chart_distributions
 from world.checks.constants import ModifierLane, ModifierSize, ModifierSourceKind
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory, ConsequenceFactory
@@ -307,10 +306,7 @@ class StaffSeeTheSizeCheck(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        staff = get_user_model().objects.create_user(
-            username="tuner", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff("tuner")
         ward_reading = CheckTypeFactory(name="Ward Reading")
         self.buff = ConditionTemplateFactory(name="Ward Sight")
         ConditionCheckModifierFactory(
@@ -334,12 +330,7 @@ class StaffSeeTheSizeCheck(JourneyCase):
         url = reverse("admin:arxii_technique_change", args=[technique.pk])
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
-        data = _filled(page.context["adminform"].form)
-        for inline in page.context["inline_admin_formsets"]:
-            formset = inline.formset
-            data.update(_filled(formset.management_form))
-            for form in formset.forms:
-                data.update(_filled(form))
+        data = untouched_post(page)
         response = self.client.post(url, data, follow=True)
         self.assertEqual(response.status_code, 200)
         errors = page.context["adminform"].form.errors
@@ -393,10 +384,7 @@ class StaffTuneTheValueTable(JourneyCase):
         super().setUp()
         seed_check_resolution_tables()
         seed_modifier_value_tables()
-        staff = get_user_model().objects.create_user(
-            username="tuner", password="pw", is_staff=True, is_superuser=True
-        )
-        self.client.force_login(staff)
+        self.sign_in_staff("tuner")
 
     def test_every_new_table_has_an_admin_page(self) -> None:
         for name in (
@@ -488,18 +476,3 @@ def _set_rows(technique: Technique, **fields: object) -> None:
         for name, value in fields.items():
             setattr(row, name, value)
         row.save()
-
-
-def _filled(bound_fields) -> dict[str, str]:
-    """What a browser posts for these bound fields untouched; unchecked boxes are left out."""
-    data: dict[str, str] = {}
-    for bound in bound_fields:
-        value = bound.value()
-        if isinstance(value, bool):
-            if value:
-                data[bound.html_name] = "on"
-        elif isinstance(value, list | tuple):
-            data[bound.html_name] = [str(item) for item in value]
-        else:
-            data[bound.html_name] = "" if value is None else str(value)
-    return data
