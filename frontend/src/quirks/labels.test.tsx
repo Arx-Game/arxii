@@ -10,7 +10,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { MyGoalsResponse } from '@/goals/types';
 import type { EntryLabels } from './labels';
@@ -18,10 +18,13 @@ import type { MyQuirksResponse, Quirk, Reveries } from './types';
 
 const apiFetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const fetchMyGoals = vi.fn<(characterId: number) => Promise<MyGoalsResponse>>();
+const updateMyGoals = vi.fn<(characterId: number, goals: unknown[]) => Promise<MyGoalsResponse>>();
+const toastError = vi.fn<(message: string) => void>();
 
 vi.mock('./labels', () => {
   const other = (one: string, many: string): EntryLabels => ({
     one,
+    oneLower: one.toLowerCase(),
     many,
     manyLower: many.toLowerCase(),
     add: `Add ${one.toLowerCase()}`,
@@ -39,7 +42,12 @@ vi.mock('@/evennia_replacements/api', () => ({
 }));
 vi.mock('@/goals/api', () => ({
   fetchMyGoals: (characterId: number) => fetchMyGoals(characterId),
+  updateMyGoals: (characterId: number, goals: unknown[]) => updateMyGoals(characterId, goals),
 }));
+vi.mock('@/roster/useBrowsingIdentity', () => ({
+  useBrowsingIdentity: () => ({ entryId: 1, name: 'Kathryn', entry: { character_id: 42 } }),
+}));
+vi.mock('sonner', () => ({ toast: { error: (message: string) => toastError(message) } }));
 
 import { QuirkSection } from '@/character-creation/components/finaltouches/PersonalEntries';
 import { fetchMyQuirks } from './api';
@@ -47,6 +55,7 @@ import { CheckContext } from './components/CheckContext';
 import { CheckContextChips } from './components/CheckContextChips';
 import { ReadOnlyEntries } from './components/sheet/KnownFor';
 import { NO_CHECK_CONTEXT } from './checkContext';
+import { GoalsPanel } from '@/goals/components/GoalsPanel';
 
 /** The real names, which nothing on the page may still read once the rows are swapped. */
 const REAL_NAMES = /Struggle|Like|Goal/;
@@ -196,6 +205,34 @@ describe('the names of a like, a struggle and a goal', () => {
       'Vexations',
       'Aims',
     ]);
+  });
+
+  it("reach the goals panel's title, button, empty line and refusal from the labels module", async () => {
+    fetchMyGoals.mockResolvedValue({
+      goals: [],
+      points_used: 0,
+      points_total: 30,
+      points_remaining: 30,
+      point_limit: 30,
+    });
+    updateMyGoals.mockRejectedValue(new Error(''));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <GoalsPanel />
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText('No aims set yet.')).toBeInTheDocument();
+    const panel = screen.getByTestId('goals-panel');
+    expect(within(panel).getByText('Aims')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit Aims' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Aims' });
+    expect(within(dialog).getByRole('button', { name: 'Add a aim' })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Could not save aims.'));
+    expect(panel.textContent).not.toMatch(REAL_NAMES);
+    expect(dialog.textContent).not.toMatch(REAL_NAMES);
   });
 
   it('reach the error for a list that would not load from the labels module', async () => {

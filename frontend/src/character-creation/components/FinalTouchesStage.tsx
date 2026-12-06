@@ -85,7 +85,6 @@ import {
 import { ApiError } from '@/lib/errors';
 import { cgRecord } from '../cgRecord';
 import { useShownPicks } from '../useShownPicks';
-import { countNoun } from '../utils';
 
 interface FinalTouchesStageProps {
   draft: CharacterDraft;
@@ -791,7 +790,9 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           ...record.head,
           {
             label: ENTRY_LABELS.goal.many,
-            value: `${countNoun(goals.length, 'goal')}, ${usedPoints} of ${totalPoints} points`,
+            value: `${goals.length} ${
+              goals.length === 1 ? ENTRY_LABELS.goal.oneLower : ENTRY_LABELS.goal.manyLower
+            }, ${usedPoints} of ${totalPoints} points`,
           },
           ...enemyRailRows(enemyAsked, enemyLine, enemyAward),
           record.points,

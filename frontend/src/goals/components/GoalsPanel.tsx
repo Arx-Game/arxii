@@ -22,6 +22,7 @@
 
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { ENTRY_LABELS } from '@/quirks/labels';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,6 +48,9 @@ import {
 import { goalName, inListOrder } from '../goalName';
 import { GOAL_TITLE_MAX_LENGTH, MIN_GOAL_POINTS } from '../types';
 import type { CharacterGoal, GoalInput, GoalStatus, MyGoalsResponse } from '../types';
+
+/** What a player calls a goal: the one place the web spells it (`@/quirks/labels`). */
+const GOAL = ENTRY_LABELS.goal;
 
 const SELECT_CLASS =
   'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
@@ -124,7 +128,8 @@ function LogProgressDialog({
           );
           handleOpenChange(false);
         },
-        onError: (err: unknown) => toast.error(errorText(err, 'Could not log goal progress.')),
+        onError: (err: unknown) =>
+          toast.error(errorText(err, `Could not log ${GOAL.oneLower} progress.`)),
       }
     );
   }
@@ -138,12 +143,12 @@ function LogProgressDialog({
       </DialogTrigger>
       <DialogContent {...NO_DESCRIPTION}>
         <DialogHeader>
-          <DialogTitle>Log Goal Progress</DialogTitle>
+          <DialogTitle>Log {GOAL.one} Progress</DialogTitle>
         </DialogHeader>
         <div className="space-y-3 py-2">
           {goals.length > 0 && (
             <div className="space-y-1">
-              <Label htmlFor="goal-log-goal">Goal</Label>
+              <Label htmlFor="goal-log-goal">{GOAL.one}</Label>
               <select
                 id="goal-log-goal"
                 className={SELECT_CLASS}
@@ -270,7 +275,7 @@ function EditGoalsDialog({ characterId, data }: { characterId: number; data: MyG
       })),
       {
         onSuccess: () => setOpen(false),
-        onError: (err: unknown) => toast.error(errorText(err, 'Could not save goals.')),
+        onError: (err: unknown) => toast.error(errorText(err, `Could not save ${GOAL.manyLower}.`)),
       }
     );
   }
@@ -279,12 +284,12 @@ function EditGoalsDialog({ characterId, data }: { characterId: number; data: MyG
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" data-testid="goals-edit-trigger">
-          Edit Goals
+          Edit {GOAL.many}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto" {...NO_DESCRIPTION}>
         <DialogHeader>
-          <DialogTitle>Edit Goals</DialogTitle>
+          <DialogTitle>Edit {GOAL.many}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <p
@@ -349,7 +354,7 @@ function EditGoalsDialog({ characterId, data }: { characterId: number; data: MyG
             </div>
           ))}
           <Button variant="outline" size="sm" onClick={addRow} data-testid="goals-edit-add">
-            Add a goal
+            Add a {GOAL.oneLower}
           </Button>
           {errorMessage && (
             <div
@@ -399,7 +404,7 @@ function GoalsList({ characterId, data }: { characterId: number; data: MyGoalsRe
         setLine({ text: result.detail, refused: false });
         toast.success(result.detail);
       },
-      onError: (err: unknown) => refuse(err, 'Could not complete the goal.'),
+      onError: (err: unknown) => refuse(err, `Could not complete the ${GOAL.oneLower}.`),
     });
   }
 
@@ -409,7 +414,7 @@ function GoalsList({ characterId, data }: { characterId: number; data: MyGoalsRe
       [...goals.filter((g) => g.status === 'active').map(toInput), toInput(goal)],
       {
         onSuccess: () => setLine(null),
-        onError: (err: unknown) => refuse(err, 'Could not save goals.'),
+        onError: (err: unknown) => refuse(err, `Could not save ${GOAL.manyLower}.`),
       }
     );
   }
@@ -418,7 +423,7 @@ function GoalsList({ characterId, data }: { characterId: number; data: MyGoalsRe
     <>
       {goals.length === 0 && (
         <p className="text-sm text-muted-foreground" data-testid="goals-empty">
-          No goals set yet.
+          No {GOAL.manyLower} set yet.
         </p>
       )}
       {goals.length > 0 && (
@@ -491,7 +496,7 @@ export function GoalsPanel() {
   return (
     <Card data-testid="goals-panel">
       <CardHeader>
-        <CardTitle className="text-base">Goals</CardTitle>
+        <CardTitle className="text-base">{GOAL.many}</CardTitle>
         {data && (
           <CardDescription>
             {data.points_used} / {data.points_total} goal points
@@ -500,7 +505,7 @@ export function GoalsPanel() {
       </CardHeader>
       <CardContent className="space-y-3">
         {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-        {error && <p className="text-sm text-destructive">Failed to load goals.</p>}
+        {error && <p className="text-sm text-destructive">Failed to load {GOAL.manyLower}.</p>}
         {data && <GoalsList characterId={characterId} data={data} />}
         <div className="flex flex-wrap gap-2">
           {data && <EditGoalsDialog characterId={characterId} data={data} />}

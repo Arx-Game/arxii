@@ -17,6 +17,8 @@ export type EntryKind = EntryTag['entry_kind'];
 export interface EntryLabels {
   /** The name for one: "Struggle". */
   one: string;
+  /** The name for one inside a sentence: "struggle". */
+  oneLower: string;
   /** The name for several: "Struggles". */
   many: string;
   /** The name for several inside a sentence: "struggles". */
@@ -26,7 +28,13 @@ export interface EntryLabels {
 }
 
 function labelsFor(one: string, many: string): EntryLabels {
-  return { one, many, manyLower: many.toLowerCase(), add: `Add ${one.toLowerCase()}` };
+  return {
+    one,
+    oneLower: one.toLowerCase(),
+    many,
+    manyLower: many.toLowerCase(),
+    add: `Add ${one.toLowerCase()}`,
+  };
 }
 
 export const ENTRY_LABELS: Record<EntryKind, EntryLabels> = {
