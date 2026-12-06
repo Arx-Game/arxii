@@ -29,8 +29,10 @@ looking on and Wren running the scene:
 - She poses with a tag and no roll (call 95), reads her record of the like and writes a
   note on one use (ruling 16).
 - Hobb nominates a roll she said was about her struggle, and the week turns (rulings 50
-  and 53, call 93): she is paid a second XP award for the struggle and, holding Real
-  Winners Quit, development on the skill she rolled; Hobb is paid and told nothing.
+  and 53, ruling 50 as the owner corrected it on 2026-12-06): she is paid the week's
+  second nomination award, the one for a goal or a quirk, in full beside the regular one
+  and, holding Real Winners Quit, development on the skill she rolled; Hobb is paid and
+  told nothing.
 
 Results are forced to a named tier, so nothing here depends on a chart or on the dice.
 """
@@ -716,10 +718,13 @@ class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
 
     The owner's rules: "A nominated interaction that carries a tagged check earns
     additional XP that tapers off. The XP is counted from the players who nominate it"
-    (50); "starting at 1 XP" (call 93); "they both get the vote for the interaction and
-    for the quirk, tracked separately as different xp awards" (2026-12-05); and Real
-    Winners Quit, "Each interaction gives 20 times (its nominations plus 1)", paid "in the
-    weekly run and never at the roll" (53). Hobb, who nominated, learns nothing of the tag.
+    (50); "a regular nomination (ie an old school vote) that for any interaction, vs one
+    for a goal or a quirk, are separate xp awards, with different diminishing returns ...
+    that's their 51st interaction nom, but first quirk/goal nom, so tiny + full"
+    (2026-12-06); and Real Winners Quit, "Each interaction gives 20 times (its nominations
+    plus 1)", paid "in the weekly run and never at the roll" (53). Hobb is the first
+    person to nominate her this week on either curve, so each award is its first step, 3.
+    Hobb, who nominated, learns nothing of the tag.
     """
 
     def setUp(self) -> None:
@@ -763,7 +768,8 @@ class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
 
         weekly_rollover_task()
 
-        # The vote for the interaction, and the vote for the struggle as its own award.
+        # The regular award, and the award for a goal or a quirk on its own curve: Hobb is
+        # the first person on each, so each pays its first step.
         self.assertEqual(
             list(
                 XPTransaction.objects.filter(
@@ -778,7 +784,7 @@ class ANominatedTaggedRollPaysAtTheWeeklyRun(_TheLanternWithEntries):
                     account=ysmay, reason=ProgressionReason.TAGGED_NOMINATION
                 ).values_list("amount", "description")
             ),
-            [(1, "Nominated for good RP about a struggle")],
+            [(3, "Nominated for good RP about a struggle")],
         )
         # Real Winners Quit: 20 times (one nomination plus 1), to the skill the roll checked.
         self.assertEqual(

@@ -16,9 +16,18 @@ his rulings:
     27. "Staff and the characters an entry is shared with see the tag on the interaction.
         Nobody else sees it, even when the entry is public."
 
-and the rule nominations have had since #3738: a nomination pays the nominee, and "a
-nominee learns only the settled XP". So a reader who nominates a pose is paid nothing for
-it and is shown nothing new, whether or not the pose carried a tag.
+his correction of ruling 50 on 2026-12-06:
+
+    "What I meant was that a regular nomination (ie an old school vote) that for any
+    interaction, vs one for a goal or a quirk, are separate xp awards, with different
+    diminishing returns. Like if someone has had 50 interactions nominated, that is on the
+    far downward curve of xp. If then someone has another interaction with a struggle
+    tagged, that's their 51st interaction nom, but first quirk/goal nom, so tiny + full"
+
+and the rules nominations have had since #3738: the curve's tiers are 1 | 2-3 | 4-6 | 7-10
+people and on, the first worth 3 and each tier after it one more; a nomination pays the
+nominee, and "a nominee learns only the settled XP". So a reader who nominates a pose is
+paid nothing for it and is shown nothing new, whether or not the pose carried a tag.
 
 The oracles below are written from those sentences, never read back from the code. The
 resonance a card adds to a marked act is a property of marking
@@ -359,9 +368,130 @@ class ANominatorLearnsNothingAboutATag(HypothesisTestCase):
             assert GOAL_TITLE not in sent, case
             assert QUIRK_NAME not in sent, case
 
-        # The writer alone is paid for the tag, once for each entry, and only for a roll.
+        # The writer alone is paid for the tag: one second award for her week, whatever
+        # the roll was about, and only for a roll.
         paid_for_the_tag = XPTransaction.objects.filter(
             account=writer_account, reason=ProgressionReason.TAGGED_NOMINATION
         ).count()
-        entries = int(case.with_goal) + int(case.quirk_kind is not None)
-        assert paid_for_the_tag == (entries if case.rolled else 0), (case, paid_for_the_tag)
+        assert paid_for_the_tag == (1 if case.rolled else 0), (case, paid_for_the_tag)
+
+
+#: How many readers there are to nominate the writer in one week.
+READERS = 8
+
+#: What the nomination curve pays for a number of people, from the reviewer's tiers
+#: (1 | 2-3 | 4-6 | 7-10) with the first worth 3. Written out, never asked of the code.
+CURVE_FROM_THREE = {0: 0, 1: 3, 2: 4, 3: 4, 4: 5, 5: 5, 6: 5, 7: 6, 8: 6}
+
+reader_sets = st.frozensets(st.integers(0, READERS - 1))
+
+
+@dataclass(frozen=True)
+class TaggedPose:
+    """One pose the writer tagged: what it was about, whether it rolled, and which of
+    the week's readers nominated it."""
+
+    with_goal: bool
+    quirk_kind: str | None
+    rolled: bool
+    readers: frozenset[int]
+
+
+weeks_of_tagged_poses = st.lists(
+    st.builds(
+        TaggedPose,
+        with_goal=st.booleans(),
+        quirk_kind=st.sampled_from([None, QuirkKind.LIKE, QuirkKind.STRUGGLE]),
+        rolled=st.booleans(),
+        readers=reader_sets,
+    ).filter(lambda pose: pose.with_goal or pose.quirk_kind is not None),
+    max_size=4,
+)
+
+
+class TheSecondNominationAwardCountsPeopleAndNothingElse(HypothesisTestCase):
+    @settings(max_examples=40, deadline=None)
+    @given(poses=weeks_of_tagged_poses, of_a_plain_pose=reader_sets, runs=st.integers(1, 2))
+    # The owner's example in small: seven people and eight both sit in the 7 to 10 tier, so
+    # the eighth adds nothing to the regular award and, as the first to nominate a pose
+    # about a struggle, brings the whole first step of the second.
+    @example(
+        poses=[TaggedPose(False, QuirkKind.STRUGGLE, True, frozenset({7}))],
+        of_a_plain_pose=frozenset(range(7)),
+        runs=1,
+    )
+    # One reader, three poses, five entries between them: still one person.
+    @example(
+        poses=[
+            TaggedPose(True, QuirkKind.STRUGGLE, True, frozenset({0})),
+            TaggedPose(True, QuirkKind.LIKE, True, frozenset({0})),
+            TaggedPose(True, None, True, frozenset({0})),
+        ],
+        of_a_plain_pose=frozenset(),
+        runs=2,
+    )
+    def test_the_second_award_is_the_curve_at_the_people_who_nominated_a_rolled_tagged_pose(
+        self, poses: list[TaggedPose], of_a_plain_pose: frozenset[int], runs: int
+    ) -> None:
+        """Given a writer with any number of poses in one week that she said were about a
+        goal, a like, a struggle, or a goal and one of the others, some of them tags with
+        no roll, each nominated by any of eight readers, and a plain pose nominated by any
+        of the same readers, with the weekly run made once or twice: her regular award is
+        the curve at every reader who nominated anything of hers, tagged or not. Her
+        second award is the curve, from the same first step, at the readers who nominated
+        a pose with a rolled tag, each reader counted once. It is paid as one award, so
+        the same readers pay the same whether they nominated one pose about one entry or
+        several poses about several, and there is no award when there are no such
+        readers."""
+        TaggedCheck.flush_instance_cache()
+        Nomination.flush_instance_cache()
+        XPTransaction.flush_instance_cache()
+        week = get_current_game_week()
+        writer_account, writer = _player()
+        sheet = writer.character_sheet
+        readers = [AccountFactory() for _ in range(READERS)]
+        goal = CharacterGoalFactory(character=sheet)
+        quirks = {
+            kind: QuirkFactory(character=sheet, kind=kind)
+            for kind in (QuirkKind.LIKE, QuirkKind.STRUGGLE)
+        }
+        for tagged in poses:
+            pose = InteractionFactory(persona=writer, scene=None)
+            TaggedCheckFactory(
+                character=sheet,
+                interaction=pose,
+                goal=goal if tagged.with_goal else None,
+                quirk=quirks[tagged.quirk_kind] if tagged.quirk_kind is not None else None,
+                **({} if tagged.rolled else {"outcome": None}),
+            )
+            for reader in tagged.readers:
+                _cite(readers[reader], pose, week)
+        plain_pose = InteractionFactory(persona=writer, scene=None)
+        for reader in of_a_plain_pose:
+            _cite(readers[reader], plain_pose, week)
+
+        for _ in range(runs):
+            process_weekly_nominations(week)
+
+        everyone = set(of_a_plain_pose).union(*(tagged.readers for tagged in poses))
+        of_a_rolled_tag = set().union(*(tagged.readers for tagged in poses if tagged.rolled))
+        regular = list(
+            XPTransaction.objects.filter(
+                account=writer_account, reason=ProgressionReason.NOMINATION
+            ).values_list("amount", flat=True)
+        )
+        second = list(
+            XPTransaction.objects.filter(
+                account=writer_account, reason=ProgressionReason.TAGGED_NOMINATION
+            ).values_list("amount", flat=True)
+        )
+        assert regular == ([CURVE_FROM_THREE[len(everyone)]] if everyone else []), (
+            poses,
+            of_a_plain_pose,
+            regular,
+        )
+        assert second == ([CURVE_FROM_THREE[len(of_a_rolled_tag)]] if of_a_rolled_tag else []), (
+            poses,
+            of_a_plain_pose,
+            second,
+        )
