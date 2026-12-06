@@ -4,10 +4,14 @@ TextChoices and IntegerChoices are placed here to avoid circular imports
 and keep models.py focused on model definitions.
 """
 
+import logging
+
 from django.db import models
 
 from world.secrets.constants import PLAYER_RUMOR_SEED_HEAT
 from world.traits.constants import STAT_POINT_VALUE, PrimaryStat
+
+logger = logging.getLogger(__name__)
 
 # Primary stat allocation, in stored units (#5091, ADR-5091): draft_data holds the
 # value the character will have and finalization writes it as-is. A stat moves in
@@ -212,6 +216,25 @@ class OfferChapter(models.TextChoices):
     #: ``DistinctionOffer.unlocked_by``; the chapter shows nothing to a draft that holds
     #: no unlocking card.
     FINAL_TOUCHES = "final_touches", "Final Touches, a card"
+
+
+_UNKNOWN_CHAPTERS_LOGGED: set[str] = set()
+
+
+def offer_chapter_or_none(value: str) -> OfferChapter | None:
+    """The chapter a stored offer line names, or None when it names none that exists.
+
+    A line saved under a chapter the code no longer has (``identity`` and ``actors_sheet``
+    were replaced by ``personality``, #5381) must not make every draft's offer read raise.
+    The reader skips that line, and the first skip of each unknown value is logged.
+    """
+    try:
+        return OfferChapter(value)
+    except ValueError:
+        if value not in _UNKNOWN_CHAPTERS_LOGGED:
+            _UNKNOWN_CHAPTERS_LOGGED.add(value)
+            logger.warning("Skipping offer lines under the unknown chapter %r.", value)
+        return None
 
 
 #: What staff read when a card would get a second line in the personality grid: the

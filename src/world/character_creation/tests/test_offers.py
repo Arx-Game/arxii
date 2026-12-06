@@ -4,6 +4,7 @@ from django.test.utils import CaptureQueriesContext
 
 from evennia_extensions.factories import AccountFactory
 from world.character_creation.constants import (
+    _UNKNOWN_CHAPTERS_LOGGED,
     FinalTouchesPrompt,
     OfferArrival,
     OfferChapter,
@@ -30,6 +31,7 @@ from world.character_creation.offers import (
     offers_for,
     reconcile_offer_picks,
     slate_state,
+    visible_offers,
 )
 from world.distinctions.factories import DistinctionFactory
 from world.magic.constants import GlimpseMemory, GlimpseTagAxis
@@ -490,6 +492,36 @@ class OffersForTests(TestCase):
 
         with self.assertNumQueries(len(three_offers.captured_queries)):
             offers_for(draft, OfferChapter.APPEARANCE)
+
+
+class AnOfferUnderAChapterThatNoLongerExistsTests(TestCase):
+    """Staff may have authored a line under ``identity`` or ``actors_sheet`` before the
+    chapters became the personality grid (#5381). Such a line is never offered, and it
+    does not stop any draft's offers from being read."""
+
+    def test_the_line_is_skipped_and_logged_once_and_the_rest_are_offered(self):
+        draft = CharacterDraftFactory(
+            account=AccountFactory(), selected_beginnings=BeginningsFactory()
+        )
+        kept = DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Pretty Princess"),
+            chapter=OfferChapter.PERSONALITY,
+        )
+        stale = DistinctionOfferFactory(
+            distinction=DistinctionFactory(name="Old Identity Line"),
+            chapter=OfferChapter.PERSONALITY,
+        )
+        stale.chapter = "identity"
+        stale.save()
+        _UNKNOWN_CHAPTERS_LOGGED.discard("identity")
+
+        with self.assertLogs("world.character_creation.constants", level="WARNING") as logged:
+            assert set(visible_offers(draft)) == {kept.pk}
+            assert set(visible_offers(draft)) == {kept.pk}
+            assert stale.chapter_opener_fields == ()
+
+        assert len(logged.records) == 1
+        assert "'identity'" in logged.output[0]
 
 
 class SlateStateTests(TestCase):

@@ -33,6 +33,7 @@ from world.character_creation.constants import (
     OfferChapter,
     QuestionKind,
     TraditionState,
+    offer_chapter_or_none,
     schooling_max_rank,
 )
 from world.character_creation.glimpse import asked_glimpse_tags, draft_glimpse_memory
@@ -510,7 +511,10 @@ def _opener_satisfied(offer: DistinctionOffer, ctx: dict) -> bool:
     Called by ``visible_offers`` for every active offer row. ``ctx`` (built by
     ``_context``) already carries every piece of draft state an opener check needs.
     """
-    chapter = OfferChapter(offer.chapter)
+    chapter = offer_chapter_or_none(offer.chapter)
+    if chapter is None:
+        # A line under a chapter that no longer exists is never offered (logged once).
+        return False
     if chapter == OfferChapter.GLIMPSE:
         if offer.glimpse_memory:
             # The card that marks a blackout or no memory (#5292): opened by the state.

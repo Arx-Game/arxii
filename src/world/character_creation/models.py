@@ -66,6 +66,7 @@ from world.character_creation.constants import (
     Stage,
     StartingAreaAccessLevel,
     TraditionState,
+    offer_chapter_or_none,
 )
 from world.character_creation.types import (
     CGPointBreakdownEntry,
@@ -3235,7 +3236,8 @@ class DistinctionOffer(
     def chapter_opener_fields(self) -> tuple[str, ...]:
         """The opener fields this offer's chapter accepts: exactly one must be set, or
         none where the tuple is empty (the personality grid, #5381)."""
-        return self._OPENERS_FOR_CHAPTER[OfferChapter(self.chapter)]
+        chapter = offer_chapter_or_none(self.chapter)
+        return self._OPENERS_FOR_CHAPTER[chapter] if chapter is not None else ()
 
     def _opener_is_set(self, field: str) -> bool:
         if field in ("enemy_degree", "glimpse_memory"):
