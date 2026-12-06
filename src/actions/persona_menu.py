@@ -86,13 +86,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
         # #4030 fix wave (demo-order controller ruling): Identify sits with Challenge
         # in the conflict group, right after it -- Look | Challenge, Identify | scene
         # items | Mute, Block. Its own availability/reason is unchanged.
-        _registry_item(
-            actor,
-            "challenge",
-            "Challenge to a duel",
-            PersonaMenuGroupKey.CONFLICT,
-            {"target": persona.pk},
-        ),
+        *_challenge_items(actor, persona),
         _registry_item(
             actor,
             "identify",
@@ -165,6 +159,28 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
         scene_actions=scene_actions,
         anima_ritual_available=anima_ritual_available,
     )
+
+
+def _challenge_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
+    """The Challenge row, absent when the target's master switch or a block closes it (#5412).
+
+    Every other reason a challenge cannot be sent (another room, yourself) keeps its row
+    with its reason. The two closed causes get no row at all, so the sender cannot tell
+    them apart from the menu any more than from the refusal sentence.
+    """
+    from actions.definitions.duels import challenge_is_closed  # noqa: PLC0415
+
+    if challenge_is_closed(actor, persona.character_sheet.character):
+        return []
+    return [
+        _registry_item(
+            actor,
+            "challenge",
+            "Challenge to a duel",
+            PersonaMenuGroupKey.CONFLICT,
+            {"target": persona.pk},
+        )
+    ]
 
 
 def _registry_item(

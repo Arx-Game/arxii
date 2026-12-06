@@ -837,7 +837,9 @@ coupled to the action's kwarg names by the base class.
 - **`ChallengeTargetPrerequisite`** (#4030, `definitions/duels.py`), delegates to
   `challenge_refusal(actor, target)`, the one check `ChallengeAction.execute()` used to
   run inline; now both the prerequisite and the persona menu call it, so a challenge
-  item never shows as available when `run()` would refuse it.
+  item never shows as available when `run()` would refuse it. When the target's master
+  switch or a block closes the challenge, the refusal is the one `not_receptive_refusal`
+  sentence and the menu leaves the item out (`challenge_is_closed`, #5412).
 - **`IsGuidePrerequisite(or_gm=False)`** (#4418) - the acting account is an active `GuideProfile`
   (staff bypass). `or_gm=True` also admits any `GMProfile`, for the verbs both use
   (`answer_npc_loan`, `request_npc_borrow`). The account is the one puppeting the actor, so a

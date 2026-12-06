@@ -26,6 +26,7 @@ from actions.models import ActionTemplate
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
+from world.combat.models import DuelChallenge
 from world.consent.models import SocialConsentBlacklist
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import ItemInstance
@@ -773,3 +774,61 @@ class ConsentBindsSocialActions(JourneyCase):
         # A direct dispatch says nothing in words: it rolls the action's check at once.
         self.assertIsNone(admitted.detail.message)
         self.assertIsNotNone(admitted.detail.data["resolution"].main_result)
+
+    # -- the duel Challenge item reads like every social action ---------------------------
+
+    def challenge_item(self, viewer, target) -> dict | None:
+        """The Challenge row in ``viewer``'s menu for ``target``, or None when it has none."""
+        rows = [row for row in self.menu(viewer, target)["items"] if row["key"] == "challenge"]
+        return rows[0] if rows else None
+
+    def test_the_master_switch_and_a_block_remove_the_challenge_item(self) -> None:
+        """Regression for #5412. Challenge is absent for both causes and present for a stranger.
+
+        Wat has changed nothing, so Hobb's menu for him holds an available Challenge. After
+        Ysmay turns the master switch off, Hobb's menu for her has no Challenge row at all,
+        not a disabled one. Wat then blocks Hobb and the same absence follows.
+        """
+        self.assertEqual(self.challenge_item(self.hobb, self.ysmay)["available"], True)
+        self.assertEqual(self.challenge_item(self.hobb, self.wat)["available"], True)
+
+        self.telnet(self.ysmay, "consent off")
+        self.telnet(self.wat, "+block Hobb=He will not take no for an answer.")
+
+        self.assertIsNone(self.challenge_item(self.hobb, self.ysmay))
+        self.assertIsNone(self.challenge_item(self.hobb, self.wat))
+        # The master switch closes what others do to Ysmay, not what she does to others.
+        self.assertEqual(self.challenge_item(self.ysmay, self.hobb)["available"], True)
+
+    def test_a_typed_challenge_reads_one_sentence_for_the_master_switch_and_a_block(self) -> None:
+        """Regression for #5412. Both causes read "<name> is not receptive.", byte for byte."""
+        self.telnet(self.ysmay, "consent off")
+        self.telnet(self.wat, "+block Hobb=He will not take no for an answer.")
+
+        switch_told = self.telnet(self.hobb, "duel challenge Ysmay")
+        block_told = self.telnet(self.hobb, "duel challenge Wat")
+        switch_web = self.web(self.hobb, "challenge", target=persona_of(self.ysmay).pk)
+        block_web = self.web(self.hobb, "challenge", target=persona_of(self.wat).pk)
+
+        self.assertEqual(switch_told.strip(), NOT_RECEPTIVE_YSMAY)
+        self.assertEqual(block_told.strip(), NOT_RECEPTIVE_WAT)
+        self.assertEqual(switch_web.detail.message, NOT_RECEPTIVE_YSMAY)
+        self.assertEqual(block_web.detail.message, NOT_RECEPTIVE_WAT)
+        self.assertEqual(DuelChallenge.objects.count(), 0)
+
+    def test_a_refused_challenge_names_the_mask_the_sender_was_shown(self) -> None:
+        """Regression for #5412. Ysmay wears a mask; the web dispatch names the mask.
+
+        Hobb reads the name the room shows him for her, the mask's description and never her
+        real name, whether the master switch or a block closed the challenge.
+        """
+        self._ysmay_in_a_mask()
+        self.telnet(self.ysmay, "consent off")
+        switch = self.web(self.hobb, "challenge", target=persona_of(self.ysmay).pk)
+        self.telnet(self.ysmay, "consent on")
+        self.telnet(self.ysmay, "+block Hobb=He will not take no for an answer.")
+        block = self.web(self.hobb, "challenge", target=persona_of(self.ysmay).pk)
+
+        self.assertEqual(switch.detail.message, "a person wearing an Owl Mask is not receptive.")
+        self.assertEqual(block.detail.message, switch.detail.message)
+        self.assertNotIn("Ysmay", switch.detail.message)

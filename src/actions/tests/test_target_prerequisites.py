@@ -9,6 +9,7 @@ from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, Room
 from world.character_sheets.factories import CharacterSheetFactory
 from world.consent.factories import SocialConsentPreferenceFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.scenes.action_services import not_receptive_refusal
 from world.scenes.constants import (
     PersonaType,
     RoundStatus,
@@ -59,13 +60,14 @@ class ChallengeAvailabilityTests(django.test.TestCase):
         )
         assert not availability.available
 
-    def test_refusal_never_names_the_real_key(self) -> None:
+    def test_master_switch_refusal_is_the_one_not_receptive_sentence(self) -> None:
+        """A closed challenge reads the sentence every closed social action reads (#5412)."""
         SocialConsentPreferenceFactory(
             tenure=self.target_sheet.roster_entry.current_tenure, allow_social_actions=False
         )
         availability = self._availability()
         assert not availability.available
-        assert "Target" not in " ".join(availability.reasons)
+        assert availability.reasons == [not_receptive_refusal(self.target_sheet.primary_persona)]
 
 
 class GuardAvailabilityTests(django.test.TestCase):

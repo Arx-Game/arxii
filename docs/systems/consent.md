@@ -337,8 +337,10 @@ carry no `ActionTemplate`, so they never appear in the available-actions list an
 computed `TargetSpec`. For these, `PersonaSerializer.allow_social_actions` surfaces the
 target's master switch (mirroring `_tenure_blocks_actor` with `category=None`, which is
 gated only by `allow_social_actions`) so the scene UI can hide the affordance for opted-out
-targets. The backend still enforces the full gate at dispatch — the serializer field is a
-UX hint, not the authority.
+targets. The backend still enforces the full gate at dispatch; the serializer field is a
+UX hint, not the authority. The persona menu does not rely on the field: it leaves the
+Challenge item out on the server when the master switch or a block closes the challenge
+(`challenge_is_closed`, #5412).
 
 ---
 
@@ -541,9 +543,13 @@ Three behaviours built on the four-mode consent core:
   `ChallengeAction` (`actions/definitions/duels.py`) already refused opted-out targets via
   `_consent_blocked` (master switch → `_tenure_blocks_actor(..., category=None)`); #1698 adds
   the `scenes.Block` check (`block_services.sheet_blocked_for_viewer`, either direction) so a
-  block also bars the challenge. The refusal message is vague (never reveals the block or its
-  direction — the anti-derivation invariant). There is deliberately no general hostile-cast
-  consent gate.
+  block also bars the challenge. Since #5412 both causes read the one sentence every closed
+  social action reads, `<target> is not receptive.` (`NOT_RECEPTIVE_REFUSAL`), with the name
+  the sender is shown for the target, and the persona menu has no Challenge item at all for
+  such a target, so neither the sentence nor the menu reveals the block or its direction (the
+  anti-derivation invariant) or tells a block from the master switch. A challenge that fails
+  for another reason (another room, yourself) keeps its menu row and its own reason. There is
+  deliberately no general hostile-cast consent gate.
 
 - **Good-sport kudos curve.** `grant_social_engagement_kudos`
   (`world/progression/services/engagement.py`) converts the week's good-sport acceptances

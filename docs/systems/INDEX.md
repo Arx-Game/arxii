@@ -3337,7 +3337,8 @@ so web and telnet converge on the same write path.
   A blacklist row refuses in every mode. Framing and declared disfavor read the All Antagonism
   row (`ANTAGONISM_CATEGORY_KEY`), not Hostile. PvP opt-out is
   the duel-start gate only (#1698): `ChallengeAction` refuses opted-out
-  (`_consent_blocked`) + blocked (`block_services.sheet_blocked_for_viewer`) challengers
+  (`_consent_blocked`) + blocked (`block_services.sheet_blocked_for_viewer`) challengers; since
+  #5412 either cause gives the one `not_receptive_refusal` sentence and no Challenge menu item.
 - **Key Functions:** `seed_social_consent_categories()` (`world/seeds/consent.py`),
   `make_default_categories()` (`world/consent/factories.py`)
 - **Key Services:** `set_social_consent_preference()`,
