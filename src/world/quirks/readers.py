@@ -25,6 +25,8 @@ from world.quirks.types import CheckContextPayload, EntryTagPayload
 from world.scenes.constants import InteractionVisibility
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from world.magic.services.pose_marks import PoseViewer
     from world.quirks.models import TaggedCheck
     from world.scenes.models import Interaction
@@ -48,6 +50,35 @@ def _is_scene_gm(interaction: Interaction, viewer: PoseViewer) -> bool:
     return interaction.scene_id is not None and interaction.scene.is_gm(viewer.account)
 
 
+def _own_sheet_ids(viewer: PoseViewer) -> frozenset[int]:
+    """The sheets "mine" means for ``viewer``: the character the viewer is acting as, not
+    every sheet the account plays, so in one character's tab the player reads nothing of
+    another character's tags."""
+    return frozenset({viewer.sheet.pk}) if viewer.sheet is not None else viewer.sheet_ids
+
+
+def _read_rows(
+    rows: Iterable[TaggedCheck],
+    own_sheet_ids: frozenset[int],
+    *,
+    staff: bool,
+    gm_or_staff: bool,
+) -> tuple[list[EntryTagPayload], bool, int | None]:
+    """The tags, the reverie flag and the viewer's own record id read off ``rows``."""
+    tags: list[EntryTagPayload] = []
+    reverie_spent = False
+    own_record_id: int | None = None
+    for row in rows:
+        mine = row.character_id in own_sheet_ids
+        if mine and own_record_id is None:
+            own_record_id = row.pk
+        if mine or staff:
+            tags.extend(entry_tags(row))
+        if row.reverie_spent and (mine or gm_or_staff):
+            reverie_spent = True
+    return tags, reverie_spent, own_record_id
+
+
 def check_context_payload(
     interaction: Interaction, viewer: PoseViewer | None
 ) -> CheckContextPayload | None:
@@ -67,21 +98,9 @@ def check_context_payload(
     very_private = interaction.visibility == InteractionVisibility.VERY_PRIVATE
     staff = viewer.is_staff and not very_private
     gm_or_staff = staff or (not very_private and _is_scene_gm(interaction, viewer))
-    # "Mine" is the character the viewer is acting as, not every sheet the account plays:
-    # in one character's tab the player reads nothing of another character's tags.
-    own_sheet_ids = frozenset({viewer.sheet.pk}) if viewer.sheet is not None else viewer.sheet_ids
-
-    tags: list[EntryTagPayload] = []
-    reverie_spent = False
-    own_record_id: int | None = None
-    for row in rows:
-        mine = row.character_id in own_sheet_ids
-        if mine and own_record_id is None:
-            own_record_id = row.pk
-        if mine or staff:
-            tags.extend(entry_tags(row))
-        if row.reverie_spent and (mine or gm_or_staff):
-            reverie_spent = True
+    tags, reverie_spent, own_record_id = _read_rows(
+        rows, _own_sheet_ids(viewer), staff=staff, gm_or_staff=gm_or_staff
+    )
     if not tags and not reverie_spent:
         return None
     return CheckContextPayload(
