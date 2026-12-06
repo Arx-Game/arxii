@@ -269,6 +269,34 @@ def _nominators_by_piece(
     return {(count["nominee"], count["target_id"]): count["people"] for count in counts}
 
 
+def _paying_kind(row: TaggedCheck) -> str | None:
+    """The kind of the quirk a rolled success is about, or None when the row pays nothing."""
+    if row.quirk_id is None or row.outcome is None or row.check_type is None:
+        return None
+    # The final result, after any lift: a Partial Success pays nothing (ruling 28).
+    if row.outcome.success_level < SUCCESS_TIER_MIN_LEVEL:
+        return None
+    return row.quirk.kind
+
+
+def _nominations_for_row(
+    sheet: CharacterSheet,
+    row: TaggedCheck,
+    kind: str,
+    seen: set[tuple[int, str]],
+    nominators: Mapping[tuple[int, int], int],
+) -> int | None:
+    """The players who nominated the row's interaction, or None when that interaction has
+    already paid this kind. A row with no interaction has no nominations."""
+    if row.interaction_id is None:
+        return 0
+    # The card pays for the interaction, so one interaction pays a kind once.
+    if (row.interaction_id, kind) in seen:
+        return None
+    seen.add((row.interaction_id, kind))
+    return nominators.get((sheet.pk, row.interaction_id), 0)
+
+
 def _pay_sheet_development(
     sheet: CharacterSheet,
     tagged_checks: list[TaggedCheck],
@@ -287,22 +315,15 @@ def _pay_sheet_development(
     for row in tagged_checks:
         if room <= 0:
             break
-        if row.quirk_id is None or row.outcome is None or row.check_type is None:
+        kind = _paying_kind(row)
+        if kind is None:
             continue
-        # The final result, after any lift: a Partial Success pays nothing (ruling 28).
-        if row.outcome.success_level < SUCCESS_TIER_MIN_LEVEL:
-            continue
-        kind = row.quirk.kind
         lever = levers[_DEVELOPMENT_LEVER_TARGET[kind]]
         if lever <= 0:
             continue
-        people = 0
-        if row.interaction_id is not None:
-            # The card pays for the interaction, so one interaction pays a kind once.
-            if (row.interaction_id, kind) in seen:
-                continue
-            seen.add((row.interaction_id, kind))
-            people = nominators.get((sheet.pk, row.interaction_id), 0)
+        people = _nominations_for_row(sheet, row, kind, seen, nominators)
+        if people is None:
+            continue
         points = _pay_development(sheet, row.check_type, kind, min(lever * (people + 1), room))
         room -= points
         paid += points
