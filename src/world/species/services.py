@@ -135,13 +135,15 @@ def _sync_condition_severity(character, template, instance, target_severity: int
         # at the FIRST stage regardless of severity, while advance_condition_severity
         # re-picks the stage by threshold — one code path keeps stage and severity
         # consistent.
-        apply_condition(character, template, severity=1)
+        apply_condition(character, template, severity=1, apply_build_rate=False)
         instance = _active_sunlight_instance(character, template)
         if instance is not None and target_severity > 1:
-            advance_condition_severity(instance, target_severity - 1)
+            advance_condition_severity(instance, target_severity - 1, apply_build_rate=False)
         return instance
     if target_severity > instance.severity:
-        advance_condition_severity(instance, target_severity - instance.severity)
+        advance_condition_severity(
+            instance, target_severity - instance.severity, apply_build_rate=False
+        )
     elif target_severity < instance.severity:
         decay_condition_severity(instance, instance.severity - target_severity)
     return instance

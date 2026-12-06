@@ -15,7 +15,7 @@ The owner's rules, from the issue:
 Percentages add. Every expected number below is worked out from those sentences.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -40,6 +40,8 @@ from world.conditions.services import (
     get_condition_penalty_percent_modifier,
 )
 from world.conditions.types import BulkConditionApplication
+from world.magic.constants import PLACE_SECOND_STAGE_SEVERITY, PlaceStage
+from world.magic.services.place_conditions import _move_to_stage
 from world.mechanics.constants import (
     CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
     CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
@@ -48,6 +50,7 @@ from world.mechanics.constants import (
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.models import ModifierTarget
 from world.mechanics.test_helpers import condition_percent_target, grant_condition_percent
+from world.species.services import _sync_condition_severity
 
 BUILD = CONDITION_INTENSITY_PERCENT_CATEGORY_NAME
 PENALTY = CONDITION_PENALTY_PERCENT_CATEGORY_NAME
@@ -254,6 +257,24 @@ class BuildRateTests(ConditionPercentCase):
             other.character, self.embarrassed, severity=3, apply_build_rate=False
         )
         self.assertEqual(result.instance.severity, 3)
+
+    @tag("regression")
+    def test_a_condition_that_mirrors_a_counter_reaches_it_at_a_slower_build_rate(self) -> None:
+        """Regression for #5381. A condition whose severity mirrors another counter (the
+        sunlight a character stands in, the stage of a place) lands on the counter's value
+        whatever the bearer's build rate: only a gain that is not a mirror is scaled."""
+        grant_condition_percent(self.sheet, BUILD, self.embarrassed, -50)
+
+        carried = _sync_condition_severity(self.character, self.embarrassed, None, 6)
+        self.assertEqual(carried.severity, 6)
+
+        other = CharacterSheetFactory()
+        grant_condition_percent(other, BUILD, self.embarrassed, -100)
+        placed = ConditionInstanceFactory(
+            target=other.character, condition=self.embarrassed, severity=1
+        )
+        _move_to_stage(placed, PlaceStage.SECOND)
+        self.assertEqual(placed.severity, PLACE_SECOND_STAGE_SEVERITY)
 
     def test_each_dose_of_a_drink_is_scaled_exactly_once(self) -> None:
         """``imbibe`` applies the first dose and advances every later one."""

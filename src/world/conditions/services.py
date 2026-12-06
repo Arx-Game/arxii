@@ -4873,9 +4873,12 @@ def apply_stage_entry_aftermath(payload: ConditionStageChangedPayload) -> None:
                 assoc.condition,
                 severity=assoc.severity,
                 source_description=f"on_entry of {new.name}",
+                apply_build_rate=False,
             )
         elif existing.severity < assoc.severity:
-            advance_condition_severity(existing, assoc.severity - existing.severity)
+            advance_condition_severity(
+                existing, assoc.severity - existing.severity, apply_build_rate=False
+            )
         # else: existing severity >= assoc.severity — leave alone.
 
 
