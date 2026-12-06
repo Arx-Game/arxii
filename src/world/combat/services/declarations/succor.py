@@ -14,6 +14,8 @@ from world.scenes.constants import RoundStatus
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.covenants.style_fit import StyleFit
+
 
 def declare_succor(
     participant: CombatParticipant,
@@ -70,19 +72,24 @@ def declare_succor(
     return action
 
 
-def dispatch_succor(
+def dispatch_succor(  # noqa: PLR0913 - the roll's difficulty and style extend the signature
     succorer: ObjectDB,  # noqa: OBJECTDB_PARAM
     protected: ObjectDB,  # noqa: OBJECTDB_PARAM
     *,
     approach: str | None,
     partial_protection: int,
     extra_modifiers: int = 0,
+    target_difficulty: int | None = None,
+    style_fit: StyleFit | None = None,
 ) -> float:
     """Resolve *succorer*'s Succor attempt against *protected* and return the multiplier.
 
     Thin wrapper over dispatch_capability_reaction, mirroring dispatch_interpose.
     *partial_protection* is the percentage a partial shelter stops (the succorer's catalog
     value, see ``apply_succor_outcome``).
+    *target_difficulty* (#5424, call 74) is the points the shelter rolls against: the level of the
+    hazard it answers (``None`` keeps the challenge's own band). *style_fit* adds the succorer's
+    combat style skill to the roll while it counts.
     Returns 1.0 (no cover) when no active Succor challenge is bound to *protected*.
     """
     from world.combat.succor_content import SUCCOR_CHALLENGE_NAME  # noqa: PLC0415
@@ -104,6 +111,8 @@ def dispatch_succor(
         ),
         outcome_fn=_capture,
         extra_modifiers=extra_modifiers,
+        target_difficulty=target_difficulty,
+        style_fit=style_fit,
     )
     if result is None:
         return 1.0

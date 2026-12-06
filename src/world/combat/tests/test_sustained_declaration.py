@@ -14,13 +14,17 @@ for standalone technique casts.
 
 from __future__ import annotations
 
+from decimal import Decimal
 import re
 from unittest import mock
 
 from django.test import TestCase
 
+from world.checks.constants import ModifierLane
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.checks.levels import value_at_level
 from world.checks.test_helpers import force_check_outcome
+from world.checks.types import round_half_up
 from world.combat.constants import CONCENTRATION_CHECK_TYPE_NAME, SustainedKind
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -53,6 +57,7 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.scenes.constants import RoundStatus
+from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckRankFactory,
@@ -86,6 +91,8 @@ class _SustainedTestBase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        # The pool reads the barrier-pool lane and the impact grade table (#5424).
+        seed_level_seam_tables()
         cls.concentration_category = CheckCategoryFactory(name="sustained-composure-checks")
         cls.concentration_check_type = CheckTypeFactory(
             name=CONCENTRATION_CHECK_TYPE_NAME, category=cls.concentration_category
@@ -130,8 +137,7 @@ class SustainedTechniqueDeclarationTests(_SustainedTestBase):
         self.assertEqual(sustained.declared_round, 1)
         self.assertEqual(sustained.resolves_round, 3)
         self.assertEqual(sustained.downgrades, 0)
-        self.assertGreaterEqual(sustained.absorption_budget, 0)
-        self.assertLessEqual(sustained.absorption_budget, 4)
+        self.assertGreater(sustained.absorption_budget, 0)
         # D1: no damage_scale / ramp field on the row at all.
         self.assertFalse(hasattr(sustained, "damage_scale"))
 
@@ -312,37 +318,43 @@ class SustainedTechniqueSyncScopingTests(_SustainedTestBase):
         self.assertEqual(SustainedAction.objects.get().sustained_kind, SustainedKind.RITUAL)
 
 
-class SustainedAbsorptionLadderTests(_SustainedTestBase):
-    """roll_sustained_absorption_budget's clamp(BASE + success_level, MIN, MAX) ladder (D3)."""
+class SustainedAbsorptionPoolTests(_SustainedTestBase):
+    """roll_sustained_absorption_budget sizes a pool of damage from the level and the roll."""
 
     def setUp(self) -> None:
         super().setUp()
         self.encounter = _make_declaring_encounter(round_number=1)
         self.participant = _make_participant(self.encounter)
 
-    def test_budget_ladder(self) -> None:
-        cases = [(-2, 0), (-1, 1), (0, 2), (1, 3), (2, 4)]
-        for success_level, expected_budget in cases:
+    @staticmethod
+    def _pool_at(level: str) -> int:
+        return round_half_up(value_at_level(Decimal(level), ModifierLane.BARRIER_POOL))
+
+    def test_pool_is_the_lane_value_at_the_level_plus_the_roll_share(self) -> None:
+        # The grade's share of a level comes from the impact grade table (0, 0.3, 1).
+        cases = [(0, self._pool_at("3")), (1, self._pool_at("3.3")), (2, self._pool_at("4"))]
+        for success_level, expected_pool in cases:
             with self.subTest(success_level=success_level):
                 outcome = CheckOutcomeFactory(success_level=success_level)
                 with force_check_outcome(outcome):
-                    budget, returned_outcome = roll_sustained_absorption_budget(self.participant)
-                self.assertEqual(budget, expected_budget)
+                    pool, returned_outcome = roll_sustained_absorption_budget(
+                        self.participant, level=3
+                    )
+                self.assertEqual(pool, expected_pool)
                 self.assertEqual(returned_outcome, outcome)
 
-    def test_budget_clamped_at_max(self) -> None:
-        """A wide authored ladder's crit success (success_level=7) clamps to 4."""
-        outcome = CheckOutcomeFactory(success_level=7)
-        with force_check_outcome(outcome):
-            budget, _ = roll_sustained_absorption_budget(self.participant)
-        self.assertEqual(budget, 4)
-
-    def test_budget_clamped_at_min(self) -> None:
-        """A wide authored ladder's catastrophic failure (success_level=-9) clamps to 0."""
+    def test_a_failed_roll_adds_nothing_to_the_pool(self) -> None:
         outcome = CheckOutcomeFactory(success_level=-9)
         with force_check_outcome(outcome):
-            budget, _ = roll_sustained_absorption_budget(self.participant)
-        self.assertEqual(budget, 0)
+            pool, _ = roll_sustained_absorption_budget(self.participant, level=3)
+        self.assertEqual(pool, self._pool_at("3"))
+
+    def test_a_higher_level_holds_a_bigger_pool(self) -> None:
+        outcome = CheckOutcomeFactory(success_level=0)
+        with force_check_outcome(outcome):
+            small, _ = roll_sustained_absorption_budget(self.participant, level=1)
+            large, _ = roll_sustained_absorption_budget(self.participant, level=5)
+        self.assertGreater(large, small)
 
 
 class SustainedAbsorptionConditionModifierTests(_SustainedTestBase):
@@ -400,8 +412,8 @@ class SustainedAbsorptionConditionModifierTests(_SustainedTestBase):
 
     def test_condition_modifier_lowers_budget(self) -> None:
         budget_without, _ = roll_sustained_absorption_budget(self.participant)
-        # clamp(2 + success_level=1, 0, 4) == 3 — rank_difference 1 -> chart_at_baseline.
-        self.assertEqual(budget_without, 3)
+        # rank_difference 1 -> chart_at_baseline -> success_level=1, which adds its grade's share.
+        self.assertGreater(budget_without, 0)
 
         stressed = ConditionTemplateFactory(name="stressed-sustained-e2e")
         ConditionCheckModifierFactory(
@@ -417,7 +429,5 @@ class SustainedAbsorptionConditionModifierTests(_SustainedTestBase):
 
         budget_with, _ = roll_sustained_absorption_budget(self.participant)
         # total_points = 1 - 10 = -9: no CheckRank qualifies, rank_difference
-        # drops to 0 -> chart_below_baseline -> success_level=-3.
-        # clamp(2 + -3, 0, 4) == 0.
-        self.assertEqual(budget_with, 0)
-        self.assertLessEqual(budget_with, budget_without)
+        # drops to 0 -> chart_below_baseline -> success_level=-3, which adds no share.
+        self.assertLess(budget_with, budget_without)

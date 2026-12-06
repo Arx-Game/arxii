@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Exists, OuterRef, Q
 
 from flows.constants import EventName
-from flows.events.payloads import DamagePreApplyPayload
+from flows.events.payloads import DamagePreApplyPayload, DamageSource
 from world.checks.services import difficulty_points
 from world.combat import services as _svc
 from world.combat.constants import (
@@ -67,7 +67,9 @@ if TYPE_CHECKING:
     from world.areas.positioning.models import RampartElementProfile
     from world.character_sheets.models import CharacterSheet
     from world.conditions.models import DamageType
+    from world.covenants.style_fit import StyleFit
     from world.magic.models.anima import CharacterAnima
+    from world.mechanics.models import ChallengeTemplate
 
 
 def _emit_opponent_pre_apply(
@@ -592,6 +594,58 @@ def _charge_interpose_fatigue(
     apply_fatigue(guardian.character_sheet, category, cost, EffortLevel.MEDIUM)
 
 
+def blow_difficulty_points(source: DamageSource | None) -> int | None:
+    """The points a reaction to a blow rolls against: the striker's level, plus its tier's
+    offset (#5424, call 74).
+
+    A guard answers the blow in front of her, so a stronger striker makes the answer harder, the
+    way its level makes it harder to hurt. ``None`` when the blow is not an opponent's (a
+    character's, a hazard's, none known): the challenge keeps its own authored band then.
+    """
+    from world.combat.clash import tier_difficulty_points  # noqa: PLC0415
+
+    ref = source.ref if source is not None else None
+    if not isinstance(ref, CombatOpponent):
+        return None
+    return difficulty_points(max(1, ref.level)) + tier_difficulty_points(ref)
+
+
+def hazard_difficulty_points(amount: int) -> int:
+    """The points a reaction to a hazard rolls against: the level whose damage range holds one
+    tick of it (#5424, call 74). 0 where no damage ladder is seeded."""
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.combat.services.damage_level import (  # noqa: PLC0415
+        level_of_damage_amount,
+        toughness_difficulty_points,
+    )
+
+    if amount <= 0:
+        return 0
+    try:
+        return toughness_difficulty_points(level_of_damage_amount(amount))
+    except ModifierConfigError:
+        return 0
+
+
+def reaction_style_fit(sheet: CharacterSheet) -> StyleFit:
+    """The combat style as it counts on a guard's or sheltering ally's roll (#5424): the style
+    skill adds to every combat check made in the style, interpose and succor among them."""
+    from world.combat.services.equipment.equipped_weapon import (  # noqa: PLC0415
+        _equipped_weapon_archetype,
+    )
+    from world.covenants.style_fit import style_fit_for_attack  # noqa: PLC0415
+
+    character = sheet.character
+    return style_fit_for_attack(character, _equipped_weapon_archetype(character))
+
+
+def _interpose_difficulty(pre_payload: DamagePreApplyPayload, challenge: ChallengeTemplate) -> int:
+    """What a technique guardian's roll is made against: the striker's level when an opponent
+    struck (#5424, call 74), else the interpose challenge's authored band."""
+    blow = blow_difficulty_points(pre_payload.source)
+    return difficulty_points(challenge.severity_level) if blow is None else blow
+
+
 def _interpose_modifiers(
     guardian: CombatParticipant,
     interposer: ObjectDB,  # noqa: OBJECTDB_PARAM
@@ -663,6 +717,8 @@ def _attempt_guardian_interpose(
             approach=None,
             extra_modifiers=modifiers,
             select_best_check_rating=True,
+            target_difficulty=blow_difficulty_points(pre_payload.source),
+            style_fit=reaction_style_fit(guardian.character_sheet),
         )
         if result is None:
             # No qualifying reaction action is an unavailable guardian, not an
@@ -869,7 +925,9 @@ def _try_technique_interpose(
         # for the mundane path): fail safe like the resolved-is-None branch
         # above — no roll, no cost, damage proceeds unchanged.
         return False
-    severity = difficulty_points(severity_template.severity_level)
+    # The roll is against the striker's level when an opponent struck (#5424, call 74), else
+    # the challenge's own band.
+    severity = _interpose_difficulty(pre_payload, severity_template)
     cast_check = resolve_cast_check(interposer, technique)
     if cast_check is None:
         # Unprovisioned caster + template-less technique (clash.py guards the
@@ -895,8 +953,15 @@ def _try_technique_interpose(
     # The roll counts what any cast of hers counts (#5424): worn items, buffs and conditions
     # gathered through the check seam, and the fatigue zone of the technique's category.
     guardian_sheet = action.participant.character_sheet
+    # The combat style's skill adds to this roll as to every combat check made in the style.
+    roll_traits = (
+        *cast_check.extra_traits,
+        *reaction_style_fit(guardian_sheet).extra_traits(
+            cast_check.check_type, counted=cast_check.extra_traits
+        ),
+    )
     breakdown = _svc.collect_check_modifiers(
-        guardian_sheet, cast_check.check_type, extra_traits=cast_check.extra_traits
+        guardian_sheet, cast_check.check_type, extra_traits=roll_traits
     )
     check_result = _svc.perform_check(
         interposer,
@@ -907,7 +972,7 @@ def _try_technique_interpose(
             guardian_sheet, action.focused_category or ActionCategory.PHYSICAL
         ),
         situation_ctx=situation_ctx,
-        extra_traits=cast_check.extra_traits,
+        extra_traits=roll_traits,
         breakdown=breakdown,
     )
     from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
@@ -1050,6 +1115,8 @@ def dispatch_interpose(  # noqa: PLR0913 - select_best_check_rating extends exis
     approach: str | None,
     extra_modifiers: int = 0,
     select_best_check_rating: bool = False,
+    target_difficulty: int | None = None,
+    style_fit: StyleFit | None = None,
 ) -> ChallengeResolutionResult | None:
     """Resolve *interposer*'s interpose attempt and apply the graded outcome.
 
@@ -1063,6 +1130,11 @@ def dispatch_interpose(  # noqa: PLR0913 - select_best_check_rating extends exis
     passed ``True`` by :func:`_try_interpose` (the combat damage path). Default
     ``False`` preserves the plain first-match behavior for the scene-cover caller
     (``world.scenes.sudden_harm``), which passes ``approach=None`` unchanged.
+
+    *target_difficulty* (#5424, call 74) is the points the guard rolls against: the incoming
+    striker's level (``blow_difficulty_points``). ``None`` keeps the challenge's own band, which
+    is what a blow with no opponent behind it (a trap, a character's) gets. *style_fit* adds the
+    guard's combat style skill to the roll while it counts.
 
     Returns the :class:`~world.mechanics.types.ChallengeResolutionResult`, or
     ``None`` when no active Interpose challenge is bound to *protected* or
@@ -1087,6 +1159,8 @@ def dispatch_interpose(  # noqa: PLR0913 - select_best_check_rating extends exis
         ),
         select_best_check_rating=select_best_check_rating,
         extra_modifiers=extra_modifiers,
+        target_difficulty=target_difficulty,
+        style_fit=style_fit,
     )
 
 

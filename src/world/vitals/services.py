@@ -2391,7 +2391,7 @@ def _apply_round_tick_damage(
         # reduction in the combat-attack path.
         covered_amount = amount
         if round_ctx is not None:
-            multiplier = round_ctx.get_cover_for(sheet, damage_type)
+            multiplier = round_ctx.get_cover_for(sheet, damage_type, amount)
             covered_amount = int(amount * multiplier)
             if covered_amount <= 0:
                 continue

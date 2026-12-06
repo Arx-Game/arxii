@@ -845,8 +845,17 @@ class CombatRoundContext(RoundContext):
             },
         )
 
-    def get_cover_for(self, target: CharacterSheet, damage_type: Any) -> float:  # noqa: ARG002
+    def get_cover_for(
+        self,
+        target: CharacterSheet,
+        damage_type: Any,  # noqa: ARG002
+        amount: int = 0,
+    ) -> float:
         """Resolve (and cache) this round's Succor cover for *target* (#1744).
+
+        The shelter rolls against the level of the hazard it answers (#5424, call 74): the level
+        whose damage range holds ``amount``, one tick of the hazard. The first tick of the round
+        sets it, since the one cached roll then covers the round's other ticks.
 
         Looks up the ``CombatRoundAction`` declaring ``SUCCOR`` for *target* this
         round. Resolves the succorer's capability challenge via ``dispatch_succor``
@@ -865,6 +874,10 @@ class CombatRoundContext(RoundContext):
             CombatManeuver,
         )
         from world.combat.services import dispatch_succor  # noqa: PLC0415
+        from world.combat.services.damage.interception import (  # noqa: PLC0415
+            hazard_difficulty_points,
+            reaction_style_fit,
+        )
         from world.fatigue.services import apply_fatigue  # noqa: PLC0415
 
         if self._encounter.status != RoundStatus.RESOLVING:
@@ -912,6 +925,8 @@ class CombatRoundContext(RoundContext):
             ),
             # A strained compulsion resist (#4802) lands its penalty on the succor roll.
             extra_modifiers=bond_bonus(succorer, protected) - action.compulsion_penalty,
+            target_difficulty=hazard_difficulty_points(amount) or None,
+            style_fit=reaction_style_fit(action.participant.character_sheet),
         )
 
         action.succor_resolution = multiplier

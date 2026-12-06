@@ -624,18 +624,8 @@ class SustainedKind(models.TextChoices):
 # Name of the authored CheckType rolled once at declaration to set the budget.
 CONCENTRATION_CHECK_TYPE_NAME: str = "Concentration"
 
-# absorption_budget = clamp(BASE + CheckResult.success_level, MIN, MAX).
-# BASE 2 puts a clean Success at 3 — exactly ADR-0161's WINDUP_FIZZLE_DOWNGRADES,
-# so a competent PC's sustained action is as durable as an NPC's telegraphed
-# wind-up. Clamped because CheckOutcome.success_level is an authored -10..+10
-# field and no lore fixture pins the ladder (see #2705 plan, D3).
-SUSTAINED_BASE_ABSORPTION: int = 2
-SUSTAINED_MIN_ABSORPTION: int = 0
-SUSTAINED_MAX_ABSORPTION: int = 4
-
-# Downgrades added per landing hit on a sustaining participant. No called-out
-# analogue: a PC wind-up is public by construction, never a designed reveal.
-SUSTAINED_HIT_DOWNGRADE: int = 1
+# A held commitment's pool of damage is read from the barrier-pool lane at its level, plus the
+# share its Concentration roll's grade adds (``roll_sustained_absorption_budget``, #5424).
 
 # Fallback telegraph when the technique/ritual authors no line.
 # {character} and {subject} are substituted at broadcast time.

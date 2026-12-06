@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from world.combat.constants import SUSTAINED_HIT_DOWNGRADE, ParticipantStatus, SustainedKind
+from world.combat.constants import ParticipantStatus, SustainedKind
 from world.combat.models import (
     CombatEncounter,
     CombatParticipant,
@@ -234,7 +234,7 @@ def _mature_sustained_actions(encounter: CombatEncounter, round_number: int) -> 
 
 
 def _apply_sustained_erosion_rider(participant: CombatParticipant, damage_dealt: int) -> None:
-    """A landing hit on a sustaining PC adds a downgrade to their commitment (#2705).
+    """A landing hit on a sustaining PC wears down the pool of their commitment (#2705, #5424).
 
     The PC-side sibling of ``_apply_windup_interception_rider``. Only fires on
     ``damage_dealt > 0`` — a fully-mitigated hit does not erode anything.
@@ -247,7 +247,10 @@ def _apply_sustained_erosion_rider(participant: CombatParticipant, damage_dealt:
     Unlike the NPC side there is no ``called_out``/blind split: a PC's
     sustained action is telegraphed publicly the moment it is declared (see
     ``_broadcast_sustained_telegraph``), so there is nothing to "call out" —
-    every landing hit erodes by the same flat ``SUSTAINED_HIT_DOWNGRADE``.
+    every landing hit wears the pool (``absorption_budget``, sized at declaration by
+    ``roll_sustained_absorption_budget``) by its own damage, kept in ``downgrades``. One big hit
+    can spend it, and so can several small ones that add up, and the commitment breaks once the
+    worn amount reaches the pool.
     """
     if damage_dealt <= 0:
         return
@@ -259,6 +262,6 @@ def _apply_sustained_erosion_rider(participant: CombatParticipant, damage_dealt:
     if sustained is None:
         return
 
-    sustained.downgrades += SUSTAINED_HIT_DOWNGRADE
+    sustained.downgrades = min(sustained.absorption_budget, sustained.downgrades + damage_dealt)
     sustained.save(update_fields=["downgrades"])
     _broadcast_sustained_erosion(sustained)

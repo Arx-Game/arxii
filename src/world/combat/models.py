@@ -2357,8 +2357,9 @@ class SustainedAction(SharedMemoryModel):
     The PC-side mirror of ``PendingOpponentAttack``. Declared in one round,
     matures ``resolves_round - declared_round`` rounds later. ``absorption_budget``
     is written once at declaration from a ``Concentration`` check; every landing
-    hit on the participant adds a downgrade, and the commitment breaks when
-    ``downgrades >= absorption_budget``.
+    hit on the participant wears ``downgrades`` up by its damage, and the commitment breaks
+    when ``downgrades >= absorption_budget`` (a pool of damage sized by the commitment's
+    level, #5424).
 
     Extends ADR-0161's pre-armed shape rather than reopening it: Concentration is
     rolled ONCE, at declaration — there is still no mid-round check inserted into
@@ -2409,8 +2410,9 @@ class SustainedAction(SharedMemoryModel):
     resolves_round = models.PositiveIntegerField()
     absorption_budget = models.PositiveSmallIntegerField(
         help_text=(
-            "How many landing hits this commitment survives. Written once at "
-            "declaration from the Concentration roll; never recomputed."
+            "The pool of damage this commitment holds through: how much landing hits "
+            "can take before it breaks. Written once at declaration from the "
+            "technique's level and the Concentration roll; never recomputed."
         ),
     )
     outcome_snapshot = models.ForeignKey(
@@ -2425,7 +2427,10 @@ class SustainedAction(SharedMemoryModel):
             "when the check produced no outcome row."
         ),
     )
-    downgrades = models.PositiveSmallIntegerField(default=0)
+    downgrades = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="How much of the damage pool landing hits have worn down so far.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

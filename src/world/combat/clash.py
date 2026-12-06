@@ -219,7 +219,7 @@ def _opponent_level(opponent: CombatOpponent) -> int:
     return max(1, opponent.level)
 
 
-def _tier_difficulty_points(opponent: CombatOpponent) -> int:
+def tier_difficulty_points(opponent: CombatOpponent) -> int:
     """The points the opponent's tier adds to a roll against it: the tier's offset levels at its
     own level's width. The offset is the one the opponent's toughness reads, so a boss is as
     hard to hold, break or out-push as it is to hurt (#5424). 0 where the lane has no width."""
@@ -269,7 +269,7 @@ def clash_difficulty(clash: Clash, *, check_type: CheckType, holder: CharacterSh
         return 0
     return (
         level_opposition(check_type, level=opponent.level, character=opponent.objectdb)
-        + _tier_difficulty_points(opponent)
+        + tier_difficulty_points(opponent)
         + _extra_hold_difficulty_points(clash, opponent, holder)
     )
 

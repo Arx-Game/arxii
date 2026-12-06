@@ -146,11 +146,20 @@ class SceneRoundContext(RoundContext):
         record_pose_order_action(self._scene_round, participant, target_persona)
         advance_pose_order_round_if_quorum(self._scene_round)
 
-    def get_cover_for(self, target: CharacterSheet, damage_type: Any) -> float:  # noqa: ARG002
+    def get_cover_for(
+        self,
+        target: CharacterSheet,
+        damage_type: Any,  # noqa: ARG002
+        amount: int = 0,
+    ) -> float:
         """Resolve (and cache) this round's Succor cover for *target* (#1744).
 
-        Mirrors CombatRoundContext.get_cover_for's caching contract.
+        Mirrors CombatRoundContext.get_cover_for's caching contract, and rolls against the level
+        of the hazard (the level whose damage range holds ``amount``) as it does (#5424).
         """
+        from world.combat.services.damage.interception import (  # noqa: PLC0415
+            hazard_difficulty_points,
+        )
         from world.mechanics.constants import ManeuverEffectKey  # noqa: PLC0415
         from world.mechanics.effect_targets import effect_value  # noqa: PLC0415
         from world.mechanics.reactions import dispatch_capability_reaction  # noqa: PLC0415
@@ -196,6 +205,7 @@ class SceneRoundContext(RoundContext):
             approach=None,
             error_msg=f"No succor approach available to {succorer!r} for {protected!r}.",
             outcome_fn=_capture,
+            target_difficulty=hazard_difficulty_points(amount) or None,
         )
         multiplier = outcome["multiplier"] if result is not None else 1.0
         declaration.succor_resolution = multiplier
