@@ -151,7 +151,7 @@ _Avoid_: disguise sheet, fake sheet, claim card.
 
 **Kit disguise** (#5403):
 A disguise put on by using a disguise kit. Each character has one `DISGUISE` form per kit
-(`CharacterForm.kit_instance`), and the form names the persona the kit is worn as
+(`CharacterForm.kit_instance`, the only record of which kit an overlay came from), and the form names the persona the kit is worn as
 (`CharacterForm.persona`): using the kit switches to that persona, and what it shows is that
 persona's details box. The kit brings only its concealment level and kind. Shown to players as
 "Disguise: (persona name)". _Avoid_: kit persona, kit box.

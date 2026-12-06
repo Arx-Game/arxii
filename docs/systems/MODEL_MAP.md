@@ -4650,7 +4650,6 @@
   - character -> character_sheets.CharacterSheet [OneToOne]
   - active_form -> forms.CharacterForm [FK] (nullable)
   - active_fake_overlay -> forms.CharacterForm [FK] (nullable)
-  - applied_kit_instance -> items.ItemInstance [FK] (nullable)
 
 ### CharacterFormValue
 **Foreign Keys:**
@@ -5466,7 +5465,6 @@
   - estate_claims <- estates.EstateClaim
   - catering_uses <- events.EventCatering
   - kit_disguise_forms <- forms.CharacterForm
-  - applied_disguise_overlays <- forms.CharacterFormState
   - contents <- items.ItemInstance
   - equipped_slots <- items.EquippedItem
   - room_placement <- items.RoomItem

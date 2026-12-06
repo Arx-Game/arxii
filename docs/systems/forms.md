@@ -268,6 +268,11 @@ A character has one `DISGUISE` `CharacterForm` per kit she uses (`CharacterForm.
 unique per character and kit), made by `use_item` (`world/items/services/usage.py`,
 `_apply_disguise_kit_effects`). The form names the persona the kit is worn as
 (`CharacterForm.persona`, nullable, `SET_NULL`). Several kits may name one persona.
+The form's `kit_instance` is the only record of which kit an overlay came from:
+`identification_difficulty` reads the kit-quality bonus from
+`CharacterFormState.active_fake_overlay.kit_instance`, and the details editor opens on it
+(`CharacterFormState` keeps no kit column of its own). A form with no kit is a narrative disguise
+and earns no bonus.
 
 - Using a kit linked to a persona switches the character to that persona
   (`set_active_persona`), then lays the kit on. The room is sent one list.

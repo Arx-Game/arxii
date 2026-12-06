@@ -545,10 +545,11 @@ reclassified `FAILURE`.
 
 **Crafted disguise kits (#2249).** Built and wired. A `DisguiseKitEffect`
 item-effect model declares the overlay's `DisguiseKind` + `ConcealmentLevel`;
-`use_item` dispatches to `apply_disguise`, stamping the kit `ItemInstance` onto
-`CharacterFormState.applied_kit_instance`. `identification_difficulty` reads
-the kit's `QualityTier.stat_multiplier` for an additive baseline bonus — a
-better-crafted kit is harder to see through. Since #5403 each kit is worn as one persona
+`use_item` dispatches to `apply_disguise` over the character's form for that kit
+(`CharacterForm.kit_instance`, the one record of the kit behind an overlay).
+`identification_difficulty` reads the overlay form's kit, so every way of putting the form on
+carries the bonus. It reads the kit's `QualityTier.stat_multiplier` for an additive baseline
+bonus, so a better-crafted kit is harder to see through. Since #5403 each kit is worn as one persona
 (`CharacterForm.persona`): using it switches to that persona, and what it shows is the
 persona's details box. Narratively-applied disguises (no
 kit instance) are unaffected (baseline unchanged). The Manipulation-folding

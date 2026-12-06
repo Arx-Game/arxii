@@ -681,8 +681,9 @@ After existing consequence/charge dispatch and appearance effects, `use_item`
 calls `_apply_disguise_kit_effects(template, user, kit_instance)` which:
 1. Queries `template.disguise_kit_effects`.
 2. Finds or creates a DISGUISE `CharacterForm` for the user.
-3. Calls `apply_disguise` for each effect, passing the `kit_instance` so its
-   `QualityTier` is stamped onto `CharacterFormState.applied_kit_instance`.
+3. Calls `apply_disguise` for each effect. The form carries the `kit_instance`
+   (`CharacterForm.kit_instance`, #5403), so the kit's `QualityTier` feeds the kit-quality
+   bonus whenever that form is the active overlay.
 
 `UseItemResult.wears_kit_disguise` (also on the use endpoint's response and the `use_item`
 action's `data`) says the use put a disguise on; the web opens the kit editor from it (#5403).
@@ -692,7 +693,7 @@ disguise without a reload.
 ### Kit-Quality Bonus in Identification
 
 `identification_difficulty` (`world/forms/services/identification.py`) reads
-`CharacterFormState.applied_kit_instance.quality_tier.stat_multiplier` and adds
+`CharacterFormState.active_fake_overlay.kit_instance.quality_tier.stat_multiplier` and adds
 an additive bonus to the baseline: `int(stat_multiplier * 10) - 10`. A
 stat_multiplier of 1.0 (Common) adds 0; 1.5 (Fine) adds 5; 2.0 (Masterwork)
 adds 10. PLACEHOLDER scale — revisit during playtest tuning.
