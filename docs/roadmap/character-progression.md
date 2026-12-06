@@ -356,8 +356,10 @@ in `honor_deed` checks life-state.
   social pool for a social check and the mental pool for any other, adds 2 points of
   Dismay, and builds each condition the roller's cards name. The player alone is told one
   line, and it gives no reason
-- A tagged check pays three rewards after it settles. A nominated tagged roll pays its
-  writer a second XP award for each entry it was about. A card pays development in the
+- A tagged check pays three rewards after it settles. The people who nominate a
+  character's tagged rolls in a week are counted on a second nomination curve, apart from
+  the regular one, and it pays the writer one more XP award for the week from a first step
+  of 3. A card pays development in the
   weekly run for a successful roll about a like or a struggle, up to 100 times the
   character's level a week. A card adds a point of resonance when the roll's act is marked
 - A player reads the record of each use of an entry and writes a note on it. The web reads

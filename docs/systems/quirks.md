@@ -198,7 +198,7 @@ No column holds a weekly total. The total is only ever the sum of the three sour
 | `crashout_fatigue` | 10 | `crashout_fatigue_for`: the flat fatigue a crashout adds, before the crashout lever. |
 | `crashout_dismay` | 2 | `run_crashout`: the points of Dismay a crashout adds, before the bearer's build rate. |
 | `dismay_condition` | empty | `run_crashout`: the `ConditionTemplate` that is Dismay, set by staff. While it is empty a crashout adds no Dismay, and the Required content page lists it (`dismay-condition`). What Dismay does to recovery is content on the condition, read by the fatigue system and never by this app: a modifier effect on each level, on the target `fatigue_regain` / `mental` (25, 50 and 100 percent less mental fatigue regained; Required content row `dismay-slows-mental-regain`; see `fatigue.md`). |
-| `tagged_check_first_xp` | 1 | `tagged_entry_awards`: the first tier of the XP a nominated tagged roll pays for each entry (see "Rewards from a tagged check"). |
+| `tagged_check_first_xp` | 3 | `tagged_nomination_awards`: the first step of a character's second nomination award of the week, the one for nominations of tagged rolls. It is 3 as the regular award's first step is (see "Rewards from a tagged check"). |
 | `tagged_development_cap_per_level` | 100 | `tagged_development_weekly_cap`: the most development the cards pay a character in a game week, for each level of the character. |
 
 ### Services (services.py)
@@ -444,25 +444,38 @@ player.
 
 | Function | Read by | What it pays |
 |---|---|---|
-| `tagged_entry_awards(people_by_piece) -> list[TaggedEntryAward]` | The weekly nomination settlement (`progression.services.nomination_processing._pay_tagged_entries`) | XP to the writer for each entry a nominated roll was about |
+| `tagged_nomination_awards(nominations) -> list[TaggedNominationAward]` | The weekly nomination settlement (`progression.services.nomination_processing._pay_tagged_nominations`) | The writer's second nomination award of the week, for the people who nominated a tagged roll |
 | `process_weekly_tagged_development(game_week) -> int`, `weekly_tagged_development_task()` | The weekly rollover (`game_clock.tasks._run_tagged_development`, straight after the nomination settlement) | Development a card gives for a successful roll about a like or a struggle |
 | `tagged_resonance_bonus(act) -> int` | Marking an act (`magic.services.marking.record_pending_mark`) | Resonance a card adds when the roll's act is marked |
 
-**XP for a nominated tagged roll.** A nomination of an interaction that carries a tag is a
-vote for the interaction and a vote for the entry, tracked as separate XP awards (call 93
-as extended on 2026-12-05). The nomination's own four awards are unchanged. For each
-nominated interaction that has a `TaggedCheck` with a rolled result (`outcome` set), the
-writer earns one more award for each entry the roll was about:
-`stepped_xp(people, QuirkConfig.tagged_check_first_xp)`, where `people` is the players who
-nominated that one interaction. A roll about a goal and a like is two entries and two
-awards. A tag on a pose with no roll earns nothing (call 95), a record that only says a
-reverie was spent earns nothing, and no weekly limit is added. Each award is an
-`XPTransaction` with the reason `ProgressionReason.TAGGED_NOMINATION` and the line
-"Nominated for good RP about a like" (or "a struggle", "a goal"); the line never names the
-entry, because staff read the XP record and may not read a tag on a very private
-interaction. It is paid inside the transaction that marks the nominations processed, so a
-second run pays nothing. The nominator is paid nothing and nothing a nominator reads
-changes.
+**XP for a nominated tagged roll.** A character has two nomination awards a week, each on
+its own curve. The owner's rule (ruling 50 as he corrected it on 2026-12-06): "What I meant
+was that a regular nomination (ie an old school vote) that for any interaction, vs one for
+a goal or a quirk, are separate xp awards, with different diminishing returns. Like if
+someone has had 50 interactions nominated, that is on the far downward curve of xp. If then
+someone has another interaction with a struggle tagged, that's their 51st interaction nom,
+but first quirk/goal nom, so tiny + full".
+
+The regular award is unchanged and counts every nomination, of a tagged interaction or a
+plain one. The second award is counted the same way from fewer nominations: `people` is the
+number of distinct players who nominated the character this week, among the nominations of
+the character's interactions that have a `TaggedCheck` with a rolled result (`outcome`
+set). It pays `stepped_xp(people, QuirkConfig.tagged_check_first_xp)` once for the week.
+The first step is 3, which is what a first regular nomination pays. In the owner's example
+fifty people and fifty-one both pay 10 on the regular award, and the fifty-first, as the
+first to nominate a tagged interaction, pays 3 on the second.
+
+The second award is one curve for the character's week. It is not counted for each kind,
+each entry or each interaction: a player who nominated three tagged interactions is one
+person, and an interaction about a goal and a struggle counts once. A tag on a pose with no
+roll earns nothing (call 95), a record that only says a reverie was spent earns nothing,
+and no weekly limit is added. The award is one `XPTransaction` with the reason
+`ProgressionReason.TAGGED_NOMINATION`. Its line names the kinds of entry the counted rolls
+were about, in the order like, struggle, goal: "Nominated for good RP about a struggle", or
+"about a like or a goal". The line never names an entry, because staff read the XP record
+and may not read a tag on a very private interaction. The award is paid inside the
+transaction that marks the nominations processed, so a second run pays nothing. The
+nominator is paid nothing and nothing a nominator reads changes.
 
 **Development from a tagged roll** (Real Winners Quit for a struggle, its twin for a like).
 The lever `tagged_development` / `struggle` or `like` is the points one roll pays. In the
