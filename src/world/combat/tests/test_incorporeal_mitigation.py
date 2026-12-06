@@ -2,7 +2,20 @@
 
 Cross-system: the vitals config's Physical designation, condition resistance and
 damage-dealt rows, the combat damage seams, knockback ordering and held ground.
-Scenario numbers match the spec on the issue.
+
+Resistance is toughness (#5424): a condition's resistance points become a share of a level at
+the bearer's level width, and the seeded mitigation table (``MitigationByGap``) takes a percent
+off a blow by the gap between its damage level and that toughness. The expected numbers are
+worked by hand from the tables ``seed_modifier_value_tables`` writes:
+
+- A level 1 character (the factory's) has a level width of 26 - 18 = 8 check points and a
+  toughness of 0 of her own (half of level 1's baseline of 18 is 9 points, under level 1).
+- The smoke form's 10 Physical resistance a severity point at severity 6 is 60 points, and
+  60 / 8 = 7.5 levels of toughness.
+- The damage ranges are 22 to 34 at level 3 (middle 28) and 34 to 51 at level 4 (middle 42.5),
+  76 to 114 at level 6 (middle 95) and 114 to 171 at level 7 (middle 142.5).
+- Mitigation by gap: -2 or lower 80 percent, -1 60, 0 40, 1 25, 2 15, 3 5, 4 or more 0, in a
+  straight line between rows.
 """
 
 from decimal import Decimal
@@ -47,7 +60,7 @@ from world.scenes.constants import RoundStatus
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.services import get_vitals_consequence_config
 
-SEVERITY = 6  # 10 Physical resistance per severity point -> 60
+SEVERITY = 6  # 10 Physical resistance per severity point -> 60 points -> 7.5 levels
 
 
 def _designate_physical():
@@ -82,6 +95,11 @@ def _pc(encounter=None):
 
 
 class UntypedDamageIsPhysicalTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_untyped_resolves_to_the_designated_row(self):
         physical = _designate_physical()
         fire = DamageTypeFactory(name="Fire")
@@ -93,19 +111,32 @@ class UntypedDamageIsPhysicalTests(TestCase):
         self.assertIsNone(resolved_damage_type(None))
 
     def test_existing_physical_vulnerability_now_meets_untyped_weapon_hits(self):
-        """A Flanked-style Physical -15 row raises a 30-point untyped hit to 45."""
+        """A Flanked-style Physical -15 row lowers her toughness, so an untyped hit is cut less.
+
+        A flat 12 is below level 1's middle of 12.5, so it reads level 1. Her toughness is 0, so
+        the gap is 1 and mitigation takes 25 percent: 12 x 75 / 100 = 9. With the row her
+        toughness is -15 / 8 = -1.875, so the gap is 2.875, which is 15 - 10 x 0.875 = 6.25
+        percent: 12 x 93.75 / 100 = 11.25, which rounds to 11.
+        """
         physical = _designate_physical()
         flanked = ConditionTemplateFactory()
         ConditionResistanceModifierFactory(
             condition=flanked, damage_type=physical, modifier_value=-15
         )
         participant = _pc()
+        self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 9)
+
         apply_condition(participant.character_sheet.character, flanked)
 
-        self.assertEqual(apply_damage_to_participant(participant, 30).damage_dealt, 45)
+        self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 11)
 
 
 class IncorporealResistanceTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self):
         self.physical = _designate_physical()
         self.participant = _pc()
@@ -115,19 +146,30 @@ class IncorporealResistanceTests(TestCase):
             severity=SEVERITY,
         )
 
-    def test_scenario_1_ordinary_untyped_hit_does_nothing(self):
-        self.assertEqual(apply_damage_to_participant(self.participant, 40).damage_dealt, 0)
+    def _blow(self, amount, **kwargs):
+        return apply_damage_to_participant(self.participant, amount, flat=True, **kwargs)
+
+    def test_scenario_1_ordinary_untyped_hit_is_cut_to_a_fifth(self):
+        """A 40 reads level 3 + 12 / 14.5 = 3.83, a gap of 3.83 - 7.5 = -3.67 to her toughness:
+        past the last row, so 80 percent comes off and 40 x 20 / 100 = 8 lands."""
+        self.assertEqual(self._blow(40).damage_dealt, 8)
 
     def test_scenario_2_overwhelming_hit_gets_through(self):
-        self.assertEqual(apply_damage_to_participant(self.participant, 100).damage_dealt, 40)
+        """A 100 reads level 6 + 5 / 47.5 = 6.105, a gap of -1.395: 80 - 20 x 0.605 = 67.9
+        percent comes off, so 100 x 32.1 / 100 = 32.1, which rounds to 32 lands."""
+        self.assertEqual(self._blow(100).damage_dealt, 32)
 
     def test_scenario_3_fire_is_untouched(self):
+        """Her toughness to fire is 0, so the gap is 3.83: 5 - 5 x 0.83 = 0.86 percent comes
+        off a 40, which is 39.66 and rounds to 40."""
         fire = DamageTypeFactory(name="Fire")
-        result = apply_damage_to_participant(self.participant, 40, damage_type=fire)
-        self.assertEqual(result.damage_dealt, 40)
+        self.assertEqual(self._blow(40, damage_type=fire).damage_dealt, 40)
 
 
-class KnockbackNeedsAHitThatSurvivesResistanceTests(TestCase):
+class KnockbackNeedsAHitThatLandsTests(TestCase):
+    """The on-hit pool fires for a hit that lands. Resistance is toughness now, so it is taken
+    off before the hit reaches this function and a landed hit always does at least 1."""
+
     def setUp(self):
         from evennia.utils.idmapper import models as idmapper_models
 
@@ -163,12 +205,12 @@ class KnockbackNeedsAHitThatSurvivesResistanceTests(TestCase):
                 self.participant, amount, source=self.opponent, on_hit_pool=self.pool
             )
 
-    def test_scenario_1_absorbed_hit_does_not_move_her(self):
-        self._hit(40)
+    def test_scenario_1_hit_that_deals_nothing_does_not_move_her(self):
+        self._hit(0)
         self.assertEqual(position_of(self.defender).pk, self.defender_pos.pk)
 
-    def test_scenario_2_hit_that_gets_through_moves_her(self):
-        self._hit(100)
+    def test_scenario_2_hit_that_lands_moves_her(self):
+        self._hit(8)
         self.assertEqual(position_of(self.defender).pk, self.far_pos.pk)
 
 
