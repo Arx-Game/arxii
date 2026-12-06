@@ -629,22 +629,37 @@ def social_actions_closed_to_sender(
 ) -> set[int]:
     """The ids of the given social templates that *target_persona*'s settings close (#5412).
 
-    The facts about the pair (a block or mute, a disguise, the two tenures) are read once, and
-    the consent decision once per consent group, however many templates share the group. In
-    order:
+    The facts about the pair (a block or mute, a hidden identity, the two tenures) are read
+    once, and the consent decision once per consent group, however many templates share the
+    group. In order:
 
     - a template that is not a social template is never closed;
     - a target that is not a player character has no settings, so nothing is closed;
     - a contested social template with no consent group is closed, the same case
-      ``_refuse_untagged_action_on_pc`` refuses on a request;
+      ``_refuse_untagged_action_on_pc`` refuses on a request. This holds even for a player
+      character with no current tenure, who has no settings to read;
     - a block or an IC mute between the two closes the template, whoever sends it;
     - a Story NPC sender is not refused by consent settings in a group that players cannot
       refuse from NPCs: the player character resists such an action and may not decline it
       (ADR-4418);
-    - otherwise the target's consent settings decide. When a disguise stands between the two
-      (the target's persona hides its owner and the sender has not seen through it, or the
-      sender's does and the target has not), the sender is read as a stranger: the decision is
-      made with no actor, so the lists are ignored and a group open to everyone admits.
+    - otherwise the target's consent settings decide. When either character's identity is
+      hidden from the other, the sender is read as a stranger: the decision is made with no
+      actor, so the lists are ignored and a group open to everyone admits.
+
+    Every test of the pair reads the faces the two characters are WEARING
+    (``active_persona_for_sheet``), never the personas the caller passes. A client names the
+    target persona by id and can name any face of a character, worn or not. Reading the named
+    face would let a whitelisted sender name a masked character's own face and learn from the
+    answer who wears the mask, and would let a blacklisted sender slip the list by naming a
+    mask the target is not wearing. So the answer is the same whichever of a character's
+    personas is passed. ``target_persona`` still names the character whose settings are read.
+
+    An identity is hidden by the one reveal rule, ``identity_revealed_to_viewer``: a mask the
+    other character has not seen through, and a named alter ego, whose tie to its owner stays
+    hidden. A whitelist that admitted an alter ego would tell the target that someone on the
+    list plays it (ADR-4189 already treats every face but the primary as masked).
+
+    A character with no face at all (the primary persona is missing) closes every template.
     """
     from world.consent.services import consent_blocks_targeting  # noqa: PLC0415
     from world.roster.services.activity import is_story_npc  # noqa: PLC0415
@@ -653,31 +668,35 @@ def social_actions_closed_to_sender(
     social = [t for t in action_templates if t.category == ActionCategory.SOCIAL]
     if not social or _persona_is_npc(target_persona):
         return set()
-    owner_tenure = _persona_current_tenure(target_persona)
-    if owner_tenure is None:
-        return set()
-
-    blocked = bool(
-        social_control_excluded_target_ids(
-            initiator_persona=initiator_persona, target_personas=[target_persona]
-        )
-    )
-    actor_tenure = (
-        None
-        if _disguise_between(initiator_persona, target_persona)
-        else _persona_current_tenure(initiator_persona)
-    )
-    sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
     templates_by_group: dict[int | None, list[ActionTemplate]] = {}
     closed: set[int] = set()
     for template in social:
         if template.consent_category_id is None and is_contested_social_template(template):
             # No group puts no setting in front of the action, so the request path refuses it
             # against a player character (``_refuse_untagged_action_on_pc``); the menu must not
-            # offer it either.
+            # offer it either. This is read before the tenure, so the three paths agree.
             closed.add(template.pk)
             continue
         templates_by_group.setdefault(template.consent_category_id, []).append(template)
+    owner_tenure = _persona_current_tenure(target_persona)
+    if owner_tenure is None:
+        return closed
+    worn = _worn_faces(initiator_persona, target_persona)
+    if worn is None:
+        return {template.pk for template in social}
+    worn_initiator, worn_target = worn
+
+    blocked = bool(
+        social_control_excluded_target_ids(
+            initiator_persona=worn_initiator, target_personas=[worn_target]
+        )
+    )
+    actor_tenure = (
+        None
+        if _identity_hidden_between(worn_initiator, worn_target)
+        else _persona_current_tenure(worn_initiator)
+    )
+    sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
     for group_templates in templates_by_group.values():
         category = group_templates[0].consent_category
         skips_consent = (
@@ -693,22 +712,41 @@ def social_actions_closed_to_sender(
     return closed
 
 
-def _disguise_between(initiator_persona: Persona, target_persona: Persona) -> bool:
-    """True when a disguise stands between the two and the other side has not seen through it.
+def _worn_faces(
+    initiator_persona: Persona, target_persona: Persona
+) -> tuple[Persona, Persona] | None:
+    """The faces the two characters are wearing now, the sender's first (#5412).
 
-    A persona that hides its owner is ``Persona.is_fake_name``. Whether the other character
-    has seen through it is the reveal flag of ``build_persona_display_map``, the same one the
-    scene payload reads. Each persona is read as the other character sees it.
+    None when either character has no face to wear: ``active_persona_for_sheet`` raises
+    ``Persona.DoesNotExist`` only when a sheet has lost its primary persona, and the caller
+    turns that into a refusal.
     """
-    from world.scenes.persona_display import build_persona_display_map  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    target_seen = build_persona_display_map(
-        [target_persona], viewer_sheet=initiator_persona.character_sheet
-    )[target_persona.pk][2]
-    initiator_seen = build_persona_display_map(
-        [initiator_persona], viewer_sheet=target_persona.character_sheet
-    )[initiator_persona.pk][2]
-    return not (target_seen and initiator_seen)
+    try:
+        return (
+            active_persona_for_sheet(initiator_persona.character_sheet),
+            active_persona_for_sheet(target_persona.character_sheet),
+        )
+    except Persona.DoesNotExist:
+        return None
+
+
+def _identity_hidden_between(worn_initiator: Persona, worn_target: Persona) -> bool:
+    """True when either character's identity is hidden from the other (#5412).
+
+    Each argument is the face its character is wearing, and each is read as the other
+    character sees it through the one reveal rule, ``identity_revealed_to_viewer``. A primary
+    face is revealed. A mask (``Persona.is_fake_name``) is revealed only to a character who has
+    seen through it. A named alter ego is never revealed, because its tie to its owner stays
+    hidden. A character's own face is always revealed to itself.
+    """
+    from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
+
+    return not (
+        identity_revealed_to_viewer(worn_target, viewer_sheet=worn_initiator.character_sheet)
+        and identity_revealed_to_viewer(worn_initiator, viewer_sheet=worn_target.character_sheet)
+    )
 
 
 def _refuse_closed_social_targets(
