@@ -1,7 +1,7 @@
 """Denounce the framer (#1825) — the consent-gated backfire.
 
 Turning an unmasked frame back on its author is the one counter-play move that IS
-consent-gated (the Tom/Bob/Fred rule): Fred — or anyone Bob's ``hostile`` category
+consent-gated (the Tom/Bob/Fred rule): Fred — or anyone Bob's All Antagonism group
 admits — may expose the authorship secret at a hub, landing the framer's reputation
 hit (the normal exposure engine) plus false-accusation pursuit heat scaled by the
 original accusation's level. Tom, whom Bob never opted in for, cannot.
@@ -59,7 +59,9 @@ class DenounceFramerTests(TestCase):
             level=SecretLevel.CAREFULLY_KEPT,
             author_persona=cls.framer_sheet.primary_persona,
         )
-        cls.hostile = SocialConsentCategoryFactory(key="hostile", default_mode=ConsentMode.EVERYONE)
+        cls.antagonism = SocialConsentCategoryFactory(
+            key="antagonism", default_mode=ConsentMode.EVERYONE
+        )
         cls.record = nullify_accusation(cls.accusation)
         cls.authorship = cls.record.authorship_secret
 
@@ -85,7 +87,7 @@ class DenounceFramerTests(TestCase):
     def test_consent_blocked_denouncer_is_refused(self):
         pref = SocialConsentPreferenceFactory(tenure=self.framer_tenure)
         SocialConsentCategoryRuleFactory(
-            preference=pref, category=self.hostile, mode=ConsentMode.ALLOWLIST
+            preference=pref, category=self.antagonism, mode=ConsentMode.ALLOWLIST
         )
         with self.assertRaises(DenounceError):
             denounce_framer(self.denouncer, self.authorship, room=self._room())

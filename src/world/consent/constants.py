@@ -34,6 +34,12 @@ class ConsentMode(models.TextChoices):
     ALLOWLIST = "allowlist", "Allowlist only"
 
 
+# The key of the All Antagonism group, the root every hostile or coercive group hangs under
+# (#2170). The gates for framing a character and for declaring disfavor read this row itself,
+# not Hostile, so a player's Hostile setting covers Intimidate only (#5412).
+ANTAGONISM_CATEGORY_KEY = "antagonism"
+
+
 # PLACEHOLDER (agent-drafted onboarding/settings copy — Apostate to rewrite, #2170).
 # The "explain the pros and cons of each mode" surface: shown alongside the consent-mode
 # picker (web settings + telnet `consent`) so a player chooses their antagonism openness
