@@ -2194,7 +2194,9 @@ def _scene_actions(character: ObjectDB) -> list[PlayerAction]:
     """
     from actions.definitions.social import settle  # noqa: PLC0415
     from actions.models import ActionTemplate  # noqa: PLC0415
-    from actions.registry import SOCIAL_ACTIONS_BY_TEMPLATE_NAME  # noqa: PLC0415
+    from actions.registry import (  # noqa: PLC0415
+        social_action_for_template as template_action,
+    )
     from world.roster.services.activity import is_story_npc  # noqa: PLC0415
     from world.scenes.action_services import is_contested_social_template  # noqa: PLC0415
 
@@ -2212,16 +2214,13 @@ def _scene_actions(character: ObjectDB) -> list[PlayerAction]:
         ]
     result: list[PlayerAction] = []
     for template in templates:
-        # Derive the dispatch key from the registry singleton, not name.lower():
-        # multi-word templates ("Restore to Sense") have a distinct registry key
-        # ("restore_sense") that a slug transform cannot reproduce (#1172). The
-        # Settle template is found by its settles_allegiance flag, never by name
-        # (#4091, ruling R7: at most one template may carry it).
-        social_action = (
-            settle
-            if template.settles_allegiance
-            else SOCIAL_ACTIONS_BY_TEMPLATE_NAME.get(template.name)
-        )
+        # Derive the dispatch key from the registry singleton, not name.lower(): the
+        # template's own ``key`` names its coded action (#5381), so the name a player
+        # reads ("Calm") need not resemble the registry key ("restore_sense", #1172); a
+        # row with no key is matched by its name. The Settle template is found by its
+        # settles_allegiance flag, never by name (#4091, ruling R7: at most one
+        # template may carry it).
+        social_action = settle if template.settles_allegiance else template_action(template)
         action_key = social_action.key if social_action is not None else template.name.lower()
         ref = ActionRef(
             backend=ActionBackend.REGISTRY,

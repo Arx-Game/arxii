@@ -149,15 +149,18 @@ class Action:
     def resolve_action_template(self) -> ActionTemplate | None:
         """The ActionTemplate this registry action resolves through, or None (#4091).
 
-        Default: resolved by ``template_name``, None when blank. Override when the
-        template isn't found by name — e.g. ``SettleAction``, whose one template is
-        found by ``settles_allegiance``, never by name.
+        Default: None when ``template_name`` is blank (the action has no template).
+        Otherwise the template whose ``key`` is this action's own ``key``, so the name
+        a player reads on the row is free to change (#5381). A row that holds no key
+        (one made by name before the column existed, or by a test factory) is still
+        found by ``template_name``. Override when the template is found another way —
+        e.g. ``SettleAction``, whose one template is found by ``settles_allegiance``.
         """
         if not self.template_name:
             return None
         from actions.models import ActionTemplate  # noqa: PLC0415
 
-        return ActionTemplate.objects.filter(name=self.template_name).first()
+        return ActionTemplate.objects.for_action(key=self.key, name=self.template_name)
 
     def is_applicable(self, actor: ObjectDB, *, kwargs: dict[str, Any]) -> bool:
         """Whether this action is meaningful for bound inputs, separately from permission."""

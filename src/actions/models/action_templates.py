@@ -12,6 +12,22 @@ from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.scenes.action_constants import ActionDelivery
 
 
+class ActionTemplateManager(NaturalKeyManager):
+    """The template manager, with the one lookup a coded action uses to find its row."""
+
+    def for_action(self, *, key: str, name: str) -> ActionTemplate | None:
+        """The template the coded action ``key`` resolves through, or None (#5381).
+
+        The row whose ``key`` is the action's key. A row that holds no key (one made by
+        name before the column existed, or by a test factory) is found by ``name``, the
+        name the action's seed gives a new row; a keyed row always wins over it. One
+        query.
+        """
+        rows = self.filter(models.Q(key=key) | models.Q(key__isnull=True, name=name))
+        found = sorted(rows, key=lambda row: row.key is None)
+        return found[0] if found else None
+
+
 class ActionTemplate(NaturalKeyMixin, SharedMemoryModel):
     """Data-driven resolution specification for authored actions.
 
@@ -20,7 +36,7 @@ class ActionTemplate(NaturalKeyMixin, SharedMemoryModel):
     what pipeline pattern to follow.
     """
 
-    objects = NaturalKeyManager()
+    objects = ActionTemplateManager()
 
     class NaturalKeyConfig:
         fields = ["name"]
@@ -29,6 +45,18 @@ class ActionTemplate(NaturalKeyMixin, SharedMemoryModel):
         max_length=100,
         unique=True,
         help_text="Human-readable name (e.g., 'Fire Bolt', 'Pick Lock').",
+    )
+    key = models.CharField(
+        max_length=100,
+        unique=True,
+        null=True,
+        blank=True,
+        help_text=(
+            "The key of the coded action that resolves through this template (e.g. "
+            "'intimidate', 'restore_sense'). Code finds the template by this, never by "
+            "its name, so the name is free to change. Leave blank for a template no coded "
+            "action looks up."
+        ),
     )
     description = models.TextField(
         blank=True,

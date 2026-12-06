@@ -44,6 +44,13 @@ class AllSocialCommandsRegisteredTests(TestCase):
                 self.assertEqual(cls.action_key, action_key)
                 self.assertTrue(issubclass(cls, ConsentRequestCommand))
 
+    def test_calm_is_the_word_typed_for_restore_sense(self) -> None:
+        """The command word is the action's name, Calm; its registry key is unchanged."""
+        from commands.consent import CmdRestoreSense
+
+        self.assertEqual(CmdRestoreSense.key, "calm")
+        self.assertEqual(CmdRestoreSense.action_key, "restore_sense")
+
     def test_ritual_command_has_no_perform_alias(self) -> None:
         from commands.ritual import CmdRitual
 

@@ -153,3 +153,59 @@ class BoonAskFlavorSeedTests(TestCase):
             template = ActionTemplate.objects.get(name=name)
             labels = {e.consequence.label for e in template.consequence_pool.entries.all()}
             self.assertEqual(labels, boon_labels, name)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class SocialActionTemplateKeyTests(TestCase):
+    """A seeded template is found again by its key, never by the name a player reads (#5381)."""
+
+    def setUp(self) -> None:
+        # setUp, not setUpTestData: the template rows are idmapper-shared and each test
+        # renames or re-seeds them.
+        seed_check_resolution_tables()
+        seed_social_check_content()
+        seed_social_relationship_content()
+
+    def test_a_new_database_gets_calm_under_the_restore_sense_key(self) -> None:
+        from actions.models import ActionTemplate
+
+        seed_social_action_content()
+        calm = ActionTemplate.objects.get(key="restore_sense")
+        self.assertEqual(calm.name, "Calm")
+        self.assertFalse(ActionTemplate.objects.filter(name="Restore to Sense").exists())
+        self.assertEqual(ActionTemplate.objects.get(name="Intimidate").key, "intimidate")
+
+    def test_a_row_under_the_old_name_keeps_its_name_and_its_pool(self) -> None:
+        """A production-shaped row: keyed by the data migration, still named as authored."""
+        from actions.models import ActionTemplate, ConsequencePool
+
+        seed_social_action_content()
+        row = ActionTemplate.objects.get(key="restore_sense")
+        old_pool = ConsequencePool.objects.create(name="Social: Restore to Sense")
+        row.name = "Restore to Sense"
+        row.consequence_pool = old_pool
+        row.save(update_fields=["name", "consequence_pool"])
+
+        seed_social_action_content()
+
+        row.refresh_from_db()
+        self.assertEqual(row.name, "Restore to Sense")
+        self.assertEqual(row.consequence_pool_id, old_pool.pk)
+        self.assertEqual(ActionTemplate.objects.filter(key="restore_sense").count(), 1)
+        self.assertFalse(ActionTemplate.objects.filter(name="Calm").exists())
+        # The old pool was filled; the seed made no second pool wired to the row.
+        self.assertTrue(old_pool.entries.exists())
+
+    def test_a_row_made_before_the_key_existed_is_given_it(self) -> None:
+        from actions.models import ActionTemplate
+
+        seed_social_action_content()
+        flirt = ActionTemplate.objects.get(key="flirt")
+        flirt.key = None
+        flirt.save(update_fields=["key"])
+
+        seed_social_action_content()
+
+        flirt.refresh_from_db()
+        self.assertEqual(flirt.key, "flirt")
+        self.assertEqual(ActionTemplate.objects.filter(name="Flirt").count(), 1)

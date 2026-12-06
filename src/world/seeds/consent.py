@@ -228,24 +228,27 @@ _CATEGORY_PARENTS: dict[str, str] = {
     "espionage": "antagonism",
 }
 
-# ActionTemplate.name → category key
+# The coded action's registry key → category key. The action finds its own template
+# (``Action.resolve_action_template``: by the template's key, so a row staff renamed is
+# still tagged, #5381).
 _TEMPLATE_CATEGORY_MAP: dict[str, str] = {
-    "Flirt": "romantic",
-    "Intimidate": "hostile",
-    "Blackmail": "blackmail",
-    "Feed": "drain",
-    "Drain": "drain",
-    "Boon": "boon",
+    "flirt": "romantic",
+    "intimidate": "hostile",
+    "blackmail": "blackmail",
+    "feed": "drain",
+    "drain": "drain",
+    "boon": "boon",
     # #2540 slice 3 — the ask flavors share the base Boon's category (same
     # antagonism-parented opt-in covers every flavor of the same structured ask).
-    "Con a Boon": "boon",
-    "Charm a Boon": "boon",
-    "Menace a Boon": "boon",
-    "Deceive": "manipulative",
-    "Persuade": "manipulative",
-    "Perform": "general",
-    "Entrance": "general",
-    "Restore to Sense": "general",
+    "boon_con": "boon",
+    "boon_charm": "boon",
+    "boon_menace": "boon",
+    "deceive": "manipulative",
+    "persuade": "manipulative",
+    "perform": "general",
+    "entrance": "general",
+    # Calm (it was "Restore to Sense").
+    "restore_sense": "general",
 }
 
 
@@ -313,15 +316,15 @@ def _tag_action_templates(categories: dict[str, SocialConsentCategory]) -> None:
     Does not overwrite a template whose ``consent_category`` is already set
     to the correct value (avoids spurious UPDATE statements).
     """
-    from actions.models import ActionTemplate  # noqa: PLC0415
+    from actions.registry import get_action  # noqa: PLC0415
 
-    for template_name, category_key in _TEMPLATE_CATEGORY_MAP.items():
+    for action_key, category_key in _TEMPLATE_CATEGORY_MAP.items():
         category = categories.get(category_key)
-        if category is None:
+        action = get_action(action_key)
+        if category is None or action is None:
             continue
-        try:
-            template = ActionTemplate.objects.get(name=template_name)
-        except ActionTemplate.DoesNotExist:
+        template = action.resolve_action_template()
+        if template is None:
             continue
         if template.consent_category_id != category.pk:
             template.consent_category = category

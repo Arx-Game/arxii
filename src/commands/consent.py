@@ -128,7 +128,9 @@ class ConsentRequestCommand(PullParsingMixin, ArxCommand):
         Searches near the caller for the named character, then takes their
         active persona. Raises ``CommandError`` on a missing name or sheet.
         """
-        name = self.require_args(f"Whom do you want to {self.action_key or 'target'}?")
+        # The word the player typed, never the action's registry key (``calm`` is typed
+        # for ``restore_sense``).
+        name = self.require_args(f"Whom do you want to {self.key or 'target'}?")
         target = self.search_or_raise(name)
         return self._persona_for(target, f"{target} has no character identity.")
 
@@ -225,15 +227,17 @@ class CmdEntrance(ConsentRequestCommand):
 
 
 class CmdRestoreSense(ConsentRequestCommand):
-    """Talk a berserk ally down through force of personality and connection.
+    """Calm a berserk ally: talk them down through force of personality and connection.
 
     They must accept or deny.
 
     Usage:
-        restore_sense <character>
+        calm <character>
     """
 
-    key = "restore_sense"
+    # The word a player types is the action's name, Calm (owner ruling 2026-12-06; it was
+    # ``restore_sense``). The action's registry key is unchanged.
+    key = "calm"
     action_key = "restore_sense"
 
 

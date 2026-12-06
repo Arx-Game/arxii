@@ -5024,16 +5024,19 @@ BerserkConditionTemplateFactory = _BerserkConditionTemplateFactory()
 # Restore-to-Sense action template factory (Task 9 — #567)
 # =============================================================================
 
-# Canonical action template name for the "talk a berserk ally down" social action.
-RESTORE_TO_SENSE_TEMPLATE_NAME = "Restore to Sense"
+# The name players read on the "talk a berserk ally down" social action (Calm; it was
+# "Restore to Sense"), and the key the coded action finds its template by (#5381).
+RESTORE_TO_SENSE_TEMPLATE_NAME = "Calm"
+RESTORE_TO_SENSE_TEMPLATE_KEY = "restore_sense"
 
 
 class _RestoreToSenseActionTemplateFactory:
-    """Callable helper that seeds the "Restore to Sense" ActionTemplate per #567 §Task 9.
+    """Callable helper that seeds the Calm ("restore_sense") ActionTemplate per #567 §Task 9.
 
     Not a DjangoModelFactory — this is a composition helper. Call
     ``RestoreToSenseActionTemplateFactory(check_type=<CheckType>)`` to seed:
-      - ActionTemplate(name="Restore to Sense", category="social", check_type=check_type)
+      - ActionTemplate(name="Calm", key="restore_sense", category="social",
+          check_type=check_type)
       - ActionEnhancement(base_action_key="restore_sense", source_type=TECHNIQUE,
           technique=<Technique>)
       - RemoveConditionOnCheckConfig(enhancement=enh, check_type=check_type,
@@ -5063,6 +5066,7 @@ class _RestoreToSenseActionTemplateFactory:
 
         template = ActionTemplateFactory(
             name=RESTORE_TO_SENSE_TEMPLATE_NAME,
+            key=RESTORE_TO_SENSE_TEMPLATE_KEY,
             check_type=check_type,
             category="social",
         )

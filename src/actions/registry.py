@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from actions.base import Action
 from actions.definitions.accusations import (
     DenounceFramerAction,
@@ -775,6 +777,9 @@ from actions.definitions.worship import (
 )
 from actions.types import TargetType
 
+if TYPE_CHECKING:
+    from actions.models import ActionTemplate
+
 # All base action instances. Each is a singleton — actions are stateless.
 _ALL_ACTIONS: list[Action] = [
     LookAction(),
@@ -1538,6 +1543,17 @@ SOCIAL_ACTIONS_BY_TEMPLATE_NAME: dict[str, Action] = {
 def get_action(key: str) -> Action | None:
     """Look up an action by its key."""
     return ACTIONS_BY_KEY.get(key)
+
+
+def social_action_for_template(template: ActionTemplate) -> Action | None:
+    """The coded action an ActionTemplate resolves through, or None (#5381).
+
+    By the template's own ``key`` when it holds one, so the row's name is free to change.
+    A row that holds no key is matched by its name (``SOCIAL_ACTIONS_BY_TEMPLATE_NAME``).
+    """
+    if template.key:
+        return ACTIONS_BY_KEY.get(template.key)
+    return SOCIAL_ACTIONS_BY_TEMPLATE_NAME.get(template.name)
 
 
 def get_actions_for_target_type(target_type: TargetType) -> list[Action]:

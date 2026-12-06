@@ -59,12 +59,22 @@ class BlackmailConsentCategoryTests(TestCase):
         self.assertEqual(SocialConsentCategory.objects.get(key="hostile").parent.key, "antagonism")
 
     def test_blackmail_template_mapped_to_blackmail_category(self) -> None:
-        self.assertEqual(_TEMPLATE_CATEGORY_MAP["Blackmail"], "blackmail")
+        self.assertEqual(_TEMPLATE_CATEGORY_MAP["blackmail"], "blackmail")
 
     def test_boon_ask_flavors_mapped_to_the_shared_boon_category(self) -> None:
         # #2540 slice 3: one opt-in covers every ask flavor of the same structured ask.
-        for name in ("Boon", "Con a Boon", "Charm a Boon", "Menace a Boon"):
-            self.assertEqual(_TEMPLATE_CATEGORY_MAP[name], "boon", name)
+        # The map is keyed by the coded action's registry key (#5381).
+        for key in ("boon", "boon_con", "boon_charm", "boon_menace"):
+            self.assertEqual(_TEMPLATE_CATEGORY_MAP[key], "boon", key)
+
+    def test_a_renamed_template_is_still_tagged(self) -> None:
+        """The tag follows the template's key, so a row staff renamed keeps its category."""
+        from actions.factories import ActionTemplateFactory
+
+        calm = ActionTemplateFactory(name="Soothe", key="restore_sense", category="social")
+        seed_social_consent_categories()
+        calm.refresh_from_db()
+        self.assertEqual(calm.consent_category.key, "general")
 
 
 class MakeoverConsentCategoryTests(TestCase):
