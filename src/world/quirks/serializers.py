@@ -124,9 +124,8 @@ class QuirkJournalSerializer(serializers.ModelSerializer):
 
     quirk = serializers.IntegerField(source="quirk_link.quirk_id", read_only=True)
     quirk_name = serializers.CharField(source="quirk_link.quirk.name", read_only=True)
-    quirk_kind = serializers.ChoiceField(
-        source="quirk_link.quirk.kind", choices=QuirkKind.choices, read_only=True
-    )
+    # A plain string, as ``TaggedCheckSerializer.quirk_kind`` is: a ``QuirkKind`` value.
+    quirk_kind = serializers.CharField(source="quirk_link.quirk.kind", read_only=True)
 
     class Meta:
         model = GoalJournal
