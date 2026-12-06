@@ -68,14 +68,11 @@ class ClashConfigQualityMultiplierForTests(TestCase):
     def setUp(self) -> None:
         self.cfg = ClashConfigFactory()
 
-    def test_critical_at_three(self) -> None:
-        self.assertEqual(self.cfg.quality_multiplier_for(3), Decimal("1.5"))
+    def test_critical_at_two(self) -> None:
+        self.assertEqual(self.cfg.quality_multiplier_for(2), Decimal("1.5"))
 
-    def test_critical_above_three(self) -> None:
+    def test_critical_above_two(self) -> None:
         self.assertEqual(self.cfg.quality_multiplier_for(4), Decimal("1.5"))
-
-    def test_great_at_two(self) -> None:
-        self.assertEqual(self.cfg.quality_multiplier_for(2), Decimal("1.25"))
 
     def test_success_at_one(self) -> None:
         self.assertEqual(self.cfg.quality_multiplier_for(1), Decimal("1.0"))

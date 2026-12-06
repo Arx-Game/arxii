@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL
 from world.combat.constants import (
     ClashFlavor,
     ClashResolution,
@@ -115,8 +116,7 @@ def outcome_to_delta(*, check_outcome: CheckOutcome, power: int, config: ClashCo
         delta = round(power * config.quality_multiplier_for(level) * config.power_scale)
 
     Quality banding via ``config.quality_multiplier_for``:
-      >= 3  → critical  (config.quality_multiplier_critical)
-      == 2  → great     (config.quality_multiplier_great)
+      >= 2  → critical  (config.quality_multiplier_critical; Critical Success is level 2)
       == 1  → success   (config.quality_multiplier_success)
       == 0  → partial   (config.quality_multiplier_partial)
       <= -1 → failure   (config.quality_multiplier_failure, typically 0.0)
@@ -965,9 +965,8 @@ def _meter_band_to_check_outcome(*, clash: Clash) -> CheckOutcome:
     """Map the clash's current progress to a CheckOutcome by meter band.
 
     Band mapping (ratio = progress / pc_win_threshold):
-      ratio >= 1.0   → success_level  3  (critical success — at/past target)
-      ratio >= 0.5   → success_level  2  (great success — well ahead)
-      ratio >= 0.0   → success_level  1  (success — distinctly ahead)
+      ratio >= 1.0   → success_level  2  (critical success — at/past target)
+      ratio >= 0.0   → success_level  1  (success — ahead)
       ratio >= -0.25 → success_level  0  (partial — basically even)
       ratio >= -0.5  → success_level -1  (failure — behind)
       else           → success_level -2  (botch — far behind)
@@ -996,9 +995,7 @@ def _meter_band_to_check_outcome(*, clash: Clash) -> CheckOutcome:
     ratio: float = clash.progress / clash.pc_win_threshold
 
     if ratio >= 1.0:
-        target_level = 3
-    elif ratio >= 0.5:  # noqa: PLR2004
-        target_level = 2
+        target_level = CRITICAL_SUCCESS_TIER_MIN_LEVEL
     elif ratio >= 0.0:
         target_level = 1
     elif ratio >= -0.25:  # noqa: PLR2004
@@ -1015,8 +1012,8 @@ def _resolution_to_check_outcome(resolution: ClashResolution) -> CheckOutcome:
     """Map a ``ClashResolution`` tier to a ``CheckOutcome`` for pool filtering.
 
     Tier -> success_level mapping:
-      PC_DECISIVE  -> 3  (critical success -- decisive PC win)
-      PC_MARGINAL  -> 2  (great success -- marginal PC win)
+      PC_DECISIVE  -> 2  (critical success -- decisive PC win)
+      PC_MARGINAL  -> 1  (success -- marginal PC win)
       MUTUAL       -> 0  (partial -- stalemate)
       NPC_MARGINAL -> -1 (failure -- marginal NPC win)
       NPC_DECISIVE -> -2 (botch -- decisive NPC win)
@@ -1033,8 +1030,8 @@ def _resolution_to_check_outcome(resolution: ClashResolution) -> CheckOutcome:
     Private helper -- call only from ``resolve_clash``.
     """
     _RESOLUTION_LEVEL: dict[str, int] = {
-        ClashResolution.PC_DECISIVE: 3,
-        ClashResolution.PC_MARGINAL: 2,
+        ClashResolution.PC_DECISIVE: CRITICAL_SUCCESS_TIER_MIN_LEVEL,
+        ClashResolution.PC_MARGINAL: 1,
         ClashResolution.MUTUAL: 0,
         ClashResolution.NPC_MARGINAL: -1,
         ClashResolution.NPC_DECISIVE: -2,

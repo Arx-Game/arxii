@@ -225,7 +225,7 @@ class ClashContentLockResolutionPoolTests(TestCase):
     def test_lock_resolution_pool_applies_boss_held_condition(self) -> None:
         """The LOCK resolution pool's PC_DECISIVE tier consequence applies boss_held_condition.
 
-        PC_DECISIVE maps to success_level=3 (_resolution_to_check_outcome in clash.py).
+        PC_DECISIVE maps to success_level=2 (_resolution_to_check_outcome in clash.py).
         The consequence linked at that tier must have an APPLY_CONDITION ConsequenceEffect
         whose condition_template is the boss_held_condition.
 
@@ -236,11 +236,11 @@ class ClashContentLockResolutionPoolTests(TestCase):
         from world.checks.models import ConsequenceEffect
         from world.traits.models import CheckOutcome
 
-        # Retrieve the CheckOutcome at success_level=3 (PC_DECISIVE tier).
-        decisive_outcome = CheckOutcome.objects.filter(success_level=3).order_by("pk").first()
+        # Retrieve the CheckOutcome at success_level=2 (PC_DECISIVE tier).
+        decisive_outcome = CheckOutcome.objects.filter(success_level=2).order_by("pk").first()
         self.assertIsNotNone(
             decisive_outcome,
-            "No CheckOutcome with success_level=3 found — create_all() must seed this row.",
+            "No CheckOutcome with success_level=2 found — create_all() must seed this row.",
         )
 
         lock_pool = self.result.lock_resolution_pool
@@ -256,7 +256,7 @@ class ClashContentLockResolutionPoolTests(TestCase):
         )
         self.assertTrue(
             matching_effects.exists(),
-            "LOCK resolution pool must have a PC_DECISIVE (success_level=3) consequence "
+            "LOCK resolution pool must have a PC_DECISIVE (success_level=2) consequence "
             "with an APPLY_CONDITION ConsequenceEffect targeting boss_held_condition. "
             f"Pool pk={lock_pool.pk}, boss_held pk={boss_held.pk}, "
             f"decisive_outcome pk={decisive_outcome.pk}.",

@@ -714,7 +714,9 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         upgrade_action_to_combo(support_action, combo)
         upgrade_action_to_combo(attack_action, combo)
 
-        result = resolve_round(self.encounter)
+        result = resolve_round(
+            self.encounter, offense_check_fn=lambda *_a, **_k: make_check_result(1)
+        )
 
         self.assertTrue(any(outcome.combo_used == combo for outcome in result.action_outcomes))
         self.assertLess(self.boss.health, self.boss.max_health)

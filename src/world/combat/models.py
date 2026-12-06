@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from world.combat.types import MovementProfile
     from world.companions.models import CompanionOrder
 
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL
 from world.checks.models import OutcomeTierAward
 from world.combat.constants import (
     BASH_ROUNDS_LIMIT,
@@ -3134,17 +3135,17 @@ class ClashConfig(SharedMemoryModel):
     def quality_multiplier_for(self, success_level: int) -> Decimal:
         """Return the quality multiplier for the given success-level band.
 
-        Banding:
-          >= 3  → critical
-          == 2  → great
+        Banding, on the canonical outcome levels (Critical Success is 2, #5424):
+          >= 2  → critical
           == 1  → success
           == 0  → partial
           <= -1 → failure (botch backfire is handled by the caller separately)
+
+        ``quality_multiplier_great`` no longer has a band: no canonical outcome sits between
+        Success and Critical Success.
         """
-        if success_level >= 3:  # noqa: PLR2004
+        if success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
             return self.quality_multiplier_critical
-        if success_level == 2:  # noqa: PLR2004
-            return self.quality_multiplier_great
         if success_level == 1:
             return self.quality_multiplier_success
         if success_level == 0:

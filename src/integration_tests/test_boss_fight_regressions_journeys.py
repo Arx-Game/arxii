@@ -12,8 +12,15 @@ from django.test import override_settings, tag
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome, make_check_result
-from world.combat.constants import ParticipantStatus
+from world.combat.clash import (
+    _meter_band_to_check_outcome,
+    _resolution_to_check_outcome,
+    outcome_to_delta,
+)
+from world.combat.constants import ClashResolution, ParticipantStatus
 from world.combat.factories import (
+    ClashConfigFactory,
+    ClashFactory,
     CombatPullFactory,
     CombatPullResolvedEffectFactory,
     wire_flee_config,
@@ -387,3 +394,38 @@ class BossFightBugRegressions(BossFightScenarioCase):
         self.blow_on_barrier_tank(2)
 
         self.assertFalse(ConditionInstance.objects.filter(pk=ward.pk).exists())
+
+    @tag("regression")
+    def test_regression_clash_crit_is_reachable(self) -> None:
+        """Regression for #5424. A clash reads the canonical Critical Success as its crit.
+
+        The clash's banding wanted a success level of 3, which the canonical outcomes
+        (Critical Success is 2) never reach, so a crit was paid as the lesser "great" tier.
+        On the scenario's seeded outcomes: a committed Critical Success earns the crit
+        multiplier of the clash's config; the meter at its threshold and a decisive player
+        win draw the Critical Success consequences; a marginal win and a meter over half way
+        draw the Success ones.
+        """
+        config = ClashConfigFactory()
+        outcome = {row.name: row for row in CheckOutcome.objects.all()}
+
+        crit_delta = outcome_to_delta(
+            check_outcome=outcome["Critical Success"], power=40, config=config
+        )
+        self.assertEqual(
+            crit_delta, round(40 * config.quality_multiplier_critical * config.power_scale)
+        )
+
+        self.assertEqual(
+            _resolution_to_check_outcome(ClashResolution.PC_DECISIVE), outcome["Critical Success"]
+        )
+        self.assertEqual(
+            _resolution_to_check_outcome(ClashResolution.PC_MARGINAL), outcome["Success"]
+        )
+
+        clash = ClashFactory(encounter=self.encounter(), pc_win_threshold=10)
+        for progress, expected in ((10, "Critical Success"), (6, "Success")):
+            clash.progress = progress
+            self.assertEqual(
+                _meter_band_to_check_outcome(clash=clash), outcome[expected], f"progress {progress}"
+            )

@@ -100,8 +100,7 @@ def _ensure_multipliers() -> None:
 def _seed_check_outcomes() -> dict[int, object]:
     """Seed CheckOutcome rows for all tiers used by the clash pipeline."""
     tiers = {
-        3: "flow_critical",
-        2: "flow_great",
+        2: "flow_critical",
         1: "flow_success",
         0: "flow_partial",
         -1: "flow_failure",
@@ -288,7 +287,7 @@ class ClashFlavorFlowTests(TestCase):
                 strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[3]):  # critical → large delta
+            with force_check_outcome(self.outcomes[2]):  # critical → large delta
                 resolve_round(self.encounter)
 
         # Final assertions.
@@ -404,7 +403,7 @@ class SuppressFlowTests(TestCase):
                 strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[3]):  # decisive win
+            with force_check_outcome(self.outcomes[2]):  # decisive win
                 resolve_round(self.encounter)
 
         clash.refresh_from_db()
@@ -582,7 +581,7 @@ class BreakFreeFlowTests(TestCase):
                 strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[3]):  # critical success
+            with force_check_outcome(self.outcomes[2]):  # critical success
                 resolve_round(self.encounter)
 
         clash.refresh_from_db()
@@ -696,7 +695,7 @@ class WardFlowTests(TestCase):
                 strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[2]):  # great success
+            with force_check_outcome(self.outcomes[2]):  # critical success
                 resolve_round(self.encounter)
 
         clash.refresh_from_db()
@@ -817,7 +816,7 @@ class BreakFlavorFlowTests(TestCase):
                 strain_commitment=0,
             )
 
-            with force_check_outcome(self.outcomes[3]):  # critical success
+            with force_check_outcome(self.outcomes[2]):  # critical success
                 resolve_round(self.encounter)
 
         clash.refresh_from_db()
@@ -1169,7 +1168,7 @@ class AudereDuringClashTests(TestCase):
             )
 
             with self._mock_check_return(self.soulfray_consequence_outcome):
-                with force_check_outcome(self.outcomes[3]):  # critical → +3 delta
+                with force_check_outcome(self.outcomes[2]):  # critical → +3 delta
                     resolve_round(self.encounter)
 
         # ------------------------------------------------------------------ #
