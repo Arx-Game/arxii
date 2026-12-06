@@ -1,12 +1,13 @@
 """Properties of the consent decision (#5412).
 
-The maintainer's rules, as the spec records them:
+The maintainer's rules for the decision, in words:
 
-    9. The blacklist. "A blacklist row always refuses. 'Everyone' and 'Everyone except my
-    blacklist' then behave the same."
-
-    13. Which groups open. A group under a parent carries its own default, so a player who
-    set nothing on the group or on any group above it gets the group's own default mode.
+- A blacklist row always refuses, in every mode. "Everyone" and "Everyone except my
+  blacklist" then behave the same.
+- A group under a parent carries its own default. A player who set nothing on the group or
+  on any group above it gets the group's own default mode, never the parent's.
+- The nearest rule the player set on the chain governs: a rule on the group itself beats a
+  rule on a group above it.
 
 The oracle below restates those rules and the mode table of ``ConsentMode``. It does not call
 the code under test to decide what is expected. Each example builds a fresh owner, root group
@@ -39,8 +40,6 @@ from world.scenes.friend_services import add_friend
 modes = st.sampled_from(list(ConsentMode.values))
 # Where a player's rule sits on the chain: nowhere, on the leaf, or on the root above it.
 rule_places = st.sampled_from(["none", "leaf", "root"])
-# Where a blacklist row sits: nowhere, on the leaf, or on the root above it.
-list_places = st.sampled_from(["none", "leaf", "root"])
 
 _keys = count()
 
@@ -160,17 +159,36 @@ class ConsentDecisionProperties(HypothesisTestCase):
 
         assert blocked is not _expected_open(expected_mode, whitelisted=whitelisted, friend=friend)
 
-    @given(leaf_default=modes, root_default=modes)
-    @settings(max_examples=40, deadline=None)
-    def test_a_stranger_with_no_rules_meets_the_leafs_default_and_never_the_roots(
-        self, leaf_default: str, root_default: str
+    @given(
+        root_default=modes,
+        leaf_default=modes,
+        root_rule=modes,
+        leaf_rule=modes,
+        whitelisted=st.booleans(),
+        friend=st.booleans(),
+    )
+    @settings(max_examples=60, deadline=None)
+    def test_a_rule_on_the_group_beats_a_rule_on_the_group_above_it(  # noqa: PLR0913
+        self,
+        root_default: str,
+        leaf_default: str,
+        root_rule: str,
+        leaf_rule: str,
+        whitelisted: bool,
+        friend: bool,
     ) -> None:
-        """Regression for #5412. With no rule on the chain the root's default is never read."""
+        """Regression for #5412. With a rule on both groups, the nearer one decides."""
         root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
+        pref = set_social_consent_preference(self.owner, True)
+        set_social_consent_category_rule(pref, root, root_rule)
+        set_social_consent_category_rule(pref, leaf, leaf_rule)
+        if whitelisted:
+            add_social_consent_whitelist(self.owner, self.actor, leaf)
+        if friend:
+            add_friend(friender_tenure=self.owner, friend_tenure=self.actor)
 
         blocked = consent_blocks_targeting(
             owner_tenure=self.owner, category=leaf, actor_tenure=self.actor
         )
 
-        assert blocked is not _expected_open(leaf_default, whitelisted=False, friend=False)
-        assert root.default_mode == root_default
+        assert blocked is not _expected_open(leaf_rule, whitelisted=whitelisted, friend=friend)

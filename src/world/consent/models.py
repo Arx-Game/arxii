@@ -193,8 +193,9 @@ class SocialConsentCategory(NaturalKeyMixin, SharedMemoryModel):
             "Targeting mode for a player who has set no rule on this group or on any group "
             "above it. A group under a parent uses its own default here, not its parent's: "
             "set it to open one group beneath a closed parent, or to close one beneath an "
-            "open parent. EVERYONE is default-allow; ALL_BUT_BLACKLIST is allow except the "
-            "player's blacklist; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make it opt-in."
+            "open parent. EVERYONE is default-allow, and ALL_BUT_BLACKLIST reads the same because "
+            "a blacklist row refuses in every mode; FRIENDS_WHITELIST/RIVALS/ALLOWLIST make "
+            "it opt-in."
         ),
     )
     asks_before_acting = models.BooleanField(
@@ -225,8 +226,9 @@ class SocialConsentCategory(NaturalKeyMixin, SharedMemoryModel):
         """This category then each parent up to the root — ``[leaf, …, root]`` (#2170).
 
         The order consulted by the consent walk-up: the first node (starting at this
-        category) that has a player rule wins; if none do, the root's ``default_mode``
-        governs. Cycle-guarded so a mis-seeded loop can't hang the resolver.
+        category) that has a player rule wins; if none do, the category's own
+        ``default_mode`` governs, which is the first node of the chain (#5412). Cycle-guarded
+        so a mis-seeded loop can't hang the resolver.
         """
         chain: list[SocialConsentCategory] = []
         seen: set[int] = set()

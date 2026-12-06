@@ -124,36 +124,35 @@ def remove_social_consent_blacklist(
     return deleted > 0
 
 
-def decide_consent_block(  # noqa: PLR0913 — keyword-only signal flags, one per consent input
+def decide_consent_block(
     rule_mode: str | None,
     *,
     actor_present: bool,
     whitelisted: bool,
-    blacklisted: bool,
     is_friend: bool,
     is_rival: bool,
 ) -> bool:
     """Per-category consent decision, given a pref exists with the master switch on.
 
     The mode logic of the public :func:`consent_blocks_targeting`, kept in one place
-    (#1909 — moved here from ``actions/player_interface.py``). Returns
+    (#1909; moved here from ``actions/player_interface.py``). Returns
     ``True`` when the actor is *blocked* from targeting the owner in this category.
 
-    - ``None`` / ``EVERYONE`` → never blocked (default allow).
-    - ``ALL_BUT_BLACKLIST`` → blocked only when the actor is on the blacklist; an unknown
-      actor (general-visibility probe) is allowed. :func:`consent_outcome` refuses a
-      blacklisted actor in every mode before this decision runs (#5412), so there the
-      ``blacklisted`` flag is always false.
+    - ``None`` / ``EVERYONE`` / ``ALL_BUT_BLACKLIST`` → never blocked here. The blacklist is
+      not read by this decision: :func:`consent_outcome` refuses a blacklisted actor in
+      every mode before it runs (#5412), so these modes have nothing left to refuse.
     - ``FRIENDS_WHITELIST`` → allowed only for an OOC friend or a whitelisted actor;
       everyone else — including an unknown actor — is blocked.
     - ``RIVALS`` → allowed only for a declared *mutual* rival or a whitelisted actor;
       everyone else blocked (#2170).
     - ``ALLOWLIST`` → allowed only for a whitelisted actor; everyone else blocked.
     """
-    if rule_mode is None or rule_mode in (ConsentMode.EVERYONE, ConsentMode.ASK):
+    if rule_mode is None or rule_mode in (
+        ConsentMode.EVERYONE,
+        ConsentMode.ALL_BUT_BLACKLIST,
+        ConsentMode.ASK,
+    ):
         return False
-    if rule_mode == ConsentMode.ALL_BUT_BLACKLIST:
-        return actor_present and blacklisted
     if rule_mode == ConsentMode.FRIENDS_WHITELIST:
         return not (actor_present and (is_friend or whitelisted))
     if rule_mode == ConsentMode.RIVALS:
@@ -177,7 +176,7 @@ def _effective_mode_from_chain(
     The first node carrying a player rule for *pref* wins; if *pref* is ``None`` or no node
     on the chain has a rule, the category's own ``default_mode`` governs (the first node of
     the chain), so staff can open one group beneath a closed parent by editing its row. This
-    is the single inheritance rule both the per-tenure gate and the batched picker resolve
+    is the single inheritance rule the consent decision and every read surface resolve
     through.
     """
     if pref is not None:
@@ -333,39 +332,41 @@ def _ordinary_block(
     from world.relationships.services import mutual_hostile  # noqa: PLC0415
     from world.scenes.friend_services import is_friend as _is_friend  # noqa: PLC0415
 
-    if actor_tenure is None or rule_mode is None or rule_mode == ConsentMode.EVERYONE:
-        # No actor, or default-allow: no relational signal is consulted.
+    if (
+        actor_tenure is None
+        or rule_mode is None
+        or rule_mode in (ConsentMode.EVERYONE, ConsentMode.ALL_BUT_BLACKLIST)
+    ):
+        # No actor, or a mode that admits everyone the blacklist did not already refuse:
+        # no relational signal is consulted.
         return _decide_consent_block(
             rule_mode,
             actor_present=actor_tenure is not None,
             whitelisted=False,
-            blacklisted=False,
             is_friend=False,
             is_rival=False,
         )
 
-    # Compute ONLY the signals the resolved mode consults. This gate is hot — the steal check
-    # runs it per item — so a default-deny mode costs one relational query (the whitelist), not
+    # Compute ONLY the signals the resolved mode consults. This gate is hot: the steal check
+    # runs it per item, so a default-deny mode costs one relational query (the whitelist), not
     # four. The whitelist is chain-scoped (a parent entry admits for children). The blacklist
-    # query now runs once, in consent_outcome, for every mode.
-    whitelisted = friended = rivaled = False
-    if rule_mode != ConsentMode.ALL_BUT_BLACKLIST:
-        # FRIENDS_WHITELIST / RIVALS / ALLOWLIST all consult the whitelist first.
-        whitelisted = SocialConsentWhitelist.objects.filter(
-            owner_tenure=owner_tenure, allowed_tenure=actor_tenure, category__in=chain
-        ).exists()
-        if not whitelisted and rule_mode == ConsentMode.FRIENDS_WHITELIST:
-            friended = _is_friend(owner_tenure=owner_tenure, friend_tenure=actor_tenure)
-        elif not whitelisted and rule_mode == ConsentMode.RIVALS:
-            rivaled = mutual_hostile(
-                owner_tenure.roster_entry.character_sheet,
-                actor_tenure.roster_entry.character_sheet,
-            )
+    # query runs once, in consent_outcome, for every mode.
+    # FRIENDS_WHITELIST / RIVALS / ALLOWLIST all consult the whitelist first.
+    whitelisted = SocialConsentWhitelist.objects.filter(
+        owner_tenure=owner_tenure, allowed_tenure=actor_tenure, category__in=chain
+    ).exists()
+    friended = rivaled = False
+    if not whitelisted and rule_mode == ConsentMode.FRIENDS_WHITELIST:
+        friended = _is_friend(owner_tenure=owner_tenure, friend_tenure=actor_tenure)
+    elif not whitelisted and rule_mode == ConsentMode.RIVALS:
+        rivaled = mutual_hostile(
+            owner_tenure.roster_entry.character_sheet,
+            actor_tenure.roster_entry.character_sheet,
+        )
     return _decide_consent_block(
         rule_mode,
         actor_present=True,
         whitelisted=whitelisted,
-        blacklisted=False,
         is_friend=friended,
         is_rival=rivaled,
     )

@@ -177,7 +177,7 @@ class MintAccusationServiceTests(TestCase):
 
 
 class AccusationPermittedTests(TestCase):
-    """The frame-job consent gate (#1825) — the target's All Antagonism group decides."""
+    """The frame-job consent gate (#1825): the target's All Antagonism group decides."""
 
     @classmethod
     def setUpTestData(cls) -> None:

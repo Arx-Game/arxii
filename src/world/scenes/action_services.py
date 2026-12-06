@@ -571,12 +571,9 @@ def _refuse_untagged_action_on_pc(
             and action_template.consent_category_id is not None
         ):
             return
-        msg = UNTAGGED_NPC_ACTION_ON_PC_REFUSAL
-    else:
-        if action_template.consent_category_id is not None:
-            return
-        msg = UNTAGGED_ACTION_ON_PC_REFUSAL
-    raise ValidationError(msg)
+    elif action_template.consent_category_id is not None:
+        return
+    raise ValidationError(untagged_action_refusal(initiator_persona))
 
 
 def untagged_action_refusal(initiator_persona: Persona) -> str:

@@ -11,7 +11,6 @@ def _decide(*, is_rival: bool, whitelisted: bool = False) -> bool:
         ConsentMode.RIVALS,
         actor_present=True,
         whitelisted=whitelisted,
-        blacklisted=False,
         is_friend=False,
         is_rival=is_rival,
     )
@@ -34,7 +33,6 @@ class RivalsModeTests(SimpleTestCase):
                 ConsentMode.RIVALS,
                 actor_present=True,
                 whitelisted=False,
-                blacklisted=False,
                 is_friend=True,
                 is_rival=False,
             )
@@ -46,7 +44,6 @@ class RivalsModeTests(SimpleTestCase):
                 ConsentMode.RIVALS,
                 actor_present=False,
                 whitelisted=False,
-                blacklisted=False,
                 is_friend=False,
                 is_rival=False,
             )

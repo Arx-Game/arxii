@@ -86,6 +86,18 @@ export function findNearestRule(
 }
 
 /**
+ * The mode that governs `category` given the nearest player rule on its chain (`undefined`
+ * when the player set none): the rule's mode, else the category's own `default_mode`
+ * (#5412). Lets a caller that has already walked the chain skip a second walk.
+ */
+export function modeGoverning(
+  category: SocialConsentCategory | undefined,
+  nearestRule: SocialConsentCategoryRule | undefined
+): ConsentMode {
+  return nearestRule?.mode ?? (category?.default_mode as ConsentMode | undefined) ?? 'everyone';
+}
+
+/**
  * The effective mode governing `categoryId` after tree inheritance: the nearest ancestor
  * (starting at the category) carrying a player rule wins; if none does, the category's own
  * `default_mode` (#5412). Mirrors `_effective_mode_from_chain` on the server.
@@ -95,9 +107,8 @@ export function resolveEffectiveMode(
   categoriesById: Map<number, SocialConsentCategory>,
   ruleByCategoryId: Map<number, SocialConsentCategoryRule>
 ): ConsentMode {
-  const rule = findNearestRule(categoryId, categoriesById, ruleByCategoryId);
-  if (rule?.mode) {
-    return rule.mode;
-  }
-  return (categoriesById.get(categoryId)?.default_mode as ConsentMode | undefined) ?? 'everyone';
+  return modeGoverning(
+    categoriesById.get(categoryId),
+    findNearestRule(categoryId, categoriesById, ruleByCategoryId)
+  );
 }

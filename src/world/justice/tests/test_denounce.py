@@ -1,8 +1,8 @@
 """Denounce the framer (#1825) — the consent-gated backfire.
 
 Turning an unmasked frame back on its author is the one counter-play move that IS
-consent-gated (the Tom/Bob/Fred rule): Fred — or anyone Bob's All Antagonism group
-admits — may expose the authorship secret at a hub, landing the framer's reputation
+consent-gated (the Tom/Bob/Fred rule): Fred, or anyone Bob's All Antagonism group
+admits, may expose the authorship secret at a hub, landing the framer's reputation
 hit (the normal exposure engine) plus false-accusation pursuit heat scaled by the
 original accusation's level. Tom, whom Bob never opted in for, cannot.
 """

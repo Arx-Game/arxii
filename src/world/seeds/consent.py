@@ -17,7 +17,7 @@ nearest first; with no rule anywhere on the chain, the group's own default appli
     ├─ Theft          → (physical steal gate, #1909)                   (FRIENDS_WHITELIST)
     ├─ Receiving Stolen Goods, Espionage                               (FRIENDS_WHITELIST)
     └─ Embezzlement, Secret Investigation                              (FRIENDS_WHITELIST)
-  Romantic     → Flirt, Seduce                    (root, EVERYONE — own intimacy opt-in axis)
+  Romantic     → Flirt, Seduce                    (root, EVERYONE; its own intimacy opt-in axis)
   General      → Perform, Entrance, Restore to Sense  (root, EVERYONE)
 
 Every detriment-capable category hangs under All Antagonism (Apostate: anything usable to a
@@ -73,8 +73,8 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Hostile",
         "Threatening, coercive, or aggressive social actions.",
         20,
-        # Own default applies (#5412): Intimidate is open until a player closes it. The
-        # blacklist refuses in every mode, so this behaves as Everyone does.
+        # Open until a player closes it. The blacklist refuses in every mode, so this
+        # behaves as Everyone does.
         ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
@@ -84,7 +84,7 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Feeding & Draining",
         "Being fed upon — blood-drinking or essence drain (#2853).",
         25,
-        # Own default applies (#5412): open to everyone except the player's blacklist.
+        # Open to everyone except the player's blacklist.
         ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
@@ -94,7 +94,7 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Blackmail",
         "Coercion by threat of exposing a secret you hold about the target.",
         25,
-        # Own default applies (#5412): open to everyone except the player's blacklist.
+        # Open to everyone except the player's blacklist.
         ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
@@ -107,8 +107,7 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "or a deed, backed by a social roll. The roll to extract is the antagonistic act; "
         "you can always simply be asked, and simply say no.",
         26,
-        # Own default applies (#5412): open to everyone except the player's blacklist
-        # (mirrors blackmail, #2540).
+        # Open to everyone except the player's blacklist (mirrors blackmail, #2540).
         ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
@@ -121,8 +120,8 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Checked against the piloted Head of House; the collecting player must also "
         "deliberately opt in — it never happens by accident.",
         27,
-        # Own default applies (#5412) and stays friends and whitelist. Dedicated category
-        # (not theft) — Apostate's ruling 2026-07-20.
+        # Stays friends and whitelist. Dedicated category (not theft), by Apostate's
+        # ruling of 2026-07-20.
         ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
@@ -134,7 +133,7 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Whether others may uncover your character's secrets through play — twisted "
         "rites, evidence trails, and similar investigation surfaces.",
         27,
-        # Own default applies (#5412) and stays friends and whitelist (#2289).
+        # Stays friends and whitelist (#2289).
         ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
@@ -144,10 +143,10 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Theft & Antagonism",
         "Stealing from you and your belongings.",
         27,
-        # Physical-theft gate (#1909). Its own default applies (#5412) and is friends and
-        # whitelist (friends may steal-in-RP by default), the value it has always had in
-        # practice through All Antagonism (#2170). The lazy `theft_category()` fallback, made
-        # only on an unseeded database, stays strict at ALLOWLIST.
+        # Physical-theft gate (#1909). Friends and whitelist (friends may steal-in-RP by
+        # default), the value it has always had in practice through All Antagonism (#2170).
+        # The lazy `theft_category()` fallback, made only on an unseeded database, stays
+        # strict at ALLOWLIST.
         ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
@@ -160,9 +159,9 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "bequeathed to you. Opting in acknowledges that reclamation RP may someday "
         "come looking for what you hold; your character stays honestly unaware.",
         28,
-        # Own default applies (#5412) and is friends and whitelist, as through All
-        # Antagonism before. The lazy `receiving_stolen_goods_category()` fallback, made
-        # only on an unseeded database, stays strict at ALLOWLIST (mirrors theft, #1985).
+        # Friends and whitelist, as through All Antagonism before. The lazy
+        # `receiving_stolen_goods_category()` fallback, made only on an unseeded database,
+        # stays strict at ALLOWLIST (mirrors theft, #1985).
         ConsentMode.FRIENDS_WHITELIST,
         False,
         False,
@@ -173,8 +172,8 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Deceptive, persuasive, or psychologically influencing social actions "
         "(a social imperative can force a character to act — gated antagonism, #2170).",
         30,
-        # Own default applies (#5412): Deceive and Persuade are open until a player
-        # closes them. The blacklist refuses in every mode, so this behaves as Everyone does.
+        # Open until a player closes it. The blacklist refuses in every mode, so this
+        # behaves as Everyone does.
         ConsentMode.ALL_BUT_BLACKLIST,
         False,
         False,
@@ -188,8 +187,7 @@ _CATEGORIES: tuple[tuple[str, str, str, int, str, bool, bool], ...] = (
         "Defensive moves (sweeping your own rooms for informants) are never "
         "gated; this covers offense against the network you run.",
         32,
-        # Own default applies (#5412) and is friends and whitelist, as through All
-        # Antagonism before (mirrors theft).
+        # Friends and whitelist, as through All Antagonism before (mirrors theft).
         ConsentMode.FRIENDS_WHITELIST,
         False,
         False,

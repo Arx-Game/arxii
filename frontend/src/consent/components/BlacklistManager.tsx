@@ -11,7 +11,7 @@ interface Props {
   categoryId: number;
 }
 
-/** Antagonism blacklist (#1698) — people barred from this category in every mode (#5412). The
+/** Antagonism blacklist (#1698): people barred from this category in every mode (#5412). The
  * blocked party is never told. Mirrors WhitelistManager. */
 function BlacklistManagerInner({ tenureId, categoryId }: Props) {
   const [search, setSearch] = useState('');

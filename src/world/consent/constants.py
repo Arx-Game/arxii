@@ -8,10 +8,11 @@ class ConsentMode(models.TextChoices):
 
     The modes span the permissive→restrictive axis:
 
-    - ``EVERYONE`` — anyone may target (default-allow).
-    - ``ALL_BUT_BLACKLIST`` — anyone *except* people on this category's antagonism
-      blacklist (default-allow with exceptions). The "I'll RP with anyone, but not
-      *that* person" setting (#1698).
+    - ``EVERYONE``: anyone may target (default-allow), except a person on this category's
+      blacklist, because a blacklist row refuses in every mode (#5412).
+    - ``ALL_BUT_BLACKLIST``: the "I'll RP with anyone, but not *that* person" setting
+      (#1698). Since a blacklist row refuses in every mode, it decides the same as
+      ``EVERYONE``; it stays a separate choice for the players and rows that already use it.
     - ``FRIENDS_WHITELIST`` — only OOC friends (``scenes.Friendship``) plus anyone on
       the explicit per-category whitelist (default-deny, friends auto-pass) (#1698).
     - ``RIVALS`` — only characters you hold a **mutual hostile relationship label**

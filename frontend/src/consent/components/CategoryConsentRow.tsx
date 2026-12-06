@@ -13,8 +13,8 @@ import {
   INHERIT_VALUE,
   MODE_ORDER,
   findNearestRule,
+  modeGoverning,
   modeLabel,
-  resolveEffectiveMode,
   type ConsentMode,
 } from '../consentModes';
 import type { SocialConsentCategory, SocialConsentCategoryRule } from '../types';
@@ -49,14 +49,13 @@ export function CategoryConsentRow({
 
   // No rule of my own = inherit from the parent chain (the Select shows "Inherit …").
   const selectValue: string = rule?.mode ?? INHERIT_VALUE;
-  // The mode that actually governs this category right now — the explicit rule, or the
-  // resolved inherited mode. Drives which manager (whitelist/blacklist) to show + the copy.
-  const effectiveMode: ConsentMode =
-    rule?.mode ?? resolveEffectiveMode(category.id, categoriesById, ruleByCategoryId);
-  // A player rule on a group above this one is what applies when this group has no rule of
-  // its own; with no rule anywhere on the chain the group's own default applies (#5412).
-  const ruleAbove =
-    rule == null ? findNearestRule(category.id, categoriesById, ruleByCategoryId) : undefined;
+  // The nearest player rule on this category's chain, found once: the row's own rule, else a
+  // rule on a group above it. With none anywhere the group's own default applies (#5412).
+  const nearestRule = findNearestRule(category.id, categoriesById, ruleByCategoryId);
+  const ruleAbove = rule == null ? nearestRule : undefined;
+  // The mode that actually governs this category right now. Drives which manager
+  // (whitelist/blacklist) to show + the copy.
+  const effectiveMode: ConsentMode = modeGoverning(category, nearestRule);
   // A category that asks before acting (a makeover, #4187) offers Ask me / Always allow /
   // Never in place of the social-action modes, and both person lists always apply.
   const asking = Boolean(category.asks_before_acting);
