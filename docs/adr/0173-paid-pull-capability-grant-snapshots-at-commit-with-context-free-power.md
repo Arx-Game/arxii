@@ -22,7 +22,7 @@ changes to authoring, thread level, or power cannot retroactively alter what a
 committed pull granted. This mirrors how `scaled_value` freezes VITAL_BONUS and
 RESISTANCE.
 
-**(D2) The power figure is `context_free_power`, not combat `eff_intensity`.**
+**(D2) The power figure is `context_free_power`, not combat `effective_power`.**
 This extends ADR-0169 D6 to the paid-pull path: a character's capability standing
 must not flicker based on whether combat is running. The passive path already
 uses `context_free_power`; a paid pull uses the same figure.
@@ -52,7 +52,7 @@ flat grant. The feature is inert until staff create the config row, same as #270
   frozen-snapshot invariant — if authoring or thread level changes between commit
   and read, the value shifts. Requires re-querying `ThreadPullEffect` at read time,
   defeating the purpose of `CombatPullResolvedEffect`.
-- **Use combat `eff_intensity` as the power figure.** Rejected: contradicts
+- **Use combat `effective_power` as the power figure.** Rejected: contradicts
   ADR-0169 D6 — capability standing must not flicker based on whether combat is
   running.
 - **MAX against `grant_floor` (both thread-sourced).** Rejected: a paid pull is a

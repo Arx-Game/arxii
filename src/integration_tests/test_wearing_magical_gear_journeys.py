@@ -245,7 +245,7 @@ class ADispelledGearCondition(_TheCloakRoom):
         results = remove_technique_conditions(
             technique=technique,
             success_level=1,
-            eff_intensity=1,
+            effective_power=1,
             targets_by_kind={"enemy": [self.ysmay]},
             source_character=self.hobb,
         )

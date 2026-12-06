@@ -143,7 +143,7 @@ class DispelCastE2ETests(CastScenarioMixin):
         Uses a null cure_check_type (uncontested) so the outcome is deterministic
         regardless of the underlying dice roll — the back-compat bar is that power
         scaling introduces NO new variance when the multiplier is left at 0, which
-        this proves across a matrix of eff_intensity values. The cast's OWN check
+        this proves across a matrix of effective_power values. The cast's OWN check
         (independent of the dispel gate) is forced to succeed so a botched cast roll
         (the SL<0 case, ~half the time in this fixture) can't be mistaken for a
         power-scaling regression.
@@ -184,7 +184,7 @@ class DispelCastE2ETests(CastScenarioMixin):
                         self.caster.character_sheet.character, condition=cond
                     ).exists(),
                     "cure_power_multiplier=0 must behave like pre-#3391 (uncontested "
-                    "dispel always removes), regardless of eff_intensity.",
+                    "dispel always removes), regardless of effective_power.",
                 )
 
     def test_higher_power_dispels_more_reliably(self):
