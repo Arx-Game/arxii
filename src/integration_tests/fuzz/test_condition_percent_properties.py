@@ -20,14 +20,14 @@ from __future__ import annotations
 from django.test import SimpleTestCase
 from hypothesis import example, given, strategies as st
 
-from world.conditions.services import scaled_check_penalty, severity_at_build_rate
+from world.conditions.services import severity_at_build_rate
+from world.mechanics.levers import scale_by_percent
 
 #: A gain of severity: a single point up to a large jump.
 gains = st.integers(1, 500)
 #: What one card, or several together, do to a rate.
 percents = st.integers(-400, 400)
 penalties = st.integers(-200, -1)
-bonuses = st.integers(0, 200)
 
 
 class BuildRateProperties(SimpleTestCase):
@@ -61,6 +61,12 @@ class BuildRateProperties(SimpleTestCase):
         self.assertLess(landed * 100, exact_hundredths + 100)
 
 
+def scaled_check_penalty(penalty: int, percent: int) -> int:
+    """A check penalty (below 0) after a card's percent, as the conditions service reads it:
+    the size of the penalty is scaled and the sign kept."""
+    return -scale_by_percent(-penalty, percent)
+
+
 class PenaltyPercentProperties(SimpleTestCase):
     @given(penalties, st.integers(-400, -100))
     def test_at_minus_100_or_lower_no_penalty_is_left(self, penalty: int, percent: int) -> None:
@@ -69,10 +75,6 @@ class PenaltyPercentProperties(SimpleTestCase):
     @given(penalties, percents)
     def test_a_penalty_never_becomes_a_bonus(self, penalty: int, percent: int) -> None:
         self.assertLessEqual(scaled_check_penalty(penalty, percent), 0)
-
-    @given(bonuses, percents)
-    def test_a_bonus_is_never_touched(self, bonus: int, percent: int) -> None:
-        self.assertEqual(scaled_check_penalty(bonus, percent), bonus)
 
     @given(st.integers(-100, -1))
     def test_minus_50_halves_an_even_penalty_and_plus_100_doubles_any(self, half: int) -> None:

@@ -121,6 +121,7 @@ from world.mechanics.constants import (
     CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
 )
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
+from world.mechanics.levers import scale_by_percent
 from world.mechanics.models import CharacterModifier, ModifierTarget
 
 if TYPE_CHECKING:
@@ -3475,8 +3476,12 @@ def _check_modifier_for_target(
             elif instance.current_stage:
                 modifier_value = int(modifier_value * instance.current_stage.severity_multiplier)
 
-            modifier_value = scaled_check_penalty(modifier_value, penalty_percent)
-            vow_part = scaled_check_penalty(vow_part, penalty_percent)
+            # A card's penalty percent lessens or deepens a penalty and never touches a
+            # bonus; a total of -100 or lower leaves no penalty and never a bonus.
+            modifier_value, vow_part = (
+                -scale_by_percent(-part, penalty_percent) if part < 0 else part
+                for part in (modifier_value, vow_part)
+            )
 
             result.total_modifier += modifier_value
             result.breakdown.append((instance, modifier_value, vow_part))
@@ -4575,17 +4580,6 @@ def severity_at_build_rate(amount: int, percent: int) -> int:
     if percent == 0:
         return amount
     return max(0, _landed_severity(amount, 100 + percent))
-
-
-def scaled_check_penalty(value: int, percent: int) -> int:
-    """A check penalty (``value`` below 0) at ``percent`` more or less; a bonus untouched.
-
-    Rounds toward zero, as the severity and stage multipliers beside it do. At -100 or
-    lower the penalty is 0 and never turns into a bonus.
-    """
-    if value >= 0 or percent == 0:
-        return value
-    return int(value * max(0, 100 + percent) / 100)
 
 
 # =============================================================================
