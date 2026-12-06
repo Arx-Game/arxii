@@ -1591,7 +1591,13 @@ Demo screen 3 of the #4843 spec.
   row). `VowFocusPick.condition_template` is an excluded field: the proxy shares the `ThreadPerk` column.
 - **Setters and readers** - a setter lands a template (play starts it at its first stage; no
   authored row lands a stage). Config singletons count (Soulfray, Drift, Fury, Standoff,
-  Vitals, Social maneuver, Audere). Draft rows, removers, play-state rows, a condition's own
+  Vitals, Social maneuver, Audere, and since #5381 the quirk config's Dismay link). #5381's
+  personality cards are on the map too: a distinction that gives its holder a condition
+  (`Distinction.granted_condition`) and a distinction's crashout rows
+  (`DistinctionCrashoutCondition`, linked to the distinction's page) are setters, and a
+  condition percent target (`ModifierTarget.target_condition`) is a reader whose Does line
+  says which of the three percents it is: the build rate, the penalty percent, or the
+  control percent, which no rule uses yet. Draft rows, removers, play-state rows, a condition's own
   effect rows and properties used in another sense (standoff drives, battle-unit, item and
   persona properties, object-property-only matches) are excluded with their reason. A field
   can be both: `ConditionOnCheckConfig.immunity_condition` lands immunity and gates on it.
