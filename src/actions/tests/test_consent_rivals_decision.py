@@ -5,8 +5,8 @@ are typed in ``integration_tests/test_membership_and_consent_journeys.py``
 (``KeepingHandsOffHerBody``) through ``consent category body-handling=rivals``,
 ``relationship declare`` from each side and ``carry_body``. What stays here is the label
 declared under a tenure that has since closed, which no reply reads back. The batched sweep
-that once answered the same question for a whole scene is gone (#5412); this is the one
-decision.
+that once answered the same question for a whole scene is gone (#5412), so the one decision
+is all that remains to test.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ class ConsentRivalsDecisionTest(django.test.TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.rival = RelationshipTypeFactory(name="RivalSweep", valence=TypeValence.HOSTILE)
+        cls.rival = RelationshipTypeFactory(name="ClosedTenureRival", valence=TypeValence.HOSTILE)
 
     def _declare(self, *, source, target, tenure, awareness=LabelAwareness.PUBLIC) -> None:
         declare_label(
@@ -38,46 +38,14 @@ class ConsentRivalsDecisionTest(django.test.TestCase):
             tenure=tenure,
         )
 
-    def test_mutual_pair_with_open_tenures_is_admitted(self) -> None:
-        owner_sheet = CharacterSheetFactory()
-        actor_sheet = CharacterSheetFactory()
-        owner_tenure = grant_test_tenure(owner_sheet)
-        actor_tenure = grant_test_tenure(actor_sheet)
-        category = SocialConsentCategoryFactory(key="sweep-mutual", default_mode=ConsentMode.RIVALS)
-
-        self._declare(source=owner_sheet, target=actor_sheet, tenure=owner_tenure)
-        self._declare(source=actor_sheet, target=owner_sheet, tenure=actor_tenure)
-
-        self.assertFalse(
-            consent_blocks_targeting(
-                owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
-            )
-        )
-
-    def test_one_sided_pair_is_refused(self) -> None:
-        owner_sheet = CharacterSheetFactory()
-        actor_sheet = CharacterSheetFactory()
-        owner_tenure = grant_test_tenure(owner_sheet)
-        actor_tenure = grant_test_tenure(actor_sheet)
-        category = SocialConsentCategoryFactory(
-            key="sweep-one-sided", default_mode=ConsentMode.RIVALS
-        )
-
-        # Only owner -> actor; actor never declares the owner hostile back.
-        self._declare(source=owner_sheet, target=actor_sheet, tenure=owner_tenure)
-
-        self.assertTrue(
-            consent_blocks_targeting(
-                owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
-            )
-        )
-
     def test_label_under_a_closed_tenure_is_refused(self) -> None:
         owner_sheet = CharacterSheetFactory()
         actor_sheet = CharacterSheetFactory()
         owner_tenure = grant_test_tenure(owner_sheet)
         actor_tenure = grant_test_tenure(actor_sheet)
-        category = SocialConsentCategoryFactory(key="sweep-closed", default_mode=ConsentMode.RIVALS)
+        category = SocialConsentCategoryFactory(
+            key="closed-tenure", default_mode=ConsentMode.RIVALS
+        )
 
         self._declare(source=owner_sheet, target=actor_sheet, tenure=owner_tenure)
         self._declare(source=actor_sheet, target=owner_sheet, tenure=actor_tenure)

@@ -18,10 +18,14 @@ maintainer's rulings, not from what the code prints:
 
 from __future__ import annotations
 
+from django.db import connection
 from django.test import tag
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 
+from actions.constants import ActionCategory
+from actions.factories import ActionTemplateFactory
 from actions.models import ActionTemplate
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -832,3 +836,40 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(switch.detail.message, "a person wearing an Owl Mask is not receptive.")
         self.assertEqual(block.detail.message, switch.detail.message)
         self.assertNotIn("Ysmay", switch.detail.message)
+
+    # -- the menu reads her settings once per group, not once per action -------------------
+
+    def _extra_romantic_actions(self, count: int, tag: str) -> None:
+        """``count`` more social templates in the Romantic group, each a menu row."""
+        romantic = ActionTemplate.objects.get(name="Flirt").consent_category
+        for index in range(count):
+            ActionTemplateFactory(
+                name=f"Courtly Gesture {tag}{index}",
+                category=ActionCategory.SOCIAL,
+                consent_category=romantic,
+            )
+
+    def _menu_queries(self) -> int:
+        """The queries Hobb's menu request for Ysmay runs."""
+        with CaptureQueriesContext(connection) as captured:
+            self.menu(self.hobb, self.ysmay)
+        return len(captured)
+
+    def test_the_menu_costs_the_same_queries_for_two_actions_in_a_group_as_for_eight(
+        self,
+    ) -> None:
+        """Regression for #5412. Her settings are read once per group, not once per action.
+
+        Ysmay closes Romantic to everyone but a whitelist. Hobb's menu request for her is
+        measured with two extra Romantic actions in play and again with six more, which
+        makes eight extras in all. An extra action that cost its own read of her settings
+        would add queries.
+        """
+        self.ysmay_closes_romantic_to_a_whitelist_holding_wat()
+        self.menu(self.hobb, self.ysmay)  # warm the caches a first request fills
+        self._extra_romantic_actions(2, "a")
+        small = self._menu_queries()
+        self._extra_romantic_actions(6, "b")
+        large = self._menu_queries()
+
+        self.assertEqual(small, large)

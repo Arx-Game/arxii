@@ -451,10 +451,13 @@ describe('PrivacyPage', () => {
     },
   ];
 
-  function renderTreeWithRules(rules: Array<{ id: number; category: number; mode: string }>) {
+  function renderTreeWithRules(
+    rules: Array<{ id: number; category: number; mode: string }>,
+    tree: typeof antagonismTree = antagonismTree
+  ) {
     setupDefaultMocks();
     vi.mocked(queries.useConsentCategories).mockReturnValue({
-      data: { count: 2, results: antagonismTree },
+      data: { count: tree.length, results: tree },
       isLoading: false,
     } as unknown as ReturnType<typeof queries.useConsentCategories>);
     vi.mocked(queries.useCategoryRules).mockReturnValue({
@@ -488,6 +491,36 @@ describe('PrivacyPage', () => {
     const labels = Array.from(row.querySelectorAll('option')).map((o) => o.textContent);
     expect(labels[0]).toBe('Inherit from parent (Allowlist only)');
     expect(row.textContent).toContain('Inheriting Allowlist only from “All Antagonism”.');
+  });
+
+  it('shows each group of the seeded tree the default it is seeded with (#5412)', async () => {
+    // The shape the seed makes: All Antagonism closed to strangers, Hostile open apart from
+    // the blacklist, Theft closed again, each with a default of its own.
+    const seededTree = [
+      { ...antagonismTree[0] },
+      {
+        ...antagonismTree[1],
+        id: 42,
+        key: 'hostile',
+        name: 'Hostile',
+        default_mode: 'all_but_blacklist',
+      },
+      {
+        ...antagonismTree[1],
+        id: 43,
+        key: 'theft',
+        name: 'Theft',
+        default_mode: 'friends_whitelist',
+      },
+    ];
+    renderTreeWithRules([], seededTree);
+    await waitFor(() => screen.getByText('Hostile'));
+    const firstOption = (name: string) => rowOf(name).querySelector('option')?.textContent;
+
+    expect(firstOption('All Antagonism')).toBe('Default (Friends + whitelist)');
+    expect(firstOption('Hostile')).toBe('Default (Everyone except blacklist)');
+    expect(firstOption('Theft')).toBe('Default (Friends + whitelist)');
+    expect(screen.queryByText(/Inheriting/)).not.toBeInTheDocument();
   });
 
   it.each([['everyone'], ['friends_whitelist'], ['rivals'], ['allowlist'], ['all_but_blacklist']])(

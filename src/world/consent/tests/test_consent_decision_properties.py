@@ -158,6 +158,15 @@ class ConsentDecisionProperties(HypothesisTestCase):
         )
 
         assert blocked is not _expected_open(expected_mode, whitelisted=whitelisted, friend=friend)
+        # The root has no group above it, so its own default governs it unless the player set
+        # a rule on it. A rule on the leaf never reaches up to the root.
+        expected_root_mode = rule_mode if rule_place == "root" else root_default
+        root_blocked = consent_blocks_targeting(
+            owner_tenure=self.owner, category=root, actor_tenure=self.actor
+        )
+        assert root_blocked is not _expected_open(
+            expected_root_mode, whitelisted=False, friend=friend
+        )
 
     @given(
         root_default=modes,
@@ -192,3 +201,37 @@ class ConsentDecisionProperties(HypothesisTestCase):
         )
 
         assert blocked is not _expected_open(leaf_rule, whitelisted=whitelisted, friend=friend)
+
+    @given(
+        root_default=modes,
+        leaf_default=modes,
+        rule_place=rule_places,
+        rule_mode=modes,
+        blacklist_place=st.sampled_from(["leaf", "root"]),
+    )
+    @settings(max_examples=40, deadline=None)
+    def test_an_unknown_actor_is_never_on_a_list_so_only_the_mode_decides(
+        self,
+        root_default: str,
+        leaf_default: str,
+        rule_place: str,
+        rule_mode: str,
+        blacklist_place: str,
+    ) -> None:
+        """Regression for #5412. A list names a tenure, so a check with no actor never meets it."""
+        root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
+        if rule_place != "none":
+            pref = set_social_consent_preference(self.owner, True)
+            set_social_consent_category_rule(
+                pref, leaf if rule_place == "leaf" else root, rule_mode
+            )
+        add_social_consent_blacklist(
+            self.owner, self.actor, leaf if blacklist_place == "leaf" else root
+        )
+        expected_mode = leaf_default if rule_place == "none" else rule_mode
+
+        blocked = consent_blocks_targeting(
+            owner_tenure=self.owner, category=leaf, actor_tenure=None
+        )
+
+        assert blocked is not _expected_open(expected_mode, whitelisted=False, friend=False)

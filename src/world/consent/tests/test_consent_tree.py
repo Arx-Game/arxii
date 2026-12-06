@@ -62,12 +62,6 @@ class ConsentTreeTests(TestCase):
         add_friend(friender_tenure=self.owner, friend_tenure=self.actor)
         self.assertFalse(self._blocks(category=self.closed_leaf))
 
-    @tag("regression")
-    def test_a_root_default_still_governs_the_root_itself(self):
-        """Regression for #5412. The root has no parent, so its own default is the answer."""
-        self.assertEqual(effective_consent_mode(None, self.root), ConsentMode.FRIENDS_WHITELIST)
-        self.assertTrue(self._blocks(category=self.root))
-
     def test_root_rule_cascades_to_leaf(self):
         pref = SocialConsentPreferenceFactory(tenure=self.owner)
         SocialConsentCategoryRuleFactory(

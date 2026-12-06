@@ -148,12 +148,3 @@ class ConsentOutcomeOrdinaryCategoryTests(TestCase):
             consent_outcome(owner_tenure=self.owner, category=child, actor_tenure=self.actor),
             ConsentOutcome.REFUSE,
         )
-
-    @tag("regression")
-    def test_an_unknown_actor_is_never_on_a_list(self):
-        """Regression for #5412. With no tenure the mode alone decides."""
-        add_social_consent_blacklist(self.owner, self.actor, self.category)
-        self.assertEqual(
-            consent_outcome(owner_tenure=self.owner, category=self.category, actor_tenure=None),
-            ConsentOutcome.ALLOW,
-        )
