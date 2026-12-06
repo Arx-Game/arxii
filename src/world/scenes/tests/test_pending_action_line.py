@@ -283,6 +283,36 @@ class EachDeliveryHasItsOwnReadersTests(_SceneWithAnAction):
         assert self._row(self.bystander, whisper) is None
         assert self._lines(self.bystander) == []
 
+    @tag("regression")
+    @patch("world.scenes.action_services.start_action_resolution")
+    def test_a_whispered_actions_result_is_read_by_the_whispers_readers_alone(
+        self, resolve
+    ) -> None:
+        """Regression for #5381. The result of a whispered action reached the whole room.
+
+        The action's row routes to the room by default. Read through the feed each
+        account is sent: the target and the writer get the result, a bystander gets no
+        such row.
+        """
+        resolve.return_value = _make_pending_resolution(success=False)
+        whisper = create_interaction(
+            persona=self.actor,
+            content="Come away with me.",
+            mode=InteractionMode.WHISPER,
+            scene=self.scene,
+            receivers=[self.target],
+        )
+        request = self._request(source=whisper, aim="into leaving with her")
+        with patch("world.scenes.action_services.accrue"):
+            respond_to_action_request(action_request=request, decision=ConsentDecision.ACCEPT)
+        request.refresh_from_db()
+        assert request.status == ActionRequestStatus.RESOLVED
+
+        result = request.result_interaction
+        assert "Failure" in self._row(self.target_account, result)["content"]
+        assert "Failure" in self._row(self.actor_account, result)["content"]
+        assert self._row(self.bystander, result) is None
+
     def test_on_table_talk_the_table_reads_it_and_the_rest_of_the_room_does_not(self) -> None:
         place = PlaceFactory()
         tablemate_account = AccountFactory()
