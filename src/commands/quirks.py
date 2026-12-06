@@ -171,6 +171,29 @@ def visibility_mark(entry: Any, levels: dict[int, int]) -> str:
     return " (Shareable)" if entry.is_shareable else ""
 
 
+def _quirk_kind_rows(
+    quirks: list[Quirk],
+    word: str,
+    kind: str,
+    levels: dict[int, int],
+    *,
+    show_hidden: bool,
+) -> list[str]:
+    """The list lines of the quirks of one kind, numbered among all of that kind."""
+    from world.quirks.constants import QuirkStatus  # noqa: PLC0415
+
+    rows: list[str] = []
+    numbered = [quirk for quirk in quirks if quirk.kind == kind]
+    for number, quirk in enumerate(numbered, start=1):
+        if quirk.status == QuirkStatus.HIDDEN and not show_hidden:
+            continue
+        status = "" if quirk.status == QuirkStatus.ACTIVE else f" ({quirk.get_status_display()})"
+        rows.append(f"  [{word}:{number}] {quirk.name}{visibility_mark(quirk, levels)}{status}")
+        if quirk.description:
+            rows.append(f"      {quirk.description}")
+    return rows
+
+
 def quirk_list_lines(
     quirks: list[Quirk],
     *,
@@ -186,7 +209,7 @@ def quirk_list_lines(
     too, so it keeps its number. ``only_kind`` keeps one kind; ``skip_empty`` leaves out
     a kind with nothing to show where the list would say "None written.".
     """
-    from world.quirks.constants import QuirkKind, QuirkStatus  # noqa: PLC0415
+    from world.quirks.constants import QuirkKind  # noqa: PLC0415
     from world.secrets.entry_visibility import rumor_levels  # noqa: PLC0415
 
     levels = rumor_levels(quirks)
@@ -194,17 +217,7 @@ def quirk_list_lines(
     for word, kind in kind_words().items():
         if only_kind is not None and kind != only_kind:
             continue
-        rows: list[str] = []
-        numbered = [quirk for quirk in quirks if quirk.kind == kind]
-        for number, quirk in enumerate(numbered, start=1):
-            if quirk.status == QuirkStatus.HIDDEN and not show_hidden:
-                continue
-            status = (
-                "" if quirk.status == QuirkStatus.ACTIVE else f" ({quirk.get_status_display()})"
-            )
-            rows.append(f"  [{word}:{number}] {quirk.name}{visibility_mark(quirk, levels)}{status}")
-            if quirk.description:
-                rows.append(f"      {quirk.description}")
+        rows = _quirk_kind_rows(quirks, word, kind, levels, show_hidden=show_hidden)
         if not rows and skip_empty:
             continue
         lines.append(f"|w{QuirkKind(kind).names.plural}|n")
