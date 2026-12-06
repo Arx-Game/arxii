@@ -10,8 +10,6 @@
  * generated component.
  */
 
-export type GoalHorizon = 'short_term' | 'long_term';
-
 /** Mirrors `world.goals.constants.GoalStatus`. Only active goals count toward goal points. */
 export type GoalStatus = 'active' | 'inactive' | 'completed' | 'failed' | 'abandoned';
 
@@ -19,8 +17,7 @@ export interface CharacterGoal {
   id: number;
   title: string;
   description: string;
-  /** Short term or long term, numbered within the horizon (#3621). */
-  horizon: GoalHorizon;
+  /** The goal's number among the character's goals; telnet names the goal by it. */
   ordinal: number;
   points: number;
   status: GoalStatus;
@@ -52,7 +49,6 @@ export interface GoalInput {
   title: string;
   description: string;
   points: number;
-  horizon: GoalHorizon;
 }
 
 /** `POST /api/goals/my-goals/{id}/complete/`: the goals again, with the line the player reads. */

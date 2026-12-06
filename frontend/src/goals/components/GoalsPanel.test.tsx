@@ -44,7 +44,6 @@ const tourney: CharacterGoal = {
   id: 1,
   title: 'Win the summer tourney',
   description: 'Before the court leaves for the coast.',
-  horizon: 'short_term',
   ordinal: 1,
   points: 10,
   status: 'active',
@@ -55,8 +54,7 @@ const mother: CharacterGoal = {
   id: 2,
   title: 'Outshine her mother',
   description: '',
-  horizon: 'long_term',
-  ordinal: 1,
+  ordinal: 3,
   points: 5,
   status: 'active',
   completed_at: null,
@@ -66,8 +64,7 @@ const shelved: CharacterGoal = {
   id: 3,
   title: 'Learn the old tongue',
   description: '',
-  horizon: 'long_term',
-  ordinal: 2,
+  ordinal: 4,
   points: 4,
   status: 'inactive',
   completed_at: null,
@@ -77,7 +74,6 @@ const done: CharacterGoal = {
   id: 4,
   title: 'Pay the debt',
   description: '',
-  horizon: 'short_term',
   ordinal: 2,
   points: 6,
   status: 'completed',
@@ -151,7 +147,7 @@ describe('GoalsPanel', () => {
   it('lists a goal by its number and title, with its description and points', () => {
     setupMocks({ pointsTotal: 40 });
     renderWithProviders(<GoalsPanel />);
-    expect(screen.getByText('Short term 1: Win the summer tourney')).toBeInTheDocument();
+    expect(screen.getByText('1. Win the summer tourney')).toBeInTheDocument();
     expect(screen.getByText('Before the court leaves for the coast.')).toBeInTheDocument();
     expect(screen.getByText('10 pts')).toBeInTheDocument();
     // Points used out of the character's own total, from the server.
@@ -162,11 +158,11 @@ describe('GoalsPanel', () => {
     setupMocks({ goals: [tourney, shelved, done] });
     renderWithProviders(<GoalsPanel />);
     const rows = screen.getAllByTestId('goals-row');
-    // Short term before long term, each in its own numbering.
-    expect(rows.map((row) => within(row).getByText(/term \d: /).textContent)).toEqual([
-      'Short term 1: Win the summer tourney',
-      'Short term 2: Pay the debt',
-      'Long term 2: Learn the old tongue',
+    // One list, each goal under its own number.
+    expect(rows.map((row) => within(row).getByText(/^\d\. /).textContent)).toEqual([
+      '1. Win the summer tourney',
+      '2. Pay the debt',
+      '4. Learn the old tongue',
     ]);
     expect(within(rows[0]).queryByText('Active')).not.toBeInTheDocument();
     expect(within(rows[1]).getByText('Completed')).toBeInTheDocument();
@@ -234,9 +230,8 @@ describe('GoalsPanel', () => {
           title: 'Win the summer tourney',
           description: 'Before the court leaves for the coast.',
           points: 10,
-          horizon: 'short_term',
         },
-        { id: 3, title: 'Learn the old tongue', description: '', points: 4, horizon: 'long_term' },
+        { id: 3, title: 'Learn the old tongue', description: '', points: 4 },
       ],
       expect.anything()
     );
@@ -259,7 +254,8 @@ describe('GoalsPanel', () => {
     await userEvent.type(points, '99');
     expect(points).toHaveValue(12);
 
-    await userEvent.selectOptions(within(rows[1]).getByLabelText('Term'), 'short_term');
+    // A goal has no short term or long term to pick.
+    expect(within(rows[1]).queryByLabelText('Term')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId('goals-edit-add'));
     const added = screen.getAllByTestId('goals-edit-row')[2];
@@ -277,14 +273,12 @@ describe('GoalsPanel', () => {
           title: 'Win the summer tourney',
           description: 'Before the court leaves for the coast.',
           points: 12,
-          horizon: 'short_term',
         },
-        { id: 2, title: 'Outshine her mother', description: '', points: 5, horizon: 'short_term' },
+        { id: 2, title: 'Outshine her mother', description: '', points: 5 },
         {
           title: 'Find the lost ledger',
           description: 'It names the buyer.',
           points: 1,
-          horizon: 'short_term',
         },
       ],
       expect.anything()
@@ -301,7 +295,7 @@ describe('GoalsPanel', () => {
     await userEvent.click(screen.getByTestId('goals-edit-save'));
 
     expect(updateMutate).toHaveBeenCalledWith(
-      [{ id: 2, title: 'Outshine her mother', description: '', points: 5, horizon: 'long_term' }],
+      [{ id: 2, title: 'Outshine her mother', description: '', points: 5 }],
       expect.anything()
     );
   });

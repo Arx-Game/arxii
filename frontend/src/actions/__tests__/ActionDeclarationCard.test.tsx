@@ -654,7 +654,6 @@ describe('ActionDeclarationCard: the Context of the focused action (#5381)', () 
           id: 3,
           title: 'Win the summer tourney',
           description: '',
-          horizon: 'short_term',
           ordinal: 1,
           points: 10,
           status: 'active',

@@ -172,7 +172,7 @@ describe('FinalTouchesStage', () => {
     expect(requestedChapters).not.toContain('identity');
   });
 
-  it('numbers goals within each horizon, each a title, a description and its points', async () => {
+  it('numbers goals in one list, each a title, a description and its points', async () => {
     const user = userEvent.setup();
     const draft = createMockDraft({
       draft_data: {
@@ -181,10 +181,9 @@ describe('FinalTouchesStage', () => {
             title: 'Rule the docks',
             description: 'By the thaw.',
             points: 10,
-            horizon: 'short_term',
           },
-          { title: 'Keep Tessaline', description: '', points: 12, horizon: 'short_term' },
-          { title: 'Decide the doors', description: '', points: 8, horizon: 'long_term' },
+          { title: 'Keep Tessaline', description: '', points: 12 },
+          { title: 'Decide the doors', description: '', points: 8 },
         ],
       },
     });
@@ -195,8 +194,12 @@ describe('FinalTouchesStage', () => {
       'id',
       expect.stringMatching(/title$/)
     );
-    expect(screen.getAllByLabelText('Goal 1')).toHaveLength(2);
+    // One list (the owner's ruling of 2026-12-06): no short term and long term groups.
+    expect(screen.getByLabelText('Goal 1')).toHaveDisplayValue('Rule the docks');
     expect(screen.getByLabelText('Goal 2')).toHaveDisplayValue('Keep Tessaline');
+    expect(screen.getByLabelText('Goal 3')).toHaveDisplayValue('Decide the doors');
+    expect(screen.queryByText('Short term goals')).not.toBeInTheDocument();
+    expect(screen.queryByText('Long term goals')).not.toBeInTheDocument();
     // The long description is a textarea of its own, one per goal.
     const descriptions = screen.getAllByLabelText('Description');
     expect(descriptions).toHaveLength(3);
@@ -204,8 +207,9 @@ describe('FinalTouchesStage', () => {
     expect(descriptions[0]).toHaveValue('By the thaw.');
     // No goal asks for a domain.
     expect(screen.queryByLabelText('Domain')).not.toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Add goal' })[1]);
-    expect(screen.getAllByLabelText('Goal 2')).toHaveLength(2);
+    // One add button, and the new goal takes the next number.
+    await user.click(screen.getByRole('button', { name: 'Add goal' }));
+    expect(screen.getByLabelText('Goal 4')).toHaveDisplayValue('');
   });
 
   it("shows the points used out of the server's total beside the Goals heading (#5381)", async () => {
@@ -214,7 +218,7 @@ describe('FinalTouchesStage', () => {
       // A card has moved both numbers: neither is the 30 a draft starts with.
       goal_points: { total: 40, limit: 15 },
       draft_data: {
-        goals: [{ title: 'Rule the docks', description: '', points: 10, horizon: 'short_term' }],
+        goals: [{ title: 'Rule the docks', description: '', points: 10 }],
       },
     });
     renderWithCharacterCreationProviders(
@@ -235,12 +239,12 @@ describe('FinalTouchesStage', () => {
     expect(heading).toHaveTextContent('15 / 40 goal points');
 
     // A new goal starts on the least a goal may hold, and the heading counts it.
-    await user.click(screen.getAllByRole('button', { name: 'Add goal' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Add goal' }));
     expect(screen.getAllByLabelText('Points')[1]).toHaveValue(1);
     expect(heading).toHaveTextContent('16 / 40 goal points');
   });
 
-  it('saves goals as title, description, points and horizon, and no blank row (#5381)', async () => {
+  it('saves goals as title, description and points, and no blank row (#5381)', async () => {
     const user = userEvent.setup();
     let leave: (() => Promise<boolean>) | null = null;
     renderWithCharacterCreationProviders(
@@ -251,14 +255,14 @@ describe('FinalTouchesStage', () => {
         }}
       />
     );
-    const [addShort, addLong] = screen.getAllByRole('button', { name: 'Add goal' });
-    await user.click(addShort);
+    const addGoal = screen.getByRole('button', { name: 'Add goal' });
+    await user.click(addGoal);
     await user.type(screen.getByLabelText('Goal 1'), 'Win the summer tourney');
     await user.type(screen.getByLabelText('Description'), 'Before the court leaves.');
     await user.clear(screen.getByLabelText('Points'));
     await user.type(screen.getByLabelText('Points'), '10');
     // A second row left empty is no goal.
-    await user.click(addLong);
+    await user.click(addGoal);
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -269,7 +273,6 @@ describe('FinalTouchesStage', () => {
                 title: 'Win the summer tourney',
                 description: 'Before the court leaves.',
                 points: 10,
-                horizon: 'short_term',
                 ...PRIVATE,
               },
             ],
@@ -296,7 +299,7 @@ describe('FinalTouchesStage', () => {
         }}
       />
     );
-    await user.click(screen.getAllByRole('button', { name: 'Add goal' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Add goal' }));
     await user.type(screen.getByLabelText('Goal 1'), 'Win the summer tourney');
     await act(async () => {
       expect(await leave!({ quiet: true })).toBe(false);
@@ -471,7 +474,7 @@ describe('FinalTouchesStage', () => {
             ...enemyAsked,
             enemy_offers: [rouault],
             draft_data: {
-              goals: [{ title: 'A', description: 'B', points: 1, horizon: 'short_term' }],
+              goals: [{ title: 'A', description: 'B', points: 1 }],
             },
           })}
           onRegisterBeforeLeave={vi.fn()}
@@ -795,7 +798,7 @@ describe('FinalTouchesStage', () => {
     const draft = createMockDraft({
       draft_data: {
         // A goal saved before the visibility keys existed reads as private.
-        goals: [{ title: 'Rule the docks', description: '', points: 10, horizon: 'short_term' }],
+        goals: [{ title: 'Rule the docks', description: '', points: 10 }],
       },
     });
     renderWithCharacterCreationProviders(
@@ -832,7 +835,6 @@ describe('FinalTouchesStage', () => {
                 title: 'Rule the docks',
                 description: '',
                 points: 10,
-                horizon: 'short_term',
                 visibility: 'public',
                 is_shareable: false,
                 public_reach: 'rumor',

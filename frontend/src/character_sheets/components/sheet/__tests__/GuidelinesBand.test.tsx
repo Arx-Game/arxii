@@ -17,7 +17,6 @@ const goals: CharacterSheetGoal[] = [
     id: 11,
     title: 'Win the summer tourney',
     description: 'Before the court leaves for the coast.',
-    horizon: 'short_term',
     ordinal: 1,
     points: 10,
     status: 'active',
@@ -26,7 +25,6 @@ const goals: CharacterSheetGoal[] = [
     id: 12,
     title: 'Pay the debt',
     description: '',
-    horizon: 'short_term',
     ordinal: 3,
     points: 6,
     status: 'completed',
@@ -35,8 +33,7 @@ const goals: CharacterSheetGoal[] = [
     id: 13,
     title: 'Outshine her mother',
     description: '',
-    horizon: 'long_term',
-    ordinal: 1,
+    ordinal: 4,
     points: 5,
     status: 'active',
   },
@@ -54,6 +51,16 @@ describe('GuidelinesBand goals', () => {
     render(<GuidelinesBand block={block} goals={goals} />);
     // A removed goal leaves a gap, and the goal is still named by its own number.
     expect(screen.getByText('Pay the debt').closest('li')).toHaveAttribute('value', '3');
+  });
+
+  it('lists every goal in one numbered list', () => {
+    render(<GuidelinesBand block={block} goals={goals} />);
+    expect(screen.getAllByRole('list')).toHaveLength(1);
+    expect(screen.getAllByRole('listitem').map((item) => item.getAttribute('value'))).toEqual([
+      '1',
+      '3',
+      '4',
+    ]);
   });
 
   it('marks the status of a goal that is no longer active, and no other', () => {

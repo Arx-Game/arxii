@@ -33,7 +33,6 @@ function goal(over: Partial<CharacterGoal>): CharacterGoal {
     id: 1,
     title: 'Win the summer tourney',
     description: '',
-    horizon: 'short_term',
     ordinal: 1,
     points: 10,
     status: 'active',
@@ -65,7 +64,7 @@ function goalsOf(goals: CharacterGoal[]): MyGoalsResponse {
 }
 
 const KATHRYN_GOALS = goalsOf([
-  goal({ id: 4, horizon: 'long_term', ordinal: 1, title: 'Outshine her mother' }),
+  goal({ id: 4, ordinal: 3, title: 'Outshine her mother' }),
   goal({ id: 3, title: 'Win the summer tourney' }),
   goal({ id: 5, ordinal: 2, title: 'A goal she finished', status: 'completed' }),
 ]);
@@ -141,8 +140,8 @@ describe('CheckContext', () => {
     const goals = within(screen.getByRole('combobox', { name: 'Goal' })).getAllByRole('option');
     expect(goals.map((option) => option.textContent)).toEqual([
       'None',
-      'Short term 1: Win the summer tourney',
-      'Long term 1: Outshine her mother',
+      '1. Win the summer tourney',
+      '3. Outshine her mother',
     ]);
 
     const quirks = screen.getByRole('combobox', { name: 'Quirk' });

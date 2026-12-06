@@ -70,7 +70,6 @@ const HOUSE_GOAL = {
   id: 1,
   title: 'Prove worthy of my house',
   description: '',
-  horizon: 'long_term',
   ordinal: 1,
   points: 5,
   status: 'active',
@@ -79,8 +78,7 @@ const FAMILY_GOAL = {
   id: 2,
   title: 'Find out what happened to my sister',
   description: '',
-  horizon: 'short_term',
-  ordinal: 1,
+  ordinal: 2,
   points: 5,
   status: 'active',
 };
@@ -226,7 +224,7 @@ test.describe('Goals and a membership standing (#4106) on the production bundle'
     await expect(page.getByText('Strike first at a table.')).toBeVisible();
     await expect(page.getByText('Prove worthy of my house')).toHaveCount(0);
     await expect(page.getByText('Find out what happened to my sister')).toHaveCount(0);
-    await expect(page.getByText('Wants, soon')).toHaveCount(0);
+    await expect(page.locator('.refsheet-prompt-q', { hasText: 'Goals' })).toHaveCount(0);
     await page.screenshot({ path: shot('sheet-friend-goals-1280.png'), fullPage: true });
   });
 

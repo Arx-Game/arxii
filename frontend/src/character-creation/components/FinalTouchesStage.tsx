@@ -11,9 +11,10 @@
  * rumor at one of the four secret levels or well known. The three questions the page
  * once opened with were removed by #5381.
  *
- * The goals are numbered within short term and long term, each a title, a long
- * description and its points, with the points used out of the total beside the heading
- * (both numbers and the limit for one goal are the server's, `draft.goal_points`).
+ * The goals are one numbered list (the owner's ruling of 2026-12-06 removed short term
+ * and long term), each a title, a long description and its points, with the points used
+ * out of the total beside the heading (both numbers and the limit for one goal are the
+ * server's, `draft.goal_points`).
  * Then the card-unlocked chapter (#4846): the lines a held card unlocks (`ChapterOffers
  * chapter="final_touches"`) and the prompt a held card asks, today Jailbird's crime (a
  * kind from the justice list and a sentence, saved as `draft_data.crime`), and the asks
@@ -44,7 +45,6 @@ import {
   EntryList,
   Field,
   InstrumentFrame,
-  InstrumentGroup,
   Marginalia,
   Note,
   RecordRail,
@@ -72,7 +72,6 @@ import type {
   DraftTie,
   EnemyOffer,
   FinalTouchesCard,
-  GoalHorizon,
   QuirkKind,
   TieKind,
   VisibleOffer,
@@ -110,7 +109,6 @@ function goalFromDraft(goal: DraftGoal): DraftGoal {
     title: goal.title ?? '',
     description: goal.description ?? '',
     points: goal.points ?? 0,
-    horizon: goal.horizon ?? 'short_term',
     ...visibilityFromDraft(goal),
   };
 }
@@ -130,7 +128,6 @@ function goalsToSave(goals: DraftGoal[]): DraftGoal[] {
     title: goal.title.trim(),
     description: goal.description.trim(),
     points: goal.points,
-    horizon: goal.horizon,
     ...visibilityFromDraft(goal),
   }));
 }
@@ -196,11 +193,6 @@ const LEGEND = {
 const QUIRK_SECTIONS: ReadonlyArray<{ kind: QuirkKind; copy: string }> = [
   { kind: 'like', copy: 'finaltouches_likes_heading' },
   { kind: 'struggle', copy: 'finaltouches_struggles_heading' },
-];
-
-const HORIZONS: ReadonlyArray<{ value: GoalHorizon; copy: string; label: string }> = [
-  { value: 'short_term', copy: 'finaltouches_short_term_heading', label: 'Short term goals' },
-  { value: 'long_term', copy: 'finaltouches_long_term_heading', label: 'Long term goals' },
 ];
 
 /** The four degrees, in order; labels mirror `EnemyDegree` on the server. */
@@ -709,13 +701,12 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
     const used = next.reduce((sum, kg) => sum + kg.goal.points, 0);
     setAnnounce(announceText(totalPoints - used));
   };
-  const goalsFor = (horizon: GoalHorizon) => keyedGoals.filter((kg) => kg.goal.horizon === horizon);
-  const addGoal = (horizon: GoalHorizon) =>
+  const addGoal = () =>
     applyGoals([
       ...keyedGoals,
       {
         key: keyCounterRef.current++,
-        goal: { title: '', description: '', points: MIN_GOAL_POINTS, horizon, ...PRIVATE_ENTRY },
+        goal: { title: '', description: '', points: MIN_GOAL_POINTS, ...PRIVATE_ENTRY },
       },
     ]);
   const patchGoal = (key: number, patch: Partial<DraftGoal>) =>
@@ -897,77 +888,76 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         </small>
       </h2>
       <InstrumentFrame label="Goals">
-        {HORIZONS.map((h) => (
-          <InstrumentGroup key={h.value} title={copy?.[h.copy] ?? h.label}>
-            {goalsFor(h.value).map((kg, index) => {
-              const written = goalIsWritten(kg.goal);
-              return (
-                <div className="stat-row goal-row" key={kg.key}>
-                  <span className="stat-name" aria-hidden="true">
-                    {index + 1}.
-                  </span>
-                  <Field
+        {/* One list: a goal's number is its place in it, as the server numbers it. */}
+        <div className="instr-group">
+          {keyedGoals.map((kg, index) => {
+            const written = goalIsWritten(kg.goal);
+            return (
+              <div className="stat-row goal-row" key={kg.key}>
+                <span className="stat-name" aria-hidden="true">
+                  {index + 1}.
+                </span>
+                <Field
+                  id={`goal-${kg.key}-title`}
+                  label={`Goal ${index + 1}`}
+                  className="goal-title"
+                >
+                  <input
                     id={`goal-${kg.key}-title`}
-                    label={`Goal ${index + 1}`}
-                    className="goal-title"
-                  >
-                    <input
-                      id={`goal-${kg.key}-title`}
-                      type="text"
-                      maxLength={GOAL_TITLE_MAX_LENGTH}
-                      value={kg.goal.title}
-                      onChange={(e) => patchGoal(kg.key, { title: e.target.value })}
-                    />
-                  </Field>
-                  <Field
-                    id={`goal-${kg.key}-description`}
-                    label="Description"
-                    className="goal-description"
-                  >
-                    <textarea
-                      id={`goal-${kg.key}-description`}
-                      rows={3}
-                      value={kg.goal.description}
-                      onChange={(e) => patchGoal(kg.key, { description: e.target.value })}
-                    />
-                  </Field>
-                  <Field id={`goal-${kg.key}-points`} label="Points" className="goal-points">
-                    <input
-                      id={`goal-${kg.key}-points`}
-                      type="number"
-                      min={MIN_GOAL_POINTS}
-                      max={pointLimit}
-                      required={written}
-                      aria-invalid={written && kg.goal.points < MIN_GOAL_POINTS}
-                      // An emptied box holds 0 while a new number is typed into it.
-                      value={kg.goal.points === 0 ? '' : kg.goal.points}
-                      onChange={(e) =>
-                        patchGoal(kg.key, {
-                          points: Math.max(
-                            0,
-                            Math.min(pointLimit, parseInt(e.target.value, 10) || 0)
-                          ),
-                        })
-                      }
-                    />
-                  </Field>
-                  <button type="button" className="btn-quiet" onClick={() => removeGoal(kg.key)}>
-                    Remove
-                  </button>
-                  <EntryVisibilityControls
-                    value={visibilityFromDraft(kg.goal)}
-                    onChange={(next) => patchGoal(kg.key, next)}
+                    type="text"
+                    maxLength={GOAL_TITLE_MAX_LENGTH}
+                    value={kg.goal.title}
+                    onChange={(e) => patchGoal(kg.key, { title: e.target.value })}
                   />
-                </div>
-              );
-            })}
-            <p className="ledger-line">
-              <button type="button" className="btn-small" onClick={() => addGoal(h.value)}>
-                {ENTRY_LABELS.goal.add}
-              </button>
-            </p>
-          </InstrumentGroup>
-        ))}
+                </Field>
+                <Field
+                  id={`goal-${kg.key}-description`}
+                  label="Description"
+                  className="goal-description"
+                >
+                  <textarea
+                    id={`goal-${kg.key}-description`}
+                    rows={3}
+                    value={kg.goal.description}
+                    onChange={(e) => patchGoal(kg.key, { description: e.target.value })}
+                  />
+                </Field>
+                <Field id={`goal-${kg.key}-points`} label="Points" className="goal-points">
+                  <input
+                    id={`goal-${kg.key}-points`}
+                    type="number"
+                    min={MIN_GOAL_POINTS}
+                    max={pointLimit}
+                    required={written}
+                    aria-invalid={written && kg.goal.points < MIN_GOAL_POINTS}
+                    // An emptied box holds 0 while a new number is typed into it.
+                    value={kg.goal.points === 0 ? '' : kg.goal.points}
+                    onChange={(e) =>
+                      patchGoal(kg.key, {
+                        points: Math.max(
+                          0,
+                          Math.min(pointLimit, parseInt(e.target.value, 10) || 0)
+                        ),
+                      })
+                    }
+                  />
+                </Field>
+                <button type="button" className="btn-quiet" onClick={() => removeGoal(kg.key)}>
+                  Remove
+                </button>
+                <EntryVisibilityControls
+                  value={visibilityFromDraft(kg.goal)}
+                  onChange={(next) => patchGoal(kg.key, next)}
+                />
+              </div>
+            );
+          })}
+          <p className="ledger-line">
+            <button type="button" className="btn-small" onClick={addGoal}>
+              {ENTRY_LABELS.goal.add}
+            </button>
+          </p>
+        </div>
       </InstrumentFrame>
       {refusal && (
         <p className="ledger-line" role="alert">

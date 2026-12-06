@@ -147,9 +147,14 @@ const DRAFT_DATA = {
       description:
         "The queen's circle decides who rises at court. Kathryn means to be useful to each of them before the summer ends, and to know which of them can be turned against the others.",
       points: 10,
-      horizon: 'short_term',
       ...PRIVATE,
       is_shareable: true,
+    },
+    {
+      title: 'Outshine her mother',
+      description: '',
+      points: 5,
+      ...PRIVATE,
     },
   ],
 };
@@ -255,8 +260,15 @@ test.describe('Final Touches: the personality grid, likes, struggles and goals (
           .evaluateAll((headings) => headings.map((h) => h.firstChild?.textContent?.trim()));
         expect(order.slice(0, 4)).toEqual(['Personality', 'Likes', 'Struggles', 'Goals']);
         await expect(page.getByRole('heading', { name: /^Goals/ })).toContainText(
-          '10 / 30 goal points'
+          '15 / 30 goal points'
         );
+        // The goals are one numbered list with one add button: no short term and long
+        // term groups (the owner's ruling of 2026-12-06).
+        await expect(page.getByLabel('Goal 1')).toHaveValue("Keep the crown's favorites close");
+        await expect(page.getByLabel('Goal 2')).toHaveValue('Outshine her mother');
+        await expect(page.getByRole('button', { name: 'Add goal' })).toHaveCount(1);
+        await expect(page.getByText('Short term goals')).toHaveCount(0);
+        await expect(page.getByText('Long term goals')).toHaveCount(0);
 
         // The page does not scroll sideways.
         const overflow = await page.evaluate(

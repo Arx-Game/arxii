@@ -41,7 +41,6 @@ const GOALS = {
       id: 3,
       title: 'Win the summer tourney',
       description: '',
-      horizon: 'short_term',
       ordinal: 1,
       points: 10,
       status: 'active',
@@ -52,8 +51,7 @@ const GOALS = {
       id: 4,
       title: 'Outshine her mother',
       description: '',
-      horizon: 'long_term',
-      ordinal: 1,
+      ordinal: 2,
       points: 20,
       status: 'active',
       completed_at: null,
@@ -401,8 +399,8 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         const goal = panel.getByRole('combobox', { name: 'Goal' });
         await expect(goal.locator('option')).toHaveText([
           'None',
-          'Short term 1: Win the summer tourney',
-          'Long term 1: Outshine her mother',
+          '1. Win the summer tourney',
+          '2. Outshine her mother',
         ]);
         const quirkSelect = panel.getByRole('combobox', { name: 'Quirk' });
         await expect(quirkSelect.locator('optgroup')).toHaveCount(2);
@@ -417,7 +415,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         await expect(panel.getByRole('combobox', { name: 'Effort level' })).toBeVisible();
         await expect(panel.getByLabel('Difficulty')).toHaveCount(0);
 
-        await goal.selectOption({ label: 'Short term 1: Win the summer tourney' });
+        await goal.selectOption({ label: '1. Win the summer tourney' });
         await quirkSelect.selectOption({ label: 'Taking the bait' });
         await panel.getByRole('checkbox', { name: 'Reverie' }).check();
 
@@ -466,7 +464,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         await composer.getByRole('button', { name: 'Context' }).click();
         await composer
           .getByRole('combobox', { name: 'Goal' })
-          .selectOption({ label: 'Short term 1: Win the summer tourney' });
+          .selectOption({ label: '1. Win the summer tourney' });
         await composer
           .getByRole('combobox', { name: 'Quirk' })
           .selectOption({ label: 'Taking the bait' });

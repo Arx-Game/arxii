@@ -4,14 +4,17 @@
  *
  * The server decides who reads them: `goals` arrives empty for anyone but the owner
  * and staff (#4106), so this component renders whatever it is handed and never
- * re-implements the gate client-side. The three answers the band once opened with
- * (what the character would never do, protects, fears) were removed by #5381.
+ * re-implements the gate client-side. The goals are one numbered list (the owner's
+ * ruling of 2026-12-06 removed short term and long term). The three answers the band
+ * once opened with (what the character would never do, protects, fears) were removed
+ * by #5381.
  *
  * The prompts sit in a three-column grid, which keeps the band short even when every
  * one is answered.
  */
 
 import type { CharacterSheetActorSheet, CharacterSheetGoal } from '@/character_sheets/api';
+import { ENTRY_LABELS } from '@/quirks/labels';
 import { Band } from './primitives';
 
 interface GuidelinesBandProps {
@@ -39,7 +42,7 @@ const RECORD_LABEL: Record<string, string> = {
 };
 
 /**
- * A horizon's goals, each under the number the player's list gives it (#5381): the
+ * The character's goals, each under the number the player's list gives it (#5381): the
  * title, then the description. The list carries the records too, and one of those
  * reads its status after the title; an active goal carries no mark.
  */
@@ -66,14 +69,10 @@ function GoalsPrompt({ question, goals }: { question: string; goals: CharacterSh
 }
 
 export function GuidelinesBand({ block, goals }: GuidelinesBandProps) {
-  const shortTerm = goals.filter((goal) => goal.horizon === 'short_term');
-  const longTerm = goals.filter((goal) => goal.horizon === 'long_term');
-
   return (
     <Band title="Goals and guidelines">
       <div className="refsheet-columns-3">
-        <GoalsPrompt question="Wants, soon" goals={shortTerm} />
-        <GoalsPrompt question="Wants, someday" goals={longTerm} />
+        <GoalsPrompt question={ENTRY_LABELS.goal.many} goals={goals} />
         <Prompt question="Against them" answer={block.enemy_public_line} />
       </div>
       {block.introductions.length > 0 && (

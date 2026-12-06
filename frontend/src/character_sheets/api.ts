@@ -302,7 +302,6 @@ export interface CharacterSheetGoal {
   id: number;
   title: string;
   description: string;
-  horizon: string;
   ordinal: number;
   points: number;
   status: string;

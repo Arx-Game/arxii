@@ -2,7 +2,7 @@
  * GoalsPanel (#3045, #5381) — a character's goals after creation.
  *
  * Mounted on `XpKudosPage` alongside `RandomScenePanel`. It lists every goal the
- * character holds (title, description, points, short or long term, and the status
+ * character holds in one numbered list (title, description, points, and the status
  * of one that is no longer active), with the points active goals use out of the
  * character's total. Three things are done from it:
  *
@@ -44,8 +44,8 @@ import {
   useMyGoalsQuery,
   useUpdateGoalsMutation,
 } from '../queries';
-import { HORIZON_LABEL, HORIZONS, goalName, inListOrder } from '../goalName';
-import type { CharacterGoal, GoalHorizon, GoalInput, GoalStatus, MyGoalsResponse } from '../types';
+import { goalName, inListOrder } from '../goalName';
+import type { CharacterGoal, GoalInput, GoalStatus, MyGoalsResponse } from '../types';
 
 const SELECT_CLASS =
   'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
@@ -69,7 +69,6 @@ function toInput(goal: CharacterGoal): GoalInput {
     title: goal.title,
     description: goal.description,
     points: goal.points,
-    horizon: goal.horizon,
   };
 }
 
@@ -260,7 +259,6 @@ function EditGoalsDialog({ characterId, data }: { characterId: number; data: MyG
         title: '',
         description: '',
         points: MIN_GOAL_POINTS,
-        horizon: 'short_term',
       },
     ]);
   const removeRow = (key: number) => setRows((prev) => prev.filter((row) => row.key !== key));
@@ -268,12 +266,11 @@ function EditGoalsDialog({ characterId, data }: { characterId: number; data: MyG
   function handleSave() {
     if (!canSave) return;
     updateGoals.mutate(
-      rows.map(({ id, title, description, points, horizon }) => ({
+      rows.map(({ id, title, description, points }) => ({
         ...(id != null ? { id } : {}),
         title: title.trim(),
         description: description.trim(),
         points,
-        horizon,
       })),
       {
         onSuccess: () => setOpen(false),
@@ -349,18 +346,6 @@ function EditGoalsDialog({ characterId, data }: { characterId: number; data: MyG
                     }
                   />
                 </div>
-                <select
-                  aria-label="Term"
-                  className={`${SELECT_CLASS} w-36`}
-                  value={row.horizon}
-                  onChange={(e) => patchRow(row.key, { horizon: e.target.value as GoalHorizon })}
-                >
-                  {HORIZONS.map((horizon) => (
-                    <option key={horizon} value={horizon}>
-                      {HORIZON_LABEL[horizon]}
-                    </option>
-                  ))}
-                </select>
                 <Button variant="ghost" size="sm" onClick={() => removeRow(row.key)}>
                   Remove
                 </Button>

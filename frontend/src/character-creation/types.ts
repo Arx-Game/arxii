@@ -1106,8 +1106,6 @@ export interface Power {
   resonances: Resonance[];
 }
 
-export type GoalHorizon = 'short_term' | 'long_term';
-
 /** Whether a like, a struggle or a goal is its player's alone or public (#5381). */
 export type EntryVisibility = 'private' | 'public';
 /** The two kinds of public entry (#5381): a rumor another character has to learn, or
@@ -1128,8 +1126,9 @@ export interface DraftEntryVisibility {
 }
 
 /**
- * One goal a draft holds (#5381); every one becomes an active goal at approval. A goal
- * saved before the visibility keys existed has none of them and reads as private.
+ * One goal a draft holds (#5381); every one becomes an active goal at approval, numbered
+ * in list order. A goal saved before the visibility keys existed has none of them and
+ * reads as private.
  */
 export interface DraftGoal extends Partial<DraftEntryVisibility> {
   title: string;
@@ -1137,8 +1136,6 @@ export interface DraftGoal extends Partial<DraftEntryVisibility> {
   description: string;
   /** At least 1 and at most `goal_points.limit`; together at most `goal_points.total`. */
   points: number;
-  /** Short term or long term (#3621); numbered within the horizon in list order. */
-  horizon: GoalHorizon;
 }
 
 /** A quirk is a like or a struggle (#5381; `world.quirks.constants.QuirkKind`). */
