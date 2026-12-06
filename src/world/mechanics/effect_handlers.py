@@ -441,14 +441,16 @@ def apply_resolved_damage(
     """Apply a resolved (post-interpose, if any) damage amount to *target*'s health.
 
     Shared tail of the non-combat damage pipeline: thread-DR, damage-type resistance,
-    vitals debit, survivability consequences. Used both by the immediate path (no
-    reactive beat needed) and by ``world.scenes.sudden_harm.resolve_pending_interpose_harm``
-    (post-interpose resolution). Returns the actual amount dealt (0 if fully absorbed).
+    toughness mitigation (#5424), vitals debit, survivability consequences. Used both by the
+    immediate path (no reactive beat needed) and by
+    ``world.scenes.sudden_harm.resolve_pending_interpose_harm`` (post-interpose resolution).
+    Returns the actual amount dealt (0 if fully absorbed).
 
     ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
     is skipped and the wound and knockout steps run as usual. A target already at 0 health or
     below takes nothing.
     """
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         resolve_damage_type_resistance,
         resolved_damage_type,
@@ -471,6 +473,9 @@ def apply_resolved_damage(
         effective = resolve_damage_type_resistance(target, effective, damage_type)
         if effective <= 0:
             return 0
+        # A trap, a place's harm or any other resolved amount is a flat amount (#5424): its level
+        # is read back from the damage ranges and the target's toughness mitigates it.
+        effective = mitigate_flat_damage(effective, target.sheet_data, damage_type=damage_type)
 
         vitals = target.sheet_data.vitals
         vitals.health -= effective

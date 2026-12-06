@@ -5,8 +5,9 @@ An NPC never rolls (``damage_level.npc_damage_level``). The defender makes the r
 1. **The defense roll.** Success or better avoids the hit. Missing by one step counts as an NPC
    Success and missing by two or more as an NPC crit (``npc_attack_grade``).
 2. **The toughness roll.** A hit that lands is met by the defender's own impact roll, a toughness
-   roll against the blow's damage level on the toughness lane. The NPC's grade floors it
-   (``impact_floor``), and its grade then takes ``impact_share`` of a level off the blow, the way an
+   roll against the blow's damage level on the toughness lane. The NPC's grade caps it
+   (``toughness_ceiling``: an NPC Success caps it at Success, an NPC crit at Partial Success),
+   and the capped grade then takes ``impact_share`` of a level off the blow, the way an
    attacker's impact roll adds one.
 3. **The barrier.** A barrier defender's defense roll does not avoid the hit. A critical roll
    deflects it free; any other result lets her pool absorb the blow, and a share of what it
@@ -182,15 +183,15 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
     """A blow that was not avoided: the defender's toughness roll, her barrier, and the damage.
 
     ``npc_grade`` is what the miss margin made the NPC's attack (None for a barrier defender
-    whose Success or better did not avoid it), and floors her toughness roll. ``is_area`` says
+    whose Success or better did not avoid it), and caps her toughness roll. ``is_area`` says
     the blow reaches a place or several targets, which cover and interception read.
     """
-    from world.checks.services import floor_check_outcome  # noqa: PLC0415
+    from world.checks.services import cap_check_outcome  # noqa: PLC0415
     from world.combat.services.damage_level import (  # noqa: PLC0415
-        impact_floor,
         impact_share,
         npc_blow,
         npc_damage_level,
+        toughness_ceiling,
         toughness_difficulty_points,
     )
     from world.combat.stat_mapping import DEFENSE_STAT  # noqa: PLC0415
@@ -212,9 +213,9 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
         stat_override=DEFENSE_STAT,
         extra_traits=style_traits,
     )
-    floor = impact_floor(npc_grade or 0)
-    if floor is not None:
-        toughness_roll = floor_check_outcome(toughness_roll, floor)
+    ceiling = toughness_ceiling(npc_grade or 0)
+    if ceiling is not None:
+        toughness_roll = cap_check_outcome(toughness_roll, ceiling)
     blow = npc_blow(
         opponent,
         entry,

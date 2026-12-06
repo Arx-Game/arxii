@@ -178,6 +178,20 @@ def impact_floor(attack_success_level: int) -> int | None:
     return None
 
 
+def toughness_ceiling(npc_success_level: int) -> int | None:
+    """The highest success level a defender's toughness roll may have against a blow of this grade.
+
+    A blow that is an NPC Success caps the roll at Success, so it cannot crit; an NPC crit caps it
+    at Partial Success, so the blow's damage level does not drop. A grade below Success caps
+    nothing. A cap never helps the defender, the way ``impact_floor`` never helps her.
+    """
+    if npc_success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
+        return 0
+    if npc_success_level >= 1:
+        return 1
+    return None
+
+
 def roll_fraction(result: CheckResult) -> Decimal:
     """Where in a damage range a roll puts the hit: its own roll as a share of 100.
 
