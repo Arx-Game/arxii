@@ -165,7 +165,7 @@ export function ActionAttachment({
           {data && hasActions && (
             <div className="space-y-1">
               {target !== null && targetActions.length > 0 && (
-                <div role="group" aria-label={target.name} className="space-y-1">
+                <fieldset aria-label={target.name} className="m-0 min-w-0 space-y-1 border-0 p-0">
                   <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">
                     {target.name}
                   </p>
@@ -181,7 +181,7 @@ export function ActionAttachment({
                     </button>
                   ))}
                   {availableActions.length > 0 && <hr className="border-border" />}
-                </div>
+                </fieldset>
               )}
               {availableActions.map((action) => (
                 <button
