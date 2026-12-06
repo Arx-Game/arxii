@@ -325,12 +325,19 @@ class TypedTakeOutStealTests(TestCase):
                 parent = SocialConsentCategory.objects.create(
                     key="task10-antagonism", name="Antagonism", default_mode=ConsentMode.ALLOWLIST
                 )
+                # With no rule anywhere on the chain the group's own default applies, not the
+                # ancestor's (#5412), so the theft group's own default is the one that denies.
                 SocialConsentCategory.objects.create(
-                    key="theft", name="Theft", parent=parent, default_mode=ConsentMode.EVERYONE
+                    key="theft", name="Theft", parent=parent, default_mode=ConsentMode.ALLOWLIST
                 )
             elif phase == "ancestor_rule_deny":
                 parent.default_mode = ConsentMode.EVERYONE
                 parent.save(update_fields=["default_mode"])
+                # Open the theft group's own default so only the owner's rule on the ancestor
+                # can deny from here on.
+                theft_group = SocialConsentCategory.objects.get(key="theft")
+                theft_group.default_mode = ConsentMode.EVERYONE
+                theft_group.save(update_fields=["default_mode"])
                 pref = set_social_consent_preference(owner, allow_social_actions=True)
                 set_social_consent_category_rule(pref, parent, ConsentMode.ALLOWLIST)
             elif phase == "ancestor_allowed":
