@@ -23,6 +23,7 @@ used to live here (#2426 Task 7, ``seed_starter_gift_catalog()``) is retired
 
 from django.test import TestCase, override_settings
 
+from world.checks.constants import ModifierSize
 from world.seeds.game_content.magic import (
     MagicConfigResult,
     RitualSeedResult,
@@ -352,7 +353,8 @@ class TestSeedThreadPullCatalogCreation(TestCase):
         from world.magic.constants import EffectKind
         from world.magic.models.threads import ThreadPullEffect
 
-        self.assertEqual(ThreadPullEffect.objects.count(), 4)
+        # FLAT_BONUS tiers 1 and 3, INTENSITY_BUMP, VITAL_BONUS and CAPABILITY_GRANT.
+        self.assertEqual(ThreadPullEffect.objects.count(), 5)
 
         self.assertIn(EffectKind.FLAT_BONUS, self.result.pull_effects)
         self.assertIn(EffectKind.INTENSITY_BUMP, self.result.pull_effects)
@@ -362,10 +364,14 @@ class TestSeedThreadPullCatalogCreation(TestCase):
         flat = self.result.pull_effects[EffectKind.FLAT_BONUS]
         self.assertEqual(flat.tier, 1)
         self.assertEqual(flat.flat_bonus_amount, 10)
+        self.assertEqual(flat.size, ModifierSize.MODERATE)
+        hard = ThreadPullEffect.objects.get(tier=3, effect_kind=EffectKind.FLAT_BONUS)
+        self.assertEqual(hard.size, ModifierSize.FULL)
 
         bump = self.result.pull_effects[EffectKind.INTENSITY_BUMP]
         self.assertEqual(bump.tier, 2)
         self.assertEqual(bump.intensity_bump_amount, 10)
+        self.assertEqual(bump.size, ModifierSize.LARGE)
 
         vital = self.result.pull_effects[EffectKind.VITAL_BONUS]
         self.assertEqual(vital.tier, 0)
@@ -429,7 +435,7 @@ class TestSeedThreadPullCatalogIdempotency(TestCase):
         self.assertEqual(counts["pull_costs"], 4)  # 3 universal + 1 GIFT (imbue-only)
         self.assertEqual(
             counts["pull_effects"],
-            4,
+            5,
             "seed_thread_pull_catalog() must not create extra ThreadPullEffect rows on second call",
         )
         self.assertEqual(
@@ -644,7 +650,7 @@ class TestSeedMagicDev(TestCase):
         # --- Task 1.3: thread pull catalog ---
         # 3 universal + 1 GIFT (imbue-only; ADR-0051) = 4.
         self.assertEqual(ThreadPullCost.objects.count(), 4)
-        # 4 reference TRAIT rows, on exactly one resonance. Derived rather than
+        # 5 reference TRAIT rows, on exactly one resonance. Derived rather than
         # hardcoded: the suites below this one build techniques through factories
         # that mint their own resonances, so the catalog is not just the four
         # stand-ins by the time seed_magic_dev() finishes.
@@ -652,7 +658,7 @@ class TestSeedMagicDev(TestCase):
         from world.magic.models import Resonance
 
         trait_rows = ThreadPullEffect.objects.filter(target_kind=TargetKind.TRAIT)
-        self.assertEqual(trait_rows.count(), 4)
+        self.assertEqual(trait_rows.count(), 5)
         self.assertEqual(len(set(trait_rows.values_list("resonance_id", flat=True))), 1)
         # Every authored resonance gets a 4-tier RELATIONSHIP_TRACK chain (#2967).
         self.assertEqual(
