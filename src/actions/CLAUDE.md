@@ -33,7 +33,7 @@ They do not use the command system, dispatchers, or handlers.
 - **`effect_configs.py`**: FK-backed config models (`ModifyKwargsConfig`, `AddModifierConfig`, `ConditionOnCheckConfig`)
 - **`effects/`**: Effect handler package — dispatch registry and typed handlers
 - **`enhancements.py`**: `get_involuntary_enhancements()` — query function for auto-applied enhancements
-- **`prerequisites.py`**: `Prerequisite` base class — `is_met(actor, target, context)`;
+- **`prerequisites.py`**: `Prerequisite` base class with `is_met(actor, target, context)`;
   `SocialConsentPrerequisite` gates every social template action (see "Prerequisite
   implementations")
 - **`registry.py`**: Action lookup by key (`get_action`) and by target type (`get_actions_for_target_type`)

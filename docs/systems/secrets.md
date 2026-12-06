@@ -382,7 +382,7 @@ The offense/defense pair riding this app (the justice side — evidence, frame j
 nullification, denounce, case file — is in `docs/systems/justice.md`):
 
 - **Smear** (`gossip.plant_smear` / `SmearAction` `smear_accusation` / `gossip smear`): the
-  one-move L1 tier — one Gossip roll gates hub + skill + the target's All Antagonism consent,
+  one-move L1 tier: one Gossip roll gates hub + skill + the target's All Antagonism consent,
   mints the ACCUSATION secret, seeds its heat at the hub's area, and plants the counter-clue
   in the hubs of that reach (`clues.create_accusation_counter_clue(secret, area=...)`,
   difficulty seeded from the roll — the

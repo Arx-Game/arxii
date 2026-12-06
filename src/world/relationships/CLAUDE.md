@@ -245,7 +245,7 @@ Both surfaces converge on `actions/definitions/relationships.py` — `declare_la
 
 ## Integration
 
-- **Consent** (`world/consent/services.py`) — `ConsentMode.RIVALS` calls `mutual_hostile`
+- **Consent** (`world/consent/services.py`): `ConsentMode.RIVALS` calls `mutual_hostile`
   (the scene-wide picker sweep that once intersected the same `known_label_q` sets was
   removed in #5412). `scenes.Rivalry`, `RivalryViewSet`, `declare_rival` and `is_rival` are
   gone: the Rival label *is* the declaration. An inherited label opens nothing until the
