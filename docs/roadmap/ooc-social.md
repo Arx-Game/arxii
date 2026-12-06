@@ -66,8 +66,11 @@ typed `intimidate Ysmay` still opened a request. Now:
   social groups seed open to everyone except the player's blacklist; theft, receiving stolen
   goods, espionage, embezzlement and secret investigation stay friends and whitelist. Framing
   and declared disfavor read the All Antagonism group, so they stay friends-only.
-- **A disguise makes the sender a stranger**, so the lists cannot be probed. A Story NPC's
-  action is still not refused in a group players cannot refuse from NPCs (ADR-4418).
+- **A hidden identity makes the sender a stranger**, so the lists cannot be probed. A mask the
+  other character has not seen through and a named alter ego both hide an identity, on either
+  side. The decision reads the face each character is wearing, never the persona id a client
+  names. A Story NPC's action is still not refused in a group players cannot refuse from NPCs
+  (ADR-4418).
 - **Seduce joins Romantic**, and a contested social template with no group is refused against a
   player character.
 - **Not built:** the action panel still lists every social action and shows a closed pick as an

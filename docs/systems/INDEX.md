@@ -3331,7 +3331,9 @@ so web and telnet converge on the same write path.
   (`_refuse_closed_social_targets`), by `SocialConsentPrerequisite` (`actions/prerequisites.py`,
   so `Action.run()` agrees) and by the persona menu (`actions/persona_menu.py`, which drops a
   closed action without a word). The sender reads `<target> is not receptive.` whatever the
-  cause (`not_receptive_refusal`); a disguise between the two reads the sender as a stranger.
+  cause (`not_receptive_refusal`). The decision reads the face each character is wearing, never
+  the persona id a client names, and an identity hidden from the other character (an unseen
+  mask or a named alter ego, by `identity_revealed_to_viewer`) reads the sender as a stranger.
   A blacklist row refuses in every mode. Framing and declared disfavor read the All Antagonism
   row (`ANTAGONISM_CATEGORY_KEY`), not Hostile. PvP opt-out is
   the duel-start gate only (#1698): `ChallengeAction` refuses opted-out

@@ -877,7 +877,9 @@ and the model for any later per-target menu (items, room objects, exits).
   is running") instead of vanishing silently. `_targeted_scene_actions` drops, without a word,
   each social template action that the clicked persona's consent settings close to the viewer
   (`social_actions_closed_to_sender`, read once per consent group) and the four Boon asks, which
-  the menu cannot send (no payload; issue #5430). Consent is the one cause that removes an item
+  the menu cannot send (no payload; issue #5430). The decision reads the face the target is
+  wearing, not the persona id in the URL, so the list is the same whichever of a character's
+  faces a client names. Consent is the one cause that removes an item
   without a reason, because a reason would state the target's private setting (ADR-5412-A); an
   item unavailable for any other reason still shows its reason. A viewer with no face in play is
   listed no social action.

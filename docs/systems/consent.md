@@ -240,15 +240,17 @@ estates, secrets, tasking). The cost is one more query on a gate the code calls 
 `social_actions_closed_to_sender(initiator_persona=, target_persona=, action_templates=)`
 returns the ids of the given templates that the target's settings close to the sender;
 `social_action_closed_to_sender(...)` answers for one template. The facts about the pair (a
-block or mute, a disguise, the two tenures) are read once, and the consent decision once per
-consent group, however many templates share the group. In order:
+block or mute, a hidden identity, the two tenures) are read once, and the consent decision once
+per consent group, however many templates share the group. In order:
 
 1. A template that is not a social template is never closed.
 2. A target that is not a player character (`_persona_is_npc`, so a Story NPC counts as an
    NPC) has no settings and nothing is closed.
 3. A contested social template (`is_contested_social_template`: category social, single
    target) with no consent group is closed, the same case `_refuse_untagged_action_on_pc`
-   refuses on a request, so the menu does not offer it.
+   refuses on a request, so the menu does not offer it. This rule is read before the target's
+   tenure, so it also holds for a player character with no current tenure, and the menu, the
+   prerequisite and the request path agree.
 4. A block or an IC mute between the two closes every social template, whoever sends it
    (`block_services.social_control_excluded_target_ids`), before the Story NPC rule.
 5. A Story NPC sender is not refused by consent settings in a group that players cannot refuse
@@ -256,20 +258,36 @@ consent group, however many templates share the group. In order:
    (`is_refusable_from_npcs`, ADR-4418). In Romantic, the one group refusable from NPCs, the
    settings apply to the NPC's action.
 6. Otherwise `consent_blocks_targeting` decides for the target's tenure, the template's group
-   and the sender's tenure, with a disguise read as below.
+   and the sender's tenure, with a hidden identity read as below.
 
-**A disguise makes the sender a stranger.** `_disguise_between` is true when either persona
-hides its owner (`Persona.is_fake_name`) and the other character has not seen through it (the
-reveal flag of `build_persona_display_map`, the same one the scene payload reads). The decision
-is then made with no actor, so a whitelist, a blacklist and a friendship are all ignored: a
-group open to everyone admits the action and every other mode refuses it, so the lists cannot
-be probed by wearing or removing a mask. A blacklisted sender in a disguise is not stopped by
-the list, but the target is still asked and can deny. The master switch still refuses.
+**The decision reads the faces worn, never the persona a client names.** The request endpoint
+and the persona menu take the target persona by id, and a client can send the id of any face a
+character owns, worn or not. The decision therefore resolves each character to the face it is
+wearing (`_worn_faces`, through `active_persona_for_sheet`) and reads the block, the mute and
+the hidden identity from those two faces. The answer is the same whichever of a character's
+persona ids is named. Previously the decision read the named persona. A whitelisted sender who
+named a masked character's primary persona was admitted, which told him who wore the mask, and
+a blacklisted sender who named a mask the target was not wearing was read as a stranger. A
+character with no face at all (its primary persona is missing) closes every social template.
+
+**A hidden identity makes the sender a stranger.** `_identity_hidden_between` asks the one
+reveal rule, `identity_revealed_to_viewer` (`world/scenes/persona_display.py`), about each worn
+face as the other character sees it. A primary face is revealed. A mask (`Persona.is_fake_name`)
+is revealed only to a character who has seen through it. A named alter ego is never revealed,
+because its tie to its owner stays hidden. When either identity is hidden from the other, the
+decision is made with no actor, so a whitelist, a blacklist and a friendship are all ignored: a
+group open to everyone admits the action and every other mode refuses it. The lists cannot be
+probed by wearing or removing a mask, and a friends-only group does not tell the target that a
+friend plays an alter ego. A blacklisted sender behind a mask or an alter ego is not stopped by
+the list, but the target is still asked and can deny. The master switch still refuses. A block
+is not a list: an account-level block still closes the action when the blocker wears a mask,
+which is the inference the blocker accepted by blocking the whole account (ADR-0204).
 
 **The refusal sentence.** Whatever closed the action (a group mode, a blacklist row, the master
 switch, a block, an IC mute) the sender reads the same sentence, `NOT_RECEPTIVE_REFUSAL`
 ("{target} is not receptive.", built by `not_receptive_refusal`), naming the persona as the
-sender addressed it and never a real name behind a disguise. A contested template with no group
+sender addressed it. It never names the face the target is wearing, which would say who wears
+it, and never a real name behind a disguise. A contested template with no group
 keeps its own sentence, "That action can't be used on a player character yet." (and the NPC
 variant), from `untagged_action_refusal`. The target is told nothing and no row is written,
 except the staff flag a blocked pair already wrote (`flag_blocked_contact_attempt`, written
