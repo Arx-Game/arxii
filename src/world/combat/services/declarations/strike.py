@@ -686,9 +686,11 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         DamageGatherer,
         ImpactRoll,
         fire_crit_pool,
+        resistance_shift_levels,
         resolve_impact,
         toughness_level,
     )
+    from world.combat.services.declarations.enchanted_strike import WeaponPierce  # noqa: PLC0415
     from world.combat.services.techniques.intensity import (  # noqa: PLC0415
         is_miss,
         record_miss_intensity,
@@ -751,6 +753,9 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
             participant, weapon, target_soak_of(target, weapon_type)
         ),
     )
+    # An enchantment's weapon-using profiles carry their controls to the weapon's part, as a
+    # cast's weapon part carries its profile's (#5424).
+    pierce = enchantment.weapon_pierce() if enchantment is not None else WeaponPierce()
     dealt = scaled_outgoing_damage(
         character,
         resolve_impact(
@@ -758,7 +763,9 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
             impact=impact,
             toughness=toughness_level(
                 target, damage_type=weapon_type, encounter=participant.encounter
-            ),
+            )
+            - resistance_shift_levels(pierce.resistance_shift, target),
+            ignores_toughness=pierce.ignores_toughness,
         ).damage,
         weapon_type,
     )
@@ -766,7 +773,11 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     # An untyped weapon profile's damage joins the weapon's (#5026 Decision 14).
     dealt += sum(part.amount for part in typed_parts if part.damage_type is None)
     weapon_result = _svc.apply_damage_to_opponent(
-        target, dealt, damage_type=weapon_type, source_sheet=sheet
+        target,
+        dealt,
+        damage_type=weapon_type,
+        source_sheet=sheet,
+        bypass_wards=pierce.bypasses_wards,
     )
     landing.damage_results.append(weapon_result)
     landing.part_labels.append(_damage_type_word(weapon_type))

@@ -238,7 +238,8 @@ def _apply_combo_rider(
         target,
         # Untyped (so Physical): the attacker's damage-dealt rows apply (#4742).
         scaled_outgoing_damage(participant.character_sheet.character, combo.bonus_damage, None),
-        bypass_soak=combo.bypass_soak,
+        probes=False,
+        ignores_toughness=combo.bypass_soak,
         source_sheet=participant.character_sheet,
         flat=True,
     )

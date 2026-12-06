@@ -1,4 +1,5 @@
-"""Soak for an opponent: only the value a damage modifier reads as its target-soak input."""
+"""An opponent's soak: what stands against a hit, and the value a damage modifier reads as its
+target-soak input."""
 
 from __future__ import annotations
 
@@ -27,15 +28,14 @@ def has_wall(opponent: CombatOpponent) -> bool:
     return opponent.tier in _WALLED_TIERS or opponent.probing_threshold is not None
 
 
-def _effective_soak_for_opponent(
-    opponent: CombatOpponent, bypass_soak: bool, damage_type: DamageType | None = None
-) -> int:
-    """Return the effective soak value, bypassed by bypass_soak or vulnerability.
+def opponent_soak_against(opponent: CombatOpponent, damage_type: DamageType | None = None) -> int:
+    """The soak that stands against a hit of ``damage_type``: 0 while the opponent is vulnerable.
 
     An ordinary opponent's soak stops a Physical hit only (#5026); a walled opponent's
-    (``has_wall``) stops every type. ``damage_type`` None is a Physical hit.
+    (``has_wall``) stops every type. ``damage_type`` None is a Physical hit. The points feed the
+    opponent's toughness as a share of a level (``toughness_level``, #5424).
     """
-    if bypass_soak or _is_vulnerable(opponent):
+    if _is_vulnerable(opponent):
         return 0
     from world.combat.services.equipment.armor_soak import is_physical  # noqa: PLC0415
 
@@ -63,7 +63,7 @@ def target_soak_of(opponent: CombatOpponent, damage_type: DamageType | None = No
         return equipped_armor_soak(
             opponent.mirrors_participant.character_sheet.character, damage_type
         )
-    return _effective_soak_for_opponent(opponent, bypass_soak=False, damage_type=damage_type)
+    return opponent_soak_against(opponent, damage_type)
 
 
 def _duel_mirror_pc_reduction(opponent: CombatOpponent, damage: int) -> int:

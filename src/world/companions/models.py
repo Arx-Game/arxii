@@ -62,7 +62,10 @@ class CompanionArchetype(NaturalKeyMixin, SharedMemoryModel):
     )
     soak_value = models.PositiveSmallIntegerField(
         default=0,
-        help_text="Damage mitigation when bridged into a CombatOpponent.",
+        help_text=(
+            "Toughness when bridged into a CombatOpponent, as points converted to a share of "
+            "a level (#5424)."
+        ),
     )
     tier = models.CharField(
         max_length=20,

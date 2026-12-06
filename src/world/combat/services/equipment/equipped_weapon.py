@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from world.checks.constants import ModifierSize
 from world.combat.services.equipment.combat_target_bonus import _combat_target_bonus
 
 if TYPE_CHECKING:
@@ -22,22 +24,37 @@ def _equipped_weapon_archetype(character: Character) -> str | None:
 
 
 def _select_equipped_weapon(character: Character) -> ItemInstance | None:
-    """The character's strongest equipped weapon instance (>0 effective damage).
+    """The character's strongest equipped weapon instance: the highest share of a level.
 
-    Deterministic: max by effective_weapon_damage, tie-break by item_instance pk
-    (lowest pk wins, via negating pk in the comparison key).
+    The strength is the one the damage level reads (``item_level_share`` of the weapon's
+    own level, shifted by its quality, #5424), so the weapon picked is the weapon whose damage
+    is counted. A broken weapon, or one with no level of its own, is not a weapon in hand.
+
+    Deterministic: max by that share, tie-break by item_instance pk (lowest pk wins, via
+    negating pk in the comparison key).
     """
+    from world.combat.services.damage_level import item_level_share  # noqa: PLC0415
     from world.items.constants import WEAPON_ARCHETYPES  # noqa: PLC0415
+    from world.mechanics.level_terms import holder_level_of  # noqa: PLC0415
 
+    sheet = character.character_sheet
+    holder_level = holder_level_of(sheet) if sheet is not None else 1
     best = None
     for equipped in character.equipped_items:
         inst = equipped.item_instance
-        if inst.template.gear_archetype not in WEAPON_ARCHETYPES:
+        level = inst.template.item_level
+        if inst.template.gear_archetype not in WEAPON_ARCHETYPES or level is None:
             continue
-        dmg = inst.effective_weapon_damage
-        if dmg <= 0:
+        if inst.is_broken:
             continue
-        key = (dmg, -inst.pk)
+        share = item_level_share(inst, ModifierSize.FULL, holder_level)
+        if share is None:
+            # The check lane has no rows to read a share from, so the weapon's level shifted by
+            # its quality orders the weapons the same way.
+            share = Decimal(level) * inst._quality_multiplier()  # noqa: SLF001
+        if share <= 0:
+            continue
+        key = (share, -inst.pk)
         if best is None or key > best[0]:
             best = (key, inst)
     return best[1] if best is not None else None
@@ -50,10 +67,7 @@ def effective_weapon_profile(character: Character) -> WeaponContribution | None:
     inst = _select_equipped_weapon(character)
     if inst is None:
         return None
-    return WeaponContribution(
-        damage=inst.effective_weapon_damage,
-        damage_type=inst.effective_weapon_damage_type,
-    )
+    return WeaponContribution(damage_type=inst.effective_weapon_damage_type)
 
 
 def weapon_damage_bonus_points(sheet: object) -> int:

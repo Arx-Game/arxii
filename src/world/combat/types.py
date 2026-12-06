@@ -539,9 +539,9 @@ class DramaticSurgeBeat:
 
 @dataclass(frozen=True)
 class WeaponContribution:
-    """Effective combat contribution of a character's equipped weapon."""
+    """Effective combat contribution of a character's equipped weapon: its damage type. Its
+    damage is its level, read by the damage level (#5424)."""
 
-    damage: int
     damage_type: DamageType | None
 
 

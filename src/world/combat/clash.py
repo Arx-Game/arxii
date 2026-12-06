@@ -1385,11 +1385,10 @@ def _build_clash_for_action(
             return None
 
     # Determine thresholds from authored attack strength. Use the technique's first damage
-    # profile's size (in tenths of a level) if a profile exists; fall back to
-    # ThreatPoolEntry.base_damage; if neither side provides signal, use the
-    # design scaffold default.
+    # profile's size (in tenths of a level) if a profile exists, and the threat entry's attack
+    # size in the same unit; if neither side provides signal, use the design scaffold default.
     pc_power = _technique_attack_power(technique)
-    npc_power = npc_action.threat_entry.base_damage or 0
+    npc_power = (npc_action.threat_entry.attack_size or 0) // 10
     threshold = max(pc_power, npc_power) or _DEFAULT_THRESHOLD
 
     return Clash.objects.create(

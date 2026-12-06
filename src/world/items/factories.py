@@ -103,6 +103,7 @@ class ItemTemplateFactory(factory.django.DjangoModelFactory):
         weapon = factory.Trait(
             gear_archetype=GearArchetype.MELEE_ONE_HAND,
             base_weapon_damage=5,
+            item_level=1,
             max_durability=30,
         )
         armor = factory.Trait(

@@ -2358,15 +2358,27 @@ class TreatmentTemplate(SharedMemoryModel):
     # unaffected (mend_on_* stay 0, mend_wound() never gets called for it).
     mend_on_crit = models.PositiveSmallIntegerField(
         default=0,
-        help_text="HP mended on a critical success, routed through mend_wound() (0 = no mend).",
+        help_text=(
+            "HP mended on a critical success of the scene treat roll, routed through "
+            "mend_wound() (0 = no mend). A heal a technique casts takes its amount from its "
+            "level, not from this column (#5424)."
+        ),
     )
     mend_on_success = models.PositiveSmallIntegerField(
         default=0,
-        help_text="HP mended on a success, routed through mend_wound() (0 = no mend).",
+        help_text=(
+            "HP mended on a success of the scene treat roll, routed through mend_wound() "
+            "(0 = no mend). A heal a technique casts takes its amount from its level, not "
+            "from this column (#5424)."
+        ),
     )
     mend_on_partial = models.PositiveSmallIntegerField(
         default=0,
-        help_text="HP mended on a partial success, routed through mend_wound() (0 = no mend).",
+        help_text=(
+            "HP mended on a partial success of the scene treat roll, routed through "
+            "mend_wound() (0 = no mend). A heal a technique casts takes its amount from its "
+            "level, not from this column (#5424)."
+        ),
     )
     once_per_wound_per_helper = models.BooleanField(
         default=False,
@@ -2383,8 +2395,9 @@ class TreatmentTemplate(SharedMemoryModel):
         default=Decimal(0),
         help_text=(
             "Multiplied by the caster's eff_intensity and added to the outcome-tier "
-            "mend amount, before mend_wound()'s never-to-full cap is applied "
-            "(0 = power has no effect, today's behavior)."
+            "mend amount of the scene treat roll, before mend_wound()'s never-to-full cap "
+            "is applied (0 = power has no effect, today's behavior). A heal a technique casts "
+            "takes its amount from its level, not from this column (#5424)."
         ),
     )
 

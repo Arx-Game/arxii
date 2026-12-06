@@ -413,7 +413,8 @@ def burn_part_level_terms(
     nothing has no strain units and adds nothing. A hasty fall that reached something adds
     ``HASTY_FALL_BURN_SIZE`` of a level.
     """
-    from world.mechanics.level_terms import points_as_levels, try_level_share  # noqa: PLC0415
+    from world.checks.levels import points_to_level_share  # noqa: PLC0415
+    from world.mechanics.level_terms import try_level_share  # noqa: PLC0415
 
     terms: list[LevelTerm] = []
     if strain_units > 0:
@@ -421,7 +422,7 @@ def burn_part_level_terms(
         terms.append(
             LevelTerm(
                 label=f"Burned: {resonance.name}",
-                levels=points_as_levels(strain_units, holder_level=holder_level),
+                levels=points_to_level_share(strain_units, holder_level=holder_level),
                 source_kind=ModifierSourceKind.PULL,
             )
         )

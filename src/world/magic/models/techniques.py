@@ -1347,15 +1347,26 @@ class AbstractDamageProfile(SharedMemoryModel):
     )
     ignores_soak = models.BooleanField(
         default=False,
-        help_text="Skip armor-like soak for this profile, without bonus against zero soak.",
+        help_text=(
+            "Toughness takes nothing off this profile's hits: the share of the damage it "
+            "would have mitigated is not taken off (#5424)."
+        ),
     )
     resistance_shift = models.PositiveIntegerField(
         default=0,
-        help_text="Per-hit shift toward vulnerability on the signed damage-type resistance scale.",
+        help_text=(
+            "Points this profile's hit takes off the target's resistance to its damage type, "
+            "counted as a share of a level of toughness at the target's level (#5424). "
+            "Every hit counts, untyped ones as Physical."
+        ),
     )
     bypasses_wards = models.BooleanField(
         default=False,
-        help_text="Bypass the ward contest for the whole technique, including conditions.",
+        help_text=(
+            "This profile's damage skips the target's barrier pool and meets its toughness "
+            "(#5424). A barrier never stops a technique's conditions: they land the same "
+            "either way."
+        ),
     )
     uses_equipped_weapon = models.BooleanField(
         default=False,

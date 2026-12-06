@@ -69,6 +69,21 @@ class TypedPart:
     profile: AbstractDamageProfile
 
 
+@dataclass(frozen=True)
+class WeaponPierce:
+    """What an enchantment's weapon-using profiles do to the Strike's weapon part (#5424).
+
+    The profile's authored controls reach the weapon part as they reach ``_apply_weapon_part``
+    in a cast: ``ignores_toughness`` (the profile's ``ignores_soak``) takes no mitigation off,
+    ``resistance_shift`` takes that many points off the target's resistance, and
+    ``bypasses_wards`` skips the target's barrier pool.
+    """
+
+    ignores_toughness: bool = False
+    resistance_shift: int = 0
+    bypasses_wards: bool = False
+
+
 @dataclass
 class StrikeEnchantment:
     """A technique cast into one Strike, rolled: what it adds to that Strike (#5026)."""
@@ -100,6 +115,29 @@ class StrikeEnchantment:
             source_kind=ModifierSourceKind.TECHNIQUE,
             source_label=self.display_name,
             value=self.to_hit,
+        )
+
+    def weapon_pierce(self) -> WeaponPierce:
+        """The controls of the profiles that deal the weapon's damage, joined into one.
+
+        A profile uses the weapon when it has ``uses_equipped_weapon``: a typed one splits the
+        weapon's part off and an untyped one joins it, and either way its controls belong to
+        the weapon's part. The Strike has one weapon part, so any profile that ignores
+        toughness or bypasses wards does, and the largest resistance shift counts.
+        """
+        weapon_profiles = [
+            profile
+            for profile, _ in self.profiles
+            if profile.uses_equipped_weapon
+            and profile.deals_damage
+            and self.roll.success_level >= profile.minimum_success_level
+        ]
+        return WeaponPierce(
+            ignores_toughness=any(profile.ignores_soak for profile in weapon_profiles),
+            resistance_shift=max(
+                (profile.resistance_shift for profile in weapon_profiles), default=0
+            ),
+            bypasses_wards=any(profile.bypasses_wards for profile in weapon_profiles),
         )
 
     def typed_parts(

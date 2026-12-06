@@ -142,7 +142,7 @@ def _damage_row_valuation(  # noqa: PLR0913 - cohesive per-row valuation params
     weapon deals nothing and prices 0; a row that uses the equipped weapon is priced without
     the weapon's own level, which is a property of the wielder.
     """
-    from world.mechanics.level_terms import points_as_levels  # noqa: PLC0415
+    from world.checks.levels import points_to_level_share  # noqa: PLC0415
 
     holder_level = max(1, context.level)
     label = row.damage_type.name if row.damage_type_id else "untyped damage"
@@ -157,7 +157,7 @@ def _damage_row_valuation(  # noqa: PLR0913 - cohesive per-row valuation params
         )
         if budget_bonus:
             with suppress(ModifierConfigError):
-                base_level += points_as_levels(budget_bonus, holder_level=holder_level)
+                base_level += points_to_level_share(budget_bonus, holder_level=holder_level)
         for band in bands:
             if band.success_level < row.minimum_success_level:
                 continue

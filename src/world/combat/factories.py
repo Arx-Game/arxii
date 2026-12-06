@@ -140,7 +140,6 @@ class ThreatPoolEntryFactory(factory_django.DjangoModelFactory):
     pool = factory.SubFactory(ThreatPoolFactory)
     name = factory.Sequence(lambda n: f"Attack {n}")
     attack_category = ActionCategory.PHYSICAL
-    base_damage = 10
     damage_type = None
     weight = 10
     targeting_mode = TargetingMode.SINGLE
@@ -996,13 +995,11 @@ class BossFightScenarioFactory:
         flat_entry = ThreatPoolEntryFactory(
             pool=threat_pool,
             name="Claw Swipe",
-            base_damage=12,
             defense_check_type=defense_check_type,
         )
         condition_entry = ThreatPoolEntryFactory(
             pool=threat_pool,
             name="Venom Bite",
-            base_damage=8,
             defense_check_type=defense_check_type,
         )
         condition_entry.conditions_applied.add(condition_template)
@@ -1157,16 +1154,14 @@ class BossFightScenarioFactory:
                 "swarm",
                 {
                     "name": "Swarm Of Cuts",
-                    "base_damage": 3,
                     "targeting_mode": TargetingMode.ALL,
                 },
             ),
-            ("blow", {"name": "Crushing Blow", "base_damage": 40}),
+            ("blow", {"name": "Crushing Blow"}),
             (
                 "hold",
                 {
                     "name": "Iron Grip",
-                    "base_damage": 4,
                     "is_lock_applying": True,
                     "clash_capable": True,
                 },
@@ -1184,6 +1179,14 @@ class BossFightScenarioFactory:
             reinforces=scenario.opponent,
         )
         scenario.finisher = cls._create_finisher(scenario)
+        # Soak is a share of a level of toughness (#5424): the scenario's boss starts as tough as
+        # its level and tier alone, so a journey reads a level's worth of toughness off it. A
+        # journey that wants soak sets it on the boss or on a phase.
+        scenario.opponent.soak_value = 0
+        scenario.opponent.save(update_fields=["soak_value"])
+        for phase in scenario.phases:
+            phase.soak_value = 0
+            phase.save(update_fields=["soak_value"])
         return scenario
 
     @staticmethod
@@ -1242,7 +1245,6 @@ class BossFightScenarioFactory:
             name="Boss Fight Finisher",
             bonus_damage=10,
             bypass_soak=True,
-            is_finisher=True,
             required_progress_condition=build_up,
             required_progress_stage=2,
         )

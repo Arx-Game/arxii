@@ -28,6 +28,7 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
+from core.table_cache import cached_table_rows
 from world.checks.constants import (
     CRITICAL_SUCCESS_TIER_MIN_LEVEL,
     LevelTarget,
@@ -41,6 +42,7 @@ from world.checks.levels import (
     damage_range,
     level_share,
     points_to_level,
+    points_to_level_share,
     value_at_level,
 )
 from world.checks.modifier_values import load_baselines
@@ -50,12 +52,13 @@ from world.mechanics.level_terms import (
     LevelTermContext,
     collect_level_terms,
     holder_level_of,
-    points_as_levels,
     try_level_share,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from evennia.objects.models import ObjectDB
 
     from actions.models.consequence_pools import ConsequencePool
     from world.character_sheets.models import CharacterSheet
@@ -130,15 +133,19 @@ def impact_share(success_level: int) -> Decimal:
     """The share of a level an impact roll of ``success_level`` adds to the damage level.
 
     The row at that success level, else the highest row below it; 0 with no row at or below.
+    The table is read once and served from memory until a row is written.
     """
     from world.combat.models import ImpactGradeShare  # noqa: PLC0415
 
-    row = (
-        ImpactGradeShare.objects.filter(success_level__lte=success_level)
-        .order_by("-success_level")
-        .first()
+    rows = cached_table_rows(
+        ImpactGradeShare,
+        "all",
+        lambda: ImpactGradeShare.objects.order_by("success_level").values_list(
+            "success_level", "share"
+        ),
     )
-    return Decimal(row.share) if row is not None else Decimal(0)
+    at_or_below = [share for row_level, share in rows if row_level <= success_level]
+    return Decimal(at_or_below[-1]) if at_or_below else Decimal(0)
 
 
 def mitigation_percent(gap: Decimal) -> Decimal:
@@ -146,11 +153,16 @@ def mitigation_percent(gap: Decimal) -> Decimal:
 
     Read between the two rows that bracket the gap, and held at the first or last row beyond
     the ends, so a hit far above toughness (or toughness lowered below nothing by a
-    vulnerability) reads the bottom row. 0 with no rows.
+    vulnerability) reads the bottom row. 0 with no rows. The table is read once and served from
+    memory until a row is written.
     """
     from world.combat.models import MitigationByGap  # noqa: PLC0415
 
-    rows = list(MitigationByGap.objects.order_by("gap").values_list("gap", "percent"))
+    rows = cached_table_rows(
+        MitigationByGap,
+        "all",
+        lambda: MitigationByGap.objects.order_by("gap").values_list("gap", "percent"),
+    )
     if not rows:
         return Decimal(0)
     if gap <= rows[0][0]:
@@ -285,7 +297,7 @@ class DamageGatherer:
             terms.append(
                 LevelTerm(
                     label="Damage modifiers",
-                    levels=points_as_levels(modifier_points, holder_level=self.holder_level),
+                    levels=points_to_level_share(modifier_points, holder_level=self.holder_level),
                     source_kind=ModifierSourceKind.CHARACTER,
                 )
             )
@@ -444,13 +456,14 @@ class NpcBlow:
         return self.scaled(self.mitigate(self.raw))
 
 
-def npc_blow(
+def npc_blow(  # noqa: PLR0913 - the blow, its target, and what a roll took off it
     opponent: CombatOpponent,
     entry: ThreatPoolEntry,
     target: CharacterSheet | CombatOpponent,
     *,
     damage_scale: float = 1.0,
     defended_levels: Decimal = Decimal(0),
+    resistance_shift: int = 0,
 ) -> NpcBlow:
     """An NPC blow on ``target``: its level plus the attack's own strength, read at the middle of
     that level's range, less the toughness mitigation (#5424).
@@ -458,13 +471,20 @@ def npc_blow(
     An NPC never rolls, so its damage level is ``npc_damage_level``. ``defended_levels`` is what
     the player's own toughness roll takes off that level (``impact_share`` of its grade), the
     way an attacker's impact roll adds to it. The target's toughness to the entry's damage type
-    sets the mitigation percent.
+    sets the mitigation percent. ``resistance_shift`` is the points a form's roll did not soften
+    (``toughness_level``).
     """
     level = npc_damage_level(opponent, entry).total - defended_levels
     low, high = damage_range(level)
     raw = round_half_up(Decimal(low) + (Decimal(high) - Decimal(low)) * MIDDLE_OF_RANGE)
     percent = mitigation_percent(
-        level - toughness_level(target, damage_type=entry.damage_type, encounter=opponent.encounter)
+        level
+        - toughness_level(
+            target,
+            damage_type=entry.damage_type,
+            encounter=opponent.encounter,
+            resistance_shift=resistance_shift,
+        )
     )
     return NpcBlow(
         level=level,
@@ -481,10 +501,27 @@ def npc_blow_damage(
     target: CharacterSheet | CombatOpponent,
     *,
     damage_scale: float = 1.0,
+    resistance_shift: int = 0,
 ) -> int:
     """What an NPC blow deals to ``target`` after its toughness, before any defense roll
     (``npc_blow(...).damage``)."""
-    return npc_blow(opponent, entry, target, damage_scale=damage_scale).damage
+    return npc_blow(
+        opponent, entry, target, damage_scale=damage_scale, resistance_shift=resistance_shift
+    ).damage
+
+
+def npc_attack_amount(opponent: CombatOpponent, entry: ThreatPoolEntry) -> int:
+    """What one blow of ``entry`` is worth with no target in play: the middle of the damage range
+    at its level, times the opponent's damage multiplier (#5424).
+
+    The amount a wall takes off (a bash) or a taunt-less comparison reads. At least 1, and 0
+    for a taunt, which does no damage.
+    """
+    if entry.taunt_potency is not None:
+        return 0
+    low, high = damage_range(npc_damage_level(opponent, entry).total)
+    raw = round_half_up(Decimal(low) + (Decimal(high) - Decimal(low)) * MIDDLE_OF_RANGE)
+    return max(1, int(raw * Decimal(opponent.damage_multiplier)))
 
 
 # ---------------------------------------------------------------------------
@@ -497,19 +534,26 @@ def toughness_level(
     *,
     damage_type: DamageType | None,
     encounter: CombatEncounter | None = None,
+    resistance_shift: int = 0,
 ) -> Decimal:
     """``target``'s toughness against a hit of ``damage_type``, as a level.
 
     A player character: her level, worked as points become a level once, plus her toughness
     boosts and her worn armor. An NPC: its level, its tier's offset, the extra levels its
-    resistance profile gives against the damage type and its conditions, less a level while a
-    vulnerability window is open. A duel mirror is the duelist it mirrors. May be below 0.
+    resistance profile gives against the damage type, its conditions and its soak, less a level
+    while a vulnerability window is open. A duel mirror is the duelist it mirrors.
+
+    Resistance counts as extra levels of toughness for every target (#5424): the damage-type
+    resistance its conditions carry (a vulnerability is negative) and, for a character, its gift
+    threads, as points turned into a share of a level at the target's own level
+    (``resistance_levels``). ``resistance_shift`` is points a hit takes off that resistance, a
+    technique's ``resistance_shift`` or what a form's roll did not soften. May be below 0.
     """
     from world.combat.models import CombatOpponent  # noqa: PLC0415
 
     if isinstance(target, CombatOpponent):
-        return _opponent_toughness(target, damage_type, encounter)
-    return _sheet_toughness(target, damage_type, encounter)
+        return _opponent_toughness(target, damage_type, encounter, resistance_shift)
+    return _sheet_toughness(target, damage_type, encounter, resistance_shift)
 
 
 def toughness_difficulty_points(toughness: Decimal) -> int:
@@ -520,8 +564,49 @@ def toughness_difficulty_points(toughness: Decimal) -> int:
     return round_half_up(value_at_level(toughness, ModifierLane.TOUGHNESS))
 
 
+def resistance_levels(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - a player character or an NPC's object: any thing that can carry conditions
+    *,
+    holder_level: int,
+    damage_type: DamageType | None,
+    shift_points: int = 0,
+    gift_threads: bool = False,
+) -> Decimal:
+    """The levels of toughness ``character``'s resistance to ``damage_type`` is worth (#5424).
+
+    The one place a flat resistance becomes toughness, read the same for a player character and
+    an NPC. The points are the damage-type resistance its conditions carry (the
+    ``ConditionResistanceModifier`` rows: resistance positive, vulnerability negative) and, for
+    a player character (``gift_threads``), the resistance its gift threads give; an NPC has no
+    threads. ``shift_points`` is what this hit takes off. The net points turn into a signed
+    share of a level at ``holder_level`` (``points_to_level_share``), so the same number counts
+    for less against a higher level.
+    Untyped damage is Physical. 0 with no resistance, no Physical row, or no level ladder.
+    """
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+
+    resolved = resolved_damage_type(damage_type)
+    if resolved is None:
+        return Decimal(0)
+    points = character.conditions.resistance_modifier(resolved)
+    if gift_threads:
+        from world.magic.services import gift_thread_resistance  # noqa: PLC0415
+
+        points += gift_thread_resistance(character, resolved)
+    points -= shift_points
+    if not points:
+        return Decimal(0)
+    try:
+        return points_to_level_share(points, holder_level=holder_level)
+    except ModifierConfigError:
+        return Decimal(0)
+
+
 def _sheet_toughness(
-    sheet: CharacterSheet, damage_type: DamageType | None, encounter: CombatEncounter | None
+    sheet: CharacterSheet,
+    damage_type: DamageType | None,
+    encounter: CombatEncounter | None,
+    resistance_shift: int = 0,
 ) -> Decimal:
     from world.checks.services import level_points  # noqa: PLC0415
 
@@ -537,7 +622,14 @@ def _sheet_toughness(
     )
     total += sum((t.levels for t in terms), Decimal(0))
     armor = _armor_toughness_levels(sheet, holder_level, damage_type)
-    return total + armor
+    resistance = resistance_levels(
+        sheet.character,
+        holder_level=holder_level,
+        damage_type=damage_type,
+        shift_points=resistance_shift,
+        gift_threads=True,
+    )
+    return total + armor + resistance
 
 
 def _armor_toughness_levels(
@@ -577,28 +669,54 @@ def _armor_toughness_levels(
 
 
 def _opponent_toughness(
-    opponent: CombatOpponent, damage_type: DamageType | None, encounter: CombatEncounter | None
+    opponent: CombatOpponent,
+    damage_type: DamageType | None,
+    encounter: CombatEncounter | None,
+    resistance_shift: int = 0,
 ) -> Decimal:
     from world.combat.models import ResistanceProfileEntry  # noqa: PLC0415
+    from world.combat.services.damage.soak import opponent_soak_against  # noqa: PLC0415
     from world.combat.services.damage.vulnerability import _is_vulnerable  # noqa: PLC0415
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
 
     if opponent.is_duel_mirror and opponent.mirrors_participant is not None:
         mirrored = opponent.mirrors_participant.character_sheet
-        return _sheet_toughness(mirrored, damage_type, encounter)
+        return _sheet_toughness(mirrored, damage_type, encounter, resistance_shift)
     level = max(1, opponent.level)
     total = Decimal(level) + OPPONENT_TIER_TOUGHNESS_LEVELS.get(opponent.tier, Decimal(0))
     resolved = resolved_damage_type(damage_type)
-    if opponent.resistance_profile_id is not None and resolved is not None:
+    template = opponent.creature_template
+    if template is not None and template.resistance_profile_id is not None and resolved is not None:
         entry = ResistanceProfileEntry.objects.filter(
-            profile_id=opponent.resistance_profile_id, damage_type=resolved
+            profile_id=template.resistance_profile_id, damage_type=resolved
         ).first()
         if entry is not None:
             total += Decimal(entry.extra_levels)
     total += _condition_toughness_levels(opponent, level)
+    if opponent.objectdb is not None:
+        total += resistance_levels(
+            opponent.objectdb,
+            holder_level=level,
+            damage_type=damage_type,
+            shift_points=resistance_shift,
+        )
+    soak = opponent_soak_against(opponent, resolved)
+    if soak:
+        total += _points_as_toughness(soak, level)
     if _is_vulnerable(opponent):
         total -= level_share(ModifierSize.FULL, modifier_level=level, holder_level=level)
     return total
+
+
+def _points_as_toughness(points: int, level: int) -> Decimal:
+    """``points`` of flat toughness (an opponent's soak) as a share of a level at ``level``.
+
+    0 where the check ladder has no width for the level, so an unseeded game never raises.
+    """
+    try:
+        return points_to_level_share(points, holder_level=level)
+    except ModifierConfigError:
+        return Decimal(0)
 
 
 def _condition_toughness_levels(opponent: CombatOpponent, level: int) -> Decimal:
@@ -618,7 +736,7 @@ def _condition_toughness_levels(opponent: CombatOpponent, level: int) -> Decimal
     # level_opposition at level 0 is only the opponent's conditions and aspect match.
     points = level_opposition(check_type, level=0, character=opponent.objectdb)
     try:
-        return points_as_levels(points, holder_level=level) if points else Decimal(0)
+        return points_to_level_share(points, holder_level=level) if points else Decimal(0)
     except ModifierConfigError:
         return Decimal(0)
 
@@ -723,12 +841,14 @@ def _middle_of_range(level: Decimal) -> Decimal:
     return (low + high) / 2
 
 
-def mitigate_flat_damage(
+def mitigate_flat_damage(  # noqa: PLR0913 - the amount, its target, and what shapes the mitigation
     amount: int,
     target: CharacterSheet | CombatOpponent,
     *,
     damage_type: DamageType | None,
     encounter: CombatEncounter | None = None,
+    resistance_shift: int = 0,
+    ignores_toughness: bool = False,
 ) -> int:
     """What a flat ``amount`` comes to once ``target``'s toughness mitigates it (#5424).
 
@@ -739,16 +859,23 @@ def mitigate_flat_damage(
     least 1. An amount of 0 or less stays 0. A flat amount also lands outside a fight (a poison
     tick in a scene, a fall), so a game whose damage lanes are not seeded has no level ladder to
     read it against and the amount stands whole, rather than raising mid-round as a blow's damage
-    read does.
+    read does. ``ignores_toughness`` (a combo that bypasses soak) takes nothing off, and
+    ``resistance_shift`` is the points a form's roll did not soften (``toughness_level``).
     """
-    if amount <= 0:
+    if amount <= 0 or ignores_toughness:
         return amount
     try:
         level = level_of_damage_amount(amount)
     except ModifierConfigError:
         return amount
     percent = mitigation_percent(
-        level - toughness_level(target, damage_type=damage_type, encounter=encounter)
+        level
+        - toughness_level(
+            target,
+            damage_type=damage_type,
+            encounter=encounter,
+            resistance_shift=resistance_shift,
+        )
     )
     return max(1, round_half_up(Decimal(amount) * (Decimal(100) - percent) / Decimal(100)))
 
@@ -765,7 +892,7 @@ def resistance_shift_levels(shift: int, target: CharacterSheet | CombatOpponent)
         return Decimal(0)
     level = max(1, target.level) if isinstance(target, CombatOpponent) else holder_level_of(target)
     try:
-        return points_as_levels(shift, holder_level=level)
+        return points_to_level_share(shift, holder_level=level)
     except ModifierConfigError:
         return Decimal(0)
 

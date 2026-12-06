@@ -13,7 +13,8 @@ Where each source reaches:
   it into points at the holder's width (``pull_roll_points``), never as a second flat bonus.
 - Kindling and burned resonance reach DAMAGE and HEALING: they make a cast's own power greater.
 - A covenant vow's role and level bonuses reach the targets the bonus row is authored on
-  (``COVENANT_LEVEL_TARGETS``), while the character is engaged, scaled by the gear blend.
+  (``COVENANT_LEVEL_TARGETS``: attack, defense, toughness, damage, healing and the barrier
+  pool), while the character is engaged, scaled by the gear blend.
 - A Charge reaches DAMAGE here. Its to-hit already rides the hit roll as points.
 
 The damage level (``world.combat.services.damage_level``) reads these terms and nothing else for
@@ -22,7 +23,7 @@ a boost, so a pull, a burn and a Charge reach damage once: the damage budget and
 no curve: they are a level term here and the cast's burn power elsewhere.
 
 Points become a level once. A pull's points and a burn's strain units turn into levels by
-dividing by the holder's level width (``points_as_levels``), with no curve of their own.
+dividing by the holder's level width (``points_to_level_share``), with no curve of their own.
 """
 
 from __future__ import annotations
@@ -31,10 +32,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from world.checks.constants import LevelTarget, ModifierLane, ModifierSourceKind
+from world.checks.constants import LevelTarget, ModifierSourceKind
 from world.checks.exceptions import ModifierConfigError
-from world.checks.levels import LevelTerm, level_share
-from world.checks.modifier_values import load_baselines
+from world.checks.levels import LevelTerm, level_share, points_to_level_share
 from world.magic.constants import EffectKind
 
 if TYPE_CHECKING:
@@ -56,6 +56,8 @@ COVENANT_LEVEL_TARGETS: dict[str, str] = {
     "defense": LevelTarget.DEFENSE,
     "toughness": LevelTarget.TOUGHNESS,
     "damage": LevelTarget.DAMAGE,
+    "healing": LevelTarget.HEALING,
+    "barrier": LevelTarget.BARRIER,
 }
 
 #: The combat targets a committed pull's levels reach (see the module note).
@@ -114,17 +116,6 @@ def holder_level_of(sheet: CharacterSheet) -> int:
     as level 1, so a level width always exists.
     """
     return max(1, sheet.current_level)
-
-
-def points_as_levels(points: int, *, holder_level: int) -> Decimal:
-    """``points`` as a share of a level at the holder's level width, unrounded.
-
-    The inverse of ``levels_to_points`` without its rounding. This is the one place points
-    become a level for a boost that is a point total (a committed pull, a burn's strain units).
-    Raises ``ModifierConfigError`` when the holder's level has no width.
-    """
-    width = load_baselines(ModifierLane.CHECK).width(holder_level)
-    return Decimal(points) / Decimal(width)
 
 
 def try_level_share(size: int | None, *, modifier_level: int, holder_level: int) -> Decimal | None:
@@ -305,7 +296,7 @@ def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> lis
             terms.append(
                 LevelTerm(
                     label=label,
-                    levels=points_as_levels(points, holder_level=holder_level),
+                    levels=points_to_level_share(points, holder_level=holder_level),
                     source_kind=ModifierSourceKind.PULL,
                 )
             )

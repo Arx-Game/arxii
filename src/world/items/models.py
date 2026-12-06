@@ -603,7 +603,9 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         validators=[MinValueValidator(1)],
         help_text=(
             "The level this item counts at as a weapon or armor, before its quality shifts "
-            "it (#5424). Blank: the item has no level of its own."
+            "it (#5424). The damage a weapon deals and the toughness armor adds are read from "
+            "it, and a weapon with no level is not a weapon in hand. Weapon and armor "
+            "archetypes only. Blank: the item has no level of its own."
         ),
     )
     crit_pool = models.ForeignKey(
@@ -721,6 +723,27 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                     | models.Q(base_armor_soak=0)
                 ),
                 name="items_armor_soak_requires_armor_archetype",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(item_level__isnull=True)
+                    | models.Q(
+                        gear_archetype__in=[
+                            GearArchetype.MELEE_ONE_HAND,
+                            GearArchetype.MELEE_TWO_HAND,
+                            GearArchetype.RANGED,
+                            GearArchetype.THROWN,
+                            GearArchetype.SHIELD,
+                            GearArchetype.LANCE,
+                            GearArchetype.UNARMED,
+                            GearArchetype.LIGHT_ARMOR,
+                            GearArchetype.MEDIUM_ARMOR,
+                            GearArchetype.HEAVY_ARMOR,
+                            GearArchetype.ROBE,
+                        ]
+                    )
+                ),
+                name="items_item_level_requires_weapon_or_armor_archetype",
             ),
             models.CheckConstraint(
                 check=(

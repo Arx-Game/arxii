@@ -142,9 +142,11 @@ def _piercing_phrases(damage: list[DamageEffectPayload]) -> list[str]:
         if row["ignores_soak"]:
             # TODO(5424-copy): ignores_soak now means toughness takes nothing off the hit.
             changes.append("ignores armor and toughness")
-        if row["resistance_shift"] and row["damage_type"] is not None:
+        if row["resistance_shift"]:
+            # TODO(5424-copy): a resistance shift counts in levels of toughness, for every hit.
             changes.append(
-                f"shifts resistance {row['resistance_shift']} points toward vulnerability"
+                f"shifts the target's resistance {row['resistance_shift']} levels "
+                "toward vulnerability"
             )
         if changes:
             kind = f"{row['damage_type']} " if row["damage_type"] else ""

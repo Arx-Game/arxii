@@ -341,7 +341,6 @@ class ClashContent:
             defaults={
                 "description": "NPC attack that opens a CLASH-flavor clash.",
                 "attack_category": ActionCategory.MENTAL,
-                "base_damage": 5,
                 "clash_capable": True,
                 "clash_resolution_pool": clash_resolution_pool,
                 "clash_per_round_pool": clash_per_round_pool,
@@ -354,7 +353,6 @@ class ClashContent:
             defaults={
                 "description": "NPC attack that opens a LOCK-flavor clash (PC must break free).",
                 "attack_category": ActionCategory.MENTAL,
-                "base_damage": 0,
                 "is_lock_applying": True,
                 "clash_resolution_pool": lock_resolution_pool,
             },
@@ -366,7 +364,6 @@ class ClashContent:
             defaults={
                 "description": "NPC sustained barrage that opens a WARD-flavor clash.",
                 "attack_category": ActionCategory.PHYSICAL,
-                "base_damage": 8,
                 "is_sustained_attack": True,
                 "sustained_duration_rounds": 3,
                 "clash_resolution_pool": ward_resolution_pool,

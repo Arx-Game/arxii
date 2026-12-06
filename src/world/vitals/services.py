@@ -2373,10 +2373,7 @@ def _apply_round_tick_damage(
         return
     from actions.round_context import get_active_round_context  # noqa: PLC0415
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-    from world.conditions.services import (  # noqa: PLC0415
-        resolve_damage_type_resistance,
-        resolved_damage_type,
-    )
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
     from world.magic.services import (  # noqa: PLC0415
         apply_damage_reduction_from_threads,
         coherence_cache_scope,
@@ -2404,13 +2401,11 @@ def _apply_round_tick_damage(
                 if hasattr(target, "threads")
                 else covered_amount
             )
-            # Damage-type resistance (condition + gift-thread) via the shared seam (#1588).
-            # Closes the asymmetry where DoT damage (poison, burning) ignored resistance.
-            effective = resolve_damage_type_resistance(target, effective, damage_type)
             if effective <= 0:
                 continue
             # The tick is a flat amount (#5424): its level is read back from the damage ranges
-            # and the target's toughness mitigates it, as it does any hit.
+            # and the target's toughness mitigates it, as it does any hit. The target's
+            # damage-type resistance (condition and gift-thread) counts in that toughness.
             fight = round_ctx.participant if isinstance(round_ctx, CombatRoundContext) else None
             effective = mitigate_flat_damage(
                 effective,
@@ -2438,7 +2433,7 @@ def _apply_round_tick_damage_to_opponent(
     ``apply_damage_to_opponent``, which handles defeat. The amount is flat, with no damage
     level for the opponent's toughness to mitigate (#5424), so its level is read back from the
     damage ranges and the tick meets the opponent's toughness (``flat=True``). Like PC DoT,
-    the tick skips armor soak (``bypass_soak``), the
+    the tick skips the probing counter (``probes=False``), the
     DAMAGE_PRE_APPLY band (``bypass_pre_apply``) and condition-damage interactions
     (``skip_condition_interactions``): it is not a blow to intercept, and the PC tick
     runs none either.
@@ -2454,7 +2449,7 @@ def _apply_round_tick_damage_to_opponent(
         apply_damage_to_opponent(
             opponent,
             amount,
-            bypass_soak=True,
+            probes=False,
             bypass_pre_apply=True,
             skip_condition_interactions=True,
             damage_type=damage_type,

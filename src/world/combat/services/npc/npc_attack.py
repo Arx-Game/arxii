@@ -39,7 +39,7 @@ from world.combat.services.reactions import (
     land_dodge,
     make_dodge,
     reaction_penalty,
-    record_reaction,
+    record_dodge,
 )
 from world.combat.services.techniques.kindled_deed import award_defense_deed
 from world.combat.types import DefenseResult, ParticipantDamageResult
@@ -333,7 +333,7 @@ def resolve_npc_attack(
         dodge = make_dodge(participant, dodge)
     if dodge is not None:
         dodge_modifier = dodge.strength - reaction_penalty(participant)
-        record_reaction(participant)
+        record_dodge(participant)
     result: CheckResult = perform_check_fn(
         character,
         check_type,

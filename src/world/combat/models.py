@@ -15,6 +15,7 @@ from django.utils.html import escape
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.table_cache import TableCachedModel
 from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
@@ -494,14 +495,13 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         max_length=20,
         choices=ActionCategory.choices,
     )
-    base_damage = models.PositiveIntegerField(default=0)
     attack_size = models.PositiveSmallIntegerField(
         choices=ModifierSize.choices,
         null=True,
         blank=True,
         help_text=(
             "How strong this attack is, as a share of a level at the opponent's level (#5424). "
-            "Blank keeps the base damage."
+            "Blank means the blow is the opponent's level alone."
         ),
     )
     attack_shape = models.CharField(
@@ -577,7 +577,7 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="threat_pool_entries",
         help_text=(
             "CheckType the targeted PC rolls to evade/mitigate this attack. "
-            "Null = flat base_damage with no defense roll (backward-compatible)."
+            "Null = an undefended hit: no defense roll is made."
         ),
     )
     taunt_potency = models.PositiveIntegerField(
@@ -585,7 +585,7 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         blank=True,
         help_text=(
             "Makes this entry a taunt (#4737). Set by staff on the pool entry; read when the "
-            "opponent uses it. A taunt does no damage (leave base_damage at 0): the targeted "
+            "opponent uses it. A taunt does no damage (leave the attack size blank): the targeted "
             "player character rolls the Taunt Received check against this potency, and the "
             "degree of the roll picks the surge band. A taunt applies nothing but the surge, "
             "so leave the defense check, the on-hit pool and the applied conditions empty. "
@@ -705,9 +705,9 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             errors["sustained_duration_rounds"] = (
                 "sustained_duration_rounds is required when is_sustained_attack=True."
             )
-        if self.taunt_potency is not None and self.base_damage > 0:
+        if self.taunt_potency is not None and self.attack_size is not None:
             errors["taunt_potency"] = (
-                "A taunt does no damage: set base_damage to 0 or clear taunt_potency."
+                "A taunt does no damage: clear the attack size or clear taunt_potency."
             )
         if self.taunt_potency is not None:
             errors.update(self._taunt_extra_errors())
@@ -760,7 +760,14 @@ class CombatOpponent(EncounterPayloadRowMixin, SharedMemoryModel):
     description = models.TextField(blank=True)
     health = models.IntegerField()
     max_health = models.PositiveIntegerField()
-    soak_value = models.PositiveIntegerField(default=0)
+    soak_value = models.PositiveIntegerField(
+        default=0,
+        help_text=(
+            "How tough this opponent is on top of its level: toughness, as points converted "
+            "to a share of a level at its level (#5424). A walled opponent adds it against "
+            "every damage type, any other against Physical only."
+        ),
+    )
     probing_current = models.PositiveIntegerField(default=0)
     probing_threshold = models.PositiveIntegerField(null=True, blank=True)
     current_phase = models.PositiveIntegerField(default=1)
@@ -781,17 +788,6 @@ class CombatOpponent(EncounterPayloadRowMixin, SharedMemoryModel):
             "The bestiary template this opponent was spawned from (#2665). "
             "Stamped in spawn_from_creature_template so the weakness-reading "
             "rider can look up the boss's WeaknessPoolEntry rows."
-        ),
-    )
-    resistance_profile = models.ForeignKey(
-        "arxii.ResistanceProfile",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="opponents",
-        help_text=(
-            "The levels this opponent adds to its toughness per damage type (#5424). Copied "
-            "from the creature template at spawn."
         ),
     )
     primum_harvested_at = models.DateTimeField(
@@ -1232,7 +1228,13 @@ class AbstractPhaseConfig(SharedMemoryModel):
         null=True,
         blank=True,
     )
-    soak_value = models.PositiveIntegerField(default=0)
+    soak_value = models.PositiveIntegerField(
+        default=0,
+        help_text=(
+            "How tough the opponent is in this phase on top of its level: toughness, as points "
+            "converted to a share of a level (#5424)."
+        ),
+    )
     probing_threshold = models.PositiveIntegerField(null=True, blank=True)
     health_trigger_percentage = models.FloatField(null=True, blank=True)
     description = models.TextField(blank=True)
@@ -1319,7 +1321,10 @@ class ComboDefinition(DiscoverableContent, SharedMemoryModel):
     )
     bypass_soak = models.BooleanField(
         default=True,
-        help_text="Whether combo damage bypasses the target's soak value.",
+        help_text=(
+            "Whether the combo's damage ignores the target's toughness mitigation: the share "
+            "of the damage that toughness would take off is not taken off."
+        ),
     )
     bonus_damage = models.PositiveIntegerField(
         default=0,
@@ -1364,12 +1369,7 @@ class ComboDefinition(DiscoverableContent, SharedMemoryModel):
         ),
     )
 
-    # === Finisher fields (#5424) ===
-    is_finisher = models.BooleanField(
-        default=False,
-        db_default=False,
-        help_text="When True, this combo ends a build-up that spans rounds (#5424).",
-    )
+    # === Finisher fields (#5424): a combo with a required progress condition is a finisher ===
     required_progress_condition = models.ForeignKey(
         "arxii.ConditionTemplate",
         on_delete=models.SET_NULL,
@@ -1377,8 +1377,9 @@ class ComboDefinition(DiscoverableContent, SharedMemoryModel):
         blank=True,
         related_name="finisher_combos",
         help_text=(
-            "The build-up condition the target must carry for this finisher to be "
-            "available (#5424). Blank means no build-up is required."
+            "Makes this combo a finisher (#5424). Each contributor carries this build-up "
+            "condition, and the finisher is available once the contributors have built it up. "
+            "Blank means the combo needs no build-up."
         ),
     )
     required_progress_stage = models.PositiveSmallIntegerField(
@@ -1585,6 +1586,15 @@ class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
             "Reactions (dodges, interposes, catches) this participant has made this round "
             "(#2639, #4676). Reset to 0 in begin_declaration_phase. No cap: each one makes "
             "the next reaction's roll harder by MovementConfig.reaction_difficulty_step."
+        ),
+    )
+    dodges_used = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "Dodges (only dodges, never interposes or catches) this participant has made this "
+            "round (#5424). Reset to 0 in begin_declaration_phase. Each one after the first "
+            "makes the next dodge cost more anima (``ramp_surcharge``)."
         ),
     )
     dodge_enabled = models.BooleanField(
@@ -2125,7 +2135,7 @@ class CombatOpponentAction(SharedMemoryModel):
     damage_scale = models.FloatField(
         default=1.0,
         help_text=(
-            "Multiplier applied to threat_entry.base_damage on resolution (#2637). "
+            "Multiplier applied to this opponent's attack damage on resolution (#2637). "
             "1.0 (default) is today's unscaled behavior. A matured wind-up "
             "(PendingOpponentAttack) sets this from its downgrade ladder — "
             "x(1 - 0.25*downgrades), floored at x0.25 — so a wrecked telegraph "
@@ -3498,7 +3508,7 @@ class OpponentTierTemplate(SharedMemoryModel):
     )
     base_soak = models.PositiveIntegerField(
         default=0,
-        help_text="Base flat soak value.",
+        help_text="Base toughness, as points converted to a share of a level (#5424).",
     )
     base_probing_threshold = models.PositiveIntegerField(
         null=True,
@@ -3591,7 +3601,10 @@ class CreatureTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     soak_override = models.PositiveIntegerField(
         null=True,
         blank=True,
-        help_text="Override soak; null = use tier template scaling.",
+        help_text=(
+            "Override toughness, as points converted to a share of a level (#5424); "
+            "null = use tier template scaling."
+        ),
     )
     probing_override = models.PositiveIntegerField(
         null=True,
@@ -5593,7 +5606,7 @@ class SpectacleReactionLine(SharedMemoryModel):
         return f"{self.get_reaction_display()} line #{self.pk}"
 
 
-class ImpactGradeShare(NaturalKeyMixin, SharedMemoryModel):
+class ImpactGradeShare(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
     """The share of a level an impact roll's success level adds to the damage level (#5424).
 
     One row per success level, read on every hit. The resolver picks the row at the
@@ -5623,7 +5636,7 @@ class ImpactGradeShare(NaturalKeyMixin, SharedMemoryModel):
         return f"Success level {self.success_level}: {self.share} of a level"
 
 
-class MitigationByGap(NaturalKeyMixin, SharedMemoryModel):
+class MitigationByGap(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
     """The percent of a hit's damage taken off for each gap between damage and toughness (#5424).
 
     The gap is the damage level minus the target's toughness level, so a hit well above the

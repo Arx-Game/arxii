@@ -192,12 +192,12 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AddField(
-            model_name="combodefinition",
-            name="is_finisher",
-            field=models.BooleanField(
-                db_default=False,
-                default=False,
-                help_text="When True, this combo ends a build-up that spans rounds (#5424).",
+            model_name="combatparticipant",
+            name="dodges_used",
+            field=models.PositiveSmallIntegerField(
+                db_default=0,
+                default=0,
+                help_text="Dodges (only dodges, never interposes or catches) this participant has made this round (#5424). Reset to 0 in begin_declaration_phase. Each one after the first makes the next dodge cost more anima (``ramp_surcharge``).",
             ),
         ),
         migrations.AddField(
@@ -205,7 +205,7 @@ class Migration(migrations.Migration):
             name="required_progress_condition",
             field=models.ForeignKey(
                 blank=True,
-                help_text="The build-up condition the target must carry for this finisher to be available (#5424). Blank means no build-up is required.",
+                help_text="Makes this combo a finisher (#5424). Each contributor carries this build-up condition, and the finisher is available once the contributors have built it up. Blank means the combo needs no build-up.",
                 null=True,
                 on_delete=django.db.models.deletion.SET_NULL,
                 related_name="finisher_combos",
@@ -305,7 +305,7 @@ class Migration(migrations.Migration):
             name="item_level",
             field=models.PositiveSmallIntegerField(
                 blank=True,
-                help_text="The level this item counts at as a weapon or armor, before its quality shifts it (#5424). Blank: the item has no level of its own.",
+                help_text="The level this item counts at as a weapon or armor, before its quality shifts it (#5424). The damage a weapon deals and the toughness armor adds are read from it, and a weapon with no level is not a weapon in hand. Weapon and armor archetypes only. Blank: the item has no level of its own.",
                 null=True,
                 validators=[django.core.validators.MinValueValidator(1)],
             ),
@@ -457,7 +457,7 @@ class Migration(migrations.Migration):
                     (200, "Huge"),
                     (300, "Massive"),
                 ],
-                help_text="How strong this attack is, as a share of a level at the opponent's level (#5424). Blank keeps the base damage.",
+                help_text="How strong this attack is, as a share of a level at the opponent's level (#5424). Blank means the blow is the opponent's level alone.",
                 null=True,
             ),
         ),
@@ -466,18 +466,6 @@ class Migration(migrations.Migration):
             constraint=models.CheckConstraint(
                 condition=models.Q(("size__lte", 75)),
                 name="distinction_effect_rank_size_authorable",
-            ),
-        ),
-        migrations.AddField(
-            model_name="combatopponent",
-            name="resistance_profile",
-            field=models.ForeignKey(
-                blank=True,
-                help_text="The levels this opponent adds to its toughness per damage type (#5424). Copied from the creature template at spawn.",
-                null=True,
-                on_delete=django.db.models.deletion.SET_NULL,
-                related_name="opponents",
-                to="arxii.resistanceprofile",
             ),
         ),
         migrations.AddField(

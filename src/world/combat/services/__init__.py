@@ -154,9 +154,6 @@ from world.combat.services.damage.passive_techniques import (
 from world.combat.services.damage.probing import (
     increment_probing,
 )
-from world.combat.services.damage.soak import (
-    _effective_soak_for_opponent,
-)
 from world.combat.services.damage.swarm import (
     _apply_swarm_damage,
     _zero_opponent_damage_result,
@@ -627,7 +624,6 @@ __all__ = [
     "_dissolve_graduated_bonds",
     "_drain_participant_upkeep",
     "_dual_dispatch_combat_narration",
-    "_effective_soak_for_opponent",
     "_emit_companion_fall",
     "_emit_death_gate",
     "_emit_encounter_completed",

@@ -189,6 +189,7 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
     the blow reaches a place or several targets, which cover and interception read.
     """
     from world.checks.services import cap_check_outcome  # noqa: PLC0415
+    from world.combat.services.damage.form_resistance import blow_form_shift  # noqa: PLC0415
     from world.combat.services.damage_level import (  # noqa: PLC0415
         impact_share,
         npc_blow,
@@ -218,19 +219,36 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
     ceiling = toughness_ceiling(npc_grade or 0)
     if ceiling is not None:
         toughness_roll = cap_check_outcome(toughness_roll, ceiling)
+    defended_levels = impact_share(toughness_roll.success_level or 0)
     blow = npc_blow(
         opponent,
         entry,
         sheet,
         damage_scale=opponent_action.damage_scale,
-        defended_levels=impact_share(toughness_roll.success_level or 0),
+        defended_levels=defended_levels,
     )
-    # The attacker's own damage-dealt rows (#4742): a smoke-form NPC's steel barely lands.
-    if barrier is None:
-        amount = scaled_outgoing_damage(opponent.objectdb, blow.damage, entry.damage_type)
-    else:
+    hit = None
+    if barrier is not None:
+        # The attacker's own damage-dealt rows (#4742): a smoke-form NPC's steel barely lands.
         incoming = scaled_outgoing_damage(opponent.objectdb, blow.unmitigated, entry.damage_type)
         hit = resolve_barrier_hit(barrier, incoming, defense_success_level=defense_success_level)
+        if hit.through <= 0:
+            return no_landed_blow(participant)
+    # A blow that reaches her is the one her forms soften: each is cast as it lands, and the
+    # resistance it did not soften comes back into her toughness (#5066 decision 18).
+    form_shift = blow_form_shift(participant, entry.damage_type)
+    if form_shift:
+        blow = npc_blow(
+            opponent,
+            entry,
+            sheet,
+            damage_scale=opponent_action.damage_scale,
+            defended_levels=defended_levels,
+            resistance_shift=form_shift,
+        )
+    if hit is None:
+        amount = scaled_outgoing_damage(opponent.objectdb, blow.damage, entry.damage_type)
+    else:
         amount = blow.mitigate(hit.through)
     if amount <= 0:
         return no_landed_blow(participant)

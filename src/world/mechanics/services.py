@@ -1076,14 +1076,21 @@ def _carries_gear_stat(item: ItemInstance, target: ModifierTarget) -> bool:
     stat and keep the per-item walk unchanged.
     """
     from world.items.constants import (  # noqa: PLC0415
+        ARMOR_ARCHETYPES,
         ARMOR_SOAK_TARGET_NAME,
+        WEAPON_ARCHETYPES,
         WEAPON_DAMAGE_TARGET_NAME,
     )
 
+    template = item.template
+    # The damage and toughness a piece gives are read from its item level (#5424), so a piece
+    # with a level and no flat stat still carries the stat.
     if target.name == WEAPON_DAMAGE_TARGET_NAME:
-        return item.template.base_weapon_damage > 0
+        leveled = template.item_level is not None and template.gear_archetype in WEAPON_ARCHETYPES
+        return template.base_weapon_damage > 0 or leveled
     if target.name == ARMOR_SOAK_TARGET_NAME:
-        return item.template.base_armor_soak > 0
+        leveled = template.item_level is not None and template.gear_archetype in ARMOR_ARCHETYPES
+        return template.base_armor_soak > 0 or leveled
     return True
 
 

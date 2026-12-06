@@ -11,6 +11,8 @@ between the three currencies:
   less to a higher-level holder, whose level is wider.
 - ``levels_to_points`` is the inverse: a check reads a level term as points at the holder's
   level width.
+- ``points_to_level_share`` is a flat number as a share of one level at the holder's width, so a
+  resistance or a soak is worth a share of a level of toughness.
 - ``value_at_level`` reads any lane's baseline at a fractional level, so a damage level of 3.5
   reads halfway between the level 3 and level 4 rows. ``damage_range`` and ``healing_range``
   read the minimum and maximum lanes at one level.
@@ -89,6 +91,18 @@ def levels_to_points(levels: Decimal, *, holder_level: int) -> int:
     """
     width = load_baselines(ModifierLane.CHECK).width(holder_level)
     return round_half_up(levels * Decimal(width))
+
+
+def points_to_level_share(points: int, *, holder_level: int) -> Decimal:
+    """``points`` as a signed share of one level at the holder's level width, unrounded.
+
+    ``points / width(holder_level)`` on the CHECK lane: the inverse of ``levels_to_points``
+    without its rounding. This is the one place a flat number (a resistance, a soak, a pull's
+    points, a burn's strain units) becomes a share of a level. A negative number is a negative
+    share. Raises ``ModifierConfigError`` when the holder's level has no width.
+    """
+    width = load_baselines(ModifierLane.CHECK).width(holder_level)
+    return Decimal(points) / Decimal(width)
 
 
 def value_at_level(level: Decimal, lane: str) -> Decimal:

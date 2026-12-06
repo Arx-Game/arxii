@@ -19,8 +19,16 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
 - The damage is read inside the staff-set range for that level, at a fraction taken from the
   impact roll, then cut by `mitigation_percent(damage_level - toughness)`.
 - A player character's toughness is its own level, worn armor, covenant terms and conditions.
-  An NPC's is its level, tier offset, authored extra levels and conditions. A vulnerability
-  window lowers it by a full level share.
+  An NPC's is its level, tier offset, the extra levels its creature template's resistance
+  profile gives against the damage type, its conditions and its soak. A vulnerability window
+  lowers it by a full level share.
+- Resistance and soak are toughness, the same way for every target (`toughness_level`). The
+  damage-type resistance a creature's conditions carry (a vulnerability is negative) and a
+  character's gift-thread resistance are points. `resistance_levels` turns them into a signed
+  share of a level at the holder's own level width (`points_to_level_share`), so the same
+  number counts for less against a higher level. An opponent's `soak_value` (and its boss phase's)
+  becomes a share of a level the same way. Nothing subtracts a resistance or a soak from the
+  damage afterwards.
 
 The three authored effect fields are read as levels (#5424). `ignores_soak` gives the hit no
 mitigation (`resolve_impact(..., ignores_toughness=True)`). `resistance_shift` takes that many
@@ -53,14 +61,13 @@ NPC attack (damage level from the NPC's level and ThreatPoolEntry.attack_size, #
                             the target's own DAMAGE_PRE_APPLY trigger band)
   → on-hit consequence     fires threat entry's on_hit_consequence_pool
   → thread DR              flat subtraction                           (#1175)
-  → damage-type resistance condition-sourced resistance modifier     (player characters)
   → armor wear             the pieces that stood in the way wear      (#5424)
   → health
 ```
 
 Since #5424 the toughness mitigation is applied where the damage level is known (`resolve_impact`
 and `npc_blow_damage`, before the blow reaches these stages), so a player character's armor
-and an opponent's soak no longer subtract flat amounts here. The paragraph below describes
+and resistance and an opponent's soak and resistance no longer subtract flat amounts here. The paragraph below describes
 which pieces count as covering a damage type, which toughness and the wear step still read.
 
 **Armor stands only against the damage types it covers (#5026, owner ruling, ADR-5026-B).**
@@ -73,8 +80,9 @@ role, facets, mantles, motif, covenant level) stands against every type. An ordi
 `soak_value` stops Physical only (its other protections are resistances); a walled opponent
 (`has_wall` in `world/combat/services/damage/soak.py`: Boss or Hero Killer tier, or any
 opponent with a probing threshold) keeps its soak against every type, and damage gets past
-that wall only the way it did before: probing, combos (`bypass_soak`, `wall_breaker_combo`)
-and the break bar's vulnerability window, which zeroes soak and resistance. `target_soak_of`
+that wall only the way it did before: probing, combos whose `bypass_soak` is set (they ignore
+toughness: `ignores_toughness`), `wall_breaker_combo` and the break bar's vulnerability window,
+which zeroes soak and lowers toughness by a level. `target_soak_of`
 reads the soak for the hit's own type, so a "target's soak" damage input agrees.
 
 ## A form's resistance is paid per blow (#5066 decision 18)
@@ -93,8 +101,9 @@ cast (it carries the cast technique as provenance but is not the technique's own
 `_is_technique_own_condition`): those stay flat and free. So do covenant role defenses and
 every thread's standing tier-0 bonus she is not pulling: they are her baseline, always there
 (maintainer, 2026-11-11), and nothing charges anima or rolls for them per blow. Damage-over-time ticks, hazards and battle damage read
-even the form flat, because only blows are cast (maintainer ruling 2026-11-11). NPC
-resistance is flat. Revisit note: if per-blow payment makes barrier and mitigation types too
+even the form flat, because only blows are cast (maintainer ruling 2026-11-11). The points a form's roll
+does not soften (`blow_form_shift`) are added to the blow's `resistance_shift`, so the form is
+part of the toughness the blow meets, for a blow of a damage level and a flat one alike. Revisit note: if per-blow payment makes barrier and mitigation types too
 weak against swarms, pay them by damage absorbed instead.
 
 ## The defense roll and the toughness roll (#5424)

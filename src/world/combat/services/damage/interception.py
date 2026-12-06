@@ -194,7 +194,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     opponent: CombatOpponent,
     raw_damage: int,
     *,
-    bypass_soak: bool = False,
+    probes: bool = True,
     bypass_pre_apply: bool = False,
     damage_type: DamageType | None = None,
     source_sheet: CharacterSheet | None = None,
@@ -203,6 +203,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     skip_condition_interactions: bool = False,
     flat: bool = False,
     bypass_wards: bool = False,
+    ignores_toughness: bool = False,
 ) -> OpponentDamageResult:
     """Apply damage to an NPC opponent that has already met its toughness.
 
@@ -216,7 +217,11 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     (``mitigate_flat_damage``). ``bypass_wards=True`` is a technique profile's
     ``bypasses_wards``: the hit skips the target's barrier pool.
 
-    ``bypass_soak=True`` is a combo's damage: it is the reward for probing, so it adds none.
+    ``probes=False`` adds nothing to the probing counter: a combo's damage is the reward for
+    probing, and a damage-over-time tick or a fall is no blow that probes.
+
+    ``ignores_toughness=True`` is a combo with ``bypass_soak``: a ``flat`` amount is not
+    mitigated by the target's toughness.
 
     ``skip_condition_interactions=True`` skips the condition-damage-interaction
     multiplier (#2018): the round tick's damage over time passes it so a tick never
@@ -260,7 +265,11 @@ def apply_damage_to_opponent(  # noqa: PLR0913
         from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
 
         raw_damage = mitigate_flat_damage(
-            raw_damage, opponent, damage_type=damage_type, encounter=opponent.encounter
+            raw_damage,
+            opponent,
+            damage_type=damage_type,
+            encounter=opponent.encounter,
+            ignores_toughness=ignores_toughness,
         )
 
     # DAMAGE_PRE_APPLY (cancellable, amount mutable). bypass_pre_apply=True skips
@@ -304,9 +313,8 @@ def apply_damage_to_opponent(  # noqa: PLR0913
             opponent.objectdb, damage_type, damage_through
         )
 
-    # Combo damage that bypasses soak should not also probe — the combo
-    # itself is the reward for probing.
-    probing_increment = 0 if bypass_soak else max(0, raw_damage)
+    # Combo damage should not also probe: the combo itself is the reward for probing.
+    probing_increment = max(0, raw_damage) if probes else 0
 
     opponent.health -= damage_through
     # ``increment_probing`` is the sibling standalone write site for the no-damage

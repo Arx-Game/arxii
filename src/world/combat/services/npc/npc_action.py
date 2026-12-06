@@ -63,6 +63,7 @@ def _flat_threat_damage(
     npc_action: CombatOpponentAction,
     opponent: CombatOpponent,
     target: CharacterSheet | CombatOpponent,
+    resistance_shift: int = 0,
 ) -> int:
     """Damage for a flat threat entry (no defense check): the blow at the opponent's level
     and the attack's own strength, less ``target``'s toughness (#5424).
@@ -73,7 +74,11 @@ def _flat_threat_damage(
     from world.combat.services.damage_level import npc_blow_damage  # noqa: PLC0415
 
     return npc_blow_damage(
-        opponent, npc_action.threat_entry, target, damage_scale=npc_action.damage_scale
+        opponent,
+        npc_action.threat_entry,
+        target,
+        damage_scale=npc_action.damage_scale,
+        resistance_shift=resistance_shift,
     )
 
 
@@ -141,13 +146,14 @@ def _npc_outgoing_damage(
     opponent: CombatOpponent,
     npc_action: CombatOpponentAction,
     target: CharacterSheet | CombatOpponent,
+    resistance_shift: int = 0,
 ) -> int:
     """An undefended NPC hit's amount, after the attacker's damage-dealt rows (#4742, #4756)."""
     from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
 
     return scaled_outgoing_damage(
         opponent.objectdb,
-        _flat_threat_damage(npc_action, opponent, target),
+        _flat_threat_damage(npc_action, opponent, target, resistance_shift),
         npc_action.threat_entry.damage_type,
     )
 
@@ -208,6 +214,7 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
     survivability pipeline, and queues any conditions for bulk apply by
     appending to ``outcome`` and ``condition_applications``.
     """
+    from world.combat.services.damage.form_resistance import blow_form_shift  # noqa: PLC0415
     from world.vitals.services import is_dead  # noqa: PLC0415
 
     # A successful escape protects for the rest of the round (#878). The
@@ -251,9 +258,13 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
             )
             dmg_result = defense.damage_result
         else:
+            # Her forms are cast as the blow lands and set the resistance it meets (#5066).
+            form_shift = blow_form_shift(target_participant, npc_action.threat_entry.damage_type)
             dmg_result = _svc.apply_damage_to_participant(
                 target_participant,
-                _npc_outgoing_damage(opponent, npc_action, target_participant.character_sheet),
+                _npc_outgoing_damage(
+                    opponent, npc_action, target_participant.character_sheet, form_shift
+                ),
                 damage_type=npc_action.threat_entry.damage_type,
                 source=opponent,
                 on_hit_pool=npc_action.threat_entry.on_hit_consequence_pool,

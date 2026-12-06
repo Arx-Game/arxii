@@ -288,8 +288,9 @@ def apply_damage_to_participant(  # noqa: PLR0913
     Worn armor takes nothing off here any more (#5424): it is part of the defender's toughness,
     which an attack's mitigation reads before the damage reaches this function. It still wears
     under a hit that lands (``wear_armor_that_stood``). Thread damage
-    reduction always applies, regardless of attack type. resistance_shift subtracts points
-    from signed typed resistance for this hit only; untyped hits ignore the shift.
+    reduction always applies, regardless of attack type. Damage-type resistance counts in her
+    toughness (``toughness_level``), not here. ``resistance_shift`` takes points off that
+    resistance for a ``flat`` hit's mitigation only.
 
     Does NOT roll for knockout/death/wounds — only reports eligibility.
     The caller is responsible for acting on the result.
@@ -335,13 +336,19 @@ def apply_damage_to_participant(  # noqa: PLR0913
     # Untyped damage is Physical (#4742): resolve once so every read below agrees.
     damage_type = resolved_damage_type(damage_type)
     if flat:
+        from world.combat.services.damage.form_resistance import (  # noqa: PLC0415
+            blow_form_shift,
+        )
         from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
 
+        # A form she cast on herself is paid and rolled on every blow it softens (#5066
+        # decision 18): its resistance counts in her toughness as far as this roll made it.
         damage = mitigate_flat_damage(
             damage,
             participant.character_sheet,
             damage_type=damage_type,
             encounter=participant.encounter,
+            resistance_shift=resistance_shift + blow_form_shift(participant, damage_type),
         )
 
     if not bypass_pre_apply:
@@ -391,38 +398,16 @@ def apply_damage_to_participant(  # noqa: PLR0913
     # Inlined here rather than a flow subscriber because the flow/event
     # system dispatches on FlowDefinition rows, not Python callables
     # (see Phase 13 Open Item 3). Reads handler caches; near-zero cost.
-    from world.conditions.services import resolve_damage_type_resistance  # noqa: PLC0415
     from world.magic.services import apply_damage_reduction_from_threads  # noqa: PLC0415
 
     # Thread DR is an unconditional survivability baseline, never armor to pierce.
     effective_damage = apply_damage_reduction_from_threads(character, effective_damage)
 
-    # Damage-type resistance (condition + gift-thread) via the shared seam (#1588).
-    # The species drawback's negative ConditionResistanceModifier (vulnerability) and
-    # the species-gift thread's positive RESISTANCE pull-effect net here. Untyped
-    # damage was resolved to Physical at entry. Mirrors the three non-combat damage
-    # seams that now call the same function.
-    # A fully absorbed hit stays absorbed; vulnerability must not recreate damage
-    # after the thread survivability baseline has reduced it to zero.
-    if effective_damage > 0:
-        # A form she cast on herself is paid and rolled on every blow it softens (#5066
-        # decision 18): its flat resistance gives way to what this blow's roll made of it.
-        from world.combat.services.damage.form_resistance import (  # noqa: PLC0415
-            cast_forms_for_blow,
-            resistance_shift_for,
-        )
-
-        form_shift = resistance_shift_for(cast_forms_for_blow(participant, damage_type))
-        effective_damage = resolve_damage_type_resistance(
-            character,
-            effective_damage,
-            damage_type,
-            resistance_shift=resistance_shift + form_shift,
-        )
+    # Damage-type resistance (condition and gift-thread) is part of her toughness (#5424): it
+    # counted in the mitigation her blow already met, so nothing more comes off here.
 
     # Deliberate ordering: the on-hit pool (knockback/trap) fires only for a hit that
-    # survives thread DR and resistance (#4742), so an incorporeal bearer who absorbs
-    # the blow is not shoved; a hit soaked by armor or cover below still knocks back.
+    # survives thread DR (#4742); a hit soaked by armor or cover below still knocks back.
     # The pool may apply its own damage to vitals.health BEFORE this hit's own
     # `vitals.health -= effective_damage` runs; both writes land on the same
     # idmapper-cached CharacterVitals, so the arithmetic composes in either order

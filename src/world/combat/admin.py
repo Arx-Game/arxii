@@ -123,7 +123,6 @@ class CombatOpponentAdmin(admin.ModelAdmin):
         "voice_persona",
         "summoned_by",
         "reinforces",
-        "resistance_profile",
     ]
     search_fields = ["name"]
     list_display = [
@@ -154,7 +153,7 @@ class ThreatPoolEntryInline(admin.TabularInline):
     fields = [
         "name",
         "attack_category",
-        "base_damage",
+        "attack_size",
         "taunt_potency",
         "defense_check_type",
         "weight",
@@ -177,7 +176,6 @@ class ThreatPoolEntryAdmin(admin.ModelAdmin):
         "name",
         "pool",
         "attack_category",
-        "base_damage",
         "attack_size",
         "attack_shape",
         "taunt_potency",
@@ -258,7 +256,7 @@ class ComboDefinitionAdmin(admin.ModelAdmin):
         "minimum_probing",
         "discovery_achievement",
     ]
-    list_filter = ["hidden", "bypass_soak", "is_finisher"]
+    list_filter = ["hidden", "bypass_soak"]
     search_fields = ["name", "slug"]
     autocomplete_fields = ["required_progress_condition"]
     prepopulated_fields = {"slug": ("name",)}

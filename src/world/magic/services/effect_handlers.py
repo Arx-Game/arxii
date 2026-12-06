@@ -275,25 +275,41 @@ def barrier_pool_instance(target: "ObjectDB") -> ConditionInstance | None:  # no
 def barrier_pool_max(instance: ConditionInstance) -> int | None:
     """The most a barrier pool holds: the barrier-pool lane at the barrier's level (#5424).
 
-    The barrier's level is its caster's level (the bearer's when it has no caster). None when
-    the lane is not seeded, so a pool with no maximum is never refilled past what it holds.
+    The barrier's level is its caster's level (the bearer's when it has no caster) plus every
+    BARRIER level term the caster carries (a vow's barrier bonus, #5424), read at that fractional
+    level (``value_at_level``). None when the lane is not seeded, so a pool with no maximum is
+    never refilled past what it holds. A pool whose init step authored a ``buffer`` above 0
+    started at that number; it refills only up to this lane value.
     """
-    from world.checks.constants import ModifierLane  # noqa: PLC0415
+    from world.checks.constants import LevelTarget, ModifierLane  # noqa: PLC0415
     from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
     from world.checks.levels import value_at_level  # noqa: PLC0415
     from world.checks.types import round_half_up  # noqa: PLC0415
     from world.combat.models import CombatOpponent  # noqa: PLC0415
-    from world.mechanics.level_terms import holder_level_of  # noqa: PLC0415
+    from world.mechanics.level_terms import (  # noqa: PLC0415
+        LevelTermContext,
+        collect_level_terms,
+        holder_level_of,
+    )
 
     owner = instance.source_character or instance.target
     sheet = CharacterSheet.objects.filter(pk=owner.pk).first()
     if sheet is not None:
-        level = holder_level_of(sheet)
+        level = Decimal(holder_level_of(sheet))
+        level += sum(
+            (
+                term.levels
+                for term in collect_level_terms(
+                    sheet, target=LevelTarget.BARRIER, context=LevelTermContext()
+                )
+            ),
+            Decimal(0),
+        )
     else:
         opponent = CombatOpponent.objects.filter(objectdb=owner).first()
-        level = opponent.level if opponent is not None else 1
+        level = Decimal(opponent.level if opponent is not None else 1)
     try:
-        return round_half_up(value_at_level(Decimal(level), ModifierLane.BARRIER_POOL))
+        return round_half_up(value_at_level(level, ModifierLane.BARRIER_POOL))
     except ModifierConfigError:
         return None
 
@@ -1212,11 +1228,15 @@ def init_absorb_buffer(*, payload: Any, buffer: int) -> None:
     uninitialized (``absorb_remaining is None``), so a double-fire (idempotent seed calls)
     never overwrites an already-seeded value. The pool starts full: the barrier-pool lane at
     the barrier's level (``barrier_pool_max``, #5424), or *buffer* where the lane is not seeded.
+
+    A *buffer* above 0 authored on this flow step overrides the lane: staff who write a number
+    on the step get that number, whatever the barrier's level. Write 0, or no number, to let the
+    lane set the pool.
     """
     inst = payload.instance
     if inst is not None and inst.absorb_remaining is None:
         maximum = barrier_pool_max(inst)
-        inst.absorb_remaining = buffer if maximum is None else maximum
+        inst.absorb_remaining = buffer if buffer > 0 or maximum is None else maximum
         inst.save(update_fields=["absorb_remaining"])
 
 

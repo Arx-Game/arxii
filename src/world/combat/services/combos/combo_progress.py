@@ -1,7 +1,7 @@
 """A finisher combo's build-up across rounds (#5424).
 
-A finisher (``ComboDefinition.is_finisher``) with a ``required_progress_condition`` is built
-up over several rounds. Each player character carries the staged condition that tracks their
+A finisher (a ``ComboDefinition`` with a ``required_progress_condition``) is built up over
+several rounds. Each player character carries the staged condition that tracks their
 own build-up. A set-up that lands moves it forward one step of severity, and a set-up that
 misses or botches changes nothing, so nothing is lost. A character whose condition has
 reached ``required_progress_stage`` is locked in. The finisher is ready once any contributor
