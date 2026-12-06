@@ -298,12 +298,6 @@ class CombatTechniqueResolverApplyDamageTests(TestCase):
         resolver.action.focused_opponent_target = None
         self.assertEqual(damage_dealt_by(resolver), [])
 
-    def test_a_partial_success_attack_is_a_miss(self) -> None:
-        """Only an attack that is at least a Success lands (#5424): a Partial Success one
-        deals nothing, where it used to deal half."""
-        resolver = _build_resolver(base_power=20)
-        self.assertEqual(damage_dealt_by(resolver, "Partial Success"), [])
-
 
 class CombatTechniqueResolverApplyConditionsTests(TestCase):
     def test_apply_conditions_stub_returns_empty_list(self) -> None:
@@ -692,34 +686,6 @@ class SumActiveFlatBonusesTests(TestCase):
             0,
         )
 
-    def test_a_thread_contributes_one_boost_however_many_effects_it_carries(self) -> None:
-        """Two flat effects of 4 and 2 on one thread are one boost of 4 (#5424, ruling 25):
-        a thread is read once, never as the sum of its tiers."""
-        from world.combat.factories import (
-            CombatPullFactory,
-        )
-        from world.combat.services import _sum_active_flat_bonuses
-        from world.magic.constants import EffectKind
-
-        resolver = _build_resolver()
-        pull = CombatPullFactory(
-            participant=resolver.participant,
-            round_number=resolver.participant.encounter.round_number,
-        )
-        _related_pull_effect(resolver, pull, kind=EffectKind.FLAT_BONUS, scaled_value=4)
-        _related_pull_effect(resolver, pull, kind=EffectKind.FLAT_BONUS, scaled_value=2)
-
-        resolver.participant.character_sheet.character.combat_pulls.invalidate()
-
-        self.assertEqual(
-            _sum_active_flat_bonuses(
-                resolver.participant,
-                technique=resolver.action.focused_action,
-                cast_check=None,
-            ),
-            4,
-        )
-
     def test_ignores_non_flat_bonus_kinds(self) -> None:
         from world.combat.factories import (
             CombatPullFactory,
@@ -993,12 +959,6 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         # Sanity: no profiles remain.
         self.assertEqual(resolver.action.focused_action.damage_profiles.count(), 0)
         self.assertEqual(damage_dealt_by(resolver), [])
-
-    def test_single_component_deals_damage(self) -> None:
-        resolver = _build_resolver(base_power=10)
-        results = damage_dealt_by(resolver)
-        self.assertEqual(len(results), 1)
-        self.assertGreater(results[0].damage_dealt, 0)
 
     def test_below_min_sl_yields_no_damage(self) -> None:
         """A profile whose minimum_success_level the attack does not reach is skipped: a

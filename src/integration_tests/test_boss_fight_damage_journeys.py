@@ -7,7 +7,8 @@ pull, a window on the boss, a swarm of targets) and the boss's lost health is re
 
 Expected numbers come from the placeholder tables the test seeds, never from the code's output.
 The check lane is 18 points at level 1 and 8 more at each level after. A level 3 character
-with strength 30 rates 17 + 30 = 47 points, so its attack is level 4 and 5/8. The damage range
+with strength 30 rates 17 + 30 = 47 points, so its attack is level 4 and 5/8, and its technique's
+Large damage size adds half a level, so a hit starts at level 5 and 1/8. The damage range
 at level 1 is 10 to 15 and grows 1.5 times per level. An impact roll adds 0, 0.3 or a whole
 level for a Partial Success, a Success or a Critical Success. Mitigation is 25 percent when the
 damage level is one above toughness and 15 percent at two above, between them in proportion.
@@ -47,7 +48,7 @@ from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import PULL_TIER_SIZES, EffectKind, TargetKind
 from world.magic.factories import ThreadPullCostFactory, ThreadPullEffectFactory
-from world.magic.models import CharacterAnima, CharacterTechnique, Technique
+from world.magic.models import CharacterAnima, CharacterTechnique, Technique, ThreadPullEffect
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import CharacterTraitValueFactory, SkillTraitFactory, StatTraitFactory
@@ -63,6 +64,10 @@ RATING = LEVEL_TERM_POINTS + STRENGTH
 LEVEL_WIDTH = 8
 FIRST_LEVEL_POINTS = 18
 ATTACK_LEVEL = Decimal(4) + Decimal(RATING - (FIRST_LEVEL_POINTS + 3 * LEVEL_WIDTH)) / LEVEL_WIDTH
+#: The cast's technique adds a Large damage size (the factory default), half a level on every lane.
+TECHNIQUE_LEVELS = Decimal("0.5")
+#: The damage level of a cast's hit before its impact roll adds a share.
+HIT_LEVEL = ATTACK_LEVEL + TECHNIQUE_LEVELS
 BOSS_TOUGHNESS = Decimal(3)
 IMPACT_SHARE = {"Partial Success": Decimal(0), "Success": Decimal("0.3"), "Critical Success": 1}
 HEALTH = 100_000
@@ -130,7 +135,7 @@ def mitigated_percent(gap: Decimal) -> Decimal:
 def expected_damage(impact: str, *, toughness: Decimal = BOSS_TOUGHNESS) -> int:
     """The damage of a hit at the scenario caster's attack level and the impact grade named,
     rolled at the middle of the range (a forced roll has no dice, so it reads the middle)."""
-    level = ATTACK_LEVEL + Decimal(IMPACT_SHARE[impact])
+    level = HIT_LEVEL + Decimal(IMPACT_SHARE[impact])
     percent = mitigated_percent(level - toughness)
     return half_up(range_midpoint(level) * (100 - percent) / 100)
 
@@ -241,15 +246,24 @@ class DamageVariations(BossFightScenarioCase):
         self.assertEqual(lost, 0)
         self.assertEqual(len([c for c in rolled.calls if c.check_type == cast_check]), 1)
 
+    def test_a_partial_success_attack_is_a_miss(self) -> None:
+        """Only an attack that is at least a Success lands (#5424): a Partial Success one
+        deals nothing, where it used to deal half, and it makes no impact roll."""
+        lost, rolled = self.cast_at_boss("Success", "Partial Success")
+
+        self.assertEqual(lost, 0)
+        cast_check = rolled.calls[1].check_type
+        self.assertEqual(len([c for c in rolled.calls if c.check_type == cast_check]), 1)
+
     # -- Verification 2: damage reads from a level ------------------------------------
 
     def test_damage_in_level_range(self) -> None:
         """A hit's damage falls in the range of its damage level, partway when the level is
-        fractional: the attack is level 4 and 5/8, and each impact grade adds its share."""
-        self.assertNotEqual(ATTACK_LEVEL, int(ATTACK_LEVEL))
+        fractional: the hit is level 5 and 1/8, and each impact grade adds its share."""
+        self.assertNotEqual(HIT_LEVEL, int(HIT_LEVEL))
         for impact, share in IMPACT_SHARE.items():
             lost, _ = self.cast_at_boss("Success", "Success", impact)
-            level = ATTACK_LEVEL + Decimal(share)
+            level = HIT_LEVEL + Decimal(share)
             low, high = damage_bounds(level)
             percent = mitigated_percent(level - BOSS_TOUGHNESS)
             self.assertEqual(lost, expected_damage(impact), impact)
@@ -303,6 +317,32 @@ class DamageVariations(BossFightScenarioCase):
         )
 
         self.assertGreaterEqual(all_in, 4 * calm, f"calm {calm}, all in {all_in}")
+
+    def test_a_thread_contributes_one_boost_however_many_effects_it_carries(self) -> None:
+        """A thread with a Moderate, a Large and a Full effect (one per tier, 0.25, 0.5 and a
+        whole level) pulled at its top tier is one boost of the Full effect (#5424, ruling 25):
+        a thread is read once, never as the sum of its tiers. The cast does as much damage as
+        when the thread carries the Full effect alone."""
+        caster = self.caster()
+        (thread,) = caster.threads.threads_of_kind(TargetKind.COVENANT_ROLE)
+        self.author_pulls(thread)
+        self.author_strain()
+        pull = {
+            "pull_resonance_id": thread.resonance.pk,
+            "pull_tier": 3,
+            "pull_thread_ids": [thread.pk],
+        }
+
+        calm, _ = self.cast_with_every_roll("Success")
+        with_three_effects, _ = self.cast_with_every_roll("Success", **pull)
+        ThreadPullEffect.objects.filter(
+            target_kind=TargetKind.COVENANT_ROLE, resonance=thread.resonance, tier__lt=3
+        ).delete()
+        flush_cache()
+        with_the_full_effect_alone, _ = self.cast_with_every_roll("Success", **pull)
+
+        self.assertGreater(with_the_full_effect_alone, calm, "the Full effect is a real boost")
+        self.assertEqual(with_three_effects, with_the_full_effect_alone)
 
     # -- Verification 4: the unthreaded character is outclassed -----------------------
 
@@ -412,9 +452,9 @@ class DamageVariations(BossFightScenarioCase):
 
     def test_level_zero_target_takes_level_one_minimum(self) -> None:
         """An attack below level 1, on a level 0 target, still reads the level 1 damage range
-        (10 to 15, so 13 at its middle) and the target is as tough as a level 1: with the
-        level 0.3 attack a gap of 0.7 below its toughness, 54 percent comes off. The hit does
-        6, never 0."""
+        (10 to 15, so 13 at its middle) and the target is as tough as a level 1: the hit is
+        the technique's half level and the Success impact's 0.3, level 0.8, a gap of 0.2 below
+        its toughness, so 44 percent comes off. The hit does 7, never 0."""
         strength = CharacterTraitValue.objects.get(
             character__character_id=self.caster_pk, trait__name="strength"
         )
@@ -426,15 +466,15 @@ class DamageVariations(BossFightScenarioCase):
         with patch("world.checks.services._award_check_development"):
             lost = self.cast_at(mook, "Success")
 
-        self.assertEqual(lost, 6)
+        self.assertEqual(lost, 7)
 
     def test_vulnerable_target_has_no_mitigation(self) -> None:
         """A window on the target takes a level off its toughness, which lets a Critical
         Success through whole: level 5 and 5/8 against toughness 1 is a gap over 4. Without
         the window the toughness is 2 and the gap of 3 and 5/8 mitigates a little."""
-        level = ATTACK_LEVEL + 1
+        level = HIT_LEVEL + 1
         raw = range_midpoint(level)
-        mook = CombatOpponentFactory(encounter=self.encounter(), name="Scenario Mook", level=2)
+        mook = CombatOpponentFactory(encounter=self.encounter(), name="Scenario Mook", level=3)
 
         guarded = self.cast_at(mook, "Critical Success")
         mook = CombatOpponent.objects.get(pk=mook.pk)
@@ -442,7 +482,7 @@ class DamageVariations(BossFightScenarioCase):
         mook.save()
         open_window = self.cast_at(mook, "Critical Success")
 
-        self.assertEqual(guarded, half_up(raw * (100 - mitigated_percent(level - 2)) / 100))
+        self.assertEqual(guarded, half_up(raw * (100 - mitigated_percent(level - 3)) / 100))
         self.assertLess(guarded, raw)
         self.assertEqual(open_window, raw)
 
