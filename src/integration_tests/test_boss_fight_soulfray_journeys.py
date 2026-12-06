@@ -190,14 +190,17 @@ class SoulfrayVariations(BossFightScenarioCase):
         self.assertTrue(chances["ripping"].has_death_risk)
 
     def test_soulfray_warning_with_the_seeded_pool_is_lower(self) -> None:
-        """With the seeded failure pool the warning is no larger than the draw's own chance:
-        a passing death check loses nothing."""
+        """With the seeded failure pool the warning is lower than the draw's own chance: a
+        passing death check loses nothing. Ripping's pool is three kill rows in four at every
+        result, so a draw reaches the death check 75 times in 100. The seeded pool draws
+        death on a Failure or a Critical Failure, which the Hard, Steep, Very Hard, Dire and
+        Hopeless result charts all give 45 times in 100 (2 and 43, 3 and 42, 5 and 40, 7 and
+        38), so the chance is 75 percent of 45, 33.75, shown as 34."""
         self.frayed_at("ripping")
 
         warning = get_soulfray_warning(self.caster())
 
-        self.assertGreater(warning.loss_chance_percent, 0)
-        self.assertLessEqual(warning.loss_chance_percent, 75)
+        self.assertEqual(warning.loss_chance_percent, 34)
 
     def test_the_cast_prompt_names_the_chance(self) -> None:
         """A lethal cast that overspends her anima asks her to accept the risk, and the
@@ -213,11 +216,10 @@ class SoulfrayVariations(BossFightScenarioCase):
 
         told = self.telnet(caster, f"cast {technique.name} at {self.boss().name}")
 
-        self.assertIn("Chance of losing the character:", told)
+        # Tearing's pool is a quarter kill rows at every result, and the seeded failure pool
+        # then loses her on 45 in 100 death checks: 25 percent of 45 is 11.25, shown as 11.
+        self.assertIn("Chance of losing the character: 11%", told)
         self.assertIn("accept soulfray", told)
-        # Tearing's pool is a quarter kill rows, so the prompt can show nothing above that.
-        shown = int(told.split("Chance of losing the character: ")[1].split("%")[0])
-        self.assertLessEqual(shown, 25)
 
     # -- the death check ----------------------------------------------------------
 

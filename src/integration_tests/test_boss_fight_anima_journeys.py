@@ -264,16 +264,16 @@ class AnimaVariations(BossFightScenarioCase):
         damage.DamageVariations.author_strain(self)
 
         def expected(levels: Decimal) -> int:
-            level = damage.ATTACK_LEVEL + damage.IMPACT_SHARE["Success"] + levels
+            level = damage.HIT_LEVEL + damage.IMPACT_SHARE["Success"] + levels
             percent = damage.mitigated_percent(level - damage.BOSS_TOUGHNESS)
             return damage.half_up(damage.range_midpoint(level) * (100 - percent) / 100)
 
         seen, watch = self.damage_terms_seen()
         with watch:
             pull_only = self.cast_with_pull(thread)
-        pull_gather = seen[-1]
-        self.assertFalse([t for t in pull_gather if t.label.startswith("Burned")])
-        self.assertEqual(pull_only, expected(sum((t.levels for t in pull_gather), Decimal(0))))
+        # A tier 1 pull is a Moderate boost: a quarter of a level, and no burn term.
+        self.assertEqual([(t.label, t.levels) for t in seen[-1]], [("Pull", Decimal("0.25"))])
+        self.assertEqual(pull_only, expected(Decimal("0.25")))
 
         seen, watch = self.damage_terms_seen()
         with watch:
@@ -281,11 +281,15 @@ class AnimaVariations(BossFightScenarioCase):
                 thread, pull_burn=[{"resonance_id": thread.resonance.pk, "points": damage.BURN}]
             )
 
-        reached = PullBurnPart.objects.get().strain_units
-        self.assertGreater(reached, 0)
+        # The strain roll lands as a Success, which reaches 75 percent of the 6 burned points:
+        # 4 whole strain units, each an eighth of a level at her level 3.
+        self.assertEqual(PullBurnPart.objects.get().strain_units, 4)
         self.assertEqual(len(seen), 1, "one damage gather for the one hit")
         burn_terms = [t for t in seen[0] if t.label.startswith("Burned")]
         self.assertEqual(len(burn_terms), 1, "the burn is one term, not two")
-        self.assertEqual(burn_terms[0].levels, Decimal(reached) / LEVEL_WIDTH)
-        self.assertEqual(burned, expected(sum((t.levels for t in seen[0]), Decimal(0))))
-        self.assertGreater(burned, pull_only)
+        self.assertEqual(burn_terms[0].levels, Decimal("0.5"))
+        # Each reached unit also steps the pull up one size (Moderate to Large, Major, Full and
+        # Great), and a Great boost is a level and a half.
+        pull_terms = [t for t in seen[0] if t.label == "Pull"]
+        self.assertEqual([t.levels for t in pull_terms], [Decimal("1.5")])
+        self.assertEqual(burned, expected(Decimal(2)))

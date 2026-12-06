@@ -276,8 +276,9 @@ class DefenseVariations(BossFightScenarioCase):
     def test_barrier_holds_scattered_breaks_focused(self) -> None:
         """The same three blows on a barrier mage: one in each of three rounds meets a pool
         that refilled in between, so it wears each down; all three in one round empty it by the
-        second and the third lands whole. Anima is paid only for a blow that reaches the pool,
-        and a critical defense deflects a blow with no loss and no anima."""
+        second and the third meets an empty pool, which her defense roll then answers as it
+        would a blow with no barrier. Anima is paid only for a blow that reaches the pool, and a
+        critical defense deflects a blow with no loss and no anima."""
         tank = self.tank("barrier")
         self.start()
         self.fill_anima(tank)
@@ -301,7 +302,16 @@ class DefenseVariations(BossFightScenarioCase):
         focused = focused_start - self.health(tank)
         focused_anima = 200 - self.anima(tank)
 
-        self.assertLess(scattered, focused)
+        # The level 4 foe's blow climbs by a Slight share (0.06 of a level) each round past the
+        # first, and the Success on her toughness roll takes 0.3 off it. A level 3.7 blow reads
+        # 38 of the 30 to 46 range, so a 40 point pool would absorb 38, but 15 percent of that
+        # leaks (5): the pool takes 33 and 5 gets through. She has no toughness, so none of it
+        # is mitigated. Rounds 2 and 3 are levels 3.76 and 3.82, blows of 39 and 40, and let 5
+        # and 6 through. Round 4 is level 3.88, a blow of 41: the full pool takes 34 (40 less a
+        # leak of 6) and 7 gets through; the pool is left 6, which takes 6 of the second blow
+        # and lets 35 through; the third finds it empty, so her Success avoids it.
+        self.assertEqual(scattered, 5 + 5 + 6)
+        self.assertEqual(focused, 7 + 35)
         self.assertEqual(scattered_anima, 3 * 2, "each scattered blow reaches the pool")
         self.assertEqual(
             focused_anima, 2 * 2, "the third blow finds the pool empty and pays nothing"
