@@ -372,23 +372,43 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   nothing. One request is one tagged check, on its first roll. `resolved_difficulty`
   stays what the target chose: the tag's difficulty step is added only to the roll. See
   `docs/systems/quirks.md`, "The check context".
-- **The scene reads that she is trying it** (#5381, owner ruling 2026-12-05). While a request
-  waits for its target, the feed row of the pose it was made with carries
-  `pending_actions: [{action_name, target_name, line}]`, and `line` reads
-  "<Actor> is trying <Action> on <target>." (placeholder wording,
-  `pending_actions.PENDING_ACTION_LINE`). Nothing is stored: a request keeps no link to a
-  pose, so `world/scenes/pending_actions.py` works it out on read as the initiator persona's
-  latest POSE row in the scene written at or before the request and within `POSE_WINDOW`
-  (60 seconds) of it. A request made with no such pose shows nothing until its result. The
-  line carries the action's name and the target only, never the difficulty, the effort or
-  the check context. A request whose result is not posed to the room (a whisper, a mutter,
-  table talk; `announces_to_room`) is never listed, and a reader who is not signed in gets
-  none. The target is named as the reader knows them (`shown_names`, the naming an act
-  mark's label uses), so a mask stays a mask; the actor is the name the row already gives.
-  The room-wide live frame carries an empty list, and `notify_request_pose_changed` sends
-  the ids-only `interaction_changed` frame when such a request is made, accepted or
-  refused, so each page reads the pose again. After the answer the line is gone and the
-  result is its own row, as before. The lookup costs the feed one query a request.
+- **The scene reads that she is trying it** (#5381, owner rulings 2026-12-05 and
+  2026-12-06, ADR-5381-M). While a request waits for its target, the feed row of the
+  interaction it was sent with carries `pending_actions: [{action_name, target_name, line}]`,
+  and `line` reads "<Actor> is trying to <attempt phrase>[ <aim>]." ("Tehom is trying to
+  intimidate Ser Aldric.", "Sharlotte is trying to seduce Ser Aldric into leaving with
+  her."; placeholder wording, `pending_actions.ATTEMPT_LINE`).
+  - **The attempt phrase** is `ActionTemplate.attempt_phrase`, one staff-written field with
+    the target placed in it (`intimidate {target}`, `flirt with {target}`,
+    `calm {target} down`; `{they}`, `{them}` and `{their}` give the target's pronouns, the
+    neutral ones behind a mask). `ActionTemplate.clean` refuses an unknown placeholder and a
+    phrase with no `{target}`. A blank phrase reads as the action's name in lower case
+    followed by the target. `actions/attempt_phrases.py` holds the rules. The seeder writes a
+    starting phrase on a new row only; an existing row's phrase is staff's.
+  - **The aim** is `SceneActionRequest.aim`: one optional line of up to 120 characters the
+    initiator writes, the tail of the sentence. `clean_aim` checks it in the create
+    serializer and again in `create_action_request`, so telnet (`aim=<what for>`) is
+    covered. Only an action on someone takes one. The target reads the whole sentence on
+    the consent prompt (`SceneActionRequestSerializer.attempt_line`).
+  - **The stored link.** `SceneActionRequest.source_interaction` is the pose, say, whisper
+    or table talk the request was sent with. The web sends that send's `client_request_id`
+    as `interaction_request_id`; the view finds the initiator's own `PoseSubmission` under
+    it, and `create_action_request` checks the interaction is in the request's scene and
+    was written by a face of the initiator's own character. Nothing is guessed on read.
+  - **Who reads it.** The line rides that interaction's row, so its readers are that row's
+    readers and no second rule decides: the room for a pose or a say, the target and the
+    writer for a whisper, the table for table talk. How the action's result will be
+    delivered does not decide it. A request sent with no interaction (the action panel's
+    set-up card, a telnet verb) shows nothing until its result, and so does a request in an
+    ephemeral scene, which stores no interaction. A reader who is not signed in gets none.
+  - The line carries the act, the target and the aim, never the difficulty, the effort or
+    the check context. The target is named as the reader knows them (`shown_names`, the
+    naming an act mark's label uses), so a mask stays a mask; the actor is the name the row
+    already gives. The room-wide live frame carries an empty list, and
+    `notify_request_interaction_changed` sends the ids-only `interaction_changed` frame to
+    the interaction's own audience when such a request is made, accepted or refused, so
+    each page reads the row again. After the answer the line is gone and the result is its
+    own row, as before. The lookup costs a feed page one query.
 - **A thread pull on a scene action** (#1919): the create request takes
   `pull {tier, thread_ids, payers}` (`CastPullRequestSerializer`, no burn), kept as a
   `SceneActionPullDeclaration` and charged once when the target accepts

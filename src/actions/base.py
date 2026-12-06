@@ -76,11 +76,11 @@ class Action:
     fatigue_cost: int = 0
     fatigue_category: str | None = None
 
-    # Name of the ActionTemplate this action resolves through, if any. Set by
-    # registry-backed, data-driven actions (the social actions) so the scene
-    # layer can map a request's ``action_key`` back to its ActionTemplate — an
-    # ActionTemplate has only a unique ``name``, no key/slug column (#1172).
-    # Empty for actions that are not ActionTemplate-backed.
+    # The name the seed gives this action's ActionTemplate, if it has one. Set by
+    # registry-backed, data-driven actions (the social actions). Not blank means "this
+    # action resolves through a template"; the template itself is found by its ``key``
+    # column, which holds this action's ``key`` (#5381), and by this name only for a
+    # row that holds no key. Empty for actions that are not ActionTemplate-backed.
     template_name: str = ""
 
     objectdb_target_kwargs: ClassVar[frozenset[str]] = frozenset()

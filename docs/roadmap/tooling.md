@@ -108,7 +108,7 @@ staff and the scene's GM running an event, a guild's invitation, a dormant banne
 kick, the web treasury verbs naming the covenant only, the bank's refusals and the collector's
 `deliver_collection`, and the material sale's refusals; two new journey classes type the
 coins (`withdraw coins`, `deposit`, `give <amount> to`, `steal`, `secure`) and the web trade,
-and a third talks a berserker down with `restore_sense` so the remove-condition effect has a
+and a third talks a berserker down with `restore_sense` (typed `calm` since #5381) so the remove-condition effect has a
 journey instead of a mock. The coins journey found `secure` raising after it set the policy
 (the room line was built from an item state with no key; the unit test had patched
 `msg_contents`) and a bare `withdraw coins` falling to the container usage; both fixed in

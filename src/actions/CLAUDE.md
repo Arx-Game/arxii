@@ -19,7 +19,16 @@ They do not use the command system, dispatchers, or handlers.
 - **`base.py`**: `Action` dataclass — base class with `run()`, `execute()`, `check_availability()`
 - **`types.py`**: `ActionResult`, `ActionAvailability`, `ActionContext`, `TargetType`, `ActionInterrupted`
 - **`models.py`**: `ActionEnhancement` — explicit FK model linking sources to base actions
-- **`models/action_templates.py`**: `ActionTemplate` — includes `consent_category` (nullable FK →
+- **`models/action_templates.py`**: `ActionTemplate` — `key` (#5381, ADR-5381-L; unique, nullable) holds
+  the registry key of the coded action that resolves through the row, and
+  `ActionTemplate.objects.for_action(key=, name=)` is the one lookup: by key, and by the seeded name
+  only for a row that holds no key. `Action.resolve_action_template()`,
+  `registry.social_action_for_template(template)`, the social action seeder and the consent seeder
+  use it, so the name a player reads is free to change ("Calm" is `restore_sense`). Never find a
+  template by its name in new code. `attempt_phrase` (#5381) is how the action reads while someone
+  is trying it on a target, with `{target}` in it ("calm {target} down"; `actions/attempt_phrases.py`
+  validates and renders it, `clean()` refuses an unknown placeholder), shown as "<Actor> is trying
+  to <phrase>." (`world/scenes/pending_actions.py`). Also includes `consent_category` (nullable FK →
   `SocialConsentCategory`). Social templates are tagged by staff (or the seed loader); uncategorized
   templates are gated only by the master `allow_social_actions` switch. See `docs/systems/consent.md`.
   `resist_check_type` (nullable FK → `CheckType`, #4418) is the check a PC rolls when a story NPC

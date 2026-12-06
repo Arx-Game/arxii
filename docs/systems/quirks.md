@@ -631,10 +631,11 @@ empty, so the field's presence never says "this roll was tagged". The payload is
 frame carries no such field; the roller's own client refetches the row.
 
 Before the target of a scene action has answered there is no tagged check yet, only the
-stored context. The scene reads one thing of the pending action: the pose it was made with
-carries `pending_actions`, a line naming the action and the target
-(`world/scenes/pending_actions.py`; `docs/systems/scenes.md`, "Scene Action Requests").
-That line is built from the request's template and target alone and never reads the
+stored context. The scene reads one thing of the pending action: the interaction it was
+sent with carries `pending_actions`, a sentence saying the act, the target and the
+initiator's own aim (`world/scenes/pending_actions.py`; `docs/systems/scenes.md`, "Scene
+Action Requests"). That line is built from the request's template, target and aim alone and
+never reads the
 `StoredCheckContext`, so the goal, the like or struggle and the reverie stay unseen until
 the roll, and then follow the table above. On the web the Context of a targeted action in
 the action panel opens once the target is chosen, which is what lets it offer the thread

@@ -116,7 +116,7 @@ Four canonical categories are seeded via `arx seed dev` (cluster `consent`):
 | `romantic` | Romantic | Flirt (`refusable_from_npcs=True`, #4418) |
 | `hostile` | Hostile | Intimidate |
 | `manipulative` | Manipulative | Deceive, Persuade |
-| `general` | General | Perform, Entrance, Restore to Sense |
+| `general` | General | Perform, Entrance, Calm |
 | `makeover` | Makeovers & Styling | (none: the item-use gate, `asks_before_acting=True`, default `ask`, #4187) |
 
 Staff can add additional categories through the Django admin without code changes.

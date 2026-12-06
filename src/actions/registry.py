@@ -1506,12 +1506,12 @@ ACTIONS_BY_TARGET_TYPE: dict[TargetType, list[Action]] = {}
 for _action in _ALL_ACTIONS:
     ACTIONS_BY_TARGET_TYPE.setdefault(_action.target_type, []).append(_action)
 
-# Social ActionTemplate-backed singletons indexed by their ``template_name``.
-# An ActionTemplate has only a unique ``name`` (no key/slug column), so the scene
-# layer uses this map to translate a template name back to its registry action —
-# both to derive the dispatch ``action_key`` (#1172: "Restore to Sense" → the
-# "restore_sense" key, which a naive ``name.lower()`` would mangle) and to resolve
-# the ActionTemplate for a consent request.
+# Social ActionTemplate-backed singletons indexed by their ``template_name``, the name
+# the seed gives a new row. A template names its coded action by its ``key`` column
+# (#5381), and ``social_action_for_template`` reads that first; this map is how a row
+# that holds no key (one made by name, before the column existed or by a test factory)
+# is still translated back to its registry action, so the dispatch ``action_key`` is
+# never a mangled ``name.lower()`` (#1172).
 SOCIAL_ACTIONS_BY_TEMPLATE_NAME: dict[str, Action] = {
     a.template_name: a
     for a in (

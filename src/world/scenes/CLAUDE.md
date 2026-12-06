@@ -295,15 +295,22 @@ the unified Persona identity system, and non-combat scene rounds.
   by the feed, the single-pose retrieve and the live `interaction` frame's `entry_endorsers`.
 
 ### `pending_actions.py` (#5381)
-- **What a pose shows of an action its target has not answered.** `pending_requests_by_pose(rows)`
-  finds, in one query for a feed page, the PENDING requests that go with each POSE row (a request
-  keeps no link to a pose: it is the initiator persona's latest POSE row in the scene at or before
-  the request, within `POSE_WINDOW`), and `pending_actions_payload(requests, viewer, actor_name=)`
-  builds the feed's `pending_actions` (`InteractionListSerializer.get_pending_actions`): the action's
-  name, the target as the viewer knows them (`shown_names`) and the sentence. `announces_to_room`
-  keeps a whispered, muttered or table-talk request off the pose. `notify_request_pose_changed` is
-  called by `create_action_request` and `respond_to_action_request` so readers read the pose again.
-  Never put anything else of the request in that payload: no difficulty, no check context.
+- **What an interaction shows of an action its target has not answered** (ADR-5381-M). A request
+  stores the pose, say, whisper or table talk it was sent with
+  (`SceneActionRequest.source_interaction`; `create_action_request(source_interaction=, aim=)`
+  checks it is the initiator's own writing in the scene), and nothing is guessed on read.
+  `pending_requests_by_interaction(rows)` finds, in one query for a feed page, the PENDING requests
+  stored with each row, and `pending_actions_payload(requests, viewer, actor_name=)` builds the
+  feed's `pending_actions` (`InteractionListSerializer.get_pending_actions`): the action's name, the
+  target as the viewer knows them (`shown_names`) and the sentence, "<Actor> is trying to <attempt
+  phrase>[ <aim>]." (`attempt_line`; the phrase is `ActionTemplate.attempt_phrase`, rendered by
+  `actions/attempt_phrases.py`; the aim is `SceneActionRequest.aim`, checked by `clean_aim`). The
+  line rides the row, so the row's readers are its readers: never add a visibility rule here.
+  `own_attempt_line` is the telnet answer ("You try to calm Hobb down.") and
+  `SceneActionRequestSerializer.attempt_line` the consent prompt's sentence.
+  `notify_request_interaction_changed` is called by `create_action_request` and
+  `respond_to_action_request` so readers read the row again. Never put anything else of the request
+  in that payload: no difficulty, no check context.
 
 ### `line_rendering.py` (#3858, ADR-0299)
 - **`render_line(name, mode, content, *, language_name=None, place_name=None,

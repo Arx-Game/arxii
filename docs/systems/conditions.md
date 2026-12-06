@@ -61,7 +61,12 @@ from world.conditions.types import (
 
 **Charm / Calm content (#1590).** The `Charm` `ConditionCategory` (`alters_behavior=True`) and
 `Charmed` / `Calm` templates are seeded idempotently by `ensure_charm_content()` in
-`world.conditions.charm_content`, aggregated via `ensure_conditions_content()`.
+`world.conditions.charm_content`, aggregated via `ensure_conditions_content()`. A new Calm row
+is described "Calmed down and no longer aggressive." (the owner's wording, #5381); the seed
+never rewrites a row that exists, so on a database that already holds Calm staff change the
+description in the admin. The Calm condition is not the Calm action: the action
+(`RestoreSenseAction`, key `restore_sense`, typed `calm <character>`) talks a Berserk
+character down and applies no condition.
 `alters_behavior` is the PC-consent gate (ADR-0024's PC consent gate does not apply to an NPC
 target, since charm on an NPC alters a non-player's behavior). See ADR-0058 for the two-tier
 NPC disposition model.

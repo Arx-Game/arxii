@@ -12,7 +12,7 @@ Category tree (#2170 — a leaf with no rule inherits its parent, up to the root
     ├─ Manipulative   → Deceive, Persuade        (a social imperative can force action)
     └─ Theft          → (physical steal gate, #1909)
   Romantic     → Flirt                            (root, EVERYONE — own intimacy opt-in axis)
-  General      → Perform, Entrance, Restore to Sense  (root, EVERYONE)
+  General      → Perform, Entrance, Calm  (root, EVERYONE)
 
 Every detriment-capable category hangs under All Antagonism (Apostate: anything usable to a
 character's detriment is gated antagonism). `theft` moves under it too — its effective default

@@ -59,13 +59,27 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   block is the cast's `ThreadPullPicker` driven by `useCastPullSelection({social: true})` (no technique,
   `exclude_gift`, no burn), shown only for an action the server charges a pull for (it has an
   `action_template` and is not a treatment). The card's button sends `pull {tier, thread_ids, payers}`
-  with the three Context fields. A boon reaches the card after its ask form. The composer's attached
-  action still sends no thread pull.
-- **A pending action on a pose** (#5381): `PoseUnit` draws each entry of the row's `pending_actions`
-  under the pose's text (`pending-action-line`), the sentence the server wrote for this viewer
-  ("<Actor> is trying <Action> on <target>."). A live frame carries none; the `interaction_changed`
-  frame the server sends when the request is made or answered reads the row again, so the line appears
-  and goes without a reload. The result is its own row.
+  with the three Context fields. A boon reaches the card after its ask form.
+- **An action's set-up** (#5381): `hooks/useActionSetUp.ts` holds the effort, the thread pull and the
+  aim of an action on someone, and `components/ActionSetUpFields.tsx` draws them inside the Context
+  (`EffortField`, the "Thread" block, `AimField`). The action panel's card and the composer both use
+  them, so an action attached in the composer goes out with what the card sends, the pull included.
+  The composer mounts `components/AttachedActionSetUp.tsx` only while an action on someone is
+  attached, keyed by the action and its target; it owns the hook, so closing the Context keeps the
+  picks, and the composer asks it for the fields through a ref. The aim is one short text field
+  (`action-aim`, 120 characters, a placeholder and no label), shown for an action with a template
+  (`takesAim`): the tail of the sentence the server writes. `createActionRequest` takes `aim` and
+  `interaction_request_id`, the `client_request_id` of the pose, say, whisper or table talk the
+  action was sent with; the pages pass it from `onSubmitAction`'s second argument. The composer
+  sends an attached action once that send is acknowledged, for every kind of send. The consent
+  prompt shows the request's `attempt_line` when the initiator wrote an aim.
+- **A pending action on a row** (#5381): `PoseUnit` draws each entry of the row's `pending_actions`
+  under the text of the pose, say, whisper or table talk the action was sent with
+  (`pending-action-line`), the sentence the server wrote for this viewer ("<Actor> is trying to
+  <act> <target>[ <aim>]."). The page shows `line` as sent and builds none of it. A live frame
+  carries none; the `interaction_changed` frame the server sends when the request is made or
+  answered reads the row again, so the line appears and goes without a reload. The result is its
+  own row.
 - **`quirks/components/CheckContextChips.tsx`** (#5381): the chips of a tagged roll, "Goal: <name>",
   "Like: <name>", "Struggle: <name>" and "Reverie", drawn by `PoseUnit` beside the check lines from the
   row's `check_context`. The three kind names come from `quirks/labels.ts` (`ENTRY_LABELS`), the one

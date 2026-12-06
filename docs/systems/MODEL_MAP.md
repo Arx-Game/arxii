@@ -10145,6 +10145,7 @@
   - pose_submissions <- scenes.PoseSubmission
   - power_ledger_entries <- scenes.InteractionPowerLedgerEntry
   - power_parts <- scenes.InteractionPowerPart
+  - attached_action_requests <- scenes.SceneActionRequest
   - action_request_result <- scenes.SceneActionRequest
   - action_request_action <- scenes.SceneActionRequest
   - receivers <- scenes.InteractionReceiver
@@ -10509,6 +10510,7 @@
   - scene -> scenes.Scene [FK]
   - initiator_persona -> scenes.Persona [FK]
   - target_persona -> scenes.Persona [FK] (nullable)
+  - source_interaction -> scenes.Interaction [FK] (nullable)
   - spread_deed_target -> societies.LegendEntry [FK] (nullable)
   - action_template -> actions.ActionTemplate [FK] (nullable)
   - treatment -> conditions.TreatmentTemplate [FK] (nullable)

@@ -4783,6 +4783,19 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   harder; punching down or asking an equal never adds a tier. NPC-only: a piloted target's own
   `difficulty_choice` always rules (`action_services.py`'s piloted call site omits
   `extra_tier_modifier` by design, per the July piloted-consent ruling). See ADR-0235.
+- **The "is trying to" line (#5381, ADR-5381-L, ADR-5381-M):** while a scene action waits for its
+  target, the interaction it was sent with reads "<Actor> is trying to <attempt phrase>[ <aim>]."
+  `ActionTemplate.attempt_phrase` (staff-written, `{target}` required; `actions/attempt_phrases.py`:
+  `validate_attempt_phrase`, `render_attempt_phrase`, `TargetPronouns`) and `ActionTemplate.key` (the
+  coded action's registry key; `ActionTemplate.objects.for_action(key=, name=)`,
+  `actions.registry.social_action_for_template`). `SceneActionRequest.aim` (120 characters, one
+  line; `ACTION_AIM_MAX_LENGTH`) and `SceneActionRequest.source_interaction` (the pose, say,
+  whisper or table talk it was sent with). `world/scenes/pending_actions.py`: `clean_aim`,
+  `source_interaction_for`, `attempt_text`, `attempt_line`, `own_attempt_line`,
+  `pending_requests_by_interaction`, `pending_actions_payload`,
+  `notify_request_interaction_changed`. `create_action_request(..., aim="", source_interaction=None)`;
+  the create endpoint takes `aim` and `interaction_request_id` and the request serializer sends
+  `aim` and `attempt_line`. See `docs/systems/scenes.md`, "The scene reads that she is trying it".
 - **Abstract base:** `DefenderConsentFields` (`action_models.py`) — shared by `SceneActionRequest` and `SceneActionTarget`; carries `difficulty_choice` (DifficultyChoice plausibility band, authored by the defender), `resolved_difficulty`, `resist_effort_level` (EffortLevel, optional active resistance).
 - **Effort/difficulty split:** The initiator declares `effort_level` (EffortLevel) at dispatch; the defender authors per-target `difficulty_choice` at consent. The resolver adds `EFFORT_CHECK_MODIFIER[effort_level]` to the check pool and charges the initiator social fatigue. The defender's plausibility base + optional `compute_resist_increment()` produce the numeric `difficulty_override`; active resistance charges the defender `RESIST_FATIGUE_BASE` social fatigue.
 - **Social action consent:** `SceneActionRequest` owns the full lifecycle (dispatch → consent → resolution) for the primary target; `SceneActionTarget` rows carry additional targets, each with independent consent and result. Resolvers fire once per accepted target (primary via `respond_to_action_request`, additional via `respond_to_action_target`).
