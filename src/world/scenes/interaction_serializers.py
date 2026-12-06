@@ -18,6 +18,7 @@ from world.magic.services.pose_marks import (
     act_marks_payload,
     pending_picks_payload,
 )
+from world.quirks.constants import EntryKind
 from world.scenes.constants import InteractionMode, PoseKind, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.line_rendering import render_line
@@ -177,7 +178,7 @@ CHECK_CONTEXT_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "entry_kind": {"type": "string", "enum": ["like", "struggle", "goal"]},
+                    "entry_kind": {"type": "string", "enum": EntryKind.values},
                     "id": {"type": "integer"},
                     "name": {"type": "string"},
                 },
