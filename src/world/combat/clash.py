@@ -498,6 +498,8 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         resolve_fn=resolve_fn,
         targets=targets,
         confirm_soulfray_risk=True,
+        # Each step of effort adds the same share of a level to the price as to the roll.
+        cost_multiplier=effort_cost_multiplier(effort_level),
         lethal=clash.encounter.is_lethal,
         # #5347: the Abyss burned past the safe amount costs only resonance in a fight
         # nobody can die in.
