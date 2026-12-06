@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -308,6 +308,29 @@ class GoalJournalViewSetTests(TestCase):
         assert "Public" in titles
         assert "Other Public" in titles
         assert "Private" not in titles
+
+    @tag("regression")
+    def test_public_journals_never_name_a_private_goal(self):
+        """Regression for #5381. A public entry about a private goal names no goal.
+
+        A second account reads the public list; the entry's text is public because its
+        writer chose that, but the goal it records progress on is private, so neither
+        the goal's id nor its title may reach the reader.
+        """
+        private_goal = CharacterGoalFactory(character=self.sheet, title="Poison the Duke")
+        GoalJournalFactory(
+            character=self.sheet, goal=private_goal, is_public=True, title="A quiet week"
+        )
+        self.client.force_authenticate(user=self.other_user)
+
+        response = self.client.get("/api/goals/journals/public/")
+
+        assert response.status_code == status.HTTP_200_OK
+        results = response.data.get("results", response.data)
+        assert [row["title"] for row in results] == ["A quiet week"]
+        assert "goal" not in results[0]
+        assert "goal_title" not in results[0]
+        assert "Poison the Duke" not in str(response.data)
 
     def test_public_journals_filter_by_character(self):
         """Public endpoint can filter by character_id."""

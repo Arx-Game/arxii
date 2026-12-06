@@ -19,6 +19,7 @@ from world.goals.serializers import (
     CharacterGoalUpdateSerializer,
     GoalJournalCreateSerializer,
     GoalJournalSerializer,
+    PublicGoalJournalSerializer,
 )
 from world.goals.services import get_goal_point_rules
 from world.secrets.entry_visibility import rumor_levels
@@ -219,7 +220,7 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
         """
         queryset = (
             GoalJournal.objects.filter(is_public=True)
-            .select_related("goal", "character")
+            .select_related("character")
             .order_by("-created_at")
         )
 
@@ -230,7 +231,7 @@ class GoalJournalViewSet(CharacterContextMixin, viewsets.ViewSet):
         paginator = JournalPagination()
         page = paginator.paginate_queryset(queryset, request)
         if page is not None:
-            serializer = GoalJournalSerializer(page, many=True)
+            serializer = PublicGoalJournalSerializer(page, many=True)
             return paginator.get_paginated_response(serializer.data)
 
-        return Response(GoalJournalSerializer(queryset, many=True).data)
+        return Response(PublicGoalJournalSerializer(queryset, many=True).data)

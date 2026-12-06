@@ -85,6 +85,20 @@ class GoalJournalSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "xp_awarded", "created_at"]
 
 
+class PublicGoalJournalSerializer(serializers.ModelSerializer):
+    """A public journal entry as another player reads it (#5381).
+
+    The entry's text is public because its writer chose that. The goal it records
+    progress on keeps its own visibility, so this serializer names no goal (neither id
+    nor title); the writer's own list uses ``GoalJournalSerializer``.
+    """
+
+    class Meta:
+        model = GoalJournal
+        fields = ["id", "title", "content", "is_public", "xp_awarded", "created_at"]
+        read_only_fields = fields
+
+
 class GoalJournalCreateSerializer(serializers.ModelSerializer):
     """
     Serializer for creating a new journal entry.
