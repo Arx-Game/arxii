@@ -8,21 +8,18 @@ and the damage level adds the terms as levels.
 
 Where each source reaches:
 
-- A committed pull reaches DAMAGE, TOUGHNESS and HEALING. The hit and defense rolls already count
-  a committed pull as flat points (``round_pull_bonus``, ``strike_pull_bonus``), so ATTACK and
-  DEFENSE do not read it again here.
+- A committed pull reaches ATTACK, DEFENSE, DAMAGE, TOUGHNESS and HEALING: it modifies everything
+  its thread would (#5424 ruling 25). The hit and defense rolls read it here as a level and turn
+  it into points at the holder's width (``pull_roll_points``), never as a second flat bonus.
 - Kindling and burned resonance reach DAMAGE and HEALING: they make a cast's own power greater.
 - A covenant vow's role and level bonuses reach the targets the bonus row is authored on
   (``COVENANT_LEVEL_TARGETS``), while the character is engaged, scaled by the gear blend.
 - A Charge reaches DAMAGE here. Its to-hit already rides the hit roll as points.
 
-Handoff to the damage level (Task 5) and to control and intensity (Task 10): three of these
-sources still reach a cast's power as points, through the damage budget, until that budget is
-retired. A sized INTENSITY_BUMP pull adds its points to ``eff_intensity``, a burned part's strain
-units go through ``strain_to_intensity`` into the same power, and the damage budget still adds
-the Charge's flat damage through ``_charge_effect`` (a sized Charge drops its flat base there, so
-only its modifiers remain). The damage level must replace those budget terms with these level
-terms and never add the two.
+The damage level (``world.combat.services.damage_level``) reads these terms and nothing else for
+a boost, so a pull, a burn and a Charge reach damage once: the damage budget and the
+``eff_intensity`` route they used to ride are retired. A burned part's strain units still go
+through ``strain_to_intensity`` into a cast's power until control and intensity become levels.
 
 Points become a level once. A pull's points and a burn's strain units turn into levels by
 dividing by the holder's level width (``points_as_levels``), with no curve of their own.
@@ -45,6 +42,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter, CombatPull
     from world.conditions.models import DamageType
     from world.magic.models import Resonance, Technique, Thread
+    from world.magic.types.pull import PullActionContext
     from world.magic.types.techniques import CastCheck
 
 #: The modifier target names whose covenant bonuses are level terms, and the combat target each
@@ -62,7 +60,13 @@ COVENANT_LEVEL_TARGETS: dict[str, str] = {
 
 #: The combat targets a committed pull's levels reach (see the module note).
 PULL_LEVEL_TARGETS: frozenset[str] = frozenset(
-    {LevelTarget.DAMAGE, LevelTarget.TOUGHNESS, LevelTarget.HEALING}
+    {
+        LevelTarget.ATTACK,
+        LevelTarget.DEFENSE,
+        LevelTarget.DAMAGE,
+        LevelTarget.TOUGHNESS,
+        LevelTarget.HEALING,
+    }
 )
 
 #: The pull effect kinds whose frozen points are a boost: a flat bonus and an intensity bump.
@@ -85,7 +89,9 @@ class LevelTermContext:
     the resonance the cast is worked in, the threads it pulls, what the cast's affinity check
     made the resonance worth, the live resolution context a kindling situation is read in, the
     cast's own check (a pull's traits are matched against it) and whether the action is a
-    Charge. All default to a plain action with none of them.
+    Charge. ``pull_use`` is the use a pull is matched against when it is not a cast (a Strike's
+    hit roll: the traits it rolls and the style's skill). All default to a plain action with
+    none of them.
     """
 
     encounter: CombatEncounter | None = None
@@ -98,6 +104,7 @@ class LevelTermContext:
     situation_ctx: object | None = None
     cast_check: CastCheck | None = None
     charge: bool = False
+    pull_use: PullActionContext | None = None
 
 
 def holder_level_of(sheet: CharacterSheet) -> int:
@@ -213,6 +220,26 @@ def _active_pulls(sheet: CharacterSheet, context: LevelTermContext) -> list[Comb
     return [pull for pull in pulls if pull.round_number == context.round_number]
 
 
+def _pull_use(pull: CombatPull, context: LevelTermContext) -> PullActionContext:
+    """The use a pull is matched against: the one the context names, else the cast of its
+    technique, else any use of the holder's (a pull declared on its own)."""
+    from world.combat.pull_helpers import (  # noqa: PLC0415
+        pull_action_context,
+        pull_alone_context,
+    )
+
+    if context.pull_use is not None:
+        return context.pull_use
+    if context.technique is not None:
+        return pull_action_context(
+            pull.participant,
+            encounter=pull.encounter,
+            technique_id=context.technique.pk,
+            cast_check=context.cast_check,
+        )
+    return pull_alone_context(pull.participant)
+
+
 def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> list[LevelTerm]:
     """One term for each pulled thread that reaches the use: that thread's boost in levels.
 
@@ -222,11 +249,7 @@ def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> lis
     at the holder's level width. A pull reaches the use by the same test its hit roll used
     (``_effect_reaches`` over the use's action context).
     """
-    from world.combat.pull_helpers import (  # noqa: PLC0415
-        _effect_reaches,
-        pull_action_context,
-        pull_alone_context,
-    )
+    from world.combat.pull_helpers import _effect_reaches  # noqa: PLC0415
 
     pulls = [
         pull
@@ -240,16 +263,7 @@ def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> lis
     holder_level = holder_level_of(sheet)
     terms: list[LevelTerm] = []
     for pull in pulls:
-        participant = pull.participant
-        if context.technique is not None:
-            use = pull_action_context(
-                participant,
-                encounter=pull.encounter,
-                technique_id=context.technique.pk,
-                cast_check=context.cast_check,
-            )
-        else:
-            use = pull_alone_context(participant)
+        use = _pull_use(pull, context)
         best_by_source: dict[object, tuple[str, int]] = {}
         for eff in pull.resolved_effects_cached:
             if eff.kind not in _BOOST_KINDS or not eff.scaled_value:

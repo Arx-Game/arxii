@@ -29,6 +29,7 @@ resolution to this helper so the logic lives in exactly one place.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
 
 from world.checks.services import difficulty_points
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
         CombatPullResolvedEffect,
     )
     from world.covenants.perks.context import SituationContext
+    from world.magic.models import Technique
     from world.magic.types.burn import BurnResult
     from world.magic.types.magic_skills import CastCheck
     from world.magic.types.pull import (
@@ -286,7 +288,7 @@ def pull_action_context(
         participant=participant,
         involved_techniques=(technique_id,),
         involved_objects=involved_rooms(participant.character_sheet.character.db_location_id),
-        involved_traits=_with_style_skill(
+        involved_traits=with_style_skill(
             participant.character_sheet, cast_involved_trait_ids(cast_check)
         ),
         target=target,
@@ -328,7 +330,7 @@ def pull_alone_context(participant: CombatParticipant) -> PullActionContext:
         participant=participant,
         involved_techniques=tuple(technique_ids),
         involved_objects=involved_rooms(character.db_location_id),
-        involved_traits=_with_style_skill(sheet, tuple(sorted(trait_ids))),
+        involved_traits=with_style_skill(sheet, tuple(sorted(trait_ids))),
     )
 
 
@@ -368,14 +370,13 @@ def round_pull_bonus(
 
 
 def strike_pull_bonus(participant: CombatParticipant, *, check_type: CheckType) -> int:
-    """What this round's committed pulls add as a flat bonus to a Strike's hit roll (#5424).
+    """What this round's committed pulls add to a Strike's hit roll, as points (#5424).
 
     A Strike names no technique, so its use is what it rolls: the traits of ``check_type``
     and the combat style's skill while it counts, in her room. A pull reaches it by the same
     test as a cast's: the effect's source thread is in that action, and a vow thread is in
-    every action while the vow is engaged.
+    every action while the vow is engaged. The pulls are level terms (``pull_roll_points``).
     """
-    from world.magic.constants import EffectKind  # noqa: PLC0415
     from world.magic.services.magic_skills import involved_trait_ids  # noqa: PLC0415
     from world.magic.types.pull import (  # noqa: PLC0415
         PullActionContext as _PullActionContext,
@@ -383,18 +384,53 @@ def strike_pull_bonus(participant: CombatParticipant, *, check_type: CheckType) 
     )
 
     sheet = participant.character_sheet
+    use = _PullActionContext(
+        combat_encounter=participant.encounter,
+        participant=participant,
+        involved_objects=involved_rooms(sheet.character.db_location_id),
+        involved_traits=with_style_skill(sheet, involved_trait_ids(check_type, ())),
+        check_type=check_type,
+    )
+    return pull_roll_points(participant, use=use)
 
-    def strike_context() -> PullActionContext:
-        return _PullActionContext(
-            combat_encounter=participant.encounter,
-            participant=participant,
-            involved_objects=involved_rooms(sheet.character.db_location_id),
-            involved_traits=_with_style_skill(sheet, involved_trait_ids(check_type, ())),
-            check_type=check_type,
-        )
 
-    return _committed_pull_bonus(
-        participant, kind=EffectKind.FLAT_BONUS, use_context=strike_context
+def pull_roll_points(
+    participant: CombatParticipant,
+    *,
+    use: PullActionContext | None = None,
+    technique: Technique | None = None,
+    cast_check: CastCheck | None = None,
+) -> int:
+    """What this round's committed pulls add to one roll, as points at the holder's width.
+
+    A pull is a level term on the roll's own target (#5424, ruling 25): the terms are read
+    once (``pull_level_terms``: one boost per pulled thread, never the sum of its tiers) and
+    become points here, where the roll counts them, so the roll never adds a second flat bonus.
+    The use is ``use`` when given, else the cast of ``technique`` (``cast_check``).
+    """
+    from world.checks.levels import levels_to_points  # noqa: PLC0415
+    from world.mechanics.level_terms import (  # noqa: PLC0415
+        LevelTermContext,
+        holder_level_of,
+        pull_level_terms,
+    )
+
+    sheet = participant.character_sheet
+    if not sheet.character.combat_pulls.active_for_encounter(participant.encounter):
+        return 0
+    terms = pull_level_terms(
+        sheet,
+        context=LevelTermContext(
+            encounter=participant.encounter,
+            technique=technique,
+            cast_check=cast_check,
+            pull_use=use,
+        ),
+    )
+    if not terms:
+        return 0
+    return levels_to_points(
+        sum((term.levels for term in terms), Decimal(0)), holder_level=holder_level_of(sheet)
     )
 
 
@@ -615,7 +651,7 @@ def _pull_committed_this_round(participant: CombatParticipant, encounter: Combat
     ).exists()
 
 
-def _with_style_skill(sheet: CharacterSheet, trait_ids: tuple[int, ...]) -> tuple[int, ...]:
+def with_style_skill(sheet: CharacterSheet, trait_ids: tuple[int, ...]) -> tuple[int, ...]:
     """``trait_ids`` plus the combat style skill's trait when it counts on this cast (#4884).
 
     The hit roll adds the style skill while the weapon in hand (none: no weapon test) and

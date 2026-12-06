@@ -836,6 +836,28 @@ def _situational_perk_check_bonus(
     return sum_potency_scaled_magnitudes(scoped)
 
 
+def floor_check_outcome(result: CheckResult, floor_success_level: int) -> CheckResult:
+    """Raise a result that rolled below ``floor_success_level`` to the lowest outcome at it (#5424).
+
+    Only the outcome changes; the points stay as rolled, so everything that reads ``outcome``
+    sees the floored result. A result already at or above the floor, and a floor no outcome
+    reaches, come back unchanged. An Ultimate's cast roll floors at the lowest success, and the
+    impact roll of a landed attack floors under the attack's grade.
+    """
+    import dataclasses  # noqa: PLC0415
+
+    if result.outcome is not None and result.outcome.success_level >= floor_success_level:
+        return result
+    floor = (
+        CheckOutcome.objects.filter(success_level__gte=floor_success_level)
+        .order_by("success_level")
+        .first()
+    )
+    if floor is None:
+        return result
+    return dataclasses.replace(result, outcome=floor)
+
+
 def _guarantee_floor(
     perk: "VowSituationalPerk",
     *,

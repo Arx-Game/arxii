@@ -20,20 +20,15 @@ def _sum_active_flat_bonuses(
     technique: Technique,
     cast_check: CastCheck | None,
 ) -> int:
-    """This round's committed FLAT_BONUS pull effects that relate to one use of ``technique``.
+    """What this round's committed pulls add, as points, to one use of ``technique`` (#5424).
 
-    A pull's bonus reaches only the uses its threads relate to (#5066): see
-    ``round_pull_bonus``, which matches each effect's thread against this use by the
-    test that decided what could be pulled.
+    A pull's boost reaches only the uses its threads relate to (#5066): the pull terms are
+    matched against this use by the test that decided what could be pulled, and read as level
+    terms at the holder's width (``pull_roll_points``).
     """
-    from world.combat.pull_helpers import round_pull_bonus  # noqa: PLC0415
+    from world.combat.pull_helpers import pull_roll_points  # noqa: PLC0415
 
-    return round_pull_bonus(
-        participant,
-        kind=EffectKind.FLAT_BONUS,
-        technique_id=technique.pk,
-        cast_check=cast_check,
-    )
+    return pull_roll_points(participant, technique=technique, cast_check=cast_check)
 
 
 def compute_intensity_for_clash(

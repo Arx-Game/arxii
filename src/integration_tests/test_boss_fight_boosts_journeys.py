@@ -93,10 +93,13 @@ class BoostVariations(BossFightScenarioCase):
         self.assertEqual(len(damage), 1, damage)
         self.assertGreaterEqual(damage[0].levels, Decimal("0.8"))
         self.assertLessEqual(damage[0].levels, Decimal("1.2"))
-        for target in (LevelTarget.TOUGHNESS, LevelTarget.HEALING):
+        for target in (
+            LevelTarget.ATTACK,
+            LevelTarget.DEFENSE,
+            LevelTarget.TOUGHNESS,
+            LevelTarget.HEALING,
+        ):
             self.assertEqual(self.total(caster, target), damage[0].levels)
-        for target in (LevelTarget.ATTACK, LevelTarget.DEFENSE):
-            self.assertEqual(self.levels(caster, target), [])
 
     # -- no threads, no covenant ---------------------------------------------------
 

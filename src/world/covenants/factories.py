@@ -7,6 +7,7 @@ import factory
 from factory import django as factory_django
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import ModifierSize
 from world.covenants.constants import (
     FOCUS_PICK_LIMIT_FREQUENCY_FULL,
     MENTOR_BOND_ADJACENCY_OFFSET,
@@ -582,7 +583,10 @@ def seed_resonance_subrole_slice(
         # At least one CovenantRoleBonus row per sub-role (idempotent via
         # django_get_or_create on (covenant_role, modifier_target)).
         modifier_target = ModifierTargetFactory()
-        CovenantRoleBonusFactory(covenant_role=subrole, modifier_target=modifier_target)
+        # The seeded role bonus is a Large share of a level (#5424), a placeholder for staff.
+        CovenantRoleBonusFactory(
+            covenant_role=subrole, modifier_target=modifier_target, size=ModifierSize.LARGE
+        )
 
         subroles.append(subrole)
 
@@ -965,7 +969,8 @@ def wire_covenant_level_bonus_catalog() -> CovenantLevelBonus:
 
     config, _ = CovenantLevelBonus.objects.get_or_create(
         modifier_target=target,
-        defaults={"bonus_per_level": 1},
+        # TODO(5424-copy): placeholder size, staff tune the real one.
+        defaults={"bonus_per_level": 1, "size": ModifierSize.MODERATE},
     )
     return config
 
