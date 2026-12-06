@@ -9,16 +9,27 @@ from __future__ import annotations
 
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.factories import ActionTemplateFactory, ConsequencePoolFactory
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
 from world.checks.constants import ModifierSize
+from world.checks.factories import CheckTypeFactory
 from world.checks.levels import level_share
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.constants import BreakContributionKind
-from world.combat.models import BreakBarContribution, CombatOpponent
+from world.combat.models import BreakBarContribution, CombatOpponent, CombatOpponentAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.npc.offense_climb import offense_climb_levels
+from world.conditions.constants import Allegiance
+from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
 from world.fatigue.constants import EffortLevel
+from world.magic.factories import (
+    CharacterTechniqueFactory,
+    EffectTypeFactory,
+    GiftFactory,
+    TechniqueFactory,
+)
 from world.magic.models import CharacterTechnique, Technique
+from world.magic.models.techniques import TechniqueAppliedCondition
 from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.models import CheckOutcome
 
@@ -130,3 +141,62 @@ class ComboBossVariations(BossFightScenarioCase):
             self.resolve_with("Failure")
 
         self.assertEqual(climbed, [0, step, step * 2])
+
+    # -- a hold on a boss ------------------------------------------------------
+
+    def lock_technique(self, character) -> Technique:
+        """A technique the character knows that puts a clash lock on its target."""
+        technique = TechniqueFactory(
+            gift=GiftFactory(),
+            effect_type=EffectTypeFactory(name="Scenario Lock Effect", base_power=10),
+            action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
+            clash_resolution_pool=ConsequencePoolFactory(),
+        )
+        lock = ConditionTemplateFactory(
+            name="<placeholder> Scenario Lock", is_clash_lock=True, clash_lock_strength=10
+        )
+        TechniqueAppliedCondition.objects.create(technique=technique, condition=lock)
+        CharacterTechniqueFactory(character=character.sheet_data, technique=technique)
+        return technique
+
+    def test_hold_keeps_window_open_and_stops_attack(self) -> None:
+        """A hold on the boss in its window keeps the window open and the boss plans no
+        attack that round.
+
+        The boss stands in an open window of three rounds and attacks with one big blow. In
+        round 1 the caster holds it with a lock technique: the boss still attacks, because
+        nothing held it when it planned, and the window counts down. In round 2 the hold is
+        up: the window does not count down and the boss plans nothing.
+        """
+        ConditionTemplateFactory(
+            name="<placeholder> Scenario Calm",
+            sets_allegiance=Allegiance.NEUTRAL,
+            category=ConditionCategoryFactory(
+                name="<placeholder> Scenario Calm Category", alters_behavior=True
+            ),
+        )
+        boss = self.boss()
+        boss.vulnerability_rounds_remaining = 3
+        boss.threat_pool = self.threat("blow").pool
+        boss.save(update_fields=["vulnerability_rounds_remaining", "threat_pool"])
+        caster = self.caster()
+        technique = self.lock_technique(caster)
+
+        self.next_round()
+        self.declare_technique(caster, technique, boss)
+        self.resolve_with("Success")
+
+        self.assertTrue(
+            CombatOpponentAction.objects.filter(opponent_id=self.boss_pk, round_number=1).exists(),
+            "The boss, not yet held, attacked in round 1.",
+        )
+        self.assertEqual(self.boss().vulnerability_rounds_remaining, 2)
+
+        self.next_round()
+        self.resolve_with("Success")
+
+        self.assertEqual(self.boss().vulnerability_rounds_remaining, 2, "The held window ran down.")
+        self.assertFalse(
+            CombatOpponentAction.objects.filter(opponent_id=self.boss_pk, round_number=2).exists(),
+            "The held boss attacked.",
+        )
