@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from core.table_cache import cached_table_rows
-from world.checks.constants import ModifierLane
+from world.checks.constants import ModifierLane, step_up
 from world.checks.exceptions import ModifierConfigError
 from world.checks.modifier_models import (
     LevelTier,
@@ -146,12 +146,13 @@ class ValueTable:
     def vow_step(self, authored_value: int, level: int, size: int, tenths: int) -> int:
         """A vow's size step on a ``size`` modifier at the vow thread's ``level`` (#4747).
 
-        (fraction(size + 1) - fraction(size)) x width(level) x tenths / 10, rounded half up
-        and signed like the authored value, so a debuff's step is a further penalty. Read
+        (fraction(step_up(size)) - fraction(size)) x width(level) x tenths / 10, rounded half
+        up and signed like the authored value, so a debuff's step is a further penalty. Read
         from the fractions and the width alone, so an override row never changes it. 0 when
-        either size has no fraction or the authored value is 0.
+        either size has no fraction, the size is the top anchor, or the authored value is 0.
         """
-        stepped = self.fractions.get(size + 1)
+        next_size = step_up(size)
+        stepped = self.fractions.get(next_size) if next_size is not None else None
         base = self.fractions.get(size)
         if stepped is None or base is None or authored_value == 0:
             return 0

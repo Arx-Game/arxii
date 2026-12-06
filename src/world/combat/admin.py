@@ -36,10 +36,14 @@ from world.combat.models import (
     EscalationCurve,
     FleeConfig,
     FleeTierModifier,
+    ImpactGradeShare,
+    MitigationByGap,
     MovementConfig,
     NpcTacticsConfig,
     OpponentTierTemplate,
     PendingSelection,
+    ResistanceProfile,
+    ResistanceProfileEntry,
     RiskScalingModifier,
     SocialManeuverConfig,
     SpectacleConfig,
@@ -113,7 +117,14 @@ class BreakBarContributionInline(admin.TabularInline):
 
 @admin.register(CombatOpponent)
 class CombatOpponentAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["objectdb", "persona", "voice_persona", "summoned_by", "reinforces"]
+    autocomplete_fields = [
+        "objectdb",
+        "persona",
+        "voice_persona",
+        "summoned_by",
+        "reinforces",
+        "resistance_profile",
+    ]
     search_fields = ["name"]
     list_display = [
         "name",
@@ -167,6 +178,8 @@ class ThreatPoolEntryAdmin(admin.ModelAdmin):
         "pool",
         "attack_category",
         "base_damage",
+        "attack_size",
+        "attack_shape",
         "taunt_potency",
         "defense_check_type",
         "weight",
@@ -179,6 +192,7 @@ class ThreatPoolEntryAdmin(admin.ModelAdmin):
         "target_selection",
         "defense_check_type",
         "covers_place",
+        "attack_shape",
     ]
 
 
@@ -244,8 +258,9 @@ class ComboDefinitionAdmin(admin.ModelAdmin):
         "minimum_probing",
         "discovery_achievement",
     ]
-    list_filter = ["hidden", "bypass_soak"]
+    list_filter = ["hidden", "bypass_soak", "is_finisher"]
     search_fields = ["name", "slug"]
+    autocomplete_fields = ["required_progress_condition"]
     prepopulated_fields = {"slug": ("name",)}
     inlines = [ComboSlotInline]
 
@@ -586,6 +601,7 @@ class CreatureTemplateAdmin(admin.ModelAdmin):
     list_display = ("name", "tier", "threat_pool", "tactics", "speed_hops", "traversal")
     list_filter = ("tier", "tactics", "traversal")
     search_fields = ("name",)
+    autocomplete_fields = ("resistance_profile",)
     # Drives, cause and faction rules are authored on the Standoff Profile Builder
     # (#4354), opened from this page's "Open the Standoff Profile Builder" tool.
     inlines = [CreaturePhaseTemplateInline, CreaturePrimumInline]
@@ -894,3 +910,34 @@ class SpectacleRecordAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: object) -> bool:  # noqa: ARG002
         return False
+
+
+@admin.register(ImpactGradeShare)
+class ImpactGradeShareAdmin(admin.ModelAdmin):
+    """The share of a level an impact roll's success level adds to the damage level (#5424)."""
+
+    list_display = ["success_level", "share"]
+    list_editable = ["share"]
+
+
+@admin.register(MitigationByGap)
+class MitigationByGapAdmin(admin.ModelAdmin):
+    """The percent of a hit mitigation takes off at each toughness-to-damage gap (#5424)."""
+
+    list_display = ["gap", "percent"]
+    list_editable = ["percent"]
+
+
+class ResistanceProfileEntryInline(admin.TabularInline):
+    model = ResistanceProfileEntry
+    extra = 1
+    autocomplete_fields = ["damage_type"]
+
+
+@admin.register(ResistanceProfile)
+class ResistanceProfileAdmin(admin.ModelAdmin):
+    """Levels a creature adds to its toughness per damage type, shared by many (#5424)."""
+
+    list_display = ["name"]
+    search_fields = ["name"]
+    inlines = [ResistanceProfileEntryInline]

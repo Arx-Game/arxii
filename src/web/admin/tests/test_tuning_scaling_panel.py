@@ -21,7 +21,7 @@ from evennia.accounts.models import AccountDB
 from core.table_cache import forget_table_reads
 from web.admin.tuning import scaling_settings
 from web.admin.tuning.scaling_settings import PATH_CHANGE_LEVELS, build_scaling_settings_panel
-from world.checks.constants import ModifierLane
+from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.modifier_models import LevelTier, ModifierLevelBaseline, ModifierSizeFraction
 from world.checks.scale_config import CheckScaleConfig
 from world.checks.services import difficulty_points, level_points
@@ -132,7 +132,7 @@ class ScalingPanelReaderTests(TestCase):
             "level 3: +0 · level 6: +24 · level 11: +24 · level 16: +24 "
             "· level 21: +24 · level 26: +24",
         )
-        self.assertTrue(values["Buff sizes on rolls"].startswith("Minor 0.125 · Moderate 0.25"))
+        self.assertTrue(values["Buff sizes on rolls"].startswith("Trace 0.01 · Tiny 0.03"))
         self.assertEqual(values["Value overrides"], "0 rows")
         self.assertEqual(values["Development cost"], "start 1 · base 100 · growth 150%")
 
@@ -180,7 +180,7 @@ class ScalingPanelReaderTests(TestCase):
     def test_buff_sizes_are_points_at_the_path_levels(self) -> None:
         (rolls,) = self.panel.rolls.rows
         self.assertEqual(rolls.label, "At any level")
-        self.assertEqual(rolls.points, (1, 2, 4, 6, 8))
+        self.assertEqual(rolls.points, (1, 1, 1, 1, 1, 2, 3, 4, 6, 8, 12, 16, 24))
         self.assertEqual(
             [table.title for table in self.panel.buff_tables],
             ["Stats", "To-hit", "Damage", "Protection"],
@@ -220,7 +220,7 @@ class ScalingPanelEmptyDatabaseTests(TestCase):
         )
         panel = build_scaling_settings_panel()
         self.assertTrue(all(cell.value is None for cell in _row(panel, "One level").cells))
-        self.assertEqual(panel.rolls.rows[0].points, (None, None, None, None, None))
+        self.assertEqual(panel.rolls.rows[0].points, (None,) * len(ModifierSize))
 
 
 class ScalingPanelQueryCountTests(TestCase):

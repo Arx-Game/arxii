@@ -23,7 +23,11 @@ from actions.constants import ActionCategory, ActionTargetType
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.achievements.models import DiscoverableContent
-from world.checks.constants import ModifierSize
+from world.checks.constants import (
+    VOW_ONLY_SIZE_REFUSAL,
+    ModifierSize,
+    is_vow_only_size,
+)
 from world.contributors.models import CreditedContent
 from world.covenants.constants import RoleArchetype
 from world.locations.constants import STAT_CLAMPS, StatKey
@@ -677,7 +681,8 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
             "How much this technique adds to the hit roll of the Strike it is cast into "
             "(#5026), valued from the to-hit table at the level the technique roll reaches. "
             "Only a weapon technique (a damage profile that uses the equipped weapon) is "
-            "cast into a Strike. Blank: it adds nothing to hit. Paramount cannot be authored."
+            "cast into a Strike. Blank: it adds nothing to hit. Sizes above Major cannot be "
+            "authored."
         ),
     )
     description = models.TextField(
@@ -742,6 +747,17 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
         help_text=(
             "Per-round incremental-feedback pool for clashes opened by this technique. "
             "Null when no per-round feedback is authored."
+        ),
+    )
+    crit_pool = models.ForeignKey(
+        "arxii.ConsequencePool",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="crit_techniques",
+        help_text=(
+            "Consequences fired when this technique's impact roll is a critical success "
+            "(#5424). Blank: none."
         ),
     )
 
@@ -852,10 +868,8 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
             raise ValidationError({"reach_hops": msg})
         validate_outcome_narration(self.hit_narration, "hit_narration")
         validate_outcome_narration(self.miss_narration, "miss_narration")
-        if self.strike_to_hit_size == ModifierSize.PARAMOUNT:
-            raise ValidationError(
-                {"strike_to_hit_size": "Paramount is reached only through a vow's size step."}
-            )
+        if is_vow_only_size(self.strike_to_hit_size):
+            raise ValidationError({"strike_to_hit_size": VOW_ONLY_SIZE_REFUSAL})
         if self.is_ultimate and self.pk:
             in_pool = (
                 self.granted_by_path_gifts.exists()
@@ -1801,8 +1815,8 @@ class TechniqueAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
         help_text=(
             "How big this buff or debuff is for the level its cast resolves to (#4594). "
             "A technique that only buffs is Large; one that also does something else is "
-            "Minor or Moderate; narrow use is one step higher, up to Exceptional. Blank "
-            "keeps the condition's flat authored check modifiers. Paramount is reached "
+            "Minor or Moderate; narrow use is one step higher, up to Major. Blank "
+            "keeps the condition's flat authored check modifiers. Sizes above Major are reached "
             "only through a vow and cannot be authored here."
         ),
     )
@@ -1837,9 +1851,9 @@ class TechniqueAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
         return f"{self.technique.name} → {self.condition.name} ({self.target_kind})"
 
     def clean(self) -> None:
-        """Refuse Paramount, and a Fortified condition.
+        """Refuse a size above Major, and a Fortified condition.
 
-        Only a vow's size step reaches Paramount (#4551 section 5.3). Fortified is earned
+        Only a vow's size step reaches a size above Major (#4551 section 5.3). Fortified is earned
         one level at a time, so no technique grants it (#3771).
         """
         super().clean()
@@ -1854,10 +1868,8 @@ class TechniqueAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
             ).exists()
         ):
             raise ValidationError({"condition": "A technique cannot grant a Fortified condition."})
-        if self.modifier_size == ModifierSize.PARAMOUNT:
-            raise ValidationError(
-                {"modifier_size": "Paramount is reached only through a vow's size step."}
-            )
+        if is_vow_only_size(self.modifier_size):
+            raise ValidationError({"modifier_size": VOW_ONLY_SIZE_REFUSAL})
 
 
 def validate_inert_removal_knobs(row: AbstractAppliedCondition) -> None:
@@ -2056,6 +2068,15 @@ class TechniqueDamageProfile(NaturalKeyMixin, AbstractDamageProfile):
         Technique,
         on_delete=models.CASCADE,
         related_name="damage_profiles",
+    )
+    damage_size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this damage is, as a share of a level at the technique's level (#5424). "
+            "Blank keeps the base damage columns."
+        ),
     )
 
     objects = NaturalKeyManager()

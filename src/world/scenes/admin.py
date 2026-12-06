@@ -67,7 +67,7 @@ class SceneCheckModifierInline(admin.TabularInline):
     """The scene's surroundings modifiers (#4638): staff author a level and a size here.
 
     With both set, a surroundings modifier reads the check value table at that level and
-    size; blank keeps the flat value. ``SceneCheckModifier.clean`` refuses Paramount and a
+    size; blank keeps the flat value. ``SceneCheckModifier.clean`` refuses a size above Major and a
     level or size without the other.
     """
 

@@ -150,7 +150,7 @@ def tuning_checks_fragment(request: HttpRequest) -> HttpResponse:
     pile_size = _clamp(
         _int_query_param(request, "pile_size", _DEFAULT_PILE_SIZE),
         ModifierSize.MINOR,
-        ModifierSize.PARAMOUNT,
+        ModifierSize.MASSIVE,
     )
     pile_count = _clamp(
         _int_query_param(request, "pile_count", _DEFAULT_PILE_COUNT), 1, _MAX_PILE_COUNT

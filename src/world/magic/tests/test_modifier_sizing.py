@@ -269,11 +269,11 @@ class SizeCheckTests(TestCase):
 
         self.assertEqual(applied_condition_size_warnings(technique), [])
 
-    def test_paramount_cannot_be_authored(self) -> None:
+    def test_a_size_above_major_cannot_be_authored(self) -> None:
         row = TechniqueAppliedConditionFactory.build(
             technique=TechniqueFactory(damage_profile=False),
             condition=self.buff,
-            modifier_size=ModifierSize.PARAMOUNT,
+            modifier_size=ModifierSize.FULL,
         )
 
         with self.assertRaises(ValidationError):

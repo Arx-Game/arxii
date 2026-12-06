@@ -267,6 +267,7 @@ class ConsequenceAdmin(admin.ModelAdmin):
         "can_kill",
         "spin_the_wheel",
         "deliberately_free",
+        "death_check_difficulty_level",
     ]
     list_filter = [
         ("character_loss", _titled_boolean_filter(CAN_KILL_LABEL)),

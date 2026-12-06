@@ -34,7 +34,12 @@ from django.test import RequestFactory
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from web.admin.tuning.required_content import collect_required_content
-from world.checks.constants import ModifierLane, ModifierSize, ModifierSourceKind
+from world.checks.constants import (
+    VOW_ONLY_SIZE_REFUSAL,
+    ModifierLane,
+    ModifierSize,
+    ModifierSourceKind,
+)
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.modifier_models import ModifierSizeFraction, ModifierValue
 from world.checks.modifier_values import load_value_table
@@ -297,7 +302,7 @@ class StaffTuneWornItems(JourneyCase):
         body = self.client.get(f"/admin/arxii/itemtemplate/{template.pk}/change/").content
         # The inline opens with no rows (#5041); "Add another" copies its empty-form row.
         self.assertIn(b"check_modifiers-__prefix__-modifier_size", body)
-        self.assertIn(b"Exceptional", body)
+        self.assertIn(b"Major", body)
 
         # The admin's own inline formset, bound to what the page posts: Paramount is refused.
         request = RequestFactory().post("/")
@@ -310,15 +315,15 @@ class StaffTuneWornItems(JourneyCase):
             f"{prefix}-INITIAL_FORMS": "0",
             f"{prefix}-0-check_type": str(self.shadowing.pk),
             f"{prefix}-0-modifier_value": "5",
-            f"{prefix}-0-modifier_size": str(ModifierSize.PARAMOUNT),
+            f"{prefix}-0-modifier_size": str(ModifierSize.FULL),
         }
         refused = formset_class(posted, instance=template, prefix=prefix)
         self.assertFalse(refused.is_valid())
         self.assertIn(
-            "Paramount is reached only through a vow's size step.",
+            VOW_ONLY_SIZE_REFUSAL,
             refused.forms[0].errors["modifier_size"],
         )
-        posted[f"{prefix}-0-modifier_size"] = str(ModifierSize.EXCEPTIONAL)
+        posted[f"{prefix}-0-modifier_size"] = str(ModifierSize.MAJOR)
         accepted = formset_class(posted, instance=template, prefix=prefix)
         self.assertTrue(accepted.is_valid(), accepted.errors)
 

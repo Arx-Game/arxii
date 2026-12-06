@@ -223,6 +223,7 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         "has_progression",
         "can_be_dispelled",
         "display_priority",
+        "barrier_refill_percent",
     ]
     list_filter = [
         "category",

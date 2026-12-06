@@ -3224,7 +3224,7 @@ def _vow_step_value(
 ) -> int:
     """The caster's vow size step on one of ``instance``'s sized modifiers, or 0 (#4747).
 
-    (fraction(size + 1) - fraction(size)) x width(L) x tenths / 10 at the stored
+    (fraction(the next size up) - fraction(size)) x width(L) x tenths / 10 at the stored
     ``modifier_vow_level`` L and ``modifier_vow_tenths`` (``ValueTable.vow_step``), rounded
     half up and signed like the authored value, so a debuff's step is a further penalty.
     0 when the instance has no step or the lane lacks either size's fraction. Read from

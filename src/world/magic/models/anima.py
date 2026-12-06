@@ -6,11 +6,14 @@ The personalized recovery ritual is now modelled as a Ritual row with
 execution_kind=SCENE_ACTION and a RitualCheckConfig sidecar.
 """
 
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.magic.constants import AnimaRitualEndorsement
 
 
@@ -274,3 +277,33 @@ class AnimaConfig(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{type(self).__name__}"
+
+
+class AnimaCostMultiplier(NaturalKeyMixin, SharedMemoryModel):
+    """The multiplier on a technique's base anima cost for one control-to-intensity gap (#5424).
+
+    The gap is the technique's intensity level minus the caster's control level. One row per
+    gap. A multiplier of 0 is allowed: very high control makes the cast free.
+    """
+
+    gap = models.SmallIntegerField(
+        unique=True,
+        help_text="Intensity level minus control level.",
+    )
+    multiplier = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal(0))],
+        help_text="What the technique's base anima cost is multiplied by at this gap.",
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["gap"]
+
+    class Meta:
+        ordering = ["gap"]
+
+    def __str__(self) -> str:
+        return f"Gap {self.gap}: x{self.multiplier}"

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 
-from world.checks.constants import ModifierSize
+from world.checks.constants import ModifierSize, step_up
 from world.checks.types import round_half_up
 from world.conditions.models import ConditionCheckModifier, ConditionModifierEffect
 from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
@@ -198,8 +198,8 @@ def _expected_size_ceiling(row: TechniqueAppliedCondition, effect_count: int) ->
     """The largest size the size budget allows ``row`` (#4551 section 5.3, item 4)."""
     ceiling = ModifierSize.LARGE if effect_count <= 1 else ModifierSize.MODERATE
     if row.narrow_use:
-        ceiling += 1
-    return min(ceiling, ModifierSize.EXCEPTIONAL)
+        ceiling = step_up(ceiling) or ceiling
+    return min(ceiling, ModifierSize.MAJOR)
 
 
 def _size_budget_warning(
@@ -232,7 +232,7 @@ def applied_condition_size_warnings(technique: Technique) -> list[str]:
 
     The size budget: a technique that only buffs puts its whole budget into the buff,
     so the buff is Large; one that does something else as well splits it, so the buff
-    is Minor or Moderate; narrow use pays for one step more, up to Exceptional. A
+    is Minor or Moderate; narrow use pays for one step more, up to Major. A
     warning, never a refusal: staff may have a reason. A sized row whose condition
     changes no check and no stat (#4726: a stat target is valued from the stat lane)
     also warns, since the size has nothing to act on yet.

@@ -63,6 +63,7 @@ from world.magic.models import (
     Affinity,
     AffinityInteraction,
     AnimaConfig,
+    AnimaCostMultiplier,
     AnimaRitualBudgetAward,
     AnimaRitualPerformance,
     AnimaRitualResonanceAward,
@@ -1017,7 +1018,7 @@ class TechniqueAdmin(admin.ModelAdmin):
     filter_horizontal = ["restrictions", "target_prerequisites", "properties"]
     search_fields = ["name", "description"]
     readonly_fields = ["get_tier", "get_effect_summary", "get_carried_property"]
-    autocomplete_fields = ["creator", "effect_type", "gift", "skill"]
+    autocomplete_fields = ["creator", "effect_type", "gift", "skill", "crit_pool"]
     list_select_related = ["gift", "effect_type"]
     inlines = [
         TechniqueAppliedConditionInline,
@@ -2423,6 +2424,7 @@ class ThreadPullEffectAdmin(admin.ModelAdmin):
         "tier",
         "min_thread_level",
         "effect_kind",
+        "size",
     ]
     list_filter = ["target_kind", "tier", "effect_kind"]
     search_fields = ["resonance__name", "narrative_snippet"]
@@ -3540,6 +3542,15 @@ class AudereMajoraThresholdAdmin(admin.ModelAdmin):
 
             kwargs["queryset"] = soulfray_stages()
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+@admin.register(AnimaCostMultiplier)
+class AnimaCostMultiplierAdmin(admin.ModelAdmin):
+    """What a technique's base anima cost is multiplied by at each intensity-over-control gap
+    (#5424)."""
+
+    list_display = ["gap", "multiplier"]
+    list_editable = ["multiplier"]
 
 
 @admin.register(AnimaConfig)

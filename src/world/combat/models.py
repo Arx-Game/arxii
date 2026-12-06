@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from world.combat.types import MovementProfile
     from world.companions.models import CompanionOrder
 
-from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.combat.constants import (
     BASH_ROUNDS_LIMIT,
@@ -48,6 +48,7 @@ from world.combat.constants import (
     SCALING_CONFIG_PER_EXTRA_MEMBER_PCT,
     UNANSWERED_HIT_MORALE,
     ActionCategory,
+    AttackShape,
     BreakContributionKind,
     CauseKind,
     ClashActionSlot,
@@ -494,6 +495,23 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         choices=ActionCategory.choices,
     )
     base_damage = models.PositiveIntegerField(default=0)
+    attack_size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How strong this attack is, as a share of a level at the opponent's level (#5424). "
+            "Blank keeps the base damage."
+        ),
+    )
+    attack_shape = models.CharField(
+        max_length=10,
+        choices=AttackShape.choices,
+        blank=True,
+        help_text=(
+            "A swarm lands many small hits and a blow lands one big one (#5424). Blank: no shape."
+        ),
+    )
     damage_type = models.ForeignKey(
         "arxii.DamageType",
         on_delete=models.PROTECT,
@@ -782,6 +800,17 @@ class CombatOpponent(EncounterPayloadRowMixin, SharedMemoryModel):
             "The bestiary template this opponent was spawned from (#2665). "
             "Stamped in spawn_from_creature_template so the weakness-reading "
             "rider can look up the boss's WeaknessPoolEntry rows."
+        ),
+    )
+    resistance_profile = models.ForeignKey(
+        "arxii.ResistanceProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="opponents",
+        help_text=(
+            "The levels this opponent adds to its toughness per damage type (#5424). Copied "
+            "from the creature template at spawn."
         ),
     )
     primum_harvested_at = models.DateTimeField(
@@ -1352,6 +1381,29 @@ class ComboDefinition(DiscoverableContent, SharedMemoryModel):
             "Clash-window gate: the target must have an active instance of this condition "
             "for the combo to be available. Null means no window condition is required."
         ),
+    )
+
+    # === Finisher fields (#5424) ===
+    is_finisher = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="When True, this combo ends a build-up that spans rounds (#5424).",
+    )
+    required_progress_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="finisher_combos",
+        help_text=(
+            "The build-up condition the target must carry for this finisher to be "
+            "available (#5424). Blank means no build-up is required."
+        ),
+    )
+    required_progress_stage = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="The stage the build-up condition must have reached (#5424). Blank: any.",
     )
 
     def clean(self) -> None:
@@ -3692,6 +3744,14 @@ class CreatureTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "through the air, over any wall that does not block flight."
         ),
     )
+    resistance_profile = models.ForeignKey(
+        "arxii.ResistanceProfile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="creature_templates",
+        help_text="The levels this creature adds to its toughness per damage type (#5424).",
+    )
 
     objects = CreatureTemplateManager()
 
@@ -4363,6 +4423,11 @@ class ClashContributionDeclaration(CommittingDeclaration, SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="+",
         help_text="The Technique the PC is using for this clash contribution.",
+    )
+    effort_level = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        help_text="The level of effort the PC puts into this contribution (#5424). 0: none.",
     )
 
     class Meta:
@@ -5609,3 +5674,129 @@ class SpectacleReactionLine(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.get_reaction_display()} line #{self.pk}"
+
+
+class ImpactGradeShare(NaturalKeyMixin, SharedMemoryModel):
+    """The share of a level an impact roll's success level adds to the damage level (#5424).
+
+    One row per success level, read on every hit. The resolver picks the row at the
+    impact roll's success level, or the highest row below it.
+    """
+
+    success_level = models.SmallIntegerField(
+        unique=True,
+        help_text="The impact roll's success level this row covers.",
+    )
+    share = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal(0))],
+        help_text="The share of one level this success level adds to the damage level.",
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["success_level"]
+
+    class Meta:
+        ordering = ["success_level"]
+
+    def __str__(self) -> str:
+        return f"Success level {self.success_level}: {self.share} of a level"
+
+
+class MitigationByGap(NaturalKeyMixin, SharedMemoryModel):
+    """The percent of a hit's damage taken off for each gap between toughness and damage (#5424).
+
+    The gap is the target's toughness level minus the damage level. The resolver reads
+    the table between rows and holds the bottom and top rows beyond the ends.
+    """
+
+    gap = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        unique=True,
+        help_text="Toughness level minus damage level.",
+    )
+    percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal(0)), MaxValueValidator(Decimal(100))],
+        help_text="The percent of the damage that mitigation takes off at this gap.",
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["gap"]
+
+    class Meta:
+        ordering = ["gap"]
+        verbose_name_plural = "Mitigation by gap"
+
+    def __str__(self) -> str:
+        return f"Gap {self.gap}: {self.percent}% mitigated"
+
+
+class ResistanceProfile(NaturalKeyMixin, SharedMemoryModel):
+    """A named set of toughness levels per damage type that many creatures share (#5424).
+
+    A creature template points at one, and a spawned opponent copies the pointer. Many
+    NPCs share one profile, which a per-instance condition cannot do.
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["name"]
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ResistanceProfileEntry(NaturalKeyMixin, SharedMemoryModel):
+    """The levels a profile adds to toughness against one damage type (#5424).
+
+    A negative value is a vulnerability.
+    """
+
+    profile = models.ForeignKey(
+        ResistanceProfile,
+        on_delete=models.CASCADE,
+        related_name="entries",
+    )
+    damage_type = models.ForeignKey(
+        "arxii.DamageType",
+        on_delete=models.PROTECT,
+        related_name="resistance_profile_entries",
+    )
+    extra_levels = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        help_text="Levels added to the toughness level against this damage type.",
+    )
+
+    objects = NaturalKeyManager()
+
+    class NaturalKeyConfig:
+        fields = ["profile", "damage_type"]
+        dependencies = ["arxii.ResistanceProfile", "arxii.DamageType"]
+
+    class Meta:
+        ordering = ["profile", "damage_type"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["profile", "damage_type"],
+                name="unique_resistance_profile_entry_per_damage_type",
+            ),
+        ]
+        verbose_name_plural = "Resistance profile entries"
+
+    def __str__(self) -> str:
+        return f"{self.profile.name}: {self.damage_type.name} {self.extra_levels:+}"

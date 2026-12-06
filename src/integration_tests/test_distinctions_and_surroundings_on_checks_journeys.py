@@ -41,7 +41,12 @@ from django.test import RequestFactory
 from evennia.objects.models import ObjectDB
 
 from integration_tests.harness import JourneyCase
-from world.checks.constants import ModifierLane, ModifierSize, ModifierSourceKind
+from world.checks.constants import (
+    VOW_ONLY_SIZE_REFUSAL,
+    ModifierLane,
+    ModifierSize,
+    ModifierSourceKind,
+)
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.modifier_models import ModifierSizeFraction, ModifierValue
 from world.checks.modifier_values import load_value_table
@@ -398,7 +403,7 @@ class StaffSizeDistinctionsAndSurroundings(JourneyCase):
         distinction = DistinctionFactory(name="Silver Tongue", slug="silver-tongue")
         body = self.client.get(f"/admin/arxii/distinction/{distinction.pk}/change/").content
         self.assertIn(b"effects-0-modifier_size", body)
-        self.assertIn(b"Exceptional", body)
+        self.assertIn(b"Major", body)
 
         inline = DistinctionEffectInline(Distinction, admin.site)
         formset_class = inline.get_formset(self.request, distinction)
@@ -408,14 +413,14 @@ class StaffSizeDistinctionsAndSurroundings(JourneyCase):
             f"{prefix}-INITIAL_FORMS": "0",
             f"{prefix}-0-target": str(self.target.pk),
             f"{prefix}-0-value_per_rank": "5",
-            f"{prefix}-0-modifier_size": str(ModifierSize.PARAMOUNT),
+            f"{prefix}-0-modifier_size": str(ModifierSize.FULL),
             f"{prefix}-0-amount_per": "1",  # the form's pre-filled step (#4878)
             f"{prefix}-0-description": "Talks a price down.",
         }
         refused = formset_class(posted, instance=distinction, prefix=prefix)
         self.assertFalse(refused.is_valid())
         self.assertIn(
-            "Paramount is reached only through a vow's size step.",
+            VOW_ONLY_SIZE_REFUSAL,
             refused.forms[0].errors["modifier_size"],
         )
         posted[f"{prefix}-0-modifier_size"] = str(ModifierSize.LARGE)
@@ -450,10 +455,10 @@ class StaffSizeDistinctionsAndSurroundings(JourneyCase):
         self.assertFalse(past_max.is_valid())
         self.assertIn("This distinction's maximum rank is 3.", past_max.forms[0].errors["rank"])
 
-        paramount = submit(2, ModifierSize.PARAMOUNT)
+        paramount = submit(2, ModifierSize.FULL)
         self.assertFalse(paramount.is_valid())
         self.assertIn(
-            "Paramount is reached only through a vow's size step.",
+            VOW_ONLY_SIZE_REFUSAL,
             paramount.forms[0].errors["size"],
         )
 
@@ -504,7 +509,7 @@ class StaffSizeDistinctionsAndSurroundings(JourneyCase):
         self.assertFalse(half.is_valid())
         self.assertIn("modifier_size", half.forms[0].errors)
 
-        posted[f"{prefix}-0-modifier_size"] = str(ModifierSize.PARAMOUNT)
+        posted[f"{prefix}-0-modifier_size"] = str(ModifierSize.FULL)
         paramount = formset_class(posted, instance=scene, prefix=prefix)
         self.assertFalse(paramount.is_valid())
 

@@ -439,6 +439,13 @@ class StrikeDelivery(models.TextChoices):
     MISSILE = "missile", "Missile"
 
 
+class AttackShape(models.TextChoices):
+    """How many a strike reaches at once (#5424): a swarm of small hits or one blow."""
+
+    SWARM = "swarm", "Swarm"
+    BLOW = "blow", "Blow"
+
+
 class TargetSelection(models.TextChoices):
     """How an NPC selects its target."""
 

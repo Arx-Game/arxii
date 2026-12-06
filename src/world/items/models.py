@@ -28,7 +28,11 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
-from world.checks.constants import ModifierSize
+from world.checks.constants import (
+    VOW_ONLY_SIZE_REFUSAL,
+    ModifierSize,
+    is_vow_only_size,
+)
 from world.contributors.models import CreditedContent
 from world.forms.models import ConcealmentLevel, DisguiseKind
 from world.items.constants import (
@@ -592,6 +596,26 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     base_weapon_damage = models.PositiveIntegerField(
         default=0,
         help_text="Base weapon-damage contribution (weapon archetypes only).",
+    )
+    item_level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+        help_text=(
+            "The level this item counts at as a weapon or armor, before its quality shifts "
+            "it (#5424). Blank: the item has no level of its own."
+        ),
+    )
+    crit_pool = models.ForeignKey(
+        "arxii.ConsequencePool",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="crit_item_templates",
+        help_text=(
+            "Consequences fired when a hit with this weapon is a critical success (#5424). "
+            "Blank: none."
+        ),
     )
     can_be_thrown = models.BooleanField(
         default=False,
@@ -2430,7 +2454,7 @@ class ItemCheckModifier(SharedMemoryModel):
             "How big this bonus or penalty is for the item's level (#4628). The level "
             "comes from the worn item's quality tier, and the pair reads the modifier "
             "value table; the flat value's sign says bonus or penalty. Blank keeps the "
-            "flat value. Paramount is reached only through a vow and cannot be authored "
+            "flat value. Sizes above Major are reached only through a vow and cannot be authored "
             "here."
         ),
     )
@@ -2448,12 +2472,10 @@ class ItemCheckModifier(SharedMemoryModel):
         return f"{self.template.name}: {sign}{self.modifier_value} to {self.check_type.name}"
 
     def clean(self) -> None:
-        """Refuse Paramount: only a vow's size step reaches it (#4551 section 5.3)."""
+        """Refuse a size above Major: only a vow's size step reaches it (#4551 section 5.3)."""
         super().clean()
-        if self.modifier_size == ModifierSize.PARAMOUNT:
-            raise ValidationError(
-                {"modifier_size": "Paramount is reached only through a vow's size step."}
-            )
+        if is_vow_only_size(self.modifier_size):
+            raise ValidationError({"modifier_size": VOW_ONLY_SIZE_REFUSAL})
 
 
 class FashionStyle(NaturalKeyMixin, SharedMemoryModel):

@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from world.mechanics.types import PrerequisiteEvaluation
     from world.traits.models import Trait
 from world.areas.positioning.constants import CreatureTraversal
+from world.checks.constants import ModifierSize
 from world.contributors.models import CreditedContent
 from world.magic.constants import TechniqueFunction
 from world.mechanics.constants import (
@@ -375,6 +376,14 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         help_text=(
             "Characters with a positive total for this target cannot botch at checks of "
             "this type or category. Set exactly one."
+        ),
+    )
+    scope_all_checks = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "A modifier on this target counts at every check, whatever the check type (#5424). "
+            "Off: it counts only at the checks its other scope columns name."
         ),
     )
     # Future target FKs — added when their systems are built:
@@ -1604,6 +1613,15 @@ class ManeuverEffect(NaturalKeyMixin, SharedMemoryModel):
     )
     base_value = models.IntegerField(
         help_text="Used when no modifier applies. The unit is the effect kind's.",
+    )
+    size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this effect is with no modifier, as a share of a level (#5424). "
+            "Blank keeps the base value."
+        ),
     )
     notes = models.TextField(blank=True, help_text="Staff notes. Never shown to players.")
 

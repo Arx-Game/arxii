@@ -711,6 +711,15 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         ),
     )
 
+    barrier_refill_percent = models.PositiveSmallIntegerField(
+        default=0,
+        db_default=0,
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "The percent of a barrier pool this condition refills (#5424). 0: it refills nothing."
+        ),
+    )
+
     # === Corruption (Scope 7) ===
     corruption_resonance = models.ForeignKey(
         "arxii.Resonance",
@@ -2118,7 +2127,7 @@ class ConditionInstance(SharedMemoryModel):
             "The vow size step's share in tenths (#4747), fixed at cast: the matching "
             "technique specialty's multiplier_tenths (the larger when role and sub-role "
             "both match), times SecondaryVowConfig.potency_tenths / 10 for a secondary "
-            "vow. Each modifier adds (fraction(size + 1) minus fraction(size)) x the "
+            "vow. Each modifier adds (fraction(the next size up) minus fraction(size)) x the "
             "lane's level width at modifier_vow_level x this / 10, rounded half up, never "
             "tapered. Null or 0 means no step."
         ),

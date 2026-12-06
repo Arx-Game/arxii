@@ -90,11 +90,12 @@ class ModifierTargetAdmin(admin.ModelAdmin):
         "scope_opponent_condition",
         "target_check_category",
         "target_scope_check_type",
+        "scope_all_checks",
         "display_order",
         "is_active",
         "spent_at_creation",
     ]
-    list_filter = ["category", "is_active", "spent_at_creation"]
+    list_filter = ["category", "is_active", "spent_at_creation", "scope_all_checks"]
     autocomplete_fields = [
         "target_trait",
         "target_check_category",
@@ -222,8 +223,8 @@ class ManeuverEffectAdmin(admin.ModelAdmin):
     """#4783: the fixed catalog of maneuver effects. Staff edit a base value; the set of
     rows is fixed, so there is no add and no delete, and the key never changes."""
 
-    list_display = ["key_label", "kind_label", "base_value"]
-    fields = ["key", "kind_label", "base_value", "notes"]
+    list_display = ["key_label", "kind_label", "base_value", "size"]
+    fields = ["key", "kind_label", "base_value", "size", "notes"]
     readonly_fields = ["kind_label"]
 
     @admin.display(description="Key", ordering="key")

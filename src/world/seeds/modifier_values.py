@@ -8,8 +8,9 @@ A modifier's value is derived (#5093): its size's fraction times one level's wid
 a level's width is the step between two ``ModifierLevelBaseline`` rows. So each lane seeds
 dense baseline rows (levels 1-30) and one fraction per size, and no per-level
 ``ModifierValue`` row: those are overrides staff add. The sizes are shares of a Large
-modifier, which is half a level on every lane (0.5): Minor 0.125, Moderate 0.25,
-Exceptional 0.75, Paramount 1.0.
+modifier, which is half a level on every lane (0.5). Every size's fraction is its nominal
+percent of a level divided by 100 (Moderate 0.25, Major 0.75, Full 1.0, up to Massive 3.0;
+#5424), except Minor, which keeps its 0.125.
 
 The check lane's rows are the rank ladder (rank N starts at level N's baseline, 18 + 8 per
 level), so a Large check buff is half a rank at any level and ten tapered Large buffs move
@@ -41,7 +42,10 @@ from world.checks.modifier_models import (
     ModifierTaper,
 )
 from world.checks.scale_config import SINGLETON_PK, CheckScaleConfig
+from world.checks.types import round_half_up
+from world.combat.models import ImpactGradeShare, MitigationByGap
 from world.fatigue.models import SINGLETON_PK as FATIGUE_SINGLETON_PK, FatigueConfig
+from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
 
 _LEVELS = range(1, 31)
@@ -93,15 +97,16 @@ _POOL_LANE_PER_LEVEL: tuple[tuple[str, int], ...] = (
     (ModifierLane.VOW_EFFECT_DAMAGE, 10),
 )
 
-# Each size's share of one level's width, on every lane: Large is half a level and the
-# other sizes keep their old shares of Large (0.25, 0.5, 1, 1.5, 2). Paramount exists
-# because a vow's size step (#4551 section 5.4) reaches it; no technique authors it.
-_SIZE_FRACTIONS: tuple[tuple[int, Decimal], ...] = (
-    (ModifierSize.MINOR, Decimal("0.125")),
-    (ModifierSize.MODERATE, Decimal("0.25")),
-    (ModifierSize.LARGE, Decimal("0.5")),
-    (ModifierSize.EXCEPTIONAL, Decimal("0.75")),
-    (ModifierSize.PARAMOUNT, Decimal(1)),
+# Minor keeps the 0.125 it always had (an eighth of a level), so a database seeded before the
+# ladder was refined and one seeded after it read the same number.
+_SIZE_FRACTION_OVERRIDES: dict[int, Decimal] = {ModifierSize.MINOR: Decimal("0.125")}
+
+# Each size's share of one level's width, on every lane: a size's value is its nominal
+# percent of a level, so Large is half a level (#5424). Sizes above Major exist because a
+# vow's size step (#4551 section 5.4) reaches them; no technique authors them.
+_SIZE_FRACTIONS: tuple[tuple[int, Decimal], ...] = tuple(
+    (size.value, _SIZE_FRACTION_OVERRIDES.get(size, Decimal(size.value) / 100))
+    for size in ModifierSize
 )
 
 # A Large modifier's example value at levels 1, 6, 11, 16, 21 and 26 on the lanes whose
@@ -184,6 +189,146 @@ _CAST_POWER_LEVELS: tuple[tuple[int, int], ...] = (
 )
 # A Critical Success casts its buff two levels higher; a Partial Success one lower.
 _CAST_OUTCOME_SHIFTS: tuple[tuple[int, int], ...] = ((0, -1), (2, 2))
+
+
+# The damage range at each level (#5424): the spec table's first eight levels, then each
+# level one and a half times the one before. Healing copies it.
+_DAMAGE_RANGE_START: tuple[tuple[int, int], ...] = (
+    (10, 15),
+    (15, 22),
+    (22, 34),
+    (34, 51),
+    (51, 76),
+    (76, 114),
+    (114, 171),
+    (171, 256),
+)
+_DAMAGE_RANGE_GROWTH = Decimal("1.5")
+
+# Health at levels 1 and 3 are the placeholder anchors, each later level a quarter more than
+# the one before; level 2 sits halfway between its neighbours.
+_HEALTH_LEVEL_1 = 20
+_HEALTH_LEVEL_2 = 25
+_HEALTH_LEVEL_3 = 30
+_HEALTH_GROWTH = Decimal("1.25")
+
+# The barrier pool is 40 at level 3 and a half more each level above it; the levels below
+# run the same ratio back down.
+_BARRIER_LEVEL_3 = 40
+_BARRIER_GROWTH = Decimal("1.5")
+_BARRIER_ANCHOR_LEVEL = 3
+
+# The share of a level an impact roll's success level adds (#5424): Partial Success (0) adds
+# nothing, Success (1) three tenths and Critical Success (2) a whole level.
+_IMPACT_GRADE_SHARES: tuple[tuple[int, Decimal], ...] = (
+    (0, Decimal(0)),
+    (1, Decimal("0.3")),
+    (2, Decimal(1)),
+)
+
+# The percent of damage mitigation takes off at each gap between toughness and damage level.
+_MITIGATION_BY_GAP: tuple[tuple[Decimal, Decimal], ...] = (
+    (Decimal(-2), Decimal(80)),
+    (Decimal(-1), Decimal(60)),
+    (Decimal(0), Decimal(40)),
+    (Decimal(1), Decimal(25)),
+    (Decimal(2), Decimal(15)),
+    (Decimal(3), Decimal(5)),
+    (Decimal(4), Decimal(0)),
+)
+
+# What the base anima cost is multiplied by at each gap of intensity level over control level.
+_ANIMA_COST_MULTIPLIERS: tuple[tuple[int, Decimal], ...] = (
+    (-4, Decimal(0)),
+    (-3, Decimal("0.25")),
+    (-2, Decimal("0.5")),
+    (-1, Decimal("0.75")),
+    (0, Decimal(1)),
+    (1, Decimal("1.5")),
+    (2, Decimal("2.25")),
+    (3, Decimal("3.5")),
+    (4, Decimal(5)),
+)
+
+
+def _grow(first: Decimal, growth: Decimal, count: int) -> list[int]:
+    """``count`` whole numbers, each ``growth`` times the one before, from ``first``."""
+    values: list[int] = []
+    current = first
+    for _ in range(count):
+        values.append(round_half_up(current))
+        current *= growth
+    return values
+
+
+def _damage_range_baselines() -> tuple[dict[int, int], dict[int, int]]:
+    """The damage minimum and maximum at levels 1-30."""
+    minimums = {level: low for level, (low, _) in enumerate(_DAMAGE_RANGE_START, start=1)}
+    maximums = {level: high for level, (_, high) in enumerate(_DAMAGE_RANGE_START, start=1)}
+    last = len(_DAMAGE_RANGE_START)
+    low, high = Decimal(minimums[last]), Decimal(maximums[last])
+    for level in range(last + 1, _LEVELS[-1] + 1):
+        low *= _DAMAGE_RANGE_GROWTH
+        high *= _DAMAGE_RANGE_GROWTH
+        minimums[level] = round_half_up(low)
+        maximums[level] = round_half_up(high)
+    return minimums, maximums
+
+
+def _health_baselines() -> dict[int, int]:
+    """The health lane at levels 1-30."""
+    health = {1: _HEALTH_LEVEL_1, 2: _HEALTH_LEVEL_2, 3: _HEALTH_LEVEL_3}
+    health.update(
+        zip(
+            range(4, _LEVELS[-1] + 1),
+            _grow(Decimal(_HEALTH_LEVEL_3) * _HEALTH_GROWTH, _HEALTH_GROWTH, _LEVELS[-1] - 3),
+            strict=True,
+        )
+    )
+    return health
+
+
+def _barrier_baselines() -> dict[int, int]:
+    """The barrier pool lane at levels 1-30, 40 at level 3 and growing by half a level."""
+    return {
+        level: round_half_up(
+            Decimal(_BARRIER_LEVEL_3) * _BARRIER_GROWTH ** (level - _BARRIER_ANCHOR_LEVEL)
+        )
+        for level in _LEVELS
+    }
+
+
+def _seed_baseline_rows(lane: str, baselines: dict[int, int]) -> None:
+    for level, baseline in baselines.items():
+        ModifierLevelBaseline.objects.get_or_create(
+            lane=lane, level=level, defaults={"baseline": baseline}
+        )
+
+
+def seed_level_seam_tables() -> None:
+    """Create the placeholder rows the level seam and the damage ladder read (#5424).
+
+    The damage and healing ranges, health, toughness (equal to the check lane) and the
+    barrier pool lanes at levels 1-30, the impact grade shares, the mitigation by gap rows and
+    the anima cost multipliers. Every number is a placeholder for staff to tune. Written from
+    explicit values, never a factory, and create-if-missing so a staff retune survives.
+    """
+    minimums, maximums = _damage_range_baselines()
+    _seed_baseline_rows(ModifierLane.DAMAGE_MIN, minimums)
+    _seed_baseline_rows(ModifierLane.DAMAGE_MAX, maximums)
+    _seed_baseline_rows(ModifierLane.HEALING_MIN, minimums)
+    _seed_baseline_rows(ModifierLane.HEALING_MAX, maximums)
+    _seed_baseline_rows(ModifierLane.HEALTH, _health_baselines())
+    _seed_baseline_rows(ModifierLane.TOUGHNESS, dict(_LEVEL_BASELINES))
+    _seed_baseline_rows(ModifierLane.BARRIER_POOL, _barrier_baselines())
+    for success_level, share in _IMPACT_GRADE_SHARES:
+        ImpactGradeShare.objects.get_or_create(
+            success_level=success_level, defaults={"share": share}
+        )
+    for gap, percent in _MITIGATION_BY_GAP:
+        MitigationByGap.objects.get_or_create(gap=gap, defaults={"percent": percent})
+    for gap, multiplier in _ANIMA_COST_MULTIPLIERS:
+        AnimaCostMultiplier.objects.get_or_create(gap=gap, defaults={"multiplier": multiplier})
 
 
 def _level_widths(large_values: tuple[tuple[int, int], ...]) -> dict[int, int]:
@@ -301,6 +446,7 @@ def seed_modifier_value_tables() -> None:
     """
     seed_check_level_baselines()
     seed_pool_and_cap_lanes()
+    seed_level_seam_tables()
     _seed_fractions(ModifierLane.CHECK)
     _seed_taper(ModifierLane.CHECK, _TAPERED_KINDS)
     for lane, start, large_values in _LANE_SCALES:

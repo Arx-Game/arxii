@@ -382,6 +382,13 @@ class Consequence(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         db_default="",
         help_text="Why a technique-opening consequence is deliberately free of cost.",
     )
+    death_check_difficulty_level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The level the death check at this consequence meets (#5424). Blank: the vitals base."
+        ),
+    )
 
     def __str__(self) -> str:
         return self.label
