@@ -56,7 +56,7 @@ consent preferences gating which social actions a character may receive (#1141).
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `SocialConsentCategory` | Staff-authored category for social action types (NaturalKey on `key`); forms a **tree** via `parent` (#2170) | `key` (slug), `name`, `description`, `display_order`, `parent` (self-FK, `SET_NULL`; `None` = root group), `default_mode` (ConsentMode: what a player who set no rule on the group or on any group above it gets; since #5412 a group under a parent uses its **own** default, not the root's), `asks_before_acting` (bool, #4187 — the deed waits for the target's answer; see "Categories that ask before acting"), `refusable_from_npcs` (bool, default False, #4418: a player may refuse this kind of action from a played major NPC; inherited down the tree by `is_refusable_from_npcs()`). `ancestor_chain()` returns `[leaf, …, root]` (cycle-guarded) |
+| `SocialConsentCategory` | Staff-authored category for social action types (NaturalKey on `key`); forms a **tree** via `parent` (#2170) | `key` (slug), `name`, `description`, `display_order`, `parent` (self-FK, `SET_NULL`; `None` = root group), `default_mode` (ConsentMode: what a player who set no rule on the group or on any group above it gets; since #5412 a group under a parent uses its **own** default, not the root's), `asks_before_acting` (bool, #4187: the deed waits for the target's answer; see "Categories that ask before acting"), `refusable_from_npcs` (bool, default False, #4418: a player may refuse this kind of action from a played major NPC; inherited down the tree by `is_refusable_from_npcs()`). `ancestor_chain()` returns `[leaf, …, root]` (cycle-guarded) |
 | `SocialConsentPreference` | Per-tenure opt-out for social action targeting (OneToOne on tenure) | `tenure` (RosterTenure FK), `allow_social_actions` (bool, default True) |
 | `SocialConsentCategoryRule` | Per-category targeting mode on a preference | `preference` FK, `category` FK, `mode` (ConsentMode) |
 | `SocialConsentWhitelist` | Explicit allow entry: allowed_tenure may target owner with social actions | `owner_tenure` FK, `allowed_tenure` FK, `category` FK, `added_at` |
@@ -334,13 +334,13 @@ request to the target as before.
 
 **Read-side exposure for registry actions (#1181).** Registry actions like `challenge`
 carry no `ActionTemplate`, so they never appear in the available-actions list and get no
-computed `TargetSpec`. For these, `PersonaSerializer.allow_social_actions` surfaces the
-target's master switch (mirroring `_tenure_blocks_actor` with `category=None`, which is
-gated only by `allow_social_actions`) so the scene UI can hide the affordance for opted-out
-targets. The backend still enforces the full gate at dispatch; the serializer field is a
-UX hint, not the authority. The persona menu does not rely on the field: it leaves the
-Challenge item out on the server when the master switch or a block closes the challenge
-(`challenge_is_closed`, #5412).
+computed `TargetSpec`. The persona menu leaves the Challenge item out on the server when the
+target's master switch or a block closes the challenge (`challenge_is_closed`, #5412), and
+dispatch enforces the full gate. `PersonaSerializer` no longer sends a persona-level
+`allow_social_actions` field (#1181 added it so the scene UI could hide the affordance): a
+sender must not be able to tell the master switch from a block or a group setting, and the
+scene payload sends no fact about a target's settings. `allow_social_actions` on
+`SocialConsentPreference` and on the Privacy page is the player's own setting and stays.
 
 ---
 
@@ -563,7 +563,7 @@ Three behaviours built on the four-mode consent core:
 ## Integration Points
 
 - **ActionTemplate** (`src/actions/models/action_templates.py`): `consent_category`
-  nullable FK — staff tag social templates; the persona decision reads it (#5412).
+  nullable FK. Staff tag social templates; the persona decision reads it (#5412).
 - **scenes/action_services.py** (`src/world/scenes/`): `social_action_closed_to_sender` is the
   persona decision the request service, `SocialConsentPrerequisite` and the persona menu ask
   (#5412). `actions/player_interface.py`'s `_tenure_blocks_actor` stays a thin delegator for the
@@ -578,7 +578,7 @@ Three behaviours built on the four-mode consent core:
 
 ## Admin
 
-- `SocialConsentCategoryAdmin` — list/search categories; the list shows `parent` and
+- `SocialConsentCategoryAdmin` lists and searches categories; the list shows `parent` and
   `default_mode` beside `key` and `name`, and `display_order` is editable inline. Staff set a
   group's default here (#5412).
 - `SocialConsentPreferenceAdmin` — per-tenure master switch; inline `SocialConsentCategoryRule`

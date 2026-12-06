@@ -88501,18 +88501,6 @@ components:
             - type: string
           nullable: true
           readOnly: true
-        allow_social_actions:
-          type: boolean
-          description: |-
-            Whether this persona's character may be targeted by social actions.
-
-            Mirrors the challenge consent gate (``_tenure_blocks_actor`` with
-            ``category=None``): blocked only when the active tenure's
-            ``SocialConsentPreference`` has ``allow_social_actions=False``. Lets the
-            scene UI hide/disable the duel-challenge affordance for opted-out
-            characters (#1181); the backend still enforces the full gate at dispatch.
-            Defaults to True when there is no tenure or preference row.
-          readOnly: true
         guise_concept:
           type: string
           readOnly: true
@@ -88537,7 +88525,6 @@ components:
           nullable: true
           readOnly: true
       required:
-      - allow_social_actions
       - believed_deceased
       - character_sheet
       - description

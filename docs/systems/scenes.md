@@ -406,6 +406,9 @@ first closed target.
   template with no consent group keeps "That action can't be used on a player character yet.".
   The 400 body is `{"detail": ["<name> is not receptive."]}`; nothing is written and the target
   is told nothing. A blocked pair still gets its staff flag, written before the refusal.
+- **The scene payload says nothing of a target's settings.** `PersonaSerializer` sends no
+  persona-level `allow_social_actions`, so the scene detail and `/api/personas/` read the same
+  whether a character's master switch is on or off (#5412).
 - **Three callers ask the one decision.** The request service above; `SocialConsentPrerequisite`
   on every `_SocialTemplateAction`, so `Action.run()` (websocket `execute_action`, REST
   dispatch) refuses with the same sentence; and the persona menu, which drops a closed social

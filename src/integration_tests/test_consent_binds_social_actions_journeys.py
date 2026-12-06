@@ -804,6 +804,38 @@ class ConsentBindsSocialActions(JourneyCase):
         # The master switch closes what others do to Ysmay, not what she does to others.
         self.assertEqual(self.challenge_item(self.ysmay, self.hobb)["available"], True)
 
+    def _ysmays_persona_as_hobb_reads_it(self) -> tuple[dict, dict]:
+        """Her row in the scene detail and in the persona list, as Hobb's web client reads them."""
+        hobb = self.account_of(self.hobb)
+        detail = self.api(hobb).get(f"/api/scenes/{self.scene.pk}/")
+        self.assertEqual(detail.status_code, status.HTTP_200_OK, detail.content)
+        listed = self.api(hobb).get(f"/api/personas/?scene={self.scene.pk}")
+        self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.content)
+        in_detail = [row for row in detail.data["personas"] if row["name"] == "Ysmay"]
+        in_list = [row for row in listed.data["results"] if row["name"] == "Ysmay"]
+        self.assertEqual(len(in_detail), 1, detail.data["personas"])
+        self.assertEqual(len(in_list), 1, listed.data["results"])
+        return dict(in_detail[0]), dict(in_list[0])
+
+    def test_the_scene_payload_does_not_tell_hobb_whether_ysmays_master_switch_is_off(
+        self,
+    ) -> None:
+        """Regression for #5412. Ysmay's persona reads the same to Hobb with her switch on or off.
+
+        A sender must not be able to tell the causes of a closed action apart, so the persona
+        rows in the scene detail and in the persona list carry nothing of her master switch.
+        """
+        self.telnet(self.ysmay, "pose warms her hands.")
+        on_detail, on_list = self._ysmays_persona_as_hobb_reads_it()
+
+        self.telnet(self.ysmay, "consent off")
+        off_detail, off_list = self._ysmays_persona_as_hobb_reads_it()
+
+        self.assertEqual(off_detail, on_detail)
+        self.assertEqual(off_list, on_list)
+        self.assertNotIn("allow_social_actions", off_detail)
+        self.assertNotIn("allow_social_actions", off_list)
+
     def test_a_typed_challenge_reads_one_sentence_for_the_master_switch_and_a_block(self) -> None:
         """Regression for #5412. Both causes read "<name> is not receptive.", byte for byte."""
         self.telnet(self.ysmay, "consent off")
