@@ -20,8 +20,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.services import perform_check
+from world.scenes.action_constants import DifficultyChoice
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -32,7 +34,8 @@ if TYPE_CHECKING:
 def resolve_perception_check(
     observer_sheet: CharacterSheet,
     *,
-    difficulty: int,
+    level: int,
+    word: str = DifficultyChoice.NORMAL,
     specialization: Specialization | None = None,
 ) -> CheckResult:
     """Resolve the canonical perception check for ``observer_sheet``.
@@ -41,8 +44,8 @@ def resolve_perception_check(
     perception-gated mechanic (noticing an illusion is off, sensing a
     dreamside presence, spotting the concealed) calls THIS seam rather than
     minting its own roll. Rolls the seeded, stat-only "Perception" CheckType
-    (PERCEPTION primary stat) through ``perform_check``, passing ``difficulty``
-    straight through as ``target_difficulty`` and ``specialization`` unchanged.
+    (PERCEPTION primary stat) through ``perform_check``, at the points ``word`` asks at
+    ``level`` (``gm_word_difficulty``, #5405), with ``specialization`` unchanged.
 
     **ADR-0033 boundary:** a passed check may reveal that something is amiss —
     a tell, a wrongness — never identity. Identification stays clue-driven
@@ -50,10 +53,9 @@ def resolve_perception_check(
 
     Args:
         observer_sheet: The perceiving character's CharacterSheet.
-        difficulty: Target difficulty in points — see
-            ``world.checks.perception_constants`` for PLACEHOLDER
-            EASY/STANDARD/HARD magnitudes callers may use until a real
-            consumer calibrates its own.
+        level: The level the check is measured at: that of the thing noticed, else the
+            scene's. Never the observer's own.
+        word: The ``DifficultyChoice`` word asked at that level.
         specialization: Optional owned specialization to fold into the roll
             (e.g. a Perception specialization in "spotting the uncanny").
 
@@ -75,6 +77,6 @@ def resolve_perception_check(
     return perform_check(
         observer_sheet.character,
         check_type,
-        target_difficulty=difficulty,
+        target_difficulty=gm_word_difficulty(word, level),
         specialization=specialization,
     )

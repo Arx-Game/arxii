@@ -1026,7 +1026,7 @@ rescaled.
 telnet `rally <name>` and `combat rally <ally>[=<resonance>]` and by the fight's web client. Its
 one roll is `world.conditions.rally.rally_check(ally)`: against the worst hold on her
 (`rally_target_instance`), that hold's Break Free check at its Break Free difficulty; with no
-hold, in a fight only, the RALLIED surge tuning's check at `RALLY_BASE_DIFFICULTY`. Its outcome
+hold, in a fight only, the RALLIED surge tuning's check at Normal for the scene's level. Its outcome
 reads one `RallyOutcomeAward` row: `lands` (records `rallied`, #4887), `break_free_bonus` (her
 next Break Free, `pending_rally_bonus`), `breaks_free_now` (she rolls Break Free at once with the
 bonus), `severity_ease` (plus `MovementConfig.rally_ease_per_depth` per point of the rallier's

@@ -9,7 +9,6 @@ from world.combat.constants import (
     FALTER_MORALE_THRESHOLD,
     MINDLESS_MORALE_RESISTANCE,
     PARLEY_DISPOSITION_FLOOR,
-    RALLY_BASE_DIFFICULTY,
     TAUNT_THREAT_PER_LEVEL,
     CombatManeuver,
     TargetingMode,
@@ -34,7 +33,6 @@ class MoraleConstantsTests(TestCase):
         self.assertEqual(DEMORALIZE_MORALE_PER_LEVEL, 15)
         self.assertEqual(MANEUVER_EFFECT_DEFAULTS[ManeuverEffectKey.RALLY_MORALE], 15)
         self.assertEqual(TAUNT_THREAT_PER_LEVEL, 25)
-        self.assertEqual(RALLY_BASE_DIFFICULTY, 10)
         self.assertEqual(PARLEY_DISPOSITION_FLOOR, 20)
         self.assertEqual(MINDLESS_MORALE_RESISTANCE, 30)
 

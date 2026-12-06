@@ -5,7 +5,9 @@ A named, database-defined check (Stealth, Diplomacy, Composure, Penetration) com
 _Avoid_: skill check, roll type, test
 
 **CheckRank**:
-The level someone is acting at (#5093). A `CheckRank` row holds only the rank number and its name; rank N starts at the CHECK lane's level-N baseline total (`ModifierLevelBaseline`), and rank 0 starts at 0. Both the roller's points and the target difficulty are converted to ranks with band positions, and the fractional rank difference selects the chart and how far it slides. Shown with its number: Expert (rank 6). The ladder runs past the top baseline level, evenly spaced at one level's width, far enough to hold the top level's tier bonus; a rank with no `CheckRank` row is named "Rank N".
+The level someone is acting at (#5093). A `CheckRank` row holds only the rank number and its name; rank N starts at the CHECK lane's level-N baseline total (`ModifierLevelBaseline`), and rank 0 starts at 0. Ranks -4 to -1 sit below
+rank 0, each one first-level width apart, so that an easy difficulty word at a low level has a
+rank to land on (#5405). Both the roller's points and the target difficulty are converted to ranks with band positions, and the fractional rank difference selects the chart and how far it slides. Shown with its number: Expert (rank 6). The ladder runs past the top baseline level, evenly spaced at one level's width, far enough to hold the top level's tier bonus; a rank with no `CheckRank` row is named "Rank N".
 _Avoid_: tier, grade, rank band
 
 **Band position** (#4601):
@@ -60,7 +62,9 @@ _Avoid_: level bonus, level modifier (both imply optional; level points are unco
 **Authored difficulty level** (#5093):
 How staff author a difficulty: a level, never points. A standalone difficulty is a `*_level`
 column read as that level's CHECK baseline plus its tier bonus through `difficulty_points(level)`
-(a level-N lock is rolled at the strength a level-N NPC stands at; level 0 is no difficulty). An increment on
+(a level-N lock is rolled at the strength a level-N NPC stands at; level 0 is no difficulty).
+A setting that counts levels above a scene or an opponent is not such a column: there 0 means
+that scene's or opponent's own level (#5405). An increment on
 top of another difficulty, or per step, is a `*_tenths` column read as tenths of one level's
 width through `difficulty_step_points(tenths, at_level)`.
 _Avoid_: difficulty points (authored), point difficulty
@@ -99,7 +103,8 @@ effort, not a raw trait value)
 
 **Perception Check** (#2997):
 The single canonical roll for "does this character notice something is off" —
-`resolve_perception_check(observer_sheet, *, difficulty, specialization=None)`
+`resolve_perception_check(observer_sheet, *, level, word=DifficultyChoice.NORMAL,
+specialization=None)`
 (`perception_services.py`), resolving the seeded stat-only "Perception" `CheckType`
 (PERCEPTION primary stat) through `perform_check`. Every perception-gated mechanic
 (dreamside noticing, an illusion tell, a disguise tell) calls this one seam rather
@@ -109,8 +114,8 @@ clue-driven (PERSONA_LINK), never an automatic roll. Distinct from Search (stat 
 Investigation skill, the deliberate-investigation action's own check) and
 Identification (intellect + Investigation, the "recognize who's under the mask"
 check, `world/seeds/investigation_checks.py`) — both keep their own compositions.
-PLACEHOLDER difficulty magnitudes: `perception_constants.py`'s
-EASY/STANDARD/HARD. Root cross-app framing: root `AGENT_GLOSSARY_MAP.md`'s
+The caller names a level and a
+difficulty word (#5405); no point values are kept for it. Root cross-app framing: root `AGENT_GLOSSARY_MAP.md`'s
 "Perception" section.
 _Avoid_: awareness roll, spot check, notice check.
 
@@ -172,10 +177,12 @@ kill" mark where a result can end a character, and the modifier lines as size wo
 `CheckCard` that `describe_check` returns and `CheckCardSerializer` sends.
 _Avoid_: difficulty indicator (the retired grade of a check), check preview, odds panel
 
-**Difficulty word** (#5373):
+**Difficulty word** (#5373, #5405):
 The name of the result chart a check is read on: Trivial, Easy, Normal, Hard, Daunting,
 Harrowing or Impossible with the seeded charts. It is shown with the rank gap, never as a number
-of points. A GM's six words are the same names, each standing for one rank gap.
+of points. A GM, an author or a rule picks one of the first six (`DifficultyChoice`), and
+`gm_word_difficulty(word, level)` turns it into points at a level: each word is a fixed rank gap
+from that level, so it leads to the same result chart at every level.
 _Avoid_: difficulty number, DC, difficulty class, grade, band (a band is one outcome's range inside a chart)
 
 **Rank gap** (#5373):

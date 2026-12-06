@@ -31,8 +31,9 @@ BLACKOUT_THRESHOLD = 7
 
 # Past this severity, every further drink rolls the stamina pass-out check.
 PASS_OUT_SEVERITY_THRESHOLD = BLACKOUT_THRESHOLD
-PASS_OUT_BASE_DIFFICULTY = 10
-PASS_OUT_DIFFICULTY_PER_SEVERITY = 5
+# The pass-out check is Normal at the scene's level, harder by this many tenths of a level's
+# width per severity above the threshold (#5405).
+PASS_OUT_TENTHS_PER_SEVERITY = 6
 
 # IC hours before the conditions wear off (INGAME_TIME duration values).
 INTOXICATED_IC_HOURS = 8

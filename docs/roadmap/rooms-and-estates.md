@@ -129,7 +129,7 @@
   `Character.at_post_move` as a `run_safely` block. If the destination room
   has an active GUARD and the arriving character lacks owner/tenant standing,
   the intruder rolls their existing `Stealth` CheckType against
-  `GUARD_DETECTION_DIFFICULTY` (PLACEHOLDER 50). On failure: room echo +
+  Normal for the scene's level (#5405). On failure: room echo +
   owner alert (if online and co-located). On success: intruder passes
   unnoticed.
 - **Assignment actions**: `assign_guard` / `unassign_guard` /

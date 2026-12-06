@@ -1096,7 +1096,7 @@ def ensure_orientation_mission():
             "summary": "Learn what the Durance is and speak your name before the Academy.",
             "epilogue": "",
             "level_band_min": 1,
-            "level_band_max": 1,
+            "level_band_max": 3,
             "risk_tier": 1,
             "base_weight": 0,
             "arc_scope": ArcScope.GLOBAL,

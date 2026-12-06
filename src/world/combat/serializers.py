@@ -217,11 +217,9 @@ class OpponentSerializer(serializers.ModelSerializer):
     Soak value and probing threshold are GM-only — players discover
     these through gameplay (probing attacks, combo availability).
 
-    ``level`` (#2707) is the opposite: a plain model field, deliberately
-    PUBLIC and ungated. Threat assessment is the point -- players are meant
-    to be able to look at an opponent and gauge whether they're punching up
-    or down, so unlike soak_value/probing_threshold this is not wrapped in a
-    SerializerMethodField behind ``_is_gm_or_staff``.
+    ``level`` (#2707) is GM-only on the same gate (#5405): it can carry a named
+    NPC's own level or a scene level players are not shown, and players see
+    words, never numbers.
 
     Boss/morale readouts (phase count, damage multiplier, break bar, morale)
     are GM-only on the same gate (#3552); ``is_enraged`` and ``is_wall_broken``
@@ -229,6 +227,7 @@ class OpponentSerializer(serializers.ModelSerializer):
     everyone the boss enraged or its wall broke.
     """
 
+    level = serializers.SerializerMethodField()
     soak_value = serializers.SerializerMethodField()
     probing_threshold = serializers.SerializerMethodField()
     # GM-only boss/morale readouts (#3552) - None for everyone else, the same
@@ -321,6 +320,11 @@ class OpponentSerializer(serializers.ModelSerializer):
         if request.user.is_staff:
             return True
         return self.context.get("is_gm", False)
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_level(self, obj: CombatOpponent) -> int | None:
+        """The opponent's level - GM/staff only (#5405)."""
+        return obj.level if self._is_gm_or_staff() else None
 
     def get_soak_value(self, obj: CombatOpponent) -> int | None:
         """Soak value — GM/staff only."""
@@ -2837,7 +2841,7 @@ class OpponentDefaultsResponseSerializer(serializers.Serializer):
     """Read-only response serializer for the opponent-defaults preview endpoint.
 
     Contains all ``OpponentStatBlock`` scalar fields + ``phases`` + the two
-    stakes-gate advisory fields.  Used only for ``@extend_schema`` so that
+    stakes-gate advisory fields + ``blank_level``.  Used only for ``@extend_schema`` so that
     drf-spectacular emits the correct component instead of inferring the
     viewset's default ``EncounterDetail`` schema.
     """
@@ -2852,6 +2856,9 @@ class OpponentDefaultsResponseSerializer(serializers.Serializer):
     phases = PhaseSpecSerializer(many=True)
     stakes_ok = serializers.BooleanField()
     stakes_message = serializers.CharField(allow_blank=True)
+    blank_level = serializers.IntegerField(
+        help_text="The level the opponent takes if the level is left blank (#5405)."
+    )
 
 
 class AddOpponentSerializer(serializers.Serializer):
@@ -2887,6 +2894,15 @@ class AddOpponentSerializer(serializers.Serializer):
         allow_null=True,
     )
     position_id = serializers.IntegerField(required=False, allow_null=True)
+
+    def validate_level(self, value: int | None) -> int | None:
+        """A typed level is held to the GM's rank limit (#5405)."""
+        from world.gm.services import check_level_refusal  # noqa: PLC0415
+
+        refusal = check_level_refusal(self.context["request"].user, value)
+        if refusal:
+            raise serializers.ValidationError(refusal)
+        return value
 
     def validate(self, attrs: dict) -> dict:
         """Run stakes requirement gate + validate position_id against the encounter's room."""

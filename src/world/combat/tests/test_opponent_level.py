@@ -1,14 +1,13 @@
 """Tests for CombatOpponent.level (#2707 Task 5).
 
-Covers the three-way resolution order in ``add_opponent``:
-- Auto-scaling mode (no ``max_health``) defaults ``level`` to the encounter's
-  average party level, already resolved onto ``OpponentStatBlock.level``.
-- An explicit ``level=`` kwarg always wins over the auto-scaled default.
-- Manual mode (``max_health`` passed) still gets a real level (falls back to 1).
+Covers the resolution order in ``add_opponent`` (#5405):
+- A blank level takes the scene's, never the party's average.
+- An explicit ``level=`` kwarg always wins over that default.
+- Manual mode (``max_health`` passed) still gets a real level.
 
 Plus the PvP mirror path (``_opponent_kwargs_from_sheet`` takes the mirrored
-character's bond-aware ``effective_combat_level``) and that ``level`` is
-public (ungated) in ``OpponentSerializer``.
+character's bond-aware ``effective_combat_level``) and that ``OpponentSerializer``
+gives a player no ``level``.
 """
 
 from __future__ import annotations
@@ -31,8 +30,8 @@ from world.combat.serializers import OpponentSerializer
 from world.combat.services import add_opponent
 
 
-class AutoScaledOpponentLevelTest(TestCase):
-    """Auto-scaling mode (no max_health) defaults level to the party average."""
+class BlankOpponentLevelTest(TestCase):
+    """A blank level is the scene's level, whatever the party's levels are (#5405)."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -50,9 +49,13 @@ class AutoScaledOpponentLevelTest(TestCase):
                 is_primary=True,
             )
 
-    def test_auto_scaled_opponent_defaults_to_party_average_level(self) -> None:
+    def test_blank_opponent_takes_the_scene_level_not_the_party_average(self) -> None:
+        self.encounter.scene.level = 3
+        self.encounter.scene.save(update_fields=["level"])
+
         opp = add_opponent(self.encounter, name="Brute", tier=OpponentTier.MOOK, threat_pool=None)
-        self.assertEqual(opp.level, 5)
+
+        self.assertEqual(opp.level, 3)
 
 
 class ExplicitLevelWinsTest(TestCase):
@@ -111,7 +114,7 @@ class PvpMirrorOpponentLevelTest(TestCase):
 
 
 class OpponentLevelSerializerTest(TestCase):
-    """Threat assessment is the point -- unlike soak and probing threshold."""
+    """Players see words, never numbers: a player reads no level (#5405)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -121,6 +124,6 @@ class OpponentLevelSerializerTest(TestCase):
         self.request = factory.get("/")
         self.request.user = AccountFactory()
 
-    def test_level_is_public_in_the_opponent_payload(self) -> None:
+    def test_a_player_reads_no_level_in_the_opponent_payload(self) -> None:
         data = OpponentSerializer(self.opponent, context={"request": self.request}).data
-        self.assertEqual(data["level"], self.opponent.level)
+        self.assertIsNone(data["level"])

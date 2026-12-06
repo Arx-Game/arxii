@@ -554,7 +554,10 @@ class CheckRank(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
 
     @classmethod
     def get_rank_for_points(cls, points: int) -> Optional["RankStep"]:
-        """The highest rung of the ladder the given points reach, or None below the ladder."""
+        """The highest rung the points reach; the lowest rung for points below the ladder.
+
+        None only when no ranks are authored.
+        """
         from world.checks.slide import load_ranks
 
         return cls._rank_in(load_ranks(), points)
@@ -568,14 +571,14 @@ class CheckRank(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
         roller_rank = cls._rank_in(ranks, roller_points)
         target_rank = cls._rank_in(ranks, target_points)
 
-        if not roller_rank or not target_rank:
+        if roller_rank is None or target_rank is None:
             return 0
 
         return roller_rank.rank - target_rank.rank
 
     @staticmethod
     def _rank_in(ranks: "list[RankStep]", points: int) -> Optional["RankStep"]:
-        reached = None
+        reached = ranks[0] if ranks else None
         for step in ranks:
             if step.min_points <= points:
                 reached = step

@@ -191,12 +191,16 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
         ceiling, flip visibility to OPEN, set a non-empty availability_rule,
         or draw front-door weight.
         """
+        from world.gm.services import check_level_refusal  # noqa: PLC0415
         from world.missions.permissions import max_risk_tier_for  # noqa: PLC0415
 
         errors: dict[str, str] = {}
         risk_tier = int(field("risk_tier", 1))
         if risk_tier > max_risk_tier_for(user):
             errors["risk_tier"] = self._ERR_RISK_TIER_CEILING
+        level_refusal = check_level_refusal(user, int(field("level_band_min", 0)))
+        if level_refusal:
+            errors["level_band_min"] = level_refusal
         if field("visibility", MissionVisibility.RESTRICTED) == MissionVisibility.OPEN:
             errors["visibility"] = self._ERR_VISIBILITY_OPEN
         if field("availability_rule", {}):
@@ -510,7 +514,8 @@ class MissionOptionSerializer(serializers.ModelSerializer):
     existing rows by id (add/edit/delete), same pattern as
     ``BeatSerializer.opponent_lines`` (stories/serializers.py:1011-1300).
     ``opposition_sheet``/``opposition_check_type`` (#3568) are CONTEST-only:
-    the authored opposition whose passive level term adds to the difficulty.
+    the authored opposition whose passive rating is the difficulty.
+    ``difficulty_word`` is read at the mission's level for an AUTHORED CHECK (#5405).
     """
 
     opponent_lines = MissionOptionOpponentLineSerializer(many=True, required=False)
@@ -529,6 +534,7 @@ class MissionOptionSerializer(serializers.ModelSerializer):
             "visibility_rule",
             "authored_check_type",
             "authored_base_risk",
+            "difficulty_word",
             "authored_ic_framing",
             "authored_ic_framing_needs_rewrite",
             "branch_target",

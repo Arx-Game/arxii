@@ -491,11 +491,16 @@ modifier: see "What she wears counts with her gods" below (#4520, which absorbed
 
 **Invocation** (`worship/invocation_services.py`)
 
-- `invocation_difficulty(sheet, being, *, worn=None, include_worn=True)` →
-  `InvocationDifficulty`: base points minus the Chosen ease (the patron-target total, read only
+- `invocation_difficulty(sheet, being, *, level, worn=None, include_worn=True, tables=None)` →
+  `InvocationDifficulty`: base points (`base_difficulty` read at `level` through
+  `gm_word_difficulty`, #5405; callers pass `invocation_level(sheet, scene)`, the scene's
+  level) minus the Chosen ease (the patron-target total, read only
   when she is the being's Chosen, labelled "You are <being>'s Chosen"),
   the favor ease (by threshold), the favor invocation total and the worn-piece ease (#4520,
-  one labelled "What you wear: <pieces>" line); never below Trivial (15). Each ease is
+  one labelled "What you wear: <pieces>" line); never below Trivial at that level, so the
+  result may be 0 or negative at a low level. `band_for_points(points, level)` names the
+  nearest word. The staff tables have no scene and read at `ADMIN_TABLE_LEVEL` (1); the
+  intervention roll below 0 favor reads `below_zero_difficulty` at the scene's level. Each ease is
   labelled for the picker. The worn ease lowers the difficulty the check rolls against and is
   never also passed as a `ModifierContribution`, so a piece is not counted twice. A sacrifice
   passes `include_worn=False` (the item given up is its own ease).

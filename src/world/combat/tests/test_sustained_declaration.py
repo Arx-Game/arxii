@@ -357,9 +357,9 @@ class SustainedAbsorptionConditionModifierTests(_SustainedTestBase):
     so the setup uses ONE rank whose level-1 baseline is 1: half of 1 rounds half up
     to 1, so baseline total_points (1) qualifies for it
     (``rank_difference=1`` against ``target_difficulty=0``'s implicit rank 0),
-    while a modifier that pushes the total below 0 makes NO rank qualify
-    (``CheckRank.get_rank_for_points`` returns ``None``, which the breakdown
-    formula treats as rank 0 — ``rank_difference=0``). Two ResultCharts with a
+    while a modifier that pushes the total below 0 puts it under every rank,
+    which the band position counts as rank 0 on a ladder with no rank at or
+    below 0 (``rank_difference=0``). Two ResultCharts with a
     single 1-100 roll-band make the outcome independent of the dice roll — so
     this test exercises the REAL ``perform_check_with_modifiers`` ->
     ``collect_check_modifiers`` -> ``condition_contributions`` ->

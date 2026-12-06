@@ -10264,18 +10264,31 @@ paths:
 
         Query params:
             tier: An ``OpponentTier`` value (required).
+            persona_id: A named NPC the opponent would be (#5405). Ignored unless this
+                GM may place them.
+            creature_template_id: The bestiary creature it would be spawned from.
+
+        ``blank_level`` is the level the opponent takes if the level is left blank.
 
         Returns:
             200 with block fields + ``stakes_ok`` + ``stakes_message`` (never 400
             for the stakes gate — preview must explain the gate, not block).
             400 when ``tier`` is missing or not a valid ``OpponentTier``.
       parameters:
+      - in: query
+        name: creature_template_id
+        schema:
+          type: integer
       - in: path
         name: id
         schema:
           type: integer
         description: A unique integer value identifying this combat encounter.
         required: true
+      - in: query
+        name: persona_id
+        schema:
+          type: integer
       - in: query
         name: tier
         schema:
@@ -55310,7 +55323,6 @@ components:
       properties:
         story_level:
           type: integer
-          nullable: true
         rollers:
           type: array
           items:
@@ -55350,7 +55362,7 @@ components:
         the generic REGISTRY action-dispatch endpoint (``answer_check_call``/
         ``decline_check_call``) rather than a DRF action here. ``check_card`` is the called
         check as the target's own character will roll it: the GM's word measured from the
-        scene's story level, or from the character's own level when the story has none.
+        scene's level.
       properties:
         id:
           type: integer
@@ -64373,8 +64385,8 @@ components:
       description: |-
         The requesting GM's own profile: operational fields are writable (#3478).
 
-        ``max_beat_risk`` and ``allow_custom_stakes`` surface the caller's own
-        GMLevelCap (#3562) so the beat-authoring form can build its risk/stakes
+        ``max_beat_risk``, ``allow_custom_stakes`` and ``max_check_level`` surface the
+        caller's own GMLevelCap (#3562, #5405) so the beat-authoring form can build its
         options from the same ceiling the API enforces, instead of a client-side
         guess. Staff get the top of each scale regardless of any cap row.
       properties:
@@ -64405,12 +64417,18 @@ components:
           description: 'Whether this GM may author custom (template=null) stakes:
             True for staff.'
           readOnly: true
+        max_check_level:
+          type: integer
+          description: 'Highest check level: the top of the scale for staff, else
+            the caller''s GMLevelCap.'
+          readOnly: true
       required:
       - allow_custom_stakes
       - id
       - level
       - level_display
       - max_beat_risk
+      - max_check_level
     GMPrompt:
       type: object
       description: One queue row (#4101). Read-only; resolution goes through actions.
@@ -72334,7 +72352,8 @@ components:
         existing rows by id (add/edit/delete), same pattern as
         ``BeatSerializer.opponent_lines`` (stories/serializers.py:1011-1300).
         ``opposition_sheet``/``opposition_check_type`` (#3568) are CONTEST-only:
-        the authored opposition whose passive level term adds to the difficulty.
+        the authored opposition whose passive rating is the difficulty.
+        ``difficulty_word`` is read at the mission's level for an AUTHORED CHECK (#5405).
       properties:
         id:
           type: integer
@@ -72385,6 +72404,10 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
+        difficulty_word:
+          allOf:
+          - $ref: '#/components/schemas/DifficultyChoiceEnum'
+          title: Difficulty
         authored_ic_framing:
           type: string
           description: Short option-row label shown in the choice list (CharField/200).
@@ -72572,7 +72595,8 @@ components:
         existing rows by id (add/edit/delete), same pattern as
         ``BeatSerializer.opponent_lines`` (stories/serializers.py:1011-1300).
         ``opposition_sheet``/``opposition_check_type`` (#3568) are CONTEST-only:
-        the authored opposition whose passive level term adds to the difficulty.
+        the authored opposition whose passive rating is the difficulty.
+        ``difficulty_word`` is read at the mission's level for an AUTHORED CHECK (#5405).
       properties:
         node:
           type: integer
@@ -72621,6 +72645,10 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
+        difficulty_word:
+          allOf:
+          - $ref: '#/components/schemas/DifficultyChoiceEnum'
+          title: Difficulty
         authored_ic_framing:
           type: string
           description: Short option-row label shown in the choice list (CharField/200).
@@ -75567,11 +75595,9 @@ components:
         Soak value and probing threshold are GM-only — players discover
         these through gameplay (probing attacks, combo availability).
 
-        ``level`` (#2707) is the opposite: a plain model field, deliberately
-        PUBLIC and ungated. Threat assessment is the point -- players are meant
-        to be able to look at an opponent and gauge whether they're punching up
-        or down, so unlike soak_value/probing_threshold this is not wrapped in a
-        SerializerMethodField behind ``_is_gm_or_staff``.
+        ``level`` (#2707) is GM-only on the same gate (#5405): it can carry a named
+        NPC's own level or a scene level players are not shown, and players see
+        words, never numbers.
 
         Boss/morale readouts (phase count, damage multiplier, break bar, morale)
         are GM-only on the same gate (#3552); ``is_enraged`` and ``is_wall_broken``
@@ -75594,15 +75620,8 @@ components:
           $ref: '#/components/schemas/Tier756Enum'
         level:
           type: integer
-          maximum: 30
-          minimum: 1
-          description: 'Power level on the same 1-30 scale as CharacterClassLevel
-            (#2707). A SEPARATE axis from tier: a level 3 boss and a level 20 mook
-            are both coherent. Opposes a PC''s checks through world.checks.services.level_opposition,
-            and is public in the opponent payload so a threat readout can be built
-            on it. Auto-scaled spawns default to the encounter''s average party level;
-            a GM setting it deliberately low is how a soloable or upset-victory boss
-            is authored.'
+          nullable: true
+          readOnly: true
         health:
           type: integer
           maximum: 2147483647
@@ -75744,6 +75763,7 @@ components:
       - id
       - is_enraged
       - is_wall_broken
+      - level
       - max_health
       - max_morale
       - mirrors_participant_id
@@ -75764,7 +75784,7 @@ components:
         Read-only response serializer for the opponent-defaults preview endpoint.
 
         Contains all ``OpponentStatBlock`` scalar fields + ``phases`` + the two
-        stakes-gate advisory fields.  Used only for ``@extend_schema`` so that
+        stakes-gate advisory fields + ``blank_level``.  Used only for ``@extend_schema`` so that
         drf-spectacular emits the correct component instead of inferring the
         viewset's default ``EncounterDetail`` schema.
       properties:
@@ -75795,8 +75815,12 @@ components:
           type: boolean
         stakes_message:
           type: string
+        blank_level:
+          type: integer
+          description: The level the opponent takes if the level is left blank (#5405).
       required:
       - barrier_strength
+      - blank_level
       - bodies_per_attack
       - body_toughness
       - max_health
@@ -75906,11 +75930,9 @@ components:
         Soak value and probing threshold are GM-only — players discover
         these through gameplay (probing attacks, combo availability).
 
-        ``level`` (#2707) is the opposite: a plain model field, deliberately
-        PUBLIC and ungated. Threat assessment is the point -- players are meant
-        to be able to look at an opponent and gauge whether they're punching up
-        or down, so unlike soak_value/probing_threshold this is not wrapped in a
-        SerializerMethodField behind ``_is_gm_or_staff``.
+        ``level`` (#2707) is GM-only on the same gate (#5405): it can carry a named
+        NPC's own level or a scene level players are not shown, and players see
+        words, never numbers.
 
         Boss/morale readouts (phase count, damage multiplier, break bar, morale)
         are GM-only on the same gate (#3552); ``is_enraged`` and ``is_wall_broken``
@@ -75925,17 +75947,6 @@ components:
           type: string
         tier:
           $ref: '#/components/schemas/Tier756Enum'
-        level:
-          type: integer
-          maximum: 30
-          minimum: 1
-          description: 'Power level on the same 1-30 scale as CharacterClassLevel
-            (#2707). A SEPARATE axis from tier: a level 3 boss and a level 20 mook
-            are both coherent. Opposes a PC''s checks through world.checks.services.level_opposition,
-            and is public in the opponent payload so a threat readout can be built
-            on it. Auto-scaled spawns default to the encounter''s average party level;
-            a GM setting it deliberately low is how a soloable or upset-victory boss
-            is authored.'
         health:
           type: integer
           maximum: 2147483647
@@ -84866,8 +84877,8 @@ components:
       description: |-
         The requesting GM's own profile: operational fields are writable (#3478).
 
-        ``max_beat_risk`` and ``allow_custom_stakes`` surface the caller's own
-        GMLevelCap (#3562) so the beat-authoring form can build its risk/stakes
+        ``max_beat_risk``, ``allow_custom_stakes`` and ``max_check_level`` surface the
+        caller's own GMLevelCap (#3562, #5405) so the beat-authoring form can build its
         options from the same ceiling the API enforces, instead of a client-side
         guess. Staff get the top of each scale regardless of any cap row.
       properties:
@@ -85231,7 +85242,8 @@ components:
         existing rows by id (add/edit/delete), same pattern as
         ``BeatSerializer.opponent_lines`` (stories/serializers.py:1011-1300).
         ``opposition_sheet``/``opposition_check_type`` (#3568) are CONTEST-only:
-        the authored opposition whose passive level term adds to the difficulty.
+        the authored opposition whose passive rating is the difficulty.
+        ``difficulty_word`` is read at the mission's level for an AUTHORED CHECK (#5405).
       properties:
         node:
           type: integer
@@ -85280,6 +85292,10 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
+        difficulty_word:
+          allOf:
+          - $ref: '#/components/schemas/DifficultyChoiceEnum'
+          title: Difficulty
         authored_ic_framing:
           type: string
           description: Short option-row label shown in the choice list (CharField/200).
@@ -86084,6 +86100,11 @@ components:
             * `public` - Public
             * `private` - Private
             * `ephemeral` - Ephemeral
+        level:
+          type: integer
+          maximum: 30
+          minimum: 1
+          nullable: true
     PatchedSocialConsentBlacklistRequest:
       type: object
       description: Serializer for consent antagonism-blacklist entries (#1698).
@@ -86945,9 +86966,8 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
-          description: 'Target difficulty for both dispatch and resolution rolls.
-            Authored as a level (0 = no difficulty): the roll meets that level''s
-            baseline.'
+          description: A level. 0 means no difficulty for the task roll. A briefing
+            reads 0 as level 1.
         duration:
           type: string
           description: Real time from assignment to resolution by the game clock.
@@ -94815,9 +94835,28 @@ components:
           type: string
           nullable: true
           readOnly: true
+        level:
+          type: integer
+          maximum: 30
+          minimum: 1
+          nullable: true
+        beat_level:
+          type: integer
+          nullable: true
+          description: |-
+            The running beat's target level, used while the scene has none of its own (#5405).
+
+            A beat internal, so only a viewer who may set the level reads it.
+          readOnly: true
+        viewer_can_set_level:
+          type: boolean
+          description: Staff, or an account that GMs this scene and holds a GM rank
+            (#5405).
+          readOnly: true
       required:
       - active_round
       - art_url
+      - beat_level
       - clock
       - date_started
       - declared_risk
@@ -94835,6 +94874,7 @@ components:
       - running_beat
       - viewer_can_gm
       - viewer_can_name_tag_resonance
+      - viewer_can_set_level
     SceneDetailRequest:
       type: object
       description: Full scene representation with personas
@@ -94864,6 +94904,11 @@ components:
             * `public` - Public
             * `private` - Private
             * `ephemeral` - Ephemeral
+        level:
+          type: integer
+          maximum: 30
+          minimum: 1
+          nullable: true
     SceneEntryEndorsement:
       type: object
       description: |-
@@ -101578,9 +101623,8 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
-          description: 'Target difficulty for both dispatch and resolution rolls.
-            Authored as a level (0 = no difficulty): the roll meets that level''s
-            baseline.'
+          description: A level. 0 means no difficulty for the task roll. A briefing
+            reads 0 as level 1.
         duration:
           type: string
           description: Real time from assignment to resolution by the game clock.
@@ -101637,9 +101681,8 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
-          description: 'Target difficulty for both dispatch and resolution rolls.
-            Authored as a level (0 = no difficulty): the roll meets that level''s
-            baseline.'
+          description: A level. 0 means no difficulty for the task roll. A briefing
+            reads 0 as level 1.
         duration:
           type: string
           description: Real time from assignment to resolution by the game clock.

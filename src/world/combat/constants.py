@@ -525,14 +525,15 @@ PENETRATION_CHECK_TYPE_NAME: str = "penetration"
 # ---------------------------------------------------------------------------
 # Flee-check wiring (#878)
 #
-# Name of the seeded CheckType rolled for flee attempts. Difficulty is
-# the baseline of FleeConfig.base_difficulty_level plus the max FleeTierModifier over active
-# opponents; each ally covering this round adds that ally's Cover escape bonus
+# Name of the seeded CheckType rolled for flee attempts. Difficulty starts
+# FleeConfig.base_difficulty_level levels above the strongest active enemy (else the scene's
+# level), plus the max FleeTierModifier over active
+# enemies; each ally covering this round adds that ally's Cover escape bonus
 # (the maneuver effect catalog, #4783).
 # ---------------------------------------------------------------------------
 
 FLEE_CHECK_TYPE_NAME: str = "flee"
-FLEE_BASE_DIFFICULTY_LEVEL: int = 1
+FLEE_BASE_DIFFICULTY_LEVEL: int = 0
 
 # PARTIAL's authored success_level. At or above it the fleer escapes; at or
 # below it the selected pool consequence applies (PARTIAL = escape at a cost;
@@ -672,7 +673,6 @@ BREAK_MORALE_THRESHOLD: int = 25  # at/below: broken -> FLED
 # effect (#4783).
 DEMORALIZE_MORALE_PER_LEVEL: int = 15
 TAUNT_THREAT_PER_LEVEL: int = 25
-RALLY_BASE_DIFFICULTY: int = 10
 PARLEY_DISPOSITION_FLOOR: int = 20
 MINDLESS_MORALE_RESISTANCE: int = 30
 

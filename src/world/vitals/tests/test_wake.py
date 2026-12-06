@@ -41,22 +41,22 @@ class CalculateWakeDifficultyTests(TestCase):
     """The wake difficulty formula: injury scales up, elapsed rounds ease."""
 
     def test_full_health_no_elapsed_is_base(self) -> None:
-        difficulty = calculate_wake_difficulty(health_pct=1.0, rounds_elapsed=0)
+        difficulty = calculate_wake_difficulty(health_pct=1.0, rounds_elapsed=0, level=1)
         self.assertEqual(difficulty, 18)  # level 1's baseline
 
     def test_injury_raises_difficulty(self) -> None:
-        difficulty = calculate_wake_difficulty(health_pct=0.1, rounds_elapsed=0)
+        difficulty = calculate_wake_difficulty(health_pct=0.1, rounds_elapsed=0, level=1)
         # 90 missing points x 0.2 of a level's width (8) per point = 144 more
         self.assertEqual(difficulty, 18 + 144)
 
     def test_elapsed_rounds_ease_difficulty(self) -> None:
-        at_zero = calculate_wake_difficulty(health_pct=0.5, rounds_elapsed=0)
-        at_ten = calculate_wake_difficulty(health_pct=0.5, rounds_elapsed=10)
+        at_zero = calculate_wake_difficulty(health_pct=0.5, rounds_elapsed=0, level=1)
+        at_ten = calculate_wake_difficulty(health_pct=0.5, rounds_elapsed=10, level=1)
         # 10 rounds x 0.4 of a level's width (8) per round = 32
         self.assertEqual(at_zero - at_ten, 32)
 
     def test_difficulty_floors_at_zero(self) -> None:
-        difficulty = calculate_wake_difficulty(health_pct=1.0, rounds_elapsed=10_000)
+        difficulty = calculate_wake_difficulty(health_pct=1.0, rounds_elapsed=10_000, level=1)
         self.assertEqual(difficulty, 0)
 
 

@@ -71,6 +71,7 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
         mission_settlement_context,
         priced_legend_value,
     )
+    from world.missions.services.resolution import mission_level  # noqa: PLC0415
     from world.missions.services.rewards import link_mission_trophies  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.societies.models import LegendSourceType  # noqa: PLC0415
@@ -83,11 +84,11 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
     value = priced_legend_value(line.amount or 0, settled_risk, station)
     if value <= 0:
         logger.info(
-            "Mission LP row %s priced to zero (tier=%s, band_max=%s, station=%s) — "
+            "Mission LP row %s priced to zero (tier=%s, mission_level=%s, station=%s) — "
             "applied with no deed minted.",
             row.pk,
             template.risk_tier,
-            template.level_band_max,
+            mission_level(template),
             station,
         )
         return

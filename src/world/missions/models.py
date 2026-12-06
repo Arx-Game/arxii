@@ -45,6 +45,7 @@ from world.missions.constants import (
     ReportStyle,
     RewardGroupRule,
 )
+from world.scenes.action_constants import DifficultyChoice
 from world.societies.constants import RenownMagnitude, RenownReach, RenownRisk
 from world.standoffs.placement_fields import PlacementEdits
 from world.stories.constants import BeatOutcome
@@ -635,6 +636,13 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         help_text="AUTHORED+CHECK: the check resolved by this option.",
     )
     authored_base_risk = models.PositiveSmallIntegerField(default=0)
+    # AUTHORED+CHECK: the word its difficulty is read from at the mission's level (#5405).
+    difficulty_word = models.CharField(
+        max_length=20,
+        choices=DifficultyChoice.choices,
+        default=DifficultyChoice.NORMAL,
+        verbose_name="Difficulty",
+    )
     authored_ic_framing = models.CharField(
         max_length=200,
         blank=True,
@@ -751,9 +759,10 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=False,
         help_text="ENCOUNTER options only: the spawned encounter opens as a standoff.",
     )
-    # #3568 CONTEST: the party rolls authored_check_type against the template's
-    # difficulty plus compute_obstacle_rating(opposition_sheet.character, ...) for this sheet (an
-    # NPC sheet counts as its level's baseline, a player character's as her full total).
+    # #3568 CONTEST: the party rolls authored_check_type against
+    # compute_obstacle_rating(opposition_sheet.character, ...) for this sheet alone (an NPC
+    # sheet counts as its level's baseline, a player character's as her full total). The
+    # mission's level and difficulty_word play no part (#5405).
     # PROTECT (not SET_NULL): resolution reads this sheet unconditionally for a
     # CONTEST option, so a staff hard-delete of the sheet must be blocked at the
     # database rather than surfacing as a runtime crash during resolution.
@@ -859,9 +868,9 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def _contest_errors(self) -> dict[str, str]:
         """CONTEST: requires AUTHORED source, both check types, and opposition_sheet.
 
-        The party rolls ``authored_check_type`` against a difficulty that adds
-        the opposition's passive level term (#3568); a CONTEST is always a
-        dice resolution, so ``branch_target`` is forbidden like a CHECK's.
+        The party rolls ``authored_check_type`` against the opposition's own
+        passive rating (#3568, #5405); a CONTEST is always a dice resolution,
+        so ``branch_target`` is forbidden like a CHECK's.
         """
         errors: dict[str, str] = {}
         if self.source_kind != OptionSource.AUTHORED:
@@ -2196,10 +2205,7 @@ class MissionAssistPattern(SharedMemoryModel):
     )
     difficulty_level = models.PositiveSmallIntegerField(
         default=0,
-        help_text=(
-            "Difficulty for the support move's check (retunable). Authored as a level "
-            "(0 = no difficulty): the roll meets that level's baseline."
-        ),
+        help_text="A level. 0 means the mission's level.",
     )
     easing = models.IntegerField(
         default=2,
@@ -2275,9 +2281,7 @@ class MissionNodeSupportOption(SharedMemoryModel):
     )
     difficulty_level = models.PositiveSmallIntegerField(
         default=0,
-        help_text=(
-            "Authored as a level (0 = no difficulty): the roll meets that level's baseline."
-        ),
+        help_text="A level. 0 means the mission's level.",
     )
     easing = models.IntegerField(default=2)
     complication_consequence = models.ForeignKey(

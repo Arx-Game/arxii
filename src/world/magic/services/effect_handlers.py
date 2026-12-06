@@ -547,6 +547,8 @@ def summon_ally(*, payload: Any) -> None:
         tier=OpponentTier.MOOK,
         threat_pool=threat_pool,
         max_health=max_health,
+        # A spell's summon is level 1 (#5405 leaves what a cast touches to #5424).
+        level=1,
     )
 
     # Set summon fields (add_opponent does not set these).
@@ -637,6 +639,7 @@ def _manifest_being_avatar(
     """A being option: the avatar arrives in the caster's room as an ALLY opponent."""
     from world.combat.constants import CombatAllegiance  # noqa: PLC0415
     from world.combat.models import CombatOpponent  # noqa: PLC0415
+    from world.combat.scaling import compute_opponent_stat_block  # noqa: PLC0415
     from world.combat.services import add_opponent  # noqa: PLC0415
 
     encounter = participant.encounter
@@ -659,6 +662,8 @@ def _manifest_being_avatar(
         threat_pool=option.threat_pool,
         existing_objectdb=body,
         position=position_of(caster),
+        # A being's avatar takes the party's average level, not its own (#5424 owns casts).
+        level=compute_opponent_stat_block(option.tier, encounter).level,
     )
     opponent.allegiance = CombatAllegiance.ALLY
     opponent.summoned_by = participant.character_sheet

@@ -9,7 +9,8 @@ Expected words and gaps are worked out here from the issue's rules and the seede
 read back from the display code:
 
 - A GM's word stands for one rank gap, and the check is measured from the level of the story
-  beat the scene runs, or from the roller's own level when it runs none. "Hard" stands for -1,
+  beat the scene runs, or from level 1 when it runs none and no level is set (#5405). "Hard"
+  stands for -1,
   so it asks the points of the level one above the measuring level, which is where the rank of
   that level starts.
 - The seeded rank ladder: rank 0 below 18 points and rank N from 18 + 8 x (N - 1) points, up
@@ -433,14 +434,14 @@ class AGmCallsForACheckInAStoryScene(_TheTable):
             {name: by_sheet[self.rollers[name].sheet_data.pk] for name in own_levels}, own_levels
         )
 
-    def test_with_no_story_beat_each_roller_is_measured_from_their_own_level(self) -> None:
+    def test_with_no_story_beat_each_roller_is_measured_from_level_one(self) -> None:
         self.run_beat_at(None)
 
         preview = self.preview()
 
-        # Every roller is level 1, so Hard asks level 2's points: Ysmay (rank 0) is
+        # The scene's level is 1, so Hard asks level 2's points: Ysmay (rank 0) is
         # Daunting, Hobb (rank 3) Normal and Maren (rank 5) Easy.
-        self.assertIsNone(preview["story_level"])
+        self.assertEqual(preview["story_level"], 1)
         self.assertEqual({row["level"] for row in preview["rollers"]}, {1})
         self.assertEqual(self.previewed(), self.expected(measuring_level=1))
         self.assertEqual(

@@ -143,7 +143,9 @@ They do not use the command system, dispatchers, or handlers.
   `BeginEncounterRoundAction` (`begin_encounter_round`, `target_type=AREA`) advances
   BETWEEN_ROUNDS → DECLARING; `ResolveEncounterRoundAction` (`resolve_encounter_round`)
   resolves the current DECLARING round; `AddOpponentAction` (`add_opponent`) spawns an NPC
-  opponent from a `ThreatPool`; `AddEncounterParticipantAction`/
+  opponent from a `ThreatPool` (it and `spawn_creature` take an optional `level` kwarg, held
+  to the GM's rank limit by `check_level_refusal`; blank is resolved by
+  `world.combat.services.resolve_opponent_level`, #5405); `AddEncounterParticipantAction`/
   `RemoveEncounterParticipantAction` (`add_encounter_participant`/
   `remove_encounter_participant`) enroll/mark-removed a PC; `PauseEncounterAction`
   (`pause_encounter`) toggles the round timer; `EndEncounterAction` (`end_encounter`)

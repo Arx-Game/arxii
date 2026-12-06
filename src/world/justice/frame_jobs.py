@@ -35,7 +35,6 @@ logger = logging.getLogger(__name__)
 
 # PLACEHOLDER magnitudes — tuned in a later author pass.
 FRAME_JOB_THRESHOLD = 15
-FRAME_TAMPER_BASE_QUALITY = 10
 
 _NOT_HELD = "You are not holding that evidence."
 _NOT_GATHERED = "That evidence isn't in a state to doctor."
@@ -158,7 +157,7 @@ def resolve_frame_job(project: Project, outcome_tier: CheckOutcome | None) -> No
         real_deed=evidence.deed,
         area=evidence.room_profile.area,
     )
-    tamper_quality = FRAME_TAMPER_BASE_QUALITY + project.current_progress
+    tamper_quality = project.current_progress
     _destroy_evidence_item(evidence)
     evidence.state = EvidenceState.OFF_GRID
     evidence.tamper_quality = tamper_quality
@@ -169,12 +168,14 @@ def resolve_frame_job(project: Project, outcome_tier: CheckOutcome | None) -> No
 def _plant_frame_counter_clue(secret, evidence: CrimeEvidence, difficulty: int) -> None:
     """The frame's disprove trail, seeded from the tamper craft, in the hubs of the room's own
     area (a room off the map leaves none; #4085 dropped the Region lookup)."""
+    from world.checks.services import difficulty_level_for_points  # noqa: PLC0415
     from world.clues.services import create_accusation_counter_clue  # noqa: PLC0415
 
     area = evidence.room_profile.area
     if area is None:
         return
-    create_accusation_counter_clue(secret, area=area, difficulty=difficulty)
+    # The tamper craft is points; the clue stores the level nearest to them.
+    create_accusation_counter_clue(secret, area=area, level=difficulty_level_for_points(difficulty))
 
 
 def _workshop_in_room(character: ObjectDB) -> bool:

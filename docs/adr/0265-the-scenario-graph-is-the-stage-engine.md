@@ -1,6 +1,6 @@
 # ADR-0265: The scenario graph is the stage engine; situations stay flat
 
-**Status:** Accepted (#3568, 2026-09-03). Related ADR-0110, ADR-0258, ADR-0237.
+**Status:** Accepted (#3568, 2026-09-03). Related ADR-0110, ADR-0258, ADR-0237. Superseded in part by ADR-5405: a contest is rolled against the opposition alone, with no template difficulty added.
 
 **Context.** Negotiation, infiltration, chase and heist reduced to one roll. The situation engine's only sequencing primitive, `SituationChallengeLink.depends_on`, never had a runtime reader (roadmap Phase 5.7 "still needs design"), while the scenario graph (`MissionNode`/`MissionOption`/routes per tier) already sequences and routes.
 

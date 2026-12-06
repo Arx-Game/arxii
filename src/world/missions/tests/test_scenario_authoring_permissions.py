@@ -11,7 +11,7 @@ POST /api/beats/{id}/scenario/ (see test_views_beat_scenario.py).
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -186,6 +186,21 @@ class ScenarioAuthoringPermissionsTests(TestCase):
             format="json",
         )
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.data)
+
+    @tag("regression")
+    def test_owner_cannot_set_level_band_min_above_the_limit(self) -> None:
+        """Regression for #5405.
+
+        The level band's bottom is the level a mission's checks roll at.
+        """
+        self.client.force_authenticate(self.owner_account)
+        resp = self.client.patch(
+            f"/api/missions/templates/{self.owner_template.pk}/",
+            {"level_band_min": 50, "level_band_max": 60},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.data)
+        self.assertIn("level_band_min", resp.data)
 
     # -- owner POST route reward: sink=item -> 400, sink=money -> 201 --
 

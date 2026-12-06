@@ -60,6 +60,7 @@ function makeEncounter(clashes: ClashState[] = []): EncounterDetail {
         tier: 'elite',
         health: 10,
         max_health: 10,
+        level: null,
         soak_value: null,
         probing_threshold: null,
         phase_count: null,

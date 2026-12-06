@@ -455,7 +455,7 @@ def press_grade(
         mindless_resistance=ctx.mindless_resistance,
         resist_increment=ctx.resist_increment,
         extra_bands=ctx.band_shift,
-    )
+    ).floored()
     return difficulty, hits, targeted
 
 
@@ -516,7 +516,7 @@ def terms_difficulty(
             - group.terms_ease
             - morale_terms_ease(ctx.members, config)
         ),
-    )
+    ).floored()
 
 
 def _embolden_on_botch(group: StandoffGroup, config: StandoffConfig) -> None:

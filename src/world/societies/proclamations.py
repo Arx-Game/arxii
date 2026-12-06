@@ -114,18 +114,19 @@ def issue_proclamation(
     *,
     prose: str = "",
     org=None,
-    difficulty: int = 0,
+    levels_above: int = 0,
 ) -> Proclamation:
     """Stand up and take a public position (#2842).
 
     Rolls oratory (closest seeded check type), applies the asymmetric
     reception to every society, and records the act. The prose rides along
-    for the feed — mechanics never read it.
+    for the feed — mechanics never read it. The roll is made ``levels_above``
+    levels above the level of the speaker's scene (#5405).
     """
 
     if org is not None:
         _require_org_leadership(persona, org)
-    return _issue(persona, stance, prose=prose, org=org, difficulty=difficulty)
+    return _issue(persona, stance, prose=prose, org=org, levels_above=levels_above)
 
 
 def _issue(
@@ -134,20 +135,25 @@ def _issue(
     *,
     prose: str,
     org,
-    difficulty: int,
+    levels_above: int = 0,
 ) -> Proclamation:
     """Ungated core — callers have already authorized the speaker."""
-    from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
+    from world.checks.services import (  # noqa: PLC0415
+        difficulty_points,
+        perform_check_with_modifiers,
+    )
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
     from world.societies.models import Proclamation  # noqa: PLC0415
 
     check_type = _oratory_check_type()
     if check_type is None:
         msg = "no check types seeded; cannot roll a proclamation"
         raise ProclamationError(msg, user_message="The rhetorical arts are not yet known here.")
+    character = persona.character_sheet.character
     result = perform_check_with_modifiers(
-        persona.character_sheet.character,
+        character,
         check_type,
-        target_difficulty=difficulty,
+        target_difficulty=difficulty_points(level_for_character_scene(character) + levels_above),
     )
     apply_stance_reception(persona, stance, result.success_level)
     return Proclamation.objects.create(
@@ -176,7 +182,7 @@ def enact_edict(
         raise ProclamationError(msg, user_message="You do not have authority over this domain.")
     # Domain authority (incl. the steward office) suffices here — the edict
     # gate IS the authorization; no second org-speech gate.
-    proclamation = _issue(persona, kind.stance, prose=prose, org=domain.owner_org, difficulty=0)
+    proclamation = _issue(persona, kind.stance, prose=prose, org=domain.owner_org)
     now = timezone.now()
     # Per-row saves, not queryset .update() — idmapper instances must see the
     # revocation (SharedMemoryModel identity map).

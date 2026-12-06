@@ -44,51 +44,53 @@ class SeededLadderTestCase(TestCase):
 
 class CalculateKnockoutDifficultyTest(SeededLadderTestCase):
     def test_at_twenty_percent_returns_base(self) -> None:
-        assert calculate_knockout_difficulty(health_pct=0.2) == 18  # level 1's baseline
+        assert calculate_knockout_difficulty(health_pct=0.2, level=1) == 18  # level 1's baseline
 
     def test_at_ten_percent_harder(self) -> None:
-        result = calculate_knockout_difficulty(health_pct=0.1)
+        result = calculate_knockout_difficulty(health_pct=0.1, level=1)
         # 10 points below x 0.6 of a level's width (8) per point = 48 more
         assert result == 18 + 48
 
     def test_at_zero_percent_hardest(self) -> None:
-        result = calculate_knockout_difficulty(health_pct=0.0)
+        result = calculate_knockout_difficulty(health_pct=0.0, level=1)
         assert result == 18 + 96
 
     def test_above_threshold_returns_zero(self) -> None:
-        assert calculate_knockout_difficulty(health_pct=0.5) == 0
+        assert calculate_knockout_difficulty(health_pct=0.5, level=1) == 0
 
     def test_at_threshold_boundary_returns_base(self) -> None:
-        assert calculate_knockout_difficulty(health_pct=0.2) == 18  # level 1's baseline
+        assert calculate_knockout_difficulty(health_pct=0.2, level=1) == 18  # level 1's baseline
 
 
 class CalculateDeathDifficultyTest(SeededLadderTestCase):
     def test_at_zero_returns_base(self) -> None:
-        assert calculate_death_difficulty(health_pct=0.0) == 26  # level 2's baseline
+        assert calculate_death_difficulty(health_pct=0.0, level=1) == 26  # level 2's baseline
 
     def test_negative_health_harder(self) -> None:
-        result = calculate_death_difficulty(health_pct=-0.2)
+        result = calculate_death_difficulty(health_pct=-0.2, level=1)
         # 20 points below x a whole level's width (8) per point = 160 more
         assert result == 26 + 160
 
     def test_above_zero_returns_zero(self) -> None:
-        assert calculate_death_difficulty(health_pct=0.1) == 0
+        assert calculate_death_difficulty(health_pct=0.1, level=1) == 0
 
 
 class CalculateWoundDifficultyTest(SeededLadderTestCase):
     def test_at_fifty_percent_returns_base(self) -> None:
-        assert calculate_wound_difficulty(damage=50, max_health=100) == 18  # level 1's baseline
+        assert (
+            calculate_wound_difficulty(damage=50, max_health=100, level=1) == 18
+        )  # level 1's baseline
 
     def test_higher_damage_harder(self) -> None:
-        result = calculate_wound_difficulty(damage=80, max_health=100)
+        result = calculate_wound_difficulty(damage=80, max_health=100, level=1)
         # 30 points over x 0.4 of a level's width (8) per point = 96 more
         assert result == 18 + 96
 
     def test_below_threshold_returns_zero(self) -> None:
-        assert calculate_wound_difficulty(damage=30, max_health=100) == 0
+        assert calculate_wound_difficulty(damage=30, max_health=100, level=1) == 0
 
     def test_zero_max_health_returns_zero(self) -> None:
-        assert calculate_wound_difficulty(damage=50, max_health=0) == 0
+        assert calculate_wound_difficulty(damage=50, max_health=0, level=1) == 0
 
 
 class ProcessDamageConsequencesTest(TestCase):

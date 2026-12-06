@@ -591,6 +591,9 @@ SPECTACULAR_SETTINGS = {
         # of becoming ProfileTextVersionFieldEnum.
         "HelpTextFieldEnum": "world.help.constants.HelpTextField.choices",
         "FieldEnum": "world.character_sheets.types.ProfileTextField.choices",
+        # A mission option's `difficulty_word` (#5405) uses the six difficulty choices
+        # under a third field name; pinned so the shared enum keeps its name.
+        "DifficultyChoiceEnum": "world.scenes.action_constants.DifficultyChoice.choices",
     },
 }
 

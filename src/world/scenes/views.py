@@ -40,6 +40,7 @@ from world.scenes.permissions import (
     CanCreatePersonaInScene,
     IsSceneGMOrOwnerOrStaff,
     IsSceneOwnerOrStaff,
+    IsSceneOwnerOrStaffOrGMSettingLevel,
     ReadOnlyOrSceneParticipant,
 )
 from world.scenes.rail_serializers import GMStoryRailSerializer
@@ -191,9 +192,11 @@ class SceneViewSet(viewsets.ModelViewSet):
         if self.action in ["finish", "set_round_mode"]:
             # Only scene owners/GMs or staff can finish scenes or set round mode
             permission_classes = [IsSceneGMOrOwnerOrStaff]
+        elif self.action == "partial_update":
+            # Owners and staff, plus a scene GM whose change holds only the level (#5405).
+            permission_classes = [IsSceneOwnerOrStaffOrGMSettingLevel]
         elif self.action in [
             "update",
-            "partial_update",
             "destroy",
             "precapture",
             "truncate_precapture",

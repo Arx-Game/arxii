@@ -16,7 +16,7 @@ _USAGE = (
     "  encounter create [pace]                 - start a new encounter here (alias: start)\n"
     "  encounter begin                         - begin a new round\n"
     "  encounter resolve                       - resolve the current round\n"
-    "  encounter add <name> <tier> [pool [position]]\n"
+    "  encounter add <name> <tier> [pool [position]] [level=<number>]\n"
     "                                           - add an NPC opponent\n"
     "  encounter addnamed <tier> <pool> <named NPC>\n"
     "                                           - stand a named NPC your story uses (#4373)\n"
@@ -40,7 +40,7 @@ _USAGE = (
 )
 
 _CREATE_USAGE = "Usage: encounter create [pace]  (pace: timed/ready/manual; default timed)"
-_ADD_USAGE = "Usage: encounter add <name> <tier> [pool [position]]"
+_ADD_USAGE = "Usage: encounter add <name> <tier> [pool [position]] [level=<number>]"
 _ADDNAMED_USAGE = "Usage: encounter addnamed <tier> <pool> <named NPC>"
 _ADDNAMED_TOKENS = 3
 _SPAWN_USAGE = "Usage: encounter spawn <template name> [at <position>]"
@@ -60,6 +60,7 @@ _CURVE_USAGE = "Usage: encounter curve <name|none>"
 _MIN_ADD_TOKENS = 2
 _ADD_POOL_INDEX = 2
 _ADD_POSITION_INDEX = 3
+_ADD_LEVEL_PREFIX = "level="
 _DUEL_TOKENS = 4
 
 _SUBVERB_HANDLERS: dict[str, str] = {
@@ -118,7 +119,10 @@ class CmdEncounter(ArxNamespaceCommand):
         self._run_action(ResolveEncounterRoundAction)
 
     def _handle_add(self, rest: str) -> None:
-        """Parse ``add <name> <tier> [pool [position]]`` and dispatch AddOpponentAction.
+        """Parse ``add <name> <tier> [pool [position]] [level=<number>]`` and add an opponent.
+
+        A ``level=`` token (#5405) is taken out before the positional parse; the action
+        validates it. Without one the opponent's level is left blank.
 
         The position token (#3385) is only parseable once pool is given -- pool is
         already effectively required by ``_resolve_add_opponent_inputs``'s
@@ -129,7 +133,13 @@ class CmdEncounter(ArxNamespaceCommand):
         """
         from actions.definitions.gm_combat import AddOpponentAction  # noqa: PLC0415
 
-        tokens = rest.split()
+        tokens = []
+        level = None
+        for token in rest.split():
+            if token.lower().startswith(_ADD_LEVEL_PREFIX):
+                level = token[len(_ADD_LEVEL_PREFIX) :]
+            else:
+                tokens.append(token)
         if len(tokens) < _MIN_ADD_TOKENS:
             msg = _ADD_USAGE
             raise CommandError(msg)
@@ -143,6 +153,8 @@ class CmdEncounter(ArxNamespaceCommand):
             "tier": tier,
             "threat_pool_id": threat_pool_id,
         }
+        if level is not None:
+            kwargs["level"] = level
         if len(tokens) > _ADD_POSITION_INDEX:
             room = self.caller.location
             if room is None:

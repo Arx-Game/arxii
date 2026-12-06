@@ -67,6 +67,10 @@ def resolve_dream_peril_collapse(
     from world.checks.types import ResolutionContext  # noqa: PLC0415
     from world.magic.constants import MagicActivity  # noqa: PLC0415
     from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
+    )
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
     from world.vitals.constants import POOL_DREAM_PERIL  # noqa: PLC0415
     from world.vitals.peril_resolution import death_is_permitted  # noqa: PLC0415
     from world.vitals.services import _mark_dead  # noqa: PLC0415
@@ -103,10 +107,16 @@ def resolve_dream_peril_collapse(
             message="You wake with a gasp, heart pounding. The dream releases you.",
         )
 
+    # Peril is an attack: a character who caused it sets the level, else the dreamer's scene does.
+    base_level = (
+        get_character_path_level(source_character)
+        if source_character is not None
+        else level_for_character_scene(character)
+    )
     pending = select_consequence(
         character,
         config.resist_check_type,
-        difficulty_points(config.resist_difficulty_level),
+        difficulty_points(base_level + config.resist_difficulty_level),
         candidates,
         extra_traits=activity_skill_terms(MagicActivity.DREAM_PERIL),
     )

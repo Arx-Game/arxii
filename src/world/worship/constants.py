@@ -249,3 +249,7 @@ class InvocationPieceSource(models.TextChoices):
     WORN = "worn", "Worn"
     KEEPSAKE = "keepsake", "Keepsake"
     RELIC = "relic", "Relic"
+
+
+#: The level the staff tables read a difficulty word at: they have no scene (#5405).
+ADMIN_TABLE_LEVEL = 1

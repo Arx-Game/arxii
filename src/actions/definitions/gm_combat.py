@@ -23,6 +23,7 @@ from commands.utils.gm_resolution import (
 )
 from world.combat.constants import OpponentStatus, OpponentTier
 from world.gm.constants import GMLevel
+from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -54,6 +55,7 @@ _NO_ACTIVE_ENCOUNTER = "There is no active encounter here."
 _NO_GM_PERMISSION = "Only the scene's GM or staff can do that."
 _NO_ACTIVE_SCENE = "There is no active scene here to start an encounter in."
 _NO_BEAT_PERMISSION = "Only that beat's story Lead GM or staff may route an encounter onto it."
+_BAD_OPPONENT_LEVEL = f"Level must be a whole number from 1 to {MAX_CHALLENGE_LEVEL}."
 
 
 def _encounter_in_room(
@@ -259,12 +261,37 @@ class ResolveEncounterRoundAction(Action):
         return ActionResult(success=True, message="The round resolves.")
 
 
+def _resolve_typed_level(
+    kwargs: dict[str, Any], account: AccountDB | None
+) -> int | ActionResult | None:
+    """The opponent level a GM typed, None when left blank (#5405).
+
+    The web dispatch sends a number and telnet a string. Refuses anything but a whole
+    number in range, and a level above the GM's rank limit.
+    """
+    from world.gm.services import check_level_refusal  # noqa: PLC0415
+
+    value = kwargs.get("level")
+    if value is None:
+        return None
+    if isinstance(value, str) and value.strip().isdecimal():
+        value = int(value.strip())
+    # bool is an int subclass, and True is not a level.
+    if type(value) is not int or not 1 <= value <= MAX_CHALLENGE_LEVEL:
+        return ActionResult(success=False, message=_BAD_OPPONENT_LEVEL, data={"field": "level"})
+    refusal = check_level_refusal(account, value)
+    if refusal:
+        # The field name lets the web form show the refusal under its Level box.
+        return ActionResult(success=False, message=refusal, data={"field": "level"})
+    return value
+
+
 def _resolve_add_opponent_inputs(
-    kwargs: dict[str, Any], default_name: str = ""
-) -> tuple[str, str, object, str, object] | ActionResult:
+    kwargs: dict[str, Any], account: AccountDB | None, default_name: str = ""
+) -> tuple[str, str, object, str, object, int | None] | ActionResult:
     """Resolve + validate ``AddOpponentAction`` kwargs (a named NPC's name is the default).
 
-    Returns ``(name, tier, threat_pool, description, position)`` on success,
+    Returns ``(name, tier, threat_pool, description, position, level)`` on success,
     or the failure ``ActionResult`` to return immediately. Extracted from
     ``execute()`` to keep its own return-statement count low (PLR0911).
     """
@@ -301,7 +328,11 @@ def _resolve_add_opponent_inputs(
         except Position.DoesNotExist:
             return ActionResult(success=False, message="That position does not exist.")
 
-    return name, tier, pool, description, position
+    level = _resolve_typed_level(kwargs, account)
+    if isinstance(level, ActionResult):
+        return level
+
+    return name, tier, pool, description, position, level
 
 
 @dataclass
@@ -336,11 +367,11 @@ class AddOpponentAction(Action):
             return persona
 
         resolved = _resolve_add_opponent_inputs(
-            kwargs, default_name=persona.name if persona is not None else ""
+            kwargs, account, default_name=persona.name if persona is not None else ""
         )
         if isinstance(resolved, ActionResult):
             return resolved
-        name, tier, pool, description, position = resolved
+        name, tier, pool, description, position, level = resolved
 
         try:
             opponent = add_opponent(
@@ -352,6 +383,7 @@ class AddOpponentAction(Action):
                 acting_account=account,
                 position=position,
                 persona=persona,
+                level=level,
             )
         except ValueError as err:
             return ActionResult(success=False, message=str(err))
@@ -395,11 +427,11 @@ def _resolve_opponent_persona(
 
 
 def _resolve_spawn_creature_inputs(
-    kwargs: dict[str, Any],
-) -> tuple[CreatureTemplate, Position | None] | ActionResult:
+    kwargs: dict[str, Any], account: AccountDB | None
+) -> tuple[CreatureTemplate, Position | None, int | None] | ActionResult:
     """Resolve + validate ``SpawnCreatureAction`` kwargs.
 
-    Returns ``(template, position)`` on success, or the failure ``ActionResult``
+    Returns ``(template, position, level)`` on success, or the failure ``ActionResult``
     to return immediately. Mirrors ``_resolve_add_opponent_inputs``'s shape:
     ``template`` resolves pk-or-name via the shared ``resolve_model_by_pk_or_name``
     helper; ``position_id`` is a pk (name-to-pk resolution happens in the telnet
@@ -430,7 +462,11 @@ def _resolve_spawn_creature_inputs(
         except Position.DoesNotExist:
             return ActionResult(success=False, message="That position does not exist.")
 
-    return template, position
+    level = _resolve_typed_level(kwargs, account)
+    if isinstance(level, ActionResult):
+        return level
+
+    return template, position, level
 
 
 @dataclass
@@ -468,16 +504,16 @@ class SpawnCreatureAction(Action):
         if error:
             return error
 
-        resolved = _resolve_spawn_creature_inputs(kwargs)
-        if isinstance(resolved, ActionResult):
-            return resolved
-        template, position = resolved
-
         # Same custody-threading rationale as AddOpponentAction: a spawned
         # bestiary opponent is ephemeral today (no existing_objectdb/persona
         # kwarg here yet), but the account is threaded through so a future
         # kwarg addition inherits the APPEAR gate for free.
         account = resolve_account_or_none(actor)
+
+        resolved = _resolve_spawn_creature_inputs(kwargs, account)
+        if isinstance(resolved, ActionResult):
+            return resolved
+        template, position, level = resolved
 
         try:
             opponent = spawn_from_creature_template(
@@ -485,6 +521,7 @@ class SpawnCreatureAction(Action):
                 template,
                 position=position,
                 acting_account=account,
+                level=level,
             )
         except ValueError as err:
             return ActionResult(success=False, message=str(err))

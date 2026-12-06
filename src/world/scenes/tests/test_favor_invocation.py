@@ -30,7 +30,7 @@ from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.favor_invocation import declared_invocation_contribution
 from world.scenes.models import Interaction
 from world.scenes.services import active_persona_for_sheet
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.worship.constants import FavorAwardKind
 from world.worship.factories import (
     DevotionConfigFactory,
@@ -79,6 +79,7 @@ def _pc_in_room(room, *, db_key: str):
 
 class SceneInvocationBase(TestCase):
     def setUp(self) -> None:
+        ensure_level_ladder()
         set_size_worths()
         self.success = CheckOutcomeFactory(name="Success", success_level=1)
         self.partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
@@ -132,7 +133,7 @@ class SelfCheckInvocationTests(SceneInvocationBase):
             )
 
     def test_self_check_invocation_journey(self) -> None:
-        # Tobiah: favor 12, not Chosen: Daunting (75). Partial Success: +5.
+        # Tobiah: favor 12, not Chosen: Daunting at level 1 (40). Partial Success: +5.
         recorder = _RollRecorder([self.partial, self.success])
         result = self._self_check(
             recorder, invoke_being_id=self.being.pk, invoke_line="[player line]"
@@ -140,7 +141,7 @@ class SelfCheckInvocationTests(SceneInvocationBase):
 
         self.assertTrue(result.success, result.message)
         invocation, perception = recorder.rolls
-        self.assertEqual(invocation, ("Invocation", 75, 0))
+        self.assertEqual(invocation, ("Invocation", 40, 0))
         # Hard is a rank gap from the roller's level, so only the bonus it carries is pinned.
         self.assertEqual((perception[0], perception[2]), ("Perception", 5))
         name = self.persona.name
@@ -257,8 +258,8 @@ class SceneActionInvocationTests(SceneInvocationBase):
 
         request.refresh_from_db()
         self.assertEqual(request.status, ActionRequestStatus.RESOLVED)
-        # Chosen, favor 44: 75 - 30 - 15 = 30, Easy; Success gives +10 on the action.
-        self.assertEqual(recorder.rolls[0], ("Invocation", 30, 0))
+        # Chosen, favor 44: 40 - 30 - 15 = -5, Normal; Success gives +10 on the action.
+        self.assertEqual(recorder.rolls[0], ("Invocation", -5, 0))
         favor = [c for c in contributions if c.source_kind == "favor"]
         self.assertEqual(len(favor), 1)
         self.assertEqual(

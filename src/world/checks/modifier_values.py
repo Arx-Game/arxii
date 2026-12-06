@@ -252,11 +252,11 @@ def rank_band_share(points: int, at_total: int) -> Decimal | None:
 
     The check lane's step is one level's width at the character's rank (#5093), so staff
     read a check modifier as a share of that width: 0.5 is half a rank for a character at
-    ``at_total``. None when ``at_total`` has no rank on the ladder or the lane has no
-    width to measure against.
+    ``at_total``. None when ``at_total`` has no rank on the ladder, sits below rank 0, or
+    the lane has no width to measure against.
     """
     current = CheckRank.get_rank_for_points(at_total)
-    if current is None:
+    if current is None or current.rank < 0:
         return None
     try:
         width = level_width(current.rank)

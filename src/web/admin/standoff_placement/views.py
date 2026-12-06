@@ -33,6 +33,7 @@ from web.admin.standoff_placement.forms import (
 from web.admin.standoff_profile import live as profile_live
 from web.admin.tuning.views import superuser_required
 from world.missions.models import MissionOptionOpponentLine
+from world.missions.services.resolution import mission_level
 from world.standoffs.services.placement import (
     DriveEdit,
     PlacementProfile,
@@ -119,7 +120,7 @@ def _beat_where(line: BeatOpponentLine) -> _Where:
 
 def _mission_where(line: MissionOptionOpponentLine) -> _Where:
     template = line.option.node.template
-    level = max(1, (template.level_band_min + template.level_band_max) // 2)
+    level = mission_level(template)
     return _Where(
         label=f'{line.creature_template.name} x{line.count} at "{line.option}"',
         parent_label=str(line.option),
@@ -129,7 +130,7 @@ def _mission_where(line: MissionOptionOpponentLine) -> _Where:
         level=level,
         level_note=(
             f"The mission's level band is {template.level_band_min} to "
-            f"{template.level_band_max}; level {level} is its middle."
+            f"{template.level_band_max}. This page uses the minimum, level {level}."
         ),
     )
 

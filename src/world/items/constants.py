@@ -336,7 +336,8 @@ ARMOR_SOAK_TARGET_NAME = "armor_soak"
 FASHION_PRESENTATION_CHECK_TYPE_NAME = "Fashion Presentation"
 FASHION_PRESENTATION_MODIFIER_TARGET_NAME = "Fashion Presentation"
 FASHION_PRESENTATION_ENDORSEMENT_WEIGHT = 5  # peer endorsements dominate acclaim
-FASHION_PRESENTATION_BASE_DIFFICULTY = 10
+# Tenths of a level's width each in-vogue facet adds to a presentation (#5405).
+FASHION_PRESENTATION_TENTHS_PER_FACET = 1
 
 
 # Vogue momentum (#514)

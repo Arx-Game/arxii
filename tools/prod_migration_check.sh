@@ -325,6 +325,13 @@ migrate_step() {
     echo "  ${expect} is recorded; the newest row is ${tip} (a generation crossing records its names in no chain order)"
     return 0
   fi
+  # After a crossing the newest row stays out of chain order on the way back too, so the
+  # step back is proven by its target being recorded and the branch head no longer being.
+  if [[ "${label}" == back && "$(recorded_count "${expect}")" == 1 \
+        && "$(recorded_count "${BRANCH_HEAD}")" == 0 ]]; then
+    echo "  ${expect} is recorded and ${BRANCH_HEAD} is not; the newest row is ${tip}"
+    return 0
+  fi
   tail -30 "${logf}" >&2
   fail "after '${label}' the recorded tip is '${tip}', expected '${expect}'"
 }

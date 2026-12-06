@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from django.test import tag
 from evennia.utils.test_resources import EvenniaTestCase
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import RoomProfileFactory
 from world.assets.factories import NPCAssetFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
@@ -13,6 +15,7 @@ from world.societies.factories import OrganizationFactory, OrganizationMembershi
 from world.societies.models import OrganizationRank
 from world.tasking.constants import TaskStatus
 from world.tasking.factories import OrgTaskFactory, TaskTemplateFactory
+from world.tasking.models import ListenerPost
 
 
 class OrgTaskBoardTestBase(EvenniaTestCase):
@@ -108,6 +111,25 @@ class OrgTaskAssignTests(OrgTaskBoardTestBase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["detail"], "You can only dispatch your own agents.")
+
+
+class ListenerPostLevelTests(OrgTaskBoardTestBase):
+    @tag("regression")
+    def test_post_level_above_the_limit_is_refused(self) -> None:
+        """Regression for #5405.
+
+        A player could post a listener at any check level.
+        """
+        asset = NPCAssetFactory(promoter_persona=self.persona)
+        room = RoomProfileFactory()
+        for level in (50, -1):
+            response = self.client.post(
+                "/api/tasking/posts/",
+                {"npc_asset": asset.pk, "room": room.pk, "check_difficulty_level": level},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 400)
+        self.assertFalse(ListenerPost.objects.exists())
 
 
 class AuthoringPermissionTests(OrgTaskBoardTestBase):

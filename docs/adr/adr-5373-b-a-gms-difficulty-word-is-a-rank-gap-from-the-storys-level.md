@@ -4,4 +4,6 @@ A GM's six stored word keys (trivial, easy, normal, hard, daunting, harrowing) s
 
 **Rejected:** the fixed point total per word, for the reason above.
 
-> Status: accepted · Source: issue #5373 · verify against `src/world/checks/gm_words.py` (`measuring_level`, `gm_word_difficulty`) and `GM_WORD_RANK_GAPS` in `src/world/scenes/action_constants.py`
+> Superseded in part by ADR-5405: a scene with no beat level is no longer measured from the roller's own level, the difficulty is no longer held between 0 and the highest authored level, and `DIFFICULTY_VALUES` is removed. The six words and their rank gaps stand.
+
+> Status: accepted · Source: issue #5373 · verify against `src/world/checks/gm_words.py` (`gm_word_difficulty`) and `GM_WORD_RANK_GAPS` in `src/world/scenes/action_constants.py`
