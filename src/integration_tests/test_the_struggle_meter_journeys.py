@@ -146,9 +146,10 @@ class BreakingFreeReadsTheMeter(_HeldByACharm):
     def test_a_staff_row_that_worsens_adds_to_the_meter(self) -> None:
         self.staff_set_break_free("Failure", BreakFreeOutcome.STRENGTHENED, 2)
 
-        self.break_free_at("Failure")
+        told = self.break_free_at("Failure")
 
         self.assertEqual(severity_of(self.hold), 7)
+        self.assertIn("Your attempt to break free only tightens the effect's grip!", told)
 
     def test_the_difficulty_climbs_with_severity(self) -> None:
         """Rule 1: 10 tenths per point of severity at severity 5 is 50 tenths more, the same

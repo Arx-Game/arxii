@@ -47,6 +47,7 @@ from world.checks.services import (
 )
 from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.conditions.constants import (
+    BREAK_FREE_WORDS,
     POISON_CATEGORY_NAME,
     POISON_DAMAGE_TYPE_NAME,
     POISONED_CONDITION_NAME,
@@ -5138,7 +5139,10 @@ def _resolve_break_free_outcome(
             attempted=True,
             broke_free=False,
             outcome=BreakFreeOutcome.STRENGTHENED,
-            message=(f"Your struggle only tightens the effect's grip! {_severity_line(instance)}"),
+            message=(
+                f"Your attempt to {BREAK_FREE_WORDS} only tightens the effect's grip! "
+                f"{_severity_line(instance)}"
+            ),
             severity_delta=amount,
         )
     return BreakFreeResult(

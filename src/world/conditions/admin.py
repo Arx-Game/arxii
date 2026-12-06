@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.core.exceptions import ValidationError
 
 from world.admin_utils import OneRowPerFormSet, describe_reverse_relations
-from world.conditions.constants import ControlLossFiresOn
+from world.conditions.constants import BREAK_FREE_WORDS, ControlLossFiresOn
 from world.conditions.control_loss_bands import (
     validate_compulsion_bands,
     validate_control_loss_bands,
@@ -195,7 +195,11 @@ class ConditionStruggleBandInline(admin.TabularInline):
     model = ConditionStruggleBand
     formset = OneRowPerFormSet
     extra = 0
-    verbose_name_plural = "Struggle outcomes"
+    # The names staff read for these rows. The model's own Meta names still say
+    # "Condition Struggle Band": changing a model's Meta name writes a migration
+    # (ADR-5415 leaves out field attributes only), and a rename is not worth one.
+    verbose_name = f"{BREAK_FREE_WORDS.capitalize()} outcome"
+    verbose_name_plural = f"{BREAK_FREE_WORDS.capitalize()} outcomes"
     autocomplete_fields = ["outcome"]
 
 

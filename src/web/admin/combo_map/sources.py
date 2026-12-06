@@ -45,6 +45,7 @@ from world.combat.models import (
     ThreatPoolEntry,
 )
 from world.companions.models import CompanionAbility
+from world.conditions.constants import BREAK_FREE_WORDS
 from world.conditions.models import (
     Compulsion,
     ConditionCapabilityEffect,
@@ -904,7 +905,11 @@ EXCLUDED_FIELDS: tuple[ExcludedField, ...] = (
     ExcludedField(ConditionResonanceEffect, "stage", _OWN_EFFECT),
     ExcludedField(ConditionDamageInteraction, "condition", _OWN_EFFECT),
     ExcludedField(Compulsion, "condition", _OWN_EFFECT),
-    ExcludedField(ConditionStruggleBand, "condition", "the condition's own struggle outcome rows"),
+    ExcludedField(
+        ConditionStruggleBand,
+        "condition",
+        f"the condition's own {BREAK_FREE_WORDS} outcome rows",
+    ),
     ExcludedField(ControlLossTrigger, "vulnerability", _OWN_EFFECT),
     ExcludedField(ControlLossTrigger, "stage", _OWN_EFFECT),
     ExcludedField(SoulfrayConfig, "anima_zero_stage", "caps Soulfray's advance, no presence"),
