@@ -62,7 +62,8 @@ export async function fetchQuirkJournals(
   if (filters.kind != null) query.set('kind', filters.kind);
   if (filters.page != null) query.set('page', String(filters.page));
   const queryString = query.toString();
-  const res = await apiFetch(`/api/quirks/journals/${queryString ? `?${queryString}` : ''}`, {
+  const querySuffix = queryString ? `?${queryString}` : '';
+  const res = await apiFetch(`/api/quirks/journals/${querySuffix}`, {
     headers: characterHeaders(characterId),
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to load journal entries');
