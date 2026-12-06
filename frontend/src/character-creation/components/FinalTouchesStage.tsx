@@ -886,7 +886,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           {usedPoints} / {totalPoints} goal points
         </small>
       </h2>
-      <InstrumentFrame label={ENTRY_LABELS.goal.many}>
+      <InstrumentFrame>
         {/* One list: a goal's number is its place in it, as the server numbers it. */}
         <div className="instr-group">
           {keyedGoals.map((kg, index) => {

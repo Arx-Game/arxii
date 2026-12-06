@@ -2,7 +2,8 @@
 import type { ReactNode } from 'react';
 
 interface InstrumentFrameProps {
-  label: string;
+  /** The plate on the frame's top edge. Left out where the heading above says the same word. */
+  label?: string;
   ledger?: { left: ReactNode; right: ReactNode; over?: boolean };
   children: ReactNode;
 }
@@ -10,9 +11,11 @@ interface InstrumentFrameProps {
 export function InstrumentFrame({ label, ledger, children }: InstrumentFrameProps) {
   return (
     <div className="instruments">
-      <span className="plate-label" aria-hidden="true">
-        {label}
-      </span>
+      {label && (
+        <span className="plate-label" aria-hidden="true">
+          {label}
+        </span>
+      )}
       {ledger && (
         <div className="instr-ledger head">
           <span>{ledger.left}</span>
