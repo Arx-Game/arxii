@@ -599,7 +599,9 @@ export function ThreadPullPicker({
           value={nameFilter}
           onChange={(e) => setNameFilter(e.target.value)}
           className={cn(
-            'flex-1 rounded border border-border bg-background px-2 py-1 text-xs text-foreground',
+            // min-w-0: an input will not shrink below its default width in a flex row, which
+            // pushed the toggle's label past the edge of a narrow card.
+            'min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-xs text-foreground',
             'placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring'
           )}
           data-testid="thread-name-filter"

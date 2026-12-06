@@ -1,7 +1,13 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHarness';
+import {
+  CHARACTER,
+  mockRestRoutes,
+  NYX,
+  reachReadySession,
+  type Connection,
+} from '../support/gameHarness';
 
 /**
  * Review evidence for #5381, demo screens 2 and 3, on the production bundle with every
@@ -191,6 +197,29 @@ const TAGS = [
   { entry_kind: 'struggle', id: 13, name: 'Taking the bait' },
 ];
 
+/** Ser Aldric as the room's state lists him: with his persona, so the composer can address him. */
+const SER_ALDRIC = {
+  dbref: '#51',
+  name: 'Ser Aldric',
+  thumbnail_url: null,
+  persona_id: 99,
+  commands: [] as string[],
+};
+
+/** What this character may do to Ser Aldric: the persona menu's own scene actions. */
+const ALDRIC_MENU = {
+  persona_id: 99,
+  description: '',
+  is_self: false,
+  scene_id: 1,
+  viewer_persona_id: CHARACTER.active_persona_id,
+  notice: '',
+  items: [],
+  groups: [],
+  scene_actions: [INTIMIDATE],
+  anima_ritual_available: false,
+};
+
 type Reader = 'bystander' | 'staff' | 'own';
 /**
  * Whether the target has answered: before it, the feed holds the pose alone, with the
@@ -324,7 +353,60 @@ function feedRows(reader: Reader, stage: Stage = 'answered') {
   ];
 }
 
+/**
+ * Who reads a whisper that carries an action on the target. The server sends the target the
+ * whisper with the sentence under it; a third player is not sent the row at all, so the
+ * server's answer to them is an empty feed.
+ */
+type WhisperReader = 'target' | 'third';
+
+function whisperRows(reader: WhisperReader) {
+  if (reader === 'third') return [];
+  const text = 'Say that again.';
+  return [
+    {
+      id: 910,
+      persona: { id: 55, name: 'Kathryn', thumbnail_url: null },
+      visibility: 'default',
+      scene: 1,
+      reactions: [],
+      is_favorited: false,
+      place: null,
+      place_name: null,
+      receiver_persona_ids: [CHARACTER.active_persona_id],
+      action_links: [],
+      pose_kind: 'standard',
+      endorsee_sheet_id: 40,
+      endorsable_resonances: [],
+      pose_endorsers: [],
+      my_pose_endorsement: null,
+      entry_endorsers: [],
+      entry_endorsed_by_me: false,
+      act_marks: [],
+      pending_picks: [],
+      mode: 'whisper',
+      content: text,
+      line: `Kathryn whispers, "${text}"`,
+      timestamp: new Date(Date.now() - 5 * 60_000).toISOString(),
+      target_persona_ids: [CHARACTER.active_persona_id],
+      check_lines: [],
+      check_context: null,
+      pending_actions: [
+        {
+          action_name: 'Intimidate',
+          target_name: CHARACTER.name,
+          line: `Kathryn is trying to intimidate ${CHARACTER.name}.`,
+        },
+      ],
+    },
+  ];
+}
+
 interface Sent {
+  /** The game socket's connection, for frames the page is sent after it is ready. */
+  connections: Connection[];
+  /** How many times the page has read the feed. */
+  feedReads: number;
   actionRequests: Record<string, unknown>[];
   poses: Record<string, unknown>[];
   /** What the pull picker asked about: which threads apply to this action and target. */
@@ -340,9 +422,15 @@ async function openScene(
   page: Page,
   theme: (typeof THEMES)[number],
   at: (typeof SIZES)[number],
-  options: { reader?: Reader; stage?: Stage; incoming?: boolean } = {}
+  options: { reader?: Reader; stage?: Stage; incoming?: boolean; whisper?: WhisperReader } = {}
 ): Promise<Sent> {
-  const sent: Sent = { actionRequests: [], poses: [], applicablePulls: [] };
+  const sent: Sent = {
+    connections: [],
+    feedReads: 0,
+    actionRequests: [],
+    poses: [],
+    applicablePulls: [],
+  };
   await page.addInitScript((value) => window.localStorage.setItem('theme', value), theme);
   await mockRestRoutes(page, { staff: options.reader === 'staff' });
   await page.route('**/api/**', async (route: Route) => {
@@ -353,6 +441,11 @@ async function openScene(
       await route.fulfill({
         json: { count: 2, next: null, previous: null, results: [INTIMIDATE, CALM] },
       });
+    } else if (
+      p ===
+      `/api/actions/characters/${CHARACTER.character_id}/personas/${SER_ALDRIC.persona_id}/menu/`
+    ) {
+      await route.fulfill({ json: ALDRIC_MENU });
     } else if (p === '/api/scenes/1/') {
       await route.fulfill({ json: SCENE });
     } else if (p === '/api/goals/my-goals/') {
@@ -395,14 +488,17 @@ async function openScene(
       sent.poses.push(route.request().postDataJSON() as Record<string, unknown>);
       await route.fulfill({ json: { id: 950 } });
     } else if (p === '/api/interactions/' && url.searchParams.get('mode') === null) {
-      const results = options.reader ? feedRows(options.reader, options.stage) : [];
+      sent.feedReads += 1;
+      let results: unknown[] = [];
+      if (options.whisper) results = whisperRows(options.whisper);
+      else if (options.reader) results = feedRows(options.reader, options.stage);
       await route.fulfill({ json: { results, next: null } });
     } else {
       await route.fallback();
     }
   });
   await page.setViewportSize(SIZES[0]);
-  await reachReadySession(page);
+  sent.connections = await reachReadySession(page);
   await page.setViewportSize(at);
   return sent;
 }
@@ -532,6 +628,14 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         expect(box!.x + box!.width).toBeLessThanOrEqual(at.width);
         expect(box!.y).toBeGreaterThanOrEqual(0);
         expect(box!.y + box!.height).toBeLessThanOrEqual(at.height);
+        // The picker's "Show inapplicable" toggle stays inside the Context box.
+        const contextBox = await panel.getByTestId('check-context').boundingBox();
+        const toggleBox = await panel.getByText('Show inapplicable').boundingBox();
+        expect(contextBox).not.toBeNull();
+        expect(toggleBox).not.toBeNull();
+        expect(toggleBox!.x + toggleBox!.width).toBeLessThanOrEqual(
+          contextBox!.x + contextBox!.width
+        );
         await expectNoSidewaysScroll(page);
         await expectPopoversSettled(page);
         await page.screenshot({ path: shot(`panel-context-${theme}-${at.width}.png`) });
@@ -712,6 +816,122 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
           await page.screenshot({ path: shot(`feed-${reader}-${theme}-${at.width}.png`) });
           await context.close();
         }
+      });
+    }
+  }
+
+  // An action on a person, attached to a whisper to them: the composer's Context holds the
+  // thread pull and the aim, as the action panel's set-up card does.
+  for (const at of SIZES) {
+    test(`light at ${at.width}px: a whisper with an action on its target, Context open with aim and pull`, async ({
+      page,
+    }) => {
+      const sent = await openScene(page, 'light', at);
+      const [connection] = sent.connections;
+      // The room lists Ser Aldric with his persona, and he has whispered to this character,
+      // so the rail offers the whisper and the composer is addressed to him.
+      connection.route.send(
+        JSON.stringify([
+          'room_state',
+          [],
+          {
+            room: {
+              dbref: '#2',
+              name: 'Quiet courtyard',
+              description: 'Rain rests on the stones.',
+            },
+            characters: [NYX, SER_ALDRIC],
+            objects: [],
+            exits: [],
+            scene: {
+              id: 1,
+              name: 'Evening in the courtyard',
+              description: '',
+              is_owner: false,
+              has_unseen_observer: false,
+            },
+          },
+        ])
+      );
+      connection.route.send(
+        JSON.stringify([
+          'interaction',
+          [],
+          {
+            id: 920,
+            timestamp: new Date().toISOString(),
+            scene_id: 1,
+            place_id: null,
+            place_name: null,
+            receiver_persona_ids: [CHARACTER.active_persona_id],
+            target_persona_ids: [],
+            persona: { id: 99, name: 'Ser Aldric', thumbnail_url: '' },
+            content: 'A word, if you have a moment.',
+            line: 'Ser Aldric whispers, "A word, if you have a moment."',
+            mode: 'whisper',
+          },
+        ])
+      );
+      const rail = page.getByRole('complementary', { name: 'Conversations' });
+      const row = rail.getByRole('button', { name: /^Ser Aldric\s+whisper/ });
+      const panes = page.getByRole('navigation', { name: 'Play panes' });
+      if (at.width < 960) await panes.getByRole('button', { name: 'Rail' }).click();
+      await row.click();
+      if (at.width < 960) await panes.getByRole('button', { name: 'Story' }).click();
+      await expect(page.getByText('Whisper → Ser Aldric')).toBeVisible();
+
+      await page.getByRole('button', { name: 'Attach action' }).click();
+      // The server's own list of what may be done to him, under his name.
+      const onHim = page.getByRole('group', { name: 'Ser Aldric' });
+      await onHim.getByRole('button', { name: /Intimidate/ }).click();
+      await expect(page.getByRole('button', { name: 'Detach action' })).toContainText('Ser Aldric');
+      const composer = page.locator('.play-composer-safe');
+      await composer.getByRole('button', { name: 'Context' }).click();
+
+      // The aim and the thread pull are in the Context, asked about this target.
+      await expect(composer.getByText('Her rivalry with Ser Aldric')).toBeVisible();
+      expect(sent.applicablePulls.at(-1)).toMatchObject({
+        character_sheet_id: CHARACTER.character_id,
+        target_persona_id: 99,
+        scene_id: 1,
+      });
+      await composer.getByTestId(`tier-btn-${THREAD.id}-1`).click();
+      await expect(composer.getByTestId(`tier-btn-${THREAD.id}-1`)).toHaveAttribute(
+        'aria-checked',
+        'true'
+      );
+      const aim = composer.getByTestId('action-aim');
+      await aim.fill(AIM);
+      await expect(aim).toHaveValue(AIM);
+      await expectNoSidewaysScroll(page);
+      await aim.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: shot(`composer-target-context-light-${at.width}.png`) });
+    });
+
+    for (const reader of ['target', 'third'] as const) {
+      test(`light at ${at.width}px: a whisper carrying an action, as ${
+        reader === 'target' ? 'its target' : 'a third player'
+      } reads it`, async ({ page }) => {
+        const sent = await openScene(page, 'light', at, { whisper: reader });
+        await expect.poll(() => sent.feedReads).toBeGreaterThan(0);
+        if (reader === 'target') {
+          // The target reads the whisper and that Kathryn is trying the action on them; the
+          // sentence is the server's, and there is no result yet.
+          const line = page.getByTestId('pending-action-line');
+          await expect(line).toHaveCount(1, { timeout: 15000 });
+          await expect(line).toHaveText(`Kathryn is trying to intimidate ${CHARACTER.name}.`);
+          await expect(page.getByText('Say that again.')).toBeVisible();
+          await expect(page.getByTestId('check-line')).toHaveCount(0);
+          await line.scrollIntoViewIfNeeded();
+        } else {
+          // A third player is not sent the row: nothing of the whisper or the action is on
+          // their page.
+          await expect(page.getByText('Begin the scene')).toBeVisible();
+          await expect(page.getByTestId('pending-action-line')).toHaveCount(0);
+          await expect(page.getByText(/Say that again|trying to intimidate/)).toHaveCount(0);
+        }
+        await expectNoSidewaysScroll(page);
+        await page.screenshot({ path: shot(`feed-whisper-${reader}-light-${at.width}.png`) });
       });
     }
   }
