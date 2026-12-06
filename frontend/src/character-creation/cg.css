@@ -872,6 +872,11 @@
 }
 .interview .goal-row .stat-name {
   grid-area: 1 / 1;
+  font-family: 'Cinzel', serif;
+  font-size: 0.8125rem;
+  letter-spacing: 0.1em;
+  color: var(--cg-muted);
+  padding-bottom: 0.45rem;
 }
 .interview .goal-row .goal-title {
   grid-area: 1 / 2;
@@ -984,13 +989,6 @@
 }
 .interview .goal-row .field {
   margin: 0;
-}
-.interview .goal-row .stat-name {
-  font-family: 'Cinzel', serif;
-  font-size: 0.8125rem;
-  letter-spacing: 0.1em;
-  color: var(--cg-muted);
-  padding-bottom: 0.45rem;
 }
 /* The two enemy price scales (#3621): a small grid per scale, the chosen cell inked. */
 .interview .price-grid {
