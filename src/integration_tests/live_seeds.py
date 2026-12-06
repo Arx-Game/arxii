@@ -6357,7 +6357,9 @@ def _levels_fight() -> tuple[int, int]:
     participant.dodge_enabled = True
     participant.dodge_landing = None
     participant.save(update_fields=["dodge_enabled", "dodge_landing"])
-    CharacterAnima.objects.filter(character=participant.character_sheet).update(current=0)
+    anima = CharacterAnima.objects.get(character=participant.character_sheet)
+    anima.current = 0
+    anima.save(update_fields=["current"])
     return thrown.character_id, thrown.encounter_id
 
 
