@@ -133,11 +133,16 @@ def untouched_post(page: _MonkeyPatchedWSGIResponse) -> dict[str, str | list[str
 class JourneyCase(TestCase):
     """Base class for journey tests. See the module docstring for the shape."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        # A cast's anima cost is its base times the multiplier at the gap of intensity over
+        # control (#5424), so every journey plays under the game's seeded table. Seeded once
+        # for the class; a subclass that defines its own ``setUpTestData`` calls ``super()``.
+        seed_anima_cost_multipliers()
+
     def setUp(self) -> None:
         super().setUp()
-        # A cast's anima cost is its base times the multiplier at the gap of intensity over
-        # control (#5424), so every journey plays under the game's seeded table.
-        seed_anima_cost_multipliers()
         self._mailboxes: dict[int, Mailbox] = {}
         self._account_sessions: dict[int, list[MagicMock]] = {}
 
