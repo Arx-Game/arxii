@@ -11,28 +11,21 @@ round-resolution seam ``test_combo_journey.py`` uses -- rather than calling
 the user journey.
 
 Assertions are made on the ``CheckResult.success_level`` (the outcome tier: -2
-Critical Failure .. 2 Critical Success), never on damage. The chip-damage value
-a partial success deals against a much-higher-level target is an authored
-``DamageSuccessLevelMultiplier`` row (see ``world/seeds/checks.py``'s
-``_DIRE_BANDS`` docstring) that this repo does not seed, so a damage assertion
-would test unseeded content and prove nothing.
-
-The penetration-check assertions below reuse ``penetration_helpers._build_resolver``
-(the same builder ``test_penetration.py`` uses) rather than full round
-resolution -- one layer below round resolution, but still driving the real
-``CombatTechniqueResolver.__call__`` seam, not a bare ``perform_check`` call.
+Critical Failure .. 2 Critical Success), never on damage, which has its own journeys in
+``integration_tests/test_boss_fight_damage_journeys.py``. The ward contest this module
+also covered is retired (#5424), with the penetration roll it scaled the damage by.
 """
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from actions.factories import ActionTemplateFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.services import level_opposition, perform_check as real_perform_check
+from world.checks.services import perform_check as real_perform_check
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.constants import ActionCategory, OpponentTier
 from world.combat.factories import (
@@ -40,16 +33,14 @@ from world.combat.factories import (
     CombatOpponentFactory,
     CombatParticipantFactory,
     ThreatPoolFactory,
-    wire_penetration_check_type,
 )
 from world.combat.models import CombatRoundAction
-from world.combat.services import get_penetration_check_type, resolve_round
-from world.combat.tests.penetration_helpers import _build_resolver, _ledger
+from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
-    wire_penetration_factors,
 )
 from world.fatigue.models import FatiguePool
 from world.magic.factories import (
@@ -61,7 +52,6 @@ from world.magic.factories import (
 from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.constants import RoundStatus
 from world.seeds.checks import seed_check_resolution_tables
-from world.traits.factories import ensure_level_ladder
 from world.vitals.models import CharacterVitals
 
 
@@ -71,6 +61,7 @@ class LevelOpposedOffenseJourneyTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_check_resolution_tables()
+        seed_damage_levels()
         cls.effect = EffectTypeFactory(name="Journey Strike", base_power=20)
         cls.gift = GiftFactory()
         cls.check_type = CheckTypeFactory(name="Journey Offense Check")
@@ -236,41 +227,3 @@ class LevelOpposedOffenseJourneyTests(TestCase):
             any(c - h >= 2 for c, h in zip(conditioned, control, strict=True)),
             "expected at least one roll to clear a full outcome tier, not a hair's difference",
         )
-
-
-@override_settings(SEED_SAMPLE_CONTENT=True)  # wire_penetration_check_type gates on #2698
-class LevelOpposedPenetrationJourneyTests(TestCase):
-    """The ward contest's difficulty is additive: ward + level_opposition (#2707 Task 6,
-    decision 6)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        ensure_level_ladder()
-        wire_penetration_factors()
-        wire_penetration_check_type()
-
-    def _target_difficulty_for(
-        self, *, target_level: int, barrier_strength: int = 10
-    ) -> tuple[int, object]:
-        resolver = _build_resolver(barrier_strength=barrier_strength)
-        target = resolver.action.focused_opponent_target
-        target.level = target_level
-        target.save(update_fields=["level"])
-        with patch("world.combat.services.perform_check") as mock_pen:
-            mock_pen.return_value = MagicMock(success_level=1)
-            resolver(power=20, ledger=_ledger(20))
-        return mock_pen.call_args.kwargs["target_difficulty"], target
-
-    def test_penetrating_a_higher_level_wards_ward_is_harder(self) -> None:
-        low, _ = self._target_difficulty_for(target_level=1)
-        high, _ = self._target_difficulty_for(target_level=15)
-        self.assertGreater(high, low)
-
-    def test_level_term_is_additive_on_top_of_the_ward(self) -> None:
-        """Decision 6: the level term adds to barrier_strength, never replaces it."""
-        difficulty, target = self._target_difficulty_for(target_level=5, barrier_strength=10)
-        pen_check_type = get_penetration_check_type()
-        expected_level_term = level_opposition(pen_check_type, level=5, character=target.objectdb)
-        self.assertEqual(difficulty, 10 + expected_level_term)
-        # The ward still contributes on its own -- the level term didn't replace it.
-        self.assertGreater(difficulty, expected_level_term)

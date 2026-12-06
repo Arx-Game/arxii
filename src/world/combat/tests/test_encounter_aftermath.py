@@ -50,6 +50,7 @@ from world.combat.interaction_services import render_encounter_outcome_narration
 from world.combat.models import CombatEncounter, CombatParticipant, CombatRoundAction
 from world.combat.serializers import EncounterDetailSerializer, EncounterListSerializer
 from world.combat.services import _classify_encounter_outcome, complete_encounter, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -536,6 +537,7 @@ class ResolveRoundCompletionTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         from decimal import Decimal
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
@@ -554,7 +556,7 @@ class ResolveRoundCompletionTests(TestCase):
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
-            health=10,
+            health=1,
             max_health=10,
             threat_pool=pool,
         )

@@ -83,13 +83,13 @@ class CompanionDefendAllyTests(TestCase):
         # The ally should take 0 damage (companion absorbed it)
         self.assertEqual(result.damage_dealt, 0)
 
-        # The companion opponent should have taken damage (20 - 5 soak = 15)
+        # The companion takes the blow as it arrived: soak is no longer subtracted (#5424).
         self.ally_opponent.refresh_from_db()
-        self.assertEqual(self.ally_opponent.health, 50 - 15)
+        self.assertEqual(self.ally_opponent.health, 50 - 20)
 
     def test_defend_ally_companion_defeated_overflow_to_ally(self):
         """If the companion is defeated, overflow damage hits the ally."""
-        # Companion has 50 HP, soak 5. A 60-damage hit: 60-5=55 damage.
+        # Companion has 50 HP. A 60-damage hit.
         # Companion dies at 50 HP; overflow = max(0, 60 - 50) = 10 to ally.
         self.ally_opponent.health = 10
         self.ally_opponent.save(update_fields=["health"])
@@ -102,7 +102,7 @@ class CompanionDefendAllyTests(TestCase):
             defending_participant=self.participant,
         )
 
-        # Apply 60 damage: companion takes 55 (60-5 soak), dies at 10 HP, 45 overflow
+        # Apply 60 damage: the companion dies at 10 HP
         result = apply_damage_to_participant(self.participant, 60)
 
         # The ally should take the overflow: 60 - 55 = 5 (companion absorbed 55 of 60)

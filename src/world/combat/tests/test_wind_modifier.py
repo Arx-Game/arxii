@@ -36,6 +36,7 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_npc_attack,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
@@ -215,6 +216,7 @@ class WindDefenseModifierTests(TestCase):
     """
 
     def setUp(self) -> None:
+        seed_damage_levels()
         self.encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
         self.missile_entry = ThreatPoolEntryFactory(

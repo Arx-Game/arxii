@@ -256,17 +256,11 @@ costs the caster.
   overview mermaid diagram (the "How Magic Works" pass).
 
 
-## Defense piercing (#4575)
+## Defense piercing (#4575), retired by #5424
 
-Combat damage and ward resolution use the same effective damage-profile collection,
-including variant payloads, the damage profiles of the active thread perks on the technique's thread (`perk_damage_profiles`, `world/magic/services/perk_casts.py`; the signature bonus before #4458) and eligible vow-added-effect rows. If any row authors
-`bypasses_wards`, the cast skips the `barrier_strength` contest and its power
-modifier/bounce; damage and associated conditions retain their normal offense and
-effect-success gates. This does not skip unrelated reactive defenses.
-
-Each damage row passes `ignores_soak` and `resistance_shift` into the existing
-opponent damage seam. The participant damage seam accepts the same optional controls
-without adding a new PC-targeting route. Soak piercing removes armor-like protection
-down to zero. The resistance shift subtracts points from signed typed resistance
-for that hit only, including an already vulnerable target. Lasting changes remain
-conditions. See [defense composition](../systems/COMBAT_DEFENSES.md#authored-defense-piercing-4575).
+A cast no longer runs a ward contest, a soak stage or a resistance shift. One attack roll per
+target against its evasion decides whether the cast lands, and one impact roll per landed
+target against its toughness sets the damage (see
+[defense composition](../systems/COMBAT_DEFENSES.md#defense-is-the-targets-toughness-5424)).
+The `ignores_soak`, `resistance_shift` and `bypasses_wards` fields stay authored until the
+columns drop, but nothing reads them.

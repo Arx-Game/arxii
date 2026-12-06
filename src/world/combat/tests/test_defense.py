@@ -28,6 +28,7 @@ from world.combat.services import (
     _damage_multiplier_for_success,
     resolve_npc_attack,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -94,6 +95,11 @@ class ResolveNpcAttackTests(TestCase):
     non-deepcopyable (DbHolder), breaking setUpTestData's per-test deepcopy.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         self.encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
@@ -127,6 +133,15 @@ class ResolveNpcAttackTests(TestCase):
         mock_fn.return_value = mock_result
         return mock_fn
 
+    def _full_blow(self) -> int:
+        """What the entry deals before a defense roll scales it (#5424): the opponent's level
+        and the entry's strength in its damage range, less the defender's toughness."""
+        from world.combat.services.damage_level import npc_blow_damage
+
+        blow = npc_blow_damage(self.opponent, self.entry, self.sheet)
+        self.assertGreater(blow, 0)
+        return blow
+
     def test_great_success_no_damage(self) -> None:
         mock_fn = self._make_mock_check(success_level=2)
         result = resolve_npc_attack(
@@ -146,7 +161,7 @@ class ResolveNpcAttackTests(TestCase):
             self.mock_check_type,
             perform_check_fn=mock_fn,
         )
-        self.assertEqual(result.final_damage, 50)  # 100 * 0.5
+        self.assertEqual(result.final_damage, int(self._full_blow() * DEFENSE_REDUCED_MULTIPLIER))
         self.assertEqual(result.damage_multiplier, DEFENSE_REDUCED_MULTIPLIER)
 
     def test_failure_full_damage(self) -> None:
@@ -157,7 +172,7 @@ class ResolveNpcAttackTests(TestCase):
             self.mock_check_type,
             perform_check_fn=mock_fn,
         )
-        self.assertEqual(result.final_damage, 100)
+        self.assertEqual(result.final_damage, self._full_blow())
 
     def test_critical_failure_extra_damage(self) -> None:
         mock_fn = self._make_mock_check(success_level=-1)
@@ -167,7 +182,7 @@ class ResolveNpcAttackTests(TestCase):
             self.mock_check_type,
             perform_check_fn=mock_fn,
         )
-        self.assertEqual(result.final_damage, 150)  # 100 * 1.5
+        self.assertEqual(result.final_damage, int(self._full_blow() * DEFENSE_CRITICAL_MULTIPLIER))
 
     def test_damage_applies_to_participant(self) -> None:
         """Health is reduced after the attack resolves."""
@@ -215,6 +230,11 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
     Uses setUp (not setUpTestData) for the same DbHolder/CombatNPC-ObjectDB
     reason as ``ResolveNpcAttackTests`` above.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         ensure_level_ladder()
@@ -295,6 +315,11 @@ class DefensiveFashionWiringTests(TestCase):
     ResolveNpcAttackTests, and because the area-room / fashion chain are simplest
     to build per-test.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         from evennia_extensions.factories import ObjectDBFactory
@@ -428,6 +453,11 @@ class ResolveNpcAttackSituationalPerkTests(TestCase):
     whose ``_chart``/force-outcome pattern this mirrors.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         self.character = CharacterFactory()
         self.sheet = CharacterSheetFactory(character=self.character)
@@ -535,6 +565,11 @@ class ResolveNpcAttackConditionJourneyTests(TestCase):
     exercises for the level-only term. Not ``setUpTestData`` for the same
     DbHolder/CombatNPC-ObjectDB reason as ``ResolveNpcAttackTests`` above.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         seed_check_resolution_tables()

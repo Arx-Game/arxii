@@ -24,8 +24,10 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import CombatTechniqueResolver, apply_damage_to_participant
+from world.combat.services.damage_level import ImpactRoll
 from world.combat.services.held_ground import encounter_holds
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionResistanceModifierFactory,
@@ -173,6 +175,11 @@ class KnockbackNeedsAHitThatSurvivesResistanceTests(TestCase):
 class OutgoingDamageDealtTests(TestCase):
     """Scenario 4: her Physical strikes are cut, her Fire strikes are not."""
 
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self):
         self.physical = _designate_physical()
         self.fire = DamageTypeFactory(name="Fire")
@@ -214,9 +221,9 @@ class OutgoingDamageDealtTests(TestCase):
             profile,
             None,
             self.opponent,
-            sl=1,
-            multiplier=Decimal("1.0"),
-            eff_intensity=10,
+            impact=ImpactRoll(success_level=1, fraction=Decimal("0.5")),
+            gatherer=self.resolver.damage_gatherer(inputs=None),
+            weapon_item=None,
             technique_bonus=TechniqueDamageBonus.none(),
         )
 

@@ -25,6 +25,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import declare_action, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -54,6 +55,11 @@ class PcLiveReachTests(TestCase):
 
     The single-target fizzle and in-reach cases are journeys now (``HobbsStrikeFindsNoOne``).
     Uses setUp: factories create Evennia objects, which setUpTestData cannot deepcopy."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         DamageSuccessLevelMultiplierFactory(min_success_level=0, multiplier=1)

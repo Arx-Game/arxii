@@ -66,6 +66,7 @@ from world.combat.services import (
     upgrade_action_to_combo,
 )
 from world.combat.simulation import SimulationParams, run_party_vs_boss_simulation
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionStageFactory,
     ConditionTemplateFactory,
@@ -205,6 +206,11 @@ def run_representative_balance_matrix(encounter: object) -> list[dict[str, objec
 
 class BridgeEvacuationAcceptanceTests(TestCase):
     """Compose the bridge journey using the real model and service seams."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         seed_scaling_defaults()

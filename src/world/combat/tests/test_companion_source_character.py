@@ -2,9 +2,16 @@
 
 from django.test import TestCase
 
+from world.combat.test_helpers import seed_damage_levels
+
 
 class NpcConditionSourceCharacterTests(TestCase):
     """Conditions applied by NPC actions carry source_character (#2666)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_npc_action_conditions_carry_source_character(self):
         from evennia.utils.create import create_object

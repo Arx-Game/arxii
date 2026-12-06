@@ -55,6 +55,7 @@ from world.combat.services import (
     detect_available_combos,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.magic.audere import offer_audere
 from world.magic.constants import AUDERE_SEED_TEMPLATE_NAME, PendingAlterationStatus
@@ -198,6 +199,7 @@ class ClashFlavorFlowTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         # Singletons and authored content (no Evennia ObjectDB here).
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -327,6 +329,7 @@ class SuppressFlowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -499,6 +502,7 @@ class BreakFreeFlowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -612,6 +616,7 @@ class WardFlowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()
@@ -737,6 +742,7 @@ class BreakFlavorFlowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         _ensure_configs()
         _ensure_multipliers()
         cls.outcomes = _seed_check_outcomes()

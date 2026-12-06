@@ -18,6 +18,7 @@ from world.combat.services import (
     swarm_attack_count,
     swarm_kills,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
@@ -127,6 +128,10 @@ class SwarmResolutionTests(TestCase):
     a single action — both swarm attacks resolve into distinct outcomes and both
     PCs take damage.
     """
+
+    @classmethod
+    def setUpTestData(cls):
+        seed_damage_levels()
 
     def test_swarm_resolves_multiple_attacks_per_round(self):
         encounter = CombatEncounterFactory(

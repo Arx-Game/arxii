@@ -21,6 +21,7 @@ from world.combat.services import (
     combatants_hostile_to,
     select_npc_actions,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import Allegiance
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -148,6 +149,7 @@ class ConditionsAppliedOnOpponentTargetTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        seed_damage_levels()
         check = CheckTypeFactory(name="Routing break conditions")
         cls.charm = ConditionTemplateFactory(
             name="Routing charm conditions",
@@ -181,6 +183,11 @@ class ConditionsAppliedOnOpponentTargetTests(TestCase):
 
 class AreaSparesCharmedOpponentTests(TestCase):
     """A PC's AREA technique skips an effectively-charmed opponent (Decision 4, #4091)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.0"))

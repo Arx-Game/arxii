@@ -23,6 +23,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import CombatTechniqueResolver
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -117,6 +118,11 @@ def _resolver(participant, action, *, offense_check_type=None):
 
 class AoEDamageExpansionTests(TestCase):
     """AREA technique damages ALL opponents via per-target _profile_damage."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         # Ensure a success-level multiplier so damage is > 0
@@ -327,6 +333,11 @@ class AoETargetPrerequisitesTests(TestCase):
     so damage/condition application must apply the SAME silent filter the
     non-combat resolve_targets applies for AoE — not a raise.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         # Ensure a success-level multiplier so damage is > 0

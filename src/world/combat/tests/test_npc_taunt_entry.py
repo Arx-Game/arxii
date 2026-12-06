@@ -26,6 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatParticipant, DramaticSurgeRecord
 from world.combat.services import _resolve_npc_action
+from world.combat.test_helpers import seed_damage_levels
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -37,6 +38,7 @@ from world.vitals.factories import CharacterVitalsFactory
 class NpcTauntEntryTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.curve = EscalationCurveFactory(surge_narration="{character} surges.")
         cls.encounter = CombatEncounterFactory(escalation_curve=cls.curve, round_number=1)
         cls.target = CombatParticipantFactory(

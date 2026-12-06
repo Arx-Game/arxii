@@ -33,6 +33,7 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.types import ActionOutcome, OpponentDamageResult
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
@@ -256,6 +257,11 @@ class WindupCooldownBookkeepingTests(TestCase):
 
 
 class WindupMaturationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=2)
         pool = ThreatPoolFactory()
@@ -270,6 +276,15 @@ class WindupMaturationTests(TestCase):
             encounter=self.encounter, character_sheet=self.sheet
         )
         CharacterVitals.objects.create(character_sheet=self.sheet, health=1000, max_health=1000)
+
+    def _full_blow(self) -> int:
+        """The wound of the entry before the wind-up ladder scales it (#5424): the opponent's
+        level in its damage range, less the target's toughness."""
+        from world.combat.services.damage_level import npc_blow_damage
+
+        blow = npc_blow_damage(self.opponent, self.entry, self.sheet)
+        self.assertGreater(blow, 0)
+        return blow
 
     def _pending(self, *, downgrades: int) -> PendingOpponentAttack:
         return PendingOpponentAttackFactory(
@@ -289,7 +304,7 @@ class WindupMaturationTests(TestCase):
         resolve_round(self.encounter)
 
         vitals = CharacterVitals.objects.get(character_sheet=self.sheet)
-        self.assertEqual(vitals.health, 900)
+        self.assertEqual(vitals.health, 1000 - self._full_blow())
         self.assertFalse(PendingOpponentAttack.objects.filter(pk=pending.pk).exists())
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
@@ -299,7 +314,7 @@ class WindupMaturationTests(TestCase):
         resolve_round(self.encounter)
 
         vitals = CharacterVitals.objects.get(character_sheet=self.sheet)
-        self.assertEqual(vitals.health, 925)  # 1000 - (100 * 0.75)
+        self.assertEqual(vitals.health, 1000 - int(self._full_blow() * 0.75))
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_two_downgrades_scales_damage_to_050(self, mock_broadcast) -> None:  # noqa: ARG002
@@ -308,7 +323,7 @@ class WindupMaturationTests(TestCase):
         resolve_round(self.encounter)
 
         vitals = CharacterVitals.objects.get(character_sheet=self.sheet)
-        self.assertEqual(vitals.health, 950)  # 1000 - (100 * 0.5)
+        self.assertEqual(vitals.health, 1000 - int(self._full_blow() * 0.5))
 
     @mock.patch("world.scenes.interaction_services._broadcast_to_location")
     def test_three_downgrades_fizzles_entirely(self, mock_broadcast) -> None:

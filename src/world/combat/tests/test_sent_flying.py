@@ -50,6 +50,7 @@ from world.combat.services import (
     _try_catch_sent_flying,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.models import (
@@ -385,6 +386,11 @@ class SentFlyingPlummetChainTests(TestCase):
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_sent_flying_content gates on #2698
 class SendsFlyingFalseNeverTriggersTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_normal_attack_never_applies_the_marker(self) -> None:
         ensure_sent_flying_content()
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)

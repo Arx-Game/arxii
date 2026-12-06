@@ -1,5 +1,11 @@
 # Damage Scaling by Effective Intensity
 
+> **Superseded by #5424.** Damage is now read from a per-level range by a damage level and
+> mitigated by the target's toughness; `compute_damage_budget`, the success-level multiplier,
+> flat soak and resistance are no longer read in the damage path. See
+> [Combat Defense Composition](../systems/COMBAT_DEFENSES.md#defense-is-the-targets-toughness-5424).
+> The text below describes the retired budget model.
+
 **Date:** 2026-05-01
 **Status:** Spec — pre-implementation
 **Owner:** brann

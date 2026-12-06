@@ -26,6 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
+from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -81,6 +82,11 @@ class TechniqueAffectedFiringTests(EvenniaTestCase):
     including ephemeral mooks (the gap closed by the CombatOpponent → ObjectDB
     refactor in this PR).
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def _capture_affected(self, fn):
         """Call fn() while capturing TECHNIQUE_AFFECTED payloads. Return captured list."""

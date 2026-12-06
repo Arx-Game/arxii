@@ -3,8 +3,8 @@
 from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.factories import CombatOpponentFactory, CombatParticipantFactory
-from world.combat.services import apply_damage_to_opponent, apply_damage_to_participant
+from world.combat.factories import CombatParticipantFactory
+from world.combat.services import apply_damage_to_participant
 from world.conditions.factories import (
     ConditionResistanceModifierFactory,
     ConditionStageFactory,
@@ -28,14 +28,11 @@ def _pc_target():
     return target, target.character_sheet.character, apply_damage_to_participant
 
 
-def _npc_target():
-    target = CombatOpponentFactory(health=500, max_health=500, soak_value=0)
-    return target, target.objectdb, apply_damage_to_opponent
-
-
 class SeverityScaledResistanceTests(TestCase):
-    def test_scaling_row_resists_by_severity_on_both_seams(self):
-        for make_target in (_pc_target, _npc_target):
+    # An opponent's conditions are part of its toughness since #5424, so only the player
+    # character's seam subtracts a flat resistance any more.
+    def test_scaling_row_resists_by_severity_on_the_player_character_seam(self):
+        for make_target in (_pc_target,):
             for severity, expected in ((1, 40), (3, 20), (5, 0)):
                 with self.subTest(target=make_target.__name__, severity=severity):
                     physical = DamageTypeFactory()

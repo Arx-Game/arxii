@@ -30,6 +30,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.gm.models import GMPrompt
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -253,6 +254,7 @@ class EntranceDeclarationSuggestsOnResolutionTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
         cls.moment_type = ensure_dramatic_entrance_content()

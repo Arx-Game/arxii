@@ -25,6 +25,7 @@ from world.combat.services import (
     detect_available_combos,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.conditions.models import ConditionInstance, ConditionResistanceModifier
 from world.distinctions.factories import DistinctionEffectFactory
@@ -269,8 +270,13 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
     strictly less damage in the passive case.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     NPC_DAMAGE = 40
-    RESIST_AMOUNT = 15
+    RESIST_AMOUNT = 4
 
     def _build_round(self, *, with_passive: bool):
         """Build an identical encounter; declare the defensive passive iff asked."""
@@ -334,9 +340,10 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
         baseline = self._damage_taken(with_passive=False)
         defended = self._damage_taken(with_passive=True)
 
-        # Baseline takes the full hit; the defensive passive soaks RESIST_AMOUNT.
-        self.assertEqual(baseline, self.NPC_DAMAGE)
-        self.assertEqual(defended, self.NPC_DAMAGE - self.RESIST_AMOUNT)
+        # Baseline takes the whole blow (the opponent's level in its damage range, #5424), so
+        # it is larger than the resistance; the defensive passive takes RESIST_AMOUNT off it.
+        self.assertGreater(baseline, self.RESIST_AMOUNT)
+        self.assertEqual(defended, baseline - self.RESIST_AMOUNT)
         self.assertLess(
             defended,
             baseline,

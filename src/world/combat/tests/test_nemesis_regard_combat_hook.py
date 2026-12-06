@@ -26,6 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import _resolve_npc_action, _resolve_pc_action
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.types import CombatTechniqueResolution, OpponentDamageResult
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import EffectTypeFactory, GiftFactory, TechniqueFactory
@@ -157,6 +158,11 @@ def _declare_npc_action(opponent, participant, entry):
 
 
 class NotableNpcCriticalHitRegardHookTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_notable_npc_critically_harming_pc_records_regard_event(self):
         npc_persona = PersonaFactory()
         encounter = CombatEncounterFactory(round_number=1)

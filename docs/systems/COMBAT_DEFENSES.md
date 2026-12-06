@@ -4,45 +4,50 @@ Three defense modes layer in the damage pipeline. They compose — they are not
 mutually exclusive. A character in plate with a force-field still rolls evasion
 first; evasion scales the amount, then barrier/DR/soak layer on top.
 
-## Authored defense piercing (#4575)
+## Defense is the target's toughness (#5424)
 
-Damage profiles carry three independent authoring controls:
+A hit is mitigated once, by the target's toughness, and nothing else subtracts flat soak or
+resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
 
-- `ignores_soak` skips NPC soak and PC worn armor and covenant/resonant soak.
-  Generic thread damage reduction always applies and cannot be bypassed by any
-  attack type; it is the character survivability baseline. Soak is removed down to zero; an unarmored
-  target takes no bonus damage. Armor skipped by the hit takes no absorption wear.
-- `resistance_shift` is a nonnegative point shift for this typed hit only:
-  `effective_resistance = current_resistance - resistance_shift`. A shift of 5
-  changes resistance 8 to 3, neutral 0 to vulnerability -5, and vulnerability -4
-  to -9. Untyped damage has no resistance to shift. The target's stored defenses
-  never change; lasting vulnerability is authored as a condition.
-- `bypasses_wards` on any effective profile bypasses the whole technique's
-  `barrier_strength` penetration contest, including its associated conditions and
-  other damage rows. Variant, active signature and eligible vow-added-effect profiles participate. The ward
-  is not consumed and ordinary offense/effect success gates still apply.
+- The attacker gathers a damage level: the level its own check rating reaches, the
+  technique's `damage_size`, the equipped weapon's level and every boost (pulls, kindling,
+  burned resonance, covenant and charge terms).
+- An impact roll against the target's toughness sets the grade. The attack's grade is the
+  floor: a critical attack gives at least a Success, a Success gives at least a Partial
+  Success.
+- The damage is read inside the staff-set range for that level, at a fraction taken from the
+  impact roll, then cut by `mitigation_percent(damage_level - toughness)`.
+- A player character's toughness is its own level, worn armor, covenant terms and conditions.
+  An NPC's is its level, tier offset, authored extra levels and conditions. A vulnerability
+  window lowers it by a full level share.
 
-Defaults are false/0/false, preserving existing content. These controls do not skip
-reactive damage events, ramparts, position cover or lethality rules. The PC damage
-service accepts the same hit controls as the NPC service; this adds no new PvP
-technique-targeting route. Authored soak piercing keeps ordinary probing; the
-existing combo-only `bypass_soak` flag still suppresses combo probing.
+`ignores_soak`, `resistance_shift` and `bypasses_wards` are still authored fields, but no
+damage code reads them any more: the penetration contest, the soak stage and the resistance
+shift are retired, and the columns drop with the damage budget columns. A flat amount with no
+damage level (a tick, a reflect, a fall) lands whole. The player character's damage service
+still applies thread damage reduction, condition resistance and position cover, and worn
+armor wears when it stood in the way (`wear_armor_that_stood`).
 
 ## Damage pipeline
 
 ```
-NPC attack (ThreatPoolEntry.base_damage)
-  → [evasion check]        scales base_damage by multiplier         (#1994)
+NPC attack (damage level from the NPC's level and ThreatPoolEntry.attack_size, #5424)
+  → [evasion check]        scales the blow by multiplier            (#1994)
   → Rampart interception   position-covering barrier chips first      (#2209)
   → DAMAGE_PRE_APPLY       barrier absorb_pool, reflect, DEFEND halve (#1584)
                            (Guardian reactions also resolve here, after
                             the target's own DAMAGE_PRE_APPLY trigger band)
   → on-hit consequence     fires threat entry's on_hit_consequence_pool
   → thread DR              flat subtraction                           (#1175)
-  → damage-type resistance condition-sourced resistance modifier
-  → armor soak             flat subtraction, role-gated, by type      (#508/#1174/#5026)
+  → damage-type resistance condition-sourced resistance modifier     (player characters)
+  → armor wear             the pieces that stood in the way wear      (#5424)
   → health
 ```
+
+Since #5424 the toughness mitigation is applied where the damage level is known (`resolve_impact`
+and `npc_blow_damage`, before the blow reaches these stages), so a player character's armor
+and an opponent's soak no longer subtract flat amounts here. The paragraph below describes
+which pieces count as covering a damage type, which toughness and the wear step still read.
 
 **Armor stands only against the damage types it covers (#5026, owner ruling, ADR-5026-B).**
 This holds on every hit in the game, player and NPC, Strike and technique, on both seams

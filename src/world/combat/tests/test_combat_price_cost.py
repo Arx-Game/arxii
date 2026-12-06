@@ -27,6 +27,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionTemplateFactory,
     DamageSuccessLevelMultiplierFactory,
@@ -54,6 +55,7 @@ PRICE_LEDGER_LABEL = "price power"
 class CombatPriceCheckedAtResolutionTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
         DamageSuccessLevelMultiplierFactory(

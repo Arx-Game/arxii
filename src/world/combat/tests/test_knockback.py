@@ -34,6 +34,7 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.room_features.factories import TrapFactory
 from world.scenes.constants import RoundStatus
@@ -200,6 +201,11 @@ class OnHitPoolKnockbackIntoTrapTest(TestCase):
 
 
 class ResolveNpcAttackPassesOnHitPoolTest(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models
 
@@ -243,6 +249,11 @@ class KnockbackViaResolveRoundTest(TestCase):
     plain ``resolve_round(encounter)`` call now actually shoves the defending
     PC to the expected Position.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         from evennia.utils.idmapper import models as idmapper_models

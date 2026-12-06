@@ -32,6 +32,7 @@ from world.combat.models import (
     CombatRoundAction,
 )
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -51,6 +52,7 @@ class OutcomeBroadcastTest(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
         DamageSuccessLevelMultiplierFactory(
@@ -116,7 +118,7 @@ class OutcomeBroadcastTest(TestCase):
         return encounter
 
     def test_resolution_creates_and_broadcasts_outcome(self) -> None:
-        # mook_health=15: the PC's 20-damage hit (SL=2, full multiplier) defeats
+        # mook_health=1: any landed hit (it always deals at least 1, #5424) defeats
         # it this round, so the encounter actually completes as VICTORY and
         # reaches _broadcast_encounter_outcome (a synchronous
         # _broadcast_to_location plus a non-web text line, #4091 fix round 4).
@@ -124,7 +126,7 @@ class OutcomeBroadcastTest(TestCase):
         # ("...and_broadcasts_outcome") is proven only by the unrelated,
         # always-synchronous per-action ACTION-interaction push (#4091 fix
         # round 3 -- caught as a false positive in round 2's review).
-        encounter = self._setup_encounter(mook_health=15)
+        encounter = self._setup_encounter(mook_health=1)
 
         def mock_check_fn(*args, **kwargs):  # type: ignore[no-untyped-def]
             return make_check_result(2)

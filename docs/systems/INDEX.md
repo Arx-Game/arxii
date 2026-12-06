@@ -71,11 +71,12 @@
   trained ability, species and distinctions none; `source_matches_application`
   (`world/mechanics/services.py`) is the one match test for movement, dodging and challenge
   approaches.
-- **Defense piercing (#4575):** shared damage profiles author `ignores_soak`,
-  per-hit signed-point `resistance_shift`, and `bypasses_wards`. Soak stops at zero;
-  resistance can become more vulnerable; a ward-bypassing cast carries its
-  conditions through too. Builder/draft persistence and effect summaries retain
-  the controls. Details: [Combat Defense Composition](COMBAT_DEFENSES.md#authored-defense-piercing-4575).
+- **Combat damage on levels (#5424):** an attack roll per target, then an impact roll against
+  the target's toughness, then damage read from the per-level range and cut by
+  `mitigation_percent`; built in `world/combat/services/damage_level.py` (`DamageGatherer`,
+  `resolve_impact`, `toughness_level`, `npc_blow_damage`). The penetration contest, flat soak
+  and resistance shift of defense piercing (#4575) are retired; their fields are authored but
+  unread until the columns drop. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
 
 - **Magical skills (#4450, ADR-4450):** every magical roll adds skills staff choose in admin;
   no skill is named in code. `MagicActivity` (23 kinds of roll) plus `MagicActivitySkill`

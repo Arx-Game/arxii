@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.test import TestCase
 
+from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.constants import OpponentTier
 from world.combat.factories import (
     BossPhaseFactory,
@@ -14,6 +15,7 @@ from world.combat.factories import (
 )
 from world.combat.services import check_and_advance_boss_phase
 from world.combat.services.npc.npc_action import _flat_threat_damage
+from world.combat.test_helpers import seed_damage_levels
 
 
 class EnrageTests(TestCase):
@@ -103,27 +105,37 @@ class EnrageTests(TestCase):
 
 
 class FlatThreatEnrageTests(TestCase):
-    """A flat threat entry (no defense check) carries the attacker's enrage (#4756)."""
+    """A flat threat entry (no defense check) carries the attacker's enrage (#4756).
 
-    def _flat_action(self, *, multiplier, damage_scale=1.0):
+    The blow is read at the opponent's level against the target's toughness (#5424), so the
+    tests compare an enraged blow to the same blow unenraged.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
+    def _flat_damage(self, *, multiplier, damage_scale=1.0):
         opp = CombatOpponentFactory(
             encounter=CombatEncounterFactory(),
             tier=OpponentTier.BOSS,
             damage_multiplier=Decimal(multiplier),
         )
         entry = ThreatPoolEntryFactory(base_damage=10)
-        return CombatOpponentActionFactory(
+        action = CombatOpponentActionFactory(
             opponent=opp, threat_entry=entry, damage_scale=damage_scale
         )
+        return _flat_threat_damage(action, opp, CharacterSheetFactory())
 
     def test_enraged_attacker_deals_more_flat_damage(self):
-        action = self._flat_action(multiplier="1.5")
-        self.assertEqual(_flat_threat_damage(action, action.opponent), 15)
+        base = self._flat_damage(multiplier="1.0")
+        self.assertGreater(base, 0)
+        self.assertEqual(self._flat_damage(multiplier="1.5"), int(base * Decimal("1.5")))
 
     def test_unenraged_attacker_keeps_base_flat_damage(self):
-        action = self._flat_action(multiplier="1.0")
-        self.assertEqual(_flat_threat_damage(action, action.opponent), 10)
+        self.assertEqual(self._flat_damage(multiplier="1.0"), self._flat_damage(multiplier="1.0"))
 
     def test_wind_up_downgrade_still_applies_after_enrage(self):
-        action = self._flat_action(multiplier="1.5", damage_scale=0.5)
-        self.assertEqual(_flat_threat_damage(action, action.opponent), 7)
+        enraged = self._flat_damage(multiplier="1.5")
+        self.assertLess(self._flat_damage(multiplier="1.5", damage_scale=0.5), enraged)

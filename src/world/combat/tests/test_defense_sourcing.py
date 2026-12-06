@@ -15,6 +15,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import _resolve_npc_action
+from world.combat.test_helpers import seed_damage_levels
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
@@ -23,6 +24,11 @@ class DefenseCheckSourcingTests(TestCase):
     """When the external defense_check_type param is None, source it from the
     threat entry's defense_check_type FK (#1994).
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         from world.checks.models import CheckCategory, CheckType
@@ -105,9 +111,8 @@ class DefenseCheckSourcingTests(TestCase):
         self.assertEqual(called_check_type, override_ct)
 
     def test_flat_damage_when_neither_param_nor_entry_set(self):
-        """When both param and entry FK are None, flat base_damage applies
-        (backward-compatible — today's production behavior). Health decreases
-        by base_damage.
+        """When both param and entry FK are None, the blow lands unscaled by any defense
+        roll: health decreases by the opponent's blow at its level (#5424).
         """
         entry = ThreatPoolEntryFactory(pool=self.pool, base_damage=50, defense_check_type=None)
         action = self._make_action(entry)
@@ -119,4 +124,8 @@ class DefenseCheckSourcingTests(TestCase):
             defense_check_fn=MagicMock(),
         )
         vitals = CharacterVitals.objects.get(character_sheet=self.sheet)
-        self.assertEqual(vitals.health, 150)  # 200 - 50
+        from world.combat.services.damage_level import npc_blow_damage
+
+        expected = npc_blow_damage(self.opponent, entry, self.sheet)
+        self.assertGreater(expected, 0)
+        self.assertEqual(vitals.health, 200 - expected)

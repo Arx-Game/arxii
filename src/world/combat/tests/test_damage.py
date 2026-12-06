@@ -29,8 +29,8 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
-    DamageSuccessLevelMultiplierFactory,
     UnconsciousConditionFactory,
 )
 from world.magic.factories import (
@@ -58,28 +58,6 @@ class ApplyDamageToOpponentTest(TestCase):
         self.assertEqual(result.damage_dealt, 20)
         self.assertTrue(result.health_damaged)
         self.assertFalse(result.defeated)
-
-    def test_damage_below_soak_still_probes(self) -> None:
-        opponent = BossOpponentFactory(health=500, max_health=500, soak_value=80)
-        result = apply_damage_to_opponent(opponent, 30)
-
-        opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 500)
-        self.assertEqual(result.damage_dealt, 0)
-        self.assertFalse(result.health_damaged)
-        self.assertTrue(result.probed)
-        self.assertEqual(result.probing_increment, 30)
-
-    def test_damage_above_soak_applies_and_probes(self) -> None:
-        opponent = BossOpponentFactory(health=500, max_health=500, soak_value=80)
-        result = apply_damage_to_opponent(opponent, 100)
-
-        opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 480)
-        self.assertEqual(result.damage_dealt, 20)
-        self.assertTrue(result.health_damaged)
-        self.assertTrue(result.probed)
-        self.assertEqual(result.probing_increment, 100)
 
     def test_zero_health_defeats_opponent(self) -> None:
         opponent = CombatOpponentFactory(health=10, max_health=50)
@@ -185,16 +163,9 @@ class KnockoutDeathProcessingTest(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
+        seed_damage_levels()
 
     def _setup_encounter(
         self,
@@ -370,50 +341,13 @@ class KnockoutDeathProcessingTest(TestCase):
 
 
 class ApplyDamageToOpponentResistanceTests(EvenniaTestCase):
-    """Tests for resistance modifier in apply_damage_to_opponent."""
-
-    def test_resistance_modifier_reduces_damage(self) -> None:
-        from world.conditions.factories import (
-            ConditionResistanceModifierFactory,
-            ConditionTemplateFactory,
-            DamageTypeFactory,
-        )
-        from world.conditions.services import apply_condition
-
-        fire = DamageTypeFactory(name="Fire")
-        wet = ConditionTemplateFactory(name="Wet")
-        ConditionResistanceModifierFactory(condition=wet, damage_type=fire, modifier_value=10)
-
-        opp = CombatOpponentFactory(soak_value=0, max_health=100, health=100)
-        apply_condition(opp.objectdb, wet)
-
-        result = apply_damage_to_opponent(opp, 15, damage_type=fire)
-        # 15 raw - 0 soak - 10 resistance = 5
-        self.assertEqual(result.damage_dealt, 5)
+    """An opponent takes no flat resistance off a hit (#5424): its conditions are part of its
+    toughness, which mitigates before the damage reaches apply_damage_to_opponent."""
 
     def test_no_resistance_when_damage_type_null(self) -> None:
         opp = CombatOpponentFactory(soak_value=0, max_health=100, health=100)
         result = apply_damage_to_opponent(opp, 10, damage_type=None)
         self.assertEqual(result.damage_dealt, 10)
-
-    def test_negative_resistance_amplifies_damage(self) -> None:
-        from world.conditions.factories import (
-            ConditionResistanceModifierFactory,
-            ConditionTemplateFactory,
-            DamageTypeFactory,
-        )
-        from world.conditions.services import apply_condition
-
-        holy = DamageTypeFactory(name="Holy")
-        cursed = ConditionTemplateFactory(name="Cursed")
-        ConditionResistanceModifierFactory(condition=cursed, damage_type=holy, modifier_value=-5)
-
-        opp = CombatOpponentFactory(soak_value=0, max_health=100, health=100)
-        apply_condition(opp.objectdb, cursed)
-
-        result = apply_damage_to_opponent(opp, 10, damage_type=holy)
-        # 10 raw - 0 soak - (-5) resistance = 15
-        self.assertEqual(result.damage_dealt, 15)
 
     def test_no_resistance_when_objectdb_null(self) -> None:
         from world.conditions.factories import DamageTypeFactory
@@ -476,17 +410,10 @@ class NpcActionInteractionLazyCreationTests(SeededLevelLadderMixin, TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
         super().setUpTestData()
         cls.effect_attack = EffectTypeFactory(name="LazyNPCAttack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="LazyFull"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="LazyPartial"
-        )
+        seed_damage_levels()
 
     def _seed_knockout_pool(self):
         """Seed a knockout pool with an Unconscious-applying consequence.

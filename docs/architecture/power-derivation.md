@@ -109,7 +109,7 @@ effective power — phase 3 does not run.
 | # | Stage | Source | How applied |
 |---|-------|--------|-------------|
 | 7 | **COMBAT_PULL** | INTENSITY_BUMP pulls via `_sum_intensity_bump_pulls` | `ADD` |
-| 8 | **PENETRATION** | `get_penetration_factor(pen_result.success_level)` from the authored `PenetrationOutcomeFactor` ladder (see §4) | `SET 0` (bounce), `SET total` (clean penetration), or `multiply` by `(factor−1)×100` pct |
+| 8 | **PENETRATION** (retired by #5424: no ward contest runs) | `get_penetration_factor(pen_result.success_level)` from the authored `PenetrationOutcomeFactor` ladder (see §4) | `SET 0` (bounce), `SET total` (clean penetration), or `multiply` by `(factor−1)×100` pct |
 
 The resolver's `build()` re-applies the `CLAMP` floor, so a ward or pull that
 drives power negative still resolves to 0.

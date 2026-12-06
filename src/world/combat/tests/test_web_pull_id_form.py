@@ -39,6 +39,7 @@ from world.combat.factories import (
 from world.combat.models import CombatPull
 from world.combat.round_context import CombatRoundContext
 from world.combat.services import _sum_active_flat_bonuses, compute_intensity_for_clash
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -280,6 +281,11 @@ class ResolvePullFromKwargsTests(TestCase):
 
 class CombatCastWebPullTests(TestCase):
     """round_declaration carrying web-form IDs commits a CombatPull."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         idmapper_models.flush_cache()
@@ -523,6 +529,11 @@ class RefusedWebDeclarationTests(TestCase):
 
 class ClashWebPullTests(TestCase):
     """_dispatch_clash_contribution carrying web-form IDs commits a CombatPull."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         idmapper_models.flush_cache()
