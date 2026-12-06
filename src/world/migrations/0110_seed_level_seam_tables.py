@@ -287,7 +287,7 @@ def seed_level_seam_tables(apps, schema_editor) -> None:
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0107_remove_damage_budget_and_strain"),
+        ("arxii", "0109_remove_damage_budget_and_strain"),
     ]
 
     operations = [

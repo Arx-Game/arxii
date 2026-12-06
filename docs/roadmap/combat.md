@@ -6,10 +6,10 @@ attacker's level plus the technique's size, every boost and the impact grade's s
 the mitigation the gap to the target's toughness picks. Built: the damage level and impact roll
 (`world/combat/services/damage_level.py`), the player defense roll and toughness roll, the barrier
 pool, clashes on difficulty, combos across rounds, Soulfray death by a failed check, heals on the
-cast roll, and the anima cost multiplier. The final removal migration (`0107`) drops the damage
-budget columns on every damage profile, `DamageSuccessLevelMultiplier`,
+cast roll, and the anima cost multiplier. Migration `0108` first sets a default damage size (Large) on every damage row that had a
+budget and no size, then the removal migration (`0109`) drops the damage budget columns on every damage profile, `DamageSuccessLevelMultiplier`,
 `PenetrationOutcomeFactor`, the strain commitment, the strain anima curve, the movement
-mitigation leak and the clash push and cap columns, and `0108` seeds the placeholder level tables
+mitigation leak and the clash push and cap columns, and `0110` seeds the placeholder level tables
 where they are empty. The numbers are placeholders: staff re-author the removed values (ADR-0237,
 deliberate discard signed off 2026-12-06). Still open: the flat pull, kindled, covenant bonus and
 item gear columns stay, because companion capacity, passive stat bonuses and non-combat targets
@@ -213,7 +213,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
 - **Strain on ordinary casts (#3446), removed by #5424.** The push-yourself anima overcommit
   (`strain_commitment`, telnet `cast ... strain=<n>`, the declaration card's strain slider) is
   gone: a cast costs the technique's own anima at the multiplier its level gap picks
-  (ADR-5424), and migration `0107` drops the column.
+  (ADR-5424), and migration `0109` drops the column.
 - **Burning resonance on a pull (#4736).** A focused cast or a clash contribution that declares
   a thread pull may add `stoke=<resonance>:<points>[,...]` (telnet) or `pull_burn` (web dispatch, a list of
   `{resonance_id, points}`; one part per resonance she holds since #5347). The burn is rolled,
