@@ -55,7 +55,6 @@ interface ConsentCardProps {
   techniqueName?: string | null;
   /** What an Anima ritual will do to your fatigue; blank when it does nothing (#5181). */
   ritualPartnerEffect?: string;
-  strainCommitment: number;
   combatRiskLevel?: string | null;
   combatStakes?: StakesSummary[] | null;
   /** The structured ask on a boon request (#2540) — what granting costs you. */
@@ -77,7 +76,6 @@ function ConsentCard({
   actionName,
   techniqueName,
   ritualPartnerEffect,
-  strainCommitment,
   combatRiskLevel,
   combatStakes,
   boon,
@@ -166,11 +164,6 @@ function ConsentCard({
               `They ask for ${boon.item_name ?? 'an item'}${vaultSuffix}.`}
             {boon.kind === 'material' &&
               `They ask for ${materialPrefix}${boon.material_category_name ?? 'a crafting material'}.`}
-          </p>
-        )}
-        {strainCommitment > 0 && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            {initiatorName} is committing {strainCommitment} strain.
           </p>
         )}
         {combatRiskLevel && (
@@ -350,7 +343,6 @@ export function ConsentPrompt({ sceneId }: Props) {
             actionName={req.action_name}
             techniqueName={req.technique_name}
             ritualPartnerEffect={req.ritual_partner_effect}
-            strainCommitment={req.strain_commitment}
             combatRiskLevel={req.combat_risk_level}
             combatStakes={req.combat_stakes}
             boon={req.boon}
@@ -386,7 +378,6 @@ export function ConsentPrompt({ sceneId }: Props) {
             actionName={t.action_name}
             techniqueName={t.technique_name}
             ritualPartnerEffect={t.ritual_partner_effect}
-            strainCommitment={t.strain_commitment}
             combatRiskLevel={t.combat_risk_level}
             combatStakes={t.combat_stakes}
             resistOnly={t.resist_only}

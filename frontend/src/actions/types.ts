@@ -23,7 +23,6 @@ export interface ActionContext {
    */
   targetId?: number;
   effort: EffortLevel;
-  strainCommitment: number;
 }
 
 /**

@@ -53,7 +53,7 @@ export interface ActionRef {
 }
 
 // ---------------------------------------------------------------------------
-// Inline shape carried by PlayerAction — target spec, strain, and enhancements
+// Inline shape carried by PlayerAction — target spec and enhancements
 // ---------------------------------------------------------------------------
 
 export interface TargetFilters {
@@ -66,15 +66,6 @@ export interface TargetSpec {
   kind: string;
   cardinality: string;
   filters: TargetFilters;
-}
-
-export interface StrainAvailability {
-  cap: number;
-  default: number;
-  base_effective_cost: number;
-  conversion_base: number;
-  diminishing_step: number;
-  diminishing_floor: number;
 }
 
 export interface SoulfrayWarningData {
@@ -153,7 +144,6 @@ export interface PlayerAction {
   ref: ActionRef;
   target_spec: TargetSpec | null;
   enhancements: AvailableEnhancement[];
-  strain: StrainAvailability | null;
   /** Physical/social/mental arena (#614). Optional on this hand-written mirror;
    *  the API always supplies it (possibly null) for technique actions. */
   action_category?: ActionCategory | null;
@@ -396,7 +386,6 @@ export interface ActionRequest {
   action_name: string;
   technique: number | null;
   technique_name: string | null;
-  strain_commitment: number;
   /** Risk level of the encounter accepting this hostile cast would join (#777). */
   combat_risk_level?: string | null;
   /** Stakes summaries for staked beats behind the gating encounter (#1770). */
@@ -720,7 +709,6 @@ export interface CastRequestBody {
   target_persona?: number | null;
   /** For FILTERED_GROUP casts: the subset of personas selected by the player. */
   target_persona_ids?: number[];
-  strain_commitment?: number;
   pull?: CastPullRequestBody;
   /** Cast the unspecialized base form (#1581) — telnet's `cast <tech> base`. */
   use_base_form?: boolean;
@@ -784,7 +772,6 @@ export interface PendingActionTarget {
   technique: number | null;
   technique_name: string | null;
   pose_text: string;
-  strain_commitment: number;
   combat_risk_level?: string | null;
   /** Stakes summaries for staked beats behind the gating encounter (#1770). */
   combat_stakes?: StakesSummary[] | null;

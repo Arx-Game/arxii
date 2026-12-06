@@ -86,7 +86,6 @@ function emptyContext(overrides?: Partial<ActionContext>): ActionContext {
   return {
     slot: 'focused',
     effort: 'MEDIUM',
-    strainCommitment: 0,
     ...overrides,
   };
 }
@@ -364,75 +363,20 @@ describe('ActionDeclarationCard — Task 5.3 effort selector', () => {
 // #3446 — strain slider (push-yourself anima overcommit)
 // ---------------------------------------------------------------------------
 
-describe('ActionDeclarationCard — #3446 strain slider', () => {
+describe('ActionDeclarationCard — pull burn', () => {
   beforeEach(() => {
     mockedFetchActions.mockResolvedValue({ count: 0, next: null, previous: null, results: [] });
     mockPickerHooks();
   });
 
-  it('renders no strain slider without strainMax (scene ActionPanel owns its own)', () => {
-    render(
-      <ActionDeclarationCard
-        characterId={1}
-        characterSheetId={1}
-        actionContext={emptyContext({ techniqueId: 5 })}
-        onContextChange={() => {}}
-      />,
-      { wrapper: createWrapper() }
-    );
-    expect(screen.queryByTestId('focused-strain-slider')).not.toBeInTheDocument();
-  });
-
-  it('renders no strain slider before a technique is picked', () => {
-    render(
-      <ActionDeclarationCard
-        characterId={1}
-        characterSheetId={1}
-        actionContext={emptyContext()}
-        onContextChange={() => {}}
-        strainMax={12}
-      />,
-      { wrapper: createWrapper() }
-    );
-    expect(screen.queryByTestId('focused-strain-slider')).not.toBeInTheDocument();
-  });
-
-  it('emits onContextChange with the new strainCommitment', () => {
-    const onContextChange = vi.fn();
-    render(
-      <ActionDeclarationCard
-        characterId={1}
-        characterSheetId={1}
-        actionContext={emptyContext({ techniqueId: 5 })}
-        onContextChange={onContextChange}
-        strainMax={12}
-      />,
-      { wrapper: createWrapper() }
-    );
-
-    const slider = screen.getByTestId('focused-strain-slider');
-    expect(slider).toHaveAttribute('max', '12');
-    fireEvent.change(slider, { target: { value: '7' } });
-    expect(onContextChange).toHaveBeenCalledWith(expect.objectContaining({ strainCommitment: 7 }));
-  });
-
-  it('shows the pull burn beside the anima strain, with the power of both (#4736)', () => {
+  it('shows the pull burn under the effort pills (#4736)', () => {
     const onBurnChange = vi.fn();
     render(
       <ActionDeclarationCard
         characterId={1}
         characterSheetId={1}
-        actionContext={emptyContext({ techniqueId: 5, strainCommitment: 2 })}
+        actionContext={emptyContext({ techniqueId: 5 })}
         onContextChange={() => {}}
-        strainMax={12}
-        strainPreview={{
-          cap: 12,
-          default: 0,
-          base_effective_cost: 4,
-          conversion_base: 3,
-          diminishing_step: 5,
-          diminishing_floor: 1,
-        }}
         strainBurn={{
           preview: {
             ceiling: 5,

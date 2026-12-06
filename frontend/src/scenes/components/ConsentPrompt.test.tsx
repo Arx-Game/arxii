@@ -77,7 +77,6 @@ const MOCK_REQUEST: ActionRequest = {
   technique: null,
   technique_name: null,
   created_at: '2026-03-22T12:00:00Z',
-  strain_commitment: 0,
   resist_only: false,
   resist_check_name: null,
 };
@@ -91,7 +90,6 @@ const MOCK_REQUEST_WITH_TECHNIQUE: ActionRequest = {
   technique: 9,
   technique_name: 'Mind Whisper',
   created_at: '2026-03-22T12:05:00Z',
-  strain_commitment: 0,
   resist_only: false,
   resist_check_name: null,
 };
@@ -417,31 +415,6 @@ describe('ConsentPrompt', () => {
     });
     expect(screen.getByText('Gandalf')).toBeInTheDocument();
   });
-  it('shows strain text when strain_commitment > 0 (#892 merged from __tests__ dup)', async () => {
-    vi.mocked(fetchPendingRequests).mockResolvedValue({
-      results: [{ ...MOCK_REQUEST, initiator_name: 'Mara', strain_commitment: 3 }],
-    });
-
-    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
-
-    await waitFor(() => {
-      expect(screen.getByText(/Mara is committing 3 strain/i)).toBeInTheDocument();
-    });
-  });
-
-  it('does NOT show strain text when strain_commitment === 0 (#892 merged from __tests__ dup)', async () => {
-    vi.mocked(fetchPendingRequests).mockResolvedValue({
-      results: [{ ...MOCK_REQUEST, strain_commitment: 0 }],
-    });
-
-    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
-
-    await waitFor(() => {
-      expect(screen.getByText(/Darth Maul/)).toBeInTheDocument();
-    });
-    expect(screen.queryByText(/committing/i)).not.toBeInTheDocument();
-  });
-
   const MOCK_TARGET: PendingActionTarget = {
     action_target_id: 50,
     action_request_id: 12,
@@ -456,7 +429,6 @@ describe('ConsentPrompt', () => {
     technique: null,
     technique_name: null,
     pose_text: 'Morgan raises a hand.',
-    strain_commitment: 0,
     resist_only: false,
     resist_check_name: null,
     created_at: '2026-03-22T12:10:00Z',
@@ -527,7 +499,6 @@ describe('ConsentPrompt', () => {
           technique: 7,
           technique_name: 'Firestorm',
           pose_text: '',
-          strain_commitment: 0,
           resist_only: false,
           resist_check_name: null,
           combat_risk_level: 'lethal',
@@ -855,7 +826,6 @@ describe('ConsentPrompt', () => {
             technique: null,
             technique_name: null,
             pose_text: 'Vael smiles.',
-            strain_commitment: 0,
             resist_only: true,
             resist_check_name: 'Read people',
             created_at: '2026-03-22T12:10:00Z',

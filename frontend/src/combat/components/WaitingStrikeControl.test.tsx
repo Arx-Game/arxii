@@ -25,7 +25,6 @@ function technique(id: number, name: string, reach: string | null): PlayerAction
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
     reach,
   };
 }

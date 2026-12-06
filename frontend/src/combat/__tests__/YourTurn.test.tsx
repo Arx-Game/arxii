@@ -110,17 +110,11 @@ vi.mock('@/magic/components/threads/ThreadPullDialog', () => ({
 type CardProps = {
   actionContext: {
     slot: string;
-    strainCommitment: number;
     techniqueId?: number;
     targetKind?: string;
     targetId?: number;
   };
-  onContextChange: (ctx: {
-    slot: string;
-    strainCommitment: number;
-    effort: string;
-    techniqueId?: number;
-  }) => void;
+  onContextChange: (ctx: { slot: string; effort: string; techniqueId?: number }) => void;
   readOnly?: boolean;
 };
 
@@ -141,7 +135,6 @@ function defaultCardImpl({ actionContext, onContextChange, readOnly }: CardProps
           onContextChange({
             slot,
             effort: 'HIGH',
-            strainCommitment: actionContext.strainCommitment,
           })
         }
       >
@@ -154,7 +147,6 @@ function defaultCardImpl({ actionContext, onContextChange, readOnly }: CardProps
           onContextChange({
             slot,
             effort: 'MEDIUM',
-            strainCommitment: actionContext.strainCommitment,
             techniqueId: actionContext.techniqueId,
           })
         }
@@ -312,7 +304,6 @@ function makeParticipant(
     health: null,
     max_health: null,
     character_status: null,
-    available_strain: null,
     fatigue: null,
     active_conditions: [],
     audere_state: null,
@@ -438,7 +429,6 @@ function makePlayerAction(clashId: number | null, displayName: string): PlayerAc
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
   };
 }
 
@@ -517,9 +507,7 @@ describe('YourTurn — Task 7.1 slot composition', () => {
           <button
             type="button"
             data-testid={`card-select-technique-${slot}`}
-            onClick={() =>
-              onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 1 })
-            }
+            onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 1 })}
           >
             select technique
           </button>
@@ -753,7 +741,7 @@ describe('YourTurn — Task 7.2 clash contributions', () => {
     expect(screen.getByTestId('clash-commit-btn-42')).toBeInTheDocument();
   });
 
-  it('shows strain slider when clash contribution is selected', async () => {
+  it('marks the clash as selected when it is committed to', async () => {
     setupMocks();
     const clashAction = makePlayerAction(42, 'The Great Clash');
 
@@ -761,31 +749,11 @@ describe('YourTurn — Task 7.2 clash contributions', () => {
       wrapper: createWrapper(),
     });
 
-    // Slider not visible initially
-    expect(screen.queryByTestId('clash-strain-slider-42')).not.toBeInTheDocument();
+    expect(screen.getByTestId('clash-commit-btn-42')).not.toHaveClass('border-primary');
 
-    // Click to select
     await userEvent.click(screen.getByTestId('clash-commit-btn-42'));
 
-    expect(screen.getByTestId('clash-strain-slider-42')).toBeInTheDocument();
-  });
-
-  it('strain slider updates actionContext.strainCommitment via onContextChange', async () => {
-    setupMocks();
-    const clashAction = makePlayerAction(42, 'The Great Clash');
-
-    render(<YourTurn {...defaultProps({ availableActions: [clashAction] })} />, {
-      wrapper: createWrapper(),
-    });
-
-    // Select the clash first to show the slider
-    await userEvent.click(screen.getByTestId('clash-commit-btn-42'));
-
-    const slider = screen.getByTestId('clash-strain-slider-42');
-    // Simulate moving the slider to value 5
-    await userEvent.type(slider, '{ArrowRight}');
-    // The slider exists and is interactive — that's the key assertion for this test.
-    expect(slider).toBeInTheDocument();
+    expect(screen.getByTestId('clash-commit-btn-42')).toHaveClass('border-primary');
   });
 });
 
@@ -885,7 +853,6 @@ describe('YourTurn — Task 7.3 submit declarations', () => {
               onContextChange({
                 slot,
                 effort: 'MEDIUM',
-                strainCommitment: 0,
                 techniqueId: tid,
               })
             }
@@ -961,7 +928,6 @@ describe('YourTurn — Task 7.3 submit declarations', () => {
               onContextChange({
                 slot,
                 effort: 'HIGH',
-                strainCommitment: 0,
                 techniqueId: tid,
               })
             }
@@ -1031,7 +997,6 @@ describe('YourTurn — Task 7.3 submit declarations', () => {
               onContextChange({
                 slot,
                 effort: 'MEDIUM',
-                strainCommitment: 0,
                 techniqueId: 99,
               })
             }
@@ -1445,7 +1410,6 @@ describe('YourTurn — #1001a focused target', () => {
               onContextChange({
                 slot,
                 effort: 'MEDIUM',
-                strainCommitment: 0,
                 techniqueId: 50,
                 ...(slot === 'focused' ? { targetKind: 'opponent', targetId: 11 } : {}),
               } as never)
@@ -1592,7 +1556,6 @@ function makeMoveAction(positionId: number, name: string): PlayerAction {
     },
     target_spec: null,
     enhancements: [],
-    strain: null,
   };
 }
 
@@ -1666,7 +1629,6 @@ describe('YourTurn — Task 8 move-to-position actions', () => {
       },
       target_spec: null,
       enhancements: [],
-      strain: null,
     };
 
     render(<YourTurn {...defaultProps({ availableActions: [nonMoveAction] })} />, {
@@ -1729,9 +1691,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
         <button
           type="button"
           data-testid={`card-select-technique-${slot}`}
-          onClick={() =>
-            onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 7 })
-          }
+          onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 7 })}
         >
           select technique
         </button>
@@ -1988,9 +1948,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
         <button
           type="button"
           data-testid={`card-select-technique-${slot}`}
-          onClick={() =>
-            onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 7 })
-          }
+          onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 7 })}
         >
           select technique
         </button>
@@ -2007,38 +1965,6 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
     );
   });
 
-  it('adds the declared strain to the cost the Soulfray gate names', async () => {
-    setupMocks();
-    const cast = makeCastPlayerAction(7, 'Doom Touch', {
-      soulfray_warning: warning,
-      cast_preview: { intensity: 41, control: 20, effective_anima_cost: 22 },
-    });
-
-    mockActionDeclarationCard.mockImplementation(({ actionContext, onContextChange }) => {
-      const slot = actionContext.slot as string;
-      return (
-        <button
-          type="button"
-          data-testid={`card-select-technique-${slot}`}
-          onClick={() =>
-            onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 5, techniqueId: 7 })
-          }
-        >
-          select technique
-        </button>
-      );
-    });
-
-    render(<YourTurn {...defaultProps({ availableActions: [cast] })} />, {
-      wrapper: createWrapper(),
-    });
-
-    await userEvent.click(screen.getByTestId('card-select-technique-focused'));
-    expect(screen.getByTestId('soulfray-accept-gate')).toHaveTextContent(
-      'Casting Doom Touch will cost 27 anima and may worsen your condition.'
-    );
-  });
-
   it('sends confirm_soulfray_risk when warning is present and accepted', async () => {
     setupMocks();
     const cast = makeCastPlayerAction(7, 'Doom Touch', { soulfray_warning: warning });
@@ -2050,9 +1976,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
           <button
             type="button"
             data-testid={`card-select-technique-${slot}`}
-            onClick={() =>
-              onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 7 })
-            }
+            onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 7 })}
           >
             select technique
           </button>
@@ -2098,9 +2022,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
           <button
             type="button"
             data-testid={`card-select-technique-${slot}`}
-            onClick={() =>
-              onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 8 })
-            }
+            onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 8 })}
           >
             select technique
           </button>
@@ -2144,9 +2066,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
           <button
             type="button"
             data-testid={`card-select-technique-${slot}`}
-            onClick={() =>
-              onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 9 })
-            }
+            onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 9 })}
           >
             select technique
           </button>
@@ -2226,9 +2146,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
           <button
             type="button"
             data-testid={`card-select-technique-${slot}`}
-            onClick={() =>
-              onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 9 })
-            }
+            onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 9 })}
           >
             select technique
           </button>
@@ -2295,9 +2213,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
               key={techniqueId}
               type="button"
               data-testid={`card-select-technique-${slot}-${techniqueId}`}
-              onClick={() =>
-                onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId })
-              }
+              onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId })}
             >
               select technique
             </button>
@@ -2347,9 +2263,7 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
         <button
           type="button"
           data-testid={`card-select-technique-${slot}`}
-          onClick={() =>
-            onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 9 })
-          }
+          onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 9 })}
         >
           select technique
         </button>
@@ -2411,7 +2325,7 @@ describe('YourTurn — first-timer wayfinding tooltips (#2157)', () => {
 
     expect(screen.getByText('Clash Contributions')).toHaveAttribute(
       'title',
-      'Add strain to an ongoing team Clash instead of acting alone this round.'
+      'Add to an ongoing team Clash instead of acting alone this round.'
     );
   });
 
@@ -2559,9 +2473,7 @@ describe('YourTurn - Guard Soulfray consent toggle (#3573)', () => {
           <button
             type="button"
             data-testid={`card-select-technique-${slot}`}
-            onClick={() =>
-              onContextChange({ slot, effort: 'MEDIUM', strainCommitment: 0, techniqueId: 32 })
-            }
+            onClick={() => onContextChange({ slot, effort: 'MEDIUM', techniqueId: 32 })}
           >
             select technique
           </button>
@@ -2768,7 +2680,6 @@ describe('YourTurn — server is_ready lock (#2423)', () => {
               onContextChange({
                 slot,
                 effort: 'MEDIUM',
-                strainCommitment: 0,
                 techniqueId: 99,
               })
             }
@@ -2828,7 +2739,6 @@ describe('YourTurn — server is_ready lock (#2423)', () => {
               onContextChange({
                 slot,
                 effort: 'MEDIUM',
-                strainCommitment: 0,
                 techniqueId: 7,
               })
             }
@@ -2878,7 +2788,7 @@ describe('YourTurn — round-advance clash reset (#2423 finding 4)', () => {
 
     // Select the clash in round 1 — no submit yet.
     await userEvent.click(screen.getByTestId('clash-commit-btn-42'));
-    expect(screen.getByTestId('clash-strain-slider-42')).toBeInTheDocument();
+    expect(screen.getByTestId('clash-commit-btn-42')).toHaveClass('border-primary');
 
     // Advance to round 2 (same clash action still offered by the server).
     // Deliberately reuses the SAME wrapper/QueryClientProvider instance (RTL's
@@ -2887,10 +2797,10 @@ describe('YourTurn — round-advance clash reset (#2423 finding 4)', () => {
     // mount would trivially reset all local state and mask the bug (#2423).
     rerender(<YourTurn {...defaultProps({ roundNumber: 2, availableActions: [clashAction] })} />);
 
-    // The round-N selection must not have survived the reset — no strain
-    // slider, no selected styling on the commit button.
+    // The round-N selection must not have survived the reset — no selected styling on the
+    // commit button.
     await waitFor(() => {
-      expect(screen.queryByTestId('clash-strain-slider-42')).not.toBeInTheDocument();
+      expect(screen.getByTestId('clash-commit-btn-42')).not.toHaveClass('border-primary');
     });
 
     // Submit round 2 with nothing declared.
