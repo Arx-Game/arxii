@@ -197,6 +197,17 @@ shown species is not offered in character creation reads under **Oddities** (its
 else "trait: value"); an ordinary feature the body lacks in one direction is left out. A kit at
 the strongest concealment shows nothing and lists no features.
 
+**Corruption on the Status line.** A corruption condition (a `ConditionTemplate` with a
+`corruption_resonance` that is visible to others) is part of how the character looks, so the
+strongest concealment hides its `observer_description` from the Status line and from the
+observed-conditions list, by the same test that hides a Mage Scar (`face_conceals_fully` in
+`world/magic/services/sight_reading.py`). A look turns it up like any hidden detail: its key is
+`corruption:<condition template pk>`, listed in `revealable_keys`, and `corruption_kept_from`
+is the one decision both readers call. The owner and staff read it whole. A condition a
+corruption sets off, and every other visible condition (wounds, fatigue, hunger), is an event or
+a state and stays on the line. A persona's own `HiddenFeature` cannot name a corruption
+condition, so a mask with no kit hides none of it (owner ruling 2026-12-06).
+
 | Function | Purpose |
 |----------|---------|
 | `resolve_appearance(sheet, *, reveal=NOTHING_REVEALED, persona=None) -> Appearance` | The details box, the Oddities, the visible traits and the claims a viewer reads. `AppearanceReveal(keys, everything)` says what the viewer turned up. |

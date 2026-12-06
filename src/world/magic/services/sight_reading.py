@@ -73,6 +73,20 @@ def scar_detail_key(scar_template_id: int) -> str:
     return f"scar:{scar_template_id}"
 
 
+def corruption_detail_key(condition_template_id: int) -> str:
+    """The detail key of one corruption condition's look, as an ``AppearanceReveal`` names it."""
+    return f"corruption:{condition_template_id}"
+
+
+def face_conceals_fully(sheet: CharacterSheet, persona: Persona | None = None) -> bool:
+    """Whether the kit worn over the face looked at is the strongest concealment.
+
+    The one test the face's body marks (Mage Scars and the look of corruption) share.
+    """
+    overlay = worn_overlay(sheet, persona)
+    return overlay is not None and overlay.concealment_level == ConcealmentLevel.FULL
+
+
 @dataclass(frozen=True)
 class _Mark:
     """One Mage Scar a character bears, as the face worn now presents it."""
@@ -153,7 +167,7 @@ def read_marks(
             boxes, scar_template_id__in=[t.pk for t in templates.values()]
         ).values_list("scar_template_id", flat=True)
     )
-    concealed = overlay is not None and overlay.concealment_level == ConcealmentLevel.FULL
+    concealed = face_conceals_fully(sheet, persona)
     looks = scar_looks_for([sheet.pk])
     spots = {
         condition_id: worn_scar_spot(looks.get((sheet.pk, template.pk)), template)
@@ -243,16 +257,22 @@ def scars_the_eye_reads(
     """
     if scars is None:
         scars = mage_scar_ids(instance.condition_id for instance in instances)
-    if not any(instance.condition_id in scars for instance in instances):
+    if not any(
+        instance.condition_id in scars or instance.condition.corruption_resonance_id is not None
+        for instance in instances
+    ):
         return instances, {}
     sheet = target.character_sheet
     if sheet is None:
         return instances, {}
     reveal = glance_reveal(viewer_sheet, sheet) if viewer_sheet is not None else NOTHING_REVEALED
     read = {line.key: line.text for line in scar_oddity_lines(sheet, reveal=reveal)}
+    unseen = corruption_kept_from(sheet, reveal)
     kept: list[ConditionInstance] = []
     lines: dict[int, str] = {}
     for instance in instances:
+        if instance.condition_id in unseen:
+            continue
         scar_id = scars.get(instance.condition_id)
         if scar_id is None:
             kept.append(instance)
@@ -262,6 +282,44 @@ def scars_the_eye_reads(
             kept.append(instance)
             lines[instance.condition_id] = line
     return kept, lines
+
+
+def _corruption_condition_ids(sheet: CharacterSheet) -> list[int]:
+    """The template ids of the corruption conditions ``sheet`` bears that others can see."""
+    return [
+        instance.condition_id
+        for instance in active_condition_instances_by_sheet([sheet.pk])
+        if instance.resolved_at is None
+        and instance.condition.corruption_resonance_id is not None
+        and instance.condition.is_visible_to_others
+    ]
+
+
+def corruption_kept_from(
+    sheet: CharacterSheet, reveal: AppearanceReveal, *, persona: Persona | None = None
+) -> frozenset[int]:
+    """The corruption conditions a viewer with ``reveal`` is kept from reading on ``sheet``.
+
+    How corruption looks on the body is part of the face, so the strongest concealment
+    hides it as it hides a Mage Scar, until a look turns it up. Only the look is hidden: a
+    trigger the corruption sets off is an event, not part of how she looks.
+    """
+    if reveal.everything or not face_conceals_fully(sheet, persona):
+        return frozenset()
+    return frozenset(
+        condition_id
+        for condition_id in _corruption_condition_ids(sheet)
+        if not reveal.shows(corruption_detail_key(condition_id))
+    )
+
+
+def revealable_corruption_keys(
+    sheet: CharacterSheet, *, persona: Persona | None = None
+) -> frozenset[str]:
+    """The keys of the corruption looks a look could still turn up: those the face hides."""
+    if not face_conceals_fully(sheet, persona):
+        return frozenset()
+    return frozenset(corruption_detail_key(i) for i in _corruption_condition_ids(sheet))
 
 
 def revealable_scar_keys(

@@ -155,3 +155,10 @@ The part of a look or glance that lists what the naked eye reads of a character'
 corruption marks, one line each. A scar that is hidden, covered or marks no body is not listed.
 Not the same as markings (tattoos and birthmarks), which have their own lines. _Avoid_:
 conditions list, visible scars list.
+
+**Corruption look** (#5403):
+A corruption condition's `observer_description` on the Status line. It is part of how the
+character looks, so the strongest kit concealment hides it by the rule that hides a Mage Scar,
+and a look that turns up its key (`corruption:<pk>`) shows it. What the corruption sets off
+around the character is a triggered effect and is never hidden. _Avoid_: corruption mark (that
+is a Mage Scar from the Abyss), corruption status.

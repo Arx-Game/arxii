@@ -757,11 +757,15 @@ class FaceRead:
     def revealable_keys(self) -> frozenset[str]:
         """The detail keys a look could still turn up (``revealable_detail_keys``)."""
         from world.forms.services.markings import revealable_marking_keys  # noqa: PLC0415
-        from world.magic.services.sight_reading import revealable_scar_keys  # noqa: PLC0415
+        from world.magic.services.sight_reading import (  # noqa: PLC0415
+            revealable_corruption_keys,
+            revealable_scar_keys,
+        )
 
         appearance = self._compose(lambda _key: True, through_clothing=False)
         return (
             revealable_scar_keys(self.sheet, marks=self.scar_marks)
+            | revealable_corruption_keys(self.sheet, persona=self.persona)
             | revealable_marking_keys(self.sheet, persona=self.persona)
             | frozenset(
                 [line.key for line in appearance.box if line.real]

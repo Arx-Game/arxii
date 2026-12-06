@@ -241,6 +241,7 @@ class CharacterState(BaseState):
     def get_display_status(
         self,
         looker: "BaseState | object | None" = None,
+        reveal: AppearanceReveal | None = None,
         **kwargs: "Kwargs",
     ) -> str:
         """Return a narrative status line from fatigue and conditions.
@@ -249,8 +250,10 @@ class CharacterState(BaseState):
         pools, and the observer text of each visible active condition
         (priority-ordered). Wounds are the health line (``get_display_health``).
         A Mage Scar is never listed here: its line sits under Oddities, where
-        clothing and a persona can hide it (#5403). Returns ``""`` when there is
-        nothing to report — the look then leaves the section out, matching
+        clothing and a persona can hide it (#5403). How corruption looks on the body
+        follows the same concealment, until ``reveal`` (left None, what an earlier look
+        found) turns it up; a trigger the corruption sets off is not hidden. Returns
+        ``""`` when there is nothing to report — the look then leaves the section out, matching
         ``get_display_worn``.
 
         All reads go through the character's identity-mapped ``CharacterSheet``
@@ -263,6 +266,7 @@ class CharacterState(BaseState):
         from world.conditions.services import get_active_conditions  # noqa: PLC0415
         from world.fatigue.constants import FatigueZone  # noqa: PLC0415
         from world.fatigue.services import get_fatigue_zone  # noqa: PLC0415
+        from world.magic.services.sight_reading import corruption_kept_from  # noqa: PLC0415
 
         try:
             sheet = self.obj.sheet_data
@@ -297,11 +301,16 @@ class CharacterState(BaseState):
         active = get_active_conditions(self.obj).exclude(
             condition__magical_alteration__isnull=False
         )
+        unseen = corruption_kept_from(
+            sheet, reveal if reveal is not None else self._viewer_reveal(looker, sheet)
+        )
         visible = sorted(
             (
                 c
                 for c in active
-                if c.condition.is_visible_to_others and (c.is_aware or not looking_at_self)
+                if c.condition.is_visible_to_others
+                and (c.is_aware or not looking_at_self)
+                and c.condition_id not in unseen
             ),
             key=lambda c: c.condition.display_priority,
             reverse=True,
@@ -376,6 +385,21 @@ class CharacterState(BaseState):
         verbs_text = ", ".join(f"{prefix} {target_name}" for prefix in verb_prefixes)
         return f"{line}\nYou can: {verbs_text}"
 
+    def _viewer_reveal(
+        self,
+        looker: "BaseState | object | None",
+        sheet: "CharacterSheet",
+        *,
+        face: "FaceRead | None" = None,
+    ) -> AppearanceReveal:
+        """What an earlier look found for ``looker`` about this face; never rolls (#5403)."""
+        from world.forms.services.looks import glance_reveal  # noqa: PLC0415
+
+        viewer = looker.obj.character_sheet if isinstance(looker, BaseState) else None
+        if viewer is None:
+            return NOTHING_REVEALED
+        return glance_reveal(viewer, sheet, face=face)
+
     def appearance_parts(
         self,
         looker: "BaseState | object | None" = None,
@@ -392,17 +416,13 @@ class CharacterState(BaseState):
         already read for this look.
         """
         from world.forms.services.appearance import FaceRead  # noqa: PLC0415
-        from world.forms.services.looks import glance_reveal  # noqa: PLC0415
 
         sheet = self.obj.character_sheet
         if sheet is None:
             return None
         face = face or FaceRead(sheet)
         if reveal is None:
-            viewer = looker.obj.character_sheet if isinstance(looker, BaseState) else None
-            reveal = (
-                glance_reveal(viewer, sheet, face=face) if viewer is not None else NOTHING_REVEALED
-            )
+            reveal = self._viewer_reveal(looker, sheet, face=face)
         box, oddities = read_details(sheet, reveal=reveal, face=face)
         name = self.get_display_name(looker=looker)
         health = self.get_display_health()
@@ -416,7 +436,7 @@ class CharacterState(BaseState):
             health=health,
             description=description,
             description_written=bool(description) and description != NO_DESCRIPTION_LINE,
-            status=self.get_display_status(looker=looker),
+            status=self.get_display_status(looker=looker, reveal=reveal),
             allegiance=self.get_display_allegiance(looker=looker),
             wearing=self.get_display_worn(looker=looker),
             markings=self.marking_lines(looker=looker, reveal=reveal),
