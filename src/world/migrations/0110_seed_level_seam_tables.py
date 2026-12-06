@@ -285,11 +285,30 @@ def seed_level_seam_tables(apps, schema_editor) -> None:
     )
 
 
+_OLD_SIZES = (12, 25, 50, 75, 100)
+_NEW_LANES = (
+    "damage_min",
+    "damage_max",
+    "toughness",
+    "healing_min",
+    "healing_max",
+    "barrier_pool",
+    "health",
+)
+
+
+def unseed_level_seam_tables(apps, schema_editor) -> None:
+    fraction = apps.get_model("arxii", "ModifierSizeFraction")
+    fraction.objects.exclude(size__in=_OLD_SIZES).delete()
+    baseline = apps.get_model("arxii", "ModifierLevelBaseline")
+    baseline.objects.filter(lane__in=_NEW_LANES).delete()
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ("arxii", "0109_remove_damage_budget_and_strain"),
     ]
 
     operations = [
-        migrations.RunPython(seed_level_seam_tables, migrations.RunPython.noop),
+        migrations.RunPython(seed_level_seam_tables, unseed_level_seam_tables),
     ]
