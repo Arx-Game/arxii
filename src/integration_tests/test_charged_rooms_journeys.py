@@ -119,7 +119,6 @@ from world.conditions.factories import (
     ConditionStageFactory,
     ConditionStruggleBandFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
     HarmConditionFactory,
     ReactiveConditionFactory,
@@ -1933,9 +1932,6 @@ class _PlaceFightCase(_GettingClearCase):
             )
         SocialManeuverConfigFactory(
             rally_success_condition=ConditionTemplateFactory(name="Heartened")
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
         )
 
     def fight(self, *fighters) -> None:

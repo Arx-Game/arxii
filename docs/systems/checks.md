@@ -500,9 +500,8 @@ nothing.
 `perform_check` and discarded the outcome, which had the side effect of
 silently burning the target's rollmod.
 
-Combat wires `level_opposition` at three call sites — offense (`focused_opponent_target
-.level`), penetration (`target.level`, additive on top of the authored `barrier_strength`,
-never replacing it), and NPC-attack defense (`opponent_action.opponent.level`, the
+Combat wires `level_opposition` at two call sites — offense (`focused_opponent_target
+.level`) and NPC-attack defense (`opponent_action.opponent.level`, the
 inverse direction: the attacking NPC's level sets the defending PC's difficulty). See
 `docs/systems/COMBAT_DEFENSES.md`.
 
@@ -1198,7 +1197,7 @@ All models registered with appropriate admin interfaces:
   (`world.progression.services.skill_development`) is the sole source of a character's class level (#2707)
   -- both the level-points term and the aspect bonus's level scaling read it
 - **Combat app** (#2707): `CombatOpponent.level` is the authority for how sturdy an opponent is on BOTH
-  sides — read directly by `level_opposition` at the offense/penetration/NPC-attack-defense sites, and
+  sides — read directly by `level_opposition` at the offense/NPC-attack-defense sites, and
   passed as `compute_resist_increment(..., level_override=opponent.level)` for the social verbs, so an
   ephemeral NPC (which has no `CharacterClassLevel` rows behind its `objectdb`) no longer resists at
   level 1 while opposing a stab at its authored level
@@ -1424,7 +1423,6 @@ Check compositions are authored as seed data (the design tenet: **stat + skill (
 | Cluster | Checks | Composition |
 |---------|--------|-------------|
 | `combat_checks` (#1706, #2757, #2858, #2879) | `Melee Combat` | Melee Combat (skill) + situational stat (default: strength; combat system passes `stat_override` from weapon — `ItemTemplate.weapon_class` blend (str/agi weighted by `strength_tenths`) first, `gear_archetype` name as fallback) |
-| `combat` | `penetration` | willpower + intellect + Melee Combat |
 | `combat` | `flee` | agility + wits + Melee Combat |
 | `combat` | `Escalation Pace` | wits (single-stat resist) |
 | `vitals` | `Endurance` | stamina (single-stat resist — KO/wound) |

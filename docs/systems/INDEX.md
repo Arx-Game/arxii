@@ -74,9 +74,10 @@
 - **Combat damage on levels (#5424):** an attack roll per target, then an impact roll against
   the target's toughness, then damage read from the per-level range and cut by
   `mitigation_percent`; built in `world/combat/services/damage_level.py` (`DamageGatherer`,
-  `resolve_impact`, `toughness_level`, `npc_blow_damage`). The penetration contest, flat soak
-  and resistance shift of defense piercing (#4575) are retired; their fields are authored but
-  unread until the columns drop. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
+  `resolve_impact`, `toughness_level`, `npc_blow_damage`). The penetration contest, the
+  damage budget columns, `DamageSuccessLevelMultiplier` and flat soak are removed (ADR-5424-B);
+  `ignores_soak`, `resistance_shift` and `bypasses_wards` stay and now act on toughness levels
+  and the barrier pool. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
 
 - **Magical skills (#4450, ADR-4450):** every magical roll adds skills staff choose in admin;
   no skill is named in code. `MagicActivity` (23 kinds of roll) plus `MagicActivitySkill`
@@ -1354,8 +1355,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   stays inert without.
 - **Source:** `src/world/magic/`
 - **Details:** [magic.md](magic.md) · cast lifecycle (How Magic Works):
-  [technique-use-pipeline.md](../architecture/technique-use-pipeline.md) · power ledger +
-  penetration contest: [power-derivation.md](../architecture/power-derivation.md)
+  [technique-use-pipeline.md](../architecture/technique-use-pipeline.md) · power ledger
+  (the penetration contest was removed, #5424): [power-derivation.md](../architecture/power-derivation.md)
 
 ### Scene Interaction Threads
 Anchored, nestable reply threads for scene, place, and fixed-party whisper interactions,
@@ -10354,8 +10355,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     invocation isn't the round-declaration seam, so blocking outright would strand
     components already consumed inside the same atomic transaction; it just falls
     through to immediate dispatch.
-  - **The budget roll:** `get_concentration_check_type()` (mirrors
-    `get_penetration_check_type` — `CheckType.objects.get(name="Concentration")`,
+  - **The budget roll:** `get_concentration_check_type()` (reads
+    `CheckType.objects.get(name="Concentration")`,
     never `get_or_create`) + `roll_sustained_absorption_budget(participant)` — rolls
     via `perform_check_with_modifiers` (NOT plain `perform_check` — only the
     `_with_modifiers` wrapper folds in `ConditionCheckModifier`, and the 26 authored

@@ -1335,13 +1335,16 @@ class AbstractDamageProfile(SharedMemoryModel):
     )
     minimum_success_level = models.PositiveIntegerField(default=1)
 
-    base_damage = models.PositiveIntegerField(default=0)
-    damage_intensity_multiplier = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        default=Decimal(0),
+    damage_size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this damage is, as a share of a level at the technique's level (#5424). "
+            "Blank deals no damage of its own: a row with no size and no equipped weapon "
+            "deals nothing."
+        ),
     )
-    damage_per_extra_sl = models.PositiveIntegerField(default=0)
     ignores_soak = models.BooleanField(
         default=False,
         help_text="Skip armor-like soak for this profile, without bonus against zero soak.",
@@ -1377,21 +1380,29 @@ class AbstractDamageProfile(SharedMemoryModel):
         ),
     )
 
-    def compute_damage_budget(
-        self,
-        *,
-        effective_power: int,
-        success_level: int,
-    ) -> int:
-        """Per-formula damage value before SL multiplier and soak."""
-        return _scale_by_power_and_sl(
-            self.base_damage,
-            self.damage_intensity_multiplier,
-            effective_power,
-            self.damage_per_extra_sl,
-            success_level,
-            self.minimum_success_level,
-        )
+    @property
+    def deals_damage(self) -> bool:
+        """Whether the row is authored to deal damage: it has a size or uses the weapon.
+
+        A row with neither is an empty row and deals nothing (#5424).
+        """
+        return self.damage_size is not None or self.uses_equipped_weapon
+
+    @property
+    def size_tenths(self) -> int:
+        """The row's size in tenths of a level (0 with no size): Large is 5, Full is 10.
+
+        The unit the technique builder prices a damage row in and the clash scaffold reads
+        an attack's strength in, so neither needs a flat damage number (#5424).
+        """
+        return (self.damage_size or 0) // 10
+
+    @property
+    def damage_size_label(self) -> str:
+        """The size this row deals, in words: its size, ``weapon`` or ``no damage``."""
+        if self.damage_size is not None:
+            return self.get_damage_size_display()
+        return "weapon" if self.uses_equipped_weapon else "no damage"
 
     class Meta:
         abstract = True
@@ -2069,16 +2080,6 @@ class TechniqueDamageProfile(NaturalKeyMixin, AbstractDamageProfile):
         on_delete=models.CASCADE,
         related_name="damage_profiles",
     )
-    damage_size = models.PositiveSmallIntegerField(
-        choices=ModifierSize.choices,
-        null=True,
-        blank=True,
-        help_text=(
-            "How big this damage is, as a share of a level at the technique's level (#5424). "
-            "Blank keeps the base damage columns."
-        ),
-    )
-
     objects = NaturalKeyManager()
 
     class NaturalKeyConfig:
@@ -2105,7 +2106,7 @@ class TechniqueDamageProfile(NaturalKeyMixin, AbstractDamageProfile):
 
     def __str__(self) -> str:
         type_str = self.damage_type.name if self.damage_type else "untyped"
-        return f"{self.technique.name} → {self.base_damage} {type_str}"
+        return f"{self.technique.name} → {self.damage_size_label} {type_str}"
 
 
 class TechniqueMoraleEffect(NaturalKeyMixin, AbstractMoraleEffect):

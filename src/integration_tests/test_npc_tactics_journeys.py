@@ -104,7 +104,6 @@ from world.combat.services.boss.creature_spawn import spawn_from_creature_templa
 from world.combat.services.damage_level import npc_blow_damage
 from world.combat.test_helpers import seed_damage_levels
 from world.companions.mount_content import MOUNTED_CONDITION_NAME, ensure_mount_conditions
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import apply_condition
 from world.magic.constants import TechniqueReach
@@ -159,7 +158,6 @@ class _TheField(JourneyCase):
             ensure_foundational_capabilities()
             ensure_fall_content()
         AerialPropertyFactory()
-        DamageSuccessLevelMultiplierFactory(min_success_level=0, multiplier=1)
         OpponentTierTemplateFactory(tier=OpponentTier.MOOK, base_health=60, base_soak=0)
         self.room = self.make_room("The Field")
         self.encounter = CombatEncounterFactory(
@@ -200,7 +198,7 @@ class _TheField(JourneyCase):
             action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
         CharacterTechniqueFactory(character=character.sheet_data, technique=technique)
         return technique
 

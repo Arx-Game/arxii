@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -69,14 +68,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
         cls.outcome_partial = CheckOutcomeFactory(name="ri_partial", success_level=0)
         cls.outcome_failure = CheckOutcomeFactory(name="ri_failure", success_level=-1)
         cls.outcome_botch = CheckOutcomeFactory(name="ri_botch", success_level=-2)
-        from world.conditions.factories import DamageSuccessLevelMultiplierFactory
-
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="RI Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="RI Partial"
-        )
 
     # ---------------------------------------------------------------------------
     # Helpers

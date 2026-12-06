@@ -34448,7 +34448,7 @@ export interface components {
     /** @description One damage profile a technique resolves (#2898). */
     DamageEffect: {
       readonly damage_type: string | null;
-      readonly base_damage: number;
+      readonly damage_size_label: string;
       readonly uses_equipped_weapon: boolean;
       readonly ignores_soak: boolean;
       readonly resistance_shift: number;

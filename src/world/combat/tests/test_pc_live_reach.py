@@ -26,7 +26,6 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import declare_action, resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import TechniqueReach
@@ -62,7 +61,6 @@ class PcLiveReachTests(TestCase):
         seed_damage_levels()
 
     def setUp(self) -> None:
-        DamageSuccessLevelMultiplierFactory(min_success_level=0, multiplier=1)
         self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         self.room = self.encounter.room
         self.pos_a = create_position(self.room, "live_reach_a")
@@ -91,7 +89,7 @@ class PcLiveReachTests(TestCase):
             damage_profile=False,
             **kwargs,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
         return technique
 
     def _opponent(self):

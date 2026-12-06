@@ -83,9 +83,7 @@ from world.conditions.models import (
     ConditionResonanceEffect,
     ConditionStage,
     ConditionTemplate,
-    DamageSuccessLevelMultiplier,
     DamageType,
-    PenetrationOutcomeFactor,
     SettleConfig,
     TreatmentAttempt,
     TreatmentTemplate,
@@ -6361,41 +6359,6 @@ def perform_treatment(  # noqa: PLR0913
         health_mended=health_mended,
         failed=is_failure,
     )
-
-
-# =============================================================================
-# Damage Scaling Helpers
-# =============================================================================
-
-
-def get_damage_multiplier(success_level: int) -> Decimal:
-    """Look up the damage multiplier for a given success level.
-
-    Returns the multiplier of the highest-threshold row whose
-    `min_success_level` is <= `success_level`. Returns Decimal("0")
-    when no row matches (table empty or SL below lowest threshold).
-    """
-    rows = DamageSuccessLevelMultiplier.objects.filter(
-        min_success_level__lte=success_level,
-    ).order_by("-min_success_level")
-    first = rows.first()
-    return first.multiplier if first else Decimal(0)
-
-
-def get_penetration_factor(success_level: int) -> Decimal:
-    """Look up the penetration power factor for a given success level (#639).
-
-    Returns the ``factor`` of the highest authored row whose
-    ``min_success_level`` is <= ``success_level``. Returns ``Decimal("1.00")``
-    (full power, unchanged) when no row matches — an unauthored ladder must
-    never accidentally zero out a working. A ``factor`` of ``0`` means the
-    working bounced off the ward.
-    """
-    rows = PenetrationOutcomeFactor.objects.filter(
-        min_success_level__lte=success_level,
-    ).order_by("-min_success_level")
-    first = rows.first()
-    return first.factor if first else Decimal("1.00")
 
 
 # =============================================================================

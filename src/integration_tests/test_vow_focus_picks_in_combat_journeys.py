@@ -30,7 +30,6 @@ from world.combat.models import CombatOpponent
 from world.combat.services import resolve_round
 from world.conditions.factories import (
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.covenants.constants import CovenantType, VowEffectContext
@@ -68,7 +67,6 @@ class VowHoldFixture(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=1)
         self.yard = self.make_room("The Yard")
         check_type = CheckTypeFactory()
         CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)

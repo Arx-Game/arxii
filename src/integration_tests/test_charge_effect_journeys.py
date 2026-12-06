@@ -21,7 +21,6 @@ the same points by itself.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from decimal import Decimal
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -124,11 +123,8 @@ class _ChargeField(JourneyCase):
         )
         TechniqueDamageProfileFactory(
             technique=self.technique,
-            base_damage=0,
             damage_size=ModifierSize.TRACE,
             damage_type=None,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=False,
         )

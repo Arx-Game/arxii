@@ -293,30 +293,6 @@ class DamageGatherer:
         return DamageLevel.of(terms)
 
 
-def _named_damage_size(profile: AbstractDamageProfile) -> int | None:
-    """The ``damage_size`` a technique's damage profile names; other profile kinds have none."""
-    from world.magic.models.techniques import TechniqueDamageProfile  # noqa: PLC0415
-
-    return profile.damage_size if isinstance(profile, TechniqueDamageProfile) else None
-
-
-def profile_deals_damage(profile: AbstractDamageProfile) -> bool:
-    """Whether a damage profile row is authored to deal damage (#5424).
-
-    A row with a ``damage_size``, one that uses the equipped weapon, or one that still carries
-    a number in its retired budget columns deals damage; a row with none of them is an empty
-    row and deals nothing. The columns are no longer read for an amount, only as the mark
-    that the row is authored as damage until they are dropped.
-    """
-    return bool(
-        _named_damage_size(profile) is not None
-        or profile.uses_equipped_weapon
-        or profile.base_damage
-        or profile.damage_intensity_multiplier
-        or profile.damage_per_extra_sl
-    )
-
-
 def attacker_base_level(
     attacker: CharacterSheet,
     check_type: CheckType,
@@ -350,7 +326,7 @@ def technique_level_term(
     The share is the size a damage profile names (``damage_size``); a profile with none, or a
     cast with no technique, adds nothing beyond the attacker's own level.
     """
-    size = _named_damage_size(profile)
+    size = profile.damage_size if profile is not None else None
     if technique is None or size is None:
         return None
     share = try_level_share(size, modifier_level=max(1, technique.level), holder_level=holder_level)

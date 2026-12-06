@@ -1,6 +1,5 @@
 """Journeys: earned displays shake witnesses through real round resolution (#4147)."""
 
-from decimal import Decimal
 from unittest import mock
 
 from django.contrib.contenttypes.models import ContentType
@@ -31,7 +30,6 @@ from world.combat.models import (
 from world.combat.services import resolve_round
 from world.combat.spectacle import encounter_for_character
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.conditions.models import ConditionInstance
 from world.magic.audere import offer_audere
 from world.magic.audere_majora import cross_threshold
@@ -70,12 +68,6 @@ class SpectacleWiringTests(TestCase):
         seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
         cls.config, _ = SpectacleConfig.objects.get_or_create(pk=1)
 
     def setUp(self) -> None:

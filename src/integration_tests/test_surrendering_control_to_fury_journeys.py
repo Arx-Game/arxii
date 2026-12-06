@@ -48,7 +48,6 @@ from world.combat.models import CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.encounter.config import get_strain_config
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.magic import services as magic_services
 from world.magic.factories import (
@@ -91,9 +90,6 @@ class _AtTheFord(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
         self.ford = self.make_room("The Ford")
         self.brannoc = self.make_player("Brannoc", room=self.ford)
         self.ilse = self.make_player("Ilse", room=self.ford)

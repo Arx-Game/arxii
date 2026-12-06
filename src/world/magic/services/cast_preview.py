@@ -142,8 +142,6 @@ def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
     return tuple(parts)
 
 
-#: A ward's row on a fight cast's power (#5347): what penetrating it did to the power.
-WARD_POWER_LABEL = "Ward"
 #: The pull's row on a cast's power.
 PULL_POWER_LABEL = "Pull"
 
@@ -152,7 +150,7 @@ def outcome_power_parts(parts: Sequence[PowerPart], ledger: PowerLedger | None) 
     """The rows a cast's outcome saves, from its own rows and the ledger the outcome ends on.
 
     A fight adds stages after the cast's own power: its round's pulls (``COMBAT_PULL``) join
-    the Pull row, and a ward (``PENETRATION``) is a "Ward" row of what penetrating it did.
+    the Pull row.
     The technique's row takes the rest of the ledger's total, so the rows always add up to the
     power the outcome used. Empty when the cast has no rows.
     """
@@ -165,15 +163,6 @@ def outcome_power_parts(parts: Sequence[PowerPart], ledger: PowerLedger | None) 
     pull_extra = sum(
         entry.amount for entry in ledger.entries if entry.stage == PowerStage.COMBAT_PULL
     )
-    before_ward = next(
-        (
-            ledger.entries[index - 1].running_total
-            for index, entry in enumerate(ledger.entries)
-            if entry.stage == PowerStage.PENETRATION and index > 0
-        ),
-        None,
-    )
-    ward = ledger.total - before_ward if before_ward is not None else 0
     _technique, *rest = parts
     rows: list[PowerPart] = []
     pull_seen = False
@@ -185,8 +174,6 @@ def outcome_power_parts(parts: Sequence[PowerPart], ledger: PowerLedger | None) 
             rows.append(part)
     if pull_extra and not pull_seen:
         rows.insert(0, PowerPart(PULL_POWER_LABEL, pull_extra))
-    if ward:
-        rows.append(PowerPart(WARD_POWER_LABEL, ward))
     rows = [row for row in rows if row.value]
     return [PowerPart("Technique", ledger.total - sum(row.value for row in rows)), *rows]
 

@@ -35,7 +35,6 @@ from world.combat.models import (
 )
 from world.combat.services import resolve_round, upgrade_action_to_combo
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -66,16 +65,9 @@ class ResolveRoundBasicTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_damage_levels()
-        from decimal import Decimal
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(self):
         """Create a simple encounter: 1 PC, 1 mook, declaration phase.
@@ -355,16 +347,9 @@ class ResolveRoundDefenseCheckTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_damage_levels()
-        from decimal import Decimal
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def test_defense_check_reduces_damage(self) -> None:
         """With defense_check_type and a partial success, damage is reduced."""
@@ -446,16 +431,9 @@ class ResolveRoundBossPhaseTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_damage_levels()
-        from decimal import Decimal
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=200)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def test_boss_phase_advances_during_round(self) -> None:
         """Boss phase transitions when health drops below trigger."""
@@ -532,16 +510,8 @@ class ResolveRoundOffenseCheckTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        from decimal import Decimal
-
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(self) -> tuple:
         """Create encounter: 1 PC, 1 mook, PC action declared."""
@@ -927,12 +897,8 @@ class ResolveDeclaredChallengesTests(TestCase):
         - challenge is resolved (CharacterChallengeRecord exists)
         Both must succeed — demonstrating post-pass runs after combat resolution.
         """
-        from decimal import Decimal
 
         EffectTypeFactory(name="AttackChallenge", base_power=20)
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="FullC"
-        )
         gift = GiftFactory()
 
         encounter, participant_challenge = self._setup_declaring_encounter()
@@ -1152,16 +1118,9 @@ class OffenseCheckSourceTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_damage_levels()
-        from decimal import Decimal
 
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(self):
         """Create a simple encounter: 1 PC, 1 mook, declaration phase.

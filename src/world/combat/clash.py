@@ -1386,8 +1386,8 @@ def _build_clash_for_action(
         if eff_intensity < intensity_floor:
             return None
 
-    # Determine thresholds from authored base_damage fields.
-    # Use TechniqueDamageProfile.base_damage if a profile exists; fall back to
+    # Determine thresholds from authored attack strength. Use the technique's first damage
+    # profile's size (in tenths of a level) if a profile exists; fall back to
     # ThreatPoolEntry.base_damage; if neither side provides signal, use the
     # design scaffold default.
     pc_power = _technique_attack_power(technique)
@@ -1714,7 +1714,7 @@ def _detect_break(*, encounter: CombatEncounter, round_number: int) -> list[Clas
 def _technique_attack_power(technique: Technique) -> int:
     """Return a representative attack-power value for a Technique.
 
-    Reads the first damage profile's ``base_damage`` if one exists.  Falls back
+    Reads the first damage profile's size in tenths of a level if one exists.  Falls back
     to 0 when no damage profile is attached (caller applies the design-scaffold
     default).
 
@@ -1723,7 +1723,7 @@ def _technique_attack_power(technique: Technique) -> int:
     profile = technique.damage_profiles.first()
     if profile is None:
         return 0
-    return profile.base_damage
+    return profile.size_tenths
 
 
 # ---------------------------------------------------------------------------

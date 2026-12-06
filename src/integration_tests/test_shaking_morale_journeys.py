@@ -367,7 +367,7 @@ class ShakingMorale(JourneyCase):
         spear = self.single_target_technique()
         # The number only marks the row as authored damage; the damage is read from levels. A
         # landed hit always does at least 1, so a guard at 1 health falls to any hit.
-        TechniqueDamageProfileFactory(technique=spear, base_damage=1)
+        TechniqueDamageProfileFactory(technique=spear)
         self.hale.health = 1
         self.hale.max_health = 1
         self.hale.save(update_fields=["health", "max_health"])

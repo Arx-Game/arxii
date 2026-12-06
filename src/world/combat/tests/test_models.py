@@ -687,7 +687,6 @@ class CombatRoundActionCommitmentTests(TestCase):
         self.assertFalse(action.confirm_soulfray_risk)
         self.assertIsNone(action.fury_commitment)
         self.assertIsNone(action.fury_resonance)
-        self.assertEqual(action.strain_commitment, 0)
 
 
 class OpponentTierTemplateAssessProseTest(TestCase):

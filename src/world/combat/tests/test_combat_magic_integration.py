@@ -29,7 +29,6 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -417,14 +416,6 @@ class FullHappyPathTest(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_damage_levels()
-        from decimal import Decimal
-
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def test_full_happy_path(self) -> None:
         participant, action, opponent, _anima, _, _ = _setup_pc_attacking_mook(
@@ -595,11 +586,7 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
         seed_damage_levels()
 
     def test_area_cast_does_not_raise_when_primary_opponent_lacks_property(self) -> None:
-        from decimal import Decimal
-
         from world.magic.factories import TechniqueDamageProfileFactory
-
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.0"))
 
         encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
         pool = ThreatPoolFactory()
@@ -639,7 +626,7 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
             target_type=ActionTargetType.AREA,
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
         prereq = PrerequisiteFactory(
             property=AerialPropertyFactory(), property_holder=PropertyHolder.TARGET
         )

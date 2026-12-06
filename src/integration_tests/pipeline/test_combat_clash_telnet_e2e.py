@@ -19,7 +19,6 @@ on this path, so no @tag("postgres") is required.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -47,7 +46,6 @@ from world.combat.factories import (
 from world.combat.models import ClashContribution, ClashContributionDeclaration
 from world.combat.services import resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
     EffectTypeFactory,
@@ -96,12 +94,6 @@ class CombatClashTelnetE2ETests(TestCase):
         ClashConfigFactory()
 
         # -- Damage multiplier rows (required by resolve_round for PC action resolution) --
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
         # -- ActionTemplate: required so commit_to_clash can resolve check_type --
         self.action_template = ensure_technique_cast_content()
@@ -182,6 +174,12 @@ class CombatClashTelnetE2ETests(TestCase):
 
         # -- CheckOutcome: real DB row for ClashContribution.check_outcome FK --
         self.check_outcome = CheckOutcomeFactory(name="Success E2E", success_level=2)
+        # A clash resolves to a check outcome at its level, so the five canonical tiers exist.
+        from world.traits.constants import CANONICAL_OUTCOME_LEVELS
+        from world.traits.services import ensure_canonical_check_outcome
+
+        for tier_name in CANONICAL_OUTCOME_LEVELS:
+            ensure_canonical_check_outcome(tier_name)
 
     def test_clash_command_writes_declaration_with_effort(self) -> None:
         """clash <opp> with <tech> effort=3 → ClashContributionDeclaration(effort_level=3)."""

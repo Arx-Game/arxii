@@ -446,11 +446,12 @@ def _probe_pool_lane_baselines() -> ProbeResult:
     """Each pool and cap lane has a baseline row for every level up to its highest (#5093).
 
     The anima pool, the soul tether scene cap, the Hollow maximum, the outfit trickle, techniques
-    per gift and the six rung lanes (rescue budget, moon tuning, facet effect bonus and the three
-    vow effect lanes) read one ``ModifierLevelBaseline`` row per level of their own lane
-    (``level_baseline``), and a lane with no row at or below a level raises. A lane with no
-    row at all, or a gap below its highest row, is reported. The fatigue level bonus is not
-    checked: with no rows it adds nothing.
+    per gift, the six rung lanes (rescue budget, moon tuning, facet effect bonus and the three
+    vow effect lanes) and the seven level-shape lanes (the damage and healing minimum and
+    maximum, toughness, the barrier pool and health; #5424) read one ``ModifierLevelBaseline``
+    row per level of their own lane (``level_baseline``), and a lane with no row at or below a
+    level raises. A lane with no row at all, or a gap below its highest row, is reported. The
+    fatigue level bonus is not checked: with no rows it adds nothing.
     """
     from world.checks.constants import ModifierLane  # noqa: PLC0415
     from world.checks.modifier_models import ModifierLevelBaseline  # noqa: PLC0415
@@ -467,6 +468,13 @@ def _probe_pool_lane_baselines() -> ProbeResult:
         ModifierLane.VOW_EFFECT_SEVERITY,
         ModifierLane.VOW_EFFECT_DURATION,
         ModifierLane.VOW_EFFECT_DAMAGE,
+        ModifierLane.DAMAGE_MIN,
+        ModifierLane.DAMAGE_MAX,
+        ModifierLane.HEALING_MIN,
+        ModifierLane.HEALING_MAX,
+        ModifierLane.TOUGHNESS,
+        ModifierLane.BARRIER_POOL,
+        ModifierLane.HEALTH,
     )
     levels_by_lane: dict[str, set[int]] = {lane: set() for lane in lanes}
     for lane, level in ModifierLevelBaseline.objects.filter(lane__in=lanes).values_list(
@@ -3497,7 +3505,6 @@ def _declarations() -> tuple[ContentDependency, ...]:
     from world.clues.constants import SEARCH_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.combat.constants import (  # noqa: PLC0415
         CONCENTRATION_CHECK_TYPE_NAME,
-        PENETRATION_CHECK_TYPE_NAME,
         STRIKE_CHECK_TYPE_NAMES,
     )
     from world.combat.defend_content import SHIELDED_CONDITION_NAME  # noqa: PLC0415
@@ -3950,17 +3957,6 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
         ),
         # --- CheckType: single-feature checks ---------------------------------------------
-        ContentDependency(
-            key="penetration-check-type",
-            label="Penetration check type",
-            tier=DependencyTier.REQUIRED,
-            consumer="world/combat/services.py:343 get_penetration_check_type()",
-            consequence=(
-                "Resolving a ward's penetration contest crashes with "
-                "CheckType.DoesNotExist instead of rolling the check."
-            ),
-            probe=NamedRowsProbe(label="CheckType", names=(PENETRATION_CHECK_TYPE_NAME,)),
-        ),
         ContentDependency(
             key="strike-check-types",
             label="Strike skill check types",
@@ -5263,13 +5259,15 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "get_technique_cap_for_gift(), _compute_rescue_budget(), "
                 "world/species/moon_provisioning.py _thread_tuning(), "
                 "world/mechanics/services.py _facet_effect_bonus_total() and "
-                "world/covenants/added_effects.py vow_effect_bonuses()"
+                "world/covenants/added_effects.py vow_effect_bonuses(), "
+                "world/checks/levels.py damage_range(), healing_range() and value_at_level()"
             ),
             consequence=(
                 "A level advance, a Sineating offer or rescue, the daily outfit trickle, a "
                 "technique learned from a gift, a moon-bound character's battle form, a "
-                "worn facet's effect bonus or a vow's added effect on a cast raises a "
-                "configuration error where a lane has no row at or below the level."
+                "worn facet's effect bonus, a vow's added effect on a cast, a blow's damage "
+                "or a healing cast raises a configuration error where a lane has no row at "
+                "or below the level."
             ),
             probe=CustomProbe(fn=_probe_pool_lane_baselines),
             admin_model="ModifierLevelBaseline",
@@ -5675,20 +5673,43 @@ def _declarations() -> tuple[ContentDependency, ...]:
         # --- #3831: config tables staff set - REQUIRED (empty breaks or silently
         # disables a shipped mechanic) -----------------------------------------
         ContentDependency(
-            key="damage-success-level-multipliers",
-            label="Damage success-level multipliers",
+            key="impact-grade-shares",
+            label="Impact grade shares",
             tier=DependencyTier.REQUIRED,
             consumer=(
-                "world/combat/services.py:785 CombatTechniqueResolver._apply_damage(); "
-                "world/conditions/services.py get_damage_multiplier()"
+                "world/combat/services/damage_level.py impact_share(); "
+                "world/magic/services/healing.py heal_amount(); "
+                "world/magic/services/de_valuation.py cached_impact_share()"
             ),
             consequence=(
-                "get_damage_multiplier returns 0 for every success level, so no technique deals "
-                "damage in combat and every attack prices at 0 DE on the Techniques tuning panel. "
-                "The curve the combat tests use: min_success_level 2 at 1.00 (Full), 1 at 0.50 "
-                "(Partial)."
+                "Every impact roll adds nothing to the damage level, so a critical hit hits no "
+                "harder than a plain one, a healing cast reads only the caster's own level, and "
+                "every attack prices at the bare reference level on the Techniques tuning panel."
             ),
-            probe=AnyRowProbe(label="DamageSuccessLevelMultiplier"),
+            probe=AnyRowProbe(label="ImpactGradeShare"),
+        ),
+        ContentDependency(
+            key="mitigation-by-gap",
+            label="Mitigation by gap",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/combat/services/damage_level.py mitigation_percent()",
+            consequence=(
+                "Toughness takes no share off any hit, so armor, resistance and a defender's "
+                "toughness roll change nothing about the damage a blow deals."
+            ),
+            probe=AnyRowProbe(label="MitigationByGap"),
+        ),
+        ContentDependency(
+            key="anima-cost-multipliers",
+            label="Anima cost multipliers",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/magic/services/techniques.py anima_cost_multiplier()",
+            consequence=(
+                "Every cast costs its base anima whatever the gap between its intensity level "
+                "and its control level, so control never makes a cast cheaper and intensity "
+                "never makes it dearer."
+            ),
+            probe=AnyRowProbe(label="AnimaCostMultiplier"),
         ),
         ContentDependency(
             key="point-conversion-ranges-stat",
@@ -6106,17 +6127,6 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "condition - the loop has nothing to iterate."
             ),
             probe=AnyRowProbe(label="ConditionStageOnEntry"),
-        ),
-        ContentDependency(
-            key="penetration-outcome-factors",
-            label="Penetration outcome factors",
-            tier=DependencyTier.TUNING,
-            consumer="world/conditions/services.py:4348 get_penetration_factor()",
-            consequence=(
-                "Penetration always resolves at full power for every success level - the per- "
-                "level scaling factor is never applied."
-            ),
-            probe=AnyRowProbe(label="PenetrationOutcomeFactor"),
         ),
         ContentDependency(
             key="flee-tier-modifiers",

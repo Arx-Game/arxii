@@ -14,7 +14,6 @@ Each class:
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -87,15 +86,10 @@ def _ensure_configs() -> None:
 
 
 def _ensure_multipliers() -> None:
-    """Ensure DamageSuccessLevelMultiplier rows exist for the combat pipeline."""
-    from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+    """Ensure the damage level tables exist for the combat pipeline."""
+    from world.combat.test_helpers import seed_damage_levels
 
-    DamageSuccessLevelMultiplierFactory(
-        min_success_level=2, multiplier=Decimal("1.00"), label="flow_full"
-    )
-    DamageSuccessLevelMultiplierFactory(
-        min_success_level=1, multiplier=Decimal("0.50"), label="flow_partial"
-    )
+    seed_damage_levels()
 
 
 def _seed_check_outcomes() -> dict[int, object]:

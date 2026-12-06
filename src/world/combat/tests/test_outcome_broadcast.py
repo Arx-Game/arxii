@@ -6,7 +6,6 @@ persists a Narrator-authored OUTCOME ``Interaction`` and pushes interactions to
 the room over the WebSocket broadcast path.
 """
 
-from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase
@@ -33,7 +32,6 @@ from world.combat.models import (
 )
 from world.combat.services import resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
     EffectTypeFactory,
@@ -55,12 +53,6 @@ class OutcomeBroadcastTest(TestCase):
         seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
     def _setup_encounter(
         self, *, pc_hit_text: str = "", npc_hit_text: str = "", mook_health: int = 50

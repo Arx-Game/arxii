@@ -38,7 +38,7 @@ from world.vitals.models import CharacterVitals
 
 
 def _offense_check_fn(*args: object, **kwargs: object) -> MagicMock:
-    """Fixed success_level=1 -> DamageSuccessLevelMultiplier's 1.00 row."""
+    """Fixed success_level=1: a plain Success on the attack roll."""
     return make_check_result(1)
 
 

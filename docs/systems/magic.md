@@ -9,8 +9,8 @@ Techniques are the primary magical abilities, powered by intensity and control s
 **How it works (start here):**
 - `docs/architecture/technique-use-pipeline.md` — **How Magic Works**: the end-to-end
   cast lifecycle (entry paths → cost → resolution → consequences → narration), with diagram.
-- `docs/architecture/power-derivation.md` — the power ledger (assembly phases) and the
-  penetration-vs-resistance contest, with diagrams.
+- `docs/architecture/power-derivation.md` — the power ledger (assembly phases), with diagrams;
+  its penetration contest was removed by #5424.
 
 **Design Docs:**
 - `docs/plans/2026-01-20-magic-system-design.md` (original system design)
@@ -305,7 +305,7 @@ so that web case calls `author_staff_technique()` directly.)
 | Model | Purpose |
 |-------|---------|
 | `AbstractCapabilityGrant` | Shared capability-grant columns; no owner FK |
-| `AbstractDamageProfile` | Shared damage-profile columns; no owner FK |
+| `AbstractDamageProfile` | Shared damage-profile columns (`damage_size` on the size ladder, since #5424 in place of the base damage, intensity multiplier and per-success-level columns; no owner FK) |
 | `AbstractAppliedCondition` | Shared applied-condition columns; no owner FK |
 
 **Draft workbench models** (`models/technique_draft.py`):
@@ -886,7 +886,7 @@ with no Path gives no term, and so does an inactive skill.
 **Which rolls add what.**
 - A magic check rolls `CastCheck.check_type` and adds `CastCheck.extra_traits` (the technique term
   and, for a caster with a Path, the Path's stats, #5394): scene cast, combat round and joust,
-  clash, technique interception, battle technique, ward penetration. A mapped weapon's stat
+  clash, technique interception, battle technique. A mapped weapon's stat
   override replaces the one Path stat (see `docs/systems/checks.md`, "Stat override").
 - A technique-enhanced social action and a standoff display cast keep their own check type (the
   template's, the approach's) and add the technique term only. A casting standoff approach
@@ -1522,8 +1522,8 @@ in the plain focused slot (`ActionDispatchError.CAST_INTO_STRIKE`). The cast is 
 for lack of anima). Its technique roll (cast check, technique skill, combat pull, unopposed)
 sets the additions: a to-hit line from `Technique.strike_to_hit_size` (a `ModifierSize`,
 valued on the TO_HIT lane at the cast level, as a sized buff is) and each typed damage part
-(the profile's own budget at the technique roll's power and success level, its damage
-multiplier and the technique-scoped damage modifiers). The weapon's damage stays the
+(the profile's own `damage_size` read as a share of a level at the technique roll's grade, and
+the technique-scoped damage modifiers). The weapon's damage stays the
 weapon's, dealt as the weapon's own type; a typed weapon profile no longer turns it into the
 profile's type, and an untyped one still joins it. Outside a Strike (a Charge, a waiting
 strike, a vow or thread perk profile) a typed weapon profile deals the weapon's part as a hit
@@ -1539,7 +1539,7 @@ at both `world.combat.services.apply_damage_to_opponent` and
 `apply_damage_to_participant` via the shared `_apply_execute_multiplier` helper — the
 opponent seam is threaded from a live caller (`CombatTechniqueResolver
 ._apply_profiles_to_target`, where the resolving damage profile is already in hand,
-mirroring how `damage_intensity_multiplier` reaches `compute_damage_budget`); the
+reading the profile's `damage_size` as the other damage reads do); the
 participant seam accepts the same kwarg and is unit-tested directly, since combat
 technique damage in this codebase currently only ever resolves against
 `CombatOpponent` targets, not PC `CombatParticipant`s — ready for PC-vs-PC technique
@@ -1735,8 +1735,8 @@ refused (`VOLATILE_TARGET_CONFLICT`).
   the main action (a Rally) does not come through it.
 - **Damage** - `CombatTechniqueResolver._set_off_volatile_object` runs the cast's check as
   usual. On success level 1 or more it calls `detonate_volatile_object` with
-  `pool_damage=False`; each caught enemy takes the cast's own per-target damage (budget,
-  target property bonus, success-level multiplier, through
+  `pool_damage=False`; each caught enemy takes the cast's own per-target damage (damage
+  level, target property bonus, impact grade share, through
   `_apply_profiles_to_target`) times `PropertyDetonation.amplify_percent` / 100 before that
   enemy's soak and resistance (`apply_damage_to_opponent`). Every enemy takes the full
   amount; it is not divided. The charge bonus never applies. A technique that uses the

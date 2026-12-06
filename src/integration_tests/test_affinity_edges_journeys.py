@@ -41,8 +41,6 @@ no bonus check is configured, so every worth roll is 100 percent. Hand-worked fr
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from actions.factories import ActionTemplateFactory
 from integration_tests.test_abyssal_temptation_journeys import _AnAbyssalCasterInAScene
 from integration_tests.test_dodging_journeys import RecordingRoll, _TheCellar
@@ -62,7 +60,6 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -99,12 +96,6 @@ class _AFightWhereAffinitiesMeet(_BurningResonance):
     def setUp(self) -> None:
         super().setUp()
         ClashConfigFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
         AuraPowerConfigFactory()
         strike_check = CheckTypeFactory()
         CheckTypeTraitFactory(check_type=strike_check, trait=StatTraitFactory(), weight=1)
@@ -119,7 +110,7 @@ class _AFightWhereAffinitiesMeet(_BurningResonance):
             action_template=ActionTemplateFactory(check_type=strike_check),
             clash_capable=True,
         )
-        TechniqueDamageProfileFactory(technique=self.strike, base_damage=5)
+        TechniqueDamageProfileFactory(technique=self.strike)
         self.mercy = ResonanceFactory(name="Mercy", affinity=self.celestial)
         self.devotion = ResonanceFactory(name="Devotion", affinity=self.primal)
         self.cruelty = ResonanceFactory(name="Cruelty", affinity=self.abyssal)

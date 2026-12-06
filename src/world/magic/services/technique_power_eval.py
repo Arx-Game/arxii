@@ -34,10 +34,12 @@ enumeration over the same tables — see that function's docstring.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from world.checks.exceptions import ModifierConfigError
 from world.magic.constants import (
     PCT_PER_POWER_TENTHS,
     TEAM_BUFF_LANE_CAP_PERCENT,
@@ -92,17 +94,15 @@ _HARD_CONTROL_FUNCTIONS = frozenset(
     {TechniqueFunction.HOLD, TechniqueFunction.FEAR, TechniqueFunction.DISTRACTION}
 )
 
-#: The synthetic reference-attack profile constants that back ``_reference_attack_de``
-#: now live in ``de_valuation.py`` (#3390) — see the alias block below.
-
-
 #: Aliases onto the shared core (#3390) — ``de_valuation.py`` now owns these bodies
 #: verbatim; kept under the pre-#3390 private names here so every existing call site
 #: in this module (and every existing test importing this module) stays byte-identical.
 _MatchupBand = de_valuation.MatchupBand
 _matchup_bands = de_valuation.matchup_bands
 _reference_attack_de = de_valuation.reference_attack_de
-_cached_damage_multiplier = de_valuation.cached_damage_multiplier
+_cached_impact_share = de_valuation.cached_impact_share
+_expected_damage_at = de_valuation.expected_damage_at
+_expected_healing_at = de_valuation.expected_healing_at
 
 
 def amplified_power_delta(context: EvalContext) -> int:
@@ -122,52 +122,68 @@ def amplified_power_delta(context: EvalContext) -> int:
     return blend + specialty
 
 
-def _damage_row_valuation(
+def _damage_row_valuation(  # noqa: PLR0913 - cohesive per-row valuation params
     row: AbstractDamageProfile,
     *,
-    power: int,
+    technique: Technique,
+    context: EvalContext,
     bands: list[_MatchupBand],
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
     budget_bonus: int = 0,
 ) -> PayloadValuation:
-    """Expected DE for one ``TechniqueDamageProfile`` row at a given power.
+    """Expected DE for one damage-profile row, read from the level shape (#5424).
 
-    ``expected = Σ over bands with sl >= row.minimum_success_level of
-    P(sl) x row.compute_damage_budget(power, sl) x get_damage_multiplier(sl)``
-    — the currency spec's attack formula.
-
-    ``budget_bonus`` is added to each band's budget before the multiplier, as the
-    cast adds a vow added effect's ``damage_bonus`` (#4930).
+    ``expected = Σ over bands with sl >= row.minimum_success_level of P(sl) x the middle of
+    the damage range at the hit's damage level``. The level is the one a live hit reads: the
+    caster's own level (``context.level``), plus the share of a level the row's ``damage_size``
+    is worth at the technique's level (``level_share``), plus the points the cast adds
+    (``budget_bonus``, a vow added effect's damage bonus (#4930)) as a share of a level, plus
+    the share the band's impact grade adds (``ImpactGradeShare``). A row with no size and no
+    weapon deals nothing and prices 0; a row that uses the equipped weapon is priced without
+    the weapon's own level, which is a property of the wielder.
     """
-    expected = 0.0
-    for band in bands:
-        if band.success_level < row.minimum_success_level:
-            continue
-        budget = row.compute_damage_budget(effective_power=power, success_level=band.success_level)
-        budget += budget_bonus
-        multiplier = _cached_damage_multiplier(band.success_level, multiplier_cache)
-        expected += band.probability * float(budget) * float(multiplier)
+    from world.mechanics.level_terms import points_as_levels  # noqa: PLC0415
 
+    holder_level = max(1, context.level)
     label = row.damage_type.name if row.damage_type_id else "untyped damage"
+    expected = 0.0
+    if row.deals_damage:
+        base_level = Decimal(holder_level)
+        base_level += de_valuation.cached_size_share(
+            row.damage_size,
+            technique_level=max(1, technique.level),
+            holder_level=holder_level,
+            cache=share_cache,
+        )
+        if budget_bonus:
+            with suppress(ModifierConfigError):
+                base_level += points_as_levels(budget_bonus, holder_level=holder_level)
+        for band in bands:
+            if band.success_level < row.minimum_success_level:
+                continue
+            level = base_level + _cached_impact_share(band.success_level, share_cache)
+            expected += band.probability * _expected_damage_at(level)
     return PayloadValuation(
         kind="damage",
         label=label,
         value=expected,
         provenance=ValuationProvenance.FORMULA,
-        detail=f"E[budget x mult] over SL bands = {expected:.2f}",
+        detail=f"E[damage at level] over SL bands = {expected:.2f}",
     )
 
 
 def _damage_valuations(
     technique: Technique,
     *,
-    power: int,
+    context: EvalContext,
     bands: list[_MatchupBand],
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
 ) -> list[PayloadValuation]:
-    """One ``PayloadValuation`` per damage-profile row, at the given power."""
+    """One ``PayloadValuation`` per damage-profile row."""
     return [
-        _damage_row_valuation(row, power=power, bands=bands, multiplier_cache=multiplier_cache)
+        _damage_row_valuation(
+            row, technique=technique, context=context, bands=bands, share_cache=share_cache
+        )
         for row in technique.cached_damage_profiles
     ]
 
@@ -285,7 +301,7 @@ def _generic_modifier_valuation(  # noqa: PLR0913 - cohesive per-row valuation p
     bands: list[_MatchupBand],
     context: EvalContext,
     duration: float,
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
     severity_bonus: int = 0,
 ) -> PayloadValuation | None:
     """Value a non-team-lane, ``ConditionModifierEffect``-carrying applied-condition row.
@@ -325,12 +341,8 @@ def _generic_modifier_valuation(  # noqa: PLR0913 - cohesive per-row valuation p
     shifted_roll_modifier = context.roll_modifier + round(expected_shift)
     shifted_context = replace(context, roll_modifier=shifted_roll_modifier)
     shifted_bands = _matchup_bands(shifted_context)
-    base_de = _reference_attack_de(
-        bands, effective_power=context.level, multiplier_cache=multiplier_cache
-    )
-    shifted_de = _reference_attack_de(
-        shifted_bands, effective_power=context.level, multiplier_cache=multiplier_cache
-    )
+    base_de = _reference_attack_de(bands, level=context.level, share_cache=share_cache)
+    shifted_de = _reference_attack_de(shifted_bands, level=context.level, share_cache=share_cache)
 
     is_enemy = row.target_kind == ConditionTargetKind.ENEMY
     if is_enemy:
@@ -446,7 +458,7 @@ def _routed_condition_valuation(  # noqa: PLR0913 - cohesive per-row valuation p
     context: EvalContext,
     duration: float,
     reference: ReferenceFrame,
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
     severity_bonus: int = 0,
 ) -> PayloadValuation:
     """Route one ``TechniqueAppliedCondition`` row to its valuator (#3279 Task 2).
@@ -483,7 +495,7 @@ def _routed_condition_valuation(  # noqa: PLR0913 - cohesive per-row valuation p
         bands=bands,
         context=context,
         duration=duration,
-        multiplier_cache=multiplier_cache,
+        share_cache=share_cache,
         severity_bonus=severity_bonus,
     )
     if modifier is not None:
@@ -538,7 +550,7 @@ def _condition_application_valuations(  # noqa: PLR0913 - cohesive per-technique
     bands: list[_MatchupBand],
     context: EvalContext,
     reference: ReferenceFrame,
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
     language_condition_ids: set[int],
 ) -> list[PayloadValuation]:
     """Value every ``TechniqueAppliedCondition`` row plus the technique-level control
@@ -569,7 +581,7 @@ def _condition_application_valuations(  # noqa: PLR0913 - cohesive per-technique
             context=context,
             duration=duration,
             reference=reference,
-            multiplier_cache=multiplier_cache,
+            share_cache=share_cache,
         )
         if de_valuation.has_language_modifier_effects(
             row.condition, language_condition_ids=language_condition_ids
@@ -595,21 +607,19 @@ def _treatment_valuations(
     *,
     bands: list[_MatchupBand],
     reference: ReferenceFrame,
+    context: EvalContext,
+    share_cache: dict[object, Decimal],
 ) -> list[PayloadValuation]:
-    """Value every ``TechniqueTreatment`` row (#3279 Task 2).
+    """Value every ``TechniqueTreatment`` row from the healing range (#3279 Task 2, #5424).
 
-    ``TechniqueTreatment`` carries no SL-scaling columns of its own — the healed
-    amount lives on its ``TreatmentTemplate`` as three outcome-tier flat amounts
-    (``mend_on_crit``/``mend_on_success``/``mend_on_partial``, keyed to the
-    treatment's own internal check outcome, not this evaluator's cast SL bands).
-    Best-guess mapping (documented deliberately, not hidden): reuse the cast's own
-    SL bands and rank each band's success_level against the treatment's own tiers
-    (``>= 3`` -> crit, ``== 2`` -> success, ``== 1`` -> partial) — bands below
-    ``row.minimum_success_level`` are skipped, same SL gate the damage valuator uses.
-    Capped at ``reference.incoming_dpr`` — ``TechniqueTreatment`` has no duration
-    field of its own (a heal is instant, not a rounds-long window), so the
-    currency spec's ``max(1, expected_duration_rounds if it has one else 1)``
-    window is always 1 here.
+    A healing cast rides the cast roll like a blow rides its impact roll: the heal's level is
+    the caster's own level (``context.level``) plus the share of a level the band's impact grade
+    adds, and the amount is the middle of the healing range at that level. The treatment's own
+    authored mend amounts belong to the scene ``treat`` command and are not read here. Bands
+    below ``row.minimum_success_level`` are skipped, the same SL gate the damage valuator uses.
+    Capped at ``reference.incoming_dpr`` — ``TechniqueTreatment`` has no duration field of its
+    own (a heal is instant, not a rounds-long window), so the currency spec's
+    ``max(1, expected_duration_rounds if it has one else 1)`` window is always 1 here.
     """
     # The cached list (#4930): the same rows, and no query when a reader prefetched them
     # (``technique_payload_prefetches``), so a preview pricing one technique several
@@ -622,13 +632,10 @@ def _treatment_valuations(
         for band in bands:
             if band.success_level < row.minimum_success_level:
                 continue
-            if band.success_level >= 3:  # noqa: PLR2004 - treatment outcome-tier threshold
-                mend = template.mend_on_crit
-            elif band.success_level == 2:  # noqa: PLR2004 - treatment outcome-tier threshold
-                mend = template.mend_on_success
-            else:
-                mend = template.mend_on_partial
-            expected += band.probability * mend
+            level = Decimal(max(1, context.level)) + _cached_impact_share(
+                band.success_level, share_cache
+            )
+            expected += band.probability * _expected_healing_at(level)
 
         cap = reference.incoming_dpr
         value = min(expected, cap) if cap > 0 else expected
@@ -738,7 +745,7 @@ def _all_payload_valuations(  # noqa: PLR0913 - cohesive per-technique valuation
     bands: list[_MatchupBand],
     context: EvalContext,
     reference: ReferenceFrame,
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
     language_condition_ids: set[int],
 ) -> list[PayloadValuation]:
     """Every payload valuation for *technique* at *power* (#3279 Task 2).
@@ -752,7 +759,7 @@ def _all_payload_valuations(  # noqa: PLR0913 - cohesive per-technique valuation
     :func:`_condition_application_valuations` — see that function's docstring (#4090).
     """
     valuations = list(
-        _damage_valuations(technique, power=power, bands=bands, multiplier_cache=multiplier_cache)
+        _damage_valuations(technique, context=context, bands=bands, share_cache=share_cache)
     )
     valuations.extend(
         _condition_application_valuations(
@@ -761,11 +768,15 @@ def _all_payload_valuations(  # noqa: PLR0913 - cohesive per-technique valuation
             bands=bands,
             context=context,
             reference=reference,
-            multiplier_cache=multiplier_cache,
+            share_cache=share_cache,
             language_condition_ids=language_condition_ids,
         )
     )
-    valuations.extend(_treatment_valuations(technique, bands=bands, reference=reference))
+    valuations.extend(
+        _treatment_valuations(
+            technique, bands=bands, reference=reference, context=context, share_cache=share_cache
+        )
+    )
     dispel = _dispel_valuation(technique)
     if dispel is not None:
         valuations.append(dispel)
@@ -777,6 +788,7 @@ def _all_payload_valuations(  # noqa: PLR0913 - cohesive per-technique valuation
 
 
 def _vow_effect_valuations(  # noqa: PLR0913 - cohesive per-technique valuation params
+    technique: Technique,
     vow_effects: Sequence[VowAddedEffect],
     *,
     thread_level: int,
@@ -784,7 +796,7 @@ def _vow_effect_valuations(  # noqa: PLR0913 - cohesive per-technique valuation 
     bands: list[_MatchupBand],
     context: EvalContext,
     reference: ReferenceFrame,
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
     language_condition_ids: set[int],
 ) -> list[PayloadValuation]:
     """What ``vow_effects`` add to one cast at ``power``, priced like the technique's rows (#4930).
@@ -822,9 +834,10 @@ def _vow_effect_valuations(  # noqa: PLR0913 - cohesive per-technique valuation 
             replace(
                 _damage_row_valuation(
                     row,
-                    power=power,
+                    technique=technique,
+                    context=context,
                     bands=bands,
-                    multiplier_cache=multiplier_cache,
+                    share_cache=share_cache,
                     budget_bonus=bonuses.damage,
                 ),
                 kind="vow damage",
@@ -840,7 +853,7 @@ def _vow_effect_valuations(  # noqa: PLR0913 - cohesive per-technique valuation 
                     bands=bands,
                     context=context,
                     reference=reference,
-                    multiplier_cache=multiplier_cache,
+                    share_cache=share_cache,
                     language_condition_ids=language_condition_ids,
                 )
             )
@@ -855,7 +868,7 @@ def _vow_condition_valuations(  # noqa: PLR0913 - cohesive per-row valuation par
     bands: list[_MatchupBand],
     context: EvalContext,
     reference: ReferenceFrame,
-    multiplier_cache: dict[int, Decimal],
+    share_cache: dict[object, Decimal],
     language_condition_ids: set[int],
 ) -> list[PayloadValuation]:
     """One vow applied-condition row's valuation lines, routed like a technique row (#4930).
@@ -876,7 +889,7 @@ def _vow_condition_valuations(  # noqa: PLR0913 - cohesive per-row valuation par
         context=context,
         duration=duration,
         reference=reference,
-        multiplier_cache=multiplier_cache,
+        share_cache=share_cache,
         severity_bonus=0 if team_lane else bonuses.severity,
     )
     lines: list[PayloadValuation] = []
@@ -944,7 +957,7 @@ def evaluate_technique(
     context: EvalContext,
     reference: ReferenceFrame,
     *,
-    _multiplier_cache: dict[int, Decimal] | None = None,
+    _share_cache: dict[object, Decimal] | None = None,
     _bands: list[_MatchupBand] | None = None,
     vow_effects: Sequence[VowAddedEffect] = (),
     vow_thread_level: int = 0,
@@ -959,7 +972,7 @@ def evaluate_technique(
     contributions from). Amplified power adds ``amplified_power_delta`` on top:
     the "fully matched anchor" comparison point.
 
-    ``_multiplier_cache``/``_bands`` let ``evaluate_all`` share one damage-
+    ``_share_cache``/``_bands`` let ``evaluate_all`` share one damage-
     multiplier cache and one matchup-band computation across every technique in
     a run; a standalone caller computes its own (fresh per call) when omitted.
     ``_amplified_delta`` is :func:`amplified_power_delta` for ``context``, passed by a
@@ -971,8 +984,8 @@ def evaluate_technique(
     They change no power, anima, windup or flag. With none, the report is exactly the
     technique's own.
     """
-    if _multiplier_cache is None:
-        _multiplier_cache = {}
+    if _share_cache is None:
+        _share_cache = {}
     if _bands is None:
         _bands = _matchup_bands(context)
 
@@ -1016,7 +1029,7 @@ def evaluate_technique(
         bands=_bands,
         context=context,
         reference=reference,
-        multiplier_cache=_multiplier_cache,
+        share_cache=_share_cache,
         language_condition_ids=language_condition_ids,
     )
     amplified_valuations = _all_payload_valuations(
@@ -1025,7 +1038,7 @@ def evaluate_technique(
         bands=_bands,
         context=context,
         reference=reference,
-        multiplier_cache=_multiplier_cache,
+        share_cache=_share_cache,
         language_condition_ids=language_condition_ids,
     )
     for power, priced in ((baseline_power, valuations), (amplified_power, amplified_valuations)):
@@ -1033,13 +1046,14 @@ def evaluate_technique(
             break
         priced.extend(
             _vow_effect_valuations(
+                technique,
                 vow_effects,
                 thread_level=vow_thread_level,
                 power=power,
                 bands=_bands,
                 context=context,
                 reference=reference,
-                multiplier_cache=_multiplier_cache,
+                share_cache=_share_cache,
                 language_condition_ids=language_condition_ids,
             )
         )
@@ -1112,13 +1126,11 @@ def evaluate_all_with_reference(
     """
     reference = de_valuation.compute_reference_frame(context)
 
-    multiplier_cache: dict[int, Decimal] = {}
+    share_cache: dict[object, Decimal] = {}
     bands = _matchup_bands(context)
     all_techniques = Technique.objects.all().select_related("gift", "effect_type")
     reports = [
-        evaluate_technique(
-            technique, context, reference, _multiplier_cache=multiplier_cache, _bands=bands
-        )
+        evaluate_technique(technique, context, reference, _share_cache=share_cache, _bands=bands)
         for technique in all_techniques
     ]
     return reports, reference

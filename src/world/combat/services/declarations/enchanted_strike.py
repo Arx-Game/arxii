@@ -116,8 +116,6 @@ class StrikeEnchantment:
         A profile with no damage type of its own that uses the weapon joins the weapon's part,
         so its type comes back as None.
         """
-        from world.combat.services.damage_level import profile_deals_damage  # noqa: PLC0415
-
         success_level = self.roll.success_level
         self.technique_bonus.read_opponent(target.objectdb)
         # The hit's base level and boosts count once, in the weapon's part (#5424): a typed part
@@ -127,7 +125,7 @@ class StrikeEnchantment:
         )
         parts: list[TypedPart] = []
         for profile, budget_bonus in self.profiles:
-            if success_level < profile.minimum_success_level or not profile_deals_damage(profile):
+            if success_level < profile.minimum_success_level or not profile.deals_damage:
                 continue
             joins_weapon = profile.damage_type is None and profile.uses_equipped_weapon
             amount, part_type = self.resolver._profile_damage(  # noqa: SLF001 - one damage formula

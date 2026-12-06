@@ -193,11 +193,9 @@ class OutgoingDamageDealtTests(TestCase):
         technique = TechniqueFactory(
             gift=GiftFactory(), effect_type=EffectTypeFactory(), damage_profile=False
         )
-        self.untyped_profile = TechniqueDamageProfileFactory(
-            technique=technique, base_damage=40, damage_type=None
-        )
+        self.untyped_profile = TechniqueDamageProfileFactory(technique=technique, damage_type=None)
         self.fire_profile = TechniqueDamageProfileFactory(
-            technique=technique, base_damage=40, damage_type=self.fire
+            technique=technique, damage_type=self.fire
         )
         action = CombatRoundAction.objects.create(
             participant=self.participant,

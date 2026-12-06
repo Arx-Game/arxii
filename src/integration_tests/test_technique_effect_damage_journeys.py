@@ -29,8 +29,6 @@ Expected results come from the spec, not from running the code:
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from actions.constants import ActionBackend, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
@@ -126,7 +124,10 @@ class _DamageField(JourneyCase):
         *profiles: tuple[int, object],
         target_type: str = ActionTargetType.SINGLE,
     ) -> Technique:
-        """A technique of ``gift`` with one damage profile per ``(damage, type)`` given."""
+        """A technique of ``gift`` with one Large damage profile per ``(_, type)`` given.
+
+        The first item of each pair is not read: every profile is the factory's Large size.
+        """
         technique = TechniqueFactory(
             gift=gift,
             target_type=target_type,
@@ -136,13 +137,10 @@ class _DamageField(JourneyCase):
             action_category=ActionCategory.PHYSICAL,
             action_template=ActionTemplateFactory(check_type=self.check_type),
         )
-        for damage, damage_type in profiles:
+        for _damage, damage_type in profiles:
             TechniqueDamageProfileFactory(
                 technique=technique,
-                base_damage=damage,
                 damage_type=damage_type,
-                damage_intensity_multiplier=Decimal(0),
-                damage_per_extra_sl=0,
                 minimum_success_level=1,
                 uses_equipped_weapon=False,
             )

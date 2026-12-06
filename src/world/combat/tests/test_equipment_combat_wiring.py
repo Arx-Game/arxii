@@ -1,7 +1,5 @@
 """Tests for the equipped-gear combat contribution helpers (#508, Task 7)."""
 
-from decimal import Decimal
-
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -150,10 +148,8 @@ class WeaponDamageWiringTests(TestCase):
         resolver.action.focused_action.damage_profiles.all().delete()
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=0,
+            damage_size=None,
             damage_type=None,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=uses_equipped_weapon,
         )

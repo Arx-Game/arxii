@@ -3197,7 +3197,7 @@ class FleeConfig(SharedMemoryModel):
     """Singleton (pk=1): authored flee-check wiring (#878).
 
     Seeded authored content — services use cached_singleton() and let DoesNotExist
-    propagate loudly (mirrors get_penetration_check_type's no-fabrication rule).
+    propagate loudly (no fabrication of an authored row).
     """
 
     objects = ArxSharedMemoryManager()

@@ -84,7 +84,6 @@ from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAc
 from world.combat.services import resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.models import FatiguePool
 from world.magic.constants import TechniqueReach
 from world.magic.factories import (
@@ -134,7 +133,6 @@ class _TheSteading(JourneyCase):
             ensure_foundational_capabilities()
             ensure_fall_content()
         AerialPropertyFactory()
-        DamageSuccessLevelMultiplierFactory(min_success_level=0, multiplier=1)
         OpponentTierTemplateFactory(tier=OpponentTier.MOOK, base_health=30, base_soak=0)
         self.room = self.make_room("The Steading")
         self.lane = PositionFactory(room=self.room, name="Lane")
@@ -182,7 +180,7 @@ class _TheSteading(JourneyCase):
             action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
         CharacterTechniqueFactory(character=character.sheet_data, technique=technique)
         return technique
 

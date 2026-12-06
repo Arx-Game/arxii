@@ -84,7 +84,6 @@ from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
 from world.combat.services.damage_level import npc_blow_damage
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.conditions.models import CapabilityType
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -498,7 +497,6 @@ class HobbsStrikeFindsNoOne(_TheCauseway):
 
     def setUp(self) -> None:
         super().setUp()
-        DamageSuccessLevelMultiplierFactory(min_success_level=0, multiplier=1)
         self.hobb = self.fighter("Hobb", at=self.gate)
         self.lunge = TechniqueFactory(
             gift=GiftFactory(),
@@ -509,7 +507,7 @@ class HobbsStrikeFindsNoOne(_TheCauseway):
             action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=self.lunge, base_damage=10)
+        TechniqueDamageProfileFactory(technique=self.lunge)
         CharacterTechniqueFactory(character=self.hobb.sheet_data, technique=self.lunge)
 
     def test_a_lunge_at_an_archer_who_slipped_away_costs_nothing(self) -> None:

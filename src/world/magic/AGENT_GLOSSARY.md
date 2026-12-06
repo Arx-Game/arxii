@@ -807,3 +807,7 @@ The earned state in which a place no longer tests a character for one affinity, 
 
 **Kind of source** (#3771, ADR-3771-C):
 Which sort of thing a kindling comes from: yourself, people, place, story (`KindlingKind`, read from the situation), a Rally or a GM (`Kindling.source`). The strongest of each kind counts and the kinds add, so thirty frightened people are one kind and a frightened person in a charged room is two. _Avoid_: stack, source type, category.
+
+**Damage size** (#5424, ADR-5424-B):
+How big a damage or healing row of a technique, variant, perk or vow effect is, as a size on the size ladder (`damage_size`). A row with no size and no weapon deals nothing. It replaces the old base damage, intensity multiplier and per-success-level columns. See Size ladder and Damage level.
+_Avoid_: base damage, damage budget

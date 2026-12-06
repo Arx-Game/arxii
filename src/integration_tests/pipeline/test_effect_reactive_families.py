@@ -20,8 +20,6 @@ Mirror of setUp pattern from test_effect_summon_telnet_e2e.py.
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from django.test import TestCase
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper import models as idmapper_models
@@ -40,7 +38,7 @@ from world.conditions.constants import (
     FORCE_FIELD_CONDITION_NAME,
     REFLECT_CONDITION_NAME,
 )
-from world.conditions.factories import ConditionInstanceFactory, DamageSuccessLevelMultiplierFactory
+from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import _install_reactive_side_effects
 from world.magic.effect_palette_content import (
@@ -66,12 +64,6 @@ class BlinkDodgeReactiveE2ETests(TestCase):
         idmapper_models.flush_cache()
 
         # Damage multiplier rows required by apply_damage_to_participant
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
         # Seed the Phase Step bundle (idempotent)
         ensure_blink_content()
@@ -199,13 +191,6 @@ class ReflectDamageReactiveE2ETests(TestCase):
     def setUp(self) -> None:
         idmapper_models.flush_cache()
 
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
-
         # Seed the Mirror Ward bundle (idempotent)
         ensure_reflect_content()
 
@@ -292,13 +277,6 @@ class ForceFieldAbsorbReactiveE2ETests(TestCase):
 
     def setUp(self) -> None:
         idmapper_models.flush_cache()
-
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
 
         # Seed the Aegis Field bundle (idempotent)
         ensure_force_field_content()

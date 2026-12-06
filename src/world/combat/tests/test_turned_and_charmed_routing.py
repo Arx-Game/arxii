@@ -1,6 +1,5 @@
 """NPC routing by effective allegiance (#4091, Decisions 1-5)."""
 
-from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
@@ -26,7 +25,6 @@ from world.conditions.constants import Allegiance
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.services import has_condition
 from world.fatigue.constants import EffortLevel
@@ -189,9 +187,6 @@ class AreaSparesCharmedOpponentTests(TestCase):
         super().setUpTestData()
         seed_damage_levels()
 
-    def setUp(self) -> None:
-        DamageSuccessLevelMultiplierFactory(min_success_level=1, multiplier=Decimal("1.0"))
-
     def test_area_technique_skips_charmed_opponent(self) -> None:
         from actions.constants import ActionTargetType
         from world.character_sheets.factories import CharacterSheetFactory
@@ -202,7 +197,7 @@ class AreaSparesCharmedOpponentTests(TestCase):
             target_type=ActionTargetType.AREA,
             damage_profile=False,
         )
-        TechniqueDamageProfileFactory(technique=technique, base_damage=10)
+        TechniqueDamageProfileFactory(technique=technique)
 
         encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()

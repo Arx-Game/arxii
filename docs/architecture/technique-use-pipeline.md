@@ -2,7 +2,7 @@
 
 **Status:** as-built. This documents the live `use_technique` pipeline end to end.
 **Companion docs:** `docs/architecture/power-derivation.md` (the authoritative
-reference for the power ledger and the penetration-vs-resistance contest — read it
+reference for the power ledger (the penetration contest it once held was removed in #5424) — read it
 for the internals of step 5/“resolve” below), `docs/systems/magic.md` (model/API
 catalog), `docs/architecture/combat-magic-integration.md`,
 `docs/architecture/non-clash-casting.md`, `docs/architecture/soulfray-progression-design.md`,
@@ -44,9 +44,9 @@ invariant of the whole system (full detail in `power-derivation.md` §2):
 
 - **Intensity** — what the caster *channels*. It governs **cost and risk**: anima
   cost, control mishap (`control_deficit`), Soulfray accumulation, Audere gating,
-  and resonance attribution. A ward must never reduce intensity.
+  and resonance attribution. Nothing on the target's side may reduce intensity.
 - **Power** — the *effective magnitude the working carries into the world*. It
-  governs **landed effect**: damage budgets, condition severity/duration, capability
+  governs **landed effect**: the level a damage or heal lands at, condition severity/duration, capability
   grants, and per-round clash progress. Power is the modifiable lever; it is always
   **derived, never stored**, recomputed every cast.
 
@@ -102,7 +102,7 @@ flowchart TD
     S7 --> S8["8 · deduct anima (overburn → life force)"]
     S8 --> RES{9 · resolution path}
     RES -- "scene" --> RSCENE["start_action_resolution — check"]
-    RES -- "combat" --> RCOMBAT["CombatTechniqueResolver<br/>COMBAT_PULL → PENETRATION → damage + conditions"]
+    RES -- "combat" --> RCOMBAT["CombatTechniqueResolver<br/>COMBAT_PULL → damage level + conditions"]
     RES -- "clash" --> RCLASH["perform_check → outcome_to_delta<br/>→ clash progress (no damage)"]
     RES -- "battle" --> RBATTLE["resolve_battle_technique<br/>perform_check → battle effect deltas"]
     RSCENE --> CONS
@@ -169,9 +169,10 @@ marked **[POWER]** read the derived power (landed-effect side).
    - **Scene:** `start_action_resolution` performs the action check with the enhanced
      capability values.
    - **Combat:** `CombatTechniqueResolver.__call__` receives the effective power,
-     adds the `COMBAT_PULL` stage, runs the **penetration** contest against the
-     target's ward, then computes the damage budget and condition scaling from the
-     resulting power and calls `apply_damage_to_opponent` (which soaks resistance). **[POWER]**
+     adds the `COMBAT_PULL` stage, then reads the damage level (the caster's level plus the
+     technique's size and the impact grade's share, `world/combat/services/damage_level.py`)
+     against the target's toughness level and resistance profile, and applies the resulting
+     amount with `apply_damage_to_opponent`. Condition scaling reads the resulting power. **[POWER]**
    - **Clash:** a check-only resolve function; power is captured for `outcome_to_delta`
      → `ClashRound` progress (no damage applied here). **[POWER]**
 10. **Consequences** — fired after the effect resolves, all reading **intensity**:
@@ -201,20 +202,20 @@ marked **[POWER]** read the derived power (landed-effect side).
 | 5 derive power | **INTENSITY → POWER** | intensity seeds the power BASE |
 | 6–7 pre-cast reactive | **POWER** | hooks edit `payload.power` only |
 | 8 deduct anima | **INTENSITY** | overburn deficit from intensity-driven cost |
-| 9 resolve (combat/clash) | **POWER** | damage budget, condition scaling, clash delta |
+| 9 resolve (combat/clash) | **POWER** | damage level, condition scaling, clash delta |
 | 10 Soulfray / mishap / Audere / attribution | **INTENSITY** | cost & risk, never power |
 
 **Invariant:** intensity governs *cost and risk*; power governs *landed effect*.
 The anima / Soulfray / mishap / Audere paths are insulated from power-side modifiers
-by construction — a ward or a buff that changes power never changes what the cast
-costs the caster.
+by construction — a buff that changes power never changes what the cast costs the
+caster.
 
 ---
 
 ## 7. Branch points
 
 - **Combat vs non-combat vs clash** — chosen at the entry layer (§3). Only the combat
-  path runs `CombatTechniqueResolver` (pull + penetration + damage); the scene path
+  path runs `CombatTechniqueResolver` (pull + damage level); the scene path
   runs an action check; the clash path is check-only and feeds clash progress.
 - **Hostile vs benign target (scene)** — a hostile cast seeds/feeds a combat encounter
   instead of resolving inline; a benign cast on another PC parks for consent, then
@@ -224,9 +225,6 @@ costs the caster.
   Non-lethal encounters clamp the spend to available anima (no life-force draw); the anima
   she lacked is still the deficit, and its Soulfray severity is bounded below the first
   death-risk stage (#5397).
-- **Warded vs unwarded target** — only a target with `barrier_strength > 0` triggers
-  the penetration contest (`power-derivation.md` §4); unwarded casts record no
-  `PENETRATION` ledger entry.
 
 ---
 
@@ -254,7 +252,7 @@ costs the caster.
   forward-looking design notes on Soulfray progression, Audere, and non-lethal vs
   lethal mishap pools.
 - **#524–#639** built the derived-power pipeline, the `PowerLedger`, the
-  penetration-vs-resistance contest, the resonance-environment integration, and the
+  penetration-vs-resistance contest (removed by #5424), the resonance-environment integration, and the
   reactive `MODIFY_PAYLOAD` path (see `power-derivation.md` §8).
 - **#769** rewrote this document to the as-built end-to-end lifecycle and added the
   overview mermaid diagram (the "How Magic Works" pass).

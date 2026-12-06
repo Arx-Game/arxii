@@ -255,7 +255,7 @@ def condition_payload(row: AbstractAppliedCondition) -> ConditionEffectPayload:
 def damage_payload(row: AbstractDamageProfile) -> DamageEffectPayload:
     return DamageEffectPayload(
         damage_type=row.damage_type.name if row.damage_type_id else None,
-        base_damage=row.base_damage,
+        damage_size_label=row.damage_size_label,
         uses_equipped_weapon=row.uses_equipped_weapon,
         ignores_soak=row.ignores_soak,
         resistance_shift=row.resistance_shift,

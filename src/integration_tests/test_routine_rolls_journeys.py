@@ -28,7 +28,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from decimal import Decimal
 import re
 from typing import Any
 from unittest.mock import patch
@@ -51,7 +50,6 @@ from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.services import apply_condition
 from world.magic.services.fury import get_berserk_template
@@ -182,12 +180,6 @@ class _TheSteading(_TheFeed):
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
         ensure_maneuver_effects()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("2.00"), label="Double"
-        )
         strength = StatTraitFactory(name="strength")
         StatTraitFactory(name="agility")
         unarmed_skill = SkillTraitFactory(name="Unarmed Combat")

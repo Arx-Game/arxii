@@ -35,7 +35,6 @@ from world.combat.services.damage_level import (
     DamageLevel,
     ImpactRoll,
     fire_crit_pool,
-    profile_deals_damage,
     resistance_shift_levels,
     resolve_impact,
     roll_impact,
@@ -776,7 +775,7 @@ class CombatTechniqueResolver:
         hits = [
             (profile, bonus)
             for profile, bonus in profiles
-            if sl >= profile.minimum_success_level and profile_deals_damage(profile)
+            if sl >= profile.minimum_success_level and profile.deals_damage
         ]
         if not hits:
             return results, False

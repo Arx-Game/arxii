@@ -1,5 +1,20 @@
 # Combat — Status
 
+**Combat on levels (#5424, ADR-5424-B):** damage, healing, toughness, the barrier pool, clash
+difficulty and anima cost are all levels now. A hit is read once from the damage range at the
+attacker's level plus the technique's size, every boost and the impact grade's share, then cut by
+the mitigation the gap to the target's toughness picks. Built: the damage level and impact roll
+(`world/combat/services/damage_level.py`), the player defense roll and toughness roll, the barrier
+pool, clashes on difficulty, combos across rounds, Soulfray death by a failed check, heals on the
+cast roll, and the anima cost multiplier. The final removal migration (`0107`) drops the damage
+budget columns on every damage profile, `DamageSuccessLevelMultiplier`,
+`PenetrationOutcomeFactor`, the strain commitment, the strain anima curve, the movement
+mitigation leak and the clash push and cap columns, and `0108` seeds the placeholder level tables
+where they are empty. The numbers are placeholders: staff re-author the removed values (ADR-0237,
+deliberate discard signed off 2026-12-06). Still open: the flat pull, kindled, covenant bonus and
+item gear columns stay, because companion capacity, passive stat bonuses and non-combat targets
+still read them.
+
 **Defense piercing (#4575):** shared authored profiles can skip armor-like soak
 without bonus against zero soak, shift signed resistance toward vulnerability per
 hit, and bypass a ward for the whole technique including its conditions. NPC and

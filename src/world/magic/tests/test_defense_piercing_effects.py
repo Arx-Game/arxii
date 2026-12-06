@@ -21,13 +21,12 @@ class DefensePiercingEffectTests(TestCase):
         TechniqueDamageProfileFactory(
             technique=technique,
             damage_type=DamageTypeFactory(name="fire"),
-            base_damage=20,
             ignores_soak=True,
             resistance_shift=5,
             bypasses_wards=True,
         )
         TechniqueDamageProfileFactory(
-            technique=technique, damage_type=DamageTypeFactory(name="cold"), base_damage=7
+            technique=technique, damage_type=DamageTypeFactory(name="cold")
         )
         TechniqueAppliedConditionFactory(
             technique=technique, condition=ConditionTemplateFactory(name="Bleeding")

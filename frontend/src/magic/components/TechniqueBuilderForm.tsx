@@ -234,8 +234,7 @@ export function TechniqueBuilderForm({
           })),
           damage_profiles: damageProfiles.map((r) => ({
             damage_type_id: r.damage_type_id,
-            base_damage: r.base_damage,
-            damage_intensity_multiplier: r.damage_intensity_multiplier,
+            damage_size: r.damage_size,
           })),
           applied_conditions: appliedConditions.map((r) => ({
             condition_id: r.condition_id,

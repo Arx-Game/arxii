@@ -55,7 +55,6 @@ from world.combat.models import ClashContribution, CombatPull, StrainBurnReach
 from world.combat.services import resolve_round
 from world.combat.services.encounter.config import get_strain_config
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import EffectKind, PowerStage, TargetKind
 from world.magic.factories import (
@@ -595,12 +594,6 @@ class BurningResonanceInCombat(_BurningResonance):
     def setUp(self) -> None:
         super().setUp()
         ClashConfigFactory()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
         self.encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING, round_number=1, room=self.lantern
         )

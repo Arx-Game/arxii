@@ -25,7 +25,6 @@ Expected values are the rows built here, not anything the code computes.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import MagicMock
 
 from django.urls import reverse
@@ -43,7 +42,6 @@ from world.combat.services import add_participant, begin_declaration_phase, reso
 from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.models import ConditionInstance, ConditionStage
 from world.magic.audere import PendingAudereOffer
@@ -100,9 +98,6 @@ class _AFightWithAFrayedSoul(JourneyCase):
         ):
             stage.severity_threshold = severity
             stage.save(update_fields=["severity_threshold"])
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
         self.action_template = ensure_technique_cast_content()
 
         self.room = self.make_room("The Ash Yard")

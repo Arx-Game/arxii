@@ -283,7 +283,7 @@ class VowAddedEffectsInAFight(JourneyCase):
         )
         # A row with no damage number is an empty row that deals nothing; the number marks it
         # as authored damage, and the damage itself is read from levels.
-        VowAddedEffectDamageProfileFactory(effect=effect, base_damage=1)
+        VowAddedEffectDamageProfileFactory(effect=effect)
         self.swear(self.hobb)
         return effect
 

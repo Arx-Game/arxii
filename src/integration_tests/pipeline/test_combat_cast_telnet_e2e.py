@@ -22,7 +22,6 @@ so no @tag("postgres") is required.
 
 from __future__ import annotations
 
-from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase, tag
@@ -48,7 +47,6 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.factories import (
     BuffPassiveTechniqueFactory,
     CharacterAnimaFactory,
@@ -109,14 +107,6 @@ class CombatCastTelnetE2ETests(TestCase):
         # from a prior test leaking stale instances (see project memory).
         idmapper_models.flush_cache()
 
-        # -- Damage multiplier rows (needed for resolve_round to deal damage) --
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
-
         # -- ActionTemplate: required so _combat_actions surfaces the technique --
         self.action_template = ensure_technique_cast_content()
 
@@ -173,7 +163,7 @@ class CombatCastTelnetE2ETests(TestCase):
             gift=GiftFactory(),
             effect_type=EffectTypeFactory(name="Attack E2E", base_power=20),
             intensity=5,
-            control=10,
+            control=5,
             anima_cost=10,
             action_category=ActionCategory.PHYSICAL,
             action_template=self.action_template,
@@ -218,13 +208,13 @@ class CombatCastTelnetE2ETests(TestCase):
             resolve_round(self.encounter)
 
         # Step 4a: anima was spent (current < before).
-        # effective cost = max(anima_cost - (control - intensity), 0)
-        #                = max(10 - (10 - 5), 0) = 5 > 0, so deduction is guaranteed.
+        # cost = base cost x the multiplier at the level gap (intensity 5, control 5: gap 0, x1)
+        # (10 anima), so the deduction is guaranteed.
         self.anima.refresh_from_db()
         self.assertLess(
             self.anima.current,
             anima_before,
-            "anima must be deducted: effective cost=5 (anima_cost=10, control=10, intensity=5)",
+            "anima must be deducted: cost is the base 10 at a gap of 0 (intensity 5, control 5)",
         )
 
         # Step 4b: the mook took damage.

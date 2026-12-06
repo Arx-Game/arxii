@@ -238,7 +238,7 @@ class VowAddedEffectTreatmentFactory(factory_django.DjangoModelFactory):
 
 
 class VowAddedEffectDamageProfileFactory(factory_django.DjangoModelFactory):
-    """Factory for VowAddedEffectDamageProfile (#4581): an untyped 5-damage component."""
+    """Factory for VowAddedEffectDamageProfile (#4581): an untyped Large damage component."""
 
     class Meta:
         model = VowAddedEffectDamageProfile
@@ -246,7 +246,7 @@ class VowAddedEffectDamageProfileFactory(factory_django.DjangoModelFactory):
     effect = factory.SubFactory(VowAddedEffectFactory)
     damage_type = None
     minimum_success_level = 1
-    base_damage = 5
+    damage_size = ModifierSize.LARGE
 
 
 class InsightTableEntryFactory(factory_django.DjangoModelFactory):

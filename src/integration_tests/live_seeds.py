@@ -157,7 +157,6 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
     as its one participant is ready. Also writes a two-handed sword template and an armor
     template for the admin half of the spec, and a staff account to open admin with.
     """
-    from decimal import Decimal  # noqa: PLC0415
 
     from allauth.account.models import EmailAddress  # noqa: PLC0415
     from django.test import override_settings  # noqa: PLC0415
@@ -196,7 +195,7 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
         ConditionResistanceModifierFactory,
         ConditionTemplateFactory,
     )
-    from world.conditions.models import DamageSuccessLevelMultiplier, DamageType  # noqa: PLC0415
+    from world.conditions.models import DamageType  # noqa: PLC0415
     from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype  # noqa: PLC0415
     from world.items.factories import ItemInstanceFactory, ItemTemplateFactory  # noqa: PLC0415
     from world.items.models import EquippedItem, ItemTemplate  # noqa: PLC0415
@@ -214,6 +213,7 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
     from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
     from world.seeds.checks import seed_check_resolution_tables  # noqa: PLC0415
+    from world.seeds.modifier_values import seed_modifier_value_tables  # noqa: PLC0415
     from world.skills.factories import MagicSkillFactory  # noqa: PLC0415
     from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
@@ -248,9 +248,7 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
 
     seed_check_resolution_tables()
     ensure_maneuver_effects()
-    DamageSuccessLevelMultiplier.objects.get_or_create(
-        min_success_level=1, defaults={"multiplier": Decimal("1.00"), "label": "Full"}
-    )
+    seed_modifier_value_tables()
     config = get_vitals_consequence_config()
     physical = DamageType.objects.filter(name="Physical").first() or DamageType.objects.create(
         name="Physical"
@@ -363,10 +361,8 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
     )
     TechniqueDamageProfileFactory(
         technique=technique,
-        base_damage=4,
+        damage_size=ModifierSize.SMALL,
         damage_type=fire,
-        damage_intensity_multiplier=Decimal(0),
-        damage_per_extra_sl=0,
         minimum_success_level=1,
         uses_equipped_weapon=True,
     )
@@ -2182,7 +2178,6 @@ def seed_strength_fight_spec(*, username: str) -> StrengthFightSeed:  # noqa: PL
         ConditionInstanceFactory,
         ConditionTemplateFactory,
     )
-    from world.conditions.models import DamageSuccessLevelMultiplier  # noqa: PLC0415
     from world.magic.factories import (  # noqa: PLC0415
         CharacterAnimaFactory,
         CharacterAuraFactory,
@@ -2200,6 +2195,7 @@ def seed_strength_fight_spec(*, username: str) -> StrengthFightSeed:  # noqa: PL
     from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
     from world.seeds.checks import seed_check_resolution_tables  # noqa: PLC0415
+    from world.seeds.modifier_values import seed_modifier_value_tables  # noqa: PLC0415
     from world.skills.factories import MagicSkillFactory  # noqa: PLC0415
     from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
@@ -2234,9 +2230,7 @@ def seed_strength_fight_spec(*, username: str) -> StrengthFightSeed:  # noqa: PL
         if entry is None:
             seed_check_resolution_tables()
             ensure_maneuver_effects()
-            DamageSuccessLevelMultiplier.objects.get_or_create(
-                min_success_level=1, defaults={"multiplier": 1, "label": "Full"}
-            )
+            seed_modifier_value_tables()
             get_vitals_consequence_config()
             CastPowerLevel.objects.get_or_create(min_power=0, defaults={"level": 1})
             willpower, _ = Trait.objects.get_or_create(

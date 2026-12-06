@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from world.magic.models.weaving import ThreadWeavingUnlock
     from world.mechanics.models import Property
     from world.relationships.models import RelationshipType
-    from world.seeds.game_content.combat import FleeSeedResult, PenetrationContestResult
+    from world.seeds.game_content.combat import FleeSeedResult
     from world.traits.models import CheckOutcome
 
 logger = logging.getLogger(__name__)
@@ -2647,8 +2647,6 @@ class MagicDevSeedResult:
     is no longer called from this orchestrator (#2973 — content-repo-owned), so
     there is no ``magic_content`` field either; callers needing that shape build
     it directly via ``MagicContent.create_all()`` as a test fixture.
-    ``penetration`` holds the penetration CheckType, factor ladder, and
-    check-scoped ModifierTarget seeded by seed_penetration_contest() (#767).
     ``flee`` holds the flee CheckType, ModifierTarget, and FleeConfig singleton
     seeded by seed_flee_check() (#878).
     ``technique_cast_template`` is the shared Technique Cast ActionTemplate seeded
@@ -2675,7 +2673,6 @@ class MagicDevSeedResult:
     rituals: RitualSeedResult
     thread_pull_catalog: ThreadPullCatalogResult
     facet_thread_unlock: FacetThreadUnlockResult
-    penetration: PenetrationContestResult
     flee: FleeSeedResult
     magic_checks: MagicCheckContentResult
     technique_cast_template: ActionTemplate
@@ -2823,8 +2820,6 @@ def seed_magic_dev() -> MagicDevSeedResult:
        "Hallowed Rejection", the achievement bridge, and the Hallowed
        Threshold story no longer seed here — the first two are lore-repo
        content, the story is a test fixture with no production destination)
-    6. ``seed_penetration_contest()`` — penetration CheckType + factor ladder +
-       check-scoped ModifierTarget (#767)
     7. ``seed_flee_check()`` — flee CheckType + ModifierTarget + FleeConfig
        singleton + tier modifiers + starter consequence pool (#878)
     8. ``seed_relationship_track_thread_unlock()`` — RELATIONSHIP_TRACK
@@ -2875,7 +2870,6 @@ def seed_magic_dev() -> MagicDevSeedResult:
     from world.magic.services import seed_thread_survivability_tuning  # noqa: PLC0415
     from world.seeds.game_content.combat import (  # noqa: PLC0415
         seed_flee_check,
-        seed_penetration_contest,
     )
 
     config = seed_magic_config()
@@ -2895,7 +2889,6 @@ def seed_magic_dev() -> MagicDevSeedResult:
     facet_thread_unlock = seed_facet_thread_unlock()
     relationship_track_thread_unlock = seed_relationship_track_thread_unlock()
     seed_starter_magic_story()
-    penetration = seed_penetration_contest()
     flee = seed_flee_check()
     magic_checks = MagicContent.seed_magic_checks()
     from world.magic.seeds_cast import (  # noqa: PLC0415
@@ -2949,7 +2942,6 @@ def seed_magic_dev() -> MagicDevSeedResult:
         rituals=rituals,
         thread_pull_catalog=thread_pull_catalog,
         facet_thread_unlock=facet_thread_unlock,
-        penetration=penetration,
         flee=flee,
         magic_checks=magic_checks,
         technique_cast_template=technique_cast_template,

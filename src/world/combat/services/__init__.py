@@ -279,7 +279,6 @@ from world.combat.services.encounter.bonds import (
 )
 from world.combat.services.encounter.check_types import (
     get_concentration_check_type,
-    get_penetration_check_type,
 )
 from world.combat.services.encounter.companion_defeat import (
     _resolve_companion_defeats,
@@ -830,7 +829,6 @@ __all__ = [
     "get_concentration_check_type",
     "get_flee_config",
     "get_or_create_threat_record",
-    "get_penetration_check_type",
     "get_resolution_order",
     "get_social_maneuver_config",
     "get_strain_config",

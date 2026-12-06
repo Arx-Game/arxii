@@ -38,10 +38,8 @@ from world.conditions.models import (
     ConditionTemplate,
     ControlLossBand,
     ControlLossTrigger,
-    DamageSuccessLevelMultiplier,
     DamageType,
     HazardResponseState,
-    PenetrationOutcomeFactor,
     RallyOutcomeAward,
     SettleConfig,
     TreatmentTemplate,
@@ -689,22 +687,6 @@ class HazardResponseStateAdmin(admin.ModelAdmin):
 # =============================================================================
 # #3831
 # =============================================================================
-
-
-@admin.register(DamageSuccessLevelMultiplier)
-class DamageSuccessLevelMultiplierAdmin(admin.ModelAdmin):
-    """#3831 - the tunable success_level -> damage multiplier lookup."""
-
-    list_display = ["min_success_level", "multiplier", "label"]
-    search_fields = ["label"]
-
-
-@admin.register(PenetrationOutcomeFactor)
-class PenetrationOutcomeFactorAdmin(admin.ModelAdmin):
-    """#3831 - the authored success-level -> power factor for the penetration contest (#639)."""
-
-    list_display = ["min_success_level", "factor", "label"]
-    search_fields = ["label"]
 
 
 @admin.register(TreatmentTemplate)

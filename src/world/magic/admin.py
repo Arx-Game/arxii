@@ -3818,7 +3818,7 @@ class TechniqueVariantCapabilityGrantAdmin(admin.ModelAdmin):
 class TechniqueVariantDamageProfileAdmin(admin.ModelAdmin):
     """#3831 - damage profile for a TechniqueVariant (mirrors TechniqueDamageProfile)."""
 
-    list_display = ["variant", "damage_type", "base_damage", "damage_per_extra_sl"]
+    list_display = ["variant", "damage_type", "damage_size"]
     list_filter = ["damage_type"]
     list_select_related = ["variant", "damage_type"]
     autocomplete_fields = ["variant", "damage_type"]

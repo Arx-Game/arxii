@@ -5,8 +5,8 @@
 end-to-end cast lifecycle this pipeline sits inside), `docs/architecture/power-intensity-research.md`
 (landscape + candidate directions), `docs/architecture/power-intensity-research-critique.md`.
 
-This doc is the **authoritative reference for power derivation**: the stages, the
-penetration contest, and how the ledger is surfaced. For the wider cast lifecycle
+This doc is the **authoritative reference for power derivation**: the stages and how the
+ledger is surfaced. The penetration contest it once described was removed by #5424 (see §4). For the wider cast lifecycle
 (entry paths, intensity-vs-power costs/risks, narration) read the companion above.
 
 ---
@@ -74,11 +74,9 @@ flowchart TD
     subgraph P3["Phase 3 · CombatTechniqueResolver (combat only)"]
         direction TB
         PULL["7 · COMBAT_PULL — ADD INTENSITY_BUMP pulls"]
-        PEN["8 · PENETRATION — vs ward (see §4)"]
-        PULL --> PEN
     end
     BR -- yes --> PULL
-    PEN --> C2{{"CLAMP ≥ 0 (implicit in build)"}}
+    PULL --> C2{{"CLAMP ≥ 0 (implicit in build)"}}
     C2 --> OUT
 ```
 
@@ -86,7 +84,7 @@ flowchart TD
 
 | # | Stage | Source | How applied |
 |---|-------|--------|-------------|
-| 1 | **BASE** | The channeled intensity passed in: `stats.intensity` from `get_runtime_technique_stats` (identity + process modifiers, Audere intensity, tier penalty, social safety) plus the clash `power_intensity_bonus` (`strain_to_intensity` — power-only, never anima) and, on a cast, the summed `flat_intensity_delta` of the active thread perks on the technique's thread (`perk_intensity_delta`, `world/magic/services/perk_casts.py`, #4458; the signature bonus before it), which the cast paths pass as `power_intensity_bonus` | `SET` to channeled intensity |
+| 1 | **BASE** | The channeled intensity passed in: `stats.intensity` from `get_runtime_technique_stats` (identity + process modifiers, Audere intensity, tier penalty, social safety) plus the clash `power_intensity_bonus` and, on a cast, the summed `flat_intensity_delta` of the active thread perks on the technique's thread (`perk_intensity_delta`, `world/magic/services/perk_casts.py`, #4458; the signature bonus before it), which the cast paths pass as `power_intensity_bonus` | `SET` to channeled intensity |
 | 2 | **MULTIPLIER** | TWO percent sources composed into one delta (#2643, ADR-0158): (a) legacy `power_multiplier` `ModifierTarget` via `get_modifier_breakdown` + `get_condition_modifier_breakdown` (unbounded, immunity-blocked sources excluded), PLUS (b) the bounded `team_damage_percent` lane — its own condition-sourced deltas grouped by `ConditionInstance.source_vow` and run through vow-keyed diminishing returns (`vow_keyed_diminished_total`: 100/50/25/25%... within one vow, full stacking across distinct vows), then clamped to `±TEAM_BUFF_LANE_CAP_PERCENT`. `total_delta = lane_delta_clamped + legacy_delta`. | Single aggregate `×(1 + Σ%/100)` applied to BASE only — one `multiply` call, never per-source and never a second multiplicative stage for (b), to avoid repeated rounding drift AND the EQ2 lane-stacking failure mode |
 | 3 | **FLAT_MODIFIER** | Per-source additive power modifiers via `get_modifier_breakdown` (immunity-blocked excluded) + per-condition rows via `get_condition_modifier_breakdown` | `ADD` per non-zero source |
 | 4 | **TERM** | `get_power_term_providers()` — `level`, `aura`, and `thread` all live (#768), applied in registry order | `ADD` per provider |
@@ -109,14 +107,13 @@ effective power — phase 3 does not run.
 | # | Stage | Source | How applied |
 |---|-------|--------|-------------|
 | 7 | **COMBAT_PULL** | INTENSITY_BUMP pulls via `_sum_intensity_bump_pulls` | `ADD` |
-| 8 | **PENETRATION** (retired by #5424: no ward contest runs) | `get_penetration_factor(pen_result.success_level)` from the authored `PenetrationOutcomeFactor` ladder (see §4) | `SET 0` (bounce), `SET total` (clean penetration), or `multiply` by `(factor−1)×100` pct |
 
-The resolver's `build()` re-applies the `CLAMP` floor, so a ward or pull that
-drives power negative still resolves to 0.
+The resolver's `build()` re-applies the `CLAMP` floor, so a pull that drives power
+negative still resolves to 0.
 
 > **Execution order, exactly:** `BASE → MULTIPLIER → FLAT_MODIFIER → TERM →
-> ENVIRONMENT → [CLAMP] → [REACTIVE] → COMBAT_PULL → PENETRATION → [CLAMP]`.
-> `REACTIVE` lands *before* `COMBAT_PULL`/`PENETRATION` because it is reconciled in
+> ENVIRONMENT → [CLAMP] → [REACTIVE] → COMBAT_PULL → [CLAMP]`.
+> `REACTIVE` lands *before* `COMBAT_PULL` because it is reconciled in
 > `use_technique` before the combat resolver receives the ledger.
 
 ### 3.2 Stacking model
@@ -146,65 +143,21 @@ Only AMPLIFY (ALIGNED diagonal) adds power here. Double-count guards:
 After `TECHNIQUE_PRE_CAST` is emitted, `_reconcile_precast_ledger` reads `pre_payload.power`. If a
 trigger edited it via `MODIFY_PAYLOAD`, the signed delta is appended as a `REACTIVE` entry so the
 ledger stays internally consistent (`ledger.total == effective_power`). This happens **before** the
-combat resolver runs (phase 2, ahead of `COMBAT_PULL`/`PENETRATION`). The ledger's floor (≥0) then
-becomes the canonical `effective_power`, ensuring a ward-driven 0 is honoured even if the hook
-pushed power negative.
+combat resolver runs (phase 2, ahead of `COMBAT_PULL`). The ledger's floor (≥0) then
+becomes the canonical `effective_power`, even if the hook pushed power negative.
 
 ---
 
-## 4. Penetration-vs-resistance contest
+## 4. The penetration contest was removed (#5424)
 
-Unless an effective damage profile authors `bypasses_wards`, when the focused opponent
-has a `barrier_strength > 0` (a ward), the combat resolver runs a
-**penetration check** (`perform_check` against `barrier_strength` as the difficulty) before
-damage and condition resolution.
-
-The result's `success_level` is looked up against the authored `PenetrationOutcomeFactor` ladder
-via `get_penetration_factor(success_level)` (`world/conditions/services.py`). The ladder is a
-queryset of `PenetrationOutcomeFactor` rows ordered by `min_success_level`; the highest
-matching row's `factor` is returned (default `Decimal("1.00")` when no row matches — an
-unauthored ladder must never accidentally zero out a working).
-
-```mermaid
-flowchart TD
-    BYPASS{"any effective profile<br/>bypasses_wards?"}
-    BYPASS -- yes --> NOPEN
-    BYPASS -- no --> START
-    START{"focused opponent has<br/>barrier_strength &gt; 0?"}
-    START -- no --> NOPEN["no PENETRATION entry<br/>power unchanged"]
-    START -- yes --> CHECK["perform_check vs barrier_strength<br/>(difficulty = ward, + pen modifiers)"]
-    CHECK --> FACTOR["get_penetration_factor(success_level)<br/>highest matching PenetrationOutcomeFactor row<br/>(default 1.00)"]
-    FACTOR --> F0["factor = 0<br/>PENETRATION SET 0 · bounced=True<br/>damage + conditions short-circuit"]
-    FACTOR --> F1["factor = 1.00<br/>PENETRATION SET total<br/>clean penetration · power unchanged"]
-    FACTOR --> FP["0 &lt; factor &lt; 1<br/>PENETRATION ×(factor−1)·100%<br/>partial · power reduced"]
-    FACTOR --> FO["factor &gt; 1<br/>PENETRATION ×(factor−1)·100%<br/>overpenetration · power amplified"]
-    F1 --> SOAK["downstream: apply_damage_to_opponent<br/>soaks damage-type resistance once"]
-    FP --> SOAK
-    FO --> SOAK
-    NOPEN --> SOAK
-```
-
-`bypasses_wards` skips the contest for the whole technique, including conditions
-and ordinary damage rows, while preserving offense and effect-specific success gates.
-The effective profile set includes variants, active thread perks on the technique's thread (the signature bonus before #4458) and eligible vow-added effects. A bypassed
-ward is not consumed or weakened; no PENETRATION entry or power modifier is added.
-
-`barrier_strength` is the **ward gate** only; damage-type **resistance/soak** is a
-separate, downstream step (see "No double-counting" below). The two never interact.
-
-**Outcomes by factor value:**
-
-| Factor | Ledger entry | Effect |
-|--------|-------------|--------|
-| `0` | `PENETRATION SET 0` `"ward (bounced)"` | `bounced=True` — damage/conditions short-circuited; the ledger records the bounce for narration |
-| `1.00` (exactly) | `PENETRATION SET total` `"ward (penetrated)"` | `bounced=False`, power unchanged. The entry distinguishes a warded-but-cleanly-penetrated cast from an unwarded one (which records no PENETRATION entry at all). |
-| `0 < factor < 1` | `PENETRATION multiply (factor−1)×100 pct` (negative) | Partial — power reduced |
-| `factor > 1` | `PENETRATION multiply (factor−1)×100 pct` (positive) | Overpenetration — power amplified |
-
-**No double-counting with resistance/soak:** `barrier_strength` is the ward gate only.
-Damage-type resistance is soaked once, downstream, in `apply_damage_to_opponent`. The
-penetration contest does not touch resistance; resistance does not interfere with the
-penetration roll.
+Previously a cast against a warded opponent ran a penetration check against
+`barrier_strength` and a `PenetrationOutcomeFactor` ladder set the `PENETRATION` ledger
+entry. Now no ward contest runs: the `PENETRATION` stage, `PenetrationOutcomeFactor`,
+`get_penetration_factor`, `_apply_penetration`, the `penetration` check type and the preview's
+"Ward" row are gone (ADR-5424-B). A hit meets the target's toughness level and resistance
+profile instead, and a barrier pool is worn down by the hit (`bypasses_wards` now means the hit
+skips that pool). The ledger no longer feeds damage: a cast's power is the total of its
+level terms (`world/mechanics/level_terms.py`).
 
 ---
 
@@ -233,18 +186,14 @@ This is caster- and staff-gated on the action-outcome panel — the same ledger 
 surfaced through the clash contribution's interaction record.
 
 Narration reads the ledger via `power_outcome_clause(power_ledger)` in
-`world/magic/narration.py` (composed from the `_penetration_clause` and
-`_environment_clause` helpers there). `render_action_outcome_narration`
+`world/magic/narration.py` (composed from the `_environment_clause` helper there). `render_action_outcome_narration`
 (`world/combat/interaction_services.py`) calls it to fold a concise ward/environment
 outcome clause into the combat outcome line; `render_cast_outcome_narration`
 (`world/magic/narration.py`) does the same for non-combat scene casts:
 
-- Full bounce → `"— the ward turns it aside"`
-- Partial penetration → `"— the ward bleeds off much of its force"`
-- Clean/over-penetration → `"— it tears through the ward"`
-- Environment amplification (no PENETRATION entry, positive ENVIRONMENT ADD) →
+- Environment amplification (positive ENVIRONMENT ADD) →
   `"— the place's resonance swells the working"`
-- Plain unwarded, non-magic, or combo path → no clause (backward compatible)
+- Any other path → no clause
 
 ---
 
@@ -257,12 +206,11 @@ outcome clause into the combat outcome line; `render_cast_outcome_narration`
 | `_derive_power`, `_reconcile_precast_ledger`, `use_technique` | `world/magic/services/techniques.py` |
 | `get_modifier_breakdown` | `world/mechanics/services.py` |
 | `get_condition_modifier_breakdown` | `world/conditions/services.py` |
-| `get_penetration_factor`, `PenetrationOutcomeFactor` | `world/conditions/services.py`, `world/conditions/models.py` |
-| `CombatTechniqueResolver` (`__call__`, `_apply_penetration`) | `world/combat/services/` |
-| `power_outcome_clause`, `_penetration_clause`, `_environment_clause`, `render_cast_outcome_narration` | `world/magic/narration.py` |
+| `CombatTechniqueResolver` (`__call__`) | `world/combat/services/` |
+| `power_outcome_clause`, `_environment_clause`, `render_cast_outcome_narration` | `world/magic/narration.py` |
 | `render_action_outcome_narration` | `world/combat/interaction_services.py` |
 | `evaluate_resonance_environment` | `world/magic/services/resonance_environment.py` |
-| `strain_to_intensity`, `outcome_to_delta` | `world/combat/clash.py` |
+| `outcome_to_delta` | `world/combat/clash.py` |
 | `ClashConfig` (power-formula knobs: `power_scale`, `botch_backfire_fraction`) | `world/combat/models.py` |
 
 ---
@@ -288,3 +236,5 @@ outcome clause into the combat outcome line; `render_cast_outcome_narration`
   ONE `multiply` call, never a second multiplicative stage. See `docs/systems/magic.md`'s
   "The Damage Identity" section for the full composition (also covers the sibling
   enemy-side clamp and the pre-hit-health execute ramp, both outside this pipeline).
+- **#5424 (ADR-5424-B)** — removed the penetration contest (§4) and the `PENETRATION` stage, and
+  moved damage onto levels: the ledger's total is a cast's power, not a damage input.

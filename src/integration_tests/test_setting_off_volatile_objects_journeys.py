@@ -476,10 +476,7 @@ class _FireballAtTheOil(_OilOnTheLanding):
         )
         TechniqueDamageProfileFactory(
             technique=technique,
-            base_damage=CAST_DAMAGE,
             damage_type=None,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=False,
         )

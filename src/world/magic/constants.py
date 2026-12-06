@@ -752,7 +752,6 @@ class PowerStage(models.TextChoices):
     ENVIRONMENT = "environment", "Environment"
     REACTIVE = "reactive", "Pre-cast reactive edit"
     COMBAT_PULL = "combat_pull", "Combat pull"
-    PENETRATION = "penetration", "Penetration vs resistance"
     CLAMP = "clamp", "Floor / cap"
 
 

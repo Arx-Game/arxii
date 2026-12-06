@@ -103,8 +103,8 @@ The PC rolls a defense check against an NPC blow (`resolve_npc_attack`,
 `world/combat/services/npc/player_defense.py`). An NPC never rolls.
 
 - **Sourced from:** `ThreatPoolEntry.defense_check_type` (nullable FK to
-  `CheckType`). When null, the attack applies flat `base_damage` with no
-  defense roll.
+  `CheckType`). When null, the attack has no defense roll and lands as a hit of its own
+  damage level.
 - **Default seed:** `Melee Defense` CheckType = `agility (1.00) + Melee Combat
   (1.00) + weapon specializations (owned-only)`. Seeded by
   `world.seeds.combat_checks.seed_combat_check_content()`.
@@ -130,8 +130,9 @@ The PC rolls a defense check against an NPC blow (`resolve_npc_attack`,
   scores the attacking `CombatOpponent.level` (and its aspect match against the
   defending PC's Path) against the roll, so a level-20 opponent's attack is
   structurally harder to evade than a level-2 opponent's identical attack, not just
-  bigger-hitting. Offense and penetration checks are opposed the same way, in the
-  reverse direction (the acting PC's roll is opposed by the *target's* level). See
+  bigger-hitting. Offense checks are opposed the same way, in the reverse direction (the
+  acting PC's roll is opposed by the *target's* level). The penetration check was removed
+  by #5424 (ADR-5424-B). See
   `docs/systems/checks.md`'s "Opposed checks" section for the shared helper and its
   deliberate exclusivity rule.
 

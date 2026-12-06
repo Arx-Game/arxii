@@ -32,10 +32,8 @@ def _seed_combat() -> None:
         seed_dramatic_surge_content,
         seed_encounter_beat_wiring,
         seed_flee_check,
-        seed_penetration_contest,
     )
 
-    seed_penetration_contest()
     seed_flee_check()
     seed_encounter_beat_wiring()
     seed_dramatic_surge_content()

@@ -59,22 +59,22 @@ def evaluate_capability(
     *,
     context: EvalContext,
     reference: ReferenceFrame,
-    _multiplier_cache: dict[int, Decimal] | None = None,
+    _share_cache: dict[object, Decimal] | None = None,
     _bands: list[de_valuation.MatchupBand] | None = None,
 ) -> CapabilityPowerReport:
     """Full DE report for one capability at one evaluation context (#3390).
 
     Prices every authored ``CheckTypeCapabilityModifier`` row for *capability* as a
     marginal ``roll_modifier`` shift (Decision 3) measured against the synthetic
-    reference attack. ``_multiplier_cache``/``_bands`` let
+    reference attack. ``_share_cache``/``_bands`` let
     ``evaluate_all_capabilities_with_reference`` share one damage-multiplier cache and
     one matchup-band computation across every capability in a run; a standalone caller
     computes its own (fresh per call) when omitted.
     """
     from world.checks.models import CheckTypeCapabilityModifier  # noqa: PLC0415
 
-    if _multiplier_cache is None:
-        _multiplier_cache = {}
+    if _share_cache is None:
+        _share_cache = {}
     if _bands is None:
         _bands = de_valuation.matchup_bands(context)
 
@@ -104,7 +104,7 @@ def evaluate_capability(
         )
 
     base_de = de_valuation.reference_attack_de(
-        _bands, effective_power=context.level, multiplier_cache=_multiplier_cache
+        _bands, level=context.level, share_cache=_share_cache
     )
 
     valuations: list[PayloadValuation] = []
@@ -114,7 +114,7 @@ def evaluate_capability(
         shifted_context = replace(context, roll_modifier=shifted_roll_modifier)
         shifted_bands = de_valuation.matchup_bands(shifted_context)
         shifted_de = de_valuation.reference_attack_de(
-            shifted_bands, effective_power=context.level, multiplier_cache=_multiplier_cache
+            shifted_bands, level=context.level, share_cache=_share_cache
         )
         delta = shifted_de - base_de
         valuations.append(
@@ -154,7 +154,7 @@ def evaluate_all_capabilities_with_reference(
 
     reference = de_valuation.compute_reference_frame(context)
 
-    multiplier_cache: dict[int, Decimal] = {}
+    share_cache: dict[object, Decimal] = {}
     bands = de_valuation.matchup_bands(context)
 
     capabilities = CapabilityType.objects.all()
@@ -163,7 +163,7 @@ def evaluate_all_capabilities_with_reference(
             capability,
             context=context,
             reference=reference,
-            _multiplier_cache=multiplier_cache,
+            _share_cache=share_cache,
             _bands=bands,
         )
         for capability in capabilities

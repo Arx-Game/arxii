@@ -571,3 +571,18 @@ on an opponent. See Compulsion in the conditions glossary. The result either let
 ahead freely, lets it go ahead at a penalty, or replaces it with the compulsion attack. Leaving
 the encounter and changing form back roll the same check at once. _Avoid_: willpower check,
 berserk roll.
+
+**Damage level** (#5424, ADR-5424-B):
+The level a hit lands at. It is the attacker's level plus every part of a level that adds to it (the technique's size, the weapon's level and each boost), plus the share an impact grade adds. Damage is read once from the staff-set damage range at that level (`damage_range`), then cut by mitigation. Previously a hit summed a damage budget of base damage, an intensity multiplier and a per-success-level amount; those columns and the success-level multiplier table are gone. _Avoid_: damage budget, damage roll (the impact roll is a roll; the damage level is a number)
+
+**Toughness** (#5424, ADR-5424-B):
+The level a target stands at against a hit: for a player character the level with every boost, for an opponent its level, tier offset, resistance profile and conditions (`toughness_level`). The gap between damage level and toughness picks the percent mitigation takes off. _Avoid_: soak, armor value, defense (a defense roll is a different roll)
+
+**Impact roll** (#5424):
+The roll made after a hit lands, the attacker against the target's toughness. The roll's grade adds a share of a level to the damage level (`ImpactGradeShare`), and the roll's own position picks where in the damage range the hit falls. An opponent never rolls it. _Avoid_: damage roll, soak roll
+
+**Attack shape** (#5424):
+Whether an opponent's attack is a swarm of small hits or a single blow (`AttackShape`). _Avoid_: attack type, hit pattern
+
+**Resistance profile** (#5424):
+A named set of toughness levels per damage type that many creatures share (`ResistanceProfile`). A negative entry is a vulnerability. _Avoid_: resistance table, soak profile

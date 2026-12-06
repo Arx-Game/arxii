@@ -13,8 +13,6 @@ strike keeps the one-figure line.
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
@@ -110,10 +108,7 @@ class AreaCastNarration(JourneyCase):
         )
         TechniqueDamageProfileFactory(
             technique=technique,
-            base_damage=6,
             damage_type=None,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=False,
         )

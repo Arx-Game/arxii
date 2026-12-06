@@ -52,7 +52,6 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionStageFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
 )
 from world.conditions.models import ConditionInstance
@@ -306,7 +305,6 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
         if second_profile_damage is not None:
             TechniqueDamageProfileFactory(
                 technique=technique,
-                base_damage=second_profile_damage,
                 damage_type=DamageTypeFactory(),
                 minimum_success_level=1,
             )
@@ -368,9 +366,6 @@ class MissingBreakCheckTypeTests(TestCase):
         seed_damage_levels()
 
     def setUp(self) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full 4091 nocheck"
-        )
         self.charm = ConditionTemplateFactory(
             name="Charm No Break Check 4091",
             sets_allegiance=Allegiance.ALLY_OF_CASTER,

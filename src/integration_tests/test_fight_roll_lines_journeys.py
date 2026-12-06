@@ -25,7 +25,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from decimal import Decimal
 import re
 from typing import Any
 from unittest.mock import patch
@@ -75,7 +74,7 @@ from world.combat.factories import (
 from world.combat.models import FleeConfig
 from world.combat.services import resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory, DamageTypeFactory
+from world.conditions.factories import DamageTypeFactory
 from world.consent.factories import SocialConsentCategoryFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -240,9 +239,6 @@ class _TheYardCast(_TheFeed):
         seed_check_resolution_tables()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
         self.yard = self.make_room("The Yard")
         self.hobb = self.make_player("Hobb", room=self.yard)
         self.wren = self.make_player("Wren", room=self.yard)
@@ -276,10 +272,7 @@ class _TheYardCast(_TheFeed):
         )
         TechniqueDamageProfileFactory(
             technique=self.technique,
-            base_damage=6,
             damage_type=None,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=False,
         )

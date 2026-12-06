@@ -227,10 +227,7 @@ class ChargeBonusInjectionTests(TestCase):
         resolver.action.focused_action.damage_profiles.all().delete()
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=0,
             damage_type=None,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=uses_equipped_weapon,
             damage_size=damage_size,

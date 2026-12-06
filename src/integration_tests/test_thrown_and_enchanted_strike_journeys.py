@@ -28,8 +28,6 @@ damage only when it has a level of its own. So the journeys name relations, not 
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
 from actions.factories import ActionTemplateFactory
@@ -170,10 +168,7 @@ class _ThrowingField(_StrikeField):
         )
         TechniqueDamageProfileFactory(
             technique=technique,
-            base_damage=FIRE_PART,
             damage_type=self.fire,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
             uses_equipped_weapon=True,
         )

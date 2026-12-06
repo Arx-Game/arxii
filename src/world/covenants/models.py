@@ -3058,7 +3058,7 @@ class VowAddedEffectDamageProfile(
 
     def __str__(self) -> str:
         type_str = self.damage_type.name if self.damage_type else "untyped"
-        return f"{self.effect}: {self.base_damage} {type_str}"
+        return f"{self.effect}: {self.damage_size_label} {type_str}"
 
     def clean(self) -> None:
         """Damage rides a fight: refuse it on an effect that can fire outside combat."""

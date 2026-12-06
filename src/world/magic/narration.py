@@ -96,44 +96,16 @@ def signature_clause(snippet: str | None) -> str:
 def power_outcome_clause(power_ledger: PowerLedger | None) -> str:
     """Return a short, dramatic prose clause describing the ledger's notable event.
 
-    Inspects PENETRATION and ENVIRONMENT stages in priority order:
+    Inspects the ENVIRONMENT stage: an ENVIRONMENT ADD with a positive amount reads as a
+    resonant node swelling the working's power. (A ward no longer contests a working's power,
+    so no ward clause exists: #5424.)
 
-    1. Bounce (PENETRATION SET to 0) — the ward entirely turned the working aside.
-    2. Partial bleed (PENETRATION MULTIPLY with a negative percent) — the ward
-       absorbed much of the force but the working still landed.
-    3. Clean penetration (PENETRATION SET to a positive value, label
-       "ward (penetrated)") — the working tore cleanly through the ward.
-    4. Environment amplification (ENVIRONMENT ADD with a positive amount) —
-       a resonant node swelled the working's power.
-
-    Returns ``""`` when none of these cases apply (plain unwarded, non-magic, or
-    combo path). Only one clause is returned — priorities run top to bottom.
+    Returns ``""`` when it does not apply (plain unwarded, non-magic, or combo path).
     """
     if power_ledger is None:
         return ""
 
-    return _penetration_clause(power_ledger) or _environment_clause(power_ledger)
-
-
-def _penetration_clause(power_ledger: PowerLedger) -> str:
-    """Return the PENETRATION-stage clause (bounce / partial / tear-through), or ``""``."""
-    from world.magic.constants import LedgerOp, PowerStage  # noqa: PLC0415
-
-    for entry in power_ledger.entries:
-        if entry.stage != PowerStage.PENETRATION:
-            continue
-        # Bounce: SET to 0 (label "ward (bounced)")
-        if entry.op == LedgerOp.SET and entry.amount == 0:
-            return "— the ward turns it aside"
-        # Partial: MULTIPLY with negative percent (ward reduced power)
-        if entry.op == LedgerOp.MULTIPLY and entry.amount < 0:
-            return "— the ward bleeds off much of its force"
-        # Clean / over penetration: SET to positive value (label "ward (penetrated)")
-        # or MULTIPLY with a positive pct (overpenetration amplified by the bounce factor).
-        # Both are "tore through" — collapse into one condition.
-        if entry.amount > 0:
-            return "— it tears through the ward"
-    return ""
+    return _environment_clause(power_ledger)
 
 
 def _environment_clause(power_ledger: PowerLedger) -> str:

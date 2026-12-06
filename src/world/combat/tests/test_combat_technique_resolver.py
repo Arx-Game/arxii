@@ -1010,7 +1010,6 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         resolver.action.focused_action.damage_profiles.all().delete()
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=20,
             minimum_success_level=2,
         )
         self.assertEqual(damage_dealt_by(resolver, "Success"), [])
@@ -1026,7 +1025,6 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         fire_damage_type = DamageTypeFactory(name="Fire")
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=5,
             damage_type=fire_damage_type,
             minimum_success_level=1,
         )
@@ -1050,7 +1048,6 @@ class ApplyDamageWithProfilesTests(EvenniaTestCase):
         fire_damage_type = DamageTypeFactory(name="Fire2")
         TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
-            base_damage=5,
             damage_type=fire_damage_type,
             minimum_success_level=1,
         )
@@ -1132,9 +1129,6 @@ class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
         profile = TechniqueDamageProfileFactory(
             technique=resolver.action.focused_action,
             damage_type=fire,
-            base_damage=5,
-            damage_intensity_multiplier=Decimal(0),
-            damage_per_extra_sl=0,
             minimum_success_level=1,
         )
         return fire, profile
@@ -1155,15 +1149,15 @@ class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
 
     def test_profile_damage_zero_bonus_when_no_property(self) -> None:
         """A level 0 attacker's Success reads the level 1 range (10 to 15, so 13 at its
-        middle) at level 0.3, against a level 1 mook's toughness of 1: 54 percent comes off
-        13 and 6 is left."""
+        middle) at level 0.8 (0.3 for the Success and half a level for the Large row), against
+        a level 1 mook's toughness of 1: a gap of -0.2 takes 44 percent off 13 and 7 is left."""
         resolver = _build_resolver(base_power=0)
         opponent = resolver.action.focused_opponent_target
         _fire, profile = self._fire_profile(resolver, "Fire-crtest-2")
 
         scaled, _resolved_type = self._profile_damage(resolver, opponent, profile)
 
-        self.assertEqual(scaled, 6)
+        self.assertEqual(scaled, 7)
 
 
 class TechniqueDamageBonusTests(TestCase):
