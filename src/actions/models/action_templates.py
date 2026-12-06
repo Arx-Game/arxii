@@ -70,7 +70,8 @@ class ActionTemplate(NaturalKeyMixin, SharedMemoryModel):
         help_text=(
             "How the action reads while someone is trying it on a target, with {target} "
             "where the target goes: 'intimidate {target}', 'flirt with {target}', "
-            "'calm {target} down'. Shown as '<Actor> is trying to <phrase>.' You may also "
+            "'calm {target} down'. Shown after the actor's name and 'is trying to', as in "
+            "'Kathryn is trying to calm Ser Aldric down.' You may also "
             "use {they}, {them} and {their} for the target's pronouns. Blank uses the "
             "action's name followed by the target."
         ),
