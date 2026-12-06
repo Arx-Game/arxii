@@ -6,14 +6,13 @@ adds from ``ImpactGradeShare``, the percent mitigation takes off from ``Mitigati
 the anima cost multiplier from ``AnimaCostMultiplier``. A database that never ran the seed has
 none of them, and every damage path then raises ``ModifierConfigError``. This migration
 writes each lane or table only while it holds no row, so a staff retune is never overwritten, and
-it adds the finer modifier sizes (Trace, Tiny, Slight, Small, Sizable, Great, Huge, Massive) to
-each sized lane's fractions where the (lane, size) row is missing. It touches no row that exists.
+it adds every modifier size's fraction to each sized lane where the (lane, size) row is
+missing. It touches no row that exists.
 
 The values are copied as literals from ``world/seeds/modifier_values.py``
 (``seed_level_seam_tables`` and ``seed_anima_cost_multipliers``, with ``_SIZE_FRACTIONS``), so
 the migration reads the same as the seed did when it was written and does not change when the
-seed does. Every number is a
-placeholder for staff to tune. Not reversible: the reverse does nothing, because a row staff
+seed does. Every number is a placeholder for staff to tune. Not reversible: the reverse does nothing, because a row staff
 may have edited cannot be told apart from one this wrote.
 """
 
@@ -227,19 +226,25 @@ _ANIMA_COST_MULTIPLIERS = (
     (4, Decimal(5)),
 )
 
-# The sized lanes (``ModifierLane`` values) and the finer sizes' fractions, from
-# ``_SIZE_FRACTIONS``. The five older sizes (12, 25, 50, 75, 100) already hold rows in a seeded
-# database from the earlier size remap.
+# The sized lanes (``ModifierLane`` values) and every size's fraction, from ``_SIZE_FRACTIONS``
+# (Minor keeps its 0.125; every other size is its percent of a level). Only a missing
+# (lane, size) pair is written, so a staff retune of an existing row stands and a lane that
+# holds no fraction at all gets the whole ladder.
 _SIZED_LANES = ("check", "stat", "damage", "to_hit", "partial_protection")
-_FINER_SIZE_FRACTIONS = (
+_SIZE_FRACTIONS = (
     (1, Decimal("0.01")),
     (3, Decimal("0.03")),
     (6, Decimal("0.06")),
+    (12, Decimal("0.125")),
     (18, Decimal("0.18")),
+    (25, Decimal("0.25")),
     (37, Decimal("0.37")),
+    (50, Decimal("0.5")),
+    (75, Decimal("0.75")),
+    (100, Decimal(1)),
     (150, Decimal("1.5")),
-    (200, Decimal("2")),
-    (300, Decimal("3")),
+    (200, Decimal(2)),
+    (300, Decimal(3)),
 )
 
 
@@ -274,7 +279,7 @@ def seed_level_seam_tables(apps, schema_editor) -> None:
         [
             fraction(lane=lane, size=size, fraction=value)
             for lane in _SIZED_LANES
-            for size, value in _FINER_SIZE_FRACTIONS
+            for size, value in _SIZE_FRACTIONS
             if (lane, size) not in held
         ]
     )

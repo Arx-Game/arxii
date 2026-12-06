@@ -11,8 +11,11 @@ profile tables, the two lookup tables ``DamageSuccessLevelMultiplier`` and
 ``PenetrationOutcomeFactor``, the strain anima commitment on the declaration tables, the
 anima curve and fatigue ratio on ``StrainConfig``, the mitigation leak columns on
 ``MovementConfig``, and the clash push and cap columns. A damage row's size is re-authored on
-the new ``damage_size`` column: the five profile tables that gain it read as no damage until
-staff set it. Recoverable only from backup.
+the ``damage_size`` column: a damage row with no size and no equipped weapon deals no damage
+until staff set it. That covers the five profile tables that gain the column here (empty in
+the dump checked) and the technique damage profile table, which gained it in 0104 and held 67
+rows in the last dump checked (2026-11-15), each with a budget and no size. Recoverable only
+from backup.
 """
 
 from django.db import migrations, models
