@@ -860,11 +860,15 @@ def _application_lands_percent(
     Rolls the target's own resist_check_type against resist_difficulty_level and reads the
     ``ApplicationResistAward`` row for the outcome: 0 blocks it, 100 lands it in full, and
     a share between lands it at lower severity. resist_check_type=None (the default) means
-    unconditional application: 100, with no roll.
+    unconditional application: 100, with no roll. A combat opponent makes no resist roll
+    either: only players roll, and an NPC is a target (#5424).
     """
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
     from world.conditions.struggle_outcomes import application_resist_for  # noqa: PLC0415
 
     if template.resist_check_type is None:
+        return 100
+    if CombatOpponent.objects.filter(objectdb=target).exists():
         return 100
     result = perform_check_with_modifiers(
         character=target,

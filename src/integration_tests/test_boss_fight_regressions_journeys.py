@@ -10,11 +10,17 @@ from __future__ import annotations
 from django.test import tag
 
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_every_check_outcome
 from world.combat.factories import CombatPullFactory, CombatPullResolvedEffectFactory
 from world.combat.models import CombatParticipant
+from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.models import ConditionInstance
+from world.conditions.services import apply_condition
 from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget
 from world.magic.factories import ThreadPullEffectFactory
 from world.magic.services import survivability_save_baselines
+from world.traits.models import CheckOutcome
 
 PASSIVE_DEATH = 5
 PASSIVE_KNOCKOUT = 3
@@ -81,3 +87,32 @@ class BossFightBugRegressions(BossFightScenarioCase):
 
         self.assertEqual(after.death - before.death, PASSIVE_DEATH + PULLED_DEATH)
         self.assertEqual(after.knockout - before.knockout, PASSIVE_KNOCKOUT + PULLED_KNOCKOUT)
+
+    @tag("regression")
+    def test_regression_npc_makes_no_resist_roll(self) -> None:
+        """Regression for #5424. A condition laid on an opponent lands without a resist roll.
+
+        Only players roll; an NPC is a target. The unfixed code rolled the boss's resist as
+        a level 1 character with no stats. Every roll is forced to Success, so a roll made
+        would resist the condition; the player's own resist, in the same call, still rolls
+        and still holds it off.
+        """
+        boss = self.boss()
+        template = ConditionTemplateFactory(
+            name="Scenario Resisted Condition",
+            resist_check_type=CheckTypeFactory(name="Scenario Resist Check"),
+            resist_difficulty_level=1,
+        )
+        success = CheckOutcome.objects.get(name="Success")
+
+        with force_every_check_outcome(success) as rolled:
+            on_boss = apply_condition(boss.objectdb, template, source_character=self.caster())
+            boss_rolls = len(rolled.calls)
+            on_player = apply_condition(self.unthreaded(), template, source_character=self.caster())
+
+        self.assertEqual(boss_rolls, 0, "The boss rolled a resist check.")
+        self.assertTrue(on_boss.success)
+        self.assertTrue(
+            ConditionInstance.objects.filter(target=boss.objectdb, condition=template).exists()
+        )
+        self.assertFalse(on_player.success, "A player's own resist roll no longer rolls.")
