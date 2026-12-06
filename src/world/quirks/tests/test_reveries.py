@@ -12,6 +12,8 @@ The rules these read from, in the owner's words:
         holds fewer than 7."
 """
 
+from unittest.mock import patch
+
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -78,6 +80,16 @@ class Earning(TestCase):
             ReverieEarning.objects.filter(character=self.sheet).values_list("source", "count")
         )
         assert counts == {"like": 1, "struggle": 1, "goal": 1}
+
+    def test_the_player_is_told_of_a_reverie_earned_and_of_nothing_else(self) -> None:
+        with patch("world.magic.services.gain_fatigue.send_player_line") as send:
+            with self.captureOnCommitCallbacks(execute=True):
+                assert earn_reverie(self.sheet, EntryKind.GOAL) is True
+            send.assert_called_once_with(self.sheet, "You gain a reverie. 1 of 7.", ooc_note="")
+
+            with self.captureOnCommitCallbacks(execute=True):
+                assert earn_reverie(self.sheet, EntryKind.GOAL) is False
+            send.assert_called_once()
 
     def test_a_new_game_week_opens_every_source_again(self) -> None:
         assert earn_reverie(self.sheet, EntryKind.LIKE) is True

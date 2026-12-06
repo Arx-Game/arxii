@@ -22,7 +22,13 @@ from world.mechanics.constants import (
     REVERIE_STRUGGLES_PER_WEEK_TARGET_NAME,
 )
 from world.mechanics.levers import lever_total
-from world.quirks.constants import QUIRK_NAME_MAX_LENGTH, EntryKind, QuirkKind, QuirkStatus
+from world.quirks.constants import (
+    QUIRK_NAME_MAX_LENGTH,
+    REVERIE_EARNED_LINE,
+    EntryKind,
+    QuirkKind,
+    QuirkStatus,
+)
 from world.quirks.models import Quirk, QuirkConfig, QuirkJournalLink, ReverieEarning, ReveriePool
 from world.quirks.types import QuirkError
 from world.secrets.entry_visibility import (
@@ -276,6 +282,9 @@ def earn_reverie(sheet: CharacterSheet, source: str) -> bool:
     call 108). The caller decides that something was earned (a tagged check that
     succeeded, written progress on a goal); this decides whether it pays.
 
+    A reverie that is paid is told to the character's player in one private line once
+    the enclosing transaction commits (``REVERIE_EARNED_LINE``), so neither caller has to.
+
     Returns:
         True when a reverie was paid, False when nothing was written.
 
@@ -284,6 +293,7 @@ def earn_reverie(sheet: CharacterSheet, source: str) -> bool:
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
+    from world.magic.services.gain_fatigue import tell_player  # noqa: PLC0415
 
     allowance = reveries_per_week(sheet, source)
     limit = reverie_limit(sheet)
@@ -313,6 +323,9 @@ def earn_reverie(sheet: CharacterSheet, source: str) -> bool:
             character=sheet, game_week=game_week, source=source, defaults={"count": paid + 1}
         )
         ReveriePool.objects.update_or_create(character=sheet, defaults={"held": held + 1})
+        # One private line to the player once the enclosing transaction commits, so every
+        # caller (a won roll, written goal progress) tells them the same way.
+        tell_player(sheet, REVERIE_EARNED_LINE.format(held=held + 1, limit=limit))
     return True
 
 

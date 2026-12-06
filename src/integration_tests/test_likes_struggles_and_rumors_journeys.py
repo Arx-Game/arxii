@@ -217,6 +217,7 @@ class LikesStrugglesAndRumors(JourneyCase):
         self.assertIn("Likes", told)
         self.assertIn("Struggles", told)
         self.assertEqual(told.count("None written."), 2)
+        self.assertIn("Reveries held: 0 of 7.", told)
 
         self.assertIn(
             "Like added: Being admired.",

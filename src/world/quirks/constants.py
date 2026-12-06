@@ -102,6 +102,11 @@ CRASHOUT_POOL_WORDS: dict[str, str] = {
     ActionCategory.MENTAL: "mentally",
 }
 
+# What the player is told when a reverie is earned, and what ``quirk`` prints for the
+# reveries held. PLACEHOLDER wording, the owner's to replace.
+REVERIE_EARNED_LINE = "You gain a reverie. {held} of {limit}."
+REVERIES_HELD_LINE = "Reveries held: {held} of {limit}."
+
 # A character's second nomination award of a game week (#5381 ruling 50, as the owner
 # corrected it on 2026-12-06): the one for nominations of interactions that carry a tagged
 # check. It has its own curve, and the default of ``QuirkConfig.tagged_check_first_xp`` is

@@ -16,6 +16,7 @@ A quirk is named by its kind and its number there, as the list shows it: ``like:
 - ``like rumor <n> [level=<1-4>]``        : found by digging
 - ``like wellknown <n>``                  : on the sheet for everyone
 - bare ``like`` / ``like list [all]``     : the list; ``all`` shows hidden ones too
+  (``quirk`` alone ends the list with the reveries held)
 - ``like record [<n>]``                   : each use of one quirk, or of every entry
 - ``like note <record number>=<text>``    : write the note on one use
 """
@@ -405,6 +406,14 @@ class CmdQuirk(ArxCommand):
         lines = quirk_list_lines(
             self._quirks(), only_kind=self._typed_kind(), show_hidden=show_hidden
         )
+        if self._typed_kind() is None:
+            from world.quirks.constants import REVERIES_HELD_LINE  # noqa: PLC0415
+            from world.quirks.services import reverie_limit, reveries_held  # noqa: PLC0415
+
+            sheet = self.caller.sheet_data
+            lines.append(
+                REVERIES_HELD_LINE.format(held=reveries_held(sheet), limit=reverie_limit(sheet))
+            )
         self.msg("\n".join(lines))
 
     # -- helpers --------------------------------------------------------------
