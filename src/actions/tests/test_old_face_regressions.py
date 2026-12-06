@@ -12,6 +12,7 @@ from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.definitions.perception import LOOK_NOT_VISIBLE_MESSAGE
 from actions.registry import get_action
 from evennia_extensions.factories import RoomProfileFactory
+from world.character_sheets.models import CharacterSheet
 from world.roster.factories import RosterEntryFactory
 from world.scenes.services import create_mask, record_persona_discovery
 
@@ -61,8 +62,10 @@ class OldFaceAcrossActionsTests(TestCase):
         cls.mask = create_mask(cls.sheet, name="Stag Mask")
 
     def _wear(self, persona) -> None:
-        self.sheet.active_persona = persona
-        self.sheet.save(update_fields=["active_persona"])
+        # The shared sheet row is the one the action reads; ``self.sheet`` is this test's own copy.
+        sheet = CharacterSheet.objects.get(pk=self.sheet.pk)
+        sheet.active_persona = persona
+        sheet.save(update_fields=["active_persona"])
 
     def _assert_refused(self, actor, persona) -> None:
         for key in BY_TARGET_PERSONA_ID:
