@@ -178,7 +178,7 @@ class TheSettingsRow(TestCase):
             config.dismay_condition,
             config.goal_completion_xp,
             config.tagged_check_first_xp,
-        ) == (7, 1, 1, 1, 10, 2, None, 10, 1)
+        ) == (7, 1, 1, 1, 10, 2, None, 10, 3)
         assert not QuirkConfig.objects.exists()
 
     def test_the_row_is_what_every_character_starts_from(self) -> None:

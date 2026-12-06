@@ -5,9 +5,10 @@ A tagged check is a roll its player said is about a goal, a like or a struggle
 (``world.quirks.check_context``). The rewards here come later, and each is read by the
 system that pays it:
 
-- ``tagged_entry_awards``: a nominated interaction that carries a rolled tag pays its
-  writer a second XP award for each entry, beside the nomination's own. The weekly
-  nomination settlement (``world.progression.services.nomination_processing``) reads it.
+- ``tagged_nomination_awards``: a character's second nomination award of the week, on a
+  curve of its own, for the people who nominated interactions that carry a rolled tag.
+  The weekly nomination settlement
+  (``world.progression.services.nomination_processing``) reads it.
 - ``process_weekly_tagged_development``: a card pays development to the skill a
   successful roll about a like or a struggle checked. It is paid in the weekly run, never
   at the roll (ruling 53), because nominations arrive after the role-play.
@@ -21,13 +22,14 @@ is paid to, or changed for, the nominator.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from itertools import groupby
 import logging
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Q, QuerySet
 
 from world.checks.constants import SUCCESS_TIER_MIN_LEVEL
 from world.game_clock.week_services import get_previous_game_week
@@ -54,7 +56,8 @@ from world.quirks.constants import (
     QuirkKind,
 )
 from world.quirks.models import QuirkConfig, TaggedCheck
-from world.quirks.types import TaggedEntryAward
+from world.quirks.types import TaggedNominationAward
+from world.secrets.constants import one_of_entries
 from world.skills.services import develop_specialization, get_specialization_value
 from world.traits.models import TraitType
 
@@ -75,71 +78,82 @@ _DEVELOPMENT_LEVER_TARGET: dict[str, str] = {
 }
 
 
-def _entries_of(tagged_check: TaggedCheck) -> list[tuple[str, int]]:
-    """Each entry a tagged check is about, as its kind (an ``EntryKind``) and its id: the
-    goal, the like or struggle, or both."""
-    entries: list[tuple[str, int]] = []
+def _kinds_of(tagged_check: TaggedCheck) -> set[str]:
+    """The kinds of entry (``EntryKind``) a tagged check is about: a goal, a like or a
+    struggle, or a goal and one of the others."""
+    kinds: set[str] = set()
     if tagged_check.goal_id is not None:
-        entries.append((EntryKind.GOAL, tagged_check.goal_id))
+        kinds.add(EntryKind.GOAL)
     if tagged_check.quirk_id is not None:
-        entries.append((tagged_check.quirk.kind, tagged_check.quirk_id))
-    return entries
+        kinds.add(tagged_check.quirk.kind)
+    return kinds
 
 
-def tagged_entry_awards(people_by_piece: Mapping[tuple[int, int], int]) -> list[TaggedEntryAward]:
-    """The XP each entry earns from the week's nominated interactions (ruling 50, call 93).
+def tagged_nomination_awards(nominations: QuerySet[Nomination]) -> list[TaggedNominationAward]:
+    """Each character's second nomination award of the week: the one for nominations of
+    interactions whose roll was about a goal, a like or a struggle (ruling 50).
 
-    ``people_by_piece`` is the nomination settlement's own count: for each writer's sheet
-    id and interaction id, how many players nominated that one interaction this week.
+    ``nominations`` is the week's rows the nomination settlement is paying.
 
-    The owner's ruling (call 93 as extended on 2026-12-05): a nomination of an interaction
-    that carries a quirk counts as a vote for the interaction AND as a vote for the quirk,
-    and the two are separate XP awards. So each entry a nominated interaction's roll was
-    about earns its own award, on the curve nominations use
-    (``stepped_xp(people, QuirkConfig.tagged_check_first_xp)``), counted from the players
-    who nominated that one interaction. A roll about a goal and a like is two entries and
-    two awards. No weekly limit applies.
+    The owner's correction of 2026-12-06: "What I meant was that a regular nomination (ie
+    an old school vote) that for any interaction, vs one for a goal or a quirk, are
+    separate xp awards, with different diminishing returns. Like if someone has had 50
+    interactions nominated, that is on the far downward curve of xp. If then someone has
+    another interaction with a struggle tagged, that's their 51st interaction nom, but
+    first quirk/goal nom, so tiny + full".
 
-    Only a tag with a rolled result earns: a tag on a pose that rolled nothing earns
-    nothing (call 95), and neither does a record that only says a reverie was spent. An
-    entry tagged twice on one interaction is paid once for it.
+    So a character has two nomination awards a week, each on its own curve. The regular
+    one counts every nomination, of a tagged interaction or a plain one, and is not paid
+    here. This one is counted the way the regular one is: the number of people who
+    nominated the character this week, among the nominations of the character's
+    interactions that carry a tagged check with a rolled result. It pays
+    ``stepped_xp(people, QuirkConfig.tagged_check_first_xp)`` once. It is one curve for the
+    character's week: a person who nominated three tagged interactions is one person, and
+    an interaction about a goal and a struggle counts once. No weekly limit applies.
+
+    Only a tag with a rolled result counts: a tag on a pose that rolled nothing earns
+    nothing (call 95), and neither does a record that only says a reverie was spent. The
+    award's line names the kinds of entry the counted rolls were about and never an entry.
     """
-    if not people_by_piece:
+    cited = list(
+        nominations.filter(target_type=NominationTargetType.INTERACTION).values_list(
+            "nominee_id", "target_id", "nominator_id"
+        )
+    )
+    if not cited:
         return []
-    first_xp = QuirkConfig.get_singleton().tagged_check_first_xp
-    rows = (
+    rolled = (
         TaggedCheck.objects.filter(
-            interaction_id__in={interaction_id for _sheet_id, interaction_id in people_by_piece},
+            interaction_id__in={interaction_id for _sheet_id, interaction_id, _account in cited},
             outcome__isnull=False,
         )
         .filter(Q(goal__isnull=False) | Q(quirk__isnull=False))
         .select_related("quirk")
-        .order_by("pk")
     )
-    awards: list[TaggedEntryAward] = []
-    paid: set[tuple[int, bool, int]] = set()
-    for row in rows:
-        people = people_by_piece.get((row.character_id, row.interaction_id), 0)
-        amount = stepped_xp(people, first_xp)
-        if amount <= 0:
-            continue
-        for entry_kind, entry_id in _entries_of(row):
-            # A goal and a quirk are numbered apart, so "is a goal" is part of the key.
-            key = (row.interaction_id, entry_kind == EntryKind.GOAL, entry_id)
-            if key in paid:
-                continue
-            paid.add(key)
-            awards.append(
-                TaggedEntryAward(
-                    sheet_id=row.character_id,
-                    entry_kind=entry_kind,
-                    amount=amount,
-                    description=TAGGED_NOMINATION_DESCRIPTION.format(
-                        entry=EntryKind(entry_kind).names.with_article
-                    ),
+    # A tagged check counts for the character who rolled it, on the interaction it hangs on.
+    kinds_by_piece: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for row in rolled:
+        kinds_by_piece[(row.character_id, row.interaction_id)] |= _kinds_of(row)
+    people_by_sheet: dict[int, set[int]] = defaultdict(set)
+    kinds_by_sheet: dict[int, set[str]] = defaultdict(set)
+    for sheet_id, interaction_id, account_id in cited:
+        kinds = kinds_by_piece.get((sheet_id, interaction_id))
+        if kinds:
+            people_by_sheet[sheet_id].add(account_id)
+            kinds_by_sheet[sheet_id] |= kinds
+    first_xp = QuirkConfig.get_singleton().tagged_check_first_xp
+    return [
+        TaggedNominationAward(
+            sheet_id=sheet_id,
+            amount=stepped_xp(len(people), first_xp),
+            description=TAGGED_NOMINATION_DESCRIPTION.format(
+                entry=one_of_entries(
+                    *(kind.names for kind in EntryKind if kind in kinds_by_sheet[sheet_id])
                 )
-            )
-    return awards
+            ),
+        )
+        for sheet_id, people in sorted(people_by_sheet.items())
+    ]
 
 
 # --- Development from a tagged check ------------------------------------------------------

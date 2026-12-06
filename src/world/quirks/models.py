@@ -27,6 +27,7 @@ from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.quirks.constants import (
     DEFAULT_REVERIE_HELD_LIMIT,
     DEFAULT_REVERIES_PER_WEEK,
+    DEFAULT_TAGGED_CHECK_FIRST_XP,
     DEFAULT_TAGGED_DEVELOPMENT_CAP_PER_LEVEL,
     QUIRK_NAME_MAX_LENGTH,
     EntryKind,
@@ -231,11 +232,12 @@ class QuirkConfig(SharedMemoryModel):
         help_text="XP for the first goal a character completes in a calendar month.",
     )
     tagged_check_first_xp = models.PositiveSmallIntegerField(
-        default=1,
+        default=DEFAULT_TAGGED_CHECK_FIRST_XP,
         help_text=(
-            "XP for the first nomination of a check tagged with "
-            f"{LIKE_ENTRY_NAMES.with_article}, {STRUGGLE_ENTRY_NAMES.lower} or "
-            f"{GOAL_ENTRY_NAMES.lower}."
+            "XP for the first person in a game week who nominates a character's interaction "
+            f"with a check tagged with {LIKE_ENTRY_NAMES.with_article}, "
+            f"{STRUGGLE_ENTRY_NAMES.lower} or {GOAL_ENTRY_NAMES.lower}. Each tier of people "
+            "after that adds 1, as for nominations in general."
         ),
     )
     tagged_development_cap_per_level = models.PositiveIntegerField(

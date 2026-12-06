@@ -1,4 +1,5 @@
-"""Weekly nomination settlement (#3738): four paths on one stepped curve."""
+"""Weekly nomination settlement (#3738): four paths on one stepped curve, and the week's
+second nomination award for poses about a goal or a quirk (#5381)."""
 
 from __future__ import annotations
 
@@ -242,15 +243,20 @@ class SettlementTest(TestCase):
         assert _xp(writer_account) == 5
 
 
-class TaggedEntrySettlementTest(TestCase):
-    """A nominated pose whose roll was about a like, a struggle or a goal (#5381).
+class TaggedNominationSettlementTest(TestCase):
+    """The week's second nomination award: nominations of a character's poses whose roll
+    its writer said was about a goal, a like or a struggle (#5381).
 
-    The owner's rulings: "A nominated interaction that carries a tagged check earns
-    additional XP that tapers off. The XP is counted from the players who nominate it"
-    (50); "uses the stepped curve that nominations already use, starting at 1 XP ... No
-    weekly limit is added" (call 93); "they both get the vote for the interaction and for
-    the quirk, tracked separately as different xp awards" (2026-12-05); a tag on a pose
-    with no roll "earns nothing and costs nothing" (call 95).
+    The owner's correction of 2026-12-06: "What I meant was that a regular nomination (ie
+    an old school vote) that for any interaction, vs one for a goal or a quirk, are
+    separate xp awards, with different diminishing returns. Like if someone has had 50
+    interactions nominated, that is on the far downward curve of xp. If then someone has
+    another interaction with a struggle tagged, that's their 51st interaction nom, but
+    first quirk/goal nom, so tiny + full". A tag on a pose with no roll "earns nothing and
+    costs nothing" (call 95).
+
+    The second curve starts where the regular one does, at 3, and its tiers are the
+    reviewer's: 1 | 2-3 | 4-6 | 7-10 | 11-16 | 17-25 | 26-38 | 39-58.
     """
 
     def setUp(self) -> None:
@@ -262,47 +268,99 @@ class TaggedEntrySettlementTest(TestCase):
         self.sheet = self.writer.character_sheet
         self.pose = InteractionFactory(persona=self.writer, scene=self.scene)
 
-    def _tagged_rows(self) -> list[tuple[int, str]]:
+    def _tagged_rows(self, account=None) -> list[tuple[int, str]]:
         return list(
             XPTransaction.objects.filter(
-                account=self.writer_account, reason=ProgressionReason.TAGGED_NOMINATION
+                account=account or self.writer_account,
+                reason=ProgressionReason.TAGGED_NOMINATION,
             )
             .order_by("description")
             .values_list("amount", "description")
         )
 
-    def test_a_rolled_like_pays_its_own_award_beside_the_nomination(self) -> None:
+    def _struggle_on(self, pose) -> None:
+        TaggedCheckFactory(
+            character=self.sheet,
+            interaction=pose,
+            quirk=QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE),
+        )
+
+    def test_a_rolled_like_pays_the_second_award_beside_the_regular_one(self) -> None:
         TaggedCheckFactory(character=self.sheet, interaction=self.pose)
         _cite(AccountFactory(), self.pose)
 
         process_weekly_nominations(self.week)
 
-        # The nomination's own 3 + 1 + 1 is untouched, and the like's award is separate.
+        # The regular 3 + 1 + 1 is untouched, and the second award is a first step of 3.
         assert _xp(self.writer_account, ProgressionReason.NOMINATION) == 3
         assert _xp(self.writer_account, ProgressionReason.MOST_NOMINATED_PROSE) == 1
         assert _xp(self.writer_account, ProgressionReason.BEST_IN_SCENE) == 1
-        assert self._tagged_rows() == [(1, "Nominated for good RP about a like")]
-        assert _xp(self.writer_account) == 5 + 1
+        assert self._tagged_rows() == [(3, "Nominated for good RP about a like")]
+        assert _xp(self.writer_account) == 5 + 3
 
-    def test_the_award_tapers_on_the_people_who_nominated_that_one_pose(self) -> None:
-        TaggedCheckFactory(
-            character=self.sheet,
-            interaction=self.pose,
-            quirk=QuirkFactory(character=self.sheet, kind=QuirkKind.STRUGGLE),
-        )
-        other_pose = InteractionFactory(persona=self.writer, scene=self.scene)
-        for _ in range(4):
-            _cite(AccountFactory(), self.pose)
-        # People who nominated another pose of hers are not counted for this one.
-        for _ in range(7):
-            _cite(AccountFactory(), other_pose)
+    def test_fifty_people_then_a_first_nomination_of_a_tagged_pose_pay_tiny_plus_full(
+        self,
+    ) -> None:
+        """The owner's example. Fifty people and fifty-one both sit in the 39 to 58 tier,
+        the eighth, which pays 3 + 7 = 10 on the regular award. So the fifty-first person
+        adds nothing there, and as the first to nominate a tagged pose they bring the
+        whole first step, 3, on the second award."""
+        twin_account, twin = _player()
+        plain_pose = InteractionFactory(persona=self.writer, scene=None)
+        twins_pose = InteractionFactory(persona=twin, scene=None)
+        tagged_pose = InteractionFactory(persona=self.writer, scene=None)
+        self._struggle_on(tagged_pose)
+        for _ in range(50):
+            reader = AccountFactory()
+            _cite(reader, plain_pose)
+            _cite(reader, twins_pose)
+        _cite(AccountFactory(), tagged_pose)
 
         process_weekly_nominations(self.week)
 
-        # Four people sit in the 4 to 6 tier: 1 at the first tier, so 3 at the third.
+        # The twin has the fifty and no tagged pose.
+        assert _xp(twin_account, ProgressionReason.NOMINATION) == 10
+        assert self._tagged_rows(twin_account) == []
+        # The writer has the same fifty and the fifty-first, on a pose about a struggle.
+        assert _xp(self.writer_account, ProgressionReason.NOMINATION) == 10
+        assert self._tagged_rows() == [(3, "Nominated for good RP about a struggle")]
+        assert _xp(self.writer_account) - _xp(twin_account) == 0 + 3
+
+    def test_the_second_curve_counts_the_people_across_all_her_tagged_poses(self) -> None:
+        other_tagged = InteractionFactory(persona=self.writer, scene=self.scene)
+        plain_pose = InteractionFactory(persona=self.writer, scene=self.scene)
+        self._struggle_on(self.pose)
+        TaggedCheckFactory(character=self.sheet, interaction=other_tagged)
+        of_both = AccountFactory()
+        _cite(of_both, self.pose)
+        _cite(of_both, other_tagged)
+        _cite(AccountFactory(), self.pose)
+        _cite(AccountFactory(), other_tagged)
+        _cite(AccountFactory(), other_tagged)
+        # People who nominated a plain pose of hers count on the regular curve alone.
+        for _ in range(7):
+            _cite(AccountFactory(), plain_pose)
+
+        process_weekly_nominations(self.week)
+
+        # Four people nominated a tagged pose: the 4 to 6 tier, the third, 3 + 2. It is one
+        # award for the week, whatever the poses were about.
+        assert self._tagged_rows() == [(5, "Nominated for good RP about a like or a struggle")]
+        # All eleven count on the regular curve: the 11 to 16 tier, the fifth, 3 + 4.
+        assert _xp(self.writer_account, ProgressionReason.NOMINATION) == 7
+
+    def test_one_person_nominating_many_tagged_poses_is_one_nomination(self) -> None:
+        friend = AccountFactory()
+        for _ in range(3):
+            pose = InteractionFactory(persona=self.writer, scene=self.scene)
+            self._struggle_on(pose)
+            _cite(friend, pose)
+
+        process_weekly_nominations(self.week)
+
         assert self._tagged_rows() == [(3, "Nominated for good RP about a struggle")]
 
-    def test_a_goal_and_a_like_on_one_roll_are_two_awards(self) -> None:
+    def test_a_pose_about_a_goal_and_a_like_counts_once(self) -> None:
         TaggedCheckFactory(
             character=self.sheet,
             interaction=self.pose,
@@ -313,10 +371,8 @@ class TaggedEntrySettlementTest(TestCase):
 
         process_weekly_nominations(self.week)
 
-        assert self._tagged_rows() == [
-            (2, "Nominated for good RP about a goal"),
-            (2, "Nominated for good RP about a like"),
-        ]
+        # Two people sit in the second tier: 3 + 1, paid once.
+        assert self._tagged_rows() == [(4, "Nominated for good RP about a like or a goal")]
 
     def test_a_tag_with_no_roll_and_a_reverie_alone_earn_nothing(self) -> None:
         TaggedCheckFactory(character=self.sheet, interaction=self.pose, outcome=None)
@@ -340,14 +396,14 @@ class TaggedEntrySettlementTest(TestCase):
         assert self._tagged_rows() == []
         assert _xp(self.writer_account) == 5
 
-    def test_a_second_run_pays_the_entry_nothing_more(self) -> None:
+    def test_a_second_run_pays_nothing_more(self) -> None:
         TaggedCheckFactory(character=self.sheet, interaction=self.pose)
         _cite(AccountFactory(), self.pose)
 
         process_weekly_nominations(self.week)
         process_weekly_nominations(self.week)
 
-        assert self._tagged_rows() == [(1, "Nominated for good RP about a like")]
+        assert self._tagged_rows() == [(3, "Nominated for good RP about a like")]
 
     def test_the_nominator_is_paid_nothing_whether_or_not_the_pose_is_tagged(self) -> None:
         TaggedCheckFactory(character=self.sheet, interaction=self.pose)

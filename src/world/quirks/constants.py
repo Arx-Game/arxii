@@ -101,12 +101,19 @@ CRASHOUT_POOL_WORDS: dict[str, str] = {
     ActionCategory.MENTAL: "mentally",
 }
 
-# The second XP award of a nominated interaction that carries a tagged check (#5381 ruling
-# 50, call 93 as extended on 2026-12-05). The writer reads it in their own XP record beside
-# the nomination's awards; ``{entry}`` is the entry's kind with its article
-# (``EntryKind.names.with_article``: "a like", "a goal"). It never names the entry itself,
-# because staff read the XP record and may not read a tag on a very private interaction
-# (call 89).
+# A character's second nomination award of a game week (#5381 ruling 50, as the owner
+# corrected it on 2026-12-06): the one for nominations of interactions that carry a tagged
+# check. It has its own curve, and the default of ``QuirkConfig.tagged_check_first_xp`` is
+# the curve's first step. The step is 3 so that a first nomination for a goal or a quirk
+# pays what a first nomination of anything pays
+# (``world.progression.constants.NOMINATION_FIRST_XP``).
+DEFAULT_TAGGED_CHECK_FIRST_XP = 3
+
+# The line of that award. The writer reads it in their own XP record beside the regular
+# nomination awards; ``{entry}`` is the kinds of entry the week's nominated rolls were
+# about, each with its article (``one_of_entries``: "a like", "a like or a goal"). It never
+# names an entry itself, because staff read the XP record and may not read a tag on a very
+# private interaction (call 89).
 TAGGED_NOMINATION_DESCRIPTION = "Nominated for good RP about {entry}"
 
 # What a card's development for a successful check about a quirk reads as in the

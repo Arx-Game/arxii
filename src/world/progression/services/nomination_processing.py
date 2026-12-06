@@ -1,7 +1,7 @@
 """Weekly nomination settlement (#3738).
 
 Runs on the weekly rollover for the week that just ended and pays five paths,
-each on the one stepped curve (``stepped_xp``):
+each with a count of its own on the one stepped curve (``stepped_xp``):
 
 1. **Nominations in general** — count = distinct people who nominated the
    character on anything this week; front-loaded (``NOMINATION_FIRST_XP``).
@@ -14,15 +14,27 @@ each on the one stepped curve (``stepped_xp``):
 4. **Most nominated journal** — the one journal entry in the game with the
    most distinct nominators this week pays its writer
    ``MOST_NOMINATED_JOURNAL_XP``; a tie pays every tied writer.
-5. **A nominated like, struggle or goal** (#5381) — a nominated pose whose roll its
-   writer said was about a like, a struggle or a goal pays the writer once more for
-   each such entry, as its own award; count = the people who nominated that one
-   pose, from ``QuirkConfig.tagged_check_first_xp``
-   (``world.quirks.rewards.tagged_entry_awards``).
+5. **Nominations for a goal or a quirk** (#5381) — a second award beside path 1,
+   on a curve of its own; count = distinct people who nominated the character
+   this week, among nominations of the character's poses whose roll its writer
+   said was about a goal, a like or a struggle; from
+   ``QuirkConfig.tagged_check_first_xp``, 3 as path 1's is
+   (``world.quirks.rewards.tagged_nomination_awards``). It is one curve for the
+   character's week, whatever the poses were about and however many there were.
+   Path 1 still counts every one of those people.
 
 The reviewer's worked examples: one scene, one friend nominates you, 3 + 1 + 1
 = 5; twenty scenes, a hundred distinct people, your pose the best in every
 scene, 12 + 1 + 6 = 19.
+
+The owner's rule for path 5 (2026-12-06): "What I meant was that a regular
+nomination (ie an old school vote) that for any interaction, vs one for a goal
+or a quirk, are separate xp awards, with different diminishing returns. Like if
+someone has had 50 interactions nominated, that is on the far downward curve of
+xp. If then someone has another interaction with a struggle tagged, that's
+their 51st interaction nom, but first quirk/goal nom, so tiny + full". Fifty
+people and fifty-one both pay 10 on path 1, and the fifty-first, as the first
+on path 5, pays its whole first step of 3.
 
 Nominations are invisible until here: this is the only place a nominee learns
 anything, and what they learn is the settled XP, never who or how many. A
@@ -175,21 +187,19 @@ def _pay_most_nominated_journal(pieces: list[dict]) -> None:
         )
 
 
-def _pay_tagged_entries(pieces: list[dict]) -> None:
-    """A nominated pose whose roll was about a like, a struggle or a goal: one more award
-    for each such entry, to the writer alone (#5381 ruling 50, call 93).
+def _pay_tagged_nominations(rows: QuerySet[Nomination]) -> None:
+    """The second nomination award: the people who nominated the character's poses whose
+    roll was about a like, a struggle or a goal, on a curve of their own (#5381 ruling 50,
+    as the owner corrected it on 2026-12-06).
 
-    The vote for the pose is also a vote for the entry, and the two are separate awards:
-    this one carries its own reason, beside whatever the four paths above paid.
+    It is paid once for the character's week, to the writer alone, with its own reason.
+    ``_pay_nominations_in_general`` has already counted the same people on the regular
+    curve, so a first nomination of a tagged pose pays this curve's first step in full
+    however far along the regular curve the character is.
     """
-    from world.quirks.rewards import tagged_entry_awards
+    from world.quirks.rewards import tagged_nomination_awards
 
-    people_by_piece = {
-        (piece["nominee"], piece["target_id"]): piece["people"]
-        for piece in pieces
-        if piece["target_type"] == NominationTargetType.INTERACTION
-    }
-    for award in tagged_entry_awards(people_by_piece):
+    for award in tagged_nomination_awards(rows):
         _award(
             award.sheet_id,
             award.amount,
@@ -211,7 +221,7 @@ def process_weekly_nominations(game_week: GameWeek) -> None:
         _pay_most_nominated_prose(pieces)
         _pay_best_in_scene(pieces)
         _pay_most_nominated_journal(pieces)
-        _pay_tagged_entries(pieces)
+        _pay_tagged_nominations(rows)
         rows.update_with_reason(
             reason="issue #3817: intentional atomic write",
             processed=True,

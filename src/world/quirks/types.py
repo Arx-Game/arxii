@@ -86,12 +86,12 @@ class OpenedCheckContext:
 
 
 @dataclass(frozen=True)
-class TaggedEntryAward:
-    """The XP one entry earns from the nominations of one interaction it was rolled on
-    (#5381 ruling 50, call 93): who is paid, how much, and the line for the XP record."""
+class TaggedNominationAward:
+    """A character's second nomination award of a game week, for the people who nominated
+    interactions that carry a tagged check (#5381 ruling 50, as corrected on 2026-12-06):
+    who is paid, how much, and the line for the XP record."""
 
     sheet_id: int
-    entry_kind: str
     amount: int
     description: str
 
