@@ -68,7 +68,7 @@ class ResolveNpcAttackTests(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        self.entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        self.entry = ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             threat_pool=pool,
@@ -213,7 +213,7 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
 
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             threat_pool=pool,
@@ -362,7 +362,7 @@ class DefensiveFashionWiringTests(TestCase):
             scene=self.scene,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)
         self.participant = CombatParticipantFactory(
             encounter=self.encounter,
@@ -431,7 +431,7 @@ class ResolveNpcAttackSituationalPerkTests(TestCase):
         CharacterVitals.objects.create(character_sheet=self.sheet, health=200, max_health=200)
 
         self.pool = ThreatPoolFactory()
-        self.entry = ThreatPoolEntryFactory(pool=self.pool, base_damage=100)
+        self.entry = ThreatPoolEntryFactory(pool=self.pool)
 
         self.covenant = CovenantFactory()
         self.role = CovenantRoleFactory(covenant_type=self.covenant.covenant_type)
@@ -545,7 +545,7 @@ class ResolveNpcAttackConditionJourneyTests(TestCase):
         before the attack resolves."""
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool, level=15)
         if opponent_condition is not None:
             ConditionInstanceFactory(target=opponent.objectdb, condition=opponent_condition)

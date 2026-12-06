@@ -65,7 +65,7 @@ def _build_resolver(
     """Helper to build a CombatTechniqueResolver with sane defaults."""
     encounter = CombatEncounterFactory(round_number=1)
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=30)
+    ThreatPoolEntryFactory(pool=pool)
     opponent = CombatOpponentFactory(
         encounter=encounter,
         tier=OpponentTier.MOOK,
