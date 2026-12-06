@@ -23,7 +23,7 @@ from world.combat.services.damage.interception import apply_rampart_interception
 from world.combat.services.damage.reactive_save import try_reactive_save
 from world.combat.services.declarations.cover import apply_position_cover
 from world.combat.services.encounter.death_gate import _emit_death_gate
-from world.combat.services.equipment.armor_soak import apply_equipped_armor_soak
+from world.combat.services.equipment.armor_soak import wear_armor_that_stood
 from world.combat.services.npc.sustained import _apply_sustained_erosion_rider
 from world.combat.types import ParticipantDamageResult, WoundCrossing
 from world.scenes.constants import RoundStatus
@@ -268,7 +268,6 @@ def apply_damage_to_participant(  # noqa: PLR0913
     damage: int,
     *,
     force_death: bool = False,
-    ignores_soak: bool = False,
     resistance_shift: int = 0,
     bypass_pre_apply: bool = False,
     damage_type: DamageType | None = None,
@@ -281,10 +280,11 @@ def apply_damage_to_participant(  # noqa: PLR0913
 ) -> ParticipantDamageResult:
     """Apply damage to a PC via their CharacterVitals.
 
-    ignores_soak skips the complete equipped/resonant armor stage, including
-    armor wear. Thread damage reduction always applies, regardless of attack type.
-    resistance_shift subtracts points from signed typed resistance for this hit
-    only; untyped hits ignore the shift.
+    Worn armor takes nothing off here any more (#5424): it is part of the defender's toughness,
+    which an attack's mitigation reads before the damage reaches this function. It still wears
+    under a hit that lands (``wear_armor_that_stood``). Thread damage
+    reduction always applies, regardless of attack type. resistance_shift subtracts points
+    from signed typed resistance for this hit only; untyped hits ignore the shift.
 
     Does NOT roll for knockout/death/wounds — only reports eligibility.
     The caller is responsible for acting on the result.
@@ -416,11 +416,8 @@ def apply_damage_to_participant(  # noqa: PLR0913
     if on_hit_pool is not None and effective_damage > 0:
         _fire_on_hit_pool(character, source, on_hit_pool)
 
-    # Equipped-armor soak (issue #508). PCs have no authored soak field; worn
-    # armor is their only soak source, and absorbing pieces take durability wear.
-    # Armor stands only against the types it covers (#5026): Physical always.
-    if not ignores_soak:
-        effective_damage = apply_equipped_armor_soak(character, effective_damage, damage_type)
+    # Worn armor still wears under a hit (#508); what it stops is toughness now (#5424).
+    wear_armor_that_stood(character, effective_damage, damage_type)
 
     # Attack-cover from PositionShelter (applies_to_attacks=True rows, #2011).
     effective_damage = apply_position_cover(character, effective_damage, damage_type)
@@ -433,7 +430,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
     health_before_pct = _health_fraction(health_before, vitals.max_health)
 
     # Condition-damage interactions (#2018). Final percentage multiplier on
-    # net damage, after resistance + armor soak. May consume/transform conditions.
+    # net damage, after resistance. May consume/transform conditions.
     interaction_result = None
     if effective_damage > 0:
         effective_damage, interaction_result = _apply_condition_damage_interactions(
@@ -490,7 +487,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
 
     # A sustained action's absorption budget is eroded by the FINAL applied
     # damage — after rampart interception, pre-apply interceptors, thread
-    # resistance, armor soak, position cover, condition interactions, and the
+    # resistance, position cover, condition interactions, and the
     # execute multiplier have all run. Placing this any earlier would erode on
     # damage that never actually landed (#2705).
     _apply_sustained_erosion_rider(participant, effective_damage)

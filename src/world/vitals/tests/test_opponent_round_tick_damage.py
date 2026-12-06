@@ -77,12 +77,14 @@ class OpponentRoundTickDamageTests(TestCase):
         self.opponent.refresh_from_db()
         self.assertEqual(self.opponent.probing_current, 0)
 
-    def test_resistance_condition_reduces_dot_once(self) -> None:
-        """A fire-resistance condition nets once off the tick: 6 - 4 = 2."""
+    def test_resistance_condition_does_not_reduce_dot(self) -> None:
+        """A fire-resistance condition is part of the opponent's toughness (#5424), which
+        mitigates a blow's damage level; a tick is a flat amount with no level, so it lands
+        whole: 6 off 50."""
         apply_condition(self.body, self.ward)
         _apply_round_tick_damage(self.body, RoundTickResult(damage_dealt=[(self.fire, 6)]))
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 48)
+        self.assertEqual(self.opponent.health, 44)
 
     def test_multiple_damage_types_each_apply(self) -> None:
         """Every (damage_type, amount) pair in the tick lands."""

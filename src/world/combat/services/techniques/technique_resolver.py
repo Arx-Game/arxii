@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from world.checks.constants import ModifierSourceKind
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSourceKind
 from world.checks.levels import levels_to_points
 from world.checks.services import level_opposition
 from world.checks.types import ModifierContribution
@@ -31,14 +30,23 @@ from world.combat.morale import (
     tier_morale_map,
 )
 from world.combat.services.damage.soak import target_soak_of
-from world.combat.services.encounter.check_types import get_penetration_check_type
+from world.combat.services.damage_level import (
+    DamageGatherer,
+    DamageLevel,
+    ImpactRoll,
+    fire_crit_pool,
+    profile_deals_damage,
+    resolve_impact,
+    roll_impact,
+    toughness_level,
+)
 from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
-    _weapon_augmented_budget,
+    _select_equipped_weapon,
     _wear_equipped_weapon,
     effective_weapon_profile,
     splits_weapon_part,
-    weapon_damage_with_bonus,
+    weapon_damage_bonus_points,
 )
 from world.combat.services.techniques.technique_targets import (
     _resolve_condition_target,
@@ -51,7 +59,6 @@ from world.combat.types import CombatTechniqueResolution, OpponentDamageResult, 
 from world.conditions.constants import Allegiance
 from world.conditions.services import spend_contributing_conditions
 from world.fatigue.services import get_fatigue_penalty
-from world.magic.constants import EffectKind
 from world.mechanics.constants import EffectKind as MechanicsEffectKind, ManeuverEffectKey
 from world.mechanics.derived_amounts import DerivedInputs
 from world.mechanics.effect_targets import (
@@ -64,7 +71,7 @@ from world.mechanics.effect_targets import (
     technique_effect_targets,
     technique_effect_total,
 )
-from world.mechanics.level_terms import holder_level_of
+from world.mechanics.level_terms import LevelTermContext, holder_level_of
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.types import OpponentFacts
 
@@ -82,6 +89,7 @@ if TYPE_CHECKING:
     from world.conditions.types import AppliedConditionResult, RemovedConditionResult
     from world.covenants.style_fit import StyleFit
     from world.covenants.types import FiredVowEffect
+    from world.items.models import ItemInstance
     from world.magic.models import Resonance, Technique
     from world.magic.models.techniques import AbstractDamageProfile
     from world.magic.types.power_ledger import PowerLedger
@@ -250,6 +258,19 @@ class TechniqueDamageBonus:
 
 
 @dataclass(frozen=True)
+class OffenseInputs:
+    """What one cast's attack roll adds, gathered once and rolled against any target (#5424)."""
+
+    breakdown: ModifierBreakdown
+    extra_modifiers: int
+    offense_traits: tuple[ExtraTraitTerm, ...]
+    style_fit: StyleFit
+    situation_ctx: object
+    penalty: int
+    stat_override: str | int | None
+
+
+@dataclass(frozen=True)
 class CombatTechniqueResolver:
     """Resolves the inner step of a combat-cast technique. Single class
     handles both damage and condition application; behavior differences
@@ -342,8 +363,29 @@ class CombatTechniqueResolver:
         return PerkRollKind.ANY
 
     def roll_check_with_breakdown(self) -> tuple[CheckResult, ModifierBreakdown]:
-        """Roll the offense check; return it and the modifiers it was rolled with."""
-        check_fn = self.offense_check_fn or _svc.perform_check
+        """Roll the offense check; return it and the modifiers it was rolled with.
+
+        The attack roll against the focused opponent. Its modifiers are gathered once
+        (``_offense_inputs``); a cast at several targets rolls each of the others against
+        the same gathered inputs (``_attack_rolls``) and spends nothing twice.
+        """
+        result, inputs = self.attack_with_inputs()
+        return result, inputs.breakdown
+
+    def attack_with_inputs(self) -> tuple[CheckResult, OffenseInputs]:
+        """The attack roll against the focused opponent, with the inputs it was rolled with.
+
+        What a Strike reads to roll its impact with the same stat and skill terms. The
+        conditions the roll's modifiers spent are spent here, once.
+        """
+        inputs = self._offense_inputs()
+        result = self._roll_against(inputs, self.action.focused_opponent_target)
+        spend_contributing_conditions(inputs.breakdown)
+        return result, inputs
+
+    def _offense_inputs(self) -> OffenseInputs:
+        """Everything the attack roll adds, gathered once: its modifiers, skill terms, the
+        style, the situation and the fatigue penalty. No roll is made here."""
         penalty = get_fatigue_penalty(
             self.participant.character_sheet,
             self.fatigue_category,
@@ -494,62 +536,50 @@ class CombatTechniqueResolver:
             resolution=CombatRoundContext(self.participant),
             roll_kind=self._roll_kind(),
         )
-        # #2707: the first time an attack has been rolled against anything but
-        # zero. The focused opponent's level (and its aspect match on this
-        # offense check) sets the difficulty via level_opposition — a stab at
-        # a level 5 adept used to roll against a difficulty of 0 no matter who
-        # she was. No focused opponent (untargeted/ally-targeted technique)
-        # stays unopposed at 0.
-        focused = self.action.focused_opponent_target
+        return OffenseInputs(
+            breakdown=breakdown,
+            extra_modifiers=extra_modifiers,
+            offense_traits=tuple(offense_traits),
+            style_fit=style_fit,
+            situation_ctx=situation_ctx,
+            penalty=penalty,
+            stat_override=self._stat_override(character, style_fit),
+        )
+
+    def _roll_against(self, inputs: OffenseInputs, target: CombatOpponent | None) -> CheckResult:
+        """The attack roll of ``inputs`` against ``target``'s evasion.
+
+        #2707: the opponent's level (and its aspect match on this offense check) sets the
+        difficulty via level_opposition. No opponent (an untargeted or ally-targeted
+        technique) stays unopposed at 0.
+        """
+        check_fn = self.offense_check_fn or _svc.perform_check
+        character = self.participant.character_sheet.character
         target_difficulty = (
             level_opposition(
                 self.offense_check_type,
-                level=focused.level,
-                character=focused.objectdb,
+                level=target.level,
+                character=target.objectdb,
             )
-            if focused is not None
+            if target is not None
             else 0
         )
-        stat_override = self._stat_override(character, style_fit)
         # A Strike's hit roll is its own (#5026): a technique cast into it never floors it.
         ultimate_source = None if self.strike_weapon is not None else self.action.focused_action
         result = check_fn(
             character,
             self.offense_check_type,
             target_difficulty=target_difficulty,
-            extra_modifiers=extra_modifiers,
+            extra_modifiers=inputs.extra_modifiers,
             effort_level=self.action.effort_level,
-            fatigue_penalty=penalty,
-            situation_ctx=situation_ctx,
-            stat_override=stat_override,
-            extra_traits=offense_traits,
+            fatigue_penalty=inputs.penalty,
+            situation_ctx=inputs.situation_ctx,
+            stat_override=inputs.stat_override,
+            extra_traits=inputs.offense_traits,
         )
-        spend_contributing_conditions(breakdown)
         from world.magic.services.ultimates import floor_ultimate_check  # noqa: PLC0415
 
-        return floor_ultimate_check(result, ultimate_source), breakdown
-
-    def _sum_intensity_bump_pulls(self) -> int:
-        """This round's INTENSITY_BUMP pull effects that relate to this cast (#5066).
-
-        The cast is the focused technique rolled on ``offense_check_type`` with
-        ``offense_extra_traits``; ``round_pull_bonus`` keeps only the effects whose
-        threads are in that action. Nothing without a technique.
-        """
-        from world.combat.pull_helpers import round_pull_bonus  # noqa: PLC0415
-        from world.magic.types.magic_skills import CastCheck  # noqa: PLC0415
-
-        technique = self.action.focused_action
-        if technique is None:
-            return 0
-        return round_pull_bonus(
-            self.participant,
-            kind=EffectKind.INTENSITY_BUMP,
-            technique_id=technique.pk,
-            cast_check=CastCheck(
-                check_type=self.offense_check_type, extra_traits=self.offense_extra_traits
-            ),
-        )
+        return floor_ultimate_check(result, ultimate_source)
 
     def _resolved_opponent_targets(self) -> list[CombatOpponent]:
         """Return the ordered list of CombatOpponents to act on for this action.
@@ -612,30 +642,118 @@ class CombatTechniqueResolver:
         primary = self.action.focused_opponent_target
         return [primary] if primary is not None else []
 
+    def _level_context(self) -> LevelTermContext:
+        """What this cast's boost terms are read in (#5424): its technique, resonance, its
+        own check, the threads it pulled this round and whether it is a Charge."""
+        from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+        from world.magic.types.magic_skills import CastCheck  # noqa: PLC0415
+
+        participant = self.participant
+        pulls = participant.character_sheet.character.combat_pulls.active_for_encounter(
+            participant.encounter
+        )
+        threads = {thread.pk: thread for pull in pulls for thread in pull.threads.all()}
+        return LevelTermContext(
+            encounter=participant.encounter,
+            technique=self.action.focused_action,
+            cast_resonance=self.cast_resonance,
+            pulled_threads=tuple(threads.values()),
+            situation_ctx=CombatRoundContext(participant),
+            cast_check=CastCheck(
+                check_type=self.offense_check_type, extra_traits=self.offense_extra_traits
+            ),
+            charge=(
+                self.action.maneuver == CombatManeuver.CHARGE
+                and self.action.volatile_object_target_id is None
+            ),
+        )
+
+    def damage_gatherer(self, *, inputs: OffenseInputs | None) -> DamageGatherer:
+        """The cast's shared damage sources, worked out once for all its parts and targets.
+
+        ``inputs`` carries the attack roll's stat and skill terms (the style's skill
+        included), so the attacker's own level is read through the same terms the roll used.
+        An enchanted Strike's typed parts have no attack inputs: they read the technique's own
+        check.
+        """
+        return DamageGatherer.build(
+            self.participant.character_sheet,
+            self._level_context(),
+            check_type=self.offense_check_type,
+            stat_override=inputs.stat_override if inputs is not None else None,
+            extra_traits=inputs.offense_traits if inputs is not None else self.offense_extra_traits,
+        )
+
+    def impact_roll_against(
+        self,
+        inputs: OffenseInputs | None,
+        attack: CheckResult,
+        target: CombatOpponent,
+        damage_type: DamageType | None,
+    ) -> CheckResult:
+        """The impact roll of a landed attack on ``target`` (#5424): the cast's own skill
+        against the target's toughness to ``damage_type``, floored by the attack's grade.
+        It takes the same stat and skill terms as the attack roll, the style's skill
+        included, and no effort."""
+        return roll_impact(
+            self.participant.character_sheet,
+            self.offense_check_type,
+            toughness=toughness_level(
+                target, damage_type=damage_type, encounter=self.participant.encounter
+            ),
+            attack=attack,
+            stat_override=inputs.stat_override if inputs is not None else None,
+            extra_traits=inputs.offense_traits if inputs is not None else self.offense_extra_traits,
+            fatigue_penalty=inputs.penalty if inputs is not None else 0,
+            check_fn=self.offense_check_fn,
+        )
+
+    def _attack_rolls(
+        self,
+        inputs: OffenseInputs,
+        primary_roll: CheckResult,
+        targets: list[CombatOpponent],
+    ) -> dict[int, CheckResult]:
+        """One attack roll for each target, against its own evasion (#5424).
+
+        The focused target reads the roll the cast already made; every other target of an
+        area or group cast rolls on its own, against the same gathered modifiers. Nothing is
+        paid again: the cast's costs and the conditions its roll spent were settled once.
+        """
+        focused = self.action.focused_opponent_target
+        focused_id = focused.pk if focused is not None else None
+        return {
+            target.pk: (
+                primary_roll if target.pk == focused_id else self._roll_against(inputs, target)
+            )
+            for target in targets
+        }
+
     def _apply_profiles_to_target(  # noqa: PLR0913
         self,
         target: CombatOpponent,
         profiles: list[tuple[AbstractDamageProfile, int]],
         weapon: WeaponContribution | None,
         *,
-        sl: int,
-        multiplier: Decimal,
-        eff_intensity: int,
+        attack: CheckResult,
+        inputs: OffenseInputs,
+        gatherer: DamageGatherer,
+        weapon_item: ItemInstance | None,
         technique_bonus: TechniqueDamageBonus,
         amplify_percent: int = 100,
     ) -> tuple[list[OpponentDamageResult], bool]:
         """Apply each damage profile to a single target, returning results and weapon-hit flag.
 
-        Each entry pairs a profile with the flat budget bonus it carries: 0 for the
-        technique's own and its signature's profiles, the fired row's
-        ``damage_bonus`` for a vow added effect's (#4581).
+        Each entry pairs a profile with the flat bonus it carries (in points): 0 for the
+        technique's own and its signature's profiles, the fired row's ``damage_bonus`` for a
+        vow added effect's (#4581).
 
-        ``technique_bonus`` is the cast's technique-scoped damage modifiers (#4822), built
-        once per cast by ``_apply_damage``.
-
-        ``amplify_percent`` scales every amount the cast deals to this target, the weapon's
-        part included, before the target's soak and resistance come off (#4154: a blast the
-        object's own kind amplifies). 100 leaves the cast's damage as it is.
+        The attack roll against this target (``attack``) gates each profile by its minimum
+        success level. A target that is hit gets one impact roll against its toughness to the
+        first profile's damage type (#5424); every part then reads its damage inside its damage
+        level's range, with its own mitigation. ``amplify_percent`` scales every amount the cast
+        deals to this target, the weapon's part included (#4154: a blast the object's own kind
+        amplifies). 100 leaves the cast's damage as it is.
 
         Skips profiles that deal zero damage and aborts early if the target is
         defeated mid-loop (can happen when a preceding profile triggers a kill).
@@ -645,40 +763,47 @@ class CombatTechniqueResolver:
         # What the target carries is read before its first profile lands (#4823), so a
         # condition one profile consumes does not change the next profile's bonus.
         technique_bonus.read_opponent(target.objectdb)
+        sl = attack.success_level or 0
+        hits = [
+            (profile, bonus)
+            for profile, bonus in profiles
+            if sl >= profile.minimum_success_level and profile_deals_damage(profile)
+        ]
+        if not hits:
+            return results, False
+        lead_type = _profile_hit_type(hits[0][0], weapon)
+        impact = ImpactRoll.of(self.impact_roll_against(inputs, attack, target, lead_type))
         # The weapon's part is dealt once per target (#5026): never once per typed weapon
         # profile, and not at all when an untyped weapon profile already folds it in.
         weapon_part_due = not any(
-            profile.uses_equipped_weapon and profile.damage_type is None for profile, _ in profiles
+            profile.uses_equipped_weapon and profile.damage_type is None for profile, _ in hits
         )
-        for profile, budget_bonus in profiles:
-            if (
-                weapon is not None
-                and weapon_part_due
-                and sl >= profile.minimum_success_level
-                and splits_weapon_part(profile, weapon)
-            ):
+        for profile, budget_bonus in hits:
+            if weapon is not None and weapon_part_due and splits_weapon_part(profile, weapon):
                 weapon_part_due = False
                 # A typed weapon profile deals the weapon's damage as the weapon's own type,
-                # its own part apart (#5026): each meets the soak and resistance for its type.
+                # its own part apart (#5026): each meets the toughness for its type.
                 weapon_result = self._apply_weapon_part(
-                    target, profile, weapon, multiplier, amplify_percent
+                    target,
+                    profile,
+                    weapon,
+                    impact=impact,
+                    gatherer=gatherer,
+                    weapon_item=weapon_item,
+                    amplify_percent=amplify_percent,
                 )
                 if weapon_result is not None:
                     results.append(weapon_result)
                     weapon_landed = True
-            # The soak (#4892) is read per profile: it is what stands against this hit, and a
-            # duelist's armor an earlier profile broke no longer counts. It is the soak for
-            # this profile's own damage type (#5026).
             scaled, profile_damage_type = self._profile_damage(
                 profile,
                 weapon,
                 target,
-                sl=sl,
-                multiplier=multiplier,
-                eff_intensity=eff_intensity,
+                impact=impact,
+                gatherer=gatherer,
+                weapon_item=weapon_item,
                 budget_bonus=budget_bonus,
                 technique_bonus=technique_bonus,
-                target_soak=target_soak_of(target, _profile_hit_type(profile, weapon)),
             )
             scaled = _amplified(scaled, amplify_percent)
             if scaled <= 0:
@@ -691,41 +816,58 @@ class CombatTechniqueResolver:
                     target,
                     scaled,
                     damage_type=profile_damage_type,
-                    ignores_soak=profile.ignores_soak,
-                    resistance_shift=profile.resistance_shift,
                     source_sheet=self.participant.character_sheet,
-                    # #2643: the profile IS in hand here — the cleanest seam to thread
-                    # execute from (mirrors how damage_intensity_multiplier reaches
-                    # compute_damage_budget above, in _profile_damage).
+                    # #2643: the profile IS in hand here, the cleanest seam to thread
+                    # execute from.
                     execute_missing_health_multiplier=profile.execute_missing_health_multiplier,
                 )
             )
             weapon_landed = weapon_landed or (profile.uses_equipped_weapon and weapon is not None)
+        if results:
+            self._fire_crit_pools(attack, target, weapon_item)
         return results, weapon_landed
 
-    def _apply_weapon_part(
+    def _fire_crit_pools(
+        self, attack: CheckResult, target: CombatOpponent, weapon_item: ItemInstance | None
+    ) -> None:
+        """A critical attack fires its weapon's crit pool and its technique's (#5424)."""
+        if (attack.success_level or 0) < CRITICAL_SUCCESS_TIER_MIN_LEVEL:
+            return
+        sheet = self.participant.character_sheet
+        if weapon_item is not None:
+            fire_crit_pool(sheet, weapon_item.template.crit_pool, target)
+        technique = self.action.focused_action
+        if technique is not None:
+            fire_crit_pool(sheet, technique.crit_pool, target)
+
+    def _apply_weapon_part(  # noqa: PLR0913
         self,
         target: CombatOpponent,
         profile: AbstractDamageProfile,
         weapon: WeaponContribution,
-        multiplier: Decimal,
+        *,
+        impact: ImpactRoll,
+        gatherer: DamageGatherer,
+        weapon_item: ItemInstance | None,
         amplify_percent: int = 100,
     ) -> OpponentDamageResult | None:
         """Deal the equipped weapon's part of a typed weapon profile (#5026): the weapon's
-        damage and the weapon-damage bonus, scaled by the cast's success multiplier, as the
-        weapon's own type. None when it comes to nothing or the target is already down."""
+        level and the weapon-damage bonus on the attacker's own level, as the weapon's own
+        type. None when it comes to nothing or the target is already down."""
         from world.conditions.services import (  # noqa: PLC0415
             resolved_damage_type,
             scaled_outgoing_damage,
         )
 
         weapon_type = resolved_damage_type(weapon.damage_type)
+        level = gatherer.level(
+            weapon=weapon_item,
+            modifier_points=weapon_damage_bonus_points(self.participant.character_sheet),
+        )
         amount = _amplified(
             scaled_outgoing_damage(
                 self.participant.character_sheet.character,
-                int(
-                    weapon_damage_with_bonus(weapon, self.participant.character_sheet) * multiplier
-                ),
+                self._mitigated(level, impact, target, weapon_type),
                 weapon_type,
             ),
             amplify_percent,
@@ -739,10 +881,26 @@ class CombatTechniqueResolver:
             target,
             amount,
             damage_type=weapon_type,
-            ignores_soak=profile.ignores_soak,
             source_sheet=self.participant.character_sheet,
             execute_missing_health_multiplier=profile.execute_missing_health_multiplier,
         )
+
+    def _mitigated(
+        self,
+        level: DamageLevel,
+        impact: ImpactRoll,
+        target: CombatOpponent,
+        damage_type: DamageType | None,
+    ) -> int:
+        """The damage of a part at ``level``: read from its range at the impact roll's grade,
+        less what ``target``'s toughness to ``damage_type`` mitigates (#5424)."""
+        return resolve_impact(
+            level,
+            impact=impact,
+            toughness=toughness_level(
+                target, damage_type=damage_type, encounter=self.participant.encounter
+            ),
+        ).damage
 
     def _effective_damage_profiles(self) -> list[AbstractDamageProfile]:
         """Collect resolved technique and active signature rows for this cast."""
@@ -766,44 +924,34 @@ class CombatTechniqueResolver:
 
     def _apply_damage(
         self,
-        check_result: CheckResult,
         *,
-        eff_intensity: int,
+        attacks: dict[int, CheckResult],
+        targets: list[CombatOpponent],
+        inputs: OffenseInputs,
         profiles: list[tuple[AbstractDamageProfile, int]] | None = None,
+        check_result: CheckResult | None = None,
     ) -> list[OpponentDamageResult]:
         """Iterate technique.damage_profiles against all resolved opponent targets.
 
-        For AREA / FILTERED_GROUP techniques every opponent in the join table is
-        attacked separately with the same profile contest (per-target soak /
-        resistance applies independently).  SINGLE / SELF techniques are unchanged
-        — only ``focused_opponent_target`` is used.
+        Each target was rolled against on its own (``attacks``, keyed by opponent pk): a
+        target the attack misses takes nothing, and one it lands on gets its own impact roll
+        and damage (#5424). SINGLE / SELF techniques are unchanged: only
+        ``focused_opponent_target`` is used.
 
         Combines the technique's own profiles with the damage profiles of the active
-        thread perks on its thread, if any (#1728, #4458) — both are
-        ``AbstractDamageProfile`` subclasses, so weapon-augment, SL-multiplier,
-        property-bonus, and multi-target all apply uniformly to both.
-
-        ``profiles`` includes the fired vow added effects' damage profiles, each with
-        its row's ``damage_bonus`` (``vow_damage_profiles``, #4581). They follow
-        the technique's and the perks' profiles (which carry no bonus) through
-        the same per-target loop, so a technique with no damage of its own still
-        deals a vow's.
+        thread perks on its thread, if any (#1728, #4458), and the fired vow added effects'
+        profiles, each with its row's ``damage_bonus`` (``vow_damage_profiles``, #4581).
 
         Per opponent:
         - skip if DEFEATED (checked fresh after each preceding write)
-        - for each damage profile: compute budget, apply SL multiplier, call
-          apply_damage_to_opponent (subtracts soak + resistance)
+        - for each damage profile: build its damage level, read its range, take mitigation
+          off, call apply_damage_to_opponent
 
-        Returns one OpponentDamageResult per successfully applied profile×target
+        Returns one OpponentDamageResult per successfully applied profile x target
         combination.
         """
-        from world.conditions.services import get_damage_multiplier  # noqa: PLC0415
-
         if self.action.volatile_object_target_id is not None:
-            return self._set_off_volatile_object(
-                check_result, eff_intensity=eff_intensity, profiles=profiles
-            )
-        targets = self._resolved_opponent_targets()
+            return self._set_off_volatile_object(check_result, inputs=inputs, profiles=profiles)
         if not targets:
             return []
         attacker = self.participant.character_sheet.character
@@ -812,11 +960,8 @@ class CombatTechniqueResolver:
         if not profiles:
             return []
 
-        sl = check_result.success_level
-        multiplier = get_damage_multiplier(sl)
-        if multiplier <= 0:
-            return []
-        weapon, technique_bonus = self._cast_damage_inputs()
+        weapon, weapon_item, technique_bonus = self._cast_damage_inputs()
+        gatherer = self.damage_gatherer(inputs=inputs)
         any_weapon_landed = False
 
         results: list[OpponentDamageResult] = []
@@ -828,9 +973,10 @@ class CombatTechniqueResolver:
                 target,
                 profiles,
                 weapon,
-                sl=sl,
-                multiplier=multiplier,
-                eff_intensity=eff_intensity,
+                attack=attacks[target.pk],
+                inputs=inputs,
+                gatherer=gatherer,
+                weapon_item=weapon_item,
                 technique_bonus=technique_bonus,
             )
             results.extend(target_results)
@@ -840,13 +986,17 @@ class CombatTechniqueResolver:
             _wear_equipped_weapon(attacker)
         return results
 
-    def _cast_damage_inputs(self) -> tuple[WeaponContribution | None, TechniqueDamageBonus]:
-        """What every target of this cast is hit with besides the success-level multiplier:
-        the attacker's equipped weapon, and the cast's technique-scoped damage modifiers
-        (#4822), worked out once per damage type however many profiles and opponents the cast
-        has."""
+    def _cast_damage_inputs(
+        self,
+    ) -> tuple[WeaponContribution | None, ItemInstance | None, TechniqueDamageBonus]:
+        """What every target of this cast is hit with besides the attacker's own level: the
+        attacker's equipped weapon (its contribution and the item), and the cast's
+        technique-scoped damage modifiers (#4822), worked out once per damage type however
+        many profiles and opponents the cast has."""
+        character = self.participant.character_sheet.character
         return (
-            effective_weapon_profile(self.participant.character_sheet.character),
+            effective_weapon_profile(character),
+            _select_equipped_weapon(character),
             TechniqueDamageBonus.for_cast(
                 self.participant.character_sheet,
                 self.action.focused_action,
@@ -858,7 +1008,7 @@ class CombatTechniqueResolver:
         self,
         check_result: CheckResult,
         *,
-        eff_intensity: int,
+        inputs: OffenseInputs,
         profiles: list[tuple[AbstractDamageProfile, int]] | None,
     ) -> list[OpponentDamageResult]:
         """A cast aimed at a volatile object sets it off when the cast succeeds (#4154).
@@ -866,11 +1016,11 @@ class CombatTechniqueResolver:
         The shared detonation service catches the enemies at the object's spot, applies the
         pool tier's non-damage effects and spends the object. The damage each caught enemy
         takes is this cast's own, worked out by the cast's own profile path for that enemy
-        (same budget, target property bonus and success-level multiplier; a technique that
-        uses the equipped weapon is a strike and is refused before it can aim at an object,
-        so no weapon part ever reaches here) and
+        (the cast's roll is the attack on each, then each enemy's own impact roll, damage
+        level and mitigation; a technique that uses the equipped weapon is a strike and is
+        refused before it can aim at an object, so no weapon part ever reaches here) and
         multiplied by the object kind's ``amplify_percent``, then dealt through
-        ``apply_damage_to_opponent`` so the enemy's soak and resistance apply. The charge
+        ``apply_damage_to_opponent``. The charge
         bonus never applies: a cast at an object is never a charge. A failed cast sets
         nothing off and the object stays; an object already spent this round (an earlier
         cast, or the guardian redirect, went first) leaves a cast with no target.
@@ -888,7 +1038,6 @@ class CombatTechniqueResolver:
         from world.combat.services.techniques.cast_audience import (  # noqa: PLC0415
             _resolve_combat_cast_audience,
         )
-        from world.conditions.services import get_damage_multiplier  # noqa: PLC0415
         from world.magic.services.technique_personalization import (  # noqa: PLC0415
             technique_display_name,
         )
@@ -910,21 +1059,22 @@ class CombatTechniqueResolver:
             return []
         if profiles is None:
             profiles = [(profile, 0) for profile in self._effective_damage_profiles()]
-        multiplier = get_damage_multiplier(sl)
-        _weapon, technique_bonus = self._cast_damage_inputs()
+        _weapon, _weapon_item, technique_bonus = self._cast_damage_inputs()
+        gatherer = self.damage_gatherer(inputs=inputs)
         amplify_percent = obj_property.property.detonation.amplify_percent
 
         def cast_damage(opponent: CombatOpponent) -> list[OpponentDamageResult]:
             opponent.refresh_from_db()
-            if opponent.status == OpponentStatus.DEFEATED or multiplier <= 0 or not profiles:
+            if opponent.status == OpponentStatus.DEFEATED or not profiles:
                 return []
             results, _landed = self._apply_profiles_to_target(
                 opponent,
                 profiles,
                 None,
-                sl=sl,
-                multiplier=multiplier,
-                eff_intensity=eff_intensity,
+                attack=check_result,
+                inputs=inputs,
+                gatherer=gatherer,
+                weapon_item=None,
                 technique_bonus=technique_bonus,
                 amplify_percent=amplify_percent,
             )
@@ -953,37 +1103,33 @@ class CombatTechniqueResolver:
         weapon: WeaponContribution | None,
         target: CombatOpponent,
         *,
-        sl: int,
-        multiplier: Decimal,
-        eff_intensity: int,
+        impact: ImpactRoll,
+        gatherer: DamageGatherer,
+        weapon_item: ItemInstance | None,
         budget_bonus: int = 0,
         technique_bonus: TechniqueDamageBonus,
-        target_soak: int = 0,
+        joined_type: DamageType | None = None,
     ) -> tuple[int, DamageType | None]:
-        """Scaled damage + effective damage_type for one profile (0 if it skips).
+        """Damage + effective damage_type for one profile (0 if it deals nothing).
 
-        Returns ``(0, None)`` when the profile's minimum_success_level exceeds
-        ``sl``; otherwise folds the equipped weapon's contribution, a CHARGE
-        maneuver's Charge damage effect (#1843, #4783; the base doubled for a LANCE),
-        the caster's modifiers on this technique's damage (#4822), and the target's
-        Property-driven damage bonus (#1793) into the formula budget, then applies the
-        success-level multiplier and the attacker's
-        condition damage-dealt percent for the profile's type (#4742). Budget
-        is floored at 0 after the (possibly negative) property bonus, and the
-        result at 0 after the (possibly negative) percent.
+        The profile's damage level is the attacker's own level, its technique's size
+        (``damage_size``), the equipped weapon's level when the profile uses it with no type
+        of its own, and every boost (#5424). The points its modifiers add join as one level:
+        a CHARGE maneuver's Charge damage (#1843, #4783; the base doubled for a LANCE), the
+        caster's modifiers on this technique's damage (#4822), the target's Property-driven
+        damage bonus (#1793) and the fired vow effect's ``budget_bonus`` (#4581).
 
-        ``budget_bonus`` is a flat amount added to the budget right after the
-        weapon augment, before the CHARGE and property bonuses and the floor: a
-        vow added effect's thread-level ``damage_bonus`` (#4581). Default 0.
+        The damage is read from the level's range at the impact roll's grade, less the
+        target's toughness mitigation, then scaled by the attacker's condition damage-dealt
+        percent for the profile's type (#4742).
 
-        ``technique_bonus`` is the cast's modifiers on this technique's damage (#4822), built once
-        per cast by ``_apply_damage``. A modifier counts when every scope it sets matches the
-        cast and this profile's resolved damage type, once per profile, so a technique with two
-        profiles gains it twice.
+        ``technique_bonus`` is the cast's modifiers on this technique's damage (#4822), built
+        once per cast. A modifier counts when every scope it sets matches the cast and this
+        profile's resolved damage type, once per profile.
 
-        ``target_soak`` is ``target``'s soak (``target_soak_of``, #4892), read before each
-        profile by ``_apply_profiles_to_target``: a modifier with the target's soak input reads
-        it, in the technique's damage and in a Charge's.
+        ``joined_type`` is the weapon's damage type for an enchanted Strike's untyped weapon
+        profile (#5026): the weapon's part is dealt by the Strike itself, so no weapon is
+        passed, but this part still meets the toughness to the weapon's type.
         """
         from world.conditions.services import (  # noqa: PLC0415
             resolved_damage_type,
@@ -991,16 +1137,20 @@ class CombatTechniqueResolver:
         )
         from world.mechanics.services import property_damage_bonus  # noqa: PLC0415
 
-        if sl < profile.minimum_success_level:
-            return 0, None
-        budget = profile.compute_damage_budget(
-            effective_power=eff_intensity,
-            success_level=sl,
+        joins_weapon = (
+            profile.uses_equipped_weapon and weapon is not None and profile.damage_type is None
         )
-        budget, profile_damage_type = _weapon_augmented_budget(
-            profile, budget, weapon, self.participant.character_sheet
-        )
-        budget += budget_bonus
+        if joins_weapon:
+            part_type = weapon.damage_type
+        elif profile.uses_equipped_weapon and profile.damage_type is None:
+            part_type = joined_type
+        else:
+            part_type = profile.damage_type
+        damage_type = resolved_damage_type(part_type)
+        # The soak input of a damage modifier (#4892) is the target's own soak against this
+        # type: only a modifier can still read it, nothing subtracts it any more.
+        target_soak = target_soak_of(target, damage_type)
+        points = budget_bonus
         # A cast at a volatile object is never a charge (#4154), whatever the row's maneuver.
         if (
             self.action.maneuver == CombatManeuver.CHARGE
@@ -1009,31 +1159,30 @@ class CombatTechniqueResolver:
             from world.items.constants import GearArchetype  # noqa: PLC0415
 
             character = self.participant.character_sheet.character
-            budget += _charge_effect(
+            points += _charge_effect(
                 self.participant.character_sheet,
                 ManeuverEffectKey.CHARGE_DAMAGE,
                 lance=_equipped_weapon_archetype(character) == GearArchetype.LANCE,
                 kind_wide=False,
                 inputs=DerivedInputs(target_soak=target_soak),
             )
-        # Untyped damage is Physical (#4742), for the bonus below and the attacker's
-        # own damage-dealt rows (a smoke form's Physical -75 leaves Fire untouched).
-        profile_damage_type = resolved_damage_type(profile_damage_type)
-        technique_total = technique_bonus.for_type(
-            profile_damage_type.pk if profile_damage_type is not None else None,
-            target.objectdb,
-            target_soak,
-        )
-        budget = max(
-            0,
-            budget + technique_total + property_damage_bonus(target.objectdb, profile_damage_type),
+        if joins_weapon:
+            points += weapon_damage_bonus_points(self.participant.character_sheet)
+        points += technique_bonus.for_type(
+            damage_type.pk if damage_type is not None else None, target.objectdb, target_soak
+        ) + property_damage_bonus(target.objectdb, damage_type)
+        level = gatherer.level(
+            technique=self.action.focused_action,
+            profile=profile,
+            weapon=weapon_item if joins_weapon else None,
+            modifier_points=points,
         )
         scaled = scaled_outgoing_damage(
             self.participant.character_sheet.character,
-            int(budget * multiplier),
-            profile_damage_type,
+            self._mitigated(level, impact, target, damage_type),
+            damage_type,
         )
-        return scaled, profile_damage_type
+        return scaled, damage_type
 
     def _apply_conditions(
         self,
@@ -1235,100 +1384,6 @@ class CombatTechniqueResolver:
                 shifts.append(SpectacleShift(opponent.pk, before.value, after.value))
         return shifts
 
-    def _apply_penetration(self, combat_ledger: PowerLedger) -> tuple[PowerLedger, bool]:
-        """Run the penetration-vs-resistance contest (#639) against the ward.
-
-        The penetration difficulty is the focused opponent's
-        ``barrier_strength`` (the ward ONLY — damage-type resistance is soaked
-        once downstream in ``apply_damage_to_opponent``; never consumed here).
-
-        Caster-side modifiers flow through ``collect_check_modifiers`` (the
-        same seam as the offense check), so condition/equipment and
-        check-scoped CharacterModifier sources all apply (#767).
-
-        Returns ``(ledger, bounced)``:
-
-        - No focused opponent / no barrier (None or 0) → UNOPPOSED: returns
-          the ledger unchanged and ``bounced=False``, rolls NO check, adds NO
-          entry. Inert for every existing combat path (those targets carry no
-          barrier) — a zero-power unwarded cast still flows to its base_damage.
-        - factor == 0 → bounce: a PENETRATION ``set 0`` entry and
-          ``bounced=True`` (the caller short-circuits damage/conditions).
-        - pct == 0 (factor 1.00, clean penetration) → a PENETRATION ``set``
-          entry with the unchanged total and ``bounced=False``. Power is
-          unmodified, but the entry lets narration distinguish a
-          warded-but-cleanly-penetrated cast from an unwarded one.
-        - pct != 0 (partial or overpenetration) → a PENETRATION ``multiply``
-          entry by ``(factor - 1) * 100`` pct and ``bounced=False``.
-        """
-        from world.conditions.services import get_penetration_factor  # noqa: PLC0415
-        from world.magic.constants import PowerStage  # noqa: PLC0415
-        from world.magic.types.power_ledger import PowerLedgerBuilder  # noqa: PLC0415
-
-        target = self.action.focused_opponent_target
-        ward = (target.barrier_strength or 0) if target is not None else 0
-        if ward <= 0:
-            return combat_ledger, False
-
-        caster = self.participant.character_sheet.character
-        pen_check_type = get_penetration_check_type()
-        # The penetration roll keeps its own check type and adds only the cast's skill
-        # terms (the technique skill), the same terms the offense roll carries.
-        pen_extra_traits = self.offense_extra_traits
-        # Mirror _roll_check: route through the shared modifier seam so the
-        # penetration contest honors condition / rollmod / equipment
-        # and CHARACTER (#767, e.g. "+penetration vs warded foes") sources.
-        # Effort and pull bonuses stay offense-only, exactly as #639 decided.
-        pen_breakdown = _svc.collect_check_modifiers(
-            self.participant.character_sheet,
-            pen_check_type,
-            scene=self.participant.encounter.scene,
-            extra_traits=pen_extra_traits,
-        )
-        # #2536 Task 5 review fix: thread the same live round context the
-        # offense check gets (_roll_check) — same class, same self.participant,
-        # same target resolution. A future CHECK_BONUS perk scoped to the
-        # penetration CheckType must not silently never fire just because this
-        # sibling roll skipped the seam every other combat check now honors.
-        from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-        from world.covenants.perks.context import SituationContext  # noqa: PLC0415
-
-        situation_ctx = SituationContext(
-            holder=self.participant.character_sheet,
-            subject=self.participant.character_sheet,
-            target=_resolve_primary_target_sheet(self.action),
-            resolution=CombatRoundContext(self.participant),
-        )
-        # #2707 decision 6: additive on top of the authored ward -- the level
-        # term never replaces barrier_strength. A warded high-level mage is
-        # harder to penetrate than a warded low-level one with the identical ward.
-        pen_result = _svc.perform_check(
-            caster,
-            pen_check_type,
-            target_difficulty=ward
-            + level_opposition(pen_check_type, level=target.level, character=target.objectdb),
-            extra_modifiers=pen_breakdown.extra_modifiers_total,
-            situation_ctx=situation_ctx,
-            extra_traits=pen_extra_traits,
-        )
-        spend_contributing_conditions(pen_breakdown)
-        factor = get_penetration_factor(pen_result.success_level)
-        builder = PowerLedgerBuilder.from_ledger(combat_ledger)
-        if factor == 0:
-            return builder.set_value(PowerStage.PENETRATION, "ward (bounced)", 0).build(), True
-        pct = round((float(factor) - 1.0) * 100)
-        if pct == 0:
-            # Clean full penetration: record the event without changing power so
-            # narration can distinguish a warded-but-cleanly-penetrated cast from
-            # an unwarded one (which records NO entry at all).
-            return (
-                builder.set_value(
-                    PowerStage.PENETRATION, "ward (penetrated)", combat_ledger.total
-                ).build(),
-                False,
-            )
-        return builder.multiply(PowerStage.PENETRATION, "ward", pct).build(), False
-
     def _fired_vow_effects(self, check_result: CheckResult) -> list[FiredVowEffect]:
         """The covenant vow added effects riding this cast (#4581).
 
@@ -1362,64 +1417,42 @@ class CombatTechniqueResolver:
     ) -> CombatTechniqueResolution:
         """Resolve the combat technique inner step.
 
-        ``power`` is injected by ``use_technique`` after the PRE_CAST envelope
-        (it equals stats.intensity including identity modifiers, and may have
-        been further modified by a pre-cast MODIFY_PAYLOAD hook).  INTENSITY_BUMP
-        pull bonuses from the current round are added on top inside this method
-        so the final effective intensity = power + pull intensity bumps.
+        ``power`` is injected by ``use_technique`` after the PRE_CAST envelope (it equals
+        stats.intensity including identity modifiers, and may have been further modified by a
+        pre-cast MODIFY_PAYLOAD hook). ``ledger`` is the per-cast :class:`PowerLedger` carrying
+        all stages up to and including the environment power-shift; its ``total`` is the
+        intensity the cast's conditions and morale are read at. A pull's boost is a level term
+        on the rolls and on damage (#5424), never a second addition to this intensity.
 
-        ``ledger`` is the per-cast :class:`PowerLedger` carrying all stages up
-        to and including the environment power-shift.  The resolver appends a
-        ``COMBAT_PULL`` stage for the INTENSITY_BUMP bonuses sourced from active
-        :class:`~world.combat.models.CombatPull` rows and builds a per-target
-        ledger whose ``total`` equals the final effective intensity forwarded to
-        damage and condition resolution.
+        Order (#5424): the attack roll against each target's evasion, then for each target it
+        lands on one impact roll against that target's toughness and a damage level read from
+        the staff-set range, less the target's mitigation.
         """
-        from world.magic.constants import PowerStage  # noqa: PLC0415
-        from world.magic.types.power_ledger import PowerLedgerBuilder  # noqa: PLC0415
-
-        pull_bonus = self._sum_intensity_bump_pulls()
-        combat_ledger = (
-            PowerLedgerBuilder.from_ledger(ledger)
-            .add(PowerStage.COMBAT_PULL, "combat pulls", pull_bonus)
-            .build()
-        )
-        check_result = self._roll_check()
-
-        # Penetration-vs-resistance contest (#639): if the focused target has a
-        # ward (barrier_strength > 0), the caster rolls a penetration check
-        # against the ward and the resulting factor SCALES power before it
-        # enters the unchanged damage/condition path. Unwarded targets are
-        # unopposed — no check, no ledger entry, behavior identical to pre-#639.
         from world.covenants.added_effects import (  # noqa: PLC0415
             record_vow_effect_firings,
             vow_damage_profiles,
         )
 
+        # The attack roll, once for the cast and once for each further target it reaches
+        # (#5424): each is against that target's own evasion. The cast's costs and the
+        # conditions its roll spent were settled once, by the first roll.
+        inputs = self._offense_inputs()
+        check_result = self._roll_against(inputs, self.action.focused_opponent_target)
+        spend_contributing_conditions(inputs.breakdown)
+        targets = self._resolved_opponent_targets()
+        attacks = self._attack_rolls(inputs, check_result, targets)
+        eff_intensity = ledger.total
+
         fired = self._fired_vow_effects(check_result)
         profiles = [(profile, 0) for profile in self._effective_damage_profiles()]
         profiles.extend(vow_damage_profiles(fired))
-        bounced = False
-        if not any(profile.bypasses_wards for profile, _ in profiles):
-            combat_ledger, bounced = self._apply_penetration(combat_ledger)
-        eff_intensity = combat_ledger.total
-
-        if bounced:
-            # Bounced off the ward: no damage, no conditions. The returned
-            # ledger still records the bounce so narration can pose it. (A
-            # legitimately zero-power UNWARDED cast does NOT take this path —
-            # it still flows to base_damage downstream.)
-            return CombatTechniqueResolution(
-                check_result=check_result,
-                damage_results=[],
-                applied_conditions=[],
-                pull_flat_bonus=self.pull_flat_bonus,
-                scaled_damage=0,
-                power_ledger=combat_ledger,
-            )
 
         damage_results = self._apply_damage(
-            check_result, eff_intensity=eff_intensity, profiles=profiles
+            attacks=attacks,
+            targets=targets,
+            inputs=inputs,
+            profiles=profiles,
+            check_result=check_result,
         )
         applied_conditions, removed_conditions = self._apply_conditions(
             check_result, eff_intensity=eff_intensity, fired_vow_effects=fired
@@ -1446,7 +1479,7 @@ class CombatTechniqueResolver:
             applied_conditions=applied_conditions,
             pull_flat_bonus=self.pull_flat_bonus,
             scaled_damage=sum(r.damage_dealt for r in damage_results),
-            power_ledger=combat_ledger,
+            power_ledger=ledger,
             removed_conditions=removed_conditions,
             morale_shifts=morale_shifts,
         )

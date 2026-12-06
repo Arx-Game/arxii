@@ -363,14 +363,17 @@ def resolve_npc_attack(
     multiplier = _damage_multiplier_for_success(result.success_level)
     if covered is not None and moved_out:
         multiplier = 0.0  # she left the covered place before it landed
-    # damage_multiplier is a Decimal field (authored per-opponent scaling);
-    # damage_scale (#2637, the wind-up downgrade ladder) is a plain float —
-    # apply them in two steps so Decimal never multiplies directly against a
-    # float (TypeError).
-    base_damage = int(
-        opponent_action.threat_entry.base_damage * opponent_action.opponent.damage_multiplier
+    # The blow is the opponent's level and the attack's own strength, read in its damage
+    # range and reduced by the defender's toughness (#5424). The opponent's damage multiplier
+    # and the wind-up ladder's scale apply inside (``npc_blow_damage``).
+    from world.combat.services.damage_level import npc_blow_damage  # noqa: PLC0415
+
+    base_damage = npc_blow_damage(
+        opponent_action.opponent,
+        opponent_action.threat_entry,
+        participant.character_sheet,
+        damage_scale=opponent_action.damage_scale,
     )
-    base_damage = int(base_damage * opponent_action.damage_scale)
     # The attacker's own damage-dealt rows (#4742): a smoke-form NPC's steel barely lands.
     from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
 

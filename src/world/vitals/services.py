@@ -2420,8 +2420,9 @@ def _apply_round_tick_damage_to_opponent(
 
     An NPC opponent's health lives on the CombatOpponent row (it may have a sheet, but
     hits and defeat read the row). Each (damage_type, amount) goes through
-    ``apply_damage_to_opponent``, which nets the damage-type resistance exactly once
-    and handles defeat. Like PC DoT, the tick skips armor soak (``bypass_soak``), the
+    ``apply_damage_to_opponent``, which handles defeat. The amount is flat, with no damage
+    level for the opponent's toughness to mitigate (#5424), so it lands whole. Like PC DoT,
+    the tick skips armor soak (``bypass_soak``), the
     DAMAGE_PRE_APPLY band (``bypass_pre_apply``) and condition-damage interactions
     (``skip_condition_interactions``): it is not a blow to intercept, and the PC tick
     runs none either.

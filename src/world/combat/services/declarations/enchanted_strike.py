@@ -16,9 +16,10 @@ unopposed, and nothing else: no intensity, bond, wind, effort, fatigue, style or
 compulsion term, which all belong to the hit roll. Its power and success level set every
 addition through the formulas techniques already use: the to-hit line
 (``Technique.strike_to_hit_size`` valued from the to-hit lane at the cast's level) and each
-typed damage part (its profile's own budget, the technique roll's damage multiplier, the
-technique-scoped damage modifiers). The **hit roll** is the Strike's own, unchanged, plus
-that one labelled line.
+typed damage part (a damage level of the caster's own level, the profile's size and the
+technique-scoped damage modifiers, read at the Strike's impact roll and mitigated by the
+target's toughness, #5424). The **hit roll** is the Strike's own, unchanged, plus that one
+labelled line.
 
 A failed technique roll still pays; the additions that need a success do not appear, and
 the Strike goes on as a plain Strike.
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType
     from world.checks.types import CheckResult, RollSnapshot
     from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+    from world.combat.services.damage_level import ImpactRoll
     from world.combat.services.declarations.strike import StrikeLanding, StrikeRoll
     from world.combat.services.techniques.technique_resolver import (
         CombatTechniqueResolver,
@@ -57,8 +59,8 @@ class TypedPart:
     """One damage part an enchantment adds to a landed Strike (#5026).
 
     ``damage_type`` None means the part joins the weapon's (an untyped weapon profile).
-    ``profile`` carries the authored per-hit controls (soak piercing, resistance shift,
-    execute) the part is applied with, as the profile's own hit in a cast would be.
+    ``profile`` carries the authored per-hit controls (execute) the part is applied with, as
+    the profile's own hit in a cast would be.
     """
 
     amount: int
@@ -81,7 +83,6 @@ class StrikeEnchantment:
     technique_bonus: TechniqueDamageBonus
     profiles: list[tuple[AbstractDamageProfile, int]]
     eff_intensity: int
-    bounced: bool
     # Set once the cast has settled, for the technique roll's row.
     anima_cost: int = 0
     added_types: list[str] = field(default_factory=list)
@@ -101,41 +102,38 @@ class StrikeEnchantment:
         )
 
     def typed_parts(
-        self, target: CombatOpponent, weapon_type: DamageType | None
+        self, target: CombatOpponent, weapon_type: DamageType | None, impact: ImpactRoll
     ) -> list[TypedPart]:
         """Each damage part the enchantment adds to a landed Strike on ``target``.
 
         One ``(amount, damage type)`` per profile that reaches its minimum success level
-        on the technique roll: its own budget at the technique roll's power and success
-        level, scaled by the technique roll's damage multiplier, with the technique-scoped
-        damage modifiers added once, as a technique's own damage adds them. A profile with
-        no damage type of its own that uses the weapon joins the weapon's part, so its type
-        comes back as None. Nothing after a ward bounced the cast.
+        on the technique roll: a damage level of the caster's own level (on the technique's
+        check), the profile's size and every boost, with the technique-scoped damage modifiers
+        added once, as a technique's own damage adds them. It is read inside its range at the
+        Strike's impact roll (``impact``) and mitigated by the target's toughness to its type.
+        A profile with no damage type of its own that uses the weapon joins the weapon's part,
+        so its type comes back as None.
         """
-        from world.combat.services.damage.soak import target_soak_of  # noqa: PLC0415
-        from world.conditions.services import get_damage_multiplier  # noqa: PLC0415
+        from world.combat.services.damage_level import profile_deals_damage  # noqa: PLC0415
 
-        if self.bounced:
-            return []
         success_level = self.roll.success_level
-        multiplier = get_damage_multiplier(success_level)
-        if multiplier <= 0:
-            return []
         self.technique_bonus.read_opponent(target.objectdb)
+        gatherer = self.resolver.damage_gatherer(inputs=None)
         parts: list[TypedPart] = []
         for profile, budget_bonus in self.profiles:
+            if success_level < profile.minimum_success_level or not profile_deals_damage(profile):
+                continue
             joins_weapon = profile.damage_type is None and profile.uses_equipped_weapon
-            hit_type = weapon_type if joins_weapon else profile.damage_type
             amount, part_type = self.resolver._profile_damage(  # noqa: SLF001 - one damage formula
                 profile,
                 None,
                 target,
-                sl=success_level,
-                multiplier=multiplier,
-                eff_intensity=self.eff_intensity,
+                impact=impact,
+                gatherer=gatherer,
+                weapon_item=None,
                 budget_bonus=budget_bonus,
                 technique_bonus=self.technique_bonus,
-                target_soak=target_soak_of(target, hit_type),
+                joined_type=weapon_type,
             )
             if amount <= 0:
                 continue
@@ -188,8 +186,6 @@ class StrikeEnchantment:
             for word in self.added_types
         )
         outcome = self.roll.outcome_name
-        if self.bounced:
-            return f"{outcome}: stopped by a ward"
         return f"{outcome}: {', '.join(added)}" if added else f"{outcome}: nothing added"
 
 
@@ -307,8 +303,6 @@ class EnchantedStrikeCast:
             record_vow_effect_firings,
             vow_damage_profiles,
         )
-        from world.magic.constants import PowerStage  # noqa: PLC0415
-        from world.magic.types.power_ledger import PowerLedgerBuilder  # noqa: PLC0415
 
         sheet = self.participant.character_sheet
         technique = self.action.focused_action
@@ -324,15 +318,6 @@ class EnchantedStrikeCast:
             cast_resonance=self.cast_resonance,
             offense_extra_traits=self.cast_check.extra_traits,
         )
-        combat_ledger = (
-            PowerLedgerBuilder.from_ledger(ledger)
-            .add(
-                PowerStage.COMBAT_PULL,
-                "combat pulls",
-                resolver._sum_intensity_bump_pulls(),  # noqa: SLF001 - the cast's own pulls
-            )
-            .build()
-        )
         place_lines = _place_penalty_lines(sheet, self.cast_check.check_type)
         technique_roll = self._roll_technique(
             resolver, place_penalty=tapered_condition_total(place_lines)
@@ -344,12 +329,7 @@ class EnchantedStrikeCast:
             for profile in resolver._effective_damage_profiles()  # noqa: SLF001 - its profiles
         ]
         profiles.extend(vow_damage_profiles(fired))
-        bounced = False
-        if not any(profile.bypasses_wards for profile, _ in profiles):
-            combat_ledger, bounced = resolver._apply_penetration(  # noqa: SLF001 - the ward
-                combat_ledger
-            )
-        eff_intensity = combat_ledger.total
+        eff_intensity = ledger.total
         skill_name, skill_rating = _technique_skill(sheet, self.cast_check)
         self.enchantment = StrikeEnchantment(
             technique=technique,
@@ -358,9 +338,7 @@ class EnchantedStrikeCast:
             roll=technique_roll,
             skill_name=skill_name,
             skill_rating=skill_rating,
-            to_hit=0
-            if bounced
-            else strike_to_hit(
+            to_hit=strike_to_hit(
                 technique,
                 effective_power=eff_intensity,
                 success_level=technique_roll.success_level,
@@ -375,7 +353,6 @@ class EnchantedStrikeCast:
             ),
             profiles=profiles,
             eff_intensity=eff_intensity,
-            bounced=bounced,
             place_lines=place_lines,
         )
         # The hit roll is the weapon's, not the cast's: the technique roll above took the
@@ -395,7 +372,7 @@ class EnchantedStrikeCast:
         # The technique's conditions and morale ride the blow: they land only when the
         # Strike does, at the technique roll's success level, as a cast's own do. A limited
         # vow effect is spent only by a Strike that landed it.
-        if self.landing.landed and not bounced:
+        if self.landing.landed:
             applied, removed = resolver._apply_conditions(  # noqa: SLF001 - its conditions
                 technique_roll, eff_intensity=eff_intensity, fired_vow_effects=fired
             )
@@ -404,7 +381,7 @@ class EnchantedStrikeCast:
             )
             if technique_roll.success_level >= 1:
                 record_vow_effect_firings(fired, encounter=self.participant.encounter)
-        if technique_roll.success_level >= 1 and not bounced:
+        if technique_roll.success_level >= 1:
             from world.magic.services.effect_handlers import (  # noqa: PLC0415
                 manifest_bound_entity,
             )
@@ -416,7 +393,7 @@ class EnchantedStrikeCast:
             applied_conditions=applied,
             pull_flat_bonus=resolver.pull_flat_bonus,
             scaled_damage=self.landing.damage_dealt or 0,
-            power_ledger=combat_ledger,
+            power_ledger=ledger,
             removed_conditions=removed,
             morale_shifts=morale_shifts,
         )
@@ -577,8 +554,6 @@ def resolve_enchanted_strike(
 def _authored_types(enchantment: StrikeEnchantment) -> list[str]:
     """The typed parts the enchantment adds, by its profiles' types, for a Strike that
     missed or dealt none of them: what the technique roll set up, not what landed."""
-    if enchantment.bounced:
-        return []
     words: list[str] = []
     for profile, _bonus in enchantment.profiles:
         if profile.damage_type is None:

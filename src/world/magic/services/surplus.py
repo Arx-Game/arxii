@@ -280,6 +280,58 @@ def record_combat_burn(
                 "forced": part.forced,
             },
         )
+    restep_pull_for_burn(pull, burn)
+
+
+def restep_pull_for_burn(pull: CombatPull, burn: BurnResult) -> None:
+    """Step a fight pull's sized boosts up for the resonance its burn reached (#5424).
+
+    A fight's pull is committed at declaration, before its burn resolves, so the pull's size
+    could not read the burn then. Now that the burn reached something, each sized boost of a
+    thread whose resonance was burned is worth the next size up for every point it reached
+    (``stepped_size``), the same as a scene cast's pull is. The stored points keep the payer's
+    worth: they are scaled by how much the stepped size outgrows the size they were stored at.
+    """
+    from world.magic.services.pull_effects import get_pull_effects_for_thread  # noqa: PLC0415
+    from world.magic.services.resonance import (  # noqa: PLC0415
+        pull_extra_resonance,
+        sized_boost_points,
+        stepped_size,
+    )
+    from world.mechanics.level_terms import holder_level_of  # noqa: PLC0415
+
+    extra = pull_extra_resonance(burn)
+    if not extra:
+        return
+    holder_level = holder_level_of(pull.participant.character_sheet)
+    for effect in pull.resolved_effects.select_related("source_thread"):
+        thread = effect.source_thread
+        steps = extra.get(thread.resonance_id, 0)
+        if not steps or effect.authored_value is None or not effect.scaled_value:
+            continue
+        row = next(
+            (
+                candidate
+                for candidate in get_pull_effects_for_thread(
+                    thread,
+                    thread.resonance,
+                    tier=effect.source_tier,
+                    effect_kind=effect.kind,
+                    size=effect.authored_value,
+                )
+            ),
+            None,
+        )
+        if row is None:
+            continue
+        before = sized_boost_points(thread, row, holder_level)
+        after = sized_boost_points(thread, row, holder_level, steps)
+        if not before or after is None:
+            continue
+        effect.scaled_value = round(effect.scaled_value * after / before)
+        effect.authored_value = stepped_size(row.size, steps)
+        effect.save(update_fields=["scaled_value", "authored_value"])
+    pull.participant.character_sheet.character.combat_pulls.invalidate()
 
 
 def without_infection_rows(

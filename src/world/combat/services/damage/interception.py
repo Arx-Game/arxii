@@ -49,11 +49,7 @@ from world.combat.services.damage.interpose_dispatch import (
     _settle_technique_interpose_cost,
     apply_interpose_outcome,
 )
-from world.combat.services.damage.soak import (
-    _duel_mirror_pc_reduction,
-    _effective_resistance_for_opponent,
-    _effective_soak_for_opponent,
-)
+from world.combat.services.damage.soak import _duel_mirror_pc_reduction
 from world.combat.services.damage.swarm import _apply_swarm_damage, _zero_opponent_damage_result
 from world.combat.services.declarations.redirect import _redirect_away, _redirect_to_object
 from world.combat.services.encounter.threat import _accumulate_damage_threat
@@ -196,8 +192,6 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     raw_damage: int,
     *,
     bypass_soak: bool = False,
-    ignores_soak: bool = False,
-    resistance_shift: int = 0,
     bypass_pre_apply: bool = False,
     damage_type: DamageType | None = None,
     source_sheet: CharacterSheet | None = None,
@@ -205,22 +199,22 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     execute_missing_health_multiplier: Decimal = Decimal(0),
     skip_condition_interactions: bool = False,
 ) -> OpponentDamageResult:
-    """Apply damage to an NPC opponent, accounting for soak, probing,
-    and damage-type resistance.
+    """Apply damage to an NPC opponent that has already met its toughness.
 
-    ignores_soak skips soak without suppressing probing. resistance_shift moves
-    signed typed resistance toward vulnerability once for this hit, after any
-    break-bar override. Neither control mutates the target's defenses.
+    The damage arrives mitigated (#5424): an attacker's hit is read from its damage level and
+    reduced by the target's toughness before this call (``resolve_impact``), so nothing is
+    subtracted here for soak or resistance. Probing and the other reactions still run.
+
+    ``bypass_soak=True`` is a combo's damage: it is the reward for probing, so it adds none.
 
     ``skip_condition_interactions=True`` skips the condition-damage-interaction
     multiplier (#2018): the round tick's damage over time passes it so a tick never
     consumes or transforms conditions, matching the PC tick (#4572).
 
-    All raw damage (even fully soaked) contributes to probing. Only damage
-    that exceeds soak and resistance actually reduces health.
+    All raw damage contributes to probing.
 
     When ``source_sheet`` is provided, increments the source's achievement
-    counters: ``damage_dealt`` (by post-soak damage), and on defeat
+    counters: ``damage_dealt`` (by the damage dealt), and on defeat
     ``opponents_defeated``.
 
     ``skip_guardian_shield=True`` skips ONLY the guardian-shields-a-summon
@@ -269,21 +263,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     if dropped or raw_damage <= 0:
         return _zero_opponent_damage_result(opponent)
 
-    # Soak stands against the types it covers (#5026): an ordinary opponent's against
-    # Physical only, a walled one's (a boss, a Hero Killer) against every type.
-    effective_soak = _effective_soak_for_opponent(
-        opponent, bypass_soak or ignores_soak, damage_type
-    )
-
-    resistance = _effective_resistance_for_opponent(opponent, damage_type, resistance_shift)
-
-    damage_through = max(0, raw_damage - effective_soak - resistance)
-    damage_through = _duel_mirror_pc_reduction(
-        opponent,
-        damage_through,
-        armor_soak_applies=not (bypass_soak or ignores_soak),
-        damage_type=damage_type,
-    )
+    damage_through = _duel_mirror_pc_reduction(opponent, raw_damage)
 
     # Execute (#2643): smooth ramp off the opponent's PRE-hit health, captured here
     # before this hit's own subtraction below — a second profile/hit in the same cast
@@ -299,7 +279,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     )
 
     # Condition-damage interactions (#2018). Final percentage multiplier on
-    # net damage, after soak + resistance. May consume/transform conditions.
+    # net damage, after toughness. May consume/transform conditions.
     interaction_result = None
     if damage_through > 0 and opponent.objectdb is not None and not skip_condition_interactions:
         damage_through, interaction_result = _apply_condition_damage_interactions(
@@ -335,7 +315,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     # a follow-up phase — keeping the source_sheet kwarg in place so the
     # call sites are pre-threaded.
     # Threat accumulation: damage dealt -> ThreatRecord increment (#2020).
-    # Only post-soak, post-resistance damage (damage_through) contributes — the
+    # Only the damage dealt (damage_through) contributes — the
     # real signal of who is hurting the NPC. No source_sheet = no threat record.
     _record_opponent_damage_threat(opponent, source_sheet, damage_through)
     del source_sheet

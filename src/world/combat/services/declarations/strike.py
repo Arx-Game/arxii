@@ -2,18 +2,18 @@
 
 The player picks one of their equipped weapons, or bare hands, and an opponent. At
 resolution the Strike rolls a hit roll on the strike skill for the weapon's gear kind
-(``STRIKE_CHECK_TYPE_BY_ARCHETYPE``) against the opponent, through the shared attack-roll
-seam (``CombatTechniqueResolver.roll_check_with_breakdown``), so effort, pulls, bonds,
-wind, the intensity to hit, check modifiers and CHECK_BONUS vow perks all count. If it
-lands, a damage roll of the same skill (no difficulty, no modifiers) scales the weapon's
-damage by the damage multiplier for its success level, never below the Strike's base
-damage. Bare hands are the weakest Unarmed weapon, their own floor. Modifiers on "Strike:
-base damage" (a vow's stat scaling, say) add to every landed Strike. A miss raises the
+(``STRIKE_CHECK_TYPE_BY_ARCHETYPE``) against the opponent's evasion, through the shared
+attack-roll seam (``CombatTechniqueResolver.attack_with_inputs``), so effort, pulls, bonds,
+wind, the intensity to hit, check modifiers and CHECK_BONUS vow perks all count. If it lands
+(#5424), an impact roll of the same skill goes against the opponent's toughness, floored by
+the hit's grade. The Strike's damage level is the striker's own level, the weapon's level
+shifted by its quality (bare hands add none) and every boost. The damage is read from that
+level's range at the impact roll's grade, less the opponent's mitigation. A miss raises the
 attacker's intensity (``record_miss_intensity``).
 
 Both rolls are recorded as ``ConsequenceOutcome`` rows on the Strike's combat interaction,
 hit roll first, each summary naming the strike skill and stat, so the web turn panel shows
-the hit roll and then the damage roll.
+the hit roll and then the impact roll (kind ``DAMAGE``).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.checks.constants import CombatRollKind
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, CombatRollKind
 from world.combat import services as _svc
 from world.combat.constants import (
     ENTITY_TYPE_PC,
@@ -36,6 +36,7 @@ from world.combat.constants import (
     OpponentStatus,
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.pull_helpers import strike_pull_use
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.types import ActionOutcome, StrikeWeapon
 from world.fatigue.constants import EffortLevel
@@ -59,12 +60,15 @@ if TYPE_CHECKING:
         RollSnapshot,
     )
     from world.combat.services.declarations.enchanted_strike import StrikeEnchantment
+    from world.combat.services.techniques.technique_resolver import (
+        CombatTechniqueResolver,
+        OffenseInputs,
+    )
     from world.combat.types import OpponentDamageResult
     from world.conditions.models import DamageType
     from world.covenants.style_fit import StyleFit
     from world.items.models import ItemInstance
     from world.magic.models import Technique
-    from world.mechanics.derived_amounts import DerivedInputs
 
     StrikeRoll = tuple[
         CheckType, ModifierBreakdown, str, int | None, RollSnapshot, str, CheckResult
@@ -354,81 +358,34 @@ def _stat_label(check_type: CheckType, stat_override: str | int | None) -> str:
     return stat.capitalize() if stat else "no stat"
 
 
-def _weapon_damage(
-    participant: CombatParticipant, weapon: StrikeWeapon, inputs: DerivedInputs | None = None
-) -> tuple[int, int]:
-    """(the weapon's damage, the floor a landed Strike never drops below). ``inputs`` carries
-    the soak of the opponent hit (#4892)."""
-    from world.combat.services.equipment.combat_target_bonus import (  # noqa: PLC0415
-        _combat_target_bonus,
-    )
-    from world.items.constants import WEAPON_DAMAGE_TARGET_NAME  # noqa: PLC0415
-    from world.mechanics.constants import ManeuverEffectKey  # noqa: PLC0415
-    from world.mechanics.effect_targets import effect_modifier_total  # noqa: PLC0415
-    from world.mechanics.maneuver_effects import get_maneuver_effect  # noqa: PLC0415
+def _strike_modifier_points(
+    participant: CombatParticipant, weapon: StrikeWeapon, target_soak: int
+) -> int:
+    """The points the striker's damage modifiers add to a Strike's weapon part (#5424).
 
-    sheet = participant.character_sheet
-    if weapon.item_instance is None:
-        # Only modifiers scoped to bare hands themselves: a broad damage modifier is
-        # counted once, through "Strike: base damage" below.
-        key = ManeuverEffectKey.STRIKE_BARE_HANDS_DAMAGE
-        damage = max(
-            0,
-            get_maneuver_effect(key).base_value
-            + effect_modifier_total(sheet, key, kind_wide=False, inputs=inputs),
-        )
-        return damage, damage
-    damage = weapon.item_instance.effective_weapon_damage + _combat_target_bonus(
-        sheet, WEAPON_DAMAGE_TARGET_NAME
-    )
-    # The base damage's own modifiers are added by _strike_damage, to every landed Strike.
-    floor = get_maneuver_effect(ManeuverEffectKey.STRIKE_BASE_DAMAGE).base_value
-    return max(0, damage), floor
-
-
-def _strike_damage(
-    participant: CombatParticipant,
-    weapon: StrikeWeapon,
-    damage_roll: CheckResult,
-    target_soak: int = 0,
-) -> tuple[int, int, DamageType | None]:
-    """(the weapon's damage before the roll, what the landed Strike deals before soak, and
-    its damage type: the weapon's, untyped being Physical).
-
-    ``target_soak`` is the soak of the opponent hit (``target_soak_of``): a damage modifier
-    with the target's soak input reads it, as on a technique hit (#4892, owner ruling).
+    "Strike: base damage" modifiers (a vow's stat scaling, a perk's damage rows) add to every
+    landed Strike; bare hands add the modifiers scoped to bare hands, and a weapon the
+    covenant-role weapon-damage bonus left as flat points. The result becomes one level in the
+    damage level. ``target_soak`` is the soak of the opponent hit (``target_soak_of``): a
+    damage modifier with the target's soak input reads it (#4892).
     """
-    from world.conditions.services import (  # noqa: PLC0415
-        get_damage_multiplier,
-        resolved_damage_type,
-        scaled_outgoing_damage,
+    from world.combat.services.equipment.equipped_weapon import (  # noqa: PLC0415
+        weapon_damage_bonus_points,
     )
     from world.mechanics.constants import ManeuverEffectKey  # noqa: PLC0415
     from world.mechanics.derived_amounts import DerivedInputs  # noqa: PLC0415
     from world.mechanics.effect_targets import effect_modifier_total  # noqa: PLC0415
 
+    sheet = participant.character_sheet
     inputs = DerivedInputs(target_soak=target_soak)
-    weapon_damage, floor = _weapon_damage(participant, weapon, inputs)
-    multiplier = get_damage_multiplier(damage_roll.success_level or 0)
-    rolled = int(weapon_damage * multiplier)
-    if weapon.thrown:
-        # A throw deals a share of the weapon's own damage (#5026); the floor still holds.
-        rolled = rolled * thrown_share(participant.character_sheet) // 100
-    rolled = max(floor, rolled)
-    total = max(
-        0,
-        rolled
-        + effect_modifier_total(
-            participant.character_sheet, ManeuverEffectKey.STRIKE_BASE_DAMAGE, inputs=inputs
-        ),
-    )
-    damage_type = resolved_damage_type(
-        weapon.item_instance.effective_weapon_damage_type
-        if weapon.item_instance is not None
-        else None
-    )
-    dealt = scaled_outgoing_damage(participant.character_sheet.character, total, damage_type)
-    return weapon_damage, dealt, damage_type
+    points = effect_modifier_total(sheet, ManeuverEffectKey.STRIKE_BASE_DAMAGE, inputs=inputs)
+    if weapon.item_instance is None:
+        # Only modifiers scoped to bare hands themselves: a broad damage modifier is
+        # counted once, through "Strike: base damage" above.
+        return points + effect_modifier_total(
+            sheet, ManeuverEffectKey.STRIKE_BARE_HANDS_DAMAGE, kind_wide=False, inputs=inputs
+        )
+    return points + weapon_damage_bonus_points(sheet)
 
 
 def thrown_share(sheet: CharacterSheet | None) -> int:
@@ -463,8 +420,9 @@ def _roll_hit(
     check_type: CheckType,
     style_fit: StyleFit,
     enchantment: StrikeEnchantment | None = None,
-) -> tuple[CheckResult, ModifierBreakdown]:
-    """The hit roll through the shared attack-roll seam, with its modifiers.
+) -> tuple[CheckResult, ModifierBreakdown, CombatTechniqueResolver, OffenseInputs]:
+    """The hit roll through the shared attack-roll seam, with its modifiers, the resolver
+    that rolled it and what it was rolled with (the impact roll reuses both, #5424).
 
     ``style_fit`` is the striker's combat style for this weapon (#4884): its hit stat
     replaces the weapon's, and its skill adds while it fits. ``enchantment`` is a
@@ -490,7 +448,8 @@ def _roll_hit(
         extra_hit_contributions=extra,
         enchanted_hit=enchantment is not None,
     )
-    return resolver.roll_check_with_breakdown()
+    result, inputs = resolver.attack_with_inputs()
+    return result, inputs.breakdown, resolver, inputs
 
 
 def hit_quality(success_level: int | None) -> str:
@@ -702,28 +661,43 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     check_type: CheckType,
     enchantment: StrikeEnchantment | None = None,
 ) -> StrikeLanding:
-    """The hit roll, then on a hit the damage roll and each damage part (#4858, #5026).
+    """The hit roll, then on a hit the impact roll and each damage part (#4858, #5026, #5424).
 
     ``enchantment`` is a technique cast into the Strike, already rolled: its roll's row
     comes first, its to-hit line joins the hit roll as one labelled contribution, and on a
-    hit its typed parts land after the weapon's part, each through the damage step on its
-    own (the soak that covers its type, then resistance). A part is not applied once the
-    weapon's part has defeated the target. The Strike's damage roll never scales a typed
-    part; the technique roll never scales the weapon's.
+    hit its typed parts land after the weapon's part, each read from its own damage level at
+    the same impact roll and mitigated by the toughness to its own type. A part is not applied
+    once the weapon's part has defeated the target. The Strike's impact roll never scales a
+    typed part's level; the technique roll never scales the weapon's.
     """
     from world.checks.types import ModifierBreakdown as _Breakdown  # noqa: PLC0415
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.combat.services.damage.soak import target_soak_of  # noqa: PLC0415
+    from world.combat.services.damage_level import (  # noqa: PLC0415
+        DamageGatherer,
+        ImpactRoll,
+        fire_crit_pool,
+        resolve_impact,
+        toughness_level,
+    )
     from world.combat.services.techniques.intensity import (  # noqa: PLC0415
         is_miss,
         record_miss_intensity,
     )
-    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+    from world.conditions.services import (  # noqa: PLC0415
+        resolved_damage_type,
+        scaled_outgoing_damage,
+    )
+    from world.mechanics.level_terms import LevelTermContext  # noqa: PLC0415
 
-    character = participant.character_sheet.character
+    sheet = participant.character_sheet
+    character = sheet.character
     style_fit = strike_style_fit(character, weapon)
     rating = _skill_rating(participant, check_type)
     snapshot = _roll_snapshot(weapon, check_type, style_fit, participant)
-    hit, hit_breakdown = _roll_hit(participant, action, check_type, style_fit, enchantment)
+    hit, hit_breakdown, resolver, inputs = _roll_hit(
+        participant, action, check_type, style_fit, enchantment
+    )
     missed = is_miss(hit.success_level)
     landing = StrikeLanding(hit=hit)
     if enchantment is not None:
@@ -743,25 +717,50 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         record_miss_intensity(participant)
         return landing
 
-    damage_roll = _svc.perform_check(
-        character, check_type, target_difficulty=0, stat_override=strike_stat(weapon)
-    )
     weapon_type = resolved_damage_type(
         weapon.item_instance.effective_weapon_damage_type
         if weapon.item_instance is not None
         else None
     )
-    _weapon_damage_before, dealt, damage_type = _strike_damage(
-        participant, weapon, damage_roll, target_soak_of(target, weapon_type)
+    impact_roll = resolver.impact_roll_against(inputs, hit, target, weapon_type)
+    impact = ImpactRoll.of(impact_roll)
+    gatherer = DamageGatherer.build(
+        sheet,
+        LevelTermContext(
+            encounter=participant.encounter,
+            pull_use=strike_pull_use(participant, check_type=check_type),
+            situation_ctx=CombatRoundContext(participant),
+        ),
+        check_type=check_type,
+        stat_override=inputs.stat_override,
+        extra_traits=inputs.offense_traits,
     )
-    typed_parts = enchantment.typed_parts(target, weapon_type) if enchantment else []
+    level = gatherer.level(
+        weapon=weapon.item_instance,
+        weapon_percent=thrown_share(sheet) if weapon.thrown else 100,
+        modifier_points=_strike_modifier_points(
+            participant, weapon, target_soak_of(target, weapon_type)
+        ),
+    )
+    dealt = scaled_outgoing_damage(
+        character,
+        resolve_impact(
+            level,
+            impact=impact,
+            toughness=toughness_level(
+                target, damage_type=weapon_type, encounter=participant.encounter
+            ),
+        ).damage,
+        weapon_type,
+    )
+    typed_parts = enchantment.typed_parts(target, weapon_type, impact) if enchantment else []
     # An untyped weapon profile's damage joins the weapon's (#5026 Decision 14).
     dealt += sum(part.amount for part in typed_parts if part.damage_type is None)
     weapon_result = _svc.apply_damage_to_opponent(
-        target, dealt, damage_type=damage_type, source_sheet=participant.character_sheet
+        target, dealt, damage_type=weapon_type, source_sheet=sheet
     )
     landing.damage_results.append(weapon_result)
-    landing.part_labels.append(_damage_type_word(damage_type))
+    landing.part_labels.append(_damage_type_word(weapon_type))
     for part in typed_parts:
         if part.damage_type is None or part.amount <= 0:
             continue
@@ -773,13 +772,16 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
                 target,
                 part.amount,
                 damage_type=part.damage_type,
-                ignores_soak=part.profile.ignores_soak,
-                resistance_shift=part.profile.resistance_shift,
-                source_sheet=participant.character_sheet,
+                source_sheet=sheet,
                 execute_missing_health_multiplier=part.profile.execute_missing_health_multiplier,
             )
         )
         landing.part_labels.append(_damage_type_word(part.damage_type))
+    if hit.success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
+        if weapon.item_instance is not None:
+            fire_crit_pool(sheet, weapon.item_instance.template.crit_pool, target)
+        if enchantment is not None:
+            fire_crit_pool(sheet, enchantment.technique.crit_pool, target)
     if weapon.item_instance is not None:
         from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
 
@@ -792,7 +794,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
             rating,
             snapshot,
             CombatRollKind.DAMAGE,
-            damage_roll,
+            impact_roll,
         )
     )
     return landing
@@ -863,6 +865,9 @@ def finish_strike(  # noqa: PLR0913 - the resolved Strike's parts
 
     The Strike's own fatigue is counted here once; a technique cast into it accrues its
     cast fatigue inside its cast (``use_technique``), never a second time here."""
+    from world.combat.services.boss.break_bar_contributions import (  # noqa: PLC0415
+        is_critical_hit,
+    )
     from world.combat.services.techniques.allegiance_break import (  # noqa: PLC0415
         _attempt_allegiance_breaks_for_action,
     )
@@ -873,6 +878,9 @@ def finish_strike(  # noqa: PLR0913 - the resolved Strike's parts
     from world.fatigue.services import apply_fatigue  # noqa: PLC0415
 
     outcome.damage_results.extend(landing.damage_results)
+    if is_critical_hit(landing.hit.success_level):
+        # A critical hit on a boss feeds its break bar, as a critical cast does (#5424).
+        outcome.crit_opponent_id = target.pk
     award_for_strike(participant, action, landing.hit)
     _attempt_allegiance_breaks_for_action(participant, outcome)
     apply_fatigue(participant.character_sheet, ActionCategory.PHYSICAL, 0, action.effort_level)

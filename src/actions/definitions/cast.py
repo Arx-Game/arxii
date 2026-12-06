@@ -247,7 +247,7 @@ class CastTechniqueAction(Action):
         When a ``cast_pull`` (a ``CastPullDeclaration``) is present and the context is
         a ``CombatRoundContext``, the pull is committed immediately at declaration time
         via ``spend_resonance_for_pull`` so the combat read-path
-        (``_sum_active_flat_bonuses`` / ``_sum_intensity_bump_pulls``) can apply the
+        (``pull_roll_points``, and the level terms a pull gives the damage) can apply the
         bonus during round resolution.
 
         The one-pull-per-round cap is enforced by the ``(participant, round_number)``

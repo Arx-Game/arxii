@@ -756,7 +756,7 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
         blank=True,
         related_name="crit_techniques",
         help_text=(
-            "Consequences fired when this technique's impact roll is a critical success "
+            "Consequences fired when an attack with this technique is a critical success "
             "(#5424). Blank: none."
         ),
     )

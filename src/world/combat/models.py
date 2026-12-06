@@ -5707,17 +5707,18 @@ class ImpactGradeShare(NaturalKeyMixin, SharedMemoryModel):
 
 
 class MitigationByGap(NaturalKeyMixin, SharedMemoryModel):
-    """The percent of a hit's damage taken off for each gap between toughness and damage (#5424).
+    """The percent of a hit's damage taken off for each gap between damage and toughness (#5424).
 
-    The gap is the target's toughness level minus the damage level. The resolver reads
-    the table between rows and holds the bottom and top rows beyond the ends.
+    The gap is the damage level minus the target's toughness level, so a hit well above the
+    toughness has a large gap and little taken off. The resolver reads the table between rows
+    and holds the bottom and top rows beyond the ends.
     """
 
     gap = models.DecimalField(
         max_digits=4,
         decimal_places=1,
         unique=True,
-        help_text="Toughness level minus damage level.",
+        help_text="Damage level minus toughness level.",
     )
     percent = models.DecimalField(
         max_digits=5,

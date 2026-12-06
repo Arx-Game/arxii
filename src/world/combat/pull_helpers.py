@@ -369,13 +369,13 @@ def round_pull_bonus(
     )
 
 
-def strike_pull_bonus(participant: CombatParticipant, *, check_type: CheckType) -> int:
-    """What this round's committed pulls add to a Strike's hit roll, as points (#5424).
+def strike_pull_use(participant: CombatParticipant, *, check_type: CheckType) -> PullActionContext:
+    """The use a Strike is, for a pull to match against (#5424).
 
     A Strike names no technique, so its use is what it rolls: the traits of ``check_type``
     and the combat style's skill while it counts, in her room. A pull reaches it by the same
     test as a cast's: the effect's source thread is in that action, and a vow thread is in
-    every action while the vow is engaged. The pulls are level terms (``pull_roll_points``).
+    every action while the vow is engaged.
     """
     from world.magic.services.magic_skills import involved_trait_ids  # noqa: PLC0415
     from world.magic.types.pull import (  # noqa: PLC0415
@@ -384,14 +384,22 @@ def strike_pull_bonus(participant: CombatParticipant, *, check_type: CheckType) 
     )
 
     sheet = participant.character_sheet
-    use = _PullActionContext(
+    return _PullActionContext(
         combat_encounter=participant.encounter,
         participant=participant,
         involved_objects=involved_rooms(sheet.character.db_location_id),
         involved_traits=with_style_skill(sheet, involved_trait_ids(check_type, ())),
         check_type=check_type,
     )
-    return pull_roll_points(participant, use=use)
+
+
+def strike_pull_bonus(participant: CombatParticipant, *, check_type: CheckType) -> int:
+    """What this round's committed pulls add to a Strike's hit roll, as points (#5424).
+
+    The pulls are level terms (``pull_roll_points``) matched against the Strike's use
+    (``strike_pull_use``).
+    """
+    return pull_roll_points(participant, use=strike_pull_use(participant, check_type=check_type))
 
 
 def pull_roll_points(

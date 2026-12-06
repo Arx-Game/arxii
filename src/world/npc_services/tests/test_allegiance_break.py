@@ -45,6 +45,7 @@ from world.combat.services import (
     _resolve_pc_action,
     apply_damage_to_opponent,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.types import ActionOutcome
 from world.conditions.constants import Allegiance
 from world.conditions.factories import (
@@ -269,6 +270,11 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
     roll's own internals (covered by ``AttemptAllegianceBreakTests`` above).
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         DamageSuccessLevelMultiplierFactory(
             min_success_level=2, multiplier=Decimal("1.00"), label="Full 4091 round1"
@@ -351,6 +357,11 @@ class MissingBreakCheckTypeTests(TestCase):
     ``allegiance_break_check_type`` skips the roll (the hold persists) and logs one
     warning, rather than raising inside the atomic ``resolve_round`` and leaving
     the encounter stuck retrying forever."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         DamageSuccessLevelMultiplierFactory(
@@ -470,6 +481,11 @@ class ResolveNpcActionOnOpponentTargetNeverRollsTest(TestCase):
     ``_resolve_pc_action``, so the aggregation hook (which lives only in the
     latter) is structurally unreachable here.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         self.break_check = CheckTypeFactory(name="Allegiance Break Harm NPC 4091")

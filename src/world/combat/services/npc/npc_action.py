@@ -59,15 +59,22 @@ def _npc_action_target_label(
     return ", ".join(names)
 
 
-def _flat_threat_damage(npc_action: CombatOpponentAction, opponent: CombatOpponent) -> int:
-    """Damage for a flat threat entry (no defense check), scaled like a defended hit.
+def _flat_threat_damage(
+    npc_action: CombatOpponentAction,
+    opponent: CombatOpponent,
+    target: CharacterSheet | CombatOpponent,
+) -> int:
+    """Damage for a flat threat entry (no defense check): the blow at the opponent's level
+    and the attack's own strength, less ``target``'s toughness (#5424).
 
-    The attacker's ``damage_multiplier`` (a boss enrage, a per-opponent scale) applies
-    here as it does in ``resolve_npc_attack``. Two steps, so the Decimal multiplier
-    never meets the float ``damage_scale`` in one multiplication (npc_attack.py).
+    The attacker's ``damage_multiplier`` (a boss enrage, a per-opponent scale) and the
+    wind-up ladder's ``damage_scale`` apply here as they do in ``resolve_npc_attack``.
     """
-    base_damage = int(npc_action.threat_entry.base_damage * opponent.damage_multiplier)
-    return int(base_damage * npc_action.damage_scale)
+    from world.combat.services.damage_level import npc_blow_damage  # noqa: PLC0415
+
+    return npc_blow_damage(
+        opponent, npc_action.threat_entry, target, damage_scale=npc_action.damage_scale
+    )
 
 
 def _resolve_npc_taunt_on_target(
@@ -130,13 +137,17 @@ def _resolve_npc_taunt_on_target(
     )
 
 
-def _npc_outgoing_damage(opponent: CombatOpponent, npc_action: CombatOpponentAction) -> int:
+def _npc_outgoing_damage(
+    opponent: CombatOpponent,
+    npc_action: CombatOpponentAction,
+    target: CharacterSheet | CombatOpponent,
+) -> int:
     """An undefended NPC hit's amount, after the attacker's damage-dealt rows (#4742, #4756)."""
     from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
 
     return scaled_outgoing_damage(
         opponent.objectdb,
-        _flat_threat_damage(npc_action, opponent),
+        _flat_threat_damage(npc_action, opponent, target),
         npc_action.threat_entry.damage_type,
     )
 
@@ -242,7 +253,7 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
         else:
             dmg_result = _svc.apply_damage_to_participant(
                 target_participant,
-                _npc_outgoing_damage(opponent, npc_action),
+                _npc_outgoing_damage(opponent, npc_action, target_participant.character_sheet),
                 damage_type=npc_action.threat_entry.damage_type,
                 source=opponent,
                 on_hit_pool=npc_action.threat_entry.on_hit_consequence_pool,
@@ -344,7 +355,7 @@ def _resolve_npc_action_on_opponent_target(  # noqa: PLR0913 - needs full resolu
 
     dmg_result = _svc.apply_damage_to_opponent(
         target_opponent,
-        _npc_outgoing_damage(opponent, npc_action),
+        _npc_outgoing_damage(opponent, npc_action, target_opponent),
         damage_type=npc_action.threat_entry.damage_type,
         source_sheet=_allegiance_credit_sheet(opponent, opponent.encounter),
     )

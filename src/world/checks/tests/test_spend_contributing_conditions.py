@@ -31,6 +31,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import resolve_npc_attack
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
@@ -61,6 +62,11 @@ _EMIT = "world.conditions.services.emit_event"
 
 
 class SpendContributingConditionsTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         CheckSystemSetupFactory.create()
         self.sheet = CharacterSheetFactory()
@@ -291,6 +297,9 @@ _NOT_A_ROLL = {
     "world/checks/display.py::attach_template_cards",
     # gathers the same preview's modifiers once for the compulsion read's resist cards
     "world/conditions/control_loss.py::_roller_breakdown",
+    # gathers the attack roll's modifiers once for its two callers, which spend what the roll
+    # used: attack_with_inputs and CombatTechniqueResolver.__call__ (spend_contributing_conditions)
+    "world/combat/services/techniques/technique_resolver.py::CombatTechniqueResolver._offense_inputs",
 }
 # Calls that settle a breakdown's once-only terms (the second defers to the resume).
 _SPENDERS = {"spend_contributing_conditions", "spend_or_defer_condition_uses"}

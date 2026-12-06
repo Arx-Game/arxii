@@ -156,7 +156,6 @@ from world.combat.services.damage.probing import (
     increment_probing,
 )
 from world.combat.services.damage.soak import (
-    _effective_resistance_for_opponent,
     _effective_soak_for_opponent,
 )
 from world.combat.services.damage.swarm import (
@@ -375,7 +374,6 @@ from world.combat.services.equipment.elevation import (
 from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
     _select_equipped_weapon,
-    _weapon_augmented_budget,
     _wear_equipped_weapon,
     effective_weapon_profile,
 )
@@ -634,7 +632,6 @@ __all__ = [
     "_dissolve_graduated_bonds",
     "_drain_participant_upkeep",
     "_dual_dispatch_combat_narration",
-    "_effective_resistance_for_opponent",
     "_effective_soak_for_opponent",
     "_emit_companion_fall",
     "_emit_death_gate",
@@ -777,7 +774,6 @@ __all__ = [
     "_validate_target_kind_alignment",
     "_validate_technique_reach",
     "_vulnerability_intensity_bonus",
-    "_weapon_augmented_budget",
     "_wear_equipped_weapon",
     "_zero_opponent_damage_result",
     "accumulate_soulfray",

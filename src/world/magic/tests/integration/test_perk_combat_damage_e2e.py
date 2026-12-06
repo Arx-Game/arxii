@@ -17,6 +17,7 @@ from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory
 from world.combat.services import resolve_combat_technique
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_combat_magic_integration import _setup_pc_attacking_mook
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.constants import TargetKind
@@ -38,6 +39,7 @@ class PerkCombatDamageE2ETests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         DamageSuccessLevelMultiplierFactory(
             min_success_level=2, multiplier=Decimal("1.00"), label="Full"
         )
@@ -108,6 +110,7 @@ class PerkCombatNarrationE2ETests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
+        seed_damage_levels()
         DamageSuccessLevelMultiplierFactory(
             min_success_level=2, multiplier=Decimal("1.00"), label="Full"
         )

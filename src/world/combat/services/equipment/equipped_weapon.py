@@ -9,7 +9,6 @@ from world.combat.services.equipment.combat_target_bonus import _combat_target_b
 if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.combat.types import WeaponContribution
-    from world.conditions.models import DamageType
     from world.items.models import ItemInstance
     from world.magic.models.techniques import AbstractDamageProfile
 
@@ -57,37 +56,16 @@ def effective_weapon_profile(character: Character) -> WeaponContribution | None:
     )
 
 
-def _weapon_augmented_budget(
-    profile: AbstractDamageProfile,
-    budget: int,
-    weapon: WeaponContribution | None,
-    sheet: object | None = None,
-) -> tuple[int, DamageType | None]:
-    """Fold an equipped weapon's contribution into an untyped damage profile's budget.
+def weapon_damage_bonus_points(sheet: object) -> int:
+    """The points the covenant-role weapon-damage bonus adds to a weapon's part (#5424).
 
-    For a ``uses_equipped_weapon`` profile with no damage type of its own and an equipped
-    weapon, adds the weapon's damage to the formula budget, then the covenant-role
-    weapon-damage bonus (``weapon_damage_with_bonus``), and the hit takes the weapon's
-    type. A typed weapon profile never turns the weapon's damage into its type (#5026,
-    owner ruling): the weapon's part is dealt on its own (``weapon_part_of``), so it passes
-    through unchanged here, as do non-weapon profiles and an unarmed attacker.
-    Returns ``(budget, damage_type)``.
+    A bonus authored with a size is a level term (``covenant_role_level_terms``), so this is
+    only what is left as flat points. The weapon's own damage is its level, read by the
+    damage level, not a number here.
     """
-    profile_damage_type = profile.damage_type
-    if profile.uses_equipped_weapon and weapon is not None and profile_damage_type is None:
-        budget += weapon_damage_with_bonus(weapon, sheet)
-        profile_damage_type = weapon.damage_type
-    return budget, profile_damage_type
+    from world.items.constants import WEAPON_DAMAGE_TARGET_NAME  # noqa: PLC0415
 
-
-def weapon_damage_with_bonus(weapon: WeaponContribution, sheet: object | None = None) -> int:
-    """The weapon's damage plus the covenant-role weapon-damage bonus when a sheet is given."""
-    damage = weapon.damage
-    if sheet is not None:
-        from world.items.constants import WEAPON_DAMAGE_TARGET_NAME  # noqa: PLC0415
-
-        damage += _combat_target_bonus(sheet, WEAPON_DAMAGE_TARGET_NAME)
-    return damage
+    return _combat_target_bonus(sheet, WEAPON_DAMAGE_TARGET_NAME)
 
 
 def splits_weapon_part(profile: AbstractDamageProfile, weapon: WeaponContribution | None) -> bool:

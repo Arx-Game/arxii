@@ -184,6 +184,24 @@ def apply_equipped_armor_soak(
     return damage - soaked + mitigation_leak(character, soaked)
 
 
+def wear_armor_that_stood(
+    character: Character, damage: int, damage_type: DamageType | None = None
+) -> None:
+    """Wear the armor that stood against a hit that landed (#508, #5424).
+
+    What armor stops is the defender's toughness now, read before the hit's damage is dealt,
+    so this takes nothing off the damage. It only keeps the armor wearing: each piece whose
+    soak counts against a hit of ``damage_type`` loses a point of durability, as it did when
+    it was soaking the damage. Nothing happens for a hit that dealt nothing.
+    """
+    if damage <= 0:
+        return
+    from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
+
+    for inst in _worn_soak(character, damage_type)[1]:
+        decrement_item_durability(item_instance=inst)
+
+
 def equipped_armor_soak(character: Character, damage_type: DamageType | None = None) -> int:
     """The soak ``apply_equipped_armor_soak`` would subtract from a hit of ``damage_type``,
     read without wearing any armor (#4892): what a technique's target's soak input reads for
