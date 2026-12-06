@@ -55554,6 +55554,9 @@ components:
           $ref: '#/components/schemas/CharacterVitalsStatusEnum'
         fatigue:
           $ref: '#/components/schemas/VitalsFatigue'
+        rest_ap_cost:
+          type: integer
+          description: Action points one Rest costs (FatigueConfig.rest_ap_cost).
         held_breath:
           type: array
           items:
@@ -55564,6 +55567,7 @@ components:
       - health_percentage
       - held_breath
       - max_health
+      - rest_ap_cost
       - status
       - wound_description
     CharacterVitalsStatusEnum:

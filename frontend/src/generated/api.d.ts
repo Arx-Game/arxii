@@ -32988,6 +32988,8 @@ export interface components {
       wound_description: string;
       status: components['schemas']['CharacterVitalsStatusEnum'];
       fatigue: components['schemas']['VitalsFatigue'];
+      /** @description Action points one Rest costs (FatigueConfig.rest_ap_cost). */
+      rest_ap_cost: number;
       held_breath: components['schemas']['HeldBreath'][];
     };
     /**
