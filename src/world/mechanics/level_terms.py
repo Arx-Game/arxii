@@ -1,0 +1,330 @@
+"""Boosts as level terms: what pulls, kindling, burn, the vow and the charge add (#5424).
+
+Every number that measures strength is a level. A boost is a sized modifier worth a share of a
+level (``level_share``), and this module is where each boost source says how many levels it adds
+to one thing on the combat ladder (a ``LevelTarget``). ``collect_level_terms`` gathers them for a
+character; a check turns a term into points with ``levels_to_points`` at its holder's level width,
+and the damage level adds the terms as levels.
+
+Where each source reaches:
+
+- A committed pull reaches DAMAGE, TOUGHNESS and HEALING. The hit and defense rolls already count
+  a committed pull as flat points (``round_pull_bonus``, ``strike_pull_bonus``), so ATTACK and
+  DEFENSE do not read it again here.
+- Kindling and burned resonance reach DAMAGE and HEALING: they make a cast's own power greater.
+- A covenant vow's role and level bonuses reach the targets the bonus row is authored on
+  (``COVENANT_LEVEL_TARGETS``), while the character is engaged, scaled by the gear blend.
+- A Charge reaches DAMAGE here. Its to-hit already rides the hit roll as points.
+
+Handoff to the damage level (Task 5) and to control and intensity (Task 10): three of these
+sources still reach a cast's power as points, through the damage budget, until that budget is
+retired. A sized INTENSITY_BUMP pull adds its points to ``eff_intensity``, a burned part's strain
+units go through ``strain_to_intensity`` into the same power, and the damage budget still adds
+the Charge's flat damage through ``_charge_effect`` (a sized Charge drops its flat base there, so
+only its modifiers remain). The damage level must replace those budget terms with these level
+terms and never add the two.
+
+Points become a level once. A pull's points and a burn's strain units turn into levels by
+dividing by the holder's level width (``points_as_levels``), with no curve of their own.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from world.checks.constants import LevelTarget, ModifierLane, ModifierSourceKind
+from world.checks.exceptions import ModifierConfigError
+from world.checks.levels import LevelTerm, level_share
+from world.checks.modifier_values import load_baselines
+from world.magic.constants import EffectKind
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+    from world.combat.models import CombatEncounter, CombatPull
+    from world.conditions.models import DamageType
+    from world.magic.models import Resonance, Technique, Thread
+    from world.magic.types.techniques import CastCheck
+
+#: The modifier target names whose covenant bonuses are level terms, and the combat target each
+#: reaches. ``weapon_damage`` and ``armor_soak`` are the gear stats the vow's gear blend reads, so
+#: a bonus authored there shrinks in gear the vow does not cover; the others have no gear stat.
+#: A sized covenant bonus on any other target stays a points modifier on that target.
+COVENANT_LEVEL_TARGETS: dict[str, str] = {
+    "weapon_damage": LevelTarget.DAMAGE,
+    "armor_soak": LevelTarget.TOUGHNESS,
+    "attack": LevelTarget.ATTACK,
+    "defense": LevelTarget.DEFENSE,
+    "toughness": LevelTarget.TOUGHNESS,
+    "damage": LevelTarget.DAMAGE,
+}
+
+#: The combat targets a committed pull's levels reach (see the module note).
+PULL_LEVEL_TARGETS: frozenset[str] = frozenset(
+    {LevelTarget.DAMAGE, LevelTarget.TOUGHNESS, LevelTarget.HEALING}
+)
+
+#: The pull effect kinds whose frozen points are a boost: a flat bonus and an intensity bump.
+_BOOST_KINDS: frozenset[str] = frozenset({EffectKind.FLAT_BONUS, EffectKind.INTENSITY_BUMP})
+
+#: The targets kindling and burned resonance reach: a cast's own damage and healing.
+CAST_POWER_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.HEALING})
+
+
+@dataclass(frozen=True)
+class LevelTermContext:
+    """What a gather of level terms is for.
+
+    ``encounter`` and ``round_number`` say which fight and round a pull or burn is read from
+    (the encounter's current round when ``round_number`` is None); ``technique`` is the cast the
+    terms are for, which decides what a pull reaches; ``damage_type`` is the type being dealt
+    or resisted.
+
+    The fields after ``damage_type`` are what a cast's kindling reads and what a Charge reads:
+    the resonance the cast is worked in, the threads it pulls, what the cast's affinity check
+    made the resonance worth, the live resolution context a kindling situation is read in, the
+    cast's own check (a pull's traits are matched against it) and whether the action is a
+    Charge. All default to a plain action with none of them.
+    """
+
+    encounter: CombatEncounter | None = None
+    technique: Technique | None = None
+    round_number: int | None = None
+    damage_type: DamageType | None = None
+    cast_resonance: Resonance | None = None
+    pulled_threads: tuple[Thread, ...] = ()
+    resonance_worth_percent: int = 100
+    situation_ctx: object | None = None
+    cast_check: CastCheck | None = None
+    charge: bool = False
+
+
+def holder_level_of(sheet: CharacterSheet) -> int:
+    """The level a sheet's boosts are read at: its current level, at least 1.
+
+    A character with no class level (a fresh test character, an NPC with no class) is read
+    as level 1, so a level width always exists.
+    """
+    return max(1, sheet.current_level)
+
+
+def points_as_levels(points: int, *, holder_level: int) -> Decimal:
+    """``points`` as a share of a level at the holder's level width, unrounded.
+
+    The inverse of ``levels_to_points`` without its rounding. This is the one place points
+    become a level for a boost that is a point total (a committed pull, a burn's strain units).
+    Raises ``ModifierConfigError`` when the holder's level has no width.
+    """
+    width = load_baselines(ModifierLane.CHECK).width(holder_level)
+    return Decimal(points) / Decimal(width)
+
+
+def try_level_share(size: int | None, *, modifier_level: int, holder_level: int) -> Decimal | None:
+    """``level_share``, or None when there is no size or the check lane is not seeded.
+
+    None keeps a source on its old flat number, the way a modifier with no size or no table
+    row keeps its authored value (``ValueTable.signed_value``): a database whose check lane is
+    not seeded never raises from a boost.
+    """
+    if size is None:
+        return None
+    try:
+        return level_share(size, modifier_level=modifier_level, holder_level=holder_level)
+    except ModifierConfigError:
+        return None
+
+
+def size_is_readable(size: int | None) -> bool:
+    """Whether ``size`` can be valued now: it is set and the check lane has its row.
+
+    A source that moves from flat points to a level term gives up its points only while this
+    holds, so an unseeded lane never leaves a boost with neither.
+    """
+    return try_level_share(size, modifier_level=1, holder_level=1) is not None
+
+
+def collect_level_terms(
+    sheet: CharacterSheet, *, target: str, context: LevelTermContext
+) -> list[LevelTerm]:
+    """Every boost's term for ``target`` on ``sheet``, each in levels.
+
+    A source with no size, or one that does not reach ``target``, adds nothing, so a character
+    with no threads, kindling, burn or covenant has an empty list. The list is the breakdown a
+    caller shows; its levels add.
+    """
+    terms: list[LevelTerm] = []
+    terms.extend(covenant_level_terms(sheet, target=target))
+    if target in PULL_LEVEL_TARGETS:
+        terms.extend(pull_level_terms(sheet, context=context))
+    if target in CAST_POWER_LEVEL_TARGETS:
+        terms.extend(kindled_level_terms(sheet, context=context))
+        terms.extend(burn_level_terms_for_round(sheet, context=context))
+    if target == LevelTarget.DAMAGE and context.charge:
+        terms.extend(charge_level_terms(sheet, target=target))
+    return terms
+
+
+def covenant_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]:
+    """The vow's role and level bonus terms for ``target``, while the character is engaged."""
+    from world.mechanics.services import (  # noqa: PLC0415
+        covenant_level_level_terms,
+        covenant_role_level_terms,
+    )
+
+    return [
+        *covenant_role_level_terms(sheet, target=target),
+        *covenant_level_level_terms(sheet, target=target),
+    ]
+
+
+def charge_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]:
+    """A Charge's damage term. Its to-hit rides the hit roll as points, so only DAMAGE reads it."""
+    from world.mechanics.constants import ManeuverEffectKey  # noqa: PLC0415
+    from world.mechanics.effect_targets import effect_levels  # noqa: PLC0415
+
+    if target != LevelTarget.DAMAGE:
+        return []
+    levels = effect_levels(sheet, ManeuverEffectKey.CHARGE_DAMAGE, lance=_wields_lance(sheet))
+    if levels is None or levels == 0:
+        return []
+    # TODO(5424-copy): the breakdown label for a Charge's damage term.
+    return [LevelTerm(label="Charge", levels=levels, source_kind=ModifierSourceKind.CHARACTER)]
+
+
+def _wields_lance(sheet: CharacterSheet) -> bool:
+    """Whether the character's equipped weapon is a lance, which doubles a Charge."""
+    from world.combat.services.equipment.equipped_weapon import (  # noqa: PLC0415
+        _equipped_weapon_archetype,
+    )
+    from world.items.constants import GearArchetype  # noqa: PLC0415
+
+    return _equipped_weapon_archetype(sheet.character) == GearArchetype.LANCE
+
+
+def _active_pulls(sheet: CharacterSheet, context: LevelTermContext) -> list[CombatPull]:
+    """The character's committed pulls of the context's fight and round."""
+    encounter = context.encounter
+    if encounter is None:
+        return []
+    pulls = sheet.character.combat_pulls.active_for_encounter(encounter)
+    if context.round_number is None:
+        return pulls
+    return [pull for pull in pulls if pull.round_number == context.round_number]
+
+
+def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> list[LevelTerm]:
+    """One term for each pulled thread that reaches the use: that thread's boost in levels.
+
+    A thread's effects are tiers of one boost, so its term is the largest of the effects that
+    reach the use, never their sum. The effects' points were frozen at commit (a sized row's
+    levels at the holder's width, scaled by the payer's worth), so the levels are those points
+    at the holder's level width. A pull reaches the use by the same test its hit roll used
+    (``_effect_reaches`` over the use's action context).
+    """
+    from world.combat.pull_helpers import (  # noqa: PLC0415
+        _effect_reaches,
+        pull_action_context,
+        pull_alone_context,
+    )
+
+    pulls = [
+        pull
+        for pull in _active_pulls(sheet, context)
+        if any(
+            eff.kind in _BOOST_KINDS and eff.scaled_value for eff in pull.resolved_effects_cached
+        )
+    ]
+    if not pulls:
+        return []
+    holder_level = holder_level_of(sheet)
+    terms: list[LevelTerm] = []
+    for pull in pulls:
+        participant = pull.participant
+        if context.technique is not None:
+            use = pull_action_context(
+                participant,
+                encounter=pull.encounter,
+                technique_id=context.technique.pk,
+                cast_check=context.cast_check,
+            )
+        else:
+            use = pull_alone_context(participant)
+        best_by_source: dict[object, tuple[str, int]] = {}
+        for eff in pull.resolved_effects_cached:
+            if eff.kind not in _BOOST_KINDS or not eff.scaled_value:
+                continue
+            if not _effect_reaches(eff, pull, use):
+                continue
+            # A distinction's bonus folded into the pull has no thread of its own: it is its
+            # own source, so it adds to the thread's boost as it does on the hit roll.
+            if eff.authored_value is None:
+                key: object = ("pull", pull.pk)
+                label = "Pull"
+            else:
+                key = eff.source_thread_id
+                label = f"Pull: {eff.source_thread.name}" if eff.source_thread.name else "Pull"
+            current = best_by_source.get(key)
+            if current is None or eff.scaled_value > current[1]:
+                best_by_source[key] = (label, eff.scaled_value)
+        for label, points in best_by_source.values():
+            # TODO(5424-copy): the breakdown label for a pulled thread's term.
+            terms.append(
+                LevelTerm(
+                    label=label,
+                    levels=points_as_levels(points, holder_level=holder_level),
+                    source_kind=ModifierSourceKind.PULL,
+                )
+            )
+    return terms
+
+
+def kindled_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> list[LevelTerm]:
+    """The cast's kindled resonances as terms: each tier's size, as levels (see power_terms)."""
+    from world.magic.services.power_terms import (  # noqa: PLC0415
+        PowerTermContext,
+        kindled_cast_level_parts,
+    )
+
+    if context.cast_resonance is None:
+        return []
+    power_ctx = PowerTermContext(
+        sheet=sheet,
+        technique=context.technique,
+        applicable_threads=(),
+        situation_ctx=context.situation_ctx,
+        cast_resonance=context.cast_resonance,
+        resonance_worth_percent=context.resonance_worth_percent,
+        pulled_threads=context.pulled_threads,
+    )
+    return [
+        # TODO(5424-copy): the breakdown label for a kindled resonance's term.
+        LevelTerm(
+            label=f"Kindled: {part.resonance.name}",
+            levels=part.levels,
+            source_kind=ModifierSourceKind.PULL,
+        )
+        for part in kindled_cast_level_parts(power_ctx)
+    ]
+
+
+def burn_level_terms_for_round(
+    sheet: CharacterSheet, *, context: LevelTermContext
+) -> list[LevelTerm]:
+    """The terms of the burn a pull committed this round carries, read from its parts."""
+    from world.magic.services.burn import burn_part_level_terms  # noqa: PLC0415
+
+    holder_level = holder_level_of(sheet)
+    terms: list[LevelTerm] = []
+    for pull in _active_pulls(sheet, context):
+        terms.extend(
+            term
+            for part in pull.burn_parts.select_related("resonance")
+            for term in burn_part_level_terms(
+                resonance=part.resonance,
+                strain_units=part.strain_units,
+                hasty_fall=part.hasty_fall and part.reached > 0,
+                holder_level=holder_level,
+            )
+        )
+    return terms

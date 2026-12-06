@@ -747,10 +747,16 @@ def kindled_cast_strength(resonance: Resonance, tier: KindledStrengthTier | None
 
     The strength row's ``cast_power`` scaled by the resonance's own affinity's staff-set
     ``kindled_boost_percent`` (rounded down), so an Abyssal resonance can pay more than a
-    Primal one at the same strength. 0 when it is not kindled. The cast options show this
+    Primal one at the same strength. 0 when it is not kindled, or when the row has a ``size``:
+    that strength is a share of a level (#5424), not flat power. The cast options show this
     number as it stands.
     """
+    from world.mechanics.level_terms import size_is_readable  # noqa: PLC0415
+
     if tier is None:
+        return 0
+    if tier.size is not None and size_is_readable(tier.size):
+        # A sized tier is a share of a level (``kindled_level_strength``), never flat power.
         return 0
     return scale_by_kindled_boost(resonance, tier.cast_power)
 
@@ -903,6 +909,131 @@ def kindled_cast_parts(ctx: PowerTermContext) -> tuple[KindledPart, ...]:
         if power > 0
     )
     return tuple(parts)
+
+
+@dataclass(frozen=True)
+class KindledLevelPart:
+    """One kindled resonance's levels on a cast: its strength tier's size, as a share of a level."""
+
+    resonance: Resonance
+    levels: Decimal
+
+
+def kindled_level_strength(
+    resonance: Resonance, tier: KindledStrengthTier | None, *, holder_level: int
+) -> Decimal:
+    """Levels a kindled ``resonance`` at ``tier`` adds to a cast worked in it (#5424).
+
+    The strength row's ``size`` as a share of a level at the holder's own level, scaled by the
+    resonance's own affinity's staff-set ``kindled_boost_percent``, so an Abyssal resonance can
+    give more than a Primal one at the same size. 0 when it is not kindled, the row has no size
+    or the check lane is not seeded.
+    """
+    from world.mechanics.level_terms import try_level_share  # noqa: PLC0415
+
+    if tier is None:
+        return Decimal(0)
+    share = try_level_share(tier.size, modifier_level=holder_level, holder_level=holder_level)
+    if share is None:
+        return Decimal(0)
+    return share * Decimal(resonance.affinity.kindled_boost_percent) / FULL_WORTH_PERCENT
+
+
+def kindled_cast_level_parts(ctx: PowerTermContext) -> tuple[KindledLevelPart, ...]:
+    """Each kindled resonance's levels on a cast, the cast's own resonance first (#5424).
+
+    The levels counterpart of ``kindled_cast_parts``, by the same rules: the cast's resonance
+    adds its tier whole at the worth its affinity check gave it, with a charged place's part at
+    her share there; every other kindled resonance on a pulled thread adds its tier by its
+    share of that thread. A resonance that adds nothing is left out. Nothing for a tier with no
+    size: it keeps its flat ``cast_power`` until that column goes.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.magic.services.kindling import (  # noqa: PLC0415
+        active_mission_for,
+        holds_resonance,
+        kindled_for,
+        kindled_tiers,
+        kindling_context_for,
+    )
+    from world.mechanics.level_terms import holder_level_of  # noqa: PLC0415
+
+    resonance = ctx.cast_resonance
+    if resonance is None:
+        return ()
+    holder_level = holder_level_of(ctx.sheet)
+    if isinstance(ctx.situation_ctx, CombatRoundContext):
+        resolution, mission = ctx.situation_ctx, active_mission_for(ctx.sheet)
+    else:
+        context = kindling_context_for(ctx.sheet)
+        resolution, mission = context.resolution, context.mission
+    parts: list[KindledLevelPart] = []
+    if holds_resonance(ctx.sheet, resonance):
+        answer = kindled_for(ctx.sheet, resonance, resolution=resolution, mission=mission)
+        levels = kindled_level_strength_here(ctx.sheet, answer, holder_level=holder_level)
+        levels = levels * ctx.resonance_worth_percent / FULL_WORTH_PERCENT
+        if levels > 0:
+            parts.append(KindledLevelPart(resonance=resonance, levels=levels))
+    if not ctx.pulled_threads:
+        return tuple(parts)
+    tiers = kindled_tiers(ctx.sheet, resolution=resolution, mission=mission)
+    if not tiers:
+        return tuple(parts)
+    parts.extend(_kindled_thread_level_parts(ctx, resonance, tiers, holder_level))
+    return tuple(parts)
+
+
+def _kindled_thread_level_parts(
+    ctx: PowerTermContext,
+    cast_resonance: Resonance,
+    tiers: Mapping[int, KindledStrengthTier],
+    holder_level: int,
+) -> list[KindledLevelPart]:
+    """Every other kindled resonance on the pulled threads, each at its share of a thread."""
+    threads = ctx.sheet.character.threads
+    levels_by_resonance: dict[int, Decimal] = {}
+    resonances: dict[int, Resonance] = {}
+    for thread in ctx.pulled_threads:
+        rows = threads.rows_of(thread)
+        total = sum(amount for _resonance, amount in rows)
+        if total == 0:
+            continue
+        for other, amount in rows:
+            if other.pk == cast_resonance.pk:
+                continue
+            share = (
+                kindled_level_strength(other, tiers.get(other.pk), holder_level=holder_level)
+                * amount
+                / total
+            )
+            resonances[other.pk] = other
+            levels_by_resonance[other.pk] = levels_by_resonance.get(other.pk, Decimal(0)) + share
+    return [
+        KindledLevelPart(resonance=resonances[pk], levels=levels)
+        for pk, levels in levels_by_resonance.items()
+        if levels > 0
+    ]
+
+
+def kindled_level_strength_here(
+    sheet: CharacterSheet, answer: KindledResonance, *, holder_level: int
+) -> Decimal:
+    """``kindled_level_strength`` of one kindling answer, where the character stands (#5424).
+
+    The part a charged place adds counts at her share of the resonance's affinity there, as
+    ``kindled_cast_strength_here`` counts it for power.
+    """
+    from world.magic.services.resonance_charge import place_share_percent  # noqa: PLC0415
+
+    resonance = answer.resonance
+    strength = kindled_level_strength(resonance, answer.tier, holder_level=holder_level)
+    if answer.tier == answer.unplaced_tier:
+        return strength
+    share = place_share_percent(sheet, resonance.affinity)
+    if share is None:
+        return strength
+    unplaced = kindled_level_strength(resonance, answer.unplaced_tier, holder_level=holder_level)
+    return unplaced + (strength - unplaced) * share / FULL_WORTH_PERCENT
 
 
 def kindled_cast_power_term(ctx: PowerTermContext) -> int:

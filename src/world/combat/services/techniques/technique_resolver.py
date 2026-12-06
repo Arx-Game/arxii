@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from world.checks.constants import ModifierSourceKind
+from world.checks.levels import levels_to_points
 from world.checks.services import level_opposition
 from world.checks.types import ModifierContribution
 from world.combat import services as _svc
@@ -55,6 +56,7 @@ from world.mechanics.constants import EffectKind as MechanicsEffectKind, Maneuve
 from world.mechanics.derived_amounts import DerivedInputs
 from world.mechanics.effect_targets import (
     TechniqueConditionBonus,
+    effect_levels,
     effect_modifier_total,
     opponent_facts,
     opponent_targets_exist,
@@ -62,6 +64,7 @@ from world.mechanics.effect_targets import (
     technique_effect_targets,
     technique_effect_total,
 )
+from world.mechanics.level_terms import holder_level_of
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.types import OpponentFacts
 
@@ -104,8 +107,19 @@ def _charge_effect(
     ``kind_wide=False`` leaves out the modifiers that name only the kind of effect: for
     Charge damage those already reach the hit through the technique's own damage (#4822),
     so counting them here too would add them twice."""
-    base = get_maneuver_effect(key).base_value
     modifiers = effect_modifier_total(sheet, key, kind_wide=kind_wide, inputs=inputs)
+    if key == ManeuverEffectKey.CHARGE_TO_HIT:
+        # A sized to-hit is a share of a level, read as points at the holder's level width
+        # (#5424); the lance doubles the share, as it doubles a flat base.
+        levels = effect_levels(sheet, key, lance=lance)
+        if levels is not None:
+            points = levels_to_points(levels, holder_level=holder_level_of(sheet))
+            return max(0, points + modifiers)
+    if key == ManeuverEffectKey.CHARGE_DAMAGE and effect_levels(sheet, key) is not None:
+        # A sized Charge damage is a damage level term (``charge_level_terms``), so its flat
+        # base is not added to the budget as well; its modifiers still are.
+        return max(0, modifiers)
+    base = get_maneuver_effect(key).base_value
     return max(0, (base * 2 if lance else base) + modifiers)
 
 

@@ -8,6 +8,7 @@ its kind). Combat and scene maneuvers call it instead of a constant.
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.db.models import Q
@@ -21,6 +22,7 @@ from world.conditions.services import (
     get_condition_modifier_total,
 )
 from world.mechanics.constants import MANEUVER_EFFECT_CATEGORY_NAME, EffectKind
+from world.mechanics.level_terms import holder_level_of, try_level_share
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.models import ManeuverEffect, ModifierTarget, ObjectProperty, Property
 from world.mechanics.services import get_modifier_total
@@ -48,6 +50,26 @@ def effect_value(sheet: "CharacterSheet | None", key: str) -> int:
     """
     effect = get_maneuver_effect(key)
     return _clamp(effect.kind, effect.base_value + effect_modifier_total(sheet, key))
+
+
+def effect_levels(
+    sheet: "CharacterSheet | None", key: str, *, lance: bool = False
+) -> Decimal | None:
+    """The size of maneuver effect ``key`` as levels, or None when it has no size (#5424).
+
+    A sized effect is a share of a level at the holder's own level (a maneuver is the holder's
+    own, so the fall-off rule leaves its fraction whole). A lance doubles it, as it doubles a
+    flat base. None means the effect keeps its flat base value: it has no size, there is no
+    sheet, or the check lane is not seeded.
+    """
+    if sheet is None:
+        return None
+    size = get_maneuver_effect(key).size
+    holder_level = holder_level_of(sheet)
+    share = try_level_share(size, modifier_level=holder_level, holder_level=holder_level)
+    if share is None:
+        return None
+    return share * 2 if lance else share
 
 
 def effect_modifier_total(

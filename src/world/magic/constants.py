@@ -2,6 +2,8 @@ from dataclasses import dataclass
 
 from django.db import models
 
+from world.checks.constants import ModifierSize
+
 
 class TechniqueCategory(models.TextChoices):
     """Player-facing technique grouping (#2426).
@@ -185,6 +187,20 @@ class SanctumSlotKind(models.TextChoices):
     PERSONAL_OWN = "PERSONAL_OWN", "Personal — own home"
     COVENANT = "COVENANT", "Covenant — sacred ground"
     HELPER = "HELPER", "Helper — invited ally on another's personal Sanctum"
+
+
+#: The size of a pull effect at each pull tier, as a share of a level (#5424). A placeholder
+#: the seed writes: a soft pull is a quarter of a level, a medium one half and a hard one a
+#: full level. Staff set the real size on each ``ThreadPullEffect`` row.
+PULL_TIER_SIZES: dict[int, int] = {
+    1: ModifierSize.MODERATE,
+    2: ModifierSize.LARGE,
+    3: ModifierSize.FULL,
+}
+
+#: What an Abyssal caster's hasty fall adds to a burn, as a share of a level (#5424): reaching
+#: for the Abyss by burning another affinity's resonance is several levels. A placeholder.
+HASTY_FALL_BURN_SIZE: int = ModifierSize.HUGE
 
 
 class EffectKind(models.TextChoices):
