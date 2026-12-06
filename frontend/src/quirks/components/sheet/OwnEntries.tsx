@@ -106,7 +106,7 @@ function ConfirmDoor({
     );
   }
   return (
-    <span className="refsheet-confirm" role="group" aria-label={label}>
+    <fieldset className="refsheet-confirm m-0 min-w-0 border-0 p-0" aria-label={label}>
       <span>{label}?</span>
       <QuietDoor
         onClick={() => {
@@ -118,7 +118,7 @@ function ConfirmDoor({
         Yes
       </QuietDoor>
       <QuietDoor onClick={() => setAsking(false)}>No</QuietDoor>
-    </span>
+    </fieldset>
   );
 }
 
@@ -256,9 +256,8 @@ function QuirkRow({ characterId, quirk }: { characterId: number; quirk: Quirk })
 
   if (hidden) {
     return (
-      <div
-        className="refsheet-personal-entry refsheet-personal-hidden"
-        role="group"
+      <fieldset
+        className="refsheet-personal-entry refsheet-personal-hidden m-0 min-w-0 border-x-0 border-b-0"
         aria-label={quirk.name}
       >
         <div className="refsheet-personal-head">
@@ -271,7 +270,7 @@ function QuirkRow({ characterId, quirk }: { characterId: number; quirk: Quirk })
           Hidden.{record.data ? ` ${usesWord(record.data.count)}.` : ''}
         </p>
         <Refusal text={refusal} />
-      </div>
+      </fieldset>
     );
   }
 
@@ -279,7 +278,10 @@ function QuirkRow({ characterId, quirk }: { characterId: number; quirk: Quirk })
   const bare = record.data?.count === 0 && journals.entries?.length === 0;
 
   return (
-    <div className="refsheet-personal-entry" role="group" aria-label={quirk.name}>
+    <fieldset
+      className="refsheet-personal-entry m-0 min-w-0 border-x-0 border-b-0"
+      aria-label={quirk.name}
+    >
       <div className="refsheet-personal-head">
         <button
           type="button"
@@ -349,7 +351,7 @@ function QuirkRow({ characterId, quirk }: { characterId: number; quirk: Quirk })
           }
         />
       )}
-    </div>
+    </fieldset>
   );
 }
 
@@ -581,11 +583,7 @@ function GoalSection({ characterId, data }: { characterId: number; data: MyGoals
         </span>
       </div>
       {activeGoals.length > 0 && <ol className="refsheet-personal-list">{activeGoals.map(row)}</ol>}
-      {completedLine && (
-        <p role="status" className="refsheet-note">
-          {completedLine}
-        </p>
-      )}
+      {completedLine && <output className="refsheet-note block">{completedLine}</output>}
       <AddEntry
         label={words.add}
         nameLabel="Title"
