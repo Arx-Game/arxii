@@ -14,6 +14,8 @@ import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
 import type { components } from '@/generated/api';
 import type { EntryVisibilityFields } from '@/goals/types';
+import type { EntryKind } from '@/quirks/labels';
+import type { QuirkKind } from '@/quirks/types';
 import type {
   TechniqueEffectSummary,
   TechniqueForm,
@@ -315,8 +317,7 @@ export interface CharacterSheetGoal extends EntryVisibilityFields {
  */
 export interface CharacterSheetQuirk extends EntryVisibilityFields {
   id: number;
-  /** A `QuirkKind` value. */
-  kind: 'like' | 'struggle';
+  kind: QuirkKind;
   name: string;
   description: string;
   /** A `QuirkStatus` value: active, inactive or hidden. */
@@ -330,7 +331,7 @@ export interface CharacterSheetQuirk extends EntryVisibilityFields {
  * a goal's title.
  */
 export interface CharacterSheetKnownFor {
-  entry_kind: 'like' | 'struggle' | 'goal';
+  entry_kind: EntryKind;
   id: number;
   name: string;
   description: string;

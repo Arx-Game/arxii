@@ -13,6 +13,9 @@ import type { components } from '@/generated/api';
 /** One like or struggle as its own player reads it. */
 export type Quirk = components['schemas']['Quirk'];
 
+/** A quirk is a like or a struggle (`world.quirks.constants.QuirkKind`). */
+export type QuirkKind = Quirk['kind'];
+
 /** `GET /api/quirks/my-quirks/`: every quirk the character holds, whatever its status. */
 export type MyQuirksResponse = components['schemas']['QuirkList'];
 

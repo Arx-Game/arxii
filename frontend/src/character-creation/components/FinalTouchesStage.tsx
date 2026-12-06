@@ -36,6 +36,7 @@
 
 import { HelpWord } from '@/help/HelpWord';
 import { ENTRY_LABELS } from '@/quirks/labels';
+import type { QuirkKind } from '@/quirks/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChapterLeaf,
@@ -72,7 +73,6 @@ import type {
   DraftTie,
   EnemyOffer,
   FinalTouchesCard,
-  QuirkKind,
   TieKind,
   VisibleOffer,
 } from '../types';

@@ -13,9 +13,10 @@
 
 import type { ReactNode } from 'react';
 import { ENTRY_LABELS } from '@/quirks/labels';
+import type { QuirkKind } from '@/quirks/types';
 import { SECRET_LEVELS } from '@/secrets/types';
 import { ChoiceRow } from '../../folio';
-import type { DraftEntryVisibility, DraftQuirk, EntryVisibility, QuirkKind } from '../../types';
+import type { DraftEntryVisibility, DraftQuirk, EntryVisibility } from '../../types';
 import { QUIRK_NAME_MAX_LENGTH } from '../../types';
 import {
   DEFAULT_RUMOR_LEVEL,

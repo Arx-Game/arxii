@@ -14,6 +14,7 @@ export type BeforeLeave = (options?: { quiet?: boolean }) => Promise<boolean>;
 // the character sheet mount (Task 6) import it from here.
 export type { GlimpseTagOption } from '@/magic/components/glimpse/glimpseTypes';
 import type { GlimpseMemory } from '@/magic/components/glimpse/glimpseTypes';
+import type { QuirkKind } from '@/quirks/types';
 export type { GlimpseMemory };
 
 // Single definition lives in the magic module (#2898) — every technique
@@ -1137,9 +1138,6 @@ export interface DraftGoal extends Partial<DraftEntryVisibility> {
   /** At least 1 and at most `goal_points.limit`; together at most `goal_points.total`. */
   points: number;
 }
-
-/** A quirk is a like or a struggle (#5381; `world.quirks.constants.QuirkKind`). */
-export type QuirkKind = 'like' | 'struggle';
 
 /** Mirrors `QUIRK_NAME_MAX_LENGTH` on the server. */
 export const QUIRK_NAME_MAX_LENGTH = 200;
