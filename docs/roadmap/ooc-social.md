@@ -31,18 +31,49 @@ Per-category social consent settings UI and enforcement, merged [branch: feature
   `SocialConsentCategoryRule` (per-category EVERYONE/ALLOWLIST mode),
   `SocialConsentWhitelist` (owner/allowed/category triples).
 - **ActionTemplate.consent_category:** nullable FK tagging social templates with their category.
-- **Enforcement:** `_tenure_blocks_actor` / `_social_consent_exclusions` in
-  `src/actions/player_interface.py`; wired into social action target-spec building.
+- **Enforcement:** the single-tenure decision is `consent_blocks_targeting` in
+  `world/consent/services.py`. It first built a target-list sweep for the action panel that no
+  serializer ever sent; #5412 removed it and wired the decision into the request service, the
+  action's prerequisite and the persona menu (see "Built - Consent Settings Bind Social Actions
+  (#5412)" below).
 - **API:** `/api/consent/` — categories (read-only), preferences, category-rules, whitelist.
   `IsTenureOwner` permission scopes all writes to the requesting player's tenures.
 - **Frontend:** `frontend/src/consent/` — Privacy tab at `/profile/privacy` with global toggle,
   per-category mode selectors, and per-category whitelist management.
 - **Default categories + seed:** Romantic, Hostile, Manipulative, General seeded via
   `world/seeds/consent.py` (`arx seed dev` cluster `"consent"`). ActionTemplate tagging:
-  Flirt→Romantic; Intimidate→Hostile; Deceive, Persuade→Manipulative;
-  Perform, Entrance, Restore to Sense→General.
+  Flirt, Seduce→Romantic (Seduce joined in #5412); Intimidate→Hostile; Deceive,
+  Persuade→Manipulative; Perform, Entrance, Restore to Sense→General. The tree and each
+  group's seeded default are listed in `docs/systems/consent.md`.
 - **Admin:** `SocialConsentCategoryAdmin`, `SocialConsentPreferenceAdmin` (with category-rule
   inline), `SocialConsentWhitelistAdmin` (raw_id_fields for tenures + category).
+
+## Built - Consent Settings Bind Social Actions (#5412)
+Previously a player's consent settings stopped nothing for a registered social action: the
+request service read no setting, Seduce sat in no group, a blacklist row bound only under one
+mode, and the groups under All Antagonism ignored their own defaults. A blacklisted sender who
+typed `intimidate Ysmay` still opened a request. Now:
+
+- **One decision, three callers.** `social_action_closed_to_sender`
+  (`world/scenes/action_services.py`) is asked by `create_action_request` (every target, before
+  any row exists), by `SocialConsentPrerequisite` (so `Action.run()` agrees) and by the persona
+  menu. The sender reads `<target> is not receptive.` whatever closed the action (a group mode,
+  a blacklist row, the master switch, a block or an IC mute); the target is told nothing. On the
+  web the closed action is absent from the sender's menu for that character (ADR-5412-A).
+- **A blacklist row refuses in every mode.** The Privacy page shows the blacklist manager under
+  every mode.
+- **A group's own default applies** when the player set no rule on its chain (ADR-5412-B). The
+  social groups seed open to everyone except the player's blacklist; theft, receiving stolen
+  goods, espionage, embezzlement and secret investigation stay friends and whitelist. Framing
+  and declared disfavor read the All Antagonism group, so they stay friends-only.
+- **A disguise makes the sender a stranger**, so the lists cannot be probed. A Story NPC's
+  action is still not refused in a group players cannot refuse from NPCs (ADR-4418).
+- **Seduce joins Romantic**, and a contested social template with no group is refused against a
+  player character.
+- **Not built:** the action panel still lists every social action and shows a closed pick as an
+  error toast (the panel is being rebuilt on #5381). The persona menu drops the four Boon asks
+  because it cannot send one; their design is issue #5430. Production rows (Seduce's group and
+  the six group defaults) are set by hand in the admin; the seed never edits an existing row.
 
 ## Built — Player Content Boundaries (#1771)
 A private registry for hard content limits and treasured-subject flags, backing the
@@ -134,6 +165,7 @@ the harm — see ADR-0204):
 | Event invites | excluded from invitee's list | excluded from muter's own list |
 | Kudos/reaction windows | excluded from target's read | excluded from muter's own read |
 | Friend adds | both `add_friend`/`add_friend_all_characters` reject, neutral failure | no change |
+| Social action requests (#5412) | refused with the one consent line (`<target> is not receptive.`), the staff flag still written; the action is absent from the persona menu | an IC mute refuses the same way |
 
 See `world/scenes/CLAUDE.md`'s Block/Mute entries, `docs/systems/INDEX.md`, and ADR-0204.
 

@@ -536,8 +536,9 @@ Gates, in order:
 2. **Target validity** — the target must be able to hold organization reputation at
    all (`is_established_or_primary`); else `InvalidStandingTargetError`.
 3. **Consent (DISFAVOR only)** — DISFAVOR is antagonism and routes through the
-   #2170 antagonism-consent seam: the target's `hostile` `SocialConsentCategory`
-   rule must admit the declaring persona (`world.consent.services
+   #2170 antagonism-consent seam: the target's All Antagonism `SocialConsentCategory`
+   (`STANDING_DISFAVOR_CONSENT_CATEGORY_KEY` = `ANTAGONISM_CATEGORY_KEY`, #5412; it read
+   Hostile before) must admit the declaring persona (`world.consent.services
    .consent_blocks_targeting`) — the same category
    `world.secrets.services.accusation_permitted` consults for the frame-job
    denounce gate, reused rather than minting a new category. FAVOR is pure

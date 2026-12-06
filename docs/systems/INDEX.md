@@ -2475,7 +2475,7 @@ Social structures, organizations, reputation, and legend tracking.
 - **Office services** (`office_services.py`, #2239): `appoint_office` / `vacate_office` / `office_holder` / `holds_office`
 - **Obligation services** (`obligation_services.py`, #2428): `settle_obligation(obligation, token)` (redeems the Hare via `currency.redeem_favor_token`, flips `OWED` → `SETTLED`, stamps `settled_at`/`settled_by_token`; raises `ObligationNotOwedError` if not `OWED`) / `has_open_obligation(sheet, org)` (read-only gate for training/entrance flows)
 - **Reputation reasons** (`reputation_reasons.py`, #4448): `reason_lines_by_reputation(reputation_ids)` (newest three lines each, one query), `reason_line(event, copy)`, `copy_by_cause()`; `notifications.notify_reputation_tier_change(event)` sends the RENOWN message on a tier change. `renown.bump_organization_reputation(persona, organization, delta, *, cause, <citation>, scale_gain=True)` is the one writer and records an `OrganizationReputationEvent` in the same transaction; after a change from play it ripples each `OrganizationRelation` follower's share as `RELATED_ORGANIZATION` (one step; #4473). **Named organizations** (`named_organizations.py`, #4473): `mission_reactions(award)` / `consequence_reactions(effect, tier_multiplier)` build `NamedReaction`s, `reaction_total(reaction, archetypes)` sizes one (principle adjustment capped at half the base, never across zero), `react_to_named_organizations(...)` applies them for an open act or holds the harmed ones as victims on a secret for a covert, contained or private act; `renown.fire_renown_award(named_reactions=, mission_deed=)` and `services.create_legend_event(named_reactions=)` are the two callers' seams; `RenownMagnitudeAward.named_organization_award` sizes a mission reaction.
-- **Standing declarations** (`standing_services.py`, #3290): `declare_standing(*, organization, target_persona, declared_by_persona, direction, citation)` — rank-gates on `can_declare_standing`, gates DISFAVOR through the #2170 antagonism-consent seam (the `hostile` `SocialConsentCategory`, the same one `world.secrets.services.accusation_permitted` consults for frame-job denounce), rate-limits to one declaration per (organization, target_persona) per IC `GameWeek`, applies the PLACEHOLDER `STANDING_DECLARATION_FAVOR_DELTA`/`STANDING_DECLARATION_DISFAVOR_DELTA` (`constants.py`) via the existing `bump_organization_reputation` (never a parallel writer), and mints the `StandingDeclaration` audit row. Typed errors: `NotAuthorizedToDeclareStandingError`, `InvalidStandingTargetError`, `StandingConsentBlockedError`, `StandingRateLimitedError`.
+- **Standing declarations** (`standing_services.py`, #3290): `declare_standing(*, organization, target_persona, declared_by_persona, direction, citation)` — rank-gates on `can_declare_standing`, gates DISFAVOR through the #2170 antagonism-consent seam (the All Antagonism `SocialConsentCategory`, `ANTAGONISM_CATEGORY_KEY`, the same one `world.secrets.services.accusation_permitted` consults for frame-job denounce, #5412), rate-limits to one declaration per (organization, target_persona) per IC `GameWeek`, applies the PLACEHOLDER `STANDING_DECLARATION_FAVOR_DELTA`/`STANDING_DECLARATION_DISFAVOR_DELTA` (`constants.py`) via the existing `bump_organization_reputation` (never a parallel writer), and mints the `StandingDeclaration` audit row. Typed errors: `NotAuthorizedToDeclareStandingError`, `InvalidStandingTargetError`, `StandingConsentBlockedError`, `StandingRateLimitedError`.
 - **Appeal services** (`appeal_services.py`, #3293): `lodge_appeal` / `signon_appeal` / `resolve_appeal` (rank `can_resolve_appeals` or staff) / `withdraw_appeal` (petitioner-only) / `can_resolve_org_appeals(persona, organization)`
 - **Enums:** `ReputationTier`, `OrganizationMembershipOffer.Kind`, `OrganizationMembershipOffer.Status`, `StandingDirection` (#3290 — FAVOR/DISFAVOR), `OrgAppealState` (OPEN/GRANTED/DECLINED/WITHDRAWN)
 - **Key Services:** `ensure_default_rank_ladder`, `join_organization`, `leave_organization`, `invite_to_organization`, `apply_to_organization`, `accept_invitation`, `decline_invitation`, `accept_application`, `decline_application`, `promote_member`, `demote_member`, `expel_member`
@@ -3063,8 +3063,8 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
 - **Frame-jobs / accusations (#1825, ADR-0114):** `SecretProvenance.ACCUSATION` — a
   player-authored false scandal about *someone else*, exempt from the player-flavor caps so it
   carries weight + mints heat/reputation like a true scandal (falsity emergent). `mint_accusation`
-  (thin over `author_secret`) + `accusation_permitted` (consent gate: the target's `hostile`
-  category, #2170; NPC always frameable). `MintAccusationAction` (key `mint_accusation`), telnet
+  (thin over `author_secret`) + `accusation_permitted` (consent gate: the target's All Antagonism
+  group, #2170, #5412; NPC always frameable). `MintAccusationAction` (key `mint_accusation`), telnet
   `accuse <char> = <claim>` (`commands/social/accusations.py`). A *criminal* accusation bridges
   into pursuit heat justice-side via `AccusationCrimeClaim` + `file_criminal_accusation`
   (see Justice, #1825) — wild L2 (named crime, no real deed → easily refuted) vs L3 frame
@@ -3293,12 +3293,13 @@ so web and telnet converge on the same write path.
   refuse an NPC's action only in such a category; everything else is resist-only.
 - **Models:** `ConsentGroup`, `ConsentGroupMember`, `VisibilityMixin` (abstract),
   `SocialConsentCategory` (NaturalKey on `key`; forms a **tree** via `parent` self-FK, #2170 —
-  a category with no player rule inherits its parent up to the root's `default_mode`, so
-  `default_mode` is consulted only on a root; `ancestor_chain()` returns `[leaf, …, root]`),
+  a player rule on a group or any group above it applies, nearest first; with none on the chain
+  the group's **own** `default_mode` applies (#5412, ADR-5412-B); `ancestor_chain()` returns
+  `[leaf, …, root]`),
   `SocialConsentPreference` (OneToOne on tenure),
   `SocialConsentCategoryRule` (preference + category + ConsentMode), `SocialConsentWhitelist`
   (owner_tenure / allowed_tenure / category), `SocialConsentBlacklist` (#1698 —
-  owner_tenure / blocked_tenure / category; consulted under `ALL_BUT_BLACKLIST`)
+  owner_tenure / blocked_tenure / category; a row refuses in every mode, #5412)
 - **ConsentMode (#1698):** `EVERYONE` / `ALL_BUT_BLACKLIST` / `FRIENDS_WHITELIST` (OOC friends via
   `scenes.Friendship`) / `RIVALS` (**mutual** hostile relationship labels since #3957:
   `relationships.services.mutual_hostile` — both sides hold an open Rival/Enemy/Nemesis
@@ -3312,19 +3313,27 @@ so web and telnet converge on the same write path.
   Onboarding: the "Terms of Engagement" tutorial side-step (tutor-offered, gated on T1;
   `world/seeds/game_content/tutorial.py`) walks a new player to the consent tree
 - **Consent tree (#2170):** seed builds an **All Antagonism** root (`FRIENDS_WHITELIST`) with
-  every detriment-capable category — `hostile`, `blackmail`, `manipulative`, `theft` —
-  parented under it (`world/seeds/consent.py`); theft's effective default becomes the root's
-  `FRIENDS_WHITELIST` (its own `ALLOWLIST` survives only as the unseeded `theft_category()`
-  fallback / orphaned-row case). `effective_consent_mode(pref, category)`
-  is the shared walk-up (nearest rule wins, else root default) — ADR-0113.
+  every detriment-capable category (`hostile`, `blackmail`, `drain`, `boon`, `manipulative`,
+  `theft`, `receiving-stolen-goods`, `espionage`, `embezzlement`, `secret-investigation`)
+  parented under it (`world/seeds/consent.py`). Since #5412 each group uses its own default:
+  the social groups (`hostile`, `blackmail`, `drain`, `boon`, `manipulative`) seed to
+  `ALL_BUT_BLACKLIST` and the rest stay `FRIENDS_WHITELIST` (the unseeded `theft_category()`
+  fallback stays `ALLOWLIST`). `effective_consent_mode(pref, category)` is the shared walk-up
+  (nearest rule wins, else the category's own default; ADR-0113 as amended by ADR-5412-B).
   `makeover_category()` (#2632, default `ALLOWLIST`, NOT under All Antagonism — friendly but
   body-autonomy) gates PC stylists applying cosmetic items to another character's real form
   (`use_item`'s pre-charge `_require_makeover_consent`; NPC targets never gate)
 - **Key Methods:** `VisibilityMixin.is_visible_to()`, `_tenure_blocks_actor()` (thin delegator
   to `consent_blocks_targeting`, #1909), `decide_consent_block()` (takes `is_rival`),
-  `effective_consent_mode()`, `_social_consent_exclusions()` (`actions/player_interface.py`) —
-  the batched picker sweep now **honors** the tree/`default_mode` in agreement with
-  `consent_blocks_targeting` (#2170 resolved the #1909 allow-only divergence). PvP opt-out is
+  `effective_consent_mode()`. A target's settings close a social action through one persona
+  decision, `social_action_closed_to_sender` / `social_actions_closed_to_sender`
+  (`world/scenes/action_services.py`, #5412, ADR-5412-A), asked by `create_action_request`
+  (`_refuse_closed_social_targets`), by `SocialConsentPrerequisite` (`actions/prerequisites.py`,
+  so `Action.run()` agrees) and by the persona menu (`actions/persona_menu.py`, which drops a
+  closed action without a word). The sender reads `<target> is not receptive.` whatever the
+  cause (`not_receptive_refusal`); a disguise between the two reads the sender as a stranger.
+  A blacklist row refuses in every mode. Framing and declared disfavor read the All Antagonism
+  row (`ANTAGONISM_CATEGORY_KEY`), not Hostile. PvP opt-out is
   the duel-start gate only (#1698): `ChallengeAction` refuses opted-out
   (`_consent_blocked`) + blocked (`block_services.sheet_blocked_for_viewer`) challengers
 - **Key Functions:** `seed_social_consent_categories()` (`world/seeds/consent.py`),
@@ -3340,7 +3349,7 @@ so web and telnet converge on the same write path.
   `consent_outcome(*, owner_tenure, category, actor_tenure) -> ConsentOutcome` (#4187 — the
   three-valued ALLOW / ASK / REFUSE decision; `consent_blocks_targeting` is its REFUSE face;
   ASK only for a category with `asks_before_acting`, today `makeover`),
-  `theft_category()` (#1909 — lazy seeded "theft" category, own `ALLOWLIST` root;
+  `theft_category()` (#1909; the unseeded fallback for the "theft" category, its own `ALLOWLIST` root; the seed puts `theft` under All Antagonism with its own Friends-and-whitelist default, #5412;
   `makeover_category()` was removed in #4187: the seed and the required-content sentinel own
   that row now)
   (`world/consent/services.py`)
@@ -4747,7 +4756,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
 - **Effort/difficulty split:** The initiator declares `effort_level` (EffortLevel) at dispatch; the defender authors per-target `difficulty_choice` at consent. The resolver adds `EFFORT_CHECK_MODIFIER[effort_level]` to the check pool and charges the initiator social fatigue. The defender's plausibility base + optional `compute_resist_increment()` produce the numeric `difficulty_override`; active resistance charges the defender `RESIST_FATIGUE_BASE` social fatigue.
 - **Social action consent:** `SceneActionRequest` owns the full lifecycle (dispatch → consent → resolution) for the primary target; `SceneActionTarget` rows carry additional targets, each with independent consent and result. Resolvers fire once per accepted target (primary via `respond_to_action_request`, additional via `respond_to_action_target`).
 - **Key Functions:**
-  - `create_action_request(scene, initiator_persona, target_persona, action_key, ..., effort_level)` — dispatches a request; NPC targets (primary or additional) auto-accept immediately (#2214), guarded so an unresolvable request stays PENDING instead of raising.
+  - `create_action_request(scene, initiator_persona, target_persona, action_key, ..., effort_level)` — dispatches a request; NPC targets (primary or additional) auto-accept immediately (#2214), guarded so an unresolvable request stays PENDING instead of raising. Before any row exists it refuses a social action a target's consent settings close to the sender, with `<target> is not receptive.` (#5412; `_refuse_closed_social_targets`), and a contested social template with no consent group against a player character.
   - `respond_to_action_request(action_request, decision, difficulty=None, resist_effort="")` — primary-target consent + resolution; defender supplies plausibility band + optional active resistance.
   - `respond_to_action_target(action_target, decision, difficulty=None, resist_effort="")` — per-additional-target consent + resolution (never touches siblings).
   - `broadcast_scene_message(scene, action)` — pushes scene state to participants via WebSocket.

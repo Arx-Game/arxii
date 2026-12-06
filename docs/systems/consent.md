@@ -18,8 +18,11 @@ consent preferences gating which social actions a character may receive (#1141).
 # GROUPS     - Only members of specified consent groups
 
 # ConsentMode (TextChoices) — in world.consent.constants (#1698):
-# EVERYONE          - Any actor may use this category against the owner (default)
-# ALL_BUT_BLACKLIST - Anyone EXCEPT tenures on the SocialConsentBlacklist for this category
+# EVERYONE          - Any actor may use this category against the owner (default), except a
+#                     tenure on the SocialConsentBlacklist for this category (a blacklist row
+#                     refuses in every mode, #5412)
+# ALL_BUT_BLACKLIST - Anyone EXCEPT tenures on the SocialConsentBlacklist for this category.
+#                     Since #5412 this behaves as EVERYONE does; the picker keeps both names.
 # FRIENDS_WHITELIST - Only OOC friends (scenes.Friendship) + tenures on the whitelist
 # RIVALS            - Only characters holding a MUTUAL hostile relationship label with the
 #                     owner (world.relationships.services.mutual_hostile, #3957) + tenures on
@@ -53,11 +56,11 @@ consent preferences gating which social actions a character may receive (#1141).
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `SocialConsentCategory` | Staff-authored category for social action types (NaturalKey on `key`); forms a **tree** via `parent` (#2170) | `key` (slug), `name`, `description`, `display_order`, `parent` (self-FK, `SET_NULL`; `None` = root group), `default_mode` (ConsentMode — consulted **only on a root**; a non-root inherits its parent), `asks_before_acting` (bool, #4187 — the deed waits for the target's answer; see "Categories that ask before acting"), `refusable_from_npcs` (bool, default False, #4418: a player may refuse this kind of action from a played major NPC; inherited down the tree by `is_refusable_from_npcs()`). `ancestor_chain()` returns `[leaf, …, root]` (cycle-guarded) |
+| `SocialConsentCategory` | Staff-authored category for social action types (NaturalKey on `key`); forms a **tree** via `parent` (#2170) | `key` (slug), `name`, `description`, `display_order`, `parent` (self-FK, `SET_NULL`; `None` = root group), `default_mode` (ConsentMode: what a player who set no rule on the group or on any group above it gets; since #5412 a group under a parent uses its **own** default, not the root's), `asks_before_acting` (bool, #4187 — the deed waits for the target's answer; see "Categories that ask before acting"), `refusable_from_npcs` (bool, default False, #4418: a player may refuse this kind of action from a played major NPC; inherited down the tree by `is_refusable_from_npcs()`). `ancestor_chain()` returns `[leaf, …, root]` (cycle-guarded) |
 | `SocialConsentPreference` | Per-tenure opt-out for social action targeting (OneToOne on tenure) | `tenure` (RosterTenure FK), `allow_social_actions` (bool, default True) |
 | `SocialConsentCategoryRule` | Per-category targeting mode on a preference | `preference` FK, `category` FK, `mode` (ConsentMode) |
 | `SocialConsentWhitelist` | Explicit allow entry: allowed_tenure may target owner with social actions | `owner_tenure` FK, `allowed_tenure` FK, `category` FK, `added_at` |
-| `SocialConsentBlacklist` (#1698) | Explicit antagonism bar: blocked_tenure may NOT target owner in this category (consulted under `ALL_BUT_BLACKLIST`). Weaker than a `scenes.Block`; the blocked party is never told. | `owner_tenure` FK, `blocked_tenure` FK, `category` FK, `added_at` |
+| `SocialConsentBlacklist` (#1698) | Explicit antagonism bar: blocked_tenure may NOT target owner in this category or any group beneath it. Since #5412 a row refuses in every mode, ahead of the whitelist and friendship. Weaker than a `scenes.Block`; the blocked party is never told. | `owner_tenure` FK, `blocked_tenure` FK, `category` FK, `added_at` |
 
 **Friends (`FRIENDS_WHITELIST`):** the friend check reads `scenes.Friendship`
 (`friend_services.is_friend`) — an OOC designation, category-independent, so an OOC friend
@@ -82,8 +85,10 @@ from the other side makes it mutual. (`scenes.Rivalry`, `RivalryViewSet`
 `on_delete=SET_NULL`) tags each social template with its category. A template with no
 category (`consent_category=None`) has no settings to check beyond the master
 `allow_social_actions` switch, which is why a contested social template (category social,
-single target) with no category is refused against a player character, whoever acts (#5412,
-below). Any other uncategorized template is gated only by the master switch.
+single target) with no category is closed against a player character, whoever acts (#5412):
+the request refuses it with "That action can't be used on a player character yet." and the
+persona menu does not list it. Any other uncategorized template is gated only by the master
+switch.
 
 ### Visibility Mixin (abstract)
 
@@ -118,15 +123,34 @@ and the story-NPC checks in `coercion.py` and `charm_asset.py` read the same
 
 ## Default Category Set
 
-Four canonical categories are seeded via `arx seed dev` (cluster `consent`):
+The groups are seeded via `arx seed dev` (cluster `consent`) as a tree. Each row's `default_mode`
+is what a player who set no rule on the group or above it gets (#5412):
 
-| Key | Name | Templates |
-|-----|------|-----------|
-| `romantic` | Romantic | Flirt, Seduce (`refusable_from_npcs=True`, #4418; Seduce joined in #5412) |
-| `hostile` | Hostile | Intimidate |
-| `manipulative` | Manipulative | Deceive, Persuade |
-| `general` | General | Perform, Entrance, Restore to Sense |
-| `makeover` | Makeovers & Styling | (none: the item-use gate, `asks_before_acting=True`, default `ask`, #4187) |
+| Key | Name | Parent | Seeded `default_mode` | Templates and gates |
+|-----|------|--------|-----------------------|---------------------|
+| `antagonism` | All Antagonism | none (root) | Friends and my whitelist | The umbrella. Framing a character and declaring disfavor read this row itself (#5412). |
+| `romantic` | Romantic | none (root) | Everyone | Flirt, Seduce (`refusable_from_npcs=True`, #4418; Seduce joined in #5412) |
+| `hostile` | Hostile | `antagonism` | Everyone except my blacklist | Intimidate |
+| `blackmail` | Blackmail | `antagonism` | Everyone except my blacklist | Blackmail |
+| `drain` | Feeding & Draining | `antagonism` | Everyone except my blacklist | Feed, Drain |
+| `boon` | Boon Asks | `antagonism` | Everyone except my blacklist | Boon, Con a Boon, Charm a Boon, Menace a Boon |
+| `manipulative` | Manipulative | `antagonism` | Everyone except my blacklist | Deceive, Persuade |
+| `theft` | Theft & Antagonism | `antagonism` | Friends and my whitelist | The physical-theft gate (`steal_permitted`) |
+| `receiving-stolen-goods` | Receiving Stolen Goods | `antagonism` | Friends and my whitelist | The hot-item gate |
+| `espionage` | Espionage | `antagonism` | Friends and my whitelist | Tasking and its counterplay |
+| `embezzlement` | Embezzlement | `antagonism` | Friends and my whitelist | Skimming a house vault |
+| `secret-investigation` | Secret Investigation | `antagonism` | Friends and my whitelist | Investigating an officiant's secrets |
+| `general` | General | none (root) | Everyone | Perform, Entrance, Restore to Sense |
+| `makeover` | Makeovers & Styling | none (root) | Ask me | None: the item-use gate, `asks_before_acting=True` (#4187) |
+
+Previously a group under All Antagonism took the root's default, so every antagonism group
+read "Friends and my whitelist" and enforcing them would have closed Intimidate, Persuade and
+Deceive between strangers. Now each group uses its own default, so the social groups are open
+to everyone except the player's blacklist until the player closes them, and one rule on All
+Antagonism still covers all ten groups beneath it. The seed sets a default only when it
+creates a row, so production and every populated database keep the rows they have until staff
+edit them in the admin (`/admin/arxii/socialconsentcategory/`; the list shows `parent` and
+`default_mode`).
 
 Staff can add additional categories through the Django admin without code changes.
 
@@ -158,76 +182,137 @@ visible = my_instance.is_visible_to(viewer_tenure)
 
 ### Social Consent Enforcement
 
-The single-tenure gate decision lives in `world.consent.services.consent_blocks_targeting`
-(#1909) — `actions.player_interface._tenure_blocks_actor` is now a thin delegator kept
-only so existing callers (duels, tests) are untouched.
+Two functions decide, one for a tenure and one for a persona. The tenure decision lives in
+`world.consent.services.consent_blocks_targeting` (#1909);
+`actions.player_interface._tenure_blocks_actor` is a thin delegator kept so the duel challenge
+and older callers are untouched. The persona decision,
+`world.scenes.action_services.social_action_closed_to_sender` (#5412), is what the three social
+action callers ask.
 
 ```python
 from world.consent.services import consent_blocks_targeting, theft_category
 
 # consent_blocks_targeting(*, owner_tenure, category, actor_tenure) -> bool
-#   True if owner_tenure's consent excludes actor_tenure for category.
-#   Resolution is HIERARCHICAL (#2170): the effective mode walks the category's
-#   ancestor chain (nearest player rule wins, else the ROOT's default_mode) via
-#   effective_consent_mode(). An absent preference row is NOT auto-allow — it
-#   resolves to the root default too (only allow_social_actions is unique to the
-#   pref row). Whitelist/blacklist are consulted anywhere on the chain (a parent
-#   whitelist admits for children); friendship/rivalry are category-independent.
-#   category=None (uncategorized) is gated only by the master switch. A contested
-#   social template with no category never gets here for a PC target: it is refused
-#   at request creation (#5412).
+#   True if owner_tenure's consent excludes actor_tenure for category. In order:
+#   1. master switch off (allow_social_actions=False)  -> blocked
+#   2. category=None (uncategorized)                   -> allowed (master switch only)
+#   3. a known actor with a blacklist row on the category or any group above it
+#      -> blocked, in EVERY mode, ahead of the whitelist and friendship (#5412)
+#   4. the mode: the nearest player rule up the chain, else the category's OWN
+#      default_mode (#5412), then the mode's own test.
+#   Resolution is HIERARCHICAL (#2170): _effective_mode_from_chain walks the ancestor
+#   chain [leaf, ..., root]. An absent preference row is NOT auto-allow; it resolves to
+#   the category's default too (only allow_social_actions is unique to the pref row).
+#   Whitelist and blacklist rows are consulted anywhere on the chain (a parent whitelist
+#   admits for children, a parent blacklist bars for them); friendship and rivalry are
+#   category-independent. An actor with no tenure (a disguise, a staff puppet) is on no
+#   list, so only the mode decides: "Everyone" and "Everyone except my blacklist" admit,
+#   the three other modes refuse.
 
 # effective_consent_mode(pref | None, category) -> str
-#   Public helper for read surfaces (serializer / telnet) — the resolved
-#   ConsentMode for (player, category) after tree inheritance.
+#   The resolved ConsentMode for (player, category): the nearest player rule, else the
+#   category's own default_mode. For read surfaces; no caller outside the file.
 
 # theft_category() -> SocialConsentCategory
-#   Lazy seeded "theft" row (default_mode=ALLOWLIST — opt-in, default-deny),
-#   deliberately its OWN root (not under All Antagonism) so the steal gate keeps
-#   its strict default. Consulted by the physical-theft gate (flows.inventory.steal).
+#   The theft group for the physical-theft gate (flows.inventory.steal). The seed makes
+#   `theft` a child of All Antagonism with its own default, Friends and my whitelist. This
+#   function only creates a row when none exists (an unseeded database), and that
+#   fallback is its own root at ALLOWLIST (opt-in, default-deny).
 ```
 
-```python
-# Internal functions (not for direct callers):
-# _social_consent_exclusions(character, category) -> frozenset[int]
-#   Returns persona IDs excluded from the social action target picker.
-#   Checks all tenures in the character's current scene.
-```
+**A group's own default applies (#5412, ADR-5412-B).** Previously
+`_effective_mode_from_chain` returned the root's `default_mode` when the player had set no
+rule, so a child group's own `default_mode` was an authored field the code ignored (ADR-0113).
+Now `chain[0].default_mode`, the group's own, applies when the player set no rule on the group
+or on any group above it. A player rule on any ancestor still wins, nearest first, so a
+player's All Antagonism rule still covers all ten groups beneath it. No query is added. The
+Privacy page resolves the same way (`resolveEffectiveMode` in
+`frontend/src/consent/consentModes.ts`).
 
-The picker sweep `_social_consent_exclusions` (backed by `_consent_excluded_persona_ids`)
-**batches** its preference / category-rule / whitelist lookups across the whole participant
-set — a bounded number of queries per sweep, independent of scene size (one tenure load, one
-preference load, and when a `category` is set one category-rule load plus, when the actor has
-a tenure, one whitelist/blacklist/friendship load each). It shares the per-tenure decision
-logic with `consent_blocks_targeting` via `decide_consent_block` (spans all four modes;
-#1698); keep new work on this path off any per-participant query loop (#1248).
+**The blacklist refuses in every mode (#5412).** Previously the blacklist was read only under
+"Everyone except my blacklist", so `deny/blacklist` under the default "Everyone" wrote a row
+that changed nothing. Now `consent_outcome` refuses a known actor with a blacklist row on the
+chain before it reads the mode. The same holds for every other caller of the decision (theft,
+estates, secrets, tasking). The cost is one more query on a gate the code calls per item.
 
-**Divergence resolved (#2170):** the batched sweep now honors the tree/`default_mode` in
-agreement with `consent_blocks_targeting` — it walks the same ancestor chain (rules +
-whitelist/blacklist loaded across the whole chain in one query each) and resolves an
-owner tenure with no preference row to the root default rather than auto-allow. This closes
-the earlier #1909 divergence where the sweep was allow-only; a default-deny category no
-longer needs to bypass the sweep.
-A query-count regression test
-(`actions/tests/test_social_consent_enforcement.py::SocialConsentExclusionsQueryBudgetTest`)
-pins that the sweep stays constant in participant count.
+#### The persona decision and its three callers (#5412, ADR-5412-A)
 
-Enforcement happens in `_target_spec_for_action()`: for a social `ActionTemplate` with no
-registry action of its own that sets `target_kind` (Feed and Drain today),
-`_social_consent_exclusions` is called with the template's `consent_category` and the
-result is wired into `TargetFilters.excluded_persona_ids`. A contested social template with
-no category also leaves out every player character in the scene (a story NPC stays listed),
-because with no group no setting could apply (#5412).
+`social_actions_closed_to_sender(initiator_persona=, target_persona=, action_templates=)`
+returns the ids of the given templates that the target's settings close to the sender;
+`social_action_closed_to_sender(...)` answers for one template. The facts about the pair (a
+block or mute, a disguise, the two tenures) are read once, and the consent decision once per
+consent group, however many templates share the group. In order:
 
-**[BUILT, NOT WIRED] The exclusion list reaches no player.** Checked against the code in
-#5412. A template whose registry action sets `target_kind` (Flirt, Seduce, Persuade,
-Intimidate, Deceive and the rest, all built on `_SocialTemplateAction`) takes the early return
-in `_target_spec_for_action` and gets fixed filters with an empty `excluded_persona_ids`. No
-serializer (`TargetFiltersSerializer`), frontend code or dispatch check reads the field
-either. So a target's Romantic setting does not yet hide them from a typed or clicked Flirt
-or Seduce; the settings take effect today through the deny-and-blacklist write and the
-master switch. Wiring the list, or a server-side check at request creation, is a separate
-decision for the maintainer.
+1. A template that is not a social template is never closed.
+2. A target that is not a player character (`_persona_is_npc`, so a Story NPC counts as an
+   NPC) has no settings and nothing is closed.
+3. A contested social template (`is_contested_social_template`: category social, single
+   target) with no consent group is closed, the same case `_refuse_untagged_action_on_pc`
+   refuses on a request, so the menu does not offer it.
+4. A block or an IC mute between the two closes every social template, whoever sends it
+   (`block_services.social_control_excluded_target_ids`), before the Story NPC rule.
+5. A Story NPC sender is not refused by consent settings in a group that players cannot refuse
+   from NPCs: the player character resists such an action and may not decline it
+   (`is_refusable_from_npcs`, ADR-4418). In Romantic, the one group refusable from NPCs, the
+   settings apply to the NPC's action.
+6. Otherwise `consent_blocks_targeting` decides for the target's tenure, the template's group
+   and the sender's tenure, with a disguise read as below.
+
+**A disguise makes the sender a stranger.** `_disguise_between` is true when either persona
+hides its owner (`Persona.is_fake_name`) and the other character has not seen through it (the
+reveal flag of `build_persona_display_map`, the same one the scene payload reads). The decision
+is then made with no actor, so a whitelist, a blacklist and a friendship are all ignored: a
+group open to everyone admits the action and every other mode refuses it, so the lists cannot
+be probed by wearing or removing a mask. A blacklisted sender in a disguise is not stopped by
+the list, but the target is still asked and can deny. The master switch still refuses.
+
+**The refusal sentence.** Whatever closed the action (a group mode, a blacklist row, the master
+switch, a block, an IC mute) the sender reads the same sentence, `NOT_RECEPTIVE_REFUSAL`
+("{target} is not receptive.", built by `not_receptive_refusal`), naming the persona as the
+sender addressed it and never a real name behind a disguise. A contested template with no group
+keeps its own sentence, "That action can't be used on a player character yet." (and the NPC
+variant), from `untagged_action_refusal`. The target is told nothing and no row is written,
+except the staff flag a blocked pair already wrote (`flag_blocked_contact_attempt`, written
+before the refusal is raised).
+
+The three callers:
+
+| Caller | Where | Behaviour |
+|--------|-------|-----------|
+| The request service | `_refuse_closed_social_targets`, called from `_validate_request_preconditions` right after `_refuse_untagged_action_on_pc`, for the primary and every additional target | Raises `ValidationError(not_receptive_refusal(target))`. The request is refused whole, naming the first closed target; no request, pull or boon row exists. Telnet verbs, `POST /api/action-requests/` and the persona menu's click all arrive here. |
+| The action's prerequisite | `SocialConsentPrerequisite` (`actions/prerequisites.py`), returned by `_SocialTemplateAction.get_prerequisites()` | Reads `target_persona_id` from the context and asks the same decision, so `Action.run()` (websocket `execute_action`, REST dispatch) refuses with the same sentence (ADR-4030). It passes when no target is named. |
+| The persona menu | `_targeted_scene_actions` in `actions/persona_menu.py` | Drops, without a word, each social template action the decision closes for the clicked persona, and the four Boon asks, which the menu cannot send (it sends no payload; issue #5430 covers their design). It reads the settings once per consent group. No flag or count says an item was dropped, and an item unavailable for another reason (Treat) keeps its reason. |
+
+A sender can infer a setting from an action being absent. The design accepts that: consent is
+the one cause that removes an item without a word, because a reason would state the target's
+private setting (ADR-5412-A).
+
+**The action panel still lists social actions.** The panel's list
+(`GET /api/actions/characters/<id>/available/`, `AvailableActionsView`) is unchanged: it still
+carries every social action and shows the target picker for each. A pick the target's settings
+close is refused by the request service, and the panel and the two "Attach to Pose" handlers
+show the server's sentence as an error toast. The panel does not yet hide an action the target
+closes; that belongs to the panel rebuild on #5381.
+
+**The target spec reads no setting.** `_target_spec_for_action` gives a social template a persona
+target with fixed filters (same scene, not self). A target's settings are read when the action is
+aimed, through the persona decision above, and never when the list is built.
+
+**Framing and disfavor read All Antagonism (#5412).** `accusation_permitted`
+(`world/secrets/services.py`: the accuse action, a denouncement, a frame job and a gossip
+smear) and `_consent_blocks_disfavor` (`world/societies/standing_services.py`) look up the group
+by `ANTAGONISM_CATEGORY_KEY` (`world/consent/constants.py`, `"antagonism"`;
+`STANDING_DISFAVOR_CONSENT_CATEGORY_KEY` is the same value). Previously they read Hostile,
+which resolved to All Antagonism's friends default. Now that Hostile carries its own open
+default for Intimidate, they read the All Antagonism row itself, so framing and disfavor stay
+friends-only by default. A player's rule, whitelist or blacklist on Hostile moves Intimidate
+only; one on All Antagonism moves framing and disfavor and every group beneath it. A missing
+row means no gate, as before on a database without the seed. The staff dashboard's
+required-content entry `antagonism-social-consent-category` names the row.
+
+**Ask mode.** `ConsentOutcome.ASK` comes back only for a group whose `asks_before_acting` is
+set; only REFUSE closes a social action. An ASK outcome keeps the action listed and sends the
+request to the target as before.
 
 **Read-side exposure for registry actions (#1181).** Registry actions like `challenge`
 carry no `ActionTemplate`, so they never appear in the available-actions list and get no
@@ -281,7 +366,7 @@ and any future caller execute the same validation and service logic.
 | `set_social_consent_category_rule` | `set_social_consent_category_rule()` / `remove_social_consent_category_rule()` | Set a category to any `ConsentMode`; `default` clears the rule. |
 | `add_social_consent_whitelist` | `add_social_consent_whitelist()` | Allow a specific tenure to target the owner in a restricted category. |
 | `remove_social_consent_whitelist` | `remove_social_consent_whitelist()` | Remove a tenure from a category whitelist. |
-| `add_social_consent_blacklist` (#1698) | `add_social_consent_blacklist()` | Bar a tenure from antagonizing the owner in a category (`ALL_BUT_BLACKLIST`). |
+| `add_social_consent_blacklist` (#1698) | `add_social_consent_blacklist()` | Bar a tenure from antagonizing the owner in a category, in every mode (#5412). |
 | `remove_social_consent_blacklist` (#1698) | `remove_social_consent_blacklist()` | Remove a tenure from a category antagonism blacklist. |
 
 ### Service functions (`src/world/consent/services.py`)
@@ -300,6 +385,10 @@ from world.consent.services import (
     theft_category,                    # (#1909)
 )
 ```
+
+The social-action callers read the persona decision from
+`world.scenes.action_services` (`social_action_closed_to_sender`,
+`social_actions_closed_to_sender`, `not_receptive_refusal`), not from this module.
 
 `get_social_consent_summary()` is read-only; it supports the bare `consent`, `consent
 whitelist list`, and `consent blacklist list` summaries by returning the preference, category
@@ -347,12 +436,15 @@ The `frontend/src/consent/` module provides a **Privacy** tab at `/profile/priva
 1. **Global switch** — master `allow_social_actions` toggle.
 2. **Per-category rules** — one row per `SocialConsentCategory` with a mode selector spanning
    all `ConsentMode`s (Everyone / Everyone except blacklist / Friends + whitelist / Rivals +
-   whitelist / Allowlist only); collapses when the global switch is off.
+   whitelist / Allowlist only); collapses when the global switch is off. A group with no rule
+   on its chain reads "Default (mode)", naming the group's own default; a group that takes a
+   rule from a group above reads "Inheriting mode from <that group>" (#5412).
 3. **Whitelist** — add/remove allowed tenures per category; shown under `ALLOWLIST`,
    `FRIENDS_WHITELIST`, **and** `RIVALS` (friends/mutual-rivals auto-pass, the whitelist is the
    extra-allow list).
 4. **Blacklist** (#1698) — `BlacklistManager` (mirrors `WhitelistManager`, keyed on
-   `blocked_tenure`); shown under `ALL_BUT_BLACKLIST`.
+   `blocked_tenure`); shown under every mode, since a blacklist row refuses in every mode
+   (#5412) and a player must be able to see and undo a "deny and blacklist".
 
 Query layer: `consent/api.ts` + `consent/queries.ts` carry the `fetch/add/removeBlacklist`
 trio and `useBlacklist` / `useAddBlacklist` / `useRemoveBlacklist` (mirroring the whitelist
@@ -383,7 +475,7 @@ REGISTRY action through `dispatch_player_action()` — the same seam the web use
 | `consent off` | `set_social_consent_preference` | Block all social actions. |
 | `consent category <key>=<mode>` | `set_social_consent_category_rule` | `mode` is `everyone`, `whitelist`, `blacklist` (= ALL_BUT_BLACKLIST), `friends` (= FRIENDS_WHITELIST), `rivals` (= RIVALS, mutual hostile labels only — #3957), or `default` (clear the rule). |
 | `consent whitelist add\|remove\|list …` | `add`/`remove_social_consent_whitelist` | People you always allow. |
-| `consent blacklist add\|remove\|list …` (#1698) | `add`/`remove_social_consent_blacklist` | People barred under `blacklist` mode. |
+| `consent blacklist add\|remove\|list …` (#1698) | `add`/`remove_social_consent_blacklist` | People barred in every mode (#5412). |
 
 ---
 
@@ -447,9 +539,11 @@ Three behaviours built on the four-mode consent core:
 ## Integration Points
 
 - **ActionTemplate** (`src/actions/models/action_templates.py`): `consent_category`
-  nullable FK — staff tag social templates; enforcement reads it in `player_interface.py`.
-- **player_interface.py** (`src/actions/`): `_tenure_blocks_actor` / `_social_consent_exclusions`
-  enforce per-category rules when building the social action target spec.
+  nullable FK — staff tag social templates; the persona decision reads it (#5412).
+- **scenes/action_services.py** (`src/world/scenes/`): `social_action_closed_to_sender` is the
+  persona decision the request service, `SocialConsentPrerequisite` and the persona menu ask
+  (#5412). `actions/player_interface.py`'s `_tenure_blocks_actor` stays a thin delegator for the
+  duel challenge.
 - **Roster** (`RosterTenure`): consent ownership; `VisibilityMixin` and all preference
   models use tenure rather than ObjectDB.
 - **Codex** (`CodexTeachingOffer`): uses `VisibilityMixin` for offer visibility control.
@@ -460,7 +554,9 @@ Three behaviours built on the four-mode consent core:
 
 ## Admin
 
-- `SocialConsentCategoryAdmin` — list/search categories; `display_order` is editable inline.
+- `SocialConsentCategoryAdmin` — list/search categories; the list shows `parent` and
+  `default_mode` beside `key` and `name`, and `display_order` is editable inline. Staff set a
+  group's default here (#5412).
 - `SocialConsentPreferenceAdmin` — per-tenure master switch; inline `SocialConsentCategoryRule`
   editing.
 - `SocialConsentWhitelistAdmin` — whitelist entries; `raw_id_fields` for both tenures and

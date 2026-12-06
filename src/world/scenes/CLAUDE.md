@@ -36,7 +36,11 @@ the unified Persona identity system, and non-combat scene rounds.
   `blocked_persona`) with an `account_level` opt-in; keyed on `PlayerData` so it follows the person
   across re-rosters. Resolution + lifecycle in `block_services.py` (`coded_block_active`,
   `sheet_blocked_for_viewer`, `hidden_persona_ids_for_viewer`, `lift_block`, `finalize_expired_blocks`).
-  Wired into the profile gate (404), the scene target picker, and feed visibility. The cron-clear
+  Wired into the profile gate (404), social-action refusal, and feed visibility. A block or an IC
+  mute closes a social action to the sender through `social_action_closed_to_sender`
+  (`action_services.py`, #5412): the request service, `SocialConsentPrerequisite` and the persona
+  menu all ask it, and the sender reads the same neutral line as for a consent setting; the staff
+  flag a blocked request wrote is still written. The cron-clear
   (`finalize_expired_blocks`, wired into `game_clock` via `scenes.block_finalize`) is done.
   Supersedes the removed `evennia_extensions.PlayerBlockList`. Remaining: the awareness/"Character Has
   You Blocked" surface (#2086). **Account-first default (#2996 Decision 1, ADR-0204):** `create_block`'s
