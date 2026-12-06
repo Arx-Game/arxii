@@ -87,6 +87,7 @@ if TYPE_CHECKING:
     from world.combat.types import StrikeWeapon, WeaponContribution
     from world.conditions.models import DamageType
     from world.conditions.types import AppliedConditionResult, RemovedConditionResult
+    from world.covenants.perks.context import SituationContext
     from world.covenants.style_fit import StyleFit
     from world.covenants.types import FiredVowEffect
     from world.items.models import ItemInstance
@@ -266,7 +267,7 @@ class OffenseInputs:
     extra_modifiers: int
     offense_traits: tuple[ExtraTraitTerm, ...]
     style_fit: StyleFit
-    situation_ctx: object
+    situation_ctx: SituationContext
     penalty: int
     stat_override: str | int | None
 
@@ -971,6 +972,8 @@ class CombatTechniqueResolver:
         combination.
         """
         if self.action.volatile_object_target_id is not None:
+            if check_result is None:  # no roll was made, so nothing sets the object off
+                return []
             return self._set_off_volatile_object(check_result, inputs=inputs, profiles=profiles)
         if not targets:
             return []

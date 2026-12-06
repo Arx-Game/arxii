@@ -38,6 +38,8 @@ from world.covenants.defense import barrier_answered, defense_style_for
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from evennia.objects.models import ObjectDB
+
     from world.checks.models import CheckType
     from world.checks.types import CheckResult, ExtraTraitTerm
     from world.combat.models import CombatOpponentAction, CombatParticipant
@@ -66,7 +68,7 @@ def npc_attack_grade(defense_success_level: int) -> int | None:
     return CRITICAL_SUCCESS_TIER_MIN_LEVEL
 
 
-def barrier_pool_for(character: object) -> ConditionInstance | None:
+def barrier_pool_for(character: ObjectDB) -> ConditionInstance | None:  # noqa: OBJECTDB_PARAM - the defender's own character object, as barrier_pool_instance takes it
     """The defender's live barrier pool when her style is the barrier, else None."""
     if defense_style_for(character).style != DefenseStyle.BARRIER:
         return None

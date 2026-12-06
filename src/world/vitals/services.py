@@ -899,7 +899,8 @@ def _apply_death_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
         health_pct=health_pct,
         extra_modifiers=extra_modifiers,
     )
-    death_breakdown = check_result.breakdown
+    # ``roll_death_check`` always attaches the breakdown it gathered.
+    death_breakdown = cast("ModifierBreakdown", check_result.breakdown)
     pending = resolve_vitals_consequence(
         character_sheet,
         check_result.check_type,
