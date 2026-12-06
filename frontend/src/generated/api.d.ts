@@ -12388,7 +12388,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Get character's journal entries. */
+    /**
+     * @description Get character's journal entries, newest first. ``?goal=`` gives the entries
+     *     written about one goal.
+     */
     get: operations['goals_journals_retrieve'];
     put?: never;
     /**
@@ -21833,6 +21836,43 @@ export interface paths {
      *     ``PATCH``/``PUT``, so a client may equally reactivate a protection.
      */
     patch: operations['protected_subjects_partial_update'];
+    trace?: never;
+  };
+  '/api/quirks/journals/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The journal entries a player has written about their character's likes and struggles
+     *     (#5381): a player writes about a like or a struggle as they write about a goal.
+     *
+     *     - list: the active character's entries about its quirks, newest first. ``?quirk=``
+     *       gives the entries about one quirk and ``?kind=`` the entries about one kind.
+     *     - create: write an entry about one of the character's own quirks
+     *
+     *     An entry is a goal journal entry (there is one journal), so it counts against the
+     *     same weekly XP cap and ``is_public`` decides who else reads it, through the public
+     *     journal list (``/api/goals/journals/public/``), which names no quirk. This list is the
+     *     writer's own: the X-Character-ID header says which of the account's characters it is,
+     *     and nobody reads another character's here. The write runs the action telnet's
+     *     ``goal log`` runs.
+     */
+    get: operations['quirks_journals_list'];
+    put?: never;
+    /**
+     * @description Write an entry about one of the character's own likes or struggles.
+     *
+     *     ``{"quirk": 4, "title": "...", "content": "...", "is_public": false}``. The first
+     *     few entries a game week pay XP, counted together with the goal entries.
+     */
+    post: operations['quirks_journals_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/api/quirks/my-quirks/': {
@@ -46200,6 +46240,21 @@ export interface components {
       previous?: string | null;
       results: components['schemas']['PublicFeedItem'][];
     };
+    PaginatedQuirkJournalList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['QuirkJournal'][];
+    };
     PaginatedReactionEmojiList: {
       /** @example 123 */
       count: number;
@@ -51491,6 +51546,40 @@ export interface components {
       name: string;
       /** @default  */
       description: string;
+    };
+    /**
+     * @description One journal entry about a like or a struggle, as its own player reads it (#5381).
+     *
+     *     The entry is a goal journal entry (``GoalJournal``); the quirk it is about is read
+     *     through its ``QuirkJournalLink``. The quirk is named as it reads now.
+     */
+    QuirkJournal: {
+      readonly id: number;
+      readonly quirk: number;
+      readonly quirk_name: string;
+      readonly quirk_kind: string;
+      readonly title: string;
+      readonly content: string;
+      /** @description Public journals can be read by other players. */
+      readonly is_public: boolean;
+      /** @description XP awarded for this journal entry. */
+      readonly xp_awarded: number;
+      /** Format: date-time */
+      readonly created_at: string;
+    };
+    /**
+     * @description A new journal entry about one of the writing character's likes or struggles.
+     *
+     *     ``quirk`` is one of the character's own: the view passes that character's quirks as
+     *     ``quirk_queryset`` in the context, so another character's quirk is refused as an
+     *     unknown id, the way ``GoalJournalCreateSerializer`` treats a goal.
+     */
+    QuirkJournalCreateRequest: {
+      quirk: number;
+      title: string;
+      content: string;
+      /** @description Public journals can be read by other players. */
+      is_public?: boolean;
     };
     /** @description The response of the list endpoint: the character's likes and struggles. */
     QuirkList: {
@@ -88459,6 +88548,61 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['StoryProtectedSubject'];
+        };
+      };
+    };
+  };
+  quirks_journals_list: {
+    parameters: {
+      query?: {
+        /**
+         * @description A like or a struggle.
+         *
+         *     * `like` - Like
+         *     * `struggle` - Struggle
+         */
+        kind?: 'like' | 'struggle';
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+        quirk?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedQuirkJournalList'];
+        };
+      };
+    };
+  };
+  quirks_journals_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['QuirkJournalCreateRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['QuirkJournal'];
         };
       };
     };

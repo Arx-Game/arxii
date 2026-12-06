@@ -19555,7 +19555,9 @@ paths:
   /api/goals/journals/:
     get:
       operationId: goals_journals_retrieve
-      description: Get character's journal entries.
+      description: |-
+        Get character's journal entries, newest first. ``?goal=`` gives the entries
+        written about one goal.
       tags:
       - goals
       security:
@@ -35167,6 +35169,87 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/quirks/journals/:
+    get:
+      operationId: quirks_journals_list
+      description: |-
+        The journal entries a player has written about their character's likes and struggles
+        (#5381): a player writes about a like or a struggle as they write about a goal.
+
+        - list: the active character's entries about its quirks, newest first. ``?quirk=``
+          gives the entries about one quirk and ``?kind=`` the entries about one kind.
+        - create: write an entry about one of the character's own quirks
+
+        An entry is a goal journal entry (there is one journal), so it counts against the
+        same weekly XP cap and ``is_public`` decides who else reads it, through the public
+        journal list (``/api/goals/journals/public/``), which names no quirk. This list is the
+        writer's own: the X-Character-ID header says which of the account's characters it is,
+        and nobody reads another character's here. The write runs the action telnet's
+        ``goal log`` runs.
+      parameters:
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - like
+          - struggle
+        description: |-
+          A like or a struggle.
+
+          * `like` - Like
+          * `struggle` - Struggle
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: quirk
+        schema:
+          type: number
+      tags:
+      - quirks
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedQuirkJournalList'
+          description: ''
+    post:
+      operationId: quirks_journals_create
+      description: |-
+        Write an entry about one of the character's own likes or struggles.
+
+        ``{"quirk": 4, "title": "...", "content": "...", "is_public": false}``. The first
+        few entries a game week pay XP, counted together with the goal entries.
+      tags:
+      - quirks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuirkJournalCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuirkJournal'
+          description: ''
   /api/quirks/my-quirks/:
     get:
       operationId: quirks_my_quirks_list
@@ -82178,6 +82261,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PublicFeedItem'
+    PaginatedQuirkJournalList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuirkJournal'
     PaginatedReactionEmojiList:
       type: object
       required:
@@ -91828,6 +91934,79 @@ components:
       required:
       - kind
       - name
+    QuirkJournal:
+      type: object
+      description: |-
+        One journal entry about a like or a struggle, as its own player reads it (#5381).
+
+        The entry is a goal journal entry (``GoalJournal``); the quirk it is about is read
+        through its ``QuirkJournalLink``. The quirk is named as it reads now.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        quirk:
+          type: integer
+          readOnly: true
+        quirk_name:
+          type: string
+          readOnly: true
+        quirk_kind:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        content:
+          type: string
+          readOnly: true
+        is_public:
+          type: boolean
+          readOnly: true
+          description: Public journals can be read by other players.
+        xp_awarded:
+          type: integer
+          readOnly: true
+          description: XP awarded for this journal entry.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - content
+      - created_at
+      - id
+      - is_public
+      - quirk
+      - quirk_kind
+      - quirk_name
+      - title
+      - xp_awarded
+    QuirkJournalCreateRequest:
+      type: object
+      description: |-
+        A new journal entry about one of the writing character's likes or struggles.
+
+        ``quirk`` is one of the character's own: the view passes that character's quirks as
+        ``quirk_queryset`` in the context, so another character's quirk is refused as an
+        unknown id, the way ``GoalJournalCreateSerializer`` treats a goal.
+      properties:
+        quirk:
+          type: integer
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        content:
+          type: string
+          minLength: 1
+        is_public:
+          type: boolean
+          description: Public journals can be read by other players.
+      required:
+      - content
+      - quirk
+      - title
     QuirkList:
       type: object
       description: 'The response of the list endpoint: the character''s likes and
