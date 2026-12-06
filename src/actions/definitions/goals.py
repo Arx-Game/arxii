@@ -51,7 +51,7 @@ class SetCharacterGoalsAction(Action):
         total_points = sum(g.points for g in active)
         return ActionResult(
             success=True,
-            message=f"Goals set — {total_points} points allocated across {len(active)} goals.",
+            message=f"Goals set: {total_points} points across {len(active)} goals.",
             data={"goal_ids": [g.pk for g in active], "total_points": total_points},
         )
 

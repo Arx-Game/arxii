@@ -266,7 +266,7 @@ class SettingGoals(JourneyCase):
         self.assertIn("No goals set.", told)
 
         self.assertIn(
-            "10 points allocated across 1 goals.",
+            "10 points across 1 goals.",
             self.telnet(
                 self.ysmay,
                 "goal add title=Win the summer tourney points=10 description=Unhorse the Duke.",
@@ -284,11 +284,11 @@ class SettingGoals(JourneyCase):
 
         # No weekly limit (#5381): the next change is taken at once, and so is the one after.
         self.assertIn(
-            "15 points allocated across 2 goals.",
+            "15 points across 2 goals.",
             self.telnet(self.ysmay, "goal add title=Found a house points=5"),
         )
         self.assertIn(
-            "25 points allocated across 2 goals.",
+            "25 points across 2 goals.",
             self.telnet(self.ysmay, "goal set 1 points=20"),
         )
         # One list (owner ruling 2026-12-06): each goal has its number, in the order added.
@@ -318,8 +318,8 @@ class SettingGoals(JourneyCase):
         self.assertTrue(reflection.is_public)
 
         # A dropped goal with a journal entry on it is kept, inactive; one with none is gone.
-        self.assertIn("5 points allocated across 1 goals.", self.telnet(self.ysmay, "goal drop 1"))
-        self.assertIn("0 points allocated across 0 goals.", self.telnet(self.ysmay, "goal drop 2"))
+        self.assertIn("5 points across 1 goals.", self.telnet(self.ysmay, "goal drop 1"))
+        self.assertIn("0 points across 0 goals.", self.telnet(self.ysmay, "goal drop 2"))
         self.assertEqual(
             self._goals(),
             [("Win the summer tourney", 20, 1, GoalStatus.INACTIVE)],
@@ -356,7 +356,7 @@ class SettingGoals(JourneyCase):
         self.assertFalse(CharacterGoal.objects.filter(character=self.ysmay.sheet_data).exists())
 
         self.assertIn(
-            "20 points allocated across 1 goals.",
+            "20 points across 1 goals.",
             self.telnet(self.ysmay, "goal add title=Win the summer tourney points=20"),
         )
         self.assertIn(
@@ -370,7 +370,7 @@ class SettingGoals(JourneyCase):
             self.ysmay.sheet_data, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME, 30
         )
         self.assertIn(
-            "50 points allocated across 2 goals.",
+            "50 points across 2 goals.",
             self.telnet(self.ysmay, "goal add title=Found a house points=30"),
         )
         self.assertIn("Goals: 50/60 points allocated", strip_ansi(self.telnet(self.ysmay, "goal")))
