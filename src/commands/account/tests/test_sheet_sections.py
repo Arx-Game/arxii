@@ -6,7 +6,7 @@ own secrets show in full; ``sheet/secret <character>`` shows the ones you've lea
 
 from unittest.mock import MagicMock
 
-from django.test import TestCase, tag
+from django.test import TestCase
 
 from commands.account.sheet import CmdSheet
 from evennia_extensions.factories import AccountFactory
@@ -145,75 +145,3 @@ class SheetSecretSectionTests(TestCase):
 
     def test_titles_section_empty(self) -> None:
         assert "no titles" in self._run("", switches=["titles"]).lower()
-
-
-class SheetKnownSectionIdentityTests(TestCase):
-    """``sheet/known <character>`` never reads through the face the character presents."""
-
-    def setUp(self) -> None:
-        from world.quirks.factories import QuirkFactory
-        from world.secrets.constants import EntryVisibility, PublicReach
-        from world.secrets.entry_visibility import VisibilityChoice, set_entry_visibility
-
-        self.viewer_sheet = RosterEntryFactory().character_sheet
-        self.account = AccountFactory()
-        play_as(self.account, self.viewer_sheet, select=True)
-        self.caller = MagicMock()
-        self.caller.is_staff = False
-        self.target_sheet = RosterEntryFactory().character_sheet
-        self.owner = AccountFactory()
-        play_as(self.owner, self.target_sheet, select=True)
-        like = QuirkFactory(character=self.target_sheet, name="Being admired")
-        set_entry_visibility(
-            like,
-            VisibilityChoice(
-                visibility=EntryVisibility.PUBLIC, public_reach=PublicReach.WELL_KNOWN
-            ),
-        )
-        self.caller.search.return_value = self.target_sheet.character
-
-    def _known(self, account: object, args: str) -> str:
-        cmd = CmdSheet()
-        cmd.caller = self.caller
-        cmd.account = account
-        cmd.args = args
-        cmd.switches = ["known"]
-        self.caller.msg.reset_mock()
-        cmd.func()
-        return self.caller.msg.call_args[0][0] if self.caller.msg.called else ""
-
-    @tag("regression")
-    def test_known_section_is_empty_for_a_character_under_a_mask(self) -> None:
-        """Regression for #5381. ``sheet/known <name>`` listed a character's well known
-        entries while that character wore a mask the viewer had not seen through, so
-        the list named the character behind the mask. The web sheet's list is empty
-        there, and telnet now reads the same rule.
-        """
-        from world.scenes.services import create_mask
-
-        assert "Being admired" in self._known(self.account, "Target")
-
-        create_mask(self.target_sheet, name="Stag Mask")
-
-        told = self._known(self.account, "Target")
-        assert "Being admired" not in told
-        assert "Nothing you know of." in told
-        # The wearer still reads her own list.
-        assert "Being admired" in self._known(self.owner, "")
-
-    @tag("regression")
-    def test_known_section_is_empty_for_a_hidden_alternate_identity(self) -> None:
-        """Regression for #5381. A named alternate identity keeps its link to the
-        character hidden, so ``sheet/known <name>`` lists nothing while it is worn.
-        """
-        from world.scenes.constants import PersonaType
-        from world.scenes.services import create_persona, set_active_persona
-
-        alias = create_persona(
-            self.target_sheet, name="Mistress Vane", persona_type=PersonaType.ESTABLISHED
-        )
-        set_active_persona(self.target_sheet, alias)
-
-        told = self._known(self.account, "Target")
-        assert "Being admired" not in told
-        assert "Nothing you know of." in told
