@@ -8,6 +8,9 @@ looking on and Wren running the scene:
   the player names" (44); "One reverie can be spent on a roll. It lifts the final result
   one tier" (36); "one for the first roll tagged with a like that succeeds" (38); "A
   success bought with a reverie also counts toward earning a reverie" (40).
+- She rolls about her goal twice in a scene that stores nothing. The second roll gets no
+  bonus: "The goal limit should not be tied to the fact it is in an interaction, but that
+  a check was done using it" (the owner, 2026-12-06).
 - She fails a roll about her struggle: "When a check tagged with a goal, a like or a
   struggle fails, the character takes extra fatigue" (25), and the roll reaches the
   crashout once.
@@ -73,6 +76,7 @@ from world.fatigue.models import FatiguePool
 from world.game_clock.tasks import weekly_rollover_task
 from world.game_clock.week_services import get_current_game_week
 from world.goals.factories import CharacterGoalFactory
+from world.goals.services import goal_bonuses_used_today
 from world.magic.factories import (
     CharacterAnimaFactory,
     EffectTypeFactory,
@@ -101,7 +105,7 @@ from world.quirks.models import (
     TaggedCheck,
 )
 from world.quirks.services import reveries_held
-from world.scenes.constants import RoundStatus
+from world.scenes.constants import RoundStatus, ScenePrivacyMode
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.skills.factories import SkillFactory
@@ -207,6 +211,22 @@ class ARollAboutAGoalAndALike(_TheLanternWithEntries):
             list(TaggedCheck.objects.order_by("pk").values_list("goal_bonus", flat=True)),
             [10, 0],
         )
+
+    def test_a_roll_in_an_ephemeral_scene_uses_the_days_bonus_too(self) -> None:
+        # The owner, 2026-12-06: "we need to care about it being used, even if the
+        # interaction is not recorded."
+        self.scene.privacy_mode = ScenePrivacyMode.EPHEMERAL
+        self.scene.save()
+        plain = self.roll("Success")
+
+        first = self.roll("Success", tag_goal_id=self.goal.pk)
+        second = self.roll("Success", tag_goal_id=self.goal.pk)
+
+        self.assertEqual(first.extra_modifiers, plain.extra_modifiers + 10)
+        self.assertEqual(second.extra_modifiers, plain.extra_modifiers)
+        # Nothing of either roll is stored there, and the day's bonus is used all the same.
+        self.assertFalse(TaggedCheck.objects.exists())
+        self.assertEqual(goal_bonuses_used_today(self.sheet), 1)
 
     def test_a_failed_roll_about_a_struggle_reaches_the_crashout_once(self) -> None:
         with patch(CRASHOUT) as crashout:
