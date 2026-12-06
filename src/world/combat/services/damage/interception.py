@@ -59,7 +59,7 @@ from world.combat.services.declarations.redirect import _redirect_away, _redirec
 from world.combat.services.encounter.threat import _accumulate_damage_threat
 from world.combat.types import OpponentDamageResult
 from world.fatigue.constants import EffortLevel
-from world.fatigue.services import apply_fatigue
+from world.fatigue.services import apply_fatigue, get_fatigue_penalty
 from world.mechanics.types import ChallengeResolutionResult
 from world.scenes.constants import RoundStatus
 
@@ -896,14 +896,27 @@ def _try_technique_interpose(
         target=None,
         resolution=CombatRoundContext(action.participant),
     )
+    # The roll counts what any cast of hers counts (#5424): worn items, buffs and conditions
+    # gathered through the check seam, and the fatigue zone of the technique's category.
+    guardian_sheet = action.participant.character_sheet
+    breakdown = _svc.collect_check_modifiers(
+        guardian_sheet, cast_check.check_type, extra_traits=cast_check.extra_traits
+    )
     check_result = _svc.perform_check(
         interposer,
         cast_check.check_type,
         target_difficulty=severity,
-        extra_modifiers=extra_modifiers,
+        extra_modifiers=extra_modifiers + breakdown.extra_modifiers_total,
+        fatigue_penalty=get_fatigue_penalty(
+            guardian_sheet, action.focused_category or ActionCategory.PHYSICAL
+        ),
         situation_ctx=situation_ctx,
         extra_traits=cast_check.extra_traits,
+        breakdown=breakdown,
     )
+    from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
+
+    spend_contributing_conditions(breakdown)
 
     # #5124: the guardian's own cast roll earns what shielding the ward feeds.
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415

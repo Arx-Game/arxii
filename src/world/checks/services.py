@@ -164,6 +164,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
         extra_traits=extra_traits,
         extra_modifiers=extra_modifiers,
         stat_override=stat_override,
+        fatigue_penalty=fatigue_penalty,
     )
 
     forced_outcome = _consume_forced_outcome()

@@ -11,7 +11,7 @@ from django.test import override_settings, tag
 
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_every_check_outcome, make_check_result
+from world.checks.test_helpers import CheckCall, force_every_check_outcome, make_check_result
 from world.combat.clash import (
     _meter_band_to_check_outcome,
     _resolution_to_check_outcome,
@@ -26,6 +26,7 @@ from world.combat.factories import (
     CreatureTemplateFactory,
     wire_flee_config,
 )
+from world.combat.interpose_content import ensure_interpose_content
 from world.combat.models import (
     CombatOpponent,
     CombatOpponentAction,
@@ -34,7 +35,11 @@ from world.combat.models import (
 )
 from world.combat.services import _resolve_npc_action, begin_declaration_phase, resolve_round
 from world.conditions.constants import FORCE_FIELD_CONDITION_NAME, DurationType
-from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionCheckModifierFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import _install_reactive_side_effects, apply_condition
 from world.covenants.constants import InsightTargetKind
@@ -43,10 +48,15 @@ from world.covenants.models import CharacterCovenantRole
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import EffectKind, TargetKind, TechniqueFunction, VitalBonusTarget
-from world.magic.effect_palette_content import ensure_force_field_content
+from world.magic.effect_palette_content import (
+    REFLECT_TECHNIQUE_NAME,
+    ensure_force_field_content,
+    ensure_reflect_content,
+)
 from world.magic.factories import TechniqueFunctionTagFactory, ThreadPullEffectFactory
 from world.magic.models import CharacterAnima, CharacterTechnique, Technique
 from world.magic.services import survivability_save_baselines
+from world.magic.services.magic_skills import resolve_cast_check
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.traits.models import CheckOutcome
 
@@ -490,3 +500,76 @@ class BossFightBugRegressions(BossFightScenarioCase):
         self.assertTrue(participant.insight_used)
         self.assertTrue(participant.weakness_reading_used)
         self.assertTrue(PendingSelection.objects.filter(participant=participant).exists())
+
+    def technique_interpose_roll(self, guardian, ward: CombatParticipant) -> CheckCall:
+        """Open the next round, have ``guardian`` stand ready to protect ``ward`` with her
+        protective technique, and have the boss's blow land on ``ward``; the guardian's
+        cast roll, as it was made, with every roll a Failure so the blow reaches her."""
+        encounter = self.encounter()
+        if encounter.round_number == 0:
+            self.open_fight()
+        else:
+            begin_declaration_phase(encounter)
+        technique = Technique.objects.get(name=REFLECT_TECHNIQUE_NAME)
+        result = self.web(
+            guardian,
+            "combat_interpose",
+            ally_participant_id=ward.pk,
+            technique_id=technique.pk,
+        )
+        self.assertTrue(result.detail.success, result.detail.message)
+        action = CombatOpponentAction.objects.create(
+            opponent=self.boss(),
+            round_number=self.encounter().round_number,
+            threat_entry=self.threat("blow"),
+        )
+        action.targets.add(ward)
+        cast_check = resolve_cast_check(guardian, technique)
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Failure")) as rolled:
+            resolve_round(self.encounter())
+        # The blow's defense roll fails, the blow reaches the ward, and her answer to it is the
+        # very next roll. Her own turn's cast is rolled apart from it.
+        rolls = rolled.calls
+        defense = next(i for i, c in enumerate(rolls) if c.check_type.name == "Boss Attack Defense")
+        call = rolls[defense + 1]
+        self.assertEqual(call.check_type, cast_check.check_type, "The guardian did not answer.")
+        return call
+
+    @tag("regression")
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_regression_technique_interpose_gathers_what_a_plain_roll_does(self) -> None:
+        """Regression for #5424. A guardian's protective technique rolls with her conditions
+        and her fatigue counted, as every other roll does.
+
+        The barrier tank protects the caster with a Mirror Ward, two rounds running. Round 1
+        she is fresh and unaffected. Round 2 a condition that helps the roll is on her and
+        her physical fatigue is spent: the roll is handed the condition's points and the
+        fatigue zone's penalty.
+        """
+        ensure_interpose_content()
+        ensure_reflect_content()
+        guardian = self.tank("barrier")
+        CharacterTechnique.objects.get_or_create(
+            character=guardian.sheet_data,
+            technique=Technique.objects.get(name=REFLECT_TECHNIQUE_NAME),
+        )
+        ward = CombatParticipant.objects.get(
+            character_sheet=self.caster().sheet_data, encounter=self.encounter()
+        )
+        fresh = self.technique_interpose_roll(guardian, ward)
+
+        cast_check = resolve_cast_check(
+            guardian, Technique.objects.get(name=REFLECT_TECHNIQUE_NAME)
+        )
+        helping = ConditionTemplateFactory(name="Scenario Steady Hands")
+        ConditionCheckModifierFactory(
+            condition=helping, check_type=cast_check.check_type, modifier_value=6
+        )
+        apply_condition(guardian, helping)
+        pool = FatiguePool.objects.get(character_sheet=guardian.sheet_data)
+        pool.physical_current = 10_000
+        pool.save(update_fields=["physical_current"])
+        spent = self.technique_interpose_roll(guardian, ward)
+
+        self.assertGreater(spent.extra_modifiers, fresh.extra_modifiers)
+        self.assertLess(spent.fatigue_penalty, fresh.fatigue_penalty)
