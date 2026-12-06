@@ -1298,6 +1298,10 @@
   gap: 0.5rem;
   min-width: 0;
 }
+/* History under the active goals: set off from the door above it. */
+.refsheet-personal-section > .refsheet-subheading {
+  margin-top: 0.9rem;
+}
 /* Another player's list is one column at a reading measure, not the width of the leaf. */
 .refsheet-known-for {
   max-width: 44rem;

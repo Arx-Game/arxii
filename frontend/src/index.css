@@ -529,11 +529,13 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 /* The composer's Context under the floating actions button (#5381). Below 960px the button
-   floats over the composer's right end and covered the chevron that opens the Context. The
-   header keeps that end clear there, so the chevron is drawn beside the button: the
-   button is 3rem wide and 1.5rem from the edge, the header starts 0.5rem from it. */
+   floats over the composer's right end, where it covered the chevron that opens the
+   Context and the reverie count at the end of its last row. The Context keeps that end
+   clear there, so both are drawn beside the button: the button is 3rem wide and 1.5rem
+   from the edge, and the Context starts 0.5rem from it. */
 @media (max-width: 959px) {
-  body:has(.play-action-fab) .play-composer-safe .check-context-toggle {
+  body:has(.play-action-fab) .play-composer-safe .check-context-toggle,
+  body:has(.play-action-fab) .play-composer-safe .check-context-body {
     padding-right: 5rem;
   }
 }

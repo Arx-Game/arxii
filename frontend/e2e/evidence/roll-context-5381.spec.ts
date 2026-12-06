@@ -587,18 +587,24 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         await expect(composer.getByTestId('check-context-reveries')).toHaveText('2/7');
         await expectNoSidewaysScroll(page);
         // The floating actions button stands over the composer's right end on a phone. The
-        // chevron that folds the Context is drawn clear of it at every width.
+        // chevron that folds the Context and the reverie count at the end of its last row
+        // are drawn clear of it at every width.
         const fab = await page.locator('.play-action-fab button').first().boundingBox();
-        const chevron = await composer.locator('.check-context-toggle svg').boundingBox();
         expect(fab).not.toBeNull();
-        expect(chevron).not.toBeNull();
-        if (fab && chevron) {
-          const apart =
-            chevron.x + chevron.width <= fab.x ||
-            fab.x + fab.width <= chevron.x ||
-            chevron.y + chevron.height <= fab.y ||
-            fab.y + fab.height <= chevron.y;
-          expect(apart).toBe(true);
+        for (const part of [
+          composer.locator('.check-context-toggle svg'),
+          composer.getByTestId('check-context-reveries'),
+        ]) {
+          const box = await part.boundingBox();
+          expect(box).not.toBeNull();
+          if (fab && box) {
+            const apart =
+              box.x + box.width <= fab.x ||
+              fab.x + fab.width <= box.x ||
+              box.y + box.height <= fab.y ||
+              fab.y + fab.height <= box.y;
+            expect(apart).toBe(true);
+          }
         }
         await page.screenshot({ path: shot(`composer-context-${theme}-${at.width}.png`) });
 

@@ -138,7 +138,7 @@ export function CheckContext({
         />
       </button>
       {open && (
-        <div id={bodyId} className="space-y-2 border-t border-border px-3 py-2">
+        <div id={bodyId} className="check-context-body space-y-2 border-t border-border px-3 py-2">
           {children}
           {(hasEntries || showReverie) && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
