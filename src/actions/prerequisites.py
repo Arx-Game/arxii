@@ -901,8 +901,10 @@ class SocialConsentPrerequisite(Prerequisite):
         context: dict | None = None,
     ) -> tuple[bool, str]:
         from world.scenes.action_services import (  # noqa: PLC0415
+            is_contested_social_template,
             not_receptive_refusal,
             social_action_closed_to_sender,
+            untagged_action_refusal,
         )
         from world.scenes.models import Persona  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -916,11 +918,19 @@ class SocialConsentPrerequisite(Prerequisite):
         )
         if target_persona is None:
             return True, ""
+        initiator_persona = active_persona_for_sheet(actor_sheet)
+        action_template = self.action.resolve_action_template()
         if social_action_closed_to_sender(
-            initiator_persona=active_persona_for_sheet(actor_sheet),
+            initiator_persona=initiator_persona,
             target_persona=target_persona,
-            action_template=self.action.resolve_action_template(),
+            action_template=action_template,
         ):
+            # A contested template with no consent group is closed for its own reason, and the
+            # request path says so in its own words; direct dispatch reads the same sentence.
+            if action_template.consent_category_id is None and is_contested_social_template(
+                action_template
+            ):
+                return False, untagged_action_refusal(initiator_persona)
             return False, not_receptive_refusal(target_persona)
         return True, ""
 

@@ -141,3 +141,20 @@ class SeduceFollowsHerConsentSettings(JourneyCase):
 
         self.assertNotIn("Wooing", self._listed_for(self.hobb, self.ysmay))
         self.assertIn("Wooing", self._listed_for(self.hobb, tam))
+
+    def test_direct_dispatch_of_a_seduce_with_no_group_reads_the_request_path_sentence(
+        self,
+    ) -> None:
+        """Regression for #5412. The web dispatch of an untagged Seduce says what the request says.
+
+        A template with no group is refused against a player character on the request path
+        (above) with the "yet" sentence. Direct dispatch through ``Action.run()`` asks the same
+        decision, so it gives the same sentence and not "is not receptive".
+        """
+        self._clear_seduces_group()
+
+        refused = self.web(self.hobb, "seduce", target_persona_id=persona_of(self.ysmay).pk)
+
+        self.assertFalse(refused.detail.success)
+        self.assertEqual(refused.detail.message, NOT_YET_LINE)
+        self.assertEqual(SceneActionRequest.objects.count(), 0)

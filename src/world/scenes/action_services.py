@@ -535,6 +535,11 @@ def is_contested_social_template(template: ActionTemplate | None) -> bool:
     )
 
 
+# The sentences a sender reads when a contested social template has no consent group (#5412).
+UNTAGGED_ACTION_ON_PC_REFUSAL = "That action can't be used on a player character yet."
+UNTAGGED_NPC_ACTION_ON_PC_REFUSAL = "That action can't be used by an NPC on a player character yet."
+
+
 def _refuse_untagged_action_on_pc(
     *,
     initiator_persona: Persona,
@@ -566,12 +571,23 @@ def _refuse_untagged_action_on_pc(
             and action_template.consent_category_id is not None
         ):
             return
-        msg = "That action can't be used by an NPC on a player character yet."
+        msg = UNTAGGED_NPC_ACTION_ON_PC_REFUSAL
     else:
         if action_template.consent_category_id is not None:
             return
-        msg = "That action can't be used on a player character yet."
+        msg = UNTAGGED_ACTION_ON_PC_REFUSAL
     raise ValidationError(msg)
+
+
+def untagged_action_refusal(initiator_persona: Persona) -> str:
+    """The sentence refusing a contested social template that has no consent group (#5412).
+
+    The request path and the action's prerequisite both give this sentence, so a player reads
+    the same words however the action was sent. It names the NPC case when an NPC sends it.
+    """
+    if _persona_is_npc(initiator_persona):
+        return UNTAGGED_NPC_ACTION_ON_PC_REFUSAL
+    return UNTAGGED_ACTION_ON_PC_REFUSAL
 
 
 # The one sentence a sender reads when a social action is closed to them (#5412). Every cause
