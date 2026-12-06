@@ -17,6 +17,7 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
+from world.forms.models import DetailsBox, HiddenFeature
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     EquippedItemFactory,
@@ -24,7 +25,10 @@ from world.items.factories import (
     ItemTemplateFactory,
     TemplateSlotFactory,
 )
-from world.magic.factories import MagicalAlterationTemplateFactory
+from world.magic.factories import (
+    CorruptionConditionTemplateFactory,
+    MagicalAlterationTemplateFactory,
+)
 from world.roster.factories import RosterTenureFactory
 
 
@@ -290,3 +294,50 @@ class OtherFightersScarTests(TestCase):
         data = ParticipantSerializer(participant, context={"request": request}).data
 
         self.assertEqual([row["name"] for row in data["active_conditions"]], [""])
+
+
+@tag("regression")
+class OtherFightersCorruptionTests(TestCase):
+    """Regression for #5403.
+
+    A fighter bearing a corruption condition and no Mage Scar showed it to the other
+    fighters, though her persona's details box says it is hidden.
+    """
+
+    def setUp(self) -> None:
+        self.other_account = AccountFactory()
+        other_sheet = CharacterSheetFactory()
+        RosterTenureFactory(
+            roster_entry__character_sheet__character=other_sheet.character,
+            player_data__account=self.other_account,
+        )
+        self.sheet = CharacterSheetFactory()
+        self.encounter = CombatEncounterFactory()
+        for sheet in (self.sheet, other_sheet):
+            CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
+        self.corruption = CorruptionConditionTemplateFactory(is_visible_to_others=True)
+        ConditionInstanceFactory(target=self.sheet.character, condition=self.corruption)
+
+    def _rows_read_by_the_other_fighter(self) -> list[dict]:
+        client = APIClient()
+        client.force_authenticate(user=self.other_account)
+        response = client.get(f"/api/combat/{self.encounter.pk}/")
+        self.assertEqual(response.status_code, 200)
+        [row] = [
+            row
+            for row in response.data["participants"]
+            if row["character_name"] == self.sheet.primary_persona.name
+        ]
+        return row["active_conditions"]
+
+    def test_a_corruption_condition_her_persona_hides_is_not_sent_to_another_fighter(
+        self,
+    ) -> None:
+        self.assertEqual(len(self._rows_read_by_the_other_fighter()), 1)
+
+        box = DetailsBox.objects.create(persona=self.sheet.primary_persona)
+        HiddenFeature.objects.create(
+            box=box, corruption_condition=self.corruption, how="<under paint>"
+        )
+
+        self.assertEqual(self._rows_read_by_the_other_fighter(), [])

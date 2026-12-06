@@ -235,6 +235,20 @@ def mage_scar_ids(condition_ids: Iterable[int]) -> dict[int, int]:
     )
 
 
+def any_condition_sight_hides(
+    instances: Iterable[ConditionInstance], scars: Mapping[int, int]
+) -> bool:
+    """Whether any of ``instances`` is a Mage Scar or a corruption condition.
+
+    These are the only conditions a persona, clothing or a kit can keep from sight, so the
+    callers of ``scars_the_eye_reads`` ask this before they work out who is looking.
+    """
+    return any(
+        instance.condition_id in scars or instance.condition.corruption_resonance_id is not None
+        for instance in instances
+    )
+
+
 def scars_the_eye_reads(
     instances: list[ConditionInstance],
     *,
@@ -252,10 +266,7 @@ def scars_the_eye_reads(
     """
     if scars is None:
         scars = mage_scar_ids(instance.condition_id for instance in instances)
-    if not any(
-        instance.condition_id in scars or instance.condition.corruption_resonance_id is not None
-        for instance in instances
-    ):
+    if not any_condition_sight_hides(instances, scars):
         return instances, {}
     sheet = target.character_sheet
     if sheet is None:

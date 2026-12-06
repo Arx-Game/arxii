@@ -67,7 +67,11 @@ from world.magic.constants import AudereCeremony
 from world.magic.models import CharacterTechnique, Technique
 from world.magic.serializers_primum import OpponentHarvestOfferSerializer
 from world.magic.serializers_substance import CallUpOfferSerializer
-from world.magic.services.sight_reading import mage_scar_ids, scars_the_eye_reads
+from world.magic.services.sight_reading import (
+    any_condition_sight_hides,
+    mage_scar_ids,
+    scars_the_eye_reads,
+)
 from world.scenes.constants import RoundStatus
 from world.standoffs.serializers import (
     GMStandoffViewSerializer,
@@ -165,7 +169,7 @@ def _serialize_active_conditions(
         scars = context.get(MAGE_SCARS_CONTEXT_KEY)
         if scars is None:
             scars = mage_scar_ids(inst.condition_id for inst in instances)
-        if any(inst.condition_id in scars for inst in instances):
+        if any_condition_sight_hides(instances, scars):
             instances, shown[SCAR_EYE_ROWS_CONTEXT_KEY] = scars_the_eye_reads(
                 instances,
                 viewer_sheet=_viewer_sheet_in_fight(encounter, context),
