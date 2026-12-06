@@ -227,8 +227,7 @@ class NothingBelowAFailure(CrashoutCase):
     def assert_nothing_happened(self) -> None:
         assert self.fatigue() == (0, 0, 0)
         assert not ConditionInstance.objects.filter(target=self.kathryn).exists()
-        # A success pays a reverie and tells the player so; no crashout line is sent.
-        assert not NarrativeMessage.objects.exclude(body__startswith="You gain a reverie").exists()
+        assert not NarrativeMessage.objects.exists()
 
     def test_a_partial_success_neither_earns_nor_costs(self) -> None:
         self.crash(PARTIAL, about_goal=True)
@@ -290,7 +289,7 @@ class TheCrashoutLever(CrashoutCase):
         assert self.fatigue() == (30, 0, 0)
         assert self.severity(dismay) == 2
 
-    def test_a_lever_that_takes_all_of_it_adds_none_and_tells_the_state_alone(self) -> None:
+    def test_a_lever_that_takes_all_of_it_adds_none_and_says_nothing(self) -> None:
         dismay = self.link_dismay()
         self.lever(-100)
 
@@ -299,8 +298,8 @@ class TheCrashoutLever(CrashoutCase):
         assert self.fatigue() == (0, 0, 0)
         # The Dismay is its own cost and still lands.
         assert self.severity(dismay) == 2
-        # The line would say she is more fatigued, and she is not: she is told the state.
-        assert self.lines_stored_for(self.kathryn) == ["Fresh."]
+        # The line says she is more fatigued, and she is not.
+        assert self.lines_stored_for(self.kathryn) == []
 
 
 class Dismay(CrashoutCase):
