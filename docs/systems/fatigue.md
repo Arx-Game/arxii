@@ -62,7 +62,9 @@ minus fatigue (ruling 54); no function is named for it.
 `get_fatigue_penalty`, `fatigue_room` and `get_full_status(sheet, *, pool)` all read
 capacity this way. `get_full_status` returns one block for each pool (`current`, `capacity`,
 `percentage`, `zone`) and nothing else: the `well_rested` and `rested_today` keys are gone,
-from it and from the vitals payload (`VitalsFatigueSerializer`).
+from it and from the vitals payload (`VitalsFatigueSerializer`). The vitals payload
+(`GET /api/vitals/<id>/`, `CharacterVitalsSerializer`) also carries `rest_ap_cost`, read
+from `FatigueConfig`, so a page prints what a Rest costs without a number of its own.
 
 ## What an action costs
 
@@ -161,6 +163,19 @@ returns "Not enough action points. Resting costs 25 AP." and changes nothing. It
 line is "You rest and feel refreshed." The surfaces are `RestAction`
 (`actions/definitions/fatigue.py`), telnet `rest` (`commands/fatigue.py`) and
 `POST /api/fatigue/rest/` (`RestView`).
+
+**On the web.** The game's Status panel (`frontend/src/status/components/StatusPanel.tsx`)
+has Rest, Sleep and Wake under its fatigue line (#5381). Rest is `RestButton`
+(`frontend/src/fatigue/components/RestButton.tsx`) and prints the cost the vitals payload
+carries (`rest_ap_cost`), never a number of the page's. Each of the three runs its
+registry action (`rest`, `sleep`, `wake`) for the tab's character over that character's
+socket, and the panel shows the server's line for the outcome, a refusal included ("You
+can only rest at home.", "Not enough action points. Resting costs 25 AP."). The page is
+not told whether the character is asleep or whether the day's Sleep wipe is used, so all
+three are always offered. No web page calls `POST /api/fatigue/rest/`: that view rests the
+account's selected character (`selected_character`), which is not always the character
+the tab is playing, so the panel goes through the socket and the unused web hook for the
+view was removed.
 
 ---
 

@@ -36,7 +36,10 @@ character-creation/
 │                              #   (only with secrets, the list alone), Estate (purse, carried,
 │                              #   home, domains, keyring), Growth (XP ledger, languages, the
 │                              #   origin story read-only); never Gallery. Every panel is handed
-│                              #   the payload (sheet id 0, so no panel queries). The sheet's
+│                              #   the payload (sheet id 0, so no panel queries). The Sheet
+│                              #   section's private sheet lists the draft's likes, struggles
+│                              #   and goals with who can see each, read-only (#5381:
+│                              #   `ReadOnlyEntries`; no character exists to write to). The sheet's
 │                              #   key is refreshed by every draft save, distinction sync, life
 │                              #   load or clear, tradition pick and application change
 ├── folio/                   # Folio chassis primitives (#3540), realm-agnostic
@@ -332,7 +335,14 @@ character-creation/
     │                        #   "Draft expires on <date>." when set). The submitted plate's
     │                        #   links are "Review Sheet" (the waiting sheet) then "View
     │                        #   Application"; revisions put "Review Sheet" beside Resubmit.
-    │                        #   The `review_banner_submitted` copy key is no longer read
+    │                        #   The `review_banner_submitted` copy key is no longer read.
+    │                        #   Under "What you carry" it lists the draft's likes, struggles
+    │                        #   and goals read-only (#5381): each entry's name, who can see
+    │                        #   it (`visibilityWord`, the visibility control's own words)
+    │                        #   and a goal's points, in the `stances` rows the cards use,
+    │                        #   headed by `ENTRY_LABELS`, with one "Edit in Final Touches"
+    │                        #   door. A row with no name is not listed, and with no entry
+    │                        #   nothing is drawn
     ├── FinalizeForTableDialog.tsx # Player-GM direct-to-roster flow from ReviewStage (#3268)
     ├── TraditionPicker.tsx  # Traditions as entries — mounted inside gift/TraditionStep; each
     │                        #   entry names the affinity skills it teaches ("Teaches Reflection

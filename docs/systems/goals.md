@@ -347,15 +347,27 @@ as the list shows it: `goal set 2 points=5`, and the list prints `[2] <title> - 
   reads the points used out of `draft.goal_points.total`, and a points box takes at most
   `draft.goal_points.limit`. A row with no title and no description is not saved. A
   refused save shows the server's sentence under the goals.
-- **Sheet** (`GuidelinesBand.tsx`): a goal reads its title, then its description, under the
-  number the player's list gives it; a goal that is no longer active reads its status after
-  the title.
+- **Sheet** (`frontend/src/quirks/components/sheet/`, #5381): the character's own player
+  has a Goals section on the private sheet, beside Likes and Struggles (`OwnEntries.tsx`).
+  It is one numbered list with the points active goals use out of the total ("10 / 30").
+  A goal shows its title, points, who can see it (the control Final Touches uses, saved at
+  once) and its description, and opens to its record of uses with a note under each, the
+  doors for what the server allows, and its journal with a form that writes an entry.
+  Edit (title, description, points), Retire and Reactivate are the one save of the active
+  goals (`POST /api/goals/my-goals/update/`): a goal left out is deleted when it has no
+  record and no journal entry (the door then reads "Delete" and asks twice) and kept as
+  inactive otherwise. Complete asks twice and shows the server's line. Goals that are no
+  longer active are listed apart under "Past goals" and do not count toward the total.
+  Staff and the waiting sheet read the same list with no control (`ReadOnlyEntries`), and
+  another player reads a goal only in the "Known for" list, when the server sends it
+  (`KnownFor.tsx`). The guidelines band (`GuidelinesBand.tsx`) no longer lists goals. See
+  `docs/systems/quirks.md`, "The sheet".
 - The hand-written types are in `frontend/src/goals/types.ts` (the goal ViewSets give
   drf-spectacular no response schema).
 - **Journal hooks** (`frontend/src/goals/queries.ts`): `useCreateGoalJournalMutation` writes
   an entry and `useGoalJournalsQuery(characterId, goalId?)` reads the character's entries,
-  or the entries about one goal (`fetchGoalJournals`, type `GoalJournalEntry[]`). No page
-  lists a goal's entries yet; the sheet pages are the next step of #5381.
+  or the entries about one goal (`fetchGoalJournals`, type `GoalJournalEntry[]`). The
+  player's own sheet lists a goal's entries when the goal is opened, and writes one.
 
 ---
 

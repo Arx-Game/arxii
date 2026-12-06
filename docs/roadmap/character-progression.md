@@ -330,7 +330,10 @@ in `honor_deed` checks life-state.
   a card can raise capacity. See `docs/systems/fatigue.md`
 - Action fatigue pipeline (execute_action_with_fatigue orchestrates full cycle)
 - (Vote budget retired in #3738; nominations have none)
-- Frontend: fatigue status display, effort selector with color gradient, rest button
+- Frontend: fatigue status display, effort selector with color gradient. The game's Status
+  panel has Rest (with the server's action point cost), Sleep and Wake under its fatigue
+  line, each run for the tab's character with the server's line for the outcome shown
+  (#5381). Before that the rest button existed and was mounted nowhere
 
 **Done (goals, quirks and reveries, #5381):**
 - Goals have no domain. A goal is a title, a description and its points. An active goal
@@ -342,9 +345,8 @@ in `honor_deed` checks life-state.
   2026-12-06
 - A player writes a journal entry about a like or a struggle as about a goal (owner ruling
   2026-12-06). There is one journal: the entry shares the goal entries' weekly XP cap and
-  earns no reverie, and a quirk with an entry is never deleted (ADR-5381-K). The server,
-  telnet and the web's hooks are built; the page that lists and writes them is the sheet
-  work still to come
+  earns no reverie, and a quirk with an entry is never deleted (ADR-5381-K). The sheet
+  lists an entry's journal and writes in it
 - A quirk is a like or a struggle that a player writes for their character, and it has no
   point value (`world/quirks`). A like, a struggle and a goal are each Private or Public, and a public
   one is a rumor (a `Secret` another character learns) or is well known. An entry with a
@@ -371,6 +373,16 @@ in `honor_deed` checks life-state.
   character's level a week. A card adds a point of resonance when the roll's act is marked
 - A player reads the record of each use of an entry and writes a note on it. The web reads
   `/api/quirks/tagged-checks/`, and telnet has `quirk record` and `goal note`
+- The web sheet shows all of it (`frontend/src/quirks/components/sheet/`). The character's
+  own player has Likes, Struggles and Goals on the private sheet: each entry shows who can
+  see it (changed there), opens to its record of uses with a note under each and to its
+  journal, and takes the changes the server allows (edit, hide, make inactive or active
+  again, delete while nothing is on it; for a goal its points, complete and retire). The
+  goals are one numbered list with the points used of the total, and goals no longer
+  active are listed apart. Another player reads the "Known for" list the server sends.
+  Staff and the waiting sheet read the entries with no control, and the Review step of
+  character creation lists a draft's entries. Every word on these sections but the three
+  kinds' names is a placeholder for the owner
 - The personality cards work through levers, which are numbers staff attach to a card and
   the code asks for by name. #5381 built levers for goal points, reveries, the crashout,
   fatigue (cost by pool, cost by who is present, capacity and regain) and a condition's
@@ -381,9 +393,13 @@ in `honor_deed` checks life-state.
   added"
 
 **Goals, quirks and reveries: remaining work:**
-- The web sheet does not yet show a player's likes and struggles, the record of an entry
-  with its notes, or the "Known for" list for another reader. The server sends all three
-  and telnet prints them (`sheet`, `sheet/known`, `quirk record`)
+- On the web sheet: a use's nomination count is not shown (the record's payload has no
+  such field), staff read a character's entries but not their records or journals, the
+  journal of a like or a struggle shows its newest 20 entries with no way further back,
+  and the reveries held are not on the sheet (the roll set-ups show them)
+- The Status panel is not told whether the character is asleep or whether the day's Sleep
+  wipe is used, so it offers Rest, Sleep and Wake at all times and relies on the server's
+  line
 - Staff still author these on production (#5341). The Dismay condition needs its three
   levels (Alas at 10 points, Alack at 30, Woe at 90, fading 10 a day) and its cut to mental
   recovery. The two outcome tiers above Critical Success need their rows. Each check

@@ -78,11 +78,25 @@ caption says who may read it (ApostateCD, 2026-10-03). The origin rows are read 
 
 **Gating is render-or-vanish.** A block a viewer may not read is absent, and the page
 keeps its shape for a stranger, a friend and the owner alike — no empty-state cards. The
-goals band is the owner's and staff's (the full `goals` list; what others may read of goals
-arrives in `known_for`, #5381) and the abilities band is gated by the
+abilities band is gated by the
 `stats_visibility` / `skills_visibility` tiers, which the serializer already enforces by
 emptying those sections; the frontend renders what it is handed and never re-implements a
-tier. A viewer who gets neither band is offered a rumor about the character in their
+tier.
+
+**Likes, struggles and goals (#5381)** follow the same rule, by entry and not by tier. The
+payload's `goals` and `quirks` are the owner's and staff's full lists and `known_for` is
+what anyone else may read. Another player's page draws `known_for` as one "Known for" list
+on the public sheet, under the three columns, with no control. The owner's and staff's
+entries are on the private sheet, above the beats: the character's own player has three
+working sections there (each entry's visibility, its record of uses with a note under
+each, its journal, and the changes the server allows), and staff and the waiting sheet
+read the same sections with no control. The components are
+`frontend/src/quirks/components/sheet/` (`OwnEntries`, `EntryDetail`, `KnownFor` with
+`ReadOnlyEntries`); `SheetPanel` only chooses which to mount, by whether the viewer plays
+the character and what the payload carried. The page decides nothing about who may read an
+entry. The guidelines band (`GuidelinesBand`, titled "Guidelines") no longer lists goals:
+it holds the enemy's public line and the Introductions, and shows when either is there.
+Detail: `docs/systems/quirks.md`, "The sheet". A viewer who gets neither band is offered a rumor about the character in their
 place. Condition on Physical reads as sentences for the owner and staff, and as one
 observational line for everyone else.
 

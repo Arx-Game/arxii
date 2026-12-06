@@ -280,8 +280,8 @@ reader of each lever is described in the document named in the last column.
 | `fatigue_cost` | `physical`, `social`, `mental` | percent | Shy +50 on `social` | `fatigue.md` |
 | `fatigue_regain` | `physical`, `social`, `mental` | percent | no card; Dismay's levels cut `mental` by 25, 50 and 100 as a condition | `fatigue.md` |
 | `fatigue_capacity` | `physical`, `social`, `mental` | flat points | no card yet (ruling 62: a card may raise capacity) | `fatigue.md` |
-| `condition_intensity_percent` | one target for each condition, linked by `target_condition` | percent on how fast the condition builds | Melodramatic +100 on Dismay; Anger Issues +100 on Angry; Vainglorious +100 on Embarrassed; Shameless -100 on Embarrassed, Humiliated and Shamed | `conditions.md` |
-| `condition_penalty_percent` | one target for each condition, linked by `target_condition` | percent on the condition's check penalties | no card yet (the spec's ledger names High Functioning Addict, which the owner ruled does nothing until #5427) | `conditions.md` |
+| `condition_intensity_percent` | one target for each condition, linked by `target_condition` | percent on how fast the condition builds | Melodramatic +100 on Dismay; Anger Issues +100 on Angry; Vainglorious +100 on Embarrassed; Shameless -100 on Embarrassed, Humiliated and Shamed; High Functioning Addict, a slower build on Intoxicated, Dusted and Hazed, once staff author those rows | `conditions.md` |
+| `condition_penalty_percent` | one target for each condition, linked by `target_condition` | percent on the condition's check penalties | High Functioning Addict, smaller penalties on Intoxicated, Dusted and Hazed, once staff author those rows | `conditions.md` |
 | `condition_control_percent` | one target for each condition, linked by `target_condition` | percent | no card; no rule reads it yet | `conditions.md` |
 | `gear_percent` | `allure`, `majesty` | percent on what worn gear gives | Cleans Up Well +50 on each | `mechanics.md` |
 | `social_defense` | `tier` | difficulty tiers on a social check against the holder | Painfully Naive -1, Cynical +1 | `checks.md` |
@@ -319,8 +319,14 @@ The rest of the spec's cards use targets that existed before #5381:
 - Dangerously Overconfident changes the read of an opponent.
 
 The two addiction cards are High Functioning Addict and the card that starts a character
-with an addiction. A player can take them, and they do nothing until #5427 (owner ruling
-2026-12-05).
+with an addiction. A player can take both (owner ruling 2026-12-05: no "Not Yet
+Implemented" mark). High Functioning Addict has two halves. Its condition half works as
+soon as staff author its rows: the penalties of being drunk or high are smaller
+(`condition_penalty_percent` on Intoxicated, Dusted and Hazed) and the extreme levels are
+harder to reach (`condition_intensity_percent` on the same three), through the readers
+#5381 wired for every condition. Its withdrawal half (withdrawal lasts twice as long) waits
+for #5427, which builds addiction and withdrawal. The card that starts a character with an
+addiction does nothing until #5427.
 
 ---
 
@@ -730,13 +736,15 @@ here. A public entry is read by others through the public journal list
 `log_goal_progress` with `quirk`, the action telnet's `goal log` runs, so the off-scene
 gate applies. Another character's quirk is an unknown id (400).
 
-The web client has the calls and no page yet (the sheet pages are the next step of #5381):
-`fetchQuirkJournals(characterId, filters)` and `createQuirkJournalEntry(characterId, body)`
-in `frontend/src/quirks/api.ts`; `useQuirkJournalsQuery(characterId, filters)` and
+The web client's calls are `fetchQuirkJournals(characterId, filters)` and
+`createQuirkJournalEntry(characterId, body)` in `frontend/src/quirks/api.ts`;
+`useQuirkJournalsQuery(characterId, filters)` and
 `useCreateQuirkJournalMutation(characterId)` in `queries.ts`; the types `QuirkJournalEntry`,
 `QuirkJournalPage`, `CreateQuirkJournalRequest` (generated shapes) and `QuirkJournalFilters`
 (`{quirk?, kind?, page?}`) in `types.ts`. The goal side is `useGoalJournalsQuery` in
-`frontend/src/goals/queries.ts`.
+`frontend/src/goals/queries.ts`. The player's own sheet lists an entry's journal and writes
+in it (see "The sheet" below); it shows the newest 20 entries about a like or a struggle
+and has no way to page back further yet.
 
 ### The record of an entry
 
@@ -769,6 +777,54 @@ Telnet").
   `description` and `public_reach` (`well_known` or `rumor`). Empty for the owner and
   staff, and empty under a mask or a hidden alt, where it would name the character behind
   the face.
+
+**The page** (`frontend/src/quirks/components/sheet/`, mounted by
+`character_sheets/components/sheet/SheetPanel.tsx`) draws what the server sent this viewer
+and decides nothing about who may read an entry.
+
+- **Another player** reads `KnownFor`: one "Known for" list on the public sheet, in the
+  server's order, each entry with its words and "Well known" or "Rumor". It holds no
+  control and asks none of the owner's endpoints.
+- **The character's own player** has `OwnEntries` on the private sheet: Likes, Struggles
+  and Goals side by side (one under another on a phone), read from
+  `/api/quirks/my-quirks/` and `/api/goals/my-goals/` with the sheet's character in the
+  `X-Character-ID` header. The Goals heading reads the points active goals use out of the
+  total ("10 / 30"). Each active entry carries the visibility control Final Touches uses
+  (`EntryVisibilityControls`), and a change is saved at once. An entry's name opens it
+  (`EntryDetail`) to its record of uses (`GET /api/quirks/tagged-checks/?quirk=` or
+  `?goal=`, the newest hundred): the day, the scene as a link where the interaction is
+  stored, the check and its result or "no roll", the other entry the same roll named, a
+  spent reverie, and the player's note, written or changed in place (`PATCH`). Under the
+  record are the doors for what the server allows, then the entry's journal with a form
+  that writes an entry (a title, the words and a "Public" tick).
+  - A like or a struggle: Edit (name and description), Hide, Make inactive or Reactivate
+    (`PATCH /api/quirks/my-quirks/{id}/` with `status`), and Delete, offered only while the
+    loaded record and journal are both empty and asked twice (`DELETE`). A hidden one is
+    folded last in its section to its name and "Hidden. N uses.", with Show. "Add like"
+    and "Add struggle" write a new one (`POST`).
+  - A goal: Edit (title, description, points up to `point_limit`), Complete (asked twice;
+    `POST /api/goals/my-goals/{id}/complete/`, and the server's line is shown), and Retire.
+    Every change but Complete is the one save of the active goals
+    (`POST /api/goals/my-goals/update/`): a goal left out of it is deleted when nothing is
+    on it and kept as inactive when something is, so the door reads "Delete" (asked twice)
+    for the first and "Retire" for the second. An inactive goal has Reactivate. Goals that
+    are no longer active are listed apart under "Past goals" and do not count toward the
+    total. "Add goal" adds one.
+  - A refusal is shown in the server's own words, in the row.
+- **Staff, and the waiting sheet** (no character exists yet, so nothing can be written)
+  read `ReadOnlyEntries`: the same three sections from the payload's `quirks` and `goals`,
+  each entry with a status mark and who can see it as a word (Private, Shareable,
+  "Rumor: <level>", Well known), and no control. Staff do not see a record or a journal
+  here.
+- The goals no longer print in the guidelines band (`GuidelinesBand`), which is now titled
+  "Guidelines" and holds the enemy's public line and the Introductions.
+- The Review step of character creation lists the draft's likes, struggles and goals
+  read-only (name, who can see it, a goal's points) with one door back to Final Touches.
+
+The kinds' names come from `ENTRY_LABELS`; every other word on these sections is a
+placeholder for the owner. The styles are in `frontend/src/character_sheets/sheet.css`
+(`.refsheet-personal*`, `.refsheet-uses*`, and the visibility control's rules under
+`.refsheet`, since `cg.css` styles it only under `.interview`).
 
 ### Character creation
 
@@ -895,6 +951,16 @@ viewer's own as a stranger would.
   player and `sheet/known` for another, which lists nothing while she wears a mask.
 - `world/character_creation/tests/test_waiting_sheet_parity.py`: a draft with quirks and
   rumors is approved, and the waiting sheet equals the in-game sheet.
+- `integration_tests/test_finishing_final_touches_journeys.py` (PostgreSQL tier): a draft
+  saved with a well known like, a rumor struggle, a private struggle and a private goal is
+  submitted and approved; her own sheet and her own endpoints list every entry, and another
+  player's sheet is sent the well known like alone.
+- The sheet's sections on the web: `frontend/src/quirks/components/sheet/OwnEntries.test.tsx`
+  (the three sections, the record and its note, the journal, each change and what it sends,
+  the server's refusal), `KnownFor.test.tsx` (another player's list, and the read-only
+  sections), `frontend/src/quirks/api.test.ts` (the paths, headers and bodies), and the
+  review spec `frontend/e2e/evidence/sheet-5381.spec.ts` (the production bundle with
+  fixtures shaped like the serializers, both themes, 1366 and 390 pixels).
 - `world/quirks/tests/test_crashout.py`: the pool by the check's category, the flat 10 and
   the lever at -50, +200 and both, Dismay with and without a linked condition and at a
   build rate of +100 and -100, a card's row with and without the goal requirement, nothing

@@ -537,12 +537,17 @@ could name a goal or a quirk, and the feed had nothing to show for it.
   reverie was spent, and nobody else reads anything. A record on a very private
   interaction is its player's alone. The live frame carries no tag, so the roller's own
   client reads the row again.
-- **Open for the owner's review of the pages.** A scene action's Context is set before its
-  target is picked, so it offers no thread pull. The room sees nothing of an action before
-  its target answers, and the owner's ruling is that the scene sees the character is
-  trying it. The crashout's fatigue line arrives as its own narrative line. The persona
-  menu's direct actions send no Context. The pages were checked against mocked API
-  responses and not against a live server.
+- **The set-up of an action on someone.** A scene action's set-up opens once its target is
+  chosen, so it offers the thread pull, the effort and what the action is for, in the
+  action panel and in the composer. The composer's own "Attach action" list also offers
+  what the server lets the character do to the first persona the line is addressed to (the
+  persona menu's own list) and attaches it on them, so it reaches the same set-up as the
+  persona menu's "Attach to Pose". The pull picker leaves out its line about changing the
+  focused action on a scene action, which has none to change. On a phone the composer's
+  Context keeps its chevron and its reverie count clear of the floating actions button.
+- **Open for the owner's review of the pages.** The crashout's fatigue line arrives as its
+  own narrative line. The persona menu's direct actions send no Context. The pages were
+  checked against mocked API responses and not against a live server.
 - **Docs:** `docs/systems/quirks.md`, "The check context" and "Who reads it";
   `docs/systems/scenes.md`.
 
