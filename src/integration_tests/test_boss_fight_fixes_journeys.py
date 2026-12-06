@@ -19,7 +19,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
@@ -115,6 +115,7 @@ class FixVariations(BossFightScenarioCase):
             return make_check_result(next(rolls))
 
         self.reset_health(character)
+        shown_before = len(self.mailbox(character).rows)
         encounter = self.encounter()
         action = CombatOpponentAction.objects.create(
             opponent=self.boss(),
@@ -126,7 +127,13 @@ class FixVariations(BossFightScenarioCase):
         )
         action.targets.add(participant)
         _resolve_npc_action(self.boss(), action, None, roll)
-        return HEALTH - self.health(character)
+        taken = HEALTH - self.health(character)
+        shown = self.mailbox(character).rows[shown_before:]
+        self.assertTrue(
+            any(f"strikes {character.key} for {taken} damage." in row for row in shown),
+            f"the line naming {taken} damage was never shown. Shown: {shown}",
+        )
+        return taken
 
     def open_fight_at_foe_level(self) -> None:
         boss = self.boss()
@@ -136,8 +143,11 @@ class FixVariations(BossFightScenarioCase):
 
     # -- decision 1: the NPC grade caps the toughness roll ------------------------------
 
+    @tag("regression")
     def test_npc_crit_caps_toughness_roll(self) -> None:
-        """An NPC crit caps the defender's toughness roll at Partial Success: a roll of Success
+        """Regression for #5424.
+
+        An NPC crit caps the defender's toughness roll at Partial Success: a roll of Success
         or a crit deals what a Partial Success deals, and a roll that failed is not lifted. An
         NPC Success caps it at Success: a crit deals what a Success deals, and the Success still
         takes damage off a Partial Success. The NPC's grade never changes the damage level."""
@@ -164,8 +174,11 @@ class FixVariations(BossFightScenarioCase):
     # -- decision 2: falls and resolved harm meet toughness --------------------------
 
     @override_settings(SEED_SAMPLE_CONTENT=True, FALL_IMPACT_PER_LEVEL=FALL_PER_LEVEL)
+    @tag("regression")
     def test_fall_damage_meets_toughness(self) -> None:
-        """A fall is a flat amount of the depth fallen times the per-level cost. It meets the
+        """Regression for #5424.
+
+        A fall is a flat amount of the depth fallen times the per-level cost. It meets the
         faller's toughness: the character with no vow loses less than the amount, and the one
         whose vow toughens her loses less than that."""
         ensure_fall_content()
@@ -191,8 +204,11 @@ class FixVariations(BossFightScenarioCase):
         self.assertLess(lost["bare"], whole_fall, "toughness takes a share off the fall")
         self.assertLess(lost["sworn"], lost["bare"], "more toughness takes more off")
 
+    @tag("regression")
     def test_exhaustion_strain_is_not_mitigated(self) -> None:
-        """Strain from a fatigue collapse is a cost the character pays, not a blow: it takes
+        """Regression for #5424.
+
+        Strain from a fatigue collapse is a cost the character pays, not a blow: it takes
         the whole amount whatever her toughness."""
         bare, sworn = self.unthreaded(), self.tank("mitigation")
         self.toughen(sworn)
@@ -205,8 +221,11 @@ class FixVariations(BossFightScenarioCase):
 
     # -- decision 3: botch immunity is yes or no -----------------------------------------
 
+    @tag("regression")
     def test_audere_immunity_holds_at_low_severity_stage(self) -> None:
-        """The Audere seed grants botch immunity on every check, to Audere and to Audere Majora.
+        """Regression for #5424.
+
+        The Audere seed grants botch immunity on every check, to Audere and to Audere Majora.
         A character in a stage of Audere whose severity multiplier is below 1 still cannot
         botch any check: an immunity is not worth less at a lesser stage."""
         audere, majora = wire_audere_power_multipliers()
