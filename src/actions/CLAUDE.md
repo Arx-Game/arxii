@@ -888,7 +888,8 @@ coupled to the action's kwarg names by the base class.
   `_resolve_guard_and_ally(actor, ally_name=..., ally_persona_id=..., no_ally_message=...)`,
   shared by `SuccorAction`/`InterposeAction`'s `execute()` and their prerequisite. Resolves
   the ally by `ally_persona_id` (the persona menu's shape, which still works under a mask)
-  or, for telnet, by character key via `ally_name`.
+  or, for telnet, by the typed `ally_name`, which finds the ally by the face worn and never by
+  the real key of a masked character (`rows_named`, `world/scenes/name_search.py`, #5403).
 
 ## Persona Menu (#4030)
 

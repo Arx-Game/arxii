@@ -420,11 +420,16 @@ class CmdCompanion(DispatchCommand):
         if name.isdigit():
             return int(name)
         # Try CombatParticipant by character name
-        participant = CombatParticipant.objects.filter(
-            character_sheet__character__db_key__iexact=name
-        ).first()
-        if participant is not None:
-            return participant.pk
+        from world.scenes.name_search import rows_named  # noqa: PLC0415
+
+        found = rows_named(
+            self.caller,
+            CombatParticipant.objects.select_related("character_sheet__character"),
+            name,
+            character=lambda row: row.character_sheet.character,
+        )
+        if found:
+            return found[0].pk
         msg = f"No ally found for '{name}'."
         raise CommandError(msg)
 

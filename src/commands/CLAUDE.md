@@ -1833,3 +1833,11 @@ in `server/conf/inputfuncs.py:text` (converter: `server/conf/mush_markup.py`)
 (the React frontend) is untouched. Because conversion happens at input, stored
 text carries real newlines and renders correctly on telnet, live web messages,
 and REST-read fields. Do **not** re-add `%r`/`%t` as an output-side ANSI alias.
+
+## Typed ally names (#5403)
+
+A command that matches a typed ally name against combat, battle or companion rows (`combat`,
+`combat_maneuvers`, `battle`, `companion`) calls `rows_named(self.caller, rows, name,
+character=...)` from `world/scenes/name_search.py`. The worn face's name always matches and the
+real key matches only for the character, staff or a viewer who has seen through the mask. Never
+filter on `character_sheet__character__db_key` for a name a player types.

@@ -767,12 +767,15 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         from world.combat.models import CombatParticipant  # noqa: PLC0415
 
         name = self._target_name
-        matches = list(
+        from world.scenes.name_search import rows_named  # noqa: PLC0415
+
+        matches = rows_named(
+            self.caller,
             CombatParticipant.objects.filter(
-                encounter=participant.encounter,
-                status=ParticipantStatus.ACTIVE,
-                character_sheet__character__db_key__iexact=name,
-            )
+                encounter=participant.encounter, status=ParticipantStatus.ACTIVE
+            ).select_related("character_sheet__character"),
+            name,
+            character=lambda row: row.character_sheet.character,
         )
         if not matches:
             msg = f"No active ally named '{name}' in this encounter."

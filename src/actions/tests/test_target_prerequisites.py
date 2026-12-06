@@ -84,8 +84,8 @@ class GuardAvailabilityTests(django.test.TestCase):
 
 
 class SuccorFindsAMaskedAllyByPersonaIdTests(django.test.TestCase):
-    """A masked ally's ``ally_name=persona.name`` can't match the real character key —
-    ``target_persona_id`` resolves through the persona itself, mask or not (#4030)."""
+    """A masked ally is found by ``target_persona_id`` or by the mask's name as ``ally_name``,
+    never by the real character key (#4030, #5403)."""
 
     def setUp(self) -> None:
         self.room = _room("MaskedHall")
@@ -123,12 +123,16 @@ class SuccorFindsAMaskedAllyByPersonaIdTests(django.test.TestCase):
         )
         assert availability.available
 
-    def test_ally_name_on_the_masked_display_name_does_not_resolve(self) -> None:
-        """The old ``ally_name`` path matches the real character key, not the mask's name."""
-        availability = get_action("scene_succor").check_availability(
+    def test_ally_name_is_found_by_the_worn_face_and_not_the_real_name(self) -> None:
+        """A typed ``ally_name`` finds the ally by the mask name, never the real key (#5403)."""
+        by_mask = get_action("scene_succor").check_availability(
             self.guard, context={"kwargs": {"ally_name": self.mask.name}}
         )
-        assert not availability.available
+        by_real_name = get_action("scene_succor").check_availability(
+            self.guard, context={"kwargs": {"ally_name": self.ally.key}}
+        )
+        assert by_mask.available
+        assert not by_real_name.available
 
     def test_run_declares_succor_against_the_real_participant(self) -> None:
         result = get_action("scene_succor").run(self.guard, target_persona_id=self.mask.pk)

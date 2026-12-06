@@ -97,7 +97,15 @@ def _resolve_guard_and_ally(
         return participant, ally
     if not ally_name:
         return no_ally_message
-    ally = active_allies.filter(character_sheet__character__db_key__iexact=ally_name).first()
+    from world.scenes.name_search import rows_named  # noqa: PLC0415
+
+    named = rows_named(
+        actor,
+        active_allies.select_related("character_sheet__character"),
+        ally_name,
+        character=lambda row: row.character_sheet.character,
+    )
+    ally = named[0] if named else None
     if ally is None:
         return f"No active ally named '{ally_name}' here."
     return participant, ally

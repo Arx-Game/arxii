@@ -314,12 +314,17 @@ class CmdBattle(ArxCommand):
         """Resolve an allied BattleParticipant by character name."""
         from world.battles.constants import BattleParticipantStatus  # noqa: PLC0415
         from world.battles.models import BattleParticipant  # noqa: PLC0415
+        from world.scenes.name_search import rows_named  # noqa: PLC0415
 
-        ally = BattleParticipant.objects.filter(
-            battle=participant.battle,
-            status=BattleParticipantStatus.ACTIVE,
-            character_sheet__character__db_key__iexact=char_name,
-        ).first()
+        found = rows_named(
+            self.caller,
+            BattleParticipant.objects.filter(
+                battle=participant.battle, status=BattleParticipantStatus.ACTIVE
+            ).select_related("character_sheet__character"),
+            char_name,
+            character=lambda row: row.character_sheet.character,
+        )
+        ally = found[0] if found else None
         if ally is None:
             msg = f"No active participant named '{char_name}' in this battle."
             raise CommandError(msg)

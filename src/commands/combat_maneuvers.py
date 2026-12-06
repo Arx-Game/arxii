@@ -540,12 +540,15 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
         if participant is None:
             msg = _NOT_IN_ACTIVE_ROUND
             raise CommandError(msg)
-        matches = list(
+        from world.scenes.name_search import rows_named  # noqa: PLC0415
+
+        matches = rows_named(
+            self.caller,
             CombatParticipant.objects.filter(
-                encounter=participant.encounter,
-                status=ParticipantStatus.ACTIVE,
-                character_sheet__character__db_key__iexact=name,
-            )
+                encounter=participant.encounter, status=ParticipantStatus.ACTIVE
+            ).select_related("character_sheet__character"),
+            name,
+            character=lambda row: row.character_sheet.character,
         )
         if not matches:
             msg = f"No active ally named '{name}' in this encounter."
@@ -612,12 +615,15 @@ class CmdCombat(_CombatCommandMixin, DispatchCommand):
         if participant is None:
             msg = _NOT_IN_ACTIVE_ROUND
             raise CommandError(msg)
-        ally_matches = list(
+        from world.scenes.name_search import rows_named  # noqa: PLC0415
+
+        ally_matches = rows_named(
+            self.caller,
             CombatParticipant.objects.filter(
-                encounter=participant.encounter,
-                status=ParticipantStatus.ACTIVE,
-                character_sheet__character__db_key__iexact=name,
-            )
+                encounter=participant.encounter, status=ParticipantStatus.ACTIVE
+            ).select_related("character_sheet__character"),
+            name,
+            character=lambda row: row.character_sheet.character,
         )
         opponent_matches = list(
             CombatOpponent.objects.filter(

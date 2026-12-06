@@ -21,7 +21,7 @@ from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from evennia.objects.models import ObjectDB
 
@@ -72,6 +72,43 @@ def _globally_worn(searchdata: str) -> list[ObjectDB]:
         for persona in personas
         if active_persona_for_sheet(persona.character_sheet).pk == persona.pk
     ]
+
+
+def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> bool:
+    """Whether ``typed`` names ``character`` exactly (any case) for ``viewer`` (#5403).
+
+    The same rule ``narrow_to_worn_names`` applies to a search, for a command that matches a
+    typed name against its own rows (a combat ally, a round participant): the name of the face
+    worn now always matches, and the real name matches only where the viewer may know it
+    (their own character, staff, a face seen through, or a face that hides nothing).
+    """
+    wanted = typed.strip().lower()
+    if not wanted:
+        return False
+    persona = _worn_persona(character)
+    if persona is not None and persona.name.lower() == wanted:
+        return True
+    if (
+        character != viewer
+        and not is_staff_observer(viewer)
+        and _real_name_hidden(character, viewer.character_sheet)
+    ):
+        return False
+    return character.key.lower() == wanted
+
+
+def rows_named(
+    viewer: ObjectDB,
+    rows: Iterable[Any],
+    typed: str,
+    *,
+    character: Callable[[Any], ObjectDB],
+) -> list[Any]:
+    """The ``rows`` whose character ``typed`` names for ``viewer`` (see ``matches_typed_name``).
+
+    ``character`` reads a row's character, for example ``lambda p: p.character_sheet.character``.
+    """
+    return [row for row in rows if matches_typed_name(viewer, character(row), typed)]
 
 
 def narrow_to_worn_names(
