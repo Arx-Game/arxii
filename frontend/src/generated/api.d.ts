@@ -49126,7 +49126,7 @@ export interface components {
       category?: components['schemas']['Category59dEnum'];
       /** @description Check both the handler (dispatch) and the agent (resolution) roll. */
       check_type?: number;
-      /** @description Target difficulty for both dispatch and resolution rolls. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description A level. 0 means no difficulty for the task roll. A briefing reads 0 as level 1. */
       check_difficulty_level?: number;
       /** @description Real time from assignment to resolution by the game clock. */
       duration?: string;
@@ -52915,7 +52915,7 @@ export interface components {
       readonly art_url: string | null;
       level?: number | null;
       /**
-       * @description The running beat's target level, which outranks the scene's own (#5405).
+       * @description The running beat's target level, used while the scene has none of its own (#5405).
        *
        *     A beat internal, so only a viewer who may set the level reads it.
        */
@@ -56026,7 +56026,7 @@ export interface components {
       category?: components['schemas']['Category59dEnum'];
       /** @description Check both the handler (dispatch) and the agent (resolution) roll. */
       check_type: number;
-      /** @description Target difficulty for both dispatch and resolution rolls. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description A level. 0 means no difficulty for the task roll. A briefing reads 0 as level 1. */
       check_difficulty_level?: number;
       /** @description Real time from assignment to resolution by the game clock. */
       duration: string;
@@ -56057,7 +56057,7 @@ export interface components {
       category?: components['schemas']['Category59dEnum'];
       /** @description Check both the handler (dispatch) and the agent (resolution) roll. */
       check_type: number;
-      /** @description Target difficulty for both dispatch and resolution rolls. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description A level. 0 means no difficulty for the task roll. A briefing reads 0 as level 1. */
       check_difficulty_level?: number;
       /** @description Real time from assignment to resolution by the game clock. */
       duration: string;
