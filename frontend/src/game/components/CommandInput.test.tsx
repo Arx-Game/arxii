@@ -90,6 +90,7 @@ let mockRoomCharacters: Array<{
   thumbnail_url: string | null;
   dbref: string;
   place_id?: number | null;
+  persona_id?: number | null;
 }> = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
 // The room's live scene as the store holds it (#3867); tests set `viewer_entered`.
 let mockScene: { id: number; viewer_entered: boolean } | null = null;
@@ -131,12 +132,17 @@ vi.mock('@/scenes/components/ActionAttachment', () => ({
   ActionAttachment: ({
     attachment,
     onDetach,
+    target,
   }: {
     attachment: unknown;
     onAttach: unknown;
     onDetach: () => void;
+    target?: { name: string; personaId: number } | null;
   }) => (
-    <div data-testid="action-attachment">
+    <div
+      data-testid="action-attachment"
+      data-target={target ? `${target.name}:${target.personaId}` : ''}
+    >
       {attachment ? (
         <button data-testid="detach-action" onClick={onDetach}>
           detach
@@ -716,6 +722,33 @@ describe('CommandInput', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
     expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it("hands the attach list the line's first target, by the persona the room names (#5381)", () => {
+    mockRoomCharacters = [
+      { name: 'Bob', thumbnail_url: null, dbref: '#501', persona_id: 31 },
+      { name: 'Vayne', thumbnail_url: null, dbref: '#700' },
+    ];
+    const attach = (targets: string[]) => {
+      const { unmount } = render(
+        <CommandInput
+          character="Alice"
+          composerMode={{ command: 'pose', targets, label: 'Pose' }}
+          sceneId="1"
+          onActionAttach={vi.fn()}
+          onActionDetach={vi.fn()}
+          onSubmitAction={vi.fn()}
+        />
+      );
+      const handed = screen.getByTestId('action-attachment').getAttribute('data-target');
+      unmount();
+      return handed;
+    };
+
+    expect(attach(['Bob', 'Vayne'])).toBe('Bob:31');
+    // Nobody addressed, or someone whose persona the room's state does not name.
+    expect(attach([])).toBe('');
+    expect(attach(['Vayne'])).toBe('');
   });
 
   it('calls onSubmitAction with attached action when submitting', () => {

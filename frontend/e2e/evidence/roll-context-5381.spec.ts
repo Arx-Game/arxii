@@ -586,6 +586,20 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         await composer.getByRole('checkbox', { name: 'Reverie' }).check();
         await expect(composer.getByTestId('check-context-reveries')).toHaveText('2/7');
         await expectNoSidewaysScroll(page);
+        // The floating actions button stands over the composer's right end on a phone. The
+        // chevron that folds the Context is drawn clear of it at every width.
+        const fab = await page.locator('.play-action-fab button').first().boundingBox();
+        const chevron = await composer.locator('.check-context-toggle svg').boundingBox();
+        expect(fab).not.toBeNull();
+        expect(chevron).not.toBeNull();
+        if (fab && chevron) {
+          const apart =
+            chevron.x + chevron.width <= fab.x ||
+            fab.x + fab.width <= chevron.x ||
+            chevron.y + chevron.height <= fab.y ||
+            fab.y + fab.height <= chevron.y;
+          expect(apart).toBe(true);
+        }
         await page.screenshot({ path: shot(`composer-context-${theme}-${at.width}.png`) });
 
         await composer.getByRole('textbox').press('Enter');

@@ -105,6 +105,8 @@ export function ActionSetUpFields({
             payers={pull.payerPicks}
             onPayerChange={pull.setPayer}
             onPayerResolve={pull.resolvePayer}
+            // The action is chosen before this set-up opens; there is none to change here.
+            focusedActionNote={false}
           />
           {pull.pullNotice && <p className="mt-1 text-xs text-amber-400">{pull.pullNotice}</p>}
         </ContextField>

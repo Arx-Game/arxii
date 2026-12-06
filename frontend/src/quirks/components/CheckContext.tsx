@@ -122,6 +122,9 @@ export function CheckContext({
         aria-controls={bodyId}
         onClick={() => setOpen((shown) => !shown)}
         className={cn(
+          // `check-context-toggle`: the play layout keeps this header's chevron clear of
+          // the floating actions button on a phone (`index.css`).
+          'check-context-toggle',
           'flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left',
           'text-xs font-semibold uppercase tracking-wide text-muted-foreground',
           'hover:text-foreground focus-visible:outline-none focus-visible:ring-2',

@@ -6,10 +6,12 @@ import type { ReactNode } from 'react';
 import { emitActionResult } from '@/hooks/actionResultBus';
 import type { PlayerActionsResponse } from '../actionTypes';
 
-vi.mock('../actionQueries', async () => {
+vi.mock('../actionQueries', async (importOriginal) => {
   const { useQuery } = await import('@tanstack/react-query');
   const fetchAvailableActions = vi.fn();
   return {
+    // The action keys the set-up's own rules read (`takesThreadPull`) are the real ones.
+    ...(await importOriginal<typeof import('../actionQueries')>()),
     fetchAvailableActions,
     createActionRequest: vi.fn(),
     useAvailableActionsQuery: (
@@ -47,6 +49,17 @@ vi.mock('@/store/hooks', () => ({
   useAppSelector: vi.fn((selector: (state: unknown) => unknown) =>
     selector({ game: { active: 'TestChar' }, auth: {} })
   ),
+}));
+
+// What the server lets this character do to the composer's target: the persona menu's
+// own answer, asked only while the list is open and someone is chosen (#5381).
+const personaMenuAsked = vi.fn();
+let personaMenuActions: PlayerActionsResponse['results'] = [];
+vi.mock('@/game/persona-menu/personaMenuApi', () => ({
+  usePersonaMenuQuery: (characterId: number | null, personaId: number, enabled: boolean) => {
+    if (enabled) personaMenuAsked(characterId, personaId);
+    return { data: enabled ? { scene_actions: personaMenuActions } : undefined };
+  },
 }));
 
 import { fetchAvailableActions } from '../actionQueries';
@@ -118,6 +131,87 @@ const MOCK_ACTIONS: PlayerActionsResponse = {
 describe('ActionAttachment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    personaMenuActions = [];
+  });
+
+  it("offers what may be done to the composer's target, and attaches it on them (#5381)", async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    personaMenuActions = [
+      makeAction({
+        display_name: 'Seduce',
+        action_template: { id: 9, name: 'Seduce', default_delivery: 'pose' },
+        ref: {
+          backend: 'registry',
+          challenge_instance_id: null,
+          approach_id: null,
+          technique_id: null,
+          registry_key: 'seduce',
+        },
+      }),
+      makeAction({ display_name: 'Blackmail', prerequisite_met: false }),
+    ];
+    const user = userEvent.setup();
+    const onAttach = vi.fn();
+
+    render(
+      <ActionAttachment
+        sceneId="1"
+        attachment={null}
+        onAttach={onAttach}
+        onDetach={vi.fn()}
+        target={{ name: 'Ser Aldric', personaId: 31 }}
+      />,
+      { wrapper: createWrapper() }
+    );
+    // Nothing is asked about the target until the list is opened.
+    expect(personaMenuAsked).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Attach action' }));
+
+    const onTarget = await screen.findByRole('group', { name: 'Ser Aldric' });
+    expect(personaMenuAsked).toHaveBeenCalledWith(42, 31);
+    // An action the server says cannot be done to them is not offered.
+    expect(within(onTarget).queryByText('Blackmail')).not.toBeInTheDocument();
+    await user.click(within(onTarget).getByRole('button', { name: 'Seduce' }));
+
+    // Attached as the persona menu's "Attach to Pose" attaches it, so the composer
+    // shows the same set-up: the thread pull and the aim.
+    expect(onAttach).toHaveBeenCalledWith({
+      actionKey: 'seduce',
+      name: 'Seduce',
+      target: 'Ser Aldric',
+      requiresTarget: true,
+      techniqueId: undefined,
+      targetPersonaId: 31,
+      takesPull: true,
+      takesAim: true,
+    });
+  });
+
+  it('attaches an action from its own list on nobody, target chosen or not (#5381)', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    const user = userEvent.setup();
+    const onAttach = vi.fn();
+
+    render(
+      <ActionAttachment
+        sceneId="1"
+        attachment={null}
+        onAttach={onAttach}
+        onDetach={vi.fn()}
+        target={{ name: 'Ser Aldric', personaId: 31 }}
+      />,
+      { wrapper: createWrapper() }
+    );
+    await user.click(screen.getByRole('button', { name: 'Attach action' }));
+    await user.click(await screen.findByRole('button', { name: 'Perform' }));
+
+    expect(onAttach).toHaveBeenCalledWith({
+      actionKey: 'perform',
+      name: 'Perform',
+      target: undefined,
+      requiresTarget: false,
+      techniqueId: undefined,
+    });
   });
 
   it('renders the attach action button', () => {

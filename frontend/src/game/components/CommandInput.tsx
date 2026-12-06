@@ -21,7 +21,7 @@ import { LanguageSelector } from './LanguageSelector';
 import { CompanionSelector } from './CompanionSelector';
 import { companionEmote } from '@/companions/api';
 import type { CompanionSummary } from '@/companions/types';
-import { ActionAttachment } from '@/scenes/components/ActionAttachment';
+import { ActionAttachment, type AttachmentTarget } from '@/scenes/components/ActionAttachment';
 import {
   EntranceTechniqueAttachment,
   type EntranceTechniqueSelection,
@@ -533,6 +533,16 @@ export function CommandInput({
   const attachmentKey = actionAttachment
     ? `${actionAttachment.actionKey}:${actionAttachment.targetPersonaId ?? ''}`
     : null;
+  // Who the composer's own "Attach action" list offers actions on: the first persona the
+  // line is addressed to, when the room's state names their persona. An action picked for
+  // them is attached as the persona menu attaches it, so it gets this same set-up.
+  const firstTargetName = composerMode?.targets[0];
+  const attachmentTarget = useMemo<AttachmentTarget | null>(() => {
+    const occupant = roomCharacters.find((candidate) => candidate.name === firstTargetName);
+    return occupant?.persona_id != null
+      ? { name: occupant.name, personaId: occupant.persona_id }
+      : null;
+  }, [firstTargetName, roomCharacters]);
   const attachedSetUpRef = useRef<AttachedActionSetUpHandle>(null);
   // The attached action of a say, a whisper or table talk in flight: it goes out once that
   // send is acknowledged, named by the send's id so the server links the two.
@@ -1508,7 +1518,7 @@ export function CommandInput({
         attachment={actionAttachment ?? null}
         onAttach={(action) => onActionAttach?.(action)}
         onDetach={() => onActionDetach?.()}
-        targetName={composerMode?.targets[0]}
+        target={attachmentTarget}
         actionRequestId={pendingSpeechRef.current?.clientRequestId}
       />
     </div>
