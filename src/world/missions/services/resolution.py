@@ -118,7 +118,7 @@ if TYPE_CHECKING:
         MissionTemplate,
     )
     from world.missions.types import OptionRollReport
-    from world.quirks.types import CheckContext
+    from world.quirks.types import CheckContext, OpenedCheckContext
     from world.stories.constants import BeatOutcome
     from world.tasking.models import OrgTask
     from world.worship.types import InvocationOutcome, InvocationRequest
@@ -796,6 +796,30 @@ def resolve_option(  # noqa: PLR0913
         )
 
 
+def _open_option_check_context(
+    actor: MissionParticipant,
+    option: MissionOption,
+    chosen_approach: ChallengeApproach | None,
+    check_context: CheckContext | None,
+    *,
+    auto: bool,
+) -> OpenedCheckContext | None:
+    """Open the check context for the option's roll, or None when it rolls nothing or names none."""
+    if check_context is None or auto:
+        return None
+    from world.quirks.check_context import open_check_context  # noqa: PLC0415
+
+    return open_check_context(
+        actor.character,
+        check_context,
+        check_type=(
+            chosen_approach.check_type
+            if option.source_kind == OptionSource.CHALLENGE and chosen_approach is not None
+            else _resolve_check_type(option)
+        ),
+    )
+
+
 def _resolve_check_option(  # noqa: PLR0913 - resolve_option's own arguments, passed on
     instance: MissionInstance,
     node: MissionNode,
@@ -825,19 +849,8 @@ def _resolve_check_option(  # noqa: PLR0913 - resolve_option's own arguments, pa
         extra_modifiers += invoked.bonus
     # #5381: opened after the favor and immediately before the roll. An approach that
     # succeeds automatically rolls nothing, so it opens nothing.
-    opened = None
-    if check_context is not None and not auto:
-        from world.quirks.check_context import open_check_context  # noqa: PLC0415
-
-        opened = open_check_context(
-            actor.character,
-            check_context,
-            check_type=(
-                chosen_approach.check_type
-                if option.source_kind == OptionSource.CHALLENGE and chosen_approach is not None
-                else _resolve_check_type(option)
-            ),
-        )
+    opened = _open_option_check_context(actor, option, chosen_approach, check_context, auto=auto)
+    if opened is not None:
         extra_modifiers += opened.extra_modifiers
     difficulty_shift = opened.difficulty_shift if opened is not None else 0
     outcome_lift = opened.outcome_lift if opened is not None else 0
