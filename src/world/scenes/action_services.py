@@ -1625,6 +1625,29 @@ def _settle_request_check_context(
     )
 
 
+def _technique_terms_and_collector(
+    action_request: SceneActionRequest,
+    action_template: ActionTemplate,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, whatever its typeclass
+) -> tuple[tuple[ExtraTraitTerm, ...], Callable[[], ModifierBreakdown] | None]:
+    """The technique's skill term (#4450) and the collector of the modifiers its roll folds in.
+
+    The template's own check type still rolls; the technique's skill rides along as one extra
+    term. The collector is None when the template has no check type.
+    """
+    from world.magic.services.magic_skills import technique_skill_term  # noqa: PLC0415
+
+    skill_term = technique_skill_term(character, action_request.technique)
+    technique_terms = (skill_term,) if skill_term is not None else ()
+    tech_check_type = action_template.check_type
+    collect_modifiers = (
+        None
+        if tech_check_type is None
+        else _technique_modifier_collector(action_request, tech_check_type, technique_terms)
+    )
+    return technique_terms, collect_modifiers
+
+
 def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, keyword after two
     action_request: SceneActionRequest,
     target_persona: Persona,
@@ -1666,7 +1689,6 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     from actions.constants import ActionCategory  # noqa: PLC0415
     from world.checks.services import collect_check_modifiers  # noqa: PLC0415
     from world.fatigue.services import apply_fatigue, get_fatigue_penalty  # noqa: PLC0415
-    from world.magic.services.magic_skills import technique_skill_term  # noqa: PLC0415
     from world.npc_services.social_disposition import (  # noqa: PLC0415
         apply_social_disposition_delta,
     )
@@ -1743,13 +1765,8 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         #
         # The template's own check type still rolls; the technique's skill (#4450) rides
         # along as one extra term on both the modifier collection and the roll.
-        skill_term = technique_skill_term(character, action_request.technique)
-        technique_terms = (skill_term,) if skill_term is not None else ()
-        tech_check_type = action_template.check_type
-        collect_modifiers = (
-            None
-            if tech_check_type is None
-            else _technique_modifier_collector(action_request, tech_check_type, technique_terms)
+        technique_terms, collect_modifiers = _technique_terms_and_collector(
+            action_request, action_template, character
         )
 
         result = _resolve_enhanced_action(
