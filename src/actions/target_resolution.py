@@ -30,14 +30,8 @@ def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:
     if persona_id is None:
         return None
     try:
-        persona = (
-            Persona.objects.filter(pk=persona_id)
-            .select_related("character_sheet__character")
-            .first()
-        )
-    except (TypeError, ValueError):
-        return None
-    if persona is None:
+        persona = Persona.objects.get(pk=persona_id)
+    except (Persona.DoesNotExist, TypeError, ValueError):
         return None
     return persona.character_sheet.character
 
@@ -54,8 +48,11 @@ def persona_answers_for(actor: ObjectDB, persona_id: object) -> bool:
     action that takes a persona id) share.
     """
     pk = id_kwarg(persona_id)
-    persona = None if pk is None else Persona.objects.filter(pk=pk).first()
-    if persona is None:
+    if pk is None:
+        return True
+    try:
+        persona = Persona.objects.get(pk=pk)
+    except Persona.DoesNotExist:
         return True
     sheet = persona.character_sheet
     if sheet.pk == actor.pk or is_staff_observer(actor):

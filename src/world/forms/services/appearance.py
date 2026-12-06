@@ -64,6 +64,7 @@ from world.species.models import Species
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.character_sheets.types import PronounsData
+    from world.conditions.models import ConditionInstance
     from world.magic.services.sight_reading import _Mark
     from world.scenes.models import Persona
 
@@ -741,7 +742,19 @@ class FaceRead:
         """The Mage Scars and corruption marks the face bears."""
         from world.magic.services.sight_reading import read_marks  # noqa: PLC0415
 
-        return read_marks(self.sheet, self.persona, read_pronouns=lambda: self.pronouns)
+        return read_marks(
+            self.sheet, self.persona, read_pronouns=lambda: self.pronouns, active=self.conditions
+        )
+
+    @cached_property
+    def conditions(self) -> list[ConditionInstance]:
+        """The character's active conditions, read once for the marks, the corruption looks
+        and the Status line."""
+        from world.conditions.services import (  # noqa: PLC0415
+            active_condition_instances_by_sheet,
+        )
+
+        return active_condition_instances_by_sheet([self.sheet.pk])
 
     @cached_property
     def revealable_keys(self) -> frozenset[str]:
@@ -755,7 +768,7 @@ class FaceRead:
         appearance = self._compose(lambda _key: True, through_clothing=False)
         return (
             revealable_scar_keys(self.sheet, marks=self.scar_marks)
-            | revealable_corruption_keys(self.sheet, persona=self.persona)
+            | revealable_corruption_keys(self.sheet, persona=self.persona, active=self.conditions)
             | revealable_marking_keys(self.sheet, persona=self.persona)
             | frozenset(
                 [line.key for line in appearance.box if line.real]

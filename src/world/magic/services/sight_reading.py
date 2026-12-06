@@ -26,7 +26,7 @@ whole; true nature draws hidden details by the success level (``sight_reveal``).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
 from typing import TYPE_CHECKING
@@ -133,16 +133,17 @@ def read_marks(
     persona: Persona | None = None,
     *,
     read_pronouns: Callable[[], PronounsData] | None = None,
+    active: Sequence[ConditionInstance] | None = None,
 ) -> list[_Mark]:
     """The Mage Scars and corruption marks ``sheet`` bears, oldest first.
 
     ``persona`` is the face read; without one it is the face worn now. ``read_pronouns``
     gives the pronouns the face goes by; they are asked for only when a line has a slot.
+    ``active`` is the sheet's active conditions, from a caller that has read them.
     """
-    instances = sorted(
-        (i for i in active_condition_instances_by_sheet([sheet.pk]) if i.resolved_at is None),
-        key=lambda i: i.pk,
-    )
+    if active is None:
+        active = active_condition_instances_by_sheet([sheet.pk])
+    instances = sorted((i for i in active if i.resolved_at is None), key=lambda i: i.pk)
     if not instances:
         return []
     templates = {
@@ -278,25 +279,36 @@ def scars_the_eye_reads(
     return kept, lines
 
 
-def visible_corruption_ids(sheet: CharacterSheet) -> list[int]:
-    """The template ids of the corruption conditions ``sheet`` bears that others can see."""
+def visible_corruption_ids(
+    sheet: CharacterSheet, active: Sequence[ConditionInstance] | None = None
+) -> list[int]:
+    """The template ids of the corruption conditions ``sheet`` bears that others can see.
+
+    ``active`` is the sheet's active conditions, from a caller that has read them.
+    """
+    if active is None:
+        active = active_condition_instances_by_sheet([sheet.pk])
     return [
         instance.condition_id
-        for instance in active_condition_instances_by_sheet([sheet.pk])
+        for instance in active
         if instance.resolved_at is None
         and instance.condition.corruption_resonance_id is not None
         and instance.condition.is_visible_to_others
     ]
 
 
-def _corruption_hidden_ids(sheet: CharacterSheet, persona: Persona | None) -> list[int]:
+def _corruption_hidden_ids(
+    sheet: CharacterSheet,
+    persona: Persona | None,
+    active: Sequence[ConditionInstance] | None = None,
+) -> list[int]:
     """The corruption conditions others can see on ``sheet`` that the face hides.
 
     The strongest kit concealment hides them all; otherwise the face's persona hides each one
     its box says how it hides. ``persona`` is the face looked at; without one it is the face
     worn now.
     """
-    ids = visible_corruption_ids(sheet)
+    ids = visible_corruption_ids(sheet, active)
     if not ids or face_conceals_fully(sheet, persona):
         return ids
     face = persona or _presented_persona(sheet)
@@ -311,7 +323,11 @@ def _corruption_hidden_ids(sheet: CharacterSheet, persona: Persona | None) -> li
 
 
 def corruption_kept_from(
-    sheet: CharacterSheet, reveal: AppearanceReveal, *, persona: Persona | None = None
+    sheet: CharacterSheet,
+    reveal: AppearanceReveal,
+    *,
+    persona: Persona | None = None,
+    active: Sequence[ConditionInstance] | None = None,
 ) -> frozenset[int]:
     """The corruption conditions a viewer with ``reveal`` is kept from reading on ``sheet``.
 
@@ -324,16 +340,21 @@ def corruption_kept_from(
         return frozenset()
     return frozenset(
         condition_id
-        for condition_id in _corruption_hidden_ids(sheet, persona)
+        for condition_id in _corruption_hidden_ids(sheet, persona, active)
         if not reveal.shows(corruption_detail_key(condition_id))
     )
 
 
 def revealable_corruption_keys(
-    sheet: CharacterSheet, *, persona: Persona | None = None
+    sheet: CharacterSheet,
+    *,
+    persona: Persona | None = None,
+    active: Sequence[ConditionInstance] | None = None,
 ) -> frozenset[str]:
     """The keys of the corruption looks a look could still turn up: those the face hides."""
-    return frozenset(corruption_detail_key(i) for i in _corruption_hidden_ids(sheet, persona))
+    return frozenset(
+        corruption_detail_key(i) for i in _corruption_hidden_ids(sheet, persona, active)
+    )
 
 
 def revealable_scar_keys(

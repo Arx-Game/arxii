@@ -242,6 +242,7 @@ class CharacterState(BaseState):
         self,
         looker: "BaseState | object | None" = None,
         reveal: AppearanceReveal | None = None,
+        face: "FaceRead | None" = None,
         **kwargs: "Kwargs",
     ) -> str:
         """Return a narrative status line from fatigue and conditions.
@@ -252,7 +253,8 @@ class CharacterState(BaseState):
         A Mage Scar is never listed here: its line sits under Oddities, where
         clothing and a persona can hide it (#5403). How corruption looks on the body
         follows the same concealment, until ``reveal`` (left None, what an earlier look
-        found) turns it up; a trigger the corruption sets off is not hidden. Returns
+        found) turns it up; a trigger the corruption sets off is not hidden. ``face`` is the face a
+        caller has already read for this look, whose conditions are reused. Returns
         ``""`` when there is nothing to report — the look then leaves the section out, matching
         ``get_display_worn``.
 
@@ -302,7 +304,9 @@ class CharacterState(BaseState):
             condition__magical_alteration__isnull=False
         )
         unseen = corruption_kept_from(
-            sheet, reveal if reveal is not None else self._viewer_reveal(looker, sheet)
+            sheet,
+            reveal if reveal is not None else self._viewer_reveal(looker, sheet),
+            active=face.conditions if face is not None else None,
         )
         visible = sorted(
             (
@@ -436,7 +440,7 @@ class CharacterState(BaseState):
             health=health,
             description=description,
             description_written=bool(description) and description != NO_DESCRIPTION_LINE,
-            status=self.get_display_status(looker=looker, reveal=reveal),
+            status=self.get_display_status(looker=looker, reveal=reveal, face=face),
             allegiance=self.get_display_allegiance(looker=looker),
             wearing=self.get_display_worn(looker=looker),
             markings=self.marking_lines(looker=looker, reveal=reveal),
