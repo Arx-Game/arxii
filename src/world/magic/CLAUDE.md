@@ -44,7 +44,7 @@ The magic system for Arx II. Power flows from identity and connection.
   A tier with no authored `ThreadPullCost` row is refused with "That pull tier is not
   available yet." on preview, cast and commit: `get_pull_cost` raises `PullTierNotAvailable`
   (an `InvalidImbueAmount`) and `build_cast_pull_declaration` checks it up front.
-- **Burning resonance (#4736, #5347)**: a pull may also burn resonance as a Strain option. Players see "stoke" everywhere (ruling 2026-11-30); code names keep "burn". A burn is a
+- **Burning resonance (#4736, #5347)**: a pull may also burn resonance as a Strain option. Players see "burn" everywhere (ruling 2026-12-06); code names say the same word. A burn is a
   list of parts, one per resonance she holds, a payer of the pull or not (`services/burn.py`:
   `resolve_burn`, `value_burn`, `preview_burn`, `capped_burn`; types `BurnPartRequest`, `BurnPartResult`,
   `BurnResult` in `types/burn.py`). Each part is capped by its own balance after the pull is paid, the parts
@@ -58,7 +58,7 @@ The magic system for Arx II. Power flows from identity and connection.
   an infection (`services/surplus.py`, `roll_containment` in `services/soulfray.py`); a failed resist against a
   `WORK_RESONANCE` Compulsion, or a corrupting place's second stage, forces a part (`services/forced_burn.py`,
   `place_conditions.place_forced_burn`; ADR-5347-G). Telnet writes
-  `stoke=<resonance>:<points>[,...]` and refuses `resonance=`. `docs/systems/magic.md` "Burning Resonance as a
+  `burn=<resonance>:<points>[,...]` and refuses `resonance=`. `docs/systems/magic.md` "Burning Resonance as a
   Strain Option" has the full flow, and ADR-5347-A the decision.
 - **Anima cost of a cast (#5424, ADR-5424)**: `calculate_effective_anima_cost` in `services/techniques.py` is
   `ceil(base_cost x AnimaCostMultiplier(intensity level - control level) x cost_multiplier)`. The multiplier
@@ -2784,7 +2784,7 @@ Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
 - **Deliberate casts only.** A new automatic cast path passes `deliberate=False`.
 - **A forced resonance is named** (owner ruling 2026-11-30, superseding #3771's never-name rule):
   a place's forced part reads "You fail to resist. {Resonance} floods into your cast." and
-  "Stoked {Resonance}", like a Compulsion's.
+  "Burned {Resonance}", like a Compulsion's.
 - **Harm is a condition.** `harm_from_place` only applies the pairing's `harm_condition` at the
   step's severity; the condition's authored trigger calls
   `conditions.services.deal_condition_harm`. Never deal place damage directly, and never name an

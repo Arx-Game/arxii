@@ -602,8 +602,8 @@ actions, backends, and service functions.
     leading resonance, and an unknown resonance or one the character does not hold is refused
     in words (`commands/utils/held_resonance.py`, the one lookup `imbue
     resonance=` share) with nothing charged. A standalone `combat pull <tier>=<thread>[:<resonance>][,...]`
-    reads the same way. `stoke=<resonance>:<points>[,...]` names each resonance the burn
-    takes from (players read "stoke"; `resonance=` is refused); `tier=` is 1, 2, or 3
+    reads the same way. `burn=<resonance>:<points>[,...]` names each resonance the burn
+    takes from (players read "burn"; `resonance=` is refused); `tier=` is 1, 2, or 3
     (default 1). Effects that don't apply to the current context are silently applied as
     far as they fit; the declaration is refused without charge only if none apply
     (inert-effect rule).
