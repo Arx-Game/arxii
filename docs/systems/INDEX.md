@@ -11420,8 +11420,17 @@ combat, poison, spells, exhaustion, and any damage source.
     every peril source is an `ObjectDB` character.
   - `resolve_abandonment(sheet) -> bool` — resolves an abandoned victim through the source-
     appropriate pool; no-op when rescued (no acute-peril instance); seeding gap holds, never kills.
-  - `defer_or_apply_certain_death(character_sheet) -> bool` (#4098) - Soulfray's
-    `character_loss` consequence calls this instead of killing synchronously. Under an
+  - `roll_death_check(character_sheet, *, difficulty_level, health_pct=None,
+    extra_modifiers=0) -> CheckResult` (#5424) - the one death check. Combat's death tier
+    and a Soulfray outcome that can lose the character both roll it; `None` for
+    `difficulty_level` means the vitals base level. `resolve_loss_check(...)` rolls it for
+    a Soulfray `character_loss` row at the row's `Consequence.death_check_difficulty_level`,
+    draws a failure from `SoulfrayConfig.death_failure_pool` (a coma, or death) and returns
+    whether the character was lost; `loss_chance_percent(...)` reads the same roll's odds
+    from `describe_check` for the Soulfray warning's `loss_chance_percent`.
+  - `defer_or_apply_certain_death(character_sheet) -> bool` (#4098) - a failed Soulfray
+    death check that draws a `character_loss` row calls this instead of killing
+    synchronously (no longer on the `character_loss` pick itself, #5424). Under an
     active `death_deferred` condition (Audere/Audere Majora), sets
     `CharacterVitals.death_certain_pending` and returns `False` (deferred); otherwise
     kills now via the normal death path. Honors `is_death_prevented_by_story` first

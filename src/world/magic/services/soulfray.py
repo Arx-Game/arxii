@@ -164,6 +164,7 @@ def get_soulfray_warning(
 
     if requested_cost is not None and anima is not None:
         projected = _projected_stage_warning(
+            character=character,
             soulfray_instance=soulfray_instance,
             requested_cost=requested_cost,
             anima=anima,
@@ -176,23 +177,28 @@ def get_soulfray_warning(
         return None
 
     stage = soulfray_instance.current_stage
-    has_death_risk = False
+    rows: list[WeightedConsequence] = []
     if stage.consequence_pool_id:
         from actions.services import get_effective_consequences  # noqa: PLC0415
 
-        has_death_risk = any(
-            wc.character_loss for wc in get_effective_consequences(stage.consequence_pool)
-        )
+        rows = get_effective_consequences(stage.consequence_pool)
+    has_death_risk = any(wc.character_loss for wc in rows)
 
     return SoulfrayWarning(
         stage_name=stage.name,
         stage_description=stage.description,
         has_death_risk=has_death_risk,
+        loss_chance_percent=(
+            _loss_chance_percent(character, rows, SoulfrayConfig.objects.cached_singleton())
+            if lethal
+            else None
+        ),
     )
 
 
 def _projected_stage_warning(
     *,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - any puppet; read only for its sheet
     soulfray_instance: object | None,
     requested_cost: int,
     anima: CharacterAnima,
@@ -235,7 +241,68 @@ def _projected_stage_warning(
         stage_description=summary.stage.description,
         has_death_risk=summary.can_kill,
         anima_shortfall=shortfall,
+        loss_chance_percent=(
+            _loss_chance_percent(character, list(summary.consequences), config) if lethal else None
+        ),
     )
+
+
+def _loss_chance_percent(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - any puppet; read only for its sheet
+    rows: Sequence[WeightedConsequence],
+    config: SoulfrayConfig | None,
+) -> int | None:
+    """The whole-percent chance one draw at a stage ends with the character lost (#5424).
+
+    Two real rolls in a row, each read from the check card of the roll itself
+    (``describe_check``), never a second chance model. The stage's draw (the resilience
+    check) lands on a row that can lose the character with the card's chance for that
+    result times the row's share of it; that row's death check (``loss_chance_percent`` in
+    vitals, at the row's ``death_check_difficulty_level``) then loses the character with
+    the card's chance over the failure pool. ``None`` when the stage holds no such row, the
+    character has no sheet, or no result chart exists to read the odds from.
+    """
+    from world.checks.display import describe_check  # noqa: PLC0415
+    from world.checks.services import difficulty_points  # noqa: PLC0415
+    from world.magic.constants import MagicActivity  # noqa: PLC0415
+    from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
+    from world.vitals.services import loss_chance_percent  # noqa: PLC0415
+
+    sheet = character.character_sheet
+    killers = [row for row in rows if row.character_loss]
+    if sheet is None or config is None or not killers:
+        return None
+    card = describe_check(
+        character,
+        config.resilience_check_type,
+        difficulty_points(config.base_check_difficulty_level),
+        rows,
+        extra_traits=activity_skill_terms(MagicActivity.SOULFRAY_RESILIENCE),
+    )
+    if card.rank_gap is None:
+        return None
+    # A result the roll cannot land on carries no chance, so a row there is never drawn.
+    draw_chance = {result.success_level: result.chance_percent or 0 for result in card.results}
+    level_weight: dict[int, int] = defaultdict(int)
+    for row in rows:
+        level_weight[int(row.outcome_tier.success_level)] += row.weight
+    death_chance: dict[int | None, float | None] = {}
+    total = 0.0
+    for row in killers:
+        level = int(row.outcome_tier.success_level)
+        chance = draw_chance.get(level, 0)
+        if level_weight[level] <= 0:
+            return None
+        death_level = row.consequence.death_check_difficulty_level
+        if death_level not in death_chance:
+            death_chance[death_level] = loss_chance_percent(
+                sheet, difficulty_level=death_level, failure_pool=config.death_failure_pool
+            )
+        lost = death_chance[death_level]
+        if lost is None:
+            return None
+        total += chance * (row.weight / level_weight[level]) * lost / 100
+    return max(round(total), 1) if total > 0 else 0
 
 
 def soulfray_condition_id() -> int | None:
@@ -720,7 +787,9 @@ def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the 
     applied = apply_resolution(pending, surplus_context(character, surplus))
     record_infection_lines(surplus, applied)
     if lethal and pending.selected_consequence.character_loss:
-        _resolve_soulfray_character_loss(character)
+        _resolve_soulfray_character_loss(
+            character, pending.selected_consequence, soulfray_config.death_failure_pool
+        )
     reveal = _soulfray_reveal(
         soulfray_config=soulfray_config,
         check_result=pending.check_result,
@@ -783,21 +852,33 @@ def deliver_soulfray_reveal(
     )
 
 
-def _resolve_soulfray_character_loss(character: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
-    """A selected character_loss consequence is a certain death (#4098 d.9).
+def _resolve_soulfray_character_loss(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM
+    selected: WeightedConsequence | Consequence,
+    failure_pool: ConsequencePool | None,
+) -> None:
+    """A selected character_loss consequence rolls the death check; it never kills outright.
 
-    Soulfray is now genuinely life-threatening (controller ruling, 2026-10-01):
-    characters don't respawn. Routes through the vitals death seam, which defers
-    under an active Audere/Audere Majora ``death_deferred`` condition and applies
-    now otherwise. No NPC Audere (decision 10): a character with no CharacterSheet
-    is skipped via the cached accessor, never re-queried.
+    Previously a selected character_loss consequence was a certain death (#4098 d.9). Now it
+    goes through the one death check (``resolve_loss_check``, #5424) at the consequence's own
+    ``death_check_difficulty_level``: a pass leaves her alive, and a failure draws from the
+    staff failure pool, whose death row is the certain death that defers under an active
+    Audere/Audere Majora ``death_deferred`` condition and applies now otherwise. No NPC
+    Audere (decision 10): a character with no CharacterSheet is skipped via the cached
+    accessor, never re-queried.
     """
+    from actions.types import WeightedConsequence  # noqa: PLC0415
     from world.vitals import services as vitals_services  # noqa: PLC0415
 
     sheet = character.character_sheet
     if sheet is None:
         return
-    vitals_services.defer_or_apply_certain_death(sheet)
+    consequence = selected.consequence if isinstance(selected, WeightedConsequence) else selected
+    vitals_services.resolve_loss_check(
+        sheet,
+        difficulty_level=consequence.death_check_difficulty_level,
+        failure_pool=failure_pool,
+    )
 
 
 def _resolve_mishap(

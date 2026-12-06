@@ -375,6 +375,8 @@ class DisplayActionDispatchTests(DisplayPressBase):
                     "stage_name": "Fraying",
                     "stage_description": "Your soul is fraying.",
                     "has_death_risk": False,
+                    "loss_chance_percent": None,
+                    "loss_chance_line": "",
                 },
             )
             self.assertEqual(self._spent(), 0)

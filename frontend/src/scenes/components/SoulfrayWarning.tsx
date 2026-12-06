@@ -27,6 +27,12 @@ export function SoulfrayWarning({
         {soulfrayHeading(warning, !!warning.shortfall_line)}
       </h3>
       <p className="mb-2 text-sm text-gray-300">{warning.stage_description}</p>
+      {warning.loss_chance_line ? (
+        // TODO(5424-copy): the loss chance line comes from the server; maintainer approves it.
+        <p className="mb-2 text-sm font-semibold text-red-300" data-testid="soulfray-loss-chance">
+          {warning.loss_chance_line}
+        </p>
+      ) : null}
       {warning.shortfall_line ? (
         <p className="mb-4 text-sm text-gray-400">{warning.shortfall_line}</p>
       ) : (

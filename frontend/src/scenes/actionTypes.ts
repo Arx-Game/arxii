@@ -85,6 +85,10 @@ export interface SoulfrayWarningData {
   anima_shortfall?: number;
   /** The server's one sentence for that shortfall; empty when there is none. */
   shortfall_line?: string;
+  /** Whole percent chance one draw at the stage ends with the character lost (#5424). */
+  loss_chance_percent?: number | null;
+  /** The server's one sentence for that chance; empty when the stage cannot lose the character. */
+  loss_chance_line?: string;
 }
 
 export interface AvailableEnhancement {

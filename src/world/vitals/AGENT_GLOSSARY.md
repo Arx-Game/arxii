@@ -32,7 +32,8 @@ _Avoid_: death XP, legacy XP, inheritance
 A death that would otherwise be immediate but is held until a narratively appropriate
 moment ends, so the character keeps acting through the decisive beat instead of dying
 mid-action. Soulfray's `character_loss` consequence is the first (and currently only)
-source: under an active `death_deferred` condition (Audere, Audere Majora) it sets
+source: when its death check fails and the failure pool draws a death row (#5424), under an
+active `death_deferred` condition (Audere, Audere Majora) it sets
 `CharacterVitals.death_certain_pending` via `defer_or_apply_certain_death` instead of
 killing synchronously. Resolved by `apply_pending_certain_death` from the existing
 condition-expiry seam when the LAST deferring condition ends - ordinarily the

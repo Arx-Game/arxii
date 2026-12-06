@@ -77,6 +77,19 @@ class SoulfrayConfig(SharedMemoryModel):
         ),
     )
 
+    death_failure_pool = models.ForeignKey(
+        "arxii.ConsequencePool",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text=(
+            "Drawn from when a Soulfray outcome that can lose the character fails its death "
+            "check (#5424): a coma she can be roused from at one level, death at a worse one. "
+            "Leave unset and a failed death check is death."
+        ),
+    )
+
     class Meta:
         verbose_name = "Soulfray Configuration"
         verbose_name_plural = "Soulfray Configurations"

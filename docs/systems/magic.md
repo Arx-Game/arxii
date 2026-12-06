@@ -4995,6 +4995,14 @@ pool has changed since that snapshot (e.g. a stale listing after the character l
 mid-read). Undiscovered cards show the authored label only, never the raw
 Sword/Shield/Crown word.
 
+**Soulfray death is a roll (#5424).** A selected `character_loss` row no longer kills
+outright: it rolls the one death check (`world.vitals.services.roll_death_check`) at the
+row's `Consequence.death_check_difficulty_level` (blank: the vitals base), and a failure
+draws from `SoulfrayConfig.death_failure_pool`, whose death row is the certain death below
+and whose coma row applies Unconscious. With no pool, a roll below zero is the loss. The
+warning carries `SoulfrayWarning.loss_chance_percent` (and the sentence
+`loss_chance_line`), derived from the stage draw's and the death check's own check cards.
+
 **Deferred certain death.** Soulfray's `character_loss` consequence under Audere no
 longer kills synchronously - see the "Soulfray" note below, `docs/systems/INDEX.md`'s
 Vitals section, `docs/architecture/runtime-modifiers-audere.md`'s "Certain Death

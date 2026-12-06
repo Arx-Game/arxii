@@ -88,6 +88,8 @@ class SoulfrayWarningSerializer(serializers.Serializer):
     has_death_risk = serializers.BooleanField(read_only=True)
     anima_shortfall = serializers.IntegerField(read_only=True)
     shortfall_line = serializers.CharField(read_only=True)
+    loss_chance_percent = serializers.IntegerField(read_only=True, allow_null=True)
+    loss_chance_line = serializers.CharField(read_only=True)
 
 
 class FuryTierOptionSerializer(serializers.Serializer):

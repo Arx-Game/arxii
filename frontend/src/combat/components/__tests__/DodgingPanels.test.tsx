@@ -228,6 +228,8 @@ describe('DodgePlanPanel dodge settings', () => {
         has_death_risk: true,
         anima_shortfall: 0,
         shortfall_line: '',
+        loss_chance_percent: null,
+        loss_chance_line: '',
       },
     });
     const gate = screen.getByTestId('dodge-soulfray-check-in');

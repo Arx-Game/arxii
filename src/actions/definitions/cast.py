@@ -227,7 +227,7 @@ class CastTechniqueAction(Action):
             return ActionResult(
                 success=False,
                 message=(
-                    f"{warning.shortfall_line} {warning.stage_description} "
+                    f"{warning.summary_text} "
                     "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
                 ).lstrip(),
             )
@@ -440,7 +440,7 @@ class CastTechniqueAction(Action):
         return ActionResult(
             success=False,
             message=(
-                f"{warning.shortfall_line} {warning.stage_description} "
+                f"{warning.summary_text} "
                 "Use |waccept soulfray|n to proceed or |wdecline soulfray|n to abort."
             ).lstrip(),
         )

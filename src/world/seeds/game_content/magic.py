@@ -1809,6 +1809,26 @@ class MagicConfigResult:
     mishap_pool_tier: MishapPoolTier
 
 
+def _seed_soulfray_death_failure_pool(soulfray_config: SoulfrayConfig | None) -> None:
+    """Point the Soulfray config at its placeholder death-failure pool (#5424).
+
+    A failed Soulfray death check draws from this pool. A pool staff already pointed the
+    config at keeps their choice.
+    """
+    if soulfray_config is None or soulfray_config.death_failure_pool_id is not None:
+        return
+    from world.vitals.seeds import (  # noqa: PLC0415
+        ensure_soulfray_death_failure_pool,
+        existing_unconscious_condition,
+    )
+
+    # The coma applies Unconscious when it is authored; the vitals seed wires it otherwise.
+    soulfray_config.death_failure_pool = ensure_soulfray_death_failure_pool(
+        existing_unconscious_condition()
+    )
+    soulfray_config.save(update_fields=["death_failure_pool"])
+
+
 def seed_magic_config() -> MagicConfigResult:
     """Lazy-create the 5 magic config singletons plus IntensityTier and MishapPoolTier rows.
 
@@ -1879,6 +1899,7 @@ def seed_magic_config() -> MagicConfigResult:
                 "ritual_severity_cost_per_point": 1,
             },
         )
+    _seed_soulfray_death_failure_pool(soulfray_config)
 
     # --- AnimaRitualBudgetAward: one authored row per canonical CheckOutcome tier ---
     # Replaces the old SoulfrayConfig.ritual_budget_critical_success/_success/_partial/
@@ -2168,8 +2189,9 @@ def seed_thread_pull_catalog() -> ThreadPullCatalogResult:
     - the reference TRAIT pull effects, keyed to the first authored Resonance
     - CapabilityType "endurance" — used by the CAPABILITY_GRANT effect
     - ThreadPullEffect rows:
-        - FLAT_BONUS (tier=1, min_thread_level=0, flat_bonus_amount=10)
-        - INTENSITY_BUMP (tier=2, min_thread_level=0, intensity_bump_amount=10)
+        - FLAT_BONUS (tier=1, min_thread_level=0, size Moderate)
+        - INTENSITY_BUMP (tier=2, min_thread_level=0, size Large)
+        - FLAT_BONUS (tier=3, min_thread_level=0, size Full)
         - VITAL_BONUS (tier=0, min_thread_level=0, vital_bonus_amount=10, MAX_HEALTH)
         - CAPABILITY_GRANT (tier=3, min_thread_level=50, capability=endurance)
 
@@ -2185,7 +2207,12 @@ def seed_thread_pull_catalog() -> ThreadPullCatalogResult:
         ThreadPullCatalogResult dataclass with all created/fetched instances.
     """
     from world.conditions.models import CapabilityType  # noqa: PLC0415
-    from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget  # noqa: PLC0415
+    from world.magic.constants import (  # noqa: PLC0415
+        PULL_TIER_SIZES,
+        EffectKind,
+        TargetKind,
+        VitalBonusTarget,
+    )
     from world.magic.factories import ThreadPullCostFactory  # noqa: PLC0415
     from world.magic.models.threads import ThreadPullEffect  # noqa: PLC0415
     from world.magic.seeds_resonance import reference_resonance  # noqa: PLC0415
@@ -2250,9 +2277,24 @@ def seed_thread_pull_catalog() -> ThreadPullCatalogResult:
         defaults={
             "effect_kind": EffectKind.FLAT_BONUS,
             "flat_bonus_amount": 10,
+            "size": PULL_TIER_SIZES[1],
         },
     )
     pull_effects[EffectKind.FLAT_BONUS] = flat_bonus_effect
+
+    # The hard pull's boost (#5424): a full level at the thread's own level. The flat amount is
+    # only what the effect's constraint requires of a flat bonus; the size is what a pull reads.
+    ThreadPullEffect.objects.get_or_create(
+        target_kind=TargetKind.TRAIT,
+        resonance=resonance,
+        tier=3,
+        min_thread_level=0,
+        defaults={
+            "effect_kind": EffectKind.FLAT_BONUS,
+            "flat_bonus_amount": 10,
+            "size": PULL_TIER_SIZES[3],
+        },
+    )
 
     intensity_bump_effect, _ = ThreadPullEffect.objects.get_or_create(
         target_kind=TargetKind.TRAIT,
@@ -2262,6 +2304,7 @@ def seed_thread_pull_catalog() -> ThreadPullCatalogResult:
         defaults={
             "effect_kind": EffectKind.INTENSITY_BUMP,
             "intensity_bump_amount": 10,
+            "size": PULL_TIER_SIZES[2],
         },
     )
     pull_effects[EffectKind.INTENSITY_BUMP] = intensity_bump_effect

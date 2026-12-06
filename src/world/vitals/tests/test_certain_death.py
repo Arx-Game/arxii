@@ -143,7 +143,7 @@ class CertainDeathTests(TestCase):
 
 
 class SoulfrayCharacterLossTests(TestCase):
-    """A selected character_loss Soulfray consequence routes through the death seam."""
+    """A selected character_loss Soulfray consequence routes through the death check (#5424)."""
 
     def setUp(self) -> None:
         idmapper_models.flush_cache()
@@ -167,7 +167,7 @@ class SoulfrayCharacterLossTests(TestCase):
                 return_value=pending,
             ),
             patch("world.checks.consequence_resolution.apply_resolution", return_value=[]),
-            patch("world.vitals.services.defer_or_apply_certain_death") as seam,
+            patch("world.vitals.services.resolve_loss_check") as seam,
         ):
             _fire_stage_consequence_pool(
                 character=self.character,
@@ -178,8 +178,10 @@ class SoulfrayCharacterLossTests(TestCase):
             )
         return seam
 
-    def test_character_loss_calls_death_seam(self) -> None:
-        self._fire(lethal=True).assert_called_once_with(self.sheet)
+    def test_character_loss_rolls_the_death_check(self) -> None:
+        self._fire(lethal=True).assert_called_once_with(
+            self.sheet, difficulty_level=None, failure_pool=None
+        )
 
     def test_non_lethal_never_calls_death_seam(self) -> None:
         self._fire(lethal=False).assert_not_called()
@@ -215,7 +217,7 @@ class SoulfrayCharacterLossTests(TestCase):
                 "world.checks.services.perform_check_with_modifiers",
                 return_value=check_result,
             ),
-            patch("world.vitals.services.defer_or_apply_certain_death") as seam,
+            patch("world.vitals.services.resolve_loss_check") as seam,
         ):
             _fire_stage_consequence_pool(
                 character=self.character,

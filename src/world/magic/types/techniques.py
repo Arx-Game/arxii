@@ -71,6 +71,9 @@ class SoulfrayWarning:
     stage_description: str
     has_death_risk: bool
     anima_shortfall: int = 0
+    # Whole percent chance one draw at this stage ends with the character lost (#5424); None
+    # when the stage holds no row that can lose her or the odds cannot be read.
+    loss_chance_percent: int | None = None
 
     @property
     def shortfall_line(self) -> str:
@@ -84,6 +87,23 @@ class SoulfrayWarning:
             f"This costs {self.anima_shortfall} more anima than you have, "
             f"so it will leave you in {self.stage_name}."
         )
+
+    @property
+    def summary_text(self) -> str:
+        """The shortfall, the stage description and the loss chance, as one run of sentences."""
+        parts = (self.shortfall_line, self.stage_description, self.loss_chance_line)
+        return " ".join(part for part in parts if part)
+
+    @property
+    def loss_chance_line(self) -> str:
+        """The one sentence every surface shows for the chance of losing the character.
+
+        Empty when the stage holds no row that can lose her.
+        """
+        if self.loss_chance_percent is None:
+            return ""
+        # TODO(5424-copy): maintainer approval of this line.
+        return f"Chance of losing the character: {self.loss_chance_percent}%."
 
 
 @dataclass(frozen=True)

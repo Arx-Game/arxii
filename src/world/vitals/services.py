@@ -7,6 +7,7 @@ or any damage source.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 import logging
 from typing import TYPE_CHECKING, Literal, cast
@@ -20,6 +21,7 @@ from world.checks.services import (
     collect_check_modifiers,
     difficulty_points,
     difficulty_step_points,
+    perform_check,
     perform_check_with_modifiers,
 )
 from world.conditions.constants import ReactiveMoment, SpendNarration
@@ -44,6 +46,7 @@ from world.vitals.constants import (
     SURVIVABILITY_CHECK_CATEGORY,
     CharacterLifeState,
 )
+from world.vitals.exceptions import DeathCheckNotAuthored
 from world.vitals.types import DamageConsequenceResult, WakeResult
 
 if TYPE_CHECKING:
@@ -56,7 +59,7 @@ if TYPE_CHECKING:
     from world.battles.models import Battle
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType as CheckTypeHint, ConsequenceEffect
-    from world.checks.types import ModifierBreakdown, PendingResolution
+    from world.checks.types import CheckResult, ModifierBreakdown, PendingResolution
     from world.combat.models import CombatOpponent
     from world.conditions.models import (
         ConditionInstance,
@@ -221,6 +224,25 @@ def calculate_knockout_difficulty(*, health_pct: float) -> int:
     )
 
 
+def death_difficulty_points(
+    difficulty_level: int | None, *, health_pct: float | None = None
+) -> int:
+    """The points a death check rolls against at ``difficulty_level`` (#5424).
+
+    ``None`` means the vitals base (``death_base_difficulty_level``). A ``health_pct`` below
+    zero adds the depth scaling from ``VitalsConsequenceConfig``, stepped at the level the
+    check sits on; ``None`` adds none, which is how a death check with no health loss behind
+    it (a Soulfray outcome) reads.
+    """
+    cfg = get_vitals_consequence_config()
+    level = cfg.death_base_difficulty_level if difficulty_level is None else difficulty_level
+    points = difficulty_points(level)
+    if health_pct is not None and health_pct <= DEATH_HEALTH_THRESHOLD:
+        pct_below = int(abs(health_pct) * 100)
+        points += difficulty_step_points(pct_below * cfg.death_scaling_per_percent_tenths, level)
+    return points
+
+
 def calculate_death_difficulty(*, health_pct: float) -> int:
     """Scale death check difficulty by depth of negative health.
 
@@ -231,10 +253,120 @@ def calculate_death_difficulty(*, health_pct: float) -> int:
     """
     if health_pct > DEATH_HEALTH_THRESHOLD:
         return 0
-    cfg = get_vitals_consequence_config()
-    pct_below = int(abs(health_pct) * 100)
-    return difficulty_points(cfg.death_base_difficulty_level) + difficulty_step_points(
-        pct_below * cfg.death_scaling_per_percent_tenths, cfg.death_base_difficulty_level
+    return death_difficulty_points(None, health_pct=health_pct)
+
+
+def roll_death_check(
+    character_sheet: CharacterSheet,
+    *,
+    difficulty_level: int | None,
+    health_pct: float | None = None,
+    extra_modifiers: int = 0,
+) -> CheckResult:
+    """Roll the one death check every outcome that can lose a character goes through (#5424).
+
+    Combat's death tier and a Soulfray outcome that can lose the character both call this and
+    nothing else rolls the death check. ``difficulty_level`` is the level the check meets, and
+    ``None`` means the vitals base; ``health_pct`` adds the depth scaling a lethal hit carries
+    (see ``death_difficulty_points``). The roller's modifiers are gathered here, the
+    conditions that counted are spent, and the gathered breakdown rides on the result.
+    ``extra_modifiers`` carries what the caller adds on top (thread saves, fatigue).
+
+    Raises ``DeathCheckNotAuthored`` when the Mortal Resolve check type is not authored.
+    """
+    check_type = _ensure_death_check_type()
+    if check_type is None:
+        raise DeathCheckNotAuthored
+    breakdown = collect_check_modifiers(character_sheet, check_type)
+    result = perform_check(
+        character_sheet.character,
+        check_type,
+        death_difficulty_points(difficulty_level, health_pct=health_pct),
+        extra_modifiers + breakdown.extra_modifiers_total,
+    )
+    spend_contributing_conditions(breakdown)
+    return replace(result, breakdown=breakdown)
+
+
+def resolve_loss_check(
+    character_sheet: CharacterSheet,
+    *,
+    difficulty_level: int | None,
+    failure_pool: ConsequencePool | None,
+) -> bool:
+    """Resolve an outcome that can lose the character through the death check (#5424).
+
+    Rolls ``roll_death_check`` at ``difficulty_level`` with the character's thread death
+    saves, then draws from ``failure_pool`` with that roll: a coma she can be roused from at
+    one level, death at a worse one, and nothing at a passing one. A drawn row that can lose
+    the character is a certain death, applied or deferred by ``defer_or_apply_certain_death``.
+    With no pool, a roll below zero is the loss. Returns True when the character was lost.
+    A death check that is not authored skips the outcome, as combat's death tier does.
+    """
+    from world.magic.services import survivability_save_baselines  # noqa: PLC0415
+
+    try:
+        check_result = roll_death_check(
+            character_sheet,
+            difficulty_level=difficulty_level,
+            extra_modifiers=survivability_save_baselines(character_sheet.character).death,
+        )
+    except DeathCheckNotAuthored:
+        return False
+    if failure_pool is None:
+        lost = check_result.success_level < 0
+    else:
+        pending = resolve_vitals_consequence(
+            character_sheet,
+            check_result.check_type,
+            0,
+            failure_pool,
+            rolled=check_result,
+        )
+        lost = bool(pending.selected_consequence.character_loss)
+    if lost:
+        defer_or_apply_certain_death(character_sheet)
+    return lost
+
+
+def loss_chance_percent(
+    character_sheet: CharacterSheet,
+    *,
+    difficulty_level: int | None,
+    failure_pool: ConsequencePool | None,
+) -> float | None:
+    """The percent chance ``resolve_loss_check`` ends with the character lost (#5424).
+
+    Read from the check card of the same roll (``describe_check``): each result's chance
+    times the share of its failure-pool outcomes that can lose the character. With no pool,
+    the chance of a result below zero. ``None`` when the death check is not authored or no
+    result chart exists to read the odds from.
+    """
+    from world.checks.display import describe_check, pool_rows  # noqa: PLC0415
+    from world.magic.services import survivability_save_baselines  # noqa: PLC0415
+
+    check_type = _ensure_death_check_type()
+    if check_type is None:
+        return None
+    card = describe_check(
+        character_sheet.character,
+        check_type,
+        death_difficulty_points(difficulty_level),
+        pool_rows(failure_pool),
+        extra_modifiers=survivability_save_baselines(character_sheet.character).death,
+    )
+    if card.rank_gap is None:
+        return None
+    # A result the roll cannot land on carries no chance, so it adds nothing.
+    if failure_pool is None:
+        return float(
+            sum(result.chance_percent or 0 for result in card.results if result.success_level < 0)
+        )
+    return sum(
+        (result.chance_percent or 0)
+        * sum(outcome.weight_percent for outcome in result.outcomes if outcome.can_kill)
+        / 100
+        for result in card.results
     )
 
 
@@ -749,31 +881,39 @@ def _apply_death_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     *,
     character_sheet: CharacterSheet,
     result: DamageConsequenceResult,
-    death_check_type: CheckType,
-    death_difficulty: int,
+    health_pct: float,
     death_pool: ConsequencePool,
     extra_modifiers: int,
     combat_interaction_factory: Callable[[], Interaction] | None,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> bool:
-    """Resolve the death tier; return True if processing should stop (character dying)."""
-    death_breakdown = collect_check_modifiers(character_sheet, death_check_type)
+    """Resolve the death tier; return True if processing should stop (character dying).
+
+    The roll is ``roll_death_check`` at the vitals base level plus the depth scaling of
+    ``health_pct``; the death pool is then drawn with that roll.
+    """
     interaction = _save_interaction(combat_interaction_factory)
+    check_result = roll_death_check(
+        character_sheet,
+        difficulty_level=None,
+        health_pct=health_pct,
+        extra_modifiers=extra_modifiers,
+    )
+    death_breakdown = check_result.breakdown
     pending = resolve_vitals_consequence(
         character_sheet,
-        death_check_type,
-        death_difficulty,
+        check_result.check_type,
+        0,
         death_pool,
-        extra_modifiers=extra_modifiers + death_breakdown.extra_modifiers_total,
         source_character=source_character,
         interaction=interaction,
+        rolled=check_result,
     )
-    spend_contributing_conditions(death_breakdown)
     result.modifier_breakdown = death_breakdown
     dying = _applied_bleed_out(pending)
     _record_combat_outcome(
         character_sheet,
-        death_check_type,
+        check_result.check_type,
         death_pool,
         pending,
         death_breakdown,
@@ -890,14 +1030,12 @@ def _process_death_tier(  # noqa: PLR0913
     death_pool = _death_pool(damage_type)
     if death_difficulty <= 0 or death_pool is None:
         return False
-    death_check_type = _ensure_death_check_type()
-    if death_check_type is None:
+    if _ensure_death_check_type() is None:
         return False
     return _apply_death_tier(
         character_sheet=character_sheet,
         result=result,
-        death_check_type=death_check_type,
-        death_difficulty=death_difficulty,
+        health_pct=raw_health_pct,
         death_pool=death_pool,
         extra_modifiers=extra_modifiers + saves.death,
         combat_interaction_factory=combat_interaction_factory,
@@ -2161,13 +2299,15 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
     extra_modifiers: int = 0,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
     interaction: Interaction | None = None,
+    rolled: CheckResult | None = None,
 ) -> PendingResolution:
     """Resolve one survivability consequence through the consequence-pool pipeline.
 
     Performs the check, selects a tier-matched + character-loss-filtered Consequence
     from the pool, and applies its effects. Returns the PendingResolution. ``interaction``
     is the row that reports the save: the wheel reaches everyone it reaches, and the
-    roller alone when it is None.
+    roller alone when it is None. ``rolled`` is a roll the caller already made (the death
+    check, rolled by ``roll_death_check``); nothing is rolled again.
 
     This is the seam Task 5 uses to route knockout/wound/death through pools.
     """
@@ -2190,6 +2330,7 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
         consequences,
         extra_modifiers=extra_modifiers,
         interaction=interaction,
+        rolled=rolled,
     )
     apply_resolution(
         pending,
