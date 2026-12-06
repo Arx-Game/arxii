@@ -71,6 +71,20 @@ interface PersonalRow {
   seenBy: string;
 }
 
+/**
+ * Pairs each row with a React key. A draft's entries have no id, so the key is the row's own
+ * words plus how many identical rows stand before it.
+ */
+function keyedPersonalRows(rows: PersonalRow[]): { key: string; row: PersonalRow }[] {
+  const seen = new Map<string, number>();
+  return rows.map((row) => {
+    const content = `${row.name}|${row.gloss ?? ''}|${row.seenBy}`;
+    const earlier = seen.get(content) ?? 0;
+    seen.set(content, earlier + 1);
+    return { key: `${content}|${earlier}`, row };
+  });
+}
+
 /** The waiting sheet (#5206): the submitted character's sheet, read while staff review it. */
 const WAITING_SHEET_PATH = '/characters/create/sheet';
 
@@ -341,9 +355,8 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
             <div className="field" key={group.kind}>
               <label>{ENTRY_LABELS[group.kind].many}</label>
               <ul className="stances" aria-label={ENTRY_LABELS[group.kind].many}>
-                {group.rows.map((row, index) => (
-                  // A draft's entries have no id; their place in the list is their key.
-                  <li key={index}>
+                {keyedPersonalRows(group.rows).map(({ key, row }) => (
+                  <li key={key}>
                     <div className="stance" aria-pressed="true" aria-disabled="true">
                       <span className="dot sq" />
                       <span>
