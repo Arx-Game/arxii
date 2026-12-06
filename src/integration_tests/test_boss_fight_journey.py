@@ -43,7 +43,8 @@ def _offense_check_fn(*args: object, **kwargs: object) -> MagicMock:
 
 
 def _defense_check_fn(*args: object, **kwargs: object) -> MagicMock:
-    """Fixed success_level=0 -> DEFENSE_FULL_MULTIPLIER (1.0), isolating enrage."""
+    """Fixed success_level=0 on every roll: a Partial Success defense misses by one step, so the
+    blow lands as an NPC Success, and the Partial toughness roll answers it. Isolates enrage."""
     return make_check_result(0)
 
 

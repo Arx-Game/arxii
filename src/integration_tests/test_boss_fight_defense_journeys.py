@@ -2,7 +2,7 @@
 
 A player defends against an NPC blow with a defense roll. A Success or better avoids the hit.
 A defense that misses by one step makes the NPC's blow a Success, and one that misses by two or
-more makes it a crit; that grade floors the toughness roll the hit is then met with. A barrier
+more makes it a crit; that grade caps the toughness roll the hit is then met with. A barrier
 mage's pool absorbs instead of letting the roll avoid the hit. Every test is a variation of
 ``BossFightScenarioCase``: one piece of the fight changes (a forced defense roll, a held pool, a
 dodge cost) and what the tank lost is read back.

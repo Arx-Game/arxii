@@ -31,8 +31,10 @@ points, read at the target's level width, off the target's toughness for the hit
 
 **A flat amount with no damage level goes through toughness too.** A damage-over-time tick, a
 reflected or redirected blow, a strike-back, a fall, a detonation, an interception and a combo
-rider each call the damage services with `flat=True` (the DoT tick for a player calls
-`mitigate_flat_damage` itself). The amount becomes the level whose range holds it
+rider each call the damage services with `flat=True` (the DoT tick for a player, a
+character's fall in `_apply_fall_impact` and a resolved trap or place harm in
+`apply_resolved_damage` call `mitigate_flat_damage` themselves). Exhaustion strain is not a
+blow but a cost the character pays, so `apply_exhaustion_damage` stays unmitigated. The amount becomes the level whose range holds it
 (`level_of_damage_amount`) and meets the target's `toughness_level` and mitigation
 (`mitigate_flat_damage`). Nothing is immune: the amount is mitigated, never refused. The
 player character's damage service still applies thread damage reduction, condition resistance
@@ -43,7 +45,7 @@ and position cover, and worn armor wears when it stood in the way (`wear_armor_t
 ```
 NPC attack (damage level from the NPC's level and ThreatPoolEntry.attack_size, #5424)
   → defense roll           Success or better avoids the hit; no conditions apply (#5424)
-  → toughness roll         the defender's own impact roll, floored by the NPC grade (#5424)
+  → toughness roll         the defender's own impact roll, capped by the NPC grade (#5424)
   → barrier pool           absorbs, the defense roll sets the leak (#5424)
   → Rampart interception   position-covering barrier chips first      (#2209)
   → DAMAGE_PRE_APPLY       barrier absorb_pool, reflect, DEFEND halve (#1584)
@@ -109,8 +111,10 @@ The PC rolls a defense check against an NPC blow (`resolve_npc_attack`,
 - **Avoiding the hit.** A defense roll of Success or better (`DEFENSE_AVOIDS_HIT_LEVEL`) avoids
   the hit: no damage and no conditions. The old multiplier thresholds are gone.
 - **A hit that lands.** Missing by one step counts as an NPC Success and missing by two or more
-  as an NPC crit (`npc_attack_grade`). That grade floors the defender's own toughness roll
-  (`impact_floor`, the same floor an attacker's grade puts on an impact roll), the roll is made
+  as an NPC crit (`npc_attack_grade`). That grade caps the defender's own toughness roll
+  (`toughness_ceiling` and `cap_check_outcome`): an NPC Success caps it at Success so it cannot
+  crit, and an NPC crit caps it at Partial Success so the damage level does not drop. A cap
+  never lifts a roll, so it never helps the defender the way a floor would. The roll is made
   against the blow's damage level on the toughness lane, and its grade lowers the blow's damage
   level by `impact_share`. The blow is then read inside its range at the middle (an NPC never
   rolls) and mitigated by `mitigation_percent(damage level - toughness)` (`npc_blow`).

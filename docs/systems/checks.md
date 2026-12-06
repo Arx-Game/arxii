@@ -680,7 +680,8 @@ vows, and it shares that floor.
   through a distinction granted in character creation.
 - **Who is immune.** `is_botch_immune(sheet, check_type)`: the sum of `get_modifier_total`
   and `get_condition_modifier_total` over `ModifierTarget.botch_immunity_targets_for(check_type)`
-  is positive. The amount does not matter.
+  is positive. The amount does not matter, and a condition's stage multiplier never scales the
+  condition's part (`unscaled=True`): an immunity is yes or no (#5424).
 - **The floor.** `_apply_outcome_guarantees(character, outcome, chart, situation_ctx,
   check_type)` checks this only on a raw botch, before the vow perks' situation-context
   requirement, so it applies on every rolled check (the dice path and the forced-outcome path).
