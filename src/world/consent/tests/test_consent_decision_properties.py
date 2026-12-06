@@ -1,0 +1,176 @@
+"""Properties of the consent decision (#5412).
+
+The maintainer's rules, as the spec records them:
+
+    9. The blacklist. "A blacklist row always refuses. 'Everyone' and 'Everyone except my
+    blacklist' then behave the same."
+
+    13. Which groups open. A group under a parent carries its own default, so a player who
+    set nothing on the group or on any group above it gets the group's own default mode.
+
+The oracle below restates those rules and the mode table of ``ConsentMode``. It does not call
+the code under test to decide what is expected. Each example builds a fresh owner, root group
+and leaf group and writes the rows the example draws, so no example sees another's rows. The
+owner is made inside the example because a tenure caches its preference row, and the
+identity map would hand a later example that stale cache.
+"""
+
+from __future__ import annotations
+
+from itertools import count
+
+from django.test import tag
+from hypothesis import given, settings, strategies as st
+from hypothesis.extra.django import TestCase as HypothesisTestCase
+
+from world.consent.constants import ConsentMode, ConsentOutcome
+from world.consent.factories import SocialConsentCategoryFactory
+from world.consent.services import (
+    add_social_consent_blacklist,
+    add_social_consent_whitelist,
+    consent_blocks_targeting,
+    consent_outcome,
+    set_social_consent_category_rule,
+    set_social_consent_preference,
+)
+from world.roster.factories import RosterTenureFactory
+from world.scenes.friend_services import add_friend
+
+modes = st.sampled_from(list(ConsentMode.values))
+# Where a player's rule sits on the chain: nowhere, on the leaf, or on the root above it.
+rule_places = st.sampled_from(["none", "leaf", "root"])
+# Where a blacklist row sits: nowhere, on the leaf, or on the root above it.
+list_places = st.sampled_from(["none", "leaf", "root"])
+
+_keys = count()
+
+# Modes that admit an actor who is on no list and is no friend.
+OPEN_MODES = {ConsentMode.EVERYONE, ConsentMode.ALL_BUT_BLACKLIST, ConsentMode.ASK}
+
+
+def _expected_open(mode: str, *, whitelisted: bool, friend: bool) -> bool:
+    """Whether the mode admits an actor who is on no blacklist, from the ConsentMode table."""
+    if mode in OPEN_MODES:
+        return True
+    if mode in (ConsentMode.ALLOWLIST, ConsentMode.RIVALS):
+        # RIVALS admits a declared mutual rival or a whitelisted actor; no example declares one.
+        return whitelisted
+    return whitelisted or friend  # FRIENDS_WHITELIST
+
+
+@tag("regression")
+class ConsentDecisionProperties(HypothesisTestCase):
+    """A blacklisted actor is always refused, and a group's own default applies."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.actor = RosterTenureFactory(end_date=None)
+
+    def _groups(self, *, root_default: str, leaf_default: str):
+        """A fresh owner, and a root and leaf group the owner has set nothing on."""
+        number = next(_keys)
+        self.owner = RosterTenureFactory(end_date=None)
+        root = SocialConsentCategoryFactory(key=f"root-{number}", default_mode=root_default)
+        leaf = SocialConsentCategoryFactory(
+            key=f"leaf-{number}", default_mode=leaf_default, parent=root
+        )
+        return root, leaf
+
+    @given(
+        root_default=modes,
+        leaf_default=modes,
+        rule_place=rule_places,
+        rule_mode=modes,
+        blacklist_place=st.sampled_from(["leaf", "root"]),
+        whitelisted=st.booleans(),
+        friend=st.booleans(),
+    )
+    @settings(max_examples=60, deadline=None)
+    def test_a_blacklisted_known_actor_is_refused_in_every_mode(  # noqa: PLR0913
+        self,
+        root_default: str,
+        leaf_default: str,
+        rule_place: str,
+        rule_mode: str,
+        blacklist_place: str,
+        whitelisted: bool,
+        friend: bool,
+    ) -> None:
+        """Regression for #5412. A blacklist row refuses whatever the mode and the other lists."""
+        root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
+        pref = set_social_consent_preference(self.owner, True)
+        if rule_place != "none":
+            set_social_consent_category_rule(
+                pref, leaf if rule_place == "leaf" else root, rule_mode
+            )
+        add_social_consent_blacklist(
+            self.owner, self.actor, leaf if blacklist_place == "leaf" else root
+        )
+        if whitelisted:
+            add_social_consent_whitelist(self.owner, self.actor, leaf)
+        if friend:
+            add_friend(friender_tenure=self.owner, friend_tenure=self.actor)
+
+        outcome = consent_outcome(owner_tenure=self.owner, category=leaf, actor_tenure=self.actor)
+
+        assert outcome == ConsentOutcome.REFUSE
+        assert consent_blocks_targeting(
+            owner_tenure=self.owner, category=leaf, actor_tenure=self.actor
+        )
+
+    @given(
+        root_default=modes,
+        leaf_default=modes,
+        rule_place=rule_places,
+        rule_mode=modes,
+        whitelisted=st.booleans(),
+        friend=st.booleans(),
+        has_preference=st.booleans(),
+    )
+    @settings(max_examples=60, deadline=None)
+    def test_the_nearest_rule_else_the_groups_own_default_decides(  # noqa: PLR0913
+        self,
+        root_default: str,
+        leaf_default: str,
+        rule_place: str,
+        rule_mode: str,
+        whitelisted: bool,
+        friend: bool,
+        has_preference: bool,
+    ) -> None:
+        """Regression for #5412. The nearest player rule, else the group's own default."""
+        root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
+        if has_preference or rule_place != "none":
+            pref = set_social_consent_preference(self.owner, True)
+            if rule_place != "none":
+                set_social_consent_category_rule(
+                    pref, leaf if rule_place == "leaf" else root, rule_mode
+                )
+        if whitelisted:
+            add_social_consent_whitelist(self.owner, self.actor, leaf)
+        if friend:
+            add_friend(friender_tenure=self.owner, friend_tenure=self.actor)
+        # The nearest rule wins; with none on the chain the leaf's own default applies, never
+        # the root's.
+        expected_mode = leaf_default if rule_place == "none" else rule_mode
+
+        blocked = consent_blocks_targeting(
+            owner_tenure=self.owner, category=leaf, actor_tenure=self.actor
+        )
+
+        assert blocked is not _expected_open(expected_mode, whitelisted=whitelisted, friend=friend)
+
+    @given(leaf_default=modes, root_default=modes)
+    @settings(max_examples=40, deadline=None)
+    def test_a_stranger_with_no_rules_meets_the_leafs_default_and_never_the_roots(
+        self, leaf_default: str, root_default: str
+    ) -> None:
+        """Regression for #5412. With no rule on the chain the root's default is never read."""
+        root, leaf = self._groups(root_default=root_default, leaf_default=leaf_default)
+
+        blocked = consent_blocks_targeting(
+            owner_tenure=self.owner, category=leaf, actor_tenure=self.actor
+        )
+
+        assert blocked is not _expected_open(leaf_default, whitelisted=False, friend=False)
+        assert root.default_mode == root_default
