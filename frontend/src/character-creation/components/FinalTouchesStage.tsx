@@ -233,9 +233,8 @@ const REACH_LABELS: Record<string, string> = {
 
 // PLACEHOLDER: Apostate rewrite
 const HOW_GOALS_WORK =
-  'take points from a pool of thirty. During play a goal can be invoked to add its point ' +
-  'value as a bonus to a roll, up to twice your total goal points per day. A goal with no ' +
-  'points is a note to yourself. Goals are numbered as you add them, so a goal can be named ' +
+  'take points. During play a goal can be invoked to add its point ' +
+  'value as a bonus to a roll. Goals are numbered as you add them, so a goal can be named ' +
   'in play. Add more, and change these, from your sheet as the character goes on.';
 
 const ENEMY_INTRO =
