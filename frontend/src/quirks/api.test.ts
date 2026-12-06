@@ -6,7 +6,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '@/evennia_replacements/api';
 import { fetchGoalJournals } from '@/goals/api';
-import { createQuirkJournalEntry, fetchQuirkJournals } from './api';
+import {
+  createQuirk,
+  createQuirkJournalEntry,
+  deleteQuirk,
+  fetchQuirkJournals,
+  fetchTaggedChecks,
+  updateQuirk,
+  updateTaggedCheckNote,
+} from './api';
 
 vi.mock('@/evennia_replacements/api', () => ({
   apiFetch: vi.fn(),
@@ -117,6 +125,72 @@ describe('journal entries about a goal', () => {
     expect(sent.map((request) => [request.url, request.character])).toEqual([
       ['/api/goals/journals/', '42'],
       ['/api/goals/journals/?goal=5', '42'],
+    ]);
+  });
+});
+
+describe("a character's own likes and struggles, and their record", () => {
+  beforeEach(() => {
+    sent.length = 0;
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it('writes, changes and deletes a quirk as the acting character', async () => {
+    answer({ id: 7 });
+
+    await createQuirk(42, { kind: 'like', name: 'Risking herself', description: '' });
+    await updateQuirk(42, 7, { status: 'hidden' });
+    await deleteQuirk(42, 7);
+
+    expect(sent).toEqual([
+      {
+        url: '/api/quirks/my-quirks/',
+        method: 'POST',
+        character: '42',
+        body: { kind: 'like', name: 'Risking herself', description: '' },
+      },
+      {
+        url: '/api/quirks/my-quirks/7/',
+        method: 'PATCH',
+        character: '42',
+        body: { status: 'hidden' },
+      },
+      { url: '/api/quirks/my-quirks/7/', method: 'DELETE', character: '42', body: undefined },
+    ]);
+  });
+
+  it("throws the server's sentence when a delete is refused", async () => {
+    answer({ detail: 'This like has a record on it.' }, { ok: false, status: 400 });
+
+    await expect(deleteQuirk(42, 7)).rejects.toThrow('This like has a record on it.');
+  });
+
+  it("reads one entry's record and writes the note on one use", async () => {
+    answer({ count: 0, next: null, previous: null, results: [] });
+
+    await fetchTaggedChecks(42, { quirk: 7 });
+    await fetchTaggedChecks(42, { goal: 3 });
+    await updateTaggedCheckNote(42, 91, 'Hated it.');
+
+    expect(sent).toEqual([
+      {
+        url: '/api/quirks/tagged-checks/?quirk=7&page_size=100',
+        method: 'GET',
+        character: '42',
+        body: undefined,
+      },
+      {
+        url: '/api/quirks/tagged-checks/?goal=3&page_size=100',
+        method: 'GET',
+        character: '42',
+        body: undefined,
+      },
+      {
+        url: '/api/quirks/tagged-checks/91/',
+        method: 'PATCH',
+        character: '42',
+        body: { note: 'Hated it.' },
+      },
     ]);
   });
 });

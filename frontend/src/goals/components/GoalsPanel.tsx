@@ -45,6 +45,7 @@ import {
   useUpdateGoalsMutation,
 } from '../queries';
 import { goalName, inListOrder } from '../goalName';
+import { GOAL_TITLE_MAX_LENGTH, MIN_GOAL_POINTS } from '../types';
 import type { CharacterGoal, GoalInput, GoalStatus, MyGoalsResponse } from '../types';
 
 const SELECT_CLASS =
@@ -57,11 +58,6 @@ const STATUS_LABEL: Record<Exclude<GoalStatus, 'active'>, string> = {
   failed: 'Failed',
   abandoned: 'Abandoned',
 };
-
-/** The least an active goal holds; mirrors `MIN_ACTIVE_GOAL_POINTS` on the server. */
-const MIN_GOAL_POINTS = 1;
-/** Mirrors `GOAL_TITLE_MAX_LENGTH` on the server. */
-const GOAL_TITLE_MAX_LENGTH = 200;
 
 function toInput(goal: CharacterGoal): GoalInput {
   return {

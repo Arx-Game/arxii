@@ -47,6 +47,10 @@ const tourney: CharacterGoal = {
   ordinal: 1,
   points: 10,
   status: 'active',
+  visibility: 'private',
+  is_shareable: false,
+  public_reach: '',
+  secret_level: null,
   completed_at: null,
   updated_at: '',
 };
@@ -57,6 +61,10 @@ const mother: CharacterGoal = {
   ordinal: 3,
   points: 5,
   status: 'active',
+  visibility: 'private',
+  is_shareable: false,
+  public_reach: '',
+  secret_level: null,
   completed_at: null,
   updated_at: '',
 };
@@ -67,6 +75,10 @@ const shelved: CharacterGoal = {
   ordinal: 4,
   points: 4,
   status: 'inactive',
+  visibility: 'private',
+  is_shareable: false,
+  public_reach: '',
+  secret_level: null,
   completed_at: null,
   updated_at: '',
 };
@@ -77,6 +89,10 @@ const done: CharacterGoal = {
   ordinal: 2,
   points: 6,
   status: 'completed',
+  visibility: 'private',
+  is_shareable: false,
+  public_reach: '',
+  secret_level: null,
   completed_at: '2026-12-01T00:00:00Z',
   updated_at: '',
 };

@@ -32,6 +32,53 @@ export type QuirkJournalPage = components['schemas']['PaginatedQuirkJournalList'
 /** `POST /api/quirks/journals/`: an entry about one of the writing character's own quirks. */
 export type CreateQuirkJournalRequest = components['schemas']['QuirkJournalCreateRequest'];
 
+/** `POST /api/quirks/my-quirks/`: a new like or struggle, private unless it says otherwise. */
+export type CreateQuirkRequest = components['schemas']['QuirkCreateRequest'];
+
+/**
+ * `PATCH /api/quirks/my-quirks/{id}/`: any of a quirk's words, its status and who can see
+ * it. A field left out keeps what the quirk has.
+ */
+export type UpdateQuirkRequest = components['schemas']['PatchedQuirkUpdateRequest'];
+
+/**
+ * One use of an entry, as its record lists it (`world.quirks.serializers.TaggedCheckSerializer`):
+ * a roll, or an interaction with no roll. The generated shape calls every read-through
+ * field a plain value, but the server sends null where there is none: no goal or no quirk
+ * named, no stored interaction, and no check or result on a tag that had no roll.
+ */
+export type TaggedCheck = Omit<
+  components['schemas']['TaggedCheck'],
+  | 'goal_title'
+  | 'quirk_name'
+  | 'quirk_kind'
+  | 'scene_id'
+  | 'scene_name'
+  | 'check_name'
+  | 'outcome_name'
+  | 'success_level'
+> & {
+  goal_title: string | null;
+  quirk_name: string | null;
+  quirk_kind: Quirk['kind'] | null;
+  scene_id: number | null;
+  scene_name: string | null;
+  check_name: string | null;
+  outcome_name: string | null;
+  success_level: number | null;
+};
+
+/** `GET /api/quirks/tagged-checks/`: one page of a record, newest first. */
+export type TaggedCheckPage = Omit<components['schemas']['PaginatedTaggedCheckList'], 'results'> & {
+  results: TaggedCheck[];
+};
+
+/** Which entry's record is read: one goal's, or one like's or struggle's. */
+export interface TaggedCheckFilters {
+  goal?: number;
+  quirk?: number;
+}
+
 /** What narrows the list: the entries about one quirk, or about one kind, and which page. */
 export interface QuirkJournalFilters {
   quirk?: number;

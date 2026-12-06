@@ -10,6 +10,24 @@
  * generated component.
  */
 
+/**
+ * Who can see a goal, a like or a struggle (#5381), as
+ * `world.secrets.entry_visibility_serializers` sends and takes it: private (which may be
+ * marked shareable) or public, and a public entry is a rumor at a secret level or well
+ * known. `public_reach` is blank while private; `secret_level` is set for a rumor alone.
+ */
+export interface EntryVisibilityFields {
+  visibility: 'private' | 'public';
+  is_shareable: boolean;
+  public_reach: 'rumor' | 'well_known' | '';
+  secret_level: number | null;
+}
+
+/** The least an active goal holds; mirrors `MIN_ACTIVE_GOAL_POINTS` on the server. */
+export const MIN_GOAL_POINTS = 1;
+/** Mirrors `GOAL_TITLE_MAX_LENGTH` on the server. */
+export const GOAL_TITLE_MAX_LENGTH = 200;
+
 /** Mirrors `world.goals.constants.GoalStatus`. Only active goals count toward goal points. */
 export type GoalStatus = 'active' | 'inactive' | 'completed' | 'failed' | 'abandoned';
 
@@ -21,6 +39,11 @@ export interface CharacterGoal {
   ordinal: number;
   points: number;
   status: GoalStatus;
+  /** Who can see the goal (#5381): the same four fields a like or a struggle carries. */
+  visibility: EntryVisibilityFields['visibility'];
+  is_shareable: boolean;
+  public_reach: EntryVisibilityFields['public_reach'];
+  secret_level: number | null;
   completed_at: string | null;
   updated_at: string;
 }
@@ -42,9 +65,11 @@ export interface MyGoalsResponse {
 /**
  * One active goal in `POST /api/goals/my-goals/update/`. A row with an `id` changes
  * that goal in place (and makes an inactive one active again); a row without one is a
- * new goal; an active goal left out of the list is removed.
+ * new goal; an active goal left out of the list is removed (deleted, or made inactive
+ * when it has a record or a journal entry on it). A row that sends none of the four
+ * visibility fields keeps the visibility its goal has.
  */
-export interface GoalInput {
+export interface GoalInput extends Partial<EntryVisibilityFields> {
   id?: number | null;
   title: string;
   description: string;
