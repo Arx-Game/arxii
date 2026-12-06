@@ -1,6 +1,6 @@
 """The Actor's Sheet (#3621): pricing, offers, and what finalize writes.
 
-Numbered goals with a horizon, one priced enemy (a person by power or a group by reach,
+Numbered goals in one list, one priced enemy (a person by power or a group by reach,
 at a degree) that seeds the group's opinion, marks the character at the worst two
 degrees, and seeds heat where the character starts; and the three Introductions as
 white journals, the Whispers' lines as Level-1 secrets with gossip heat.
@@ -42,7 +42,6 @@ from world.character_sheets.models import CharacterEnemy
 from world.character_sheets.types import EnemyDegree, EnemyKind, EnemyPowerTier, EnemyStatus
 from world.distinctions.factories import DistinctionFactory
 from world.distinctions.models import CharacterDistinction
-from world.goals.constants import GoalHorizon
 from world.goals.models import CharacterGoal
 from world.journals.constants import JournalKind
 from world.journals.models import JournalEntry
@@ -261,19 +260,16 @@ class ActorSheetFinalizeTests(FinalizationTestMixin, TestCase):
                     "title": "Pay",
                     "description": "Every debt.",
                     "points": 12,
-                    "horizon": "short_term",
                 },
                 {
                     "title": "A door",
                     "description": "",
                     "points": 6,
-                    "horizon": "short_term",
                 },
                 {
                     "title": "Doors",
                     "description": "",
                     "points": 12,
-                    "horizon": "long_term",
                 },
             ],
             # The card that starts the character with an enemy (#5255).
@@ -302,11 +298,11 @@ class ActorSheetFinalizeTests(FinalizationTestMixin, TestCase):
         character = finalize_character(draft, add_to_roster=True)
         sheet = character.sheet_data
 
-        goals = list(CharacterGoal.objects.filter(character=sheet).order_by("horizon", "ordinal"))
-        assert [(g.horizon, g.ordinal, g.title, g.description, g.points) for g in goals] == [
-            (GoalHorizon.LONG_TERM, 1, "Doors", "", 12),
-            (GoalHorizon.SHORT_TERM, 1, "Pay", "Every debt.", 12),
-            (GoalHorizon.SHORT_TERM, 2, "A door", "", 6),
+        goals = list(CharacterGoal.objects.filter(character=sheet).order_by("ordinal"))
+        assert [(g.ordinal, g.title, g.description, g.points) for g in goals] == [
+            (1, "Pay", "Every debt.", 12),
+            (2, "A door", "", 6),
+            (3, "Doors", "", 12),
         ]
 
         enemy = CharacterEnemy.objects.get(character=sheet)

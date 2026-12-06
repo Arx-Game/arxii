@@ -311,7 +311,7 @@ class LikesStrugglesAndRumors(JourneyCase):
         self.assertIn("[like:1] Being admired (Well known)", own)
         self.assertIn("A room that turns to look.", own)
         self.assertIn("[struggle:1] Taking the bait (Rumor: Uncommon Knowledge)", own)
-        self.assertIn("[short:1] Keep the favorites close - 10 pts", own)
+        self.assertIn("[1] Keep the favorites close - 10 pts", own)
         # A hidden quirk stays off the sheet, as it stays off the plain list.
         self.assertNotIn("Flattery", own)
         self.assertNotIn("None written.", own)
@@ -382,8 +382,8 @@ class LikesStrugglesAndRumors(JourneyCase):
 
     def test_a_goal_is_made_a_rumor_and_well_known_from_telnet(self) -> None:
         self.telnet(self.kathryn, "goal add title=Keep the favorites close points=10")
-        told = strip_ansi(self.telnet(self.kathryn, "goal rumor short:1 level=2"))
-        self.assertIn("[short:1] Keep the favorites close - 10 pts (Rumor: Whispers)", told)
+        told = strip_ansi(self.telnet(self.kathryn, "goal rumor 1 level=2"))
+        self.assertIn("[1] Keep the favorites close - 10 pts (Rumor: Whispers)", told)
         goal = CharacterGoal.objects.get(character=self.kathryn.sheet_data)
         secret = Secret.objects.get(pk=goal.rumor_secret_id)
         self.assertEqual(
@@ -392,8 +392,8 @@ class LikesStrugglesAndRumors(JourneyCase):
         )
         self.assertEqual(self._known_for(self.hobb), [])
 
-        told = strip_ansi(self.telnet(self.kathryn, "goal wellknown short:1"))
-        self.assertIn("[short:1] Keep the favorites close - 10 pts (Well known)", told)
+        told = strip_ansi(self.telnet(self.kathryn, "goal wellknown 1"))
+        self.assertIn("[1] Keep the favorites close - 10 pts (Well known)", told)
         self.assertFalse(Secret.objects.filter(pk=secret.pk).exists())
         self.assertEqual(
             self._known_for(self.hobb), [("goal", "Keep the favorites close", "well_known")]
@@ -403,12 +403,12 @@ class LikesStrugglesAndRumors(JourneyCase):
         self.assertEqual(len(self._sheet(self.kathryn)["goals"]), 1)
 
         # An edit that says nothing about who can see it keeps it well known.
-        self.telnet(self.kathryn, "goal set short:1 points=12")
+        self.telnet(self.kathryn, "goal set 1 points=12")
         self.assertIn(
-            "[short:1] Keep the favorites close - 12 pts (Well known)",
+            "[1] Keep the favorites close - 12 pts (Well known)",
             strip_ansi(self.telnet(self.kathryn, "goal")),
         )
-        told = strip_ansi(self.telnet(self.kathryn, "goal private short:1 shareable"))
-        self.assertIn("[short:1] Keep the favorites close - 12 pts (Shareable)", told)
+        told = strip_ansi(self.telnet(self.kathryn, "goal private 1 shareable"))
+        self.assertIn("[1] Keep the favorites close - 12 pts (Shareable)", told)
         self.assertEqual(self._known_for(self.hobb), [])
         self.assertIn("Usage: goal rumor <goal>", self.telnet(self.kathryn, "goal rumor"))

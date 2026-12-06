@@ -91,7 +91,7 @@ class CharacterGoalViewSet(CharacterContextMixin, viewsets.ViewSet):
             {
                 "goals": [
                     {"id": 12, "title": "Become Count", "description": "...", "points": 15},
-                    {"title": "Protect my family", "points": 10, "horizon": "long_term"},
+                    {"title": "Protect my family", "points": 10},
                     ...
                 ]
             }

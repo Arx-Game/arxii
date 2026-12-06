@@ -1874,15 +1874,14 @@ class TestGoalsSection(TestCase):
         assert len(goals) == 2
 
     def test_goal_entry_keys(self) -> None:
-        """Each goal entry has id, title, description, horizon, ordinal, points, status,
-        and who can see it (#5381)."""
+        """Each goal entry has id, title, description, ordinal, points, status, and who
+        can see it (#5381)."""
         goals = self._get_goals()
         for entry in goals:
             assert set(entry.keys()) == {
                 "id",
                 "title",
                 "description",
-                "horizon",
                 "ordinal",
                 "points",
                 "status",

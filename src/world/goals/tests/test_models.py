@@ -4,7 +4,7 @@ from django.db import IntegrityError
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.goals.constants import GoalHorizon, GoalStatus
+from world.goals.constants import GoalStatus
 from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
 from world.goals.models import CharacterGoal, GoalJournal
 
@@ -28,15 +28,15 @@ class CharacterGoalModelTests(TestCase):
         assert "Win the summer tourney" in str(goal)
         assert "15" in str(goal)
 
-    def test_ordinal_is_unique_within_a_horizon(self):
+    def test_a_goals_number_is_unique_for_its_character(self):
         CharacterGoalFactory(character=self.character, ordinal=1)
         with self.assertRaises(IntegrityError):
             CharacterGoalFactory(character=self.character, ordinal=1)
 
-    def test_the_same_ordinal_may_sit_in_each_horizon(self):
+    def test_two_characters_may_each_hold_a_goal_1(self):
         CharacterGoalFactory(character=self.character, ordinal=1)
-        CharacterGoalFactory(character=self.character, ordinal=1, horizon=GoalHorizon.LONG_TERM)
-        assert CharacterGoal.objects.filter(character=self.character).count() == 2
+        CharacterGoalFactory(ordinal=1)
+        assert CharacterGoal.objects.filter(ordinal=1).count() == 2
 
 
 class GoalJournalModelTests(TestCase):

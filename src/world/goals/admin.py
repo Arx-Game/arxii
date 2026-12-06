@@ -9,8 +9,8 @@ from world.goals.models import CharacterGoal, GoalBonusUsage, GoalJournal
 class CharacterGoalAdmin(admin.ModelAdmin):
     """Admin for CharacterGoal instances."""
 
-    list_display = ["character", "title", "horizon", "ordinal", "points", "status", "updated_at"]
-    list_filter = ["status", "horizon"]
+    list_display = ["character", "ordinal", "title", "points", "status", "updated_at"]
+    list_filter = ["status"]
     search_fields = ["character__character__db_key", "title", "description"]
     list_select_related = ["character"]
     raw_id_fields = ["character"]

@@ -20,7 +20,6 @@ from world.goals.constants import (
     EDITABLE_GOAL_STATUSES,
     GOAL_LOG_XP,
     MIN_ACTIVE_GOAL_POINTS,
-    GoalHorizon,
     GoalStatus,
 )
 from world.goals.models import CharacterGoal, GoalBonusUsage, GoalJournal
@@ -140,7 +139,6 @@ class _GoalRow:
     title: str
     description: str
     points: int
-    horizon: str
     #: Who can see the goal, when the row says; None keeps what the goal has.
     visibility: VisibilityChoice | None
 
@@ -187,7 +185,6 @@ def _clean_goal_rows(
                 title=title,
                 description=goal_data.get("description") or "",
                 points=goal_data.get("points", 0),
-                horizon=goal_data.get("horizon") or GoalHorizon.SHORT_TERM,
                 visibility=_row_visibility(goal_data),
             )
         )
@@ -240,14 +237,14 @@ def set_character_goals(
     never touched. The points are checked by ``validate_goal_points`` against the
     character's total and limit for one goal.
 
-    A goal keeps its number within its horizon; a new goal, or one moved to the other
-    horizon, takes the next number there.
+    A goal keeps its number; a new goal takes the number after the highest the
+    character holds, records included.
 
     Raises:
         GoalError: an unknown ``id``, a row with no title, or points the check refuses.
 
     Returns:
-        The character's active goals, in horizon and number order.
+        The character's active goals, in number order.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
@@ -263,23 +260,15 @@ def set_character_goals(
 
         _retire_unlisted(held, {row.goal.pk for row in rows if row.goal is not None})
 
-        # The next free number in each horizon, counted once from every goal still held
-        # (records included), so a moved or new goal never lands on a taken number.
-        last_ordinal: dict[str, int] = {}
-        for goal in held.values():
-            last_ordinal[goal.horizon] = max(last_ordinal.get(goal.horizon, 0), goal.ordinal)
+        # The highest number among every goal still held (records included), counted
+        # once, so a new goal never lands on a taken number.
+        last_ordinal = max((goal.ordinal for goal in held.values()), default=0)
 
         for row in rows:
             goal = row.goal
             if goal is None:
-                goal = CharacterGoal(character=character, horizon=row.horizon)
-                takes_number = True
-            else:
-                takes_number = goal.horizon != row.horizon
-                goal.horizon = row.horizon
-            if takes_number:
-                last_ordinal[row.horizon] = last_ordinal.get(row.horizon, 0) + 1
-                goal.ordinal = last_ordinal[row.horizon]
+                last_ordinal += 1
+                goal = CharacterGoal(character=character, ordinal=last_ordinal)
             goal.title = row.title
             goal.description = row.description
             goal.points = row.points
@@ -295,7 +284,7 @@ def set_character_goals(
 
     return list(
         CharacterGoal.objects.filter(character=character, status=GoalStatus.ACTIVE).order_by(
-            "horizon", "ordinal"
+            "ordinal"
         )
     )
 

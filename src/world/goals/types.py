@@ -23,7 +23,6 @@ class GoalInputData(TypedDict):
     title: str
     description: NotRequired[str]
     points: int
-    horizon: NotRequired[str]  # GoalHorizon value; short term when absent (#3621)
     # Who can see the goal (#5381): the four keys of
     # ``world.secrets.entry_visibility.clean_visibility_choice``, read together. A row
     # that sends none of them keeps the visibility its goal has (private for a new goal).

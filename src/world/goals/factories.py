@@ -17,8 +17,8 @@ class CharacterGoalFactory(DjangoModelFactory):
 
     character = factory.SubFactory(CHARACTER_SHEET_FACTORY)
     title = factory.Sequence(lambda n: f"Goal {n}")
-    # Goals are numbered within a horizon per character (#3621); a running sequence
-    # keeps factory-made goals on one character from colliding.
+    # A goal's number is unique for its character; a running sequence keeps
+    # factory-made goals on one character from colliding.
     ordinal = factory.Sequence(lambda n: n + 1)
     points = 10
     description = factory.Faker("sentence")

@@ -17,7 +17,7 @@ from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from evennia_extensions.mixins import RelatedCacheClearingMixin
-from world.goals.constants import GOAL_TITLE_MAX_LENGTH, GoalHorizon, GoalStatus
+from world.goals.constants import GOAL_TITLE_MAX_LENGTH, GoalStatus
 from world.secrets.entry_visibility import VisibleEntry
 
 # Lazy model references (Django app_label.ModelName), extracted to satisfy S1192.
@@ -36,11 +36,12 @@ class CharacterGoal(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
 
     A character has a total of goal points (30 before any card changes it) to place
     on active goals, and one goal may hold at most the limit for one goal
-    (``world.goals.services.validate_goal_points`` checks both). Goals are numbered
-    within short term and long term. The bonus on a check is the points of the one
-    goal the player names (``world.goals.services.get_goal_bonus``); goals never
-    add together. A goal that is not active holds its points as a record and counts
-    toward nothing.
+    (``world.goals.services.validate_goal_points`` checks both). A character's goals
+    are one list, numbered in the order they were added (the owner's ruling of
+    2026-12-06 removed short term and long term). The bonus on a check is the points
+    of the one goal the player names (``world.goals.services.get_goal_bonus``); goals
+    never add together. A goal that is not active holds its points as a record and
+    counts toward nothing.
     """
 
     #: Saving or deleting a goal clears the sheet's cached rows
@@ -58,17 +59,9 @@ class CharacterGoal(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
         max_length=GOAL_TITLE_MAX_LENGTH,
         help_text="The goal's name, in the player's words.",
     )
-    horizon = models.CharField(
-        max_length=10,
-        choices=GoalHorizon.choices,
-        default=GoalHorizon.SHORT_TERM,
-        help_text="Short term or long term (#3621).",
-    )
     ordinal = models.PositiveSmallIntegerField(
         default=1,
-        help_text=(
-            "The goal's number within its horizon, so play can say 'my third short term goal'."
-        ),
+        help_text="The goal's number among the character's goals, so play can say 'goal 3'.",
     )
     points = models.PositiveIntegerField(default=0)
     description = models.TextField(
@@ -89,20 +82,17 @@ class CharacterGoal(RelatedCacheClearingMixin, VisibleEntry, SharedMemoryModel):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta(VisibleEntry.Meta):
-        ordering = ["character_id", "horizon", "ordinal"]
+        ordering = ["character_id", "ordinal"]
         constraints = [
             *VisibleEntry.Meta.constraints,
             models.UniqueConstraint(
-                fields=["character", "horizon", "ordinal"],
-                name="goal_ordinal_unique_per_horizon",
+                fields=["character", "ordinal"],
+                name="goal_ordinal_unique_per_character",
             ),
         ]
 
     def __str__(self) -> str:
-        return (
-            f"{self.character} - {self.get_horizon_display()} {self.ordinal} "
-            f"({self.title}): {self.points}"
-        )
+        return f"{self.character} - {self.ordinal} ({self.title}): {self.points}"
 
     def rumor_words(self) -> tuple[str, str]:
         return self.title, self.description

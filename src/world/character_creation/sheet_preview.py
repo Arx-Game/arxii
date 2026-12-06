@@ -1350,7 +1350,6 @@ def _goals(plan: _Plan) -> list[GoalEntry]:
                 id=plan.next_id(),
                 title=row.title,
                 description=row.description,
-                horizon=row.horizon,
                 ordinal=row.ordinal,
                 points=row.points,
                 status=GoalStatus.ACTIVE,
@@ -1362,7 +1361,7 @@ def _goals(plan: _Plan) -> list[GoalEntry]:
             for row in draft_goal_rows(plan.draft)
             for seen_by in (row.visibility.as_draft_keys(),)
         ),
-        key=lambda goal: (goal["horizon"], goal["ordinal"]),
+        key=lambda goal: goal["ordinal"],
     )
 
 
@@ -1792,7 +1791,7 @@ def _secrets(plan: _Plan) -> list[OwnSecretEntry]:
     )
     # The rumors of likes, struggles and goals (#5381), in the order
     # ``_write_entry_visibility`` makes them: the quirks as listed, then the goals by
-    # horizon and number.
+    # number.
     made.extend(
         row(
             choice.secret_level,
@@ -1818,7 +1817,7 @@ def _rumor_entries(draft: CharacterDraft) -> list[tuple[str, str, VisibilityChoi
     ]
     goals = [
         (row.title, row.description, row.visibility)
-        for row in sorted(draft_goal_rows(draft), key=lambda goal: (goal.horizon, goal.ordinal))
+        for row in sorted(draft_goal_rows(draft), key=lambda goal: goal.ordinal)
         if row.visibility.is_rumor
     ]
     return [*quirks, *goals]

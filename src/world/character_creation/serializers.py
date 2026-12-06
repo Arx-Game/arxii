@@ -3007,10 +3007,9 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _validate_goal(goal: object) -> dict:
-        """One goal row, in the ``{title, description, points, horizon}`` shape
-        ``finalize_character`` reads back (#5381)."""
-        from world.goals.constants import GoalHorizon  # noqa: PLC0415
-
+        """One goal row, in the ``{title, description, points}`` shape
+        ``finalize_character`` reads back (#5381). A draft's goals are one list, numbered
+        in the order they are listed."""
         if not isinstance(goal, dict):
             msg = "Each goal must be a dictionary"
             raise serializers.ValidationError(msg)
@@ -3035,13 +3034,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             msg = "Goal points must be a whole number"
             raise serializers.ValidationError(msg)
 
-        horizon = goal.get("horizon") or GoalHorizon.SHORT_TERM
-        if horizon not in GoalHorizon.values:
-            msg = f"Invalid goal horizon: '{horizon}'"
-            raise serializers.ValidationError(msg)
-
         return {
-            "horizon": horizon,
             "title": title,
             "description": description.strip(),
             "points": points,
@@ -3097,7 +3090,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         the draft already holds (``draft_goal_point_rules``).
 
         Args:
-            goals: List of goal dicts with title, description, points, horizon
+            goals: List of goal dicts with title, description, points
 
         Returns:
             The validated goals list, JSON-serializable

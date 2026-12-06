@@ -2,7 +2,7 @@
 
 from rest_framework import serializers
 
-from world.goals.constants import GOAL_TITLE_MAX_LENGTH, MIN_ACTIVE_GOAL_POINTS, GoalHorizon
+from world.goals.constants import GOAL_TITLE_MAX_LENGTH, MIN_ACTIVE_GOAL_POINTS
 from world.goals.models import CharacterGoal, GoalJournal
 from world.secrets.entry_visibility_serializers import (
     VISIBILITY_FIELDS,
@@ -24,7 +24,6 @@ class CharacterGoalSerializer(EntryVisibilityOutputMixin, serializers.ModelSeria
             "id",
             "title",
             "description",
-            "horizon",
             "ordinal",
             "points",
             "status",
@@ -51,7 +50,6 @@ class GoalInputSerializer(EntryVisibilityInputMixin):
     title = serializers.CharField(max_length=GOAL_TITLE_MAX_LENGTH)
     description = serializers.CharField(required=False, allow_blank=True, default="")
     points = serializers.IntegerField(min_value=MIN_ACTIVE_GOAL_POINTS)
-    horizon = serializers.ChoiceField(choices=GoalHorizon.choices, default=GoalHorizon.SHORT_TERM)
 
 
 class CharacterGoalUpdateSerializer(serializers.Serializer):

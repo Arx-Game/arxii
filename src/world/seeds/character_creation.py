@@ -475,8 +475,6 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     "finaltouches_likes_heading": LIKE_ENTRY_NAMES.plural,
     "finaltouches_struggles_heading": STRUGGLE_ENTRY_NAMES.plural,
     "finaltouches_goals_heading": GOAL_ENTRY_NAMES.plural,
-    "finaltouches_short_term_heading": "Short term goals",
-    "finaltouches_long_term_heading": "Long term goals",
     # Continues the margin note's lead "Goals", so it starts mid-sentence.
     "finaltouches_how_note": (
         "take points from a pool of thirty. During play a goal can be invoked to add its "

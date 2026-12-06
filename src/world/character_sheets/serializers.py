@@ -1521,7 +1521,6 @@ def _build_goals(sheet: CharacterSheet) -> list[GoalEntry]:
             id=goal.pk,
             title=goal.title,
             description=goal.description,
-            horizon=goal.horizon,
             ordinal=goal.ordinal,
             points=goal.points,
             status=goal.status,

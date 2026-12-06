@@ -3,10 +3,11 @@
 A single ``ArxCommand`` routes the goal verbs through ``action.run()`` — the
 same seam the web ``CharacterGoalViewSet`` / ``GoalJournalViewSet`` use.
 
-A goal is named by its horizon and its number there, as the list shows it:
-``short:1``, ``long:2``.
+A goal is named by its number, as the list shows it: ``1``, ``2``. A character's
+goals are one list (the owner's ruling of 2026-12-06 removed short term and long
+term), and a goal keeps its number.
 
-- ``goal add title=<text> points=<n> [description=<text>] [horizon=short|long]``
+- ``goal add title=<text> points=<n> [description=<text>]``
 - ``goal set <goal> [title=<text>] [points=<n>] [description=<text>]`` — change one goal
 - ``goal drop <goal>``                          — remove one goal
 - ``goal complete <goal>``                      — mark one goal completed
@@ -58,7 +59,6 @@ _VALID_SUBVERBS = (
 _KEY_GOAL = "goal"
 _KEY_POINTS = "points"
 _KEY_DESCRIPTION = "description"
-_KEY_HORIZON = "horizon"
 _KEY_TITLE = "title"
 _KEY_CONTENT = "content"
 _FLAG_PUBLIC = "public"
@@ -70,7 +70,7 @@ _MULTIWORD_KEYS = frozenset({_KEY_TITLE, _KEY_CONTENT, _KEY_DESCRIPTION})
 # Bare-token flags — a multi-word value terminates when one appears.
 _KNOWN_FLAGS = frozenset({_FLAG_PUBLIC})
 
-_GOAL_REF_USAGE = "Name a goal as short:<n> or long:<n>."
+_GOAL_REF_USAGE = "Name a goal by its number, as the list shows it."
 
 
 def _require(value: str | None, name: str) -> str:
@@ -89,29 +89,9 @@ def _require_int(value: str | None, name: str) -> int:
         raise CommandError(msg) from exc
 
 
-def _horizon_words() -> dict[str, str]:
-    """The word a player types for each horizon: ``short`` and ``long``."""
-    from world.goals.constants import GoalHorizon  # noqa: PLC0415
-
-    return {"short": GoalHorizon.SHORT_TERM, "long": GoalHorizon.LONG_TERM}
-
-
-def _horizon(value: str | None) -> str:
-    from world.goals.constants import GoalHorizon  # noqa: PLC0415
-
-    if value is None or value == "":
-        return GoalHorizon.SHORT_TERM
-    horizon = _horizon_words().get(value.lower())
-    if horizon is None:
-        msg = "horizon must be short or long."
-        raise CommandError(msg)
-    return horizon
-
-
 def _goal_ref(goal: CharacterGoal) -> str:
-    """How the list names a goal and a player names it back: ``short:1``."""
-    word = next(word for word, value in _horizon_words().items() if value == goal.horizon)
-    return f"{word}:{goal.ordinal}"
+    """How the list names a goal and a player names it back: its number."""
+    return str(goal.ordinal)
 
 
 def _goal_line(goal: CharacterGoal, levels: dict[int, int]) -> str:
@@ -153,7 +133,6 @@ def _goal_row(goal: CharacterGoal) -> dict[str, Any]:
         "title": goal.title,
         "description": goal.description,
         "points": goal.points,
-        "horizon": goal.horizon,
     }
 
 
@@ -166,7 +145,7 @@ def goal_help() -> str:
     Usage:
         goal                            - list goals + points used of the total
         goal list                       - same as bare ``goal``
-        goal add title=<text> points=<n> [description=<text>] [horizon=short|long]
+        goal add title=<text> points=<n> [description=<text>]
         goal set <goal> [title=<text>] [points=<n>] [description=<text>]
         goal drop <goal>
         goal complete <goal>
@@ -177,8 +156,8 @@ def goal_help() -> str:
         goal record [<goal>]            - each use of one goal, or of every entry
         goal note <record number>=<text>
 
-    A goal is named by its horizon and number, as the list shows it: short:1,
-    long:2. Every write routes through the same actions the web uses: ``goal
+    A goal is named by its number, as the list shows it: ``goal set 2
+    points=5``. Every write routes through the same actions the web uses: ``goal
     add``, ``goal set`` and ``goal drop`` change one goal and keep the rest;
     the server checks the points against your total and the most one goal may
     hold. Goals can be changed as often as you like. A goal is private until
@@ -236,7 +215,6 @@ class CmdGoal(ArxCommand):
                 "title": _require(kwargs.get(_KEY_TITLE), _KEY_TITLE),
                 "description": kwargs.get(_KEY_DESCRIPTION, ""),
                 "points": _require_int(kwargs.get(_KEY_POINTS), _KEY_POINTS),
-                "horizon": _horizon(kwargs.get(_KEY_HORIZON)),
             }
         )
         self._dispatch_set(goals)
@@ -357,14 +335,12 @@ class CmdGoal(ArxCommand):
         return [goal for goal in self._all_goals() if goal.status == GoalStatus.ACTIVE]
 
     def _resolve_goal(self, value: str | None, goals: list[CharacterGoal]) -> CharacterGoal:
-        """One of ``goals`` by its ``short:<n>`` / ``long:<n>`` name."""
-        raw = (value or "").strip().lower()
-        word, _, number = raw.partition(":")
-        horizon = _horizon_words().get(word)
-        if horizon is None or not number.isdigit():
+        """One of ``goals`` by its number, as the list shows it."""
+        raw = (value or "").strip()
+        if not raw.isdigit():
             raise CommandError(_GOAL_REF_USAGE)
         for goal in goals:
-            if goal.horizon == horizon and goal.ordinal == int(number):
+            if goal.ordinal == int(raw):
                 return goal
         msg = f"No goal '{raw}' found."
         raise CommandError(msg)
@@ -374,7 +350,7 @@ class CmdGoal(ArxCommand):
         # code, and the unspaced line lost those letters on telnet.
         return (
             "Usage: goal [list | "
-            "add title=<text> points=<n> [description=<text>] [horizon=<short or long>] | "
+            "add title=<text> points=<n> [description=<text>] | "
             "set <goal> [title=<text>] [points=<n>] [description=<text>] | "
             "drop <goal> | complete <goal> | "
             "log [goal=<goal>] title=<text> content=<text> [public] | "

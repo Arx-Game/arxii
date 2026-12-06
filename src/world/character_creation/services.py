@@ -1968,12 +1968,11 @@ def _set_pronouns_from_gender(sheet: CharacterSheet, gender: Any) -> None:
 
 @dataclass(frozen=True)
 class DraftGoalRow:
-    """One goal the draft holds, as finalize writes it: numbered within its horizon."""
+    """One goal the draft holds, as finalize writes it: numbered in list order."""
 
     title: str
     description: str
     points: int
-    horizon: str
     ordinal: int
     #: Who can see the goal once it exists (#5381); private when the draft says nothing.
     visibility: VisibilityChoice
@@ -2034,20 +2033,18 @@ def draft_quirk_rows(draft: CharacterDraft) -> list[DraftQuirkRow]:
 
 
 def draft_goal_rows(draft: CharacterDraft) -> list[DraftGoalRow]:
-    """The draft's goals in the order the player listed them, numbered within each
-    horizon (#3621). Shared by finalize and the waiting sheet, so the two cannot drift.
+    """The draft's goals in the order the player listed them, numbered from 1 in that
+    order (#3621, #5381). Shared by finalize and the waiting sheet, so the two cannot
+    drift.
 
-    The draft serializer stores each goal as ``{title, description, points, horizon}``
-    and the four visibility keys (#5381); a row that is not that shape is skipped here
-    and refused there.
+    The draft serializer stores each goal as ``{title, description, points}`` and the
+    four visibility keys (#5381); a row that is not that shape is skipped here and
+    refused there.
     """
-    from world.goals.constants import GoalHorizon  # noqa: PLC0415
-
     goals_data = draft.draft_data.get("goals") or []
     if not isinstance(goals_data, list):
         return []
     rows: list[DraftGoalRow] = []
-    next_ordinal: dict[str, int] = {}
     for g in goals_data:
         if not isinstance(g, dict):
             continue
@@ -2055,17 +2052,12 @@ def draft_goal_rows(draft: CharacterDraft) -> list[DraftGoalRow]:
         points = g.get("points")
         if not title or not isinstance(points, int):
             continue
-        horizon = g.get("horizon") or GoalHorizon.SHORT_TERM
-        if horizon not in GoalHorizon.values:
-            horizon = GoalHorizon.SHORT_TERM
-        next_ordinal[horizon] = next_ordinal.get(horizon, 0) + 1
         rows.append(
             DraftGoalRow(
                 title=title,
                 description=str(g.get("description") or "").strip(),
                 points=points,
-                horizon=horizon,
-                ordinal=next_ordinal[horizon],
+                ordinal=len(rows) + 1,
                 visibility=_draft_visibility(g),
             )
         )
@@ -2078,7 +2070,7 @@ def _write_entry_visibility(draft: CharacterDraft, sheet: CharacterSheet) -> Non
     Runs once the character stands in its start room, because a level 1 rumor is seeded
     with gossip at the character's own area, as a Whispers line is. The goals themselves
     were written private by ``_build_and_create_goals``; a goal the draft made public is
-    found by its horizon and number and set through the one writer of the visibility
+    found by its number and set through the one writer of the visibility
     columns, which also makes a rumor's secret.
     """
     from world.goals.models import CharacterGoal  # noqa: PLC0415
@@ -2094,14 +2086,14 @@ def _write_entry_visibility(draft: CharacterDraft, sheet: CharacterSheet) -> Non
             visibility=quirk.visibility,
         )
     public_goals = {
-        (row.horizon, row.ordinal): row.visibility
+        row.ordinal: row.visibility
         for row in draft_goal_rows(draft)
         if row.visibility != PRIVATE_CHOICE
     }
     if not public_goals:
         return
-    for goal in CharacterGoal.objects.filter(character=sheet).order_by("horizon", "ordinal"):
-        choice = public_goals.get((goal.horizon, goal.ordinal))
+    for goal in CharacterGoal.objects.filter(character=sheet).order_by("ordinal"):
+        choice = public_goals.get(goal.ordinal)
         if choice is not None:
             set_entry_visibility(goal, choice)
 
@@ -2140,7 +2132,6 @@ def _build_and_create_goals(character: ObjectDB, draft: CharacterDraft) -> list:
                 character=character.sheet_data,
                 title=row.title,
                 description=row.description,
-                horizon=row.horizon,
                 ordinal=row.ordinal,
                 points=row.points,
                 status=GoalStatus.ACTIVE,

@@ -7,10 +7,7 @@ from django.utils import timezone
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.goals.constants import (
-    GoalHorizon,
-    GoalStatus,
-)
+from world.goals.constants import GoalStatus
 from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
 from world.goals.models import CharacterGoal, GoalJournal
 from world.goals.services import (
@@ -108,27 +105,27 @@ class SetCharacterGoalsTests(TestCase):
     def setUp(self) -> None:
         self.sheet = CharacterSheetFactory()
 
-    def _active(self) -> list[tuple[str, int, str, int]]:
+    def _active(self) -> list[tuple[str, int, int]]:
         return [
-            (goal.title, goal.points, goal.horizon, goal.ordinal)
+            (goal.title, goal.points, goal.ordinal)
             for goal in CharacterGoal.objects.filter(
                 character=self.sheet, status=GoalStatus.ACTIVE
-            ).order_by("horizon", "ordinal")
+            ).order_by("ordinal")
         ]
 
-    def test_new_goals_are_numbered_within_their_horizon(self) -> None:
+    def test_new_goals_are_numbered_in_the_order_listed(self) -> None:
         set_character_goals(
             character=self.sheet,
             goals=[
                 {"title": "Win the tourney", "points": 10},
-                {"title": "Found a house", "points": 15, "horizon": GoalHorizon.LONG_TERM},
+                {"title": "Found a house", "points": 15},
                 {"title": "Pay the debt", "points": 5, "description": "All of it."},
             ],
         )
         assert self._active() == [
-            ("Found a house", 15, GoalHorizon.LONG_TERM, 1),
-            ("Win the tourney", 10, GoalHorizon.SHORT_TERM, 1),
-            ("Pay the debt", 5, GoalHorizon.SHORT_TERM, 2),
+            ("Win the tourney", 10, 1),
+            ("Found a house", 15, 2),
+            ("Pay the debt", 5, 3),
         ]
 
     def test_goals_can_be_set_again_at_once(self) -> None:
@@ -179,29 +176,25 @@ class SetCharacterGoalsTests(TestCase):
 
         assert CharacterGoal.objects.get(pk=done.pk).status == GoalStatus.COMPLETED
         # The new goal takes the next number; the record keeps its own.
-        assert self._active() == [("Next", 30, GoalHorizon.SHORT_TERM, 2)]
+        assert self._active() == [("Next", 30, 2)]
 
         with self.assertRaises(GoalError):
             set_character_goals(
                 character=self.sheet, goals=[{"id": done.pk, "title": "Again", "points": 1}]
             )
 
-    def test_a_goal_moved_to_the_other_horizon_takes_the_next_number_there(self) -> None:
-        short = CharacterGoalFactory(character=self.sheet, points=5, ordinal=1)
-        long = CharacterGoalFactory(
-            character=self.sheet, points=5, ordinal=1, horizon=GoalHorizon.LONG_TERM
-        )
+    def test_a_goal_keeps_its_number_whatever_order_a_save_lists_it_in(self) -> None:
+        first = CharacterGoalFactory(character=self.sheet, points=5, ordinal=1)
+        second = CharacterGoalFactory(character=self.sheet, points=5, ordinal=2)
         set_character_goals(
             character=self.sheet,
             goals=[
-                {"id": short.pk, "title": "A", "points": 5, "horizon": GoalHorizon.LONG_TERM},
-                {"id": long.pk, "title": "B", "points": 5, "horizon": GoalHorizon.SHORT_TERM},
+                {"id": second.pk, "title": "B", "points": 5},
+                {"title": "C", "points": 5},
+                {"id": first.pk, "title": "A", "points": 5},
             ],
         )
-        assert self._active() == [
-            ("A", 5, GoalHorizon.LONG_TERM, 2),
-            ("B", 5, GoalHorizon.SHORT_TERM, 2),
-        ]
+        assert self._active() == [("A", 5, 1), ("B", 5, 2), ("C", 5, 3)]
 
     def test_another_characters_goal_is_refused(self) -> None:
         other = CharacterGoalFactory(points=5)
@@ -219,7 +212,7 @@ class SetCharacterGoalsTests(TestCase):
                 goals=[{"title": "One", "points": 20}, {"title": "Two", "points": 11}],
             )
         assert caught.exception.user_message == "Total goal points exceed the maximum of 30."
-        assert self._active() == [("Kept", 10, GoalHorizon.SHORT_TERM, kept.ordinal)]
+        assert self._active() == [("Kept", 10, kept.ordinal)]
 
     def test_the_total_and_the_limit_follow_the_characters_levers(self) -> None:
         grant_lever(self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME, 30)

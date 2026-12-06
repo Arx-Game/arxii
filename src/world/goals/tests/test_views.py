@@ -134,7 +134,7 @@ class CharacterGoalViewSetTests(TestCase):
         response = self._update(
             [
                 {"title": "Become Count", "description": "By honest means.", "points": 15},
-                {"title": "Protect my family", "points": 10, "horizon": "long_term"},
+                {"title": "Protect my family", "points": 10},
             ]
         )
 

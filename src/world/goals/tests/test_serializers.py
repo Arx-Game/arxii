@@ -3,7 +3,7 @@
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.goals.constants import GoalHorizon, GoalStatus
+from world.goals.constants import GoalStatus
 from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
 from world.goals.models import CharacterGoal
 from world.goals.serializers import (
@@ -25,7 +25,8 @@ class CharacterGoalSerializerTests(TestCase):
         assert data["description"] == "By any honest means."
         assert data["points"] == 15
         assert data["status"] == GoalStatus.ACTIVE
-        assert data["horizon"] == GoalHorizon.SHORT_TERM
+        assert data["ordinal"] == goal.ordinal
+        assert "horizon" not in data
         assert "domain" not in data
 
 
@@ -41,7 +42,6 @@ class CharacterGoalUpdateSerializerTests(TestCase):
         goal = serializer.validated_data["goals"][0]
         assert goal["id"] is None
         assert goal["description"] == ""
-        assert goal["horizon"] == GoalHorizon.SHORT_TERM
 
     def test_a_goal_with_no_title_is_refused(self):
         assert not self._valid([{"points": 5}])
@@ -58,8 +58,14 @@ class CharacterGoalUpdateSerializerTests(TestCase):
         assert serializer.is_valid(), serializer.errors
         assert serializer.validated_data["goals"][0]["id"] == 12
 
-    def test_an_unknown_horizon_is_refused(self):
-        assert not self._valid([{"title": "Win", "points": 5, "horizon": "someday"}])
+    def test_a_row_carries_no_horizon(self):
+        """Goals are one list (owner ruling 2026-12-06): a horizon a client still sends
+        is dropped, not stored."""
+        serializer = CharacterGoalUpdateSerializer(
+            data={"goals": [{"title": "Win", "points": 5, "horizon": "long_term"}]}
+        )
+        assert serializer.is_valid(), serializer.errors
+        assert "horizon" not in serializer.validated_data["goals"][0]
 
 
 class GoalJournalSerializerTests(TestCase):

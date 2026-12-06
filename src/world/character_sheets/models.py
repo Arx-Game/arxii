@@ -1102,9 +1102,9 @@ class CharacterSheet(SharedMemoryModel):
 
     @PrunedCachedProperty
     def goal_rows(self) -> list:
-        """The character's goals, numbered within their horizons (#3621). Cleared by any
+        """The character's goals in number order (#3621, #5381). Cleared by any
         CharacterGoal save or delete through its related_cache_fields (ADR-0278, #4106)."""
-        return list(self.goals.order_by("horizon", "ordinal"))
+        return list(self.goals.order_by("ordinal"))
 
     @PrunedCachedProperty
     def quirk_rows(self) -> list:

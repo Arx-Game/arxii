@@ -314,7 +314,6 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
                     "title": "Keep the door",
                     "description": "Nobody passes unannounced.",
                     "points": 5,
-                    "horizon": "short_term",
                     "visibility": "public",
                     "public_reach": "rumor",
                     "secret_level": 3,
