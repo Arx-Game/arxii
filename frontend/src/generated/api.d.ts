@@ -33692,9 +33692,9 @@ export interface components {
       readonly severity: number;
       readonly effective_severity: number;
       /**
-       * @description The full length of the struggle meter the card draws severity against (#5353).
+       * @description The full length of the break free meter the card draws severity against (#5353).
        *
-       *     Severity is the struggle meter: Break Free, Rally and treatment move it down, and at
+       *     Severity is the break free meter: Break Free, Rally and treatment move it down, and at
        *     zero she is free. The bar's full length is the condition's highest stage threshold,
        *     or its present severity when that is higher (a condition with no stages draws a full
        *     bar until it moves). A stage with no threshold (one advanced by time, not severity)
@@ -56107,7 +56107,7 @@ export interface components {
       readonly check_name: string;
       readonly outcome_name: string;
       readonly success_level: number;
-      /** @description The goal's bonus this roll drew. 0 when the day's draws were used up. */
+      /** @description The goal's bonus this roll was made with. 0 when the day's budget was already used. The budget is counted from use (GoalBonusUsage), not from these rows. */
       readonly goal_bonus: number;
       /** @description Whether a reverie was taken for this roll. */
       readonly reverie_spent: boolean;
