@@ -892,6 +892,9 @@
 /* A like or a struggle as its player writes it (#5381): the name and the description on
    the hairline, named by their placeholders, then who can see it and the Remove door. */
 .interview .personal-entry {
+  margin: 0;
+  min-inline-size: 0;
+  border: 0;
   border-top: 1px solid var(--cg-hairline);
   padding: 0.8rem 0 0.9rem;
 }

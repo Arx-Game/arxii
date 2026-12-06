@@ -129,11 +129,7 @@ export function QuirkSection({
     <>
       <h2 className="section-h">{heading}</h2>
       {entries.map(({ key, quirk }, index) => (
-        <fieldset
-          className="personal-entry m-0 min-w-0 border-x-0 border-b-0"
-          key={key}
-          aria-label={`${words.one} ${index + 1}`}
-        >
+        <fieldset className="personal-entry" key={key} aria-label={`${words.one} ${index + 1}`}>
           <input
             type="text"
             className="personal-name"
