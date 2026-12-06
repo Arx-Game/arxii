@@ -24,10 +24,12 @@ from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition
 from world.fatigue.constants import EffortLevel
+from world.fatigue.models import FatiguePool
 from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget
 from world.magic.factories import ThreadPullEffectFactory
 from world.magic.models import CharacterTechnique, Technique
 from world.magic.services import survivability_save_baselines
+from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.traits.models import CheckOutcome
 
 PASSIVE_DEATH = 5
@@ -227,3 +229,67 @@ class BossFightBugRegressions(BossFightScenarioCase):
             )
         )
         self.assertEqual(tiers, {"Partial Success", "Failure", "Critical Failure"})
+
+    def strike_hit_modifiers(self, character, *, pulled: int) -> list[tuple[int, int | None]]:
+        """Open the next round, strike the boss bare-handed and resolve it with every roll a
+        Success; each roll made as ``(check type, modifiers it was handed)``, in order.
+
+        ``pulled`` is the flat bonus of a pull the character committed this round, through
+        their vow's thread; 0 commits none. Fatigue starts at nothing every round, so the
+        rolls of two rounds differ only by what the pull adds.
+        """
+        sheet = character.sheet_data
+        pool = FatiguePool.objects.get(character_sheet=sheet)
+        pool.physical_current = 0
+        pool.mental_current = 0
+        pool.save(update_fields=["physical_current", "mental_current"])
+        encounter = self.encounter()
+        if encounter.round_number == 0:
+            self.open_fight()
+        else:
+            begin_declaration_phase(encounter)
+        encounter = self.encounter()
+        result = self.web(character, "combat_strike", opponent_id=self.boss_pk)
+        self.assertTrue(result.detail.success, result.detail.message)
+        if pulled:
+            (thread,) = character.threads.threads_of_kind(TargetKind.COVENANT_ROLE)
+            pull = CombatPullFactory(
+                participant=CombatParticipant.objects.get(
+                    character_sheet=sheet, encounter=encounter
+                ),
+                tier=1,
+                round_number=encounter.round_number,
+            )
+            CombatPullResolvedEffectFactory(
+                pull=pull,
+                source_thread=thread,
+                kind=EffectKind.FLAT_BONUS,
+                authored_value=pulled,
+                level_multiplier=1,
+                scaled_value=pulled,
+                source_thread_level=thread.level,
+            )
+            character.combat_pulls.invalidate()
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")) as rolled:
+            resolve_round(encounter)
+        return [(call.check_type.pk, call.extra_modifiers) for call in rolled.calls]
+
+    @tag("regression")
+    def test_regression_strike_hit_roll_takes_the_pull(self) -> None:
+        """Regression for #5424. A Strike's hit roll counts the flat bonus of a pull.
+
+        The evasion tank strikes the boss bare-handed twice. Round 2 commits a pull worth
+        a flat 6 through the tank's vow thread, which is always in the action while the vow
+        is engaged. Exactly one roll of the round, the hit roll, is handed 6 more
+        modifier points than the round before, and no other roll changes.
+        """
+        # The check a bare-handed Strike rolls and the maneuver catalog are staff-authored.
+        ensure_maneuver_effects()
+        CheckTypeFactory(name="Unarmed Attack")
+        tank = self.tank("evasion")
+        before = self.strike_hit_modifiers(tank, pulled=0)
+        after = self.strike_hit_modifiers(tank, pulled=6)
+
+        self.assertEqual([kind for kind, _ in before], [kind for kind, _ in after])
+        added = [(b, a) for (_, b), (_, a) in zip(before, after, strict=True) if b != a]
+        self.assertEqual([(a or 0) - (b or 0) for b, a in added], [6])

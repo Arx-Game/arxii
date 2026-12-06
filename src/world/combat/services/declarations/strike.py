@@ -473,6 +473,7 @@ def _roll_hit(
     attack rolls boosts (#5092).
     """
     extra = (enchantment.to_hit_contribution,) if enchantment and enchantment.to_hit else ()
+    from world.combat.pull_helpers import strike_pull_bonus  # noqa: PLC0415
     from world.combat.services.techniques.technique_resolver import (  # noqa: PLC0415
         CombatTechniqueResolver,
     )
@@ -480,7 +481,7 @@ def _roll_hit(
     resolver = CombatTechniqueResolver(
         participant=participant,
         action=action,
-        pull_flat_bonus=0,
+        pull_flat_bonus=strike_pull_bonus(participant, check_type=check_type),
         fatigue_category=ActionCategory.PHYSICAL,
         offense_check_type=check_type,
         offense_check_fn=None,

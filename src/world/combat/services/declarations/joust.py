@@ -21,6 +21,7 @@ from world.combat.services.equipment.equipped_weapon import (
     _equipped_weapon_archetype,
     effective_weapon_profile,
 )
+from world.combat.services.techniques.intensity import _sum_active_flat_bonuses
 from world.combat.services.techniques.kindled_deed import award_rolled
 from world.combat.services.techniques.technique_resolver import CombatTechniqueResolver
 from world.combat.types import ActionOutcome
@@ -135,7 +136,9 @@ def _joust_offense_check(
     resolver = CombatTechniqueResolver(
         participant=participant,
         action=action,
-        pull_flat_bonus=0,
+        pull_flat_bonus=_sum_active_flat_bonuses(
+            participant, technique=technique, cast_check=cast_check
+        ),
         fatigue_category=action.focused_category or ActionCategory.PHYSICAL,
         offense_check_type=cast_check.check_type,
         offense_check_fn=None,

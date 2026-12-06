@@ -34,11 +34,12 @@ from typing import TYPE_CHECKING, Any, cast
 from world.checks.services import difficulty_points
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+    from world.checks.models import CheckType
     from world.combat.models import (
         CombatEncounter,
         CombatParticipant,
@@ -354,18 +355,66 @@ def round_pull_bonus(
     Reads the prefetched active-pull list, and builds the use's context only when an
     effect of ``kind`` is there to match.
     """
+    return _committed_pull_bonus(
+        participant,
+        kind=kind,
+        use_context=lambda: pull_action_context(
+            participant,
+            encounter=participant.encounter,
+            technique_id=technique_id,
+            cast_check=cast_check,
+        ),
+    )
+
+
+def strike_pull_bonus(participant: CombatParticipant, *, check_type: CheckType) -> int:
+    """What this round's committed pulls add as a flat bonus to a Strike's hit roll (#5424).
+
+    A Strike names no technique, so its use is what it rolls: the traits of ``check_type``
+    and the combat style's skill while it counts, in her room. A pull reaches it by the same
+    test as a cast's: the effect's source thread is in that action, and a vow thread is in
+    every action while the vow is engaged.
+    """
+    from world.magic.constants import EffectKind  # noqa: PLC0415
+    from world.magic.services.magic_skills import involved_trait_ids  # noqa: PLC0415
+    from world.magic.types.pull import (  # noqa: PLC0415
+        PullActionContext as _PullActionContext,
+        involved_rooms,
+    )
+
+    sheet = participant.character_sheet
+
+    def strike_context() -> PullActionContext:
+        return _PullActionContext(
+            combat_encounter=participant.encounter,
+            participant=participant,
+            involved_objects=involved_rooms(sheet.character.db_location_id),
+            involved_traits=_with_style_skill(sheet, involved_trait_ids(check_type, ())),
+            check_type=check_type,
+        )
+
+    return _committed_pull_bonus(
+        participant, kind=EffectKind.FLAT_BONUS, use_context=strike_context
+    )
+
+
+def _committed_pull_bonus(
+    participant: CombatParticipant,
+    *,
+    kind: str,
+    use_context: Callable[[], PullActionContext],
+) -> int:
+    """The sum of this round's committed ``kind`` effects that reach the use ``use_context``
+    builds. The context is built only when an effect of ``kind`` is there to match."""
     character = participant.character_sheet.character
-    encounter = participant.encounter
     pulls = [
         pull
-        for pull in character.combat_pulls.active_for_encounter(encounter)
+        for pull in character.combat_pulls.active_for_encounter(participant.encounter)
         if any(eff.kind == kind and eff.scaled_value for eff in pull.resolved_effects_cached)
     ]
     if not pulls:
         return 0
-    use = pull_action_context(
-        participant, encounter=encounter, technique_id=technique_id, cast_check=cast_check
-    )
+    use = use_context()
     return sum(
         eff.scaled_value
         for pull in pulls
