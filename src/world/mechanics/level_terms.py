@@ -205,7 +205,6 @@ def charge_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]
     levels = effect_levels(sheet, ManeuverEffectKey.CHARGE_DAMAGE, lance=_wields_lance(sheet))
     if levels is None or levels == 0:
         return []
-    # TODO(5424-copy): the breakdown label for a Charge's damage term.
     return [
         LevelTerm(label="Charge damage", levels=levels, source_kind=ModifierSourceKind.CHARACTER)
     ]
@@ -294,7 +293,6 @@ def pull_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> lis
             if current is None or eff.scaled_value > current[1]:
                 best_by_source[key] = (label, eff.scaled_value)
         for label, points in best_by_source.values():
-            # TODO(5424-copy): the breakdown label for a pulled thread's term.
             terms.append(
                 LevelTerm(
                     label=label,
@@ -324,7 +322,6 @@ def kindled_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> 
         pulled_threads=context.pulled_threads,
     )
     return [
-        # TODO(5424-copy): the breakdown label for a kindled resonance's term.
         LevelTerm(
             label=f"Kindled: {part.resonance.name}",
             levels=part.levels,

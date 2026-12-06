@@ -682,7 +682,7 @@ def with_style_skill(sheet: CharacterSheet, trait_ids: tuple[int, ...]) -> tuple
 def _resolve_combat_burn(
     cast_pull: CastPullDeclaration, *, sheet: CharacterSheet
 ) -> BurnResult | None:
-    """Record what a combat pull asks to stoke, at declaration, rolling nothing (#4736, #5347).
+    """Record what a combat pull asks to burn, at declaration, rolling nothing (#4736, #5347).
 
     A fight's burn resolves with the cast it was declared for, once, at resolution
     (``techniques._fight_cast_burn``): one ceiling and one strain roll over the parts she

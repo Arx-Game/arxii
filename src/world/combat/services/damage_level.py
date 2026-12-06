@@ -271,7 +271,6 @@ class DamageGatherer:
             sheet, check_type, stat_override=stat_override, extra_traits=extra_traits
         )
         terms = (
-            # TODO(5424-copy): the breakdown label for the attacker's own level.
             (LevelTerm(label="Attack", levels=base, source_kind=ModifierSourceKind.CHARACTER),)
             if base > 0
             else ()
@@ -310,7 +309,6 @@ class DamageGatherer:
         if weapon_term is not None:
             terms.append(weapon_term)
         if modifier_points:
-            # TODO(5424-copy): the breakdown label for the character's damage modifiers.
             terms.append(
                 LevelTerm(
                     label="Damage modifiers",
@@ -361,7 +359,6 @@ def technique_level_term(
     share = try_level_share(size, modifier_level=max(1, technique.level), holder_level=holder_level)
     if not share:
         return None
-    # TODO(5424-copy): the breakdown label for a technique's damage.
     return LevelTerm(label=technique.name, levels=share, source_kind=ModifierSourceKind.TECHNIQUE)
 
 
@@ -394,7 +391,6 @@ def weapon_level_term(
     share = item_level_share(weapon, ModifierSize.FULL, holder_level)
     if not share:
         return None
-    # TODO(5424-copy): the breakdown label for a weapon's damage.
     return LevelTerm(
         label=weapon.display_name,
         levels=share * Decimal(percent) / Decimal(100),
@@ -413,20 +409,17 @@ def npc_damage_level(opponent: CombatOpponent, entry: ThreatPoolEntry) -> Damage
 
     level = max(1, opponent.level)
     terms = [
-        # TODO(5424-copy): the breakdown label for an NPC's own level.
         LevelTerm(
             label=opponent.name, levels=Decimal(level), source_kind=ModifierSourceKind.CHARACTER
         )
     ]
     share = try_level_share(entry.attack_size, modifier_level=level, holder_level=level)
     if share:
-        # TODO(5424-copy): the breakdown label for an NPC attack's own strength.
         terms.append(
             LevelTerm(label=entry.name, levels=share, source_kind=ModifierSourceKind.CHARACTER)
         )
     climb = offense_climb_levels(opponent, opponent.encounter.round_number)
     if climb:
-        # TODO(5424-copy): the breakdown label for the pressure an NPC builds each round.
         terms.append(
             LevelTerm(label="Escalation", levels=climb, source_kind=ModifierSourceKind.CHARACTER)
         )

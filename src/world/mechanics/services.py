@@ -1363,7 +1363,6 @@ def covenant_role_level_terms(sheet: CharacterSheet, *, target: str) -> list[Lev
             )
             levels = share * Decimal(covered) / Decimal(len(counted))
         if levels:
-            # TODO(5424-copy): the breakdown label for a vow's role bonus term.
             terms.append(
                 LevelTerm(
                     label=f"Vow: {row.covenant_role.name}",
@@ -1417,7 +1416,6 @@ def covenant_level_level_terms(sheet: CharacterSheet, *, target: str) -> list[Le
                 holder_level=holder_level,
             )
             if share:
-                # TODO(5424-copy): the breakdown label for a covenant's level bonus term.
                 terms.append(
                     LevelTerm(
                         label="Covenant level",

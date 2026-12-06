@@ -217,7 +217,7 @@ def declared_combat_burn(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the cast's character, a combat pull reads its sheet
     combat_burn_for: str,
 ) -> tuple[tuple[BurnPartRequest, ...], tuple[Thread, ...]]:
-    """What a combat pull asked to stoke for the action ``combat_burn_for``, and its threads.
+    """What a combat pull asked to burn for the action ``combat_burn_for``, and its threads.
 
     A fight's burn is only recorded at declaration (``commit_combat_pull`` writes a
     ``PullBurnPart`` per resonance with what she asked); it resolves with the cast it was
@@ -244,7 +244,7 @@ def record_combat_burn(
 ) -> None:
     """Bring the declared pull's ``PullBurnPart`` rows up to what the burn reached (#5347).
 
-    Each part she stoked from her balance updates its resonance's row, or adds one for a
+    Each part she burned from her balance updates its resonance's row, or adds one for a
     part a Compulsion forced in another resonance. A part a place supplied is not hers and
     has no row.
     """

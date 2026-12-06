@@ -209,7 +209,7 @@ async function powerNumbers(power: Locator): Promise<{ lines: number[]; total: n
 test.use({ viewport: VIEWPORT });
 
 test.describe('A mage adds the Abyss to a cast (#5347)', () => {
-  test('screen 1: the scene cast panel stokes Devotion and Cruelty with the safe amount and the power line by line', async ({
+  test('screen 1: the scene cast panel burns Devotion and Cruelty with the safe amount and the power line by line', async ({
     browser,
   }, testInfo) => {
     test.setTimeout(120_000);
@@ -259,7 +259,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(surplus).toContainText('This can cause mishaps and corruption.');
     await expect(page.getByTestId('pull-burn-corruption')).toHaveCount(0);
     await expect(page.getByTestId('pull-burn-check')).toContainText(
-      'A strain roll decides how much of what you stoke takes hold.'
+      'A strain roll decides how much of what you burn takes hold.'
     );
 
     // The power preview: the pull, the kindled Devotion (free), a burn line per resonance and
@@ -271,9 +271,9 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(kindled).toContainText(`Kindled ${seed.devotion_name}`);
     await expect(kindled).toContainText('+6');
     await expect(power.getByTestId('cast-power-line-burn')).toHaveCount(2);
-    await expect(power).toContainText(`Stoked ${seed.devotion_name}`);
-    await expect(power).toContainText(`Stoked ${seed.cruelty_name}`);
-    await expect(power).not.toContainText('Stoke:');
+    await expect(power).toContainText(`Burned ${seed.devotion_name}`);
+    await expect(power).toContainText(`Burned ${seed.cruelty_name}`);
+    await expect(power).not.toContainText('Burn:');
     await expect(power.getByTestId('cast-power-alone')).toHaveCount(0);
     const { lines, total } = await powerNumbers(power);
     expect(
@@ -325,9 +325,9 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     const parts = technique?.power_parts ?? [];
     const labels = parts.map((part) => part.label);
     expect(labels.slice(0, 2)).toEqual(['Technique', 'Kindled']);
-    // One row per stoked resonance; their order follows the burn and is not part of the claim.
+    // One row per burned resonance; their order follows the burn and is not part of the claim.
     expect([...labels.slice(2)].sort()).toEqual(
-      [`Stoked ${seed.cruelty_name}`, `Stoked ${seed.devotion_name}`].sort()
+      [`Burned ${seed.cruelty_name}`, `Burned ${seed.devotion_name}`].sort()
     );
     expect(parts[1].value).toBe(6);
     expect(parts.reduce((sum, part) => sum + part.value, 0)).toBe(technique?.power_total);
@@ -346,7 +346,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await shot(testInfo, '02b-containment-panel.png', panel);
   });
 
-  test('screen 3: the Compulsion card names its resonance, what a missed resist stokes, and Break Free', async ({
+  test('screen 3: the Compulsion card names its resonance, what a missed resist burns, and Break Free', async ({
     browser,
   }, testInfo) => {
     test.setTimeout(120_000);

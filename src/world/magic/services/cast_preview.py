@@ -89,7 +89,7 @@ def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
     named.extend(
         PowerPreviewLine(
             kind=PowerLineKind.BURN,
-            label=f"Stoked {part.resonance.name}",
+            label=f"Burned {part.resonance.name}",
             value=power,
             name=part.resonance.name,
         )
@@ -114,7 +114,7 @@ def cast_power_lines(  # noqa: PLR0913 - one cast's power, every piece named
 
 
 def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
-    """The rows of a finished cast's power: ``Technique 18``, ``Pull +4``, ``Stoked Cruelty +10``.
+    """The rows of a finished cast's power: ``Technique 18``, ``Pull +4``, ``Burned Cruelty +10``.
 
     One row for the technique, the pull and the kindled power (each summed over its lines),
     then one for each line the place added or took away, one for each resonance burned and one
@@ -134,7 +134,7 @@ def power_parts(lines: Sequence[PowerPreviewLine]) -> tuple[PowerPart, ...]:
         parts.append(PowerPart("Kindled", total_of(PowerLineKind.KINDLED)))
     parts.extend(PowerPart(line.label, line.value) for line in by_kind.get(PowerLineKind.PLACE, []))
     parts.extend(
-        PowerPart(f"Stoked {line.name}", line.value) for line in by_kind.get(PowerLineKind.BURN, [])
+        PowerPart(f"Burned {line.name}", line.value) for line in by_kind.get(PowerLineKind.BURN, [])
     )
     parts.extend(
         PowerPart(f"{line.name} edge", line.value) for line in by_kind.get(PowerLineKind.EDGE, [])

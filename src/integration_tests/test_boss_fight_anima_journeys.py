@@ -285,7 +285,7 @@ class AnimaVariations(BossFightScenarioCase):
         # 4 whole strain units, each an eighth of a level at her level 3.
         self.assertEqual(PullBurnPart.objects.get().strain_units, 4)
         self.assertEqual(len(seen), 1, "one damage gather for the one hit")
-        burn_terms = [t for t in seen[0] if t.label.startswith("Stoked")]
+        burn_terms = [t for t in seen[0] if t.label.startswith("Burned")]
         self.assertEqual(len(burn_terms), 1, "the burn is one term, not two")
         self.assertEqual(burn_terms[0].levels, Decimal("0.5"))
         # Each reached unit also steps the pull up one size (Moderate to Large, Major, Full and

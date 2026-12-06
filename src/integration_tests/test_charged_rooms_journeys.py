@@ -932,7 +932,7 @@ class ResistingInBothStages(_AbyssalPlace):
                 self.assertEqual(PUSHED in told, forced, told)
                 if forced:
                     self.assertIn(PUSHED, cast["technique_result"]["containment_lines"])
-                    self.assertIn("Stoked Dread", self.power_rows(cast))
+                    self.assertIn("Burned Dread", self.power_rows(cast))
                 self.assertEqual(self.corruption(who) > 0, forced)
 
     def test_a_typed_cast_reads_the_result_lines(self) -> None:
@@ -1035,7 +1035,7 @@ class ResistingInBothStages(_AbyssalPlace):
             orrin, since, "Resist: Failure", FATIGUE, "Resist: Critical Failure", FATIGUE
         )
         told = "\n".join(self.heard(orrin, since))
-        for drawn_or_dealt in (FORCED, PUSHED, HARMED_BY, "stoke"):
+        for drawn_or_dealt in (FORCED, PUSHED, HARMED_BY, "burn"):
             self.assertNotIn(drawn_or_dealt, told)
 
     def test_a_caster_with_both_conditions_rolls_once_for_each_affinity(self) -> None:
@@ -1251,7 +1251,7 @@ class TheSecondStage(_AbyssalPlace):
         (value,) = [
             row["value"]
             for row in cast["technique_result"]["power_parts"]
-            if row["label"] == "Stoked Dread"
+            if row["label"] == "Burned Dread"
         ]
         return value
 
@@ -1281,10 +1281,10 @@ class TheSecondStage(_AbyssalPlace):
         told = self.heard(hollis, since)
         self.assertIn(FORCED, told)
         self.assertIn(PUSHED, told)
-        self.assertIn("Stoked Dread", self.power_rows(failed))
+        self.assertIn("Burned Dread", self.power_rows(failed))
         self.assertGreater(failed["power_ledger"]["total"], steady["power_ledger"]["total"])
         self.assertGreater(self.corruption(hollis), 0)
-        self.assertIn("You stoke 5 of 5 Dread resonance.", told)
+        self.assertIn("You burn 5 of 5 Dread resonance.", told)
         self.assertEqual(self.held_dread(hollis), 0)
 
     def test_a_critical_failure_forces_more(self) -> None:

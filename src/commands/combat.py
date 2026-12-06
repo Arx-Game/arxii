@@ -85,7 +85,7 @@ _POSITION_PAIR_PREFIX = "position_a="
 # Usage hint for the clash command (shared across three error sites in _parse_args).
 _CLASH_USAGE = (
     "Usage: clash <opponent> with <technique> [effort=<n>]"
-    " [pull=<thread>[,…] [tier=N] [beseech=N] [stoke=<resonance>:<n>[,…]]]"
+    " [pull=<thread>[,…] [tier=N] [beseech=N] [burn=<resonance>:<n>[,…]]]"
 )
 
 # Mapping from ActionCategory to the corresponding passive CombatActionSlot.
@@ -227,7 +227,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
     already imposes, never add concealment to an overt one.
 
     With a thread pull (``pull=<thread>[,…]``; the threads may be of any resonances,
-    each paid from its own), ``stoke=<resonance>:<n>[,<resonance>:<n>]`` stokes that much
+    each paid from its own), ``burn=<resonance>:<n>[,<resonance>:<n>]`` burns that much
     of each resonance you hold to push harder.
 
     Use ``givein=<resonance>:<tier>`` to give in to a kindled resonance, surrendering
@@ -309,7 +309,7 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
         # would be silently discarded.)
         # _extract_pull_keywords also validates the tier range and refuses resonance=.
         raw, pull_thread_str, pull_tier, beseech_bonus = self._extract_pull_keywords(raw)
-        # Strip stoke=<resonance>:<n> (#4736, #5347): resonance stoked with the pull.
+        # Strip burn=<resonance>:<n> (#4736, #5347): resonance burned with the pull.
         raw, burn = self._extract_burn_keyword(raw, has_pull=pull_thread_str is not None)
 
         # Strip givein=<resonance>:<tier> if present (a single token).
@@ -1114,9 +1114,9 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
 
     Usage:
         clash <opponent> with <technique> [effort=<n>]
-            [pull=<thread>[,…] [tier=N] [beseech=N] [stoke=<resonance>:<n>[,…]]]
+            [pull=<thread>[,…] [tier=N] [beseech=N] [burn=<resonance>:<n>[,…]]]
 
-    ``stoke=<resonance>:<n>`` (with a pull) stokes resonance to push harder.
+    ``burn=<resonance>:<n>`` (with a pull) burns resonance to push harder.
     ``effort=<n>`` puts n steps of effort into the roll, and into its anima cost.
 
     Identifies the active Clash against the named NPC opponent and declares a
@@ -1165,7 +1165,7 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         # _extract_pull_keywords also validates the tier range and refuses resonance=: a
         # burn names its own resonances (#5347).
         raw, pull_thread_str, pull_tier, beseech_bonus = self._extract_pull_keywords(raw)
-        # Strip stoke=<resonance>:<n> (#4736, #5347).
+        # Strip burn=<resonance>:<n> (#4736, #5347).
         raw, burn = self._extract_burn_keyword(raw, has_pull=pull_thread_str is not None)
         raw, effort = self._extract_clash_effort(raw)
 

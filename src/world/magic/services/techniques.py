@@ -1926,7 +1926,7 @@ def _fight_cast_burn(  # noqa: PLR0913 - the cast's burn inputs, all keyword
 ) -> tuple[BurnResult | None, tuple[Thread, ...]]:
     """A fight cast's burn, resolved once as the cast resolves (#4736, #5347).
 
-    The declaration recorded what she asked to stoke (``PullBurnPart`` rows) and paid only
+    The declaration recorded what she asked to burn (``PullBurnPart`` rows) and paid only
     the pull. Here, as a scene cast does, the parts she asked for and every forced part are
     resolved together: one ceiling, one strain roll. The forced parts come from the cast's
     one resist roll: the place's share, supplied by the place, plus a resonance Compulsion's

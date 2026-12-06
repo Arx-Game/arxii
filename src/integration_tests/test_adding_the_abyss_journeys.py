@@ -155,7 +155,7 @@ class _TheAbyssInACast(_BurningResonance):
     def burn_cast_line(self, thread, devotion: int, cruelty: int) -> str:
         return (
             f"cast {self.technique.name} pull={thread.name} "
-            f"stoke={self.devotion.name}:{devotion},{self.cruelty.name}:{cruelty}"
+            f"burn={self.devotion.name}:{devotion},{self.cruelty.name}:{cruelty}"
         )
 
 
@@ -266,11 +266,11 @@ class AddingTheAbyssToAPrimalCast(_TheFight):
         )
 
         self.declare_burn(ysmay, thread, self.two_part_burn(devotion=3, cruelty=3))
-        # A fight's burn resolves with the cast, once (#5347): nothing is stoked yet.
-        self.assertNotTold(ysmay, "You stoke")
+        # A fight's burn resolves with the cast, once (#5347): nothing is burned yet.
+        self.assertNotTold(ysmay, "You burn")
         self.resolve()
-        self.assertTold(ysmay, f"You stoke 3 of 3 {self.devotion.name} resonance.")
-        self.assertTold(ysmay, f"You stoke 3 of 3 {self.cruelty.name} resonance.")
+        self.assertTold(ysmay, f"You burn 3 of 3 {self.devotion.name} resonance.")
+        self.assertTold(ysmay, f"You burn 3 of 3 {self.cruelty.name} resonance.")
 
         self.assertNotTold(ysmay, "past the safe margin")
         # The Abyss she burned is 3 points and a Primal caster takes the light 10 percent of
@@ -443,7 +443,7 @@ class TheCorruptionOfAChosenAbyssalSpend(_TheAbyssInACast):
         character, thread = self.abyss_caster(name, abyssal=abyssal)
         self.cast_with_outcome(
             character,
-            f"cast {self.technique.name} pull={thread.name} stoke={self.cruelty.name}:10",
+            f"cast {self.technique.name} pull={thread.name} burn={self.cruelty.name}:10",
             "Critical Success",
         )
         return self.corruption(character, self.cruelty)

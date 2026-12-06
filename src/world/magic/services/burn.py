@@ -347,13 +347,13 @@ def burn_message(result: BurnResult, part: BurnPartResult) -> str:
     name = part.resonance.name
     if part.reached == 0 and part.requested > 0:
         if result.ceiling == 0:
-            reason = "you can stoke none of it at this intensity"
+            reason = "you can burn none of it at this intensity"
         elif part.capped == 0:
             reason = f"you have no {name} resonance left once the pull is paid"
         else:
             reason = "your strain check reached none of it"
-        return f"You stoke none of the {part.requested} {name} resonance you asked for: {reason}."
-    line = f"You stoke {part.reached} of {part.requested} {name} resonance"
+        return f"You burn none of the {part.requested} {name} resonance you asked for: {reason}."
+    line = f"You burn {part.reached} of {part.requested} {name} resonance"
     if part.hasty_fall and part.reached > 0:
         return f"{line}; it falls at the pair rate to {part.valuation.valued_points}."
     return f"{line}."
@@ -418,10 +418,9 @@ def burn_part_level_terms(
 
     terms: list[LevelTerm] = []
     if strain_units > 0:
-        # TODO(5424-copy): the breakdown label for a burned resonance's term.
         terms.append(
             LevelTerm(
-                label=f"Stoked: {resonance.name}",
+                label=f"Burned: {resonance.name}",
                 levels=points_to_level_share(strain_units, holder_level=holder_level),
                 source_kind=ModifierSourceKind.PULL,
             )
@@ -431,7 +430,6 @@ def burn_part_level_terms(
             HASTY_FALL_BURN_SIZE, modifier_level=holder_level, holder_level=holder_level
         )
         if fall:
-            # TODO(5424-copy): the breakdown label for an Abyssal caster's hasty fall.
             terms.append(
                 LevelTerm(
                     label=f"Fall: {resonance.name}",
