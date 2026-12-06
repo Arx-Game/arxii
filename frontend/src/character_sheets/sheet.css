@@ -745,6 +745,18 @@
   border: 1px solid color-mix(in oklab, hsl(var(--border)) 60%, var(--plate-ground));
   background: color-mix(in oklab, hsl(var(--card)) 88%, var(--plate-ground));
 }
+/* In the light theme a quiet door's muted grey is about 3.6:1 on this ground, under the
+   4.5:1 a small word needs. Half way toward the body ink is about 6:1 to 8.6:1 on the
+   four inks in the default and the arx realm. The dark theme's muted grey already reads
+   there and keeps its own colour. The hover and focus colour is restated because these
+   rules outweigh the door's own. */
+:root:not(.dark) .refsheet-private .refsheet-quiet-door {
+  color: color-mix(in oklab, hsl(var(--muted-foreground)) 50%, hsl(var(--foreground)));
+}
+:root:not(.dark) .refsheet-private .refsheet-quiet-door:hover,
+:root:not(.dark) .refsheet-private .refsheet-quiet-door:focus-visible {
+  color: hsl(var(--accent));
+}
 
 /* ---------- folding bands ---------- */
 

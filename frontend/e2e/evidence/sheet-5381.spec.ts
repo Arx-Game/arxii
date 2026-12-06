@@ -186,6 +186,20 @@ const JOURNAL = [
   },
 ];
 
+// One `GoalJournalSerializer` row, for the goal opened on its record and its journal.
+const GOAL_JOURNAL = [
+  {
+    id: 301,
+    goal: 3,
+    goal_title: 'Win the summer tourney',
+    title: 'Entering the lists',
+    content: 'The herald took her name for the second day. She is in.',
+    is_public: false,
+    xp_awarded: 1,
+    created_at: '2026-11-28T09:00:00Z',
+  },
+];
+
 // `KnownForEntry` rows: what the server sends another player. The rumor is not among them.
 const KNOWN_FOR = [
   {
@@ -376,6 +390,8 @@ async function openSheet(
     if (p === '/api/goals/my-goals/') return route.fulfill({ json: GOALS });
     if (p === '/api/quirks/tagged-checks/') {
       const quirk = url.searchParams.get('quirk');
+      // The one use that named the goal Win the summer tourney.
+      if (url.searchParams.get('goal') === '3') return route.fulfill({ json: PAGE([record[0]]) });
       if (quirk === '13') return route.fulfill({ json: PAGE(record) });
       // The hidden struggle's four uses: the row reads the count alone.
       if (quirk === '14') return route.fulfill({ json: PAGE([], 4) });
@@ -392,7 +408,9 @@ async function openSheet(
         json: PAGE(url.searchParams.get('quirk') === '13' ? JOURNAL : []),
       });
     }
-    if (p === '/api/goals/journals/') return route.fulfill({ json: [] });
+    if (p === '/api/goals/journals/') {
+      return route.fulfill({ json: url.searchParams.get('goal') === '3' ? GOAL_JOURNAL : [] });
+    }
     if (
       p === '/api/personas/' ||
       p === '/api/journals/entries/' ||
@@ -413,6 +431,50 @@ async function openSheet(
 
 const styleOf = (locator: Locator, property: string) =>
   locator.first().evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), property);
+
+/**
+ * The contrast (WCAG) of `ink`'s text colour against the ground `ground` paints, each read
+ * as the browser computed it and drawn to a pixel, so a colour written as `color-mix()` is
+ * measured as it is shown. Returns both colours as `rgb` and the ratio.
+ */
+async function contrastOf(ink: Locator, ground: Locator) {
+  const computed = async (locator: Locator, property: string) =>
+    locator.first().evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), property);
+  const inkCss = await computed(ink, 'color');
+  const groundCss = await computed(ground, 'background-color');
+  return ink.page().evaluate(
+    ([inkValue, groundValue]) => {
+      const pixel = (css: string): [number, number, number] => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1;
+        canvas.height = 1;
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = '#123456';
+        context.fillStyle = css;
+        if (context.fillStyle === '#123456') throw new Error(`Unreadable colour: ${css}`);
+        context.fillRect(0, 0, 1, 1);
+        const data = context.getImageData(0, 0, 1, 1).data;
+        return [data[0], data[1], data[2]];
+      };
+      const luminance = ([r, g, b]: [number, number, number]) => {
+        const lin = (v: number) => {
+          const c = v / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const inkRgb = pixel(inkValue);
+      const groundRgb = pixel(groundValue);
+      const [light, dark] = [luminance(inkRgb), luminance(groundRgb)].sort((a, b) => b - a);
+      return {
+        ink: `rgb(${inkRgb.join(', ')})`,
+        ground: `rgb(${groundRgb.join(', ')})`,
+        ratio: (light + 0.05) / (dark + 0.05),
+      };
+    },
+    [inkCss, groundCss]
+  );
+}
 
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -511,6 +573,14 @@ test.describe("Likes, struggles and goals on the player's own sheet (#5381)", ()
       const door = bait.getByRole('button', { name: 'Hide' });
       expect(await styleOf(door, 'border-bottom-width')).toBe('1px');
       expect(await styleOf(door, 'border-top-width')).toBe('0px');
+      // The word on the door reads on the private sheet's ground: at least 4.5:1 in both
+      // themes, measured from the colours the browser computed.
+      const contrast = await contrastOf(door, own);
+      test.info().annotations.push({
+        type: 'door contrast',
+        description: `${contrast.ink} on ${contrast.ground} is ${contrast.ratio.toFixed(2)}:1`,
+      });
+      expect(contrast.ratio).toBeGreaterThanOrEqual(4.5);
       await expectNoSidewaysScroll(page);
 
       await own.scrollIntoViewIfNeeded();
@@ -557,12 +627,96 @@ test.describe("Likes, struggles and goals on the player's own sheet (#5381)", ()
   }
 });
 
+test.describe('A goal opened, and an entry with no record about to be deleted (#5381)', () => {
+  for (const at of [
+    { theme: 'light', width: 1366 },
+    { theme: 'dark', width: 1366 },
+    { theme: 'light', width: 390 },
+  ] as const) {
+    test(`${at.theme} at ${at.width}px: a goal opened on its record and its journal`, async ({
+      page,
+    }) => {
+      const writes = await openSheet(page, { owner: true, ...at });
+
+      const own = page.getByRole('region', { name: 'Private sheet' });
+      const goal = own
+        .getByRole('region', { name: 'Goals' })
+        .getByRole('listitem', { name: 'Win the summer tourney' });
+      await goal
+        .getByRole('button', { name: '1. Win the summer tourney' })
+        .click({ timeout: 15000 });
+
+      // The one use that named the goal, and the journal the goal has.
+      const uses = goal.getByRole('list', { name: 'Record' }).getByRole('listitem');
+      await expect(uses).toHaveCount(1);
+      await expect(uses.first().getByRole('link', { name: 'The Gilded Hart' })).toBeVisible();
+      await expect(goal.getByRole('list', { name: 'Journal' })).toContainText('Entering the lists');
+      await expect(goal.getByRole('button', { name: 'Write an entry' })).toBeVisible();
+      // With a record on it a goal is retired, never deleted.
+      await expect(goal.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+      await expect(goal.getByRole('button', { name: 'Complete' })).toBeVisible();
+      await expect(goal.getByRole('button', { name: 'Retire' })).toBeEnabled();
+      await expect(goal.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+      // A rule reaches the page: the opened goal stands under a hairline.
+      expect(await styleOf(goal, 'border-top-width')).toBe('1px');
+      await expectNoSidewaysScroll(page);
+      expect(writes).toEqual([]);
+
+      await goal.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: shot(`own-goal-open-${at.theme}-${at.width}.png`) });
+    });
+  }
+
+  for (const at of [
+    { theme: 'light', width: 1366 },
+    { theme: 'light', width: 390 },
+  ] as const) {
+    test(`${at.theme} at ${at.width}px: the delete confirmation of an entry with no record`, async ({
+      page,
+    }) => {
+      const writes = await openSheet(page, { owner: true, ...at });
+
+      const own = page.getByRole('region', { name: 'Private sheet' });
+      const bare = own
+        .getByRole('region', { name: 'Likes' })
+        .getByRole('group', { name: 'A crowd watching' });
+      await bare.getByRole('button', { name: 'A crowd watching' }).click({ timeout: 15000 });
+      await expect(bare.getByRole('list', { name: 'Record' })).toHaveCount(0);
+
+      // Nothing recorded and nothing written, so the server would delete it: the door asks
+      // first, and a No leaves it as it was.
+      await bare.getByRole('button', { name: 'Delete' }).click();
+      const asking = bare.getByRole('group', { name: 'Delete' });
+      await expect(asking).toContainText('Delete?');
+      await expect(asking.getByRole('button', { name: 'Yes' })).toBeVisible();
+      await expect(asking.getByRole('button', { name: 'No' })).toBeVisible();
+      // A rule reaches the question: it is in the destructive ink, not the quiet door's.
+      expect(await styleOf(asking, 'color')).not.toBe(
+        await styleOf(bare.getByRole('button', { name: 'Hide' }), 'color')
+      );
+      expect(writes).toEqual([]);
+      await expectNoSidewaysScroll(page);
+      await bare.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: shot(`own-delete-confirm-${at.theme}-${at.width}.png`) });
+
+      await asking.getByRole('button', { name: 'No' }).click();
+      await expect(bare.getByRole('button', { name: 'Delete' })).toBeVisible();
+      expect(writes).toEqual([]);
+    });
+  }
+});
+
 test.describe('The same sheet as another player reads it (#5381)', () => {
-  for (const width of [1366, 390]) {
-    test(`light at ${width}px: the Known for list, and nothing to work on`, async ({ page }) => {
+  for (const at of [
+    { theme: 'light', width: 1366 },
+    { theme: 'light', width: 390 },
+    { theme: 'dark', width: 1366 },
+  ] as const) {
+    const { theme, width } = at;
+    test(`${theme} at ${width}px: the Known for list, and nothing to work on`, async ({ page }) => {
       const asked: string[] = [];
       page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-      const writes = await openSheet(page, { owner: false, theme: 'light', width });
+      const writes = await openSheet(page, { owner: false, theme, width });
 
       const known = page.getByRole('region', { name: 'Known for' });
       await expect(known).toBeVisible({ timeout: 15000 });
@@ -600,8 +754,8 @@ test.describe('The same sheet as another player reads it (#5381)', () => {
       await expectNoSidewaysScroll(page);
 
       await known.scrollIntoViewIfNeeded();
-      await known.screenshot({ path: shot(`known-for-light-${width}.png`) });
-      await page.screenshot({ path: shot(`known-for-page-light-${width}.png`), fullPage: true });
+      await known.screenshot({ path: shot(`known-for-${theme}-${width}.png`) });
+      await page.screenshot({ path: shot(`known-for-page-${theme}-${width}.png`), fullPage: true });
     });
   }
 });
