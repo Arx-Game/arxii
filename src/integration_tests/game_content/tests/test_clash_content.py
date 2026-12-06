@@ -59,18 +59,14 @@ class ClashContentCreateAllTests(TestCase):
         self.assertTrue(self.result.clash_capable_technique.clash_capable)
 
     def test_npc_clash_capable_entry_flag(self) -> None:
-        """NPC clash entry has clash_capable=True and clash_npc_pressure set."""
+        """NPC clash entry has clash_capable=True."""
         entry = self.result.npc_clash_capable_entry
         self.assertTrue(entry.clash_capable)
-        self.assertIsNotNone(entry.clash_npc_pressure)
-        self.assertGreater(entry.clash_npc_pressure, 0)
 
     def test_npc_lock_applying_entry_flag(self) -> None:
-        """NPC lock entry has is_lock_applying=True and clash_break_free_force set."""
+        """NPC lock entry has is_lock_applying=True."""
         entry = self.result.npc_lock_applying_entry
         self.assertTrue(entry.is_lock_applying)
-        self.assertIsNotNone(entry.clash_break_free_force)
-        self.assertGreater(entry.clash_break_free_force, 0)
 
     def test_sustained_attack_entry_flag(self) -> None:
         """Sustained attack entry has is_sustained_attack=True and duration set."""

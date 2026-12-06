@@ -548,9 +548,9 @@ class BreakFreeFlowTests(TestCase):
         self.assertIsNotNone(clash, "A LOCK/ESCAPING Clash should have been formed in round 1.")
         self.assertEqual(len(result_r1.clash_outcomes), 1)
 
-        # ESCAPING: starts at 0; NPC pushes UP, PC pushes DOWN; PC wins at <=0.
-        # threshold = clash_break_free_force = 5 (from npc_lock_applying_entry).
-        self.assertEqual(clash.pc_win_threshold, 5)
+        # ESCAPING: starts at 0; the PC's rolls push it UP to the threshold (the scaffold
+        # default, 10), the same meter a hold reads.
+        self.assertEqual(clash.pc_win_threshold, 10)
 
         # ------------------------------------------------------------------ #
         # Subsequent rounds: PC declares escape contributions.               #
@@ -571,7 +571,6 @@ class BreakFreeFlowTests(TestCase):
             entry = ThreatPoolEntryFactory(
                 pool=self.content.threat_pool,
                 base_damage=0,
-                clash_npc_pressure=1,
             )
             _npc_action_for_entry(self.boss, entry, round_number=rn, targets=[self.participant])
 

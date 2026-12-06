@@ -153,8 +153,6 @@ class DetectClashOpportunitiesTests(TestCase):
         npc_entry = ThreatPoolEntryFactory(
             pool=opponent.threat_pool,
             is_lock_applying=True,
-            clash_break_free_force=12,
-            clash_npc_pressure=4,
             clash_resolution_pool=pool,
         )
         self._npc_action(opponent=opponent, threat_entry=npc_entry, targets=[participant])
@@ -165,7 +163,7 @@ class DetectClashOpportunitiesTests(TestCase):
         clash = clashes[0]
         self.assertEqual(clash.flavor, ClashFlavor.LOCK)
         self.assertEqual(clash.lock_pc_role, LockPcRole.ESCAPING)
-        self.assertEqual(clash.pc_win_threshold, 12)
+        self.assertEqual(clash.pc_win_threshold, 10)  # the scaffold default
         self.assertEqual(clash.progress, 0)
         self.assertEqual(clash.resolution_consequence_pool, pool)
         self.assertEqual(clash.initiator, participant.character_sheet)
@@ -184,7 +182,6 @@ class DetectClashOpportunitiesTests(TestCase):
             pool=opponent.threat_pool,
             is_sustained_attack=True,
             sustained_duration_rounds=3,
-            clash_npc_pressure=4,
             clash_resolution_pool=pool,
         )
         self._npc_action(opponent=opponent, threat_entry=npc_entry, round_number=2)
@@ -232,7 +229,6 @@ class DetectClashOpportunitiesTests(TestCase):
             pool=opponent.threat_pool,
             is_sustained_attack=True,
             sustained_duration_rounds=3,
-            clash_npc_pressure=4,
             clash_resolution_pool=pool,
         )
         self._npc_action(
@@ -244,8 +240,8 @@ class DetectClashOpportunitiesTests(TestCase):
         self.assertEqual(len(clashes), 1)
         clash = clashes[0]
         self.assertEqual(clash.rampart_id, rampart.pk)
-        self.assertEqual(clash.progress, 17)  # rampart.integrity, not pc_win_threshold(12)
-        self.assertEqual(clash.pc_win_threshold, 12)  # duration(3) * pressure(4), unchanged
+        self.assertEqual(clash.progress, 17)  # rampart.integrity, not pc_win_threshold(30)
+        self.assertEqual(clash.pc_win_threshold, 30)  # duration(3) * the scaffold default(10)
 
     def test_break_from_opponent_barrier(self):
         """Opponent with barrier_strength set → one BREAK formed."""

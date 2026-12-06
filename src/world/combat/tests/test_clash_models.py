@@ -554,30 +554,11 @@ class ThreatPoolEntryClashValidationTests(TestCase):
 
         self.pool = ThreatPoolFactory()
 
-    # (a) is_lock_applying=True without clash_break_free_force fails full_clean().
-    def test_lock_applying_without_break_free_force_fails(self) -> None:
-        from django.core.exceptions import ValidationError
-
+    # (b) is_lock_applying=True needs no break-free force: the clash reads none (#5424).
+    def test_lock_applying_passes(self) -> None:
         from world.combat.factories import ThreatPoolEntryFactory
 
-        entry = ThreatPoolEntryFactory.build(
-            pool=self.pool,
-            is_lock_applying=True,
-            clash_break_free_force=None,
-        )
-        with self.assertRaises(ValidationError) as ctx:
-            entry.full_clean()
-        self.assertIn("clash_break_free_force", ctx.exception.message_dict)
-
-    # (b) is_lock_applying=True with clash_break_free_force set passes full_clean().
-    def test_lock_applying_with_break_free_force_passes(self) -> None:
-        from world.combat.factories import ThreatPoolEntryFactory
-
-        entry = ThreatPoolEntryFactory.build(
-            pool=self.pool,
-            is_lock_applying=True,
-            clash_break_free_force=8,
-        )
+        entry = ThreatPoolEntryFactory.build(pool=self.pool, is_lock_applying=True)
         entry.full_clean()
 
     # (c) is_sustained_attack=True without sustained_duration_rounds fails full_clean().

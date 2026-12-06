@@ -1,5 +1,4 @@
-"""Tests for npc_round_contribution, aggregate_clash_round, and
-check_clash_threshold."""
+"""Tests for aggregate_clash_round and check_clash_threshold."""
 
 from django.test import TestCase
 
@@ -7,15 +6,13 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.clash import (
     aggregate_clash_round,
     check_clash_threshold,
-    npc_round_contribution,
 )
-from world.combat.constants import ClashActionSlot, ClashFlavor, ClashResolution, LockPcRole
+from world.combat.constants import ClashActionSlot, ClashResolution, LockPcRole
 from world.combat.factories import (
     BreakClashFactory,
     ClashConfigFactory,
     ClashFactory,
     LockClashFactory,
-    ThreatPoolEntryFactory,
     WardClashFactory,
 )
 from world.combat.models import ClashContribution, ClashRound
@@ -31,52 +28,6 @@ from world.magic.types.power_ledger import PowerLedger, PowerLedgerEntry
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import InteractionFactory
 from world.traits.factories import CheckOutcomeFactory
-
-
-class NpcRoundContributionTests(TestCase):
-    """Unit tests for npc_round_contribution — one test per flavor branch."""
-
-    def test_break_returns_zero(self) -> None:
-        """BREAK clash always returns 0, regardless of triggering_threat_entry."""
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=9)
-        clash = BreakClashFactory(triggering_threat_entry=entry)
-        result = npc_round_contribution(clash=clash, round_number=1)
-        self.assertEqual(result, 0)
-
-    def test_no_triggering_entry_returns_zero(self) -> None:
-        """Non-BREAK clash with triggering_threat_entry=None returns 0 (defensive guard)."""
-        clash = ClashFactory(triggering_threat_entry=None)
-        self.assertEqual(clash.flavor, ClashFlavor.CLASH)
-        result = npc_round_contribution(clash=clash, round_number=1)
-        self.assertEqual(result, 0)
-
-    def test_clash_uses_entry_pressure(self) -> None:
-        """CLASH flavor returns triggering_threat_entry.clash_npc_pressure."""
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=8)
-        clash = ClashFactory(triggering_threat_entry=entry)
-        result = npc_round_contribution(clash=clash, round_number=1)
-        self.assertEqual(result, 8)
-
-    def test_ward_uses_entry_pressure(self) -> None:
-        """WARD flavor returns triggering_threat_entry.clash_npc_pressure."""
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=5)
-        clash = WardClashFactory(triggering_threat_entry=entry)
-        result = npc_round_contribution(clash=clash, round_number=1)
-        self.assertEqual(result, 5)
-
-    def test_lock_sustaining_uses_break_free_force(self) -> None:
-        """LOCK / SUSTAINING: PC holds the lock, NPC breaks free — uses clash_break_free_force."""
-        entry = ThreatPoolEntryFactory(clash_break_free_force=4)
-        clash = LockClashFactory(lock_pc_role=LockPcRole.SUSTAINING, triggering_threat_entry=entry)
-        result = npc_round_contribution(clash=clash, round_number=1)
-        self.assertEqual(result, 4)
-
-    def test_lock_escaping_uses_npc_pressure(self) -> None:
-        """LOCK / ESCAPING (PC escapes lock, NPC maintains it): uses clash_npc_pressure."""
-        entry = ThreatPoolEntryFactory(clash_npc_pressure=6)
-        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, triggering_threat_entry=entry)
-        result = npc_round_contribution(clash=clash, round_number=1)
-        self.assertEqual(result, 6)
 
 
 class AggregateClashRoundTests(TestCase):
@@ -116,71 +67,61 @@ class AggregateClashRoundTests(TestCase):
     # Sign-convention tests (one per flavor / sub-case)
     # -------------------------------------------------------------------------
 
-    def test_clash_meter_pc_pushes_positive_npc_negative(self) -> None:
-        """CLASH: progress_after = clash.progress + pc_delta_sum - npc_delta."""
+    def test_clash_meter_moves_by_the_pc_contributions(self) -> None:
+        """CLASH: progress_after = clash.progress + pc_delta_sum; the NPC pushes nothing."""
         clash = ClashFactory(progress=10)
         contributions = [self._make_contribution(progress_delta=5)]
         result = aggregate_clash_round(
             clash=clash,
             round_number=1,
             pc_contributions=contributions,
-            npc_delta=3,
         )
-        # 10 + 5 - 3 = 12
-        self.assertEqual(result.progress_after, 12)
+        self.assertEqual(result.progress_after, 15)
         self.assertEqual(result.pc_delta_sum, 5)
-        self.assertEqual(result.npc_delta, 3)
+        self.assertEqual(result.npc_delta, 0)
 
-    def test_lock_sustaining_pc_pushes_up_npc_down(self) -> None:
-        """LOCK/SUSTAINING: progress_after = clash.progress + pc_delta_sum - npc_delta."""
+    def test_lock_sustaining_pc_pushes_up(self) -> None:
+        """LOCK/SUSTAINING: progress_after = clash.progress + pc_delta_sum."""
         clash = LockClashFactory(lock_pc_role=LockPcRole.SUSTAINING, progress=0)
         contributions = [self._make_contribution(progress_delta=4)]
         result = aggregate_clash_round(
             clash=clash,
             round_number=1,
             pc_contributions=contributions,
-            npc_delta=1,
         )
-        # 0 + 4 - 1 = 3
-        self.assertEqual(result.progress_after, 3)
+        self.assertEqual(result.progress_after, 4)
 
-    def test_lock_escaping_pc_pushes_down_npc_up(self) -> None:
-        """LOCK/ESCAPING: progress_after = clash.progress - pc_delta_sum + npc_delta."""
-        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, progress=10)
+    def test_lock_escaping_pc_pushes_up_like_a_hold(self) -> None:
+        """LOCK/ESCAPING builds the meter up like a hold: progress_after = progress + delta."""
+        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, progress=2)
         contributions = [self._make_contribution(progress_delta=4)]
         result = aggregate_clash_round(
             clash=clash,
             round_number=1,
             pc_contributions=contributions,
-            npc_delta=1,
         )
-        # 10 - 4 + 1 = 7
-        self.assertEqual(result.progress_after, 7)
+        self.assertEqual(result.progress_after, 6)
 
-    def test_ward_pc_strengthens_npc_drains(self) -> None:
-        """WARD: progress_after = clash.progress + pc_delta_sum - npc_delta."""
+    def test_ward_pc_strengthens(self) -> None:
+        """WARD: progress_after = clash.progress + pc_delta_sum."""
         clash = WardClashFactory(progress=5)
         contributions = [self._make_contribution(progress_delta=2)]
         result = aggregate_clash_round(
             clash=clash,
             round_number=1,
             pc_contributions=contributions,
-            npc_delta=3,
         )
-        # 5 + 2 - 3 = 4
-        self.assertEqual(result.progress_after, 4)
+        self.assertEqual(result.progress_after, 7)
 
-    def test_break_npc_delta_is_zero(self) -> None:
-        """BREAK: npc_delta is always 0; progress_after = clash.progress + pc_delta_sum."""
+    def test_break_pc_pushes_up(self) -> None:
+        """BREAK: progress_after = clash.progress + pc_delta_sum."""
         clash = BreakClashFactory(progress=0)
         contributions = [self._make_contribution(progress_delta=3)]
         result = aggregate_clash_round(
             clash=clash,
             round_number=1,
             pc_contributions=contributions,
-            npc_delta=0,
         )
-        # 0 + 3 - 0 = 3
         self.assertEqual(result.progress_after, 3)
 
     # -------------------------------------------------------------------------
@@ -198,7 +139,6 @@ class AggregateClashRoundTests(TestCase):
             clash=clash,
             round_number=1,
             pc_contributions=contributions,
-            npc_delta=1,
         )
 
         # One ClashRound row.
@@ -207,8 +147,8 @@ class AggregateClashRoundTests(TestCase):
         self.assertEqual(db_round.clash_id, clash.pk)
         self.assertEqual(db_round.round_number, 1)
         self.assertEqual(db_round.pc_progress_delta, 5)  # 3 + 2
-        self.assertEqual(db_round.npc_progress_delta, 1)
-        self.assertEqual(db_round.progress_after, 4)  # 0 + 5 - 1
+        self.assertEqual(db_round.npc_progress_delta, 0)
+        self.assertEqual(db_round.progress_after, 5)  # 0 + 5
 
         # Two ClashContribution rows.
         self.assertEqual(len(result.contributions), 2)
@@ -235,22 +175,19 @@ class AggregateClashRoundTests(TestCase):
             clash=clash,
             round_number=1,
             pc_contributions=contributions,
-            npc_delta=2,
         )
         clash.refresh_from_db()
-        self.assertEqual(clash.progress, 5)  # 0 + 7 - 2
+        self.assertEqual(clash.progress, 7)
 
-    def test_empty_contributions_only_npc_moves_meter(self) -> None:
-        """Empty PC contributions, npc_delta=5, CLASH → progress_after = clash.progress - 5."""
+    def test_empty_contributions_leave_the_meter(self) -> None:
+        """Empty PC contributions leave the meter where it was: the NPC pushes nothing."""
         clash = ClashFactory(progress=10)
         result = aggregate_clash_round(
             clash=clash,
             round_number=1,
             pc_contributions=[],
-            npc_delta=5,
         )
-        # 10 + 0 - 5 = 5
-        self.assertEqual(result.progress_after, 5)
+        self.assertEqual(result.progress_after, 10)
         self.assertEqual(result.pc_delta_sum, 0)
 
         # One ClashRound row written.
@@ -285,7 +222,6 @@ class AggregateClashRoundTests(TestCase):
             clash=clash,
             round_number=1,
             pc_contributions=[contrib],
-            npc_delta=0,
         )
         row = ClashContribution.objects.get(clash_round=result.clash_round)
         self.assertEqual(row.interaction_id, interaction.id)
@@ -330,7 +266,6 @@ class AggregateClashRoundTests(TestCase):
             clash=clash,
             round_number=1,
             pc_contributions=[contrib],
-            npc_delta=0,
         )
         self.assertTrue(
             InteractionPowerLedgerEntry.objects.filter(interaction=interaction).exists()
@@ -359,7 +294,6 @@ class AggregateClashRoundTests(TestCase):
             clash=clash,
             round_number=1,
             pc_contributions=[contrib],
-            npc_delta=0,
         )
         row = ClashContribution.objects.get(clash_round=result.clash_round)
         self.assertIsNone(row.interaction_id)
@@ -487,35 +421,20 @@ class CheckClashThresholdTests(TestCase):
         result = check_clash_threshold(clash=clash, round_number=1, config=config)
         self.assertEqual(result, ClashResolution.NPC_MARGINAL)
 
-    def test_lock_escaping_pc_decisive(self) -> None:
-        """LOCK/ESCAPING: progress <= -decisive_overshoot → PC_DECISIVE (escaped decisively)."""
+    def test_lock_escaping_reads_like_a_hold(self) -> None:
+        """LOCK/ESCAPING reads the same meter as a hold: the threshold frees the PC, 0 loses."""
         config = ClashConfigFactory(decisive_overshoot=3, max_round_cap=12)
-        # progress=-3 → overshoot = -(-3) = 3 >= 3 → PC_DECISIVE
-        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, progress=-3, pc_win_threshold=10)
-        result = check_clash_threshold(clash=clash, round_number=1, config=config)
-        self.assertEqual(result, ClashResolution.PC_DECISIVE)
-
-    def test_lock_escaping_pc_marginal(self) -> None:
-        """LOCK/ESCAPING: progress == 0 → PC_MARGINAL (barely escaped)."""
-        config = ClashConfigFactory(decisive_overshoot=3, max_round_cap=12)
-        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, progress=0, pc_win_threshold=10)
-        result = check_clash_threshold(clash=clash, round_number=1, config=config)
-        self.assertEqual(result, ClashResolution.PC_MARGINAL)
-
-    def test_lock_escaping_npc_wins_decisive(self) -> None:
-        """LOCK/ESCAPING: progress >= threshold + decisive_overshoot → NPC_DECISIVE."""
-        config = ClashConfigFactory(decisive_overshoot=3, max_round_cap=12)
-        # progress=13, threshold=10 → overshoot=3 >= 3 → NPC_DECISIVE
-        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, progress=13, pc_win_threshold=10)
-        result = check_clash_threshold(clash=clash, round_number=1, config=config)
-        self.assertEqual(result, ClashResolution.NPC_DECISIVE)
-
-    def test_lock_escaping_npc_wins_marginal(self) -> None:
-        """LOCK/ESCAPING: progress == threshold → NPC_MARGINAL (lock hardened marginally)."""
-        config = ClashConfigFactory(decisive_overshoot=3, max_round_cap=12)
-        clash = LockClashFactory(lock_pc_role=LockPcRole.ESCAPING, progress=10, pc_win_threshold=10)
-        result = check_clash_threshold(clash=clash, round_number=1, config=config)
-        self.assertEqual(result, ClashResolution.NPC_MARGINAL)
+        for progress, expected in (
+            (13, ClashResolution.PC_DECISIVE),
+            (10, ClashResolution.PC_MARGINAL),
+            (0, ClashResolution.NPC_MARGINAL),
+            (-3, ClashResolution.NPC_DECISIVE),
+        ):
+            clash = LockClashFactory(
+                lock_pc_role=LockPcRole.ESCAPING, progress=progress, pc_win_threshold=10
+            )
+            result = check_clash_threshold(clash=clash, round_number=1, config=config)
+            self.assertEqual(result, expected, f"progress {progress}")
 
     def test_lock_ongoing(self) -> None:
         """LOCK (either role): progress within bounds → None (ongoing)."""

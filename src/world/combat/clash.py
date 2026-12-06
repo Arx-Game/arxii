@@ -12,8 +12,9 @@ Current scope (Tasks 2.1–5.1):
     and ``ClashConfig.botch_backfire_fraction``.
   - ``commit_to_clash``: routes a PC's per-round clash contribution through
     the ``use_technique`` magic pipeline and returns a ``ClashContributionResult``.
-  - ``npc_round_contribution``: returns the NPC's per-round progress contribution.
-  - ``aggregate_clash_round``: aggregates PC contributions and the NPC delta into
+  - ``clash_difficulty``: the NPC's side of a clash, the difficulty a PC's roll is made
+    against (#5424). Nothing pushes the meter for the NPC.
+  - ``aggregate_clash_round``: aggregates PC contributions into
     a ``ClashRound`` row, writes per-PC ``ClashContribution`` audit rows, and
     updates ``clash.progress`` per the flavor's sign convention.
   - ``fire_clash_per_round``: fires the per-round consequence pool, keyed on the
@@ -31,11 +32,15 @@ Current scope (Tasks 2.1–5.1):
 from __future__ import annotations
 
 from dataclasses import replace
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL
+from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierLane, ModifierSize
+from world.checks.exceptions import ModifierConfigError
+from world.checks.levels import level_share, levels_to_points
+from world.checks.modifier_values import load_value_table
 from world.combat.constants import (
     ClashFlavor,
     ClashResolution,
@@ -61,11 +66,12 @@ if TYPE_CHECKING:
 
     from world.areas.positioning.models import Rampart
     from world.character_sheets.models import CharacterSheet
-    from world.checks.models import Consequence
-    from world.checks.types import ModifierBreakdown, ModifierContribution
+    from world.checks.models import CheckType, Consequence
+    from world.checks.types import ExtraTraitTerm, ModifierBreakdown, ModifierContribution
     from world.combat.models import (
         Clash,
         CombatEncounter,
+        CombatOpponent,
         CombatOpponentAction,
         CombatParticipant,
         CombatRoundAction,
@@ -200,6 +206,117 @@ def _award_clash_contribution(  # noqa: PLR0913 - the clash, who, the roll's out
     )
 
 
+#: What each hold a PC keeps beyond the one she is rolling for adds to the difficulty of keeping
+#: them all, as a share of the held opponent's level (a placeholder size, #5424).
+EXTRA_HOLD_SIZE: int = ModifierSize.MODERATE
+
+#: What each step of effort adds to a clash roll, as a share of the roller's level, and, as
+#: the same fraction of the cast's price, to its anima cost (a placeholder size, #5424).
+EFFORT_STEP_SIZE: int = ModifierSize.MODERATE
+
+
+def _opponent_level(opponent: CombatOpponent) -> int:
+    return max(1, opponent.level)
+
+
+def _tier_difficulty_points(opponent: CombatOpponent) -> int:
+    """The points the opponent's tier adds to a roll against it: the tier's offset levels at its
+    own level's width. The offset is the one the opponent's toughness reads, so a boss is as
+    hard to hold, break or out-push as it is to hurt (#5424). 0 where the lane has no width."""
+    from world.combat.services.damage_level import OPPONENT_TIER_TOUGHNESS_LEVELS  # noqa: PLC0415
+
+    levels = OPPONENT_TIER_TOUGHNESS_LEVELS.get(opponent.tier, Decimal(0))
+    try:
+        return levels_to_points(levels, holder_level=_opponent_level(opponent))
+    except ModifierConfigError:
+        return 0
+
+
+def _extra_hold_difficulty_points(
+    clash: Clash, opponent: CombatOpponent, holder: CharacterSheet
+) -> int:
+    """What the holds ``holder`` keeps on ``opponent`` besides this one add to the difficulty of
+    keeping this one: ``EXTRA_HOLD_SIZE`` of the opponent's level for each. Only a hold the PC
+    keeps (a LOCK clash she sustains) is rolled this way."""
+    if clash.flavor != ClashFlavor.LOCK or clash.lock_pc_role != LockPcRole.SUSTAINING:
+        return 0
+    from world.covenants.perks.evaluators import holds_on_opponent  # noqa: PLC0415
+
+    others = holds_on_opponent(clash.encounter, opponent, except_clash=clash)[holder.pk]
+    if not others:
+        return 0
+    level = _opponent_level(opponent)
+    try:
+        share = level_share(EXTRA_HOLD_SIZE, modifier_level=level, holder_level=level)
+        return levels_to_points(share * others, holder_level=level)
+    except ModifierConfigError:
+        return 0
+
+
+def clash_difficulty(clash: Clash, *, check_type: CheckType, holder: CharacterSheet) -> int:
+    """The difficulty a PC's roll in ``clash`` is made against, in points (#5424).
+
+    The NPC's side of every kind of clash: its level's strength (``level_opposition``, which
+    also reads the check's match to the NPC's nature and its conditions, a morale or low-health
+    condition among them), plus its tier's offset, plus the holds ``holder`` keeps besides this
+    one. Nothing is added to the meter for the NPC; a roll that fails against this difficulty is
+    how the NPC wins ground. 0 with no opponent.
+    """
+    from world.checks.services import level_opposition  # noqa: PLC0415
+
+    opponent = clash.npc_opponent
+    if opponent is None:
+        return 0
+    return (
+        level_opposition(check_type, level=opponent.level, character=opponent.objectdb)
+        + _tier_difficulty_points(opponent)
+        + _extra_hold_difficulty_points(clash, opponent, holder)
+    )
+
+
+def _effort_share(effort_level: int) -> Decimal:
+    """The levels ``effort_level`` steps of effort are worth: ``EFFORT_STEP_SIZE`` of a level
+    each. 0 where the check lane has no size row."""
+    if effort_level <= 0:
+        return Decimal(0)
+    fraction = load_value_table(ModifierLane.CHECK).fractions.get(EFFORT_STEP_SIZE)
+    return Decimal(0) if fraction is None else fraction * effort_level
+
+
+def effort_roll_points(sheet: CharacterSheet, effort_level: int) -> int:
+    """The points ``effort_level`` steps of effort add to a clash roll, at the roller's level."""
+    from world.mechanics.level_terms import holder_level_of  # noqa: PLC0415
+
+    share = _effort_share(effort_level)
+    if not share:
+        return 0
+    try:
+        return levels_to_points(share, holder_level=holder_level_of(sheet))
+    except ModifierConfigError:
+        return 0
+
+
+def effort_cost_multiplier(effort_level: int) -> Decimal:
+    """What a clash cast's anima cost is multiplied by for ``effort_level`` steps of effort:
+    one, plus the same share of a level the steps add to the roll."""
+    return Decimal(1) + _effort_share(effort_level)
+
+
+def _style_roll_traits(
+    sheet: CharacterSheet, check_type: CheckType, counted: tuple[ExtraTraitTerm, ...]
+) -> tuple[ExtraTraitTerm, ...]:
+    """The skill terms of a clash roll: the cast's own, plus the combat style's skill while it
+    counts (#5424: the style skill adds to every combat check made in the style)."""
+    from world.combat.services.equipment.equipped_weapon import (  # noqa: PLC0415
+        _equipped_weapon_archetype,
+    )
+    from world.covenants.style_fit import style_fit_for_attack  # noqa: PLC0415
+
+    character = sheet.character
+    fit = style_fit_for_attack(character, _equipped_weapon_archetype(character))
+    return (*counted, *fit.extra_traits(check_type, counted=counted))
+
+
 def commit_to_clash(  # noqa: PLR0913, PLR0915
     *,
     character_sheet: CharacterSheet,
@@ -208,6 +325,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     action_slot: str,
     config_clash: ClashConfig,
     targets: list | None = None,
+    effort_level: int = 0,
 ) -> ClashContributionResult:
     """Run a PC's per-round clash contribution through the cast pipeline.
 
@@ -228,6 +346,8 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
             the round aggregator.
         config_clash: Clash tuning knobs for ``outcome_to_delta``.
         targets: Optional explicit targets forwarded to the magic pipeline.
+        effort_level: Steps of effort the PC puts in (#5424). Each adds ``EFFORT_STEP_SIZE`` of
+            a level to the roll and the same share to the cast's anima cost.
 
     Returns:
         A frozen ``ClashContributionResult`` with the check outcome, progress
@@ -292,6 +412,11 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     #     The summed .extra_modifiers_total reaches perform_check as extra_modifiers.
     #     Gathered inside resolve_fn, after use_technique's focus check against carried
     #     drift (#4732), so a conflict that check applies reaches this same roll.
+    #     The roll's skills are the cast's plus the combat style's, while it counts, and the
+    #     roll is made against the NPC's side of the clash (``clash_difficulty``, #5424).
+    roll_traits = _style_roll_traits(character_sheet, check_type, cast_check.extra_traits)
+    difficulty = clash_difficulty(clash, check_type=check_type, holder=character_sheet)
+    effort_points = effort_roll_points(character_sheet, effort_level)
     extra_contributions: list[ModifierContribution] = []
 
     # Bond combat bonus (#2021): relationship co-combatant passive.
@@ -347,15 +472,15 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
             check_type,
             scene=clash.encounter.scene,
             extra_contributions=contributions,
-            extra_traits=cast_check.extra_traits,
+            extra_traits=roll_traits,
         )
         result = perform_check(
             objectdb,
             check_type,
-            target_difficulty=0,
-            extra_modifiers=breakdown.extra_modifiers_total + extra_modifiers,
+            target_difficulty=difficulty,
+            extra_modifiers=breakdown.extra_modifiers_total + extra_modifiers + effort_points,
             situation_ctx=check_situation_ctx,
-            extra_traits=cast_check.extra_traits,
+            extra_traits=roll_traits,
         )
         # Spent here: use_technique may stop before calling this closure.
         spend_contributing_conditions(breakdown)
@@ -504,57 +629,6 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     )
 
 
-def npc_round_contribution(*, clash: Clash, round_number: int) -> int:  # noqa: ARG001
-    """The NPC's per-round contribution to a Clash's meter, in progress units.
-
-    Per-flavor behavior:
-      - BREAK → always 0 (the boss contributes nothing structurally; PCs grind
-        through the barrier on their own).
-      - WARD → the sustained attack's per-round pressure
-        (``triggering_threat_entry.clash_npc_pressure``).
-      - CLASH → the big-attack entry's ``clash_npc_pressure``.
-        TODO (Phase 5 / boss tuning): add a boss-phase modifier when
-        ``clash.npc_opponent.current_phase`` has a clash-relevant
-        BossPhase field. BossPhase has no such field in v1, so the base
-        pressure is used unmodified.
-        Variance: ``_resolve_npc_action`` in services.py applies no variance
-        to NPC base_damage — it uses the authored value directly.  This
-        function mirrors that convention: no variance in v1. The function
-        is fully deterministic and pure.
-        TODO (tuning): add a small variance roll here if playtesting shows
-        the meter feels too mechanical.
-      - LOCK / SUSTAINING → the NPC is trying to break free of the lock;
-        returns ``triggering_threat_entry.clash_break_free_force``.
-      - LOCK / ESCAPING → the NPC is maintaining the lock against the PC's
-        escape attempt; returns ``triggering_threat_entry.clash_npc_pressure``.
-
-    Returns 0 when no ``triggering_threat_entry`` is set or its relevant field
-    is null.  Phase 5 (opportunity detection) is responsible for setting the
-    entry at clash creation; this function degrades cleanly when it isn't set.
-
-    Pure read — no DB writes, no mutation of inputs.
-    """
-    if clash.flavor == ClashFlavor.BREAK:
-        return 0
-
-    entry = clash.triggering_threat_entry
-    if entry is None:
-        return 0
-
-    if clash.flavor == ClashFlavor.WARD:
-        return entry.clash_npc_pressure or 0
-
-    if clash.flavor == ClashFlavor.CLASH:
-        return entry.clash_npc_pressure or 0
-
-    # LOCK flavor — branch on the PC's role in the contest.
-    if clash.lock_pc_role == LockPcRole.SUSTAINING:
-        # PC is holding the lock; NPC is trying to break free.
-        return entry.clash_break_free_force or 0
-    # LockPcRole.ESCAPING: PC is escaping; NPC is maintaining the lock.
-    return entry.clash_npc_pressure or 0
-
-
 def _technique_effect_property_ids(technique: Technique) -> frozenset[int]:
     """The effect Property pks a Technique carries: its ticked marks and its gift's substance.
 
@@ -611,33 +685,23 @@ def aggregate_clash_round(
     clash: Clash,
     round_number: int,
     pc_contributions: list[ClashContributionResult],
-    npc_delta: int,
 ) -> ClashRoundResult:
-    """Aggregate per-round PC contributions and the NPC delta into a ClashRound.
+    """Aggregate per-round PC contributions into a ClashRound.
 
     Writes one ``ClashRound`` row and one ``ClashContribution`` row per PC
-    contribution.  Updates ``clash.progress`` according to the flavor's sign
-    convention.  The whole operation is atomic: if any DB write fails, none persist.
+    contribution.  Updates ``clash.progress`` by the PCs' summed contributions.  The whole
+    operation is atomic: if any DB write fails, none persist.
 
-    Sign convention by flavor:
-
-    - ``CLASH``: PCs push positive, NPC pushes against.
-      ``progress_after = clash.progress + pc_delta_sum - npc_delta``
-    - ``LOCK / SUSTAINING`` (Suppress — PCs hold, NPC breaks):
-      ``progress_after = clash.progress + pc_delta_sum - npc_delta``
-    - ``LOCK / ESCAPING`` (Break Free — PCs escape, NPC holds):
-      ``progress_after = clash.progress - pc_delta_sum + npc_delta``
-    - ``WARD``: PCs strengthen, NPC drains.
-      ``progress_after = clash.progress + pc_delta_sum - npc_delta``
-    - ``BREAK``: PC-only push; ``npc_delta`` is always 0.
-      ``progress_after = clash.progress + pc_delta_sum - npc_delta``
+    The NPC pushes nothing (#5424): its side of a clash is the difficulty each PC's roll is made
+    against (``clash_difficulty``), so the meter moves only by what the rolls came to, up on a
+    success and, where ``ClashConfig`` sets a negative multiplier for a failure or a botch, down.
+    Every flavor follows the one rule: ``progress_after = clash.progress + pc_delta_sum``.
 
     Args:
         clash: The active ``Clash`` instance whose progress meter to update.
         round_number: The round of the Clash being aggregated (1-indexed).
         pc_contributions: List of ``ClashContributionResult`` objects, one per
-            PC that contributed this round.  May be empty (NPC-only push).
-        npc_delta: The NPC's raw per-round push magnitude (non-negative integer).
+            PC that contributed this round.  May be empty.
 
     Returns:
         A frozen ``ClashRoundResult`` with the persisted rows and updated meter value.
@@ -645,22 +709,15 @@ def aggregate_clash_round(
     # 1. Sum all PC contribution deltas.
     pc_delta_sum = sum(c.progress_delta for c in pc_contributions)
 
-    # 2. Apply the flavor's sign convention to compute progress_after.
-    if clash.flavor == ClashFlavor.LOCK and clash.lock_pc_role == LockPcRole.ESCAPING:
-        # LOCK / ESCAPING: PCs push to escape (reduces progress toward NPC win);
-        # NPC maintains the lock (increases progress back toward NPC win).
-        progress_after = clash.progress - pc_delta_sum + npc_delta
-    else:
-        # CLASH, LOCK/SUSTAINING, WARD, BREAK — all follow the same convention:
-        # PCs push positive, NPC pushes against.
-        progress_after = clash.progress + pc_delta_sum - npc_delta
+    # 2. The meter moves by what the PCs' rolls came to.
+    progress_after = clash.progress + pc_delta_sum
 
     # 3. Write the ClashRound row.
     clash_round = ClashRound.objects.create(
         clash=clash,
         round_number=round_number,
         pc_progress_delta=pc_delta_sum,
-        npc_progress_delta=npc_delta,
+        npc_progress_delta=0,
         progress_after=progress_after,
     )
 
@@ -716,7 +773,7 @@ def aggregate_clash_round(
         clash_round=clash_round,
         contributions=contribution_rows,
         pc_delta_sum=pc_delta_sum,
-        npc_delta=npc_delta,
+        npc_delta=0,
         progress_after=progress_after,
     )
 
@@ -742,13 +799,11 @@ def check_clash_threshold(
     - ``round_number > config.max_round_cap`` → ``MUTUAL``.
     - Otherwise → ``None`` (ongoing).
 
-    **LOCK** (meter 0 to ``pc_win_threshold``):
-    - SUSTAINING (PC holds): ``progress >= pc_win_threshold`` → PC wins;
-      ``progress <= 0`` → NPC wins. Overshoot from the crossed boundary
-      decides decisive/marginal.
-    - ESCAPING (PC escapes): ``progress <= 0`` → PC wins (escaped);
-      ``progress >= pc_win_threshold`` → NPC wins (lock hardened). Overshoot
-      from the crossed boundary decides decisive/marginal.
+    **LOCK** (meter 0 to ``pc_win_threshold``; the same meter whether the PC holds the NPC
+    or works free of it, #5424):
+    - ``progress >= pc_win_threshold`` → PC wins (the hold is kept, or the PC is free);
+      ``progress <= 0`` → NPC wins (the hold is lost, or the PC stays held). Overshoot from
+      the crossed boundary decides decisive/marginal.
     - Otherwise → ``None`` (ongoing).
 
     **WARD** (meter is ward integrity; PCs strengthen, NPC drains):
@@ -822,12 +877,11 @@ def _check_clash_flavor(
     return None
 
 
-def _check_lock_sustaining(*, clash: Clash, config: ClashConfig) -> ClashResolution | None:
-    """LOCK/SUSTAINING sub-branch: PC holds the lock; winning = sustaining to threshold.
+def _check_lock_flavor(*, clash: Clash, config: ClashConfig) -> ClashResolution | None:
+    """Threshold detection for LOCK-flavor clashes, for either role of the PC.
 
-    PC wins when progress reaches or exceeds ``pc_win_threshold``.
-    NPC wins when progress drops to 0 or below (lock broken / released).
-    Overshoot from the crossed boundary decides decisive vs marginal.
+    PC wins when progress reaches or exceeds ``pc_win_threshold``. The NPC wins when progress
+    drops to 0 or below. Overshoot from the crossed boundary decides decisive vs marginal.
     """
     if clash.progress >= clash.pc_win_threshold:
         overshoot = clash.progress - clash.pc_win_threshold
@@ -840,34 +894,6 @@ def _check_lock_sustaining(*, clash: Clash, config: ClashConfig) -> ClashResolut
             overshoot, ClashResolution.NPC_DECISIVE, ClashResolution.NPC_MARGINAL, config
         )
     return None
-
-
-def _check_lock_escaping(*, clash: Clash, config: ClashConfig) -> ClashResolution | None:
-    """LOCK/ESCAPING sub-branch: PC escapes; winning = progress dropping to 0 or below.
-
-    PC wins when progress drops to or below 0 (escaped).
-    NPC wins when progress reaches ``pc_win_threshold`` (lock fully hardened).
-    Overshoot from the crossed boundary decides decisive vs marginal.
-    """
-    if clash.progress <= 0:
-        overshoot = -clash.progress
-        return _tier_from_overshoot(
-            overshoot, ClashResolution.PC_DECISIVE, ClashResolution.PC_MARGINAL, config
-        )
-    if clash.progress >= clash.pc_win_threshold:
-        overshoot = clash.progress - clash.pc_win_threshold
-        return _tier_from_overshoot(
-            overshoot, ClashResolution.NPC_DECISIVE, ClashResolution.NPC_MARGINAL, config
-        )
-    return None
-
-
-def _check_lock_flavor(*, clash: Clash, config: ClashConfig) -> ClashResolution | None:
-    """Threshold detection for LOCK-flavor clashes."""
-    if clash.lock_pc_role == LockPcRole.SUSTAINING:
-        return _check_lock_sustaining(clash=clash, config=config)
-    # LockPcRole.ESCAPING
-    return _check_lock_escaping(clash=clash, config=config)
 
 
 def _check_ward_flavor(*, clash: Clash, round_number: int) -> ClashResolution | None:
@@ -1392,9 +1418,8 @@ def _detect_lock_sustaining(*, encounter: CombatEncounter, round_number: int) ->
     (defaulting to ``_DEFAULT_THRESHOLD`` when null).
 
     ``triggering_threat_entry`` is set to the NPC's round action's threat entry
-    (so ``npc_round_contribution`` can read ``clash_break_free_force``).  When
-    there is no NPC action this round, ``triggering_threat_entry`` is left null
-    (NPC contributes 0 that round).
+    (kept for the clash's narration and pools).  When there is no NPC action this round,
+    ``triggering_threat_entry`` is left null.
 
     Skips silently when the technique's ``clash_resolution_pool`` is None.
 
@@ -1480,11 +1505,10 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
     for each targeted PC participant, form a LOCK/ESCAPING clash.  The PC must
     escape; the NPC maintains the lock.
 
-    ``pc_win_threshold`` comes from the NPC threat entry's
-    ``clash_break_free_force`` (the BREAK-free meter max). The NPC's per-round
-    maintenance pressure is ``clash_npc_pressure``.
+    ``pc_win_threshold`` is the design-scaffold default (``_DEFAULT_THRESHOLD``). The NPC's side
+    is the difficulty the escaping PC rolls against (``clash_difficulty``, #5424), not a push.
 
-    progress starts at 0; PCs must push it back to 0 (ESCAPING sign convention).
+    progress starts at 0 and the PC's rolls build it up to the threshold, as in a hold.
 
     Skips silently when the threat entry has no ``clash_resolution_pool``.
 
@@ -1508,7 +1532,7 @@ def _detect_lock_escaping(*, encounter: CombatEncounter, round_number: int) -> l
         if entry.clash_resolution_pool is None:
             continue
 
-        threshold = entry.clash_break_free_force or _DEFAULT_THRESHOLD
+        threshold = _DEFAULT_THRESHOLD
 
         for participant in npc_action.targets.select_related("character_sheet").all():
             clash = Clash.objects.create(
@@ -1561,7 +1585,7 @@ def _detect_ward(*, encounter: CombatEncounter, round_number: int) -> list[Clash
     UNLESS the target stands at a rampart-covered position (#2209), in which
     case ``clash.rampart`` is set and ``progress`` instead starts at the
     rampart's current ``integrity`` (``pc_win_threshold`` is unchanged either way).
-    ``pc_win_threshold = sustained_duration_rounds * clash_npc_pressure``
+    ``pc_win_threshold = sustained_duration_rounds * _DEFAULT_THRESHOLD``
 
     Skips silently when the threat entry has no ``clash_resolution_pool``.
 
@@ -1597,8 +1621,7 @@ def _detect_ward(*, encounter: CombatEncounter, round_number: int) -> list[Clash
             continue
 
         duration = entry.sustained_duration_rounds or 1
-        pressure = entry.clash_npc_pressure or _DEFAULT_THRESHOLD
-        threshold = duration * pressure
+        threshold = duration * _DEFAULT_THRESHOLD
         ward_ends = round_number + duration
 
         rampart = _rampart_covering_ward_target(npc_action)
@@ -1768,23 +1791,18 @@ def run_clash_round(
             clash=clash,
             action_slot=contrib.action_slot,
             config_clash=config_clash,
+            effort_level=contrib.effort_level,
         )
         contribution_results.append(result)
 
     # -------------------------------------------------------------------------
-    # 2. NPC contribution for this round.
-    # -------------------------------------------------------------------------
-    npc_delta = npc_round_contribution(clash=clash, round_number=round_number)
-
-    # -------------------------------------------------------------------------
-    # 3. Aggregate — writes ClashRound + ClashContribution rows and updates
+    # 2. Aggregate — writes ClashRound + ClashContribution rows and updates
     #    clash.progress. The in-memory instance is kept fully in sync.
     # -------------------------------------------------------------------------
     round_result = aggregate_clash_round(
         clash=clash,
         round_number=round_number,
         pc_contributions=contribution_results,
-        npc_delta=npc_delta,
     )
 
     # -------------------------------------------------------------------------

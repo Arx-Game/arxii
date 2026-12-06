@@ -343,7 +343,6 @@ class ClashContent:
                 "attack_category": ActionCategory.MENTAL,
                 "base_damage": 5,
                 "clash_capable": True,
-                "clash_npc_pressure": 3,
                 "clash_resolution_pool": clash_resolution_pool,
                 "clash_per_round_pool": clash_per_round_pool,
             },
@@ -357,7 +356,6 @@ class ClashContent:
                 "attack_category": ActionCategory.MENTAL,
                 "base_damage": 0,
                 "is_lock_applying": True,
-                "clash_break_free_force": 5,
                 "clash_resolution_pool": lock_resolution_pool,
             },
         )
@@ -371,7 +369,6 @@ class ClashContent:
                 "base_damage": 8,
                 "is_sustained_attack": True,
                 "sustained_duration_rounds": 3,
-                "clash_npc_pressure": 2,
                 "clash_resolution_pool": ward_resolution_pool,
                 "clash_per_round_pool": ward_per_round_pool,
             },

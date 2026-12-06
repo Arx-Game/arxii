@@ -119,6 +119,7 @@ def _resolve_clashes(
                 character_sheet=decl.participant.character_sheet,
                 action_slot=decl.action_slot,
                 technique=decl.technique,
+                effort_level=decl.effort_level,
                 npc_attack_affinity=None,  # ThreatPoolEntry has no affinity field in v1
             )
             for decl in clash_decls

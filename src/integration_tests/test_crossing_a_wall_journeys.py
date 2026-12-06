@@ -19,7 +19,7 @@ A mortal moves one hop a round and only while a round is open (#4607), so Brenna
 the yard takes three rounds.
 
 Expected values are the rows built here: the Rampart's integrity 10, the swing 12, the clash
-pressure 5 against 3 integrity, the Rampart's duration of 1 round, and the challenge name
+botch against 3 integrity, the Rampart's duration of 1 round, and the challenge name
 "Conjured Barrier" the spell wall's gate is minted from (``CONJURED_BARRIER_CHALLENGE_NAME``).
 """
 
@@ -30,6 +30,7 @@ from unittest.mock import MagicMock, patch
 from django.test import override_settings
 
 from actions.constants import ActionBackend
+from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action, get_player_actions
 from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
@@ -62,6 +63,7 @@ from world.combat.factories import (
 )
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.test_helpers import seed_damage_levels
+from world.combat.types import PreparedClashContribution
 from world.conditions.factories import ConditionCapabilityEffectFactory, ConditionTemplateFactory
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition
@@ -92,7 +94,6 @@ from world.vitals.seeds import ensure_foundational_capabilities
 
 RAMPART_INTEGRITY = 10
 BRUTE_SWING = 12
-CLASH_PRESSURE = 5
 CLASH_RAMPART_INTEGRITY = 3
 WALL_RUNNER = 4  # traversal from the Wall-Runner distinction at rank 1
 SURE_GRIP = 2  # traversal from the Sure Grip condition
@@ -388,22 +389,34 @@ class ARampartFalls(_TheYard):
         self.assertEqual(position_of(self.brenna), self.west)
 
     def test_a_ward_clash_that_drains_the_rampart_opens_its_edges(self) -> None:
+        """Brenna defends the Rampart and botches: the ward loses ground, the Rampart falls."""
         rampart = self.stone_rampart(integrity=CLASH_RAMPART_INTEGRITY)
         clash = WardClashFactory(
             encounter=self.encounter,
             progress=rampart.integrity,
             pc_win_threshold=20,
-            triggering_threat_entry=ThreatPoolEntryFactory(clash_npc_pressure=CLASH_PRESSURE),
+            triggering_threat_entry=ThreatPoolEntryFactory(),
             rampart=rampart,
             started_round=1,
         )
-
-        run_clash_round(
-            clash=clash,
-            round_number=2,
-            pc_contributions=[],
-            config_clash=ClashConfigFactory(),
+        technique = TechniqueFactory(
+            intensity=5, control=10, anima_cost=1, action_template=ActionTemplateFactory()
         )
+        contribution = PreparedClashContribution(
+            character_sheet=self.brenna.sheet_data,
+            action_slot="FOCUSED",
+            technique=technique,
+            effort_level=0,
+            npc_attack_affinity=None,
+        )
+
+        with force_check_outcome(CheckOutcome.objects.get(name="Critical Failure")):
+            run_clash_round(
+                clash=clash,
+                round_number=2,
+                pc_contributions=[contribution],
+                config_clash=ClashConfigFactory(),
+            )
 
         self.assertFalse(Rampart.objects.filter(pk=rampart.pk).exists())
         self.telnet(self.brenna, "position East")
