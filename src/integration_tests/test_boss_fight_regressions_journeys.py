@@ -17,25 +17,34 @@ from world.combat.clash import (
     _resolution_to_check_outcome,
     outcome_to_delta,
 )
-from world.combat.constants import ClashResolution, ParticipantStatus
+from world.combat.constants import ClashResolution, OpponentTier, ParticipantStatus
 from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
     CombatPullFactory,
     CombatPullResolvedEffectFactory,
+    CreatureTemplateFactory,
     wire_flee_config,
 )
-from world.combat.models import CombatOpponent, CombatOpponentAction, CombatParticipant
+from world.combat.models import (
+    CombatOpponent,
+    CombatOpponentAction,
+    CombatParticipant,
+    PendingSelection,
+)
 from world.combat.services import _resolve_npc_action, begin_declaration_phase, resolve_round
 from world.conditions.constants import FORCE_FIELD_CONDITION_NAME, DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import _install_reactive_side_effects, apply_condition
+from world.covenants.constants import InsightTargetKind
+from world.covenants.factories import InsightTableEntryFactory, WeaknessPoolEntryFactory
+from world.covenants.models import CharacterCovenantRole
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
-from world.magic.constants import EffectKind, TargetKind, VitalBonusTarget
+from world.magic.constants import EffectKind, TargetKind, TechniqueFunction, VitalBonusTarget
 from world.magic.effect_palette_content import ensure_force_field_content
-from world.magic.factories import ThreadPullEffectFactory
+from world.magic.factories import TechniqueFunctionTagFactory, ThreadPullEffectFactory
 from world.magic.models import CharacterAnima, CharacterTechnique, Technique
 from world.magic.services import survivability_save_baselines
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
@@ -429,3 +438,55 @@ class BossFightBugRegressions(BossFightScenarioCase):
             self.assertEqual(
                 _meter_band_to_check_outcome(clash=clash), outcome[expected], f"progress {progress}"
             )
+
+    @tag("regression")
+    def test_regression_reads_fire_only_on_a_success(self) -> None:
+        """Regression for #5424. An insight and a weakness reading come from a cast that
+        succeeded, not from a cast that failed.
+
+        The caster's technique reads the fight and her vow grants insight and reveals
+        weakness. Round 1: every roll is a Failure; nothing is read and both once-per-fight
+        reads stay unspent. Round 2: the same cast at Success reads the fight and the
+        boss's weakness.
+        """
+        caster = self.caster()
+        boss = self.boss()
+        combo = self.combo()
+        technique = self.known_technique(
+            caster, effect_type_id=combo.slots.get(slot_number=1).required_action_type_id
+        )
+        TechniqueFunctionTagFactory(technique=technique, function=TechniqueFunction.PERCEPTION)
+        technique.__dict__.pop("cached_function_tags", None)
+        role = CharacterCovenantRole.objects.get(
+            character_sheet=caster.sheet_data, engaged=True
+        ).covenant_role
+        role.grants_insight = True
+        role.reveals_weakness = True
+        role.save(update_fields=["grants_insight", "reveals_weakness"])
+        InsightTableEntryFactory(target_kind=InsightTargetKind.SELF)
+        template = CreatureTemplateFactory()
+        WeaknessPoolEntryFactory(creature_template=template)
+        boss.creature_template = template
+        boss.tier = OpponentTier.BOSS
+        boss.save(update_fields=["creature_template", "tier"])
+        participant = CombatParticipant.objects.get(
+            character_sheet=caster.sheet_data, encounter=self.encounter()
+        )
+
+        self.open_fight()
+        self.declare_technique(caster, technique, boss)
+        self.resolve_with("Failure")
+
+        participant.refresh_from_db()
+        self.assertFalse(participant.insight_used, "A failed cast read the fight.")
+        self.assertFalse(participant.weakness_reading_used, "A failed cast read the weakness.")
+        self.assertFalse(PendingSelection.objects.filter(participant=participant).exists())
+
+        begin_declaration_phase(self.encounter())
+        self.declare_technique(caster, technique, boss)
+        self.resolve_with("Success")
+
+        participant.refresh_from_db()
+        self.assertTrue(participant.insight_used)
+        self.assertTrue(participant.weakness_reading_used)
+        self.assertTrue(PendingSelection.objects.filter(participant=participant).exists())

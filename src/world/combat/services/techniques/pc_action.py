@@ -25,6 +25,7 @@ from world.combat.services.rounds.maneuvers import _STANDALONE_MANEUVER_RESOLVER
 from world.combat.services.techniques.allegiance_break import _attempt_allegiance_breaks_for_action
 from world.combat.services.techniques.entrance_moment import _maybe_suggest_entrance_dramatic_moment
 from world.combat.services.techniques.insight import _maybe_produce_insight_for_cast
+from world.combat.services.techniques.intensity import cast_missed, record_miss_intensity
 from world.combat.services.techniques.kindled_deed import (
     award_for_technique_cast,
     award_unrolled,
@@ -172,23 +173,6 @@ def _broadcast_cast_stopped(
     transaction.on_commit(lambda: character.msg(reason))
 
 
-def _attack_missed(combat_result: CombatTechniqueResult | CombatTechniqueResolution | None) -> bool:
-    """Whether the cast's attack roll missed: it failed (success level below 1).
-
-    A cast with no attack roll (a pipeline that did not run, or one that rolled none) did
-    not miss, so what rides on a landed attack still applies to it.
-    """
-    if not isinstance(combat_result, CombatTechniqueResult):
-        return False
-    use = combat_result.technique_use_result
-    check = use.resolution_result.check_result if use.resolution_result else None
-    if check is None:
-        return False
-    from world.combat.services.techniques.intensity import is_miss  # noqa: PLC0415
-
-    return is_miss(check.success_level)
-
-
 def _maybe_record_miss(
     participant: CombatParticipant,
     target: CombatOpponent | None,
@@ -198,12 +182,8 @@ def _maybe_record_miss(
 
     ``target`` is the action's opponent: no opponent, no attack, no miss.
     """
-    if target is None or not _attack_missed(combat_result):
+    if target is None or not cast_missed(combat_result):
         return
-    from world.combat.services.techniques.intensity import (  # noqa: PLC0415
-        record_miss_intensity,
-    )
-
     record_miss_intensity(participant)
 
 
@@ -352,7 +332,7 @@ def resolve_pc_technique(
     # Combo rider: appended in addition to the pipeline result when the
     # action is combo-upgraded and the target is alive.
     # The rider is the bonus of an attack that landed: a miss earns none (#5424).
-    if action.combo_upgrade and target is not None and not _attack_missed(combat_result):
+    if action.combo_upgrade and target is not None and not cast_missed(combat_result):
         _apply_combo_rider(participant, action, target, outcome)
 
     # #4091 Decision 16: one break-attempt roll per opponent this action

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.types import CombatTechniqueResolution, CombatTechniqueResult
 from world.magic.constants import EffectKind
 
 if TYPE_CHECKING:
@@ -124,6 +125,21 @@ def intensity_to_hit_contribution(
         source_label=INTENSITY_MODIFIER_LABEL,
         value=intensity * per_point,
     )
+
+
+def cast_missed(combat_result: CombatTechniqueResult | CombatTechniqueResolution | None) -> bool:
+    """Whether the cast's attack roll missed: it failed (success level below 1).
+
+    A cast with no attack roll (a pipeline that did not run, or one that rolled none) did
+    not miss, so what rides on a landed attack or a successful cast still applies to it.
+    """
+    if not isinstance(combat_result, CombatTechniqueResult):
+        return False
+    use = combat_result.technique_use_result
+    check = use.resolution_result.check_result if use.resolution_result else None
+    if check is None:
+        return False
+    return is_miss(check.success_level)
 
 
 def is_miss(success_level: int | None) -> bool:
