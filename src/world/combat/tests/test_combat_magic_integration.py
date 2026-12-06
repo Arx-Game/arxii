@@ -132,7 +132,7 @@ class AnimaDeductionTest(TestCase):
             )
 
         anima.refresh_from_db()
-        # control_delta = 10 - 5 = 5; effective_cost = max(3 - 5, 0) = 0.
+        # Control 10 over intensity 5 is a gap of -5, past the table's -4 row: x0, so free.
         self.assertEqual(anima.current, 20)
 
     def test_combat_cast_with_high_intensity_deducts_anima(self) -> None:
@@ -153,8 +153,9 @@ class AnimaDeductionTest(TestCase):
             )
 
         anima.refresh_from_db()
-        # control_delta = 2 - 10 = -8; effective_cost = max(5 - (-8), 0) = 13.
-        self.assertEqual(anima.current, 7)
+        # Intensity 10 over control 2 is a gap of 8, past the table's 4 row: 5 x 5 = 25, more
+        # than her 20 anima, so the pool stops at 0.
+        self.assertEqual(anima.current, 0)
 
 
 class EventEmissionTest(TestCase):

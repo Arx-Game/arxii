@@ -244,7 +244,7 @@ class APullBoostsOnlyWhatItRelatesTo(JourneyCase):
                 "clash_id": clash.pk,
                 "clash_action_slot": ClashActionSlot.FOCUSED,
             },
-            {"technique_id": technique.pk, "strain_commitment": 0, **self.pull_kwargs()},
+            {"technique_id": technique.pk, **self.pull_kwargs()},
         )
 
     # -- what the round did --------------------------------------------------------

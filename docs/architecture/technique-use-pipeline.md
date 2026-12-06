@@ -91,7 +91,7 @@ flowchart TD
     D --> UT
     UT(["use_technique — canonical lifecycle"])
     UT --> S1["1 · runtime stats → INTENSITY + control<br/>get_runtime_technique_stats"]
-    S1 --> S2["2 · effective anima cost<br/>control_delta = control − intensity (+ strain)"]
+    S1 --> S2["2 · effective anima cost<br/>cost = base × multiplier(intensity − control levels)"]
     S2 --> S3{"3 · Soulfray risk?<br/>confirm to proceed"}
     S3 -- "unconfirmed" --> ABORT([abort — no anima spent])
     S3 -- "ok / none" --> S4["4 · evaluate resonance environment (once)"]
@@ -129,8 +129,12 @@ marked **[POWER]** read the derived power (landed-effect side).
    where Audere's bonus lands), a social-safety control bonus when un-engaged, and
    the `IntensityTier` control penalty. **[INTENSITY]**
 2. **Effective anima cost** — `calculate_effective_anima_cost`:
-   `effective_cost = max(base_cost − (control − intensity), 0) + max(strain_commitment, 0)`.
-   High control lowers cost; high intensity raises it. **[INTENSITY]**
+   `effective_cost = ceil(base_cost × AnimaCostMultiplier(intensity level − control level))`
+   (#5424): the technique's own base cost times the table row at that gap (one row per gap, 0
+   allowed, a gap past either end reads that end's row, an empty table reads 1). High control
+   lowers cost, very high control makes the cast free, and high intensity raises it; two
+   techniques at one gap still cost different amounts. A caller may scale the whole cost with
+   `cost_multiplier` (a clash's effort). There is no player-chosen extra anima. **[INTENSITY]**
 3. **Soulfray safety checkpoint** — `get_soulfray_warning` is asked with the cast's cost
    before any clamp (`AnimaCostResult.cost_before_clamp`) and her anima. A cast that costs
    more anima than she has (glut counts as anima she has) returns a warning that names the
@@ -193,7 +197,7 @@ marked **[POWER]** read the derived power (landed-effect side).
 | Step | Reads | Why |
 |------|-------|-----|
 | 1 runtime stats | **INTENSITY** (computes it) | base + identity + process + social safety − tier penalty |
-| 2 anima cost | **INTENSITY** | `control − intensity` sets cost |
+| 2 anima cost | **INTENSITY** | the `intensity − control` gap picks the multiplier on the base cost |
 | 5 derive power | **INTENSITY → POWER** | intensity seeds the power BASE |
 | 6–7 pre-cast reactive | **POWER** | hooks edit `payload.power` only |
 | 8 deduct anima | **INTENSITY** | overburn deficit from intensity-driven cost |
@@ -233,7 +237,7 @@ costs the caster.
 | Canonical lifecycle | `use_technique`, `get_runtime_technique_stats`, `calculate_effective_anima_cost`, `_derive_power`, `_reconcile_precast_ledger`, `_emit_cast_events` | `world/magic/services/techniques.py` |
 | Scene entry | `request_technique_cast`, `_resolve_cast`, `render_cast_outcome_narration` | `world/scenes/cast_services.py`, `world/magic/narration.py` |
 | Combat entry & resolver | `_resolve_pc_action`, `resolve_combat_technique`, `CombatTechniqueResolver`, `apply_damage_to_opponent` | `world/combat/services/` |
-| Clash | `commit_to_clash`, `strain_to_intensity`, `outcome_to_delta` | `world/combat/clash.py` |
+| Clash | `commit_to_clash`, `outcome_to_delta` | `world/combat/clash.py` |
 | Anima | `deduct_anima` | `world/magic/services/anima.py` |
 | Soulfray / mishap | `calculate_soulfray_severity`, `select_mishap_pool` | `world/magic/services/soulfray.py` |
 | Audere gating | `maybe_create_audere_offer`, `maybe_create_audere_majora_offer` | `world/magic/audere.py` |

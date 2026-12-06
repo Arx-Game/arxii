@@ -230,21 +230,6 @@ class TestRequestTechniqueCastRouting(CastScenarioMixin):
         assert action_int.persona_id == self.initiator.pk
         assert list(action_int.power_ledger_entries.all()), "ledger persisted on cast ACTION"
 
-    def test_self_cast_persists_strain_commitment(self) -> None:
-        """strain_commitment forwarded on the immediate path is stored on the request."""
-        technique = make_benign_castable_technique()
-        grant_technique(self.initiator, technique)
-
-        cast = request_technique_cast(
-            scene=self.scene,
-            initiator_persona=self.initiator,
-            technique=technique,
-            strain_commitment=3,
-        )
-
-        self.assertEqual(cast.request.status, ActionRequestStatus.RESOLVED)
-        self.assertEqual(cast.request.strain_commitment, 3)
-
     def test_a_charm_cast_at_another_pc_resolves_at_once(self) -> None:
         """A behaviour-changing technique aimed at another PC resolves now (#5347).
 

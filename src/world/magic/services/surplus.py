@@ -140,7 +140,9 @@ def safe_amount(  # noqa: PLR0913 - one cast's inputs, all keyword
     With T the points the burn reached over every resonance and A the Abyssal points it
     reached, ``safe = floor(the Abyss's share of the pulled threads x T) + max(control -
     intensity, 0) x StrainConfig.safe_burn_per_spare_control`` and ``surplus = max(0, A -
-    safe)``. A part a place forced into the cast (``from_place``, #3771) is all past the safe
+    safe)``. Control and intensity are levels (#5424): the spare control is the levels of
+    control over intensity, the same gap the anima cost and the containment roll read. A part a
+    place forced into the cast (``from_place``, #3771) is all past the safe
     amount: it is left out of T and of the safe share, and its Abyssal points join the surplus
     whole. A cast that is ``waived`` (a non-lethal combat encounter) has no surplus. A game
     with no Abyssal affinity has none either.

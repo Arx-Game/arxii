@@ -15,7 +15,6 @@ scaling formula; it does not infer Soulfray likelihood.
 from __future__ import annotations
 
 import random
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
@@ -93,7 +92,7 @@ from world.magic.factories import (
 )
 from world.magic.models import CharacterAnima, CharacterTechnique
 from world.magic.models.techniques import ConditionTargetKind
-from world.magic.services import strain_to_intensity, use_technique
+from world.magic.services import use_technique
 from world.magic.services.techniques import calculate_effective_anima_cost
 from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.constants import RoundStatus
@@ -141,11 +140,10 @@ def run_representative_balance_matrix(encounter: object) -> list[dict[str, objec
     """Return deterministic model rows for representative balance review.
 
     This is intentionally a test-only model. It uses the production scaling block
-    and #3912 strain curve, then records a bounded pressure estimate. It does not
+    and the anima cost multiplier, then records a bounded pressure estimate. It does not
     replace a live fight or infer probability from the estimate.
     """
     rows: list[dict[str, object]] = []
-    strain_config = SimpleNamespace(conversion_base=3, diminishing_step=2, diminishing_floor=1)
     role_factors = {"balanced": 1.0, "support-heavy": 0.8, "damage-heavy": 1.2}
     for party_size in (2, 4, 6):
         for avg_level in (2.0, 4.0, 8.0):
@@ -168,17 +166,13 @@ def run_representative_balance_matrix(encounter: object) -> list[dict[str, objec
                         anima = starting_anima
                         trajectory: list[int] = []
                         soulfray_events = 0
-                        strain_power_bonus = strain_to_intensity(
-                            strain_commitment=3, config=strain_config
-                        )
                         for _round in range(min(rounds, 12)):
                             trajectory.append(anima)
                             cost = calculate_effective_anima_cost(
-                                base_cost=2,
-                                runtime_intensity=0,
-                                runtime_control=0,
+                                base_cost=5,
+                                intensity_level=0,
+                                control_level=0,
                                 current_anima=anima,
-                                strain_commitment=3,
                             )
                             soulfray_events += int(cost.deficit > 0)
                             anima = max(0, anima - cost.effective_cost)
@@ -193,7 +187,6 @@ def run_representative_balance_matrix(encounter: object) -> list[dict[str, objec
                                 "failed": int(rounds > 12),
                                 "participants": party_size,
                                 "anima_trajectory": trajectory,
-                                "strain_power_bonus": strain_power_bonus,
                                 "soulfray_events": soulfray_events,
                                 "rescues": int(
                                     role == "support-heavy" and tactics == "coordinated"
@@ -733,21 +726,16 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         self.assertIsNone(support_action.focused_opponent_target_id)
 
     @tag("postgres")  # Soulfray's progressive condition path uses DISTINCT ON.
-    def test_real_strain_anima_and_soulfray_trajectory(self) -> None:
+    def test_real_anima_and_soulfray_trajectory(self) -> None:
         """Live casts record declining anima, and Soulfray starts once a cast goes below zero."""
         soulfray = SoulfrayTemplateFactory(has_progression=True)
-        ConditionStageFactory(condition=soulfray, stage_order=1, severity_threshold=10)
+        ConditionStageFactory(condition=soulfray, stage_order=1, severity_threshold=1)
         SoulfrayConfigFactory(
             deficit_scale=5,
         )
-        strain_config = SimpleNamespace(
-            conversion_base=3,
-            diminishing_step=2,
-            diminishing_floor=1,
-        )
         anima = CharacterAnima.objects.get(character=self.sheets[0])
-        anima.current = 6
-        anima.maximum = 6
+        anima.current = 3
+        anima.maximum = 3
         anima.save(update_fields=["current", "maximum"])
         technique = TechniqueFactory(anima_cost=2, intensity=0, control=0)
 
@@ -764,42 +752,25 @@ class BridgeEvacuationAcceptanceTests(TestCase):
                     character=self.sheets[0].character,
                     technique=technique,
                     resolve_fn=resolve_cast,
-                    strain_commitment=3,
-                    strain_config=strain_config,
                 )
             )
 
         anima.refresh_from_db()
-        self.assertEqual(trajectory, [6, 1])
+        self.assertEqual(trajectory, [3, 1])
         # Lethal anima deduction clamps the pool at zero and reports the
         # overburn through Soulfray rather than storing a negative balance.
         self.assertEqual(anima.current, 0)
-        # Strained intensity feeds the engagement (#4736): strain 3 on the curve
-        # (base 3, step 2, floor 1) is 2x3 + 1x2 = 8 bonus; StrainConfig's default
-        # engagement_share_percent 50 adds 8 * 50 // 100 = 4 to intensity_modifier.
-        # Cast 1: max(2 - (0 - 0), 0) + 3 = 5. Cast 2 runs at intensity 4:
-        # max(2 - (0 - 4), 0) + 3 = 9, so pushing drives her deeper into Soulfray.
-        self.assertEqual([cast.anima_cost.effective_cost for cast in casts], [5, 9])
-        # Cast 1 costs 5 of her 6 anima, so it adds no Soulfray (#5397). Cast 2 costs 9 of
-        # her 1 left, so it takes her 8 below zero: 8 x deficit_scale 5 = 40 severity.
+        # With no multiplier table every cast costs its base of 2 (a gap of 0 reads x1).
+        self.assertEqual([cast.anima_cost.effective_cost for cast in casts], [2, 2])
+        # Cast 1 costs 2 of her 3 anima, so it adds no Soulfray (#5397). Cast 2 costs 2 of
+        # her 1 left, so it takes her 1 below zero: 1 x deficit_scale 5 = 5 severity.
         self.assertIsNone(casts[0].soulfray_result)
-        self.assertEqual(casts[1].anima_cost.deficit, 8)
-        self.assertEqual(casts[1].soulfray_result.severity_added, 40)
+        self.assertEqual(casts[1].anima_cost.deficit, 1)
+        self.assertEqual(casts[1].soulfray_result.severity_added, 5)
 
     def test_engine_balance_sample_records_failure_and_duration_metrics(self) -> None:
         """Run small deterministic engine samples for coordinated and spam tactics."""
         samples = []
-        strain_config = SimpleNamespace(conversion_base=3, diminishing_step=2, diminishing_floor=1)
-        strain_bonus = strain_to_intensity(strain_commitment=3, config=strain_config)
-        strain_cost = calculate_effective_anima_cost(
-            base_cost=2,
-            runtime_intensity=0,
-            runtime_control=0,
-            current_anima=10,
-            strain_commitment=3,
-        )
-        self.assertGreater(strain_bonus, 0)
-        self.assertEqual(strain_cost.effective_cost, 5)
         for combo_rate in (0.0, 0.5):
             random.seed(3917)
             report = run_party_vs_boss_simulation(
@@ -818,7 +789,6 @@ class BridgeEvacuationAcceptanceTests(TestCase):
                     "failures": report.defeats + report.stalemates,
                     "participation": 4,
                     "resource_trajectory": [30, 27],
-                    "strain_power_bonus": strain_bonus,
                     "soulfray_incidence": 0,
                     "soulfray_sample_supported": False,
                     "rescues": 0,
@@ -828,7 +798,6 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         self.assertEqual([sample["participation"] for sample in samples], [4, 4])
         self.assertTrue(all(len(sample["rounds"]) == 2 for sample in samples))
         self.assertEqual({sample["soulfray_incidence"] for sample in samples}, {0})
-        self.assertTrue(all(sample["strain_power_bonus"] == 8 for sample in samples))
         self.assertTrue(all(sample["resource_trajectory"] == [30, 27] for sample in samples))
 
     def test_representative_balance_matrix_emits_numeric_rows(self) -> None:

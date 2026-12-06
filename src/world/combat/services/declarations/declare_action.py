@@ -16,7 +16,6 @@ from world.combat.services.declarations.declaration_validation import (
     DeclarationRefusedError,
     _validate_no_pending_sustained,
     _validate_passive_slot,
-    _validate_strain_commitment,
     _validate_target_kind_alignment,
     _validate_technique_reach,
     _validate_volatile_target,
@@ -82,7 +81,6 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     social_passive: Technique | None = None,
     mental_passive: Technique | None = None,
     confirm_soulfray_risk: bool = False,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_destination: Position | None = None,
@@ -126,8 +124,6 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     if not can_act(participant.character_sheet):
         msg = "Cannot declare action: character is dead or incapacitated."
         raise DeclarationRefusedError(msg, code=ActionDispatchError.CANNOT_ACT)
-
-    _validate_strain_commitment(participant, strain_commitment)
 
     # Encounter status check
     if encounter.status != RoundStatus.DECLARING:
@@ -220,7 +216,6 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
             "combo_upgrade": None,  # Reset combo on re-declaration
             "is_ready": False,  # Reset ready on re-declaration
             "confirm_soulfray_risk": confirm_soulfray_risk,
-            "strain_commitment": strain_commitment,
             "fury_commitment": fury_commitment,
             "fury_resonance": fury_resonance,
             "cast_destination": cast_destination,

@@ -142,7 +142,6 @@ def resolve_combat_technique(
         preferred_resonance=chosen_resonance,
         resolve_fn=resolver,
         confirm_soulfray_risk=action.confirm_soulfray_risk,
-        strain_commitment=action.strain_commitment,
         # #4736: a burn declared with this focused cast's pull strains it, once.
         combat_burn_for=PullBurnAction.CAST,
         targets=targets,

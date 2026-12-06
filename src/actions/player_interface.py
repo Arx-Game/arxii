@@ -87,7 +87,6 @@ from actions.types import (
     FuryResonanceTierIntensity,
     FuryTierOption,
     PlayerAction,
-    StrainAvailability,
     TargetFilters,
     TargetSpec,
     TargetType,
@@ -702,9 +701,6 @@ def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[
       ``target_kind`` / ``target_filters`` on the class; synthesized for
       data-driven social ``ActionTemplate``-backed actions; ``None`` for
       self-actions or unknown shapes.
-    - ``strain``: ``StrainAvailability`` carrying the character's anima cap
-      when at least one enhancement is reachable AND the character has a
-      ``CharacterAnima`` row.
 
     Args:
         character: The character's ``ObjectDB`` instance (the game object, not
@@ -747,7 +743,7 @@ def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[
     # "Identify" item that dispatches REGISTRY REST directly (useDispatchPlayerAction),
     # plus telnet (CmdIdentify).
 
-    # Single batched pass: attach enhancements/target_spec/strain to each
+    # Single batched pass: attach enhancements/target_spec to each
     # PlayerAction. All queries happen once for the whole character.
     _enrich_player_actions(character, actions)
 
@@ -1103,7 +1099,7 @@ def _cast_preview(  # noqa: PLR0913 - the caller hands in what it reads once per
 
     Priced by the cast's own cost function, so the card agrees with the charge: the
     cheaper of the variant and base form, and capped at current anima in a non-lethal
-    fight. Declared strain is added at declaration, not here. ``lines_cache`` is one dict a
+    fight. ``lines_cache`` is one dict a
     caller pricing a whole list keeps, so the Primum lines are read once per gift (#5125). Such
     a caller also passes the ``sheet`` and worn alternate self's resonance it read once, so no
     technique costs a sheet or alternate-self query (#3771).
@@ -1112,10 +1108,9 @@ def _cast_preview(  # noqa: PLR0913 - the caller hands in what it reads once per
     from world.magic.services.surroundings import cast_surroundings_lines  # noqa: PLC0415
     from world.magic.services.techniques import _calculate_technique_cost  # noqa: PLC0415
 
-    stats, anima, cost, _strain, plan = _calculate_technique_cost(
+    stats, anima, cost, plan = _calculate_technique_cost(
         character=character,
         technique=technique,
-        strain_commitment=0,
         lethal=lethal,
         apply_variant=True,
         preferred_resonance=None,
@@ -1362,12 +1357,22 @@ def _dispatch_clash_contribution(
         clash=clash,
         action_slot=ref.clash_action_slot,
         technique=technique,
-        strain_commitment=kwargs.get("strain_commitment", 0),
+        effort_level=_clash_effort(kwargs.get("effort_level")),
     )
     if cast_pull is not None:
         # #3771: only an accepted declaration is tested by the place.
         resist_declared_pull(cast_pull, sheet)
     return DispatchResult(backend=ActionBackend.COMBAT, deferred=True)
+
+
+def _clash_effort(value: object) -> int:
+    """The effort a clash contribution declares: a whole number of effort steps, else none.
+
+    A cast's named effort ("medium") means nothing to a clash, which counts steps of a level.
+    """
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return 0
 
 
 def _find_available_action_for_ref(character: ObjectDB, ref: ActionRef) -> AvailableAction:
@@ -2248,14 +2253,14 @@ def _enrich_player_actions(
     character: ObjectDB,
     actions: list[PlayerAction],
 ) -> None:
-    """Mutate *actions* in place, attaching enhancements / target_spec / strain.
+    """Mutate *actions* in place, attaching enhancements / target_spec.
 
     Single batched pass:
     - Query the character's known techniques once.
     - Query ActionEnhancement rows joining those techniques once.
     - Bucket enhancements by ``action_template_id`` and ``base_action_key`` so a
       PlayerAction can find its enhancements via either path.
-    - Fetch CharacterAnima once for the strain cap snapshot.
+    - Fetch CharacterAnima once for the enhancements' effective costs.
 
     Self-actions / unknown target shapes leave ``target_spec=None``.
     """
@@ -2275,16 +2280,6 @@ def _enrich_player_actions(
         anima=anima,
     )
 
-    strain_cap = anima.current if anima is not None else None
-    from world.combat.models import StrainConfig  # noqa: PLC0415
-
-    try:
-        strain_config = StrainConfig.objects.cached_singleton()
-    except StrainConfig.DoesNotExist:
-        strain_config = None
-    if strain_config is None:
-        strain_config = StrainConfig(conversion_base=0, diminishing_step=1, diminishing_floor=0)
-
     # The consent sweep depends on the actor and the template's consent category only, so
     # it runs once per category however many social templates are listed.
     consent_exclusions: dict[int | None, frozenset[int]] = {}
@@ -2298,14 +2293,6 @@ def _enrich_player_actions(
             action, character=character, consent_exclusions=consent_exclusions
         )
         action.action_category = _action_category_for_action(action)
-        if enhancements and strain_cap is not None:
-            action.strain = StrainAvailability(
-                cap=strain_cap,
-                base_effective_cost=min((item.effective_cost for item in enhancements), default=0),
-                conversion_base=strain_config.conversion_base,
-                diminishing_step=strain_config.diminishing_step,
-                diminishing_floor=strain_config.diminishing_floor,
-            )
 
 
 def _build_enhancement_index(
@@ -2330,6 +2317,7 @@ def _build_enhancement_index(
         get_soulfray_warning,
     )
     from world.magic.services.substance import plan_substance_call_up  # noqa: PLC0415
+    from world.magic.services.techniques import anima_cost_multiplier  # noqa: PLC0415
     from world.scenes.action_availability import AvailableEnhancement  # noqa: PLC0415
 
     by_action_key: dict[str, list[AvailableEnhancement]] = {}
@@ -2360,7 +2348,7 @@ def _build_enhancement_index(
                 character=character,
                 gift=technique.gift,
                 room=character.location,
-                control_surplus=max(stats.control - stats.intensity - technique.anima_cost, 0),
+                anima_multiplier=anima_cost_multiplier(stats.intensity - stats.control),
                 to_trace_only=True,
                 with_lines=False,
             )
@@ -2370,8 +2358,8 @@ def _build_enhancement_index(
         if anima is not None:
             cost = calculate_effective_anima_cost(
                 base_cost=technique.anima_cost + call_up_anima,
-                runtime_intensity=intensity,
-                runtime_control=control,
+                intensity_level=intensity,
+                control_level=control,
                 current_anima=anima.current,
             )
             effective_cost = cost.effective_cost

@@ -381,7 +381,6 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
         _calculate_technique_cost,
         _derive_power,
         _evaluate_cast_environment,
-        _strain_power_bonus,
     )
     from world.magic.services.threads import pull_resonance_costs  # noqa: PLC0415
     from world.magic.specialization.services import cast_resonance_for  # noqa: PLC0415
@@ -389,10 +388,9 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
     character = sheet.character
     threads = tuple(cast_pull.threads)
     cast_resonance = cast_resonance_for(character, technique, None)
-    stats, _anima, _cost, effective_strain, plan = _calculate_technique_cost(
+    stats, _anima, _cost, plan = _calculate_technique_cost(
         character=character,
         technique=technique,
-        strain_commitment=0,
         lethal=True,
         apply_variant=True,
         preferred_resonance=None,
@@ -426,7 +424,7 @@ def preview_cast_power(  # noqa: PLR0913 - one cast's whole derivation, keyword 
             runtime_intensity=stats.intensity,
             pull_costs=pull_costs,
         )
-        strain_bonus = _strain_power_bonus(effective_strain + burn.strain_units, None, True)
+        strain_bonus = burn.strain_units
         channeled = stats.intensity + intensity_bonus + strain_bonus
         edge_parts = edge_parts_for_cast(
             cast_resonance=cast_resonance,

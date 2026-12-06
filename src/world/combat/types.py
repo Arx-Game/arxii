@@ -318,20 +318,8 @@ class CombatTechniqueResult:
     removed_conditions: list[RemovedConditionResult] = field(default_factory=list)
 
     @property
-    def declared_strain_commitment(self) -> int:
-        """Return the requested strain from the shared magic result."""
-        value = self.technique_use_result.declared_strain_commitment
-        return value if isinstance(value, int) else 0
-
-    @property
-    def effective_strain_commitment(self) -> int:
-        """Return the amount actually paid after a non-lethal clamp."""
-        value = self.technique_use_result.effective_strain_commitment
-        return value if isinstance(value, int) else 0
-
-    @property
     def strain_power_bonus(self) -> int:
-        """Return the one-time authored power bonus from strain."""
+        """Return the burn's power in the cast (its strain units, no curve)."""
         value = self.technique_use_result.strain_power_bonus
         return value if isinstance(value, int) else 0
 
@@ -361,8 +349,7 @@ class ClashContributionResult:
         check_outcome: The ``CheckOutcome`` that the contribution roll produced.
         progress_delta: Change in clash progress this contribution contributes,
             derived from ``outcome_to_delta``.
-        anima_committed: The raw strain commitment (anima poured in beyond the
-            effective-cost floor).
+        anima_committed: The anima the contribution's cast spent.
         was_overburn: ``True`` when ``technique_use_result.was_deficit`` is set —
             the cast dipped into negative anima.
         was_audere: ``True`` when the character was in Audere during the cast.
@@ -462,8 +449,7 @@ class PreparedClashContribution:
         action_slot: ``ClashActionSlot`` value (``"FOCUSED"`` or
             ``"PASSIVE"``).
         technique: The ``Technique`` the PC is using for this contribution.
-        strain_commitment: Extra anima committed on top of the technique's
-            effective cost floor.
+        effort_level: Steps of effort the PC declared (#5424).
         npc_attack_affinity: The ``Affinity`` of the NPC's attack, or ``None`` for
             non-magical attacks. Nothing reads it since the clash tilt was removed (#5347).
     """
@@ -471,7 +457,7 @@ class PreparedClashContribution:
     character_sheet: CharacterSheet
     action_slot: str
     technique: Technique
-    strain_commitment: int
+    effort_level: int
     npc_attack_affinity: Affinity | None
 
 

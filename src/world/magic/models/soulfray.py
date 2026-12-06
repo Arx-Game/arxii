@@ -46,7 +46,7 @@ class SoulfrayConfig(SharedMemoryModel):
             "Control bonus applied to a character's technique control when they are "
             "not currently engaged in combat (no active CharacterEngagement row). "
             "Raising this lowers the effective anima cost of casting outside a fight "
-            "(see calculate_effective_anima_cost's control-delta formula) — at a high "
+            "(see calculate_effective_anima_cost's multiplier at the level gap) — at a high "
             "enough value, social/out-of-combat casting costs barely any anima."
         ),
     )

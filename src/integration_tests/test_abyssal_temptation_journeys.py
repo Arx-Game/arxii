@@ -598,7 +598,6 @@ class TheAbyssalTemptationInAFight(JourneyCase):
             },
             {
                 "technique_id": self.ember_lash.pk,
-                "strain_commitment": 0,
                 **self.pull_of(self.ember_thread),
             },
         )

@@ -152,8 +152,12 @@ See `derive_target_relationship` in `world/magic/services/targeting.py`, and
 **Intensity and Control:** These are base/static values on the technique. Runtime casting
 values (after resonance bonuses, combat escalation, audere states) are tracked by a
 separate casting handler. When intensity exceeds control at runtime, effects become
-unpredictable and anima cost spikes. If anima cost exceeds the character's pool, the
-excess deals damage to the caster.
+unpredictable and anima cost spikes. Both are levels (#5424): the anima cost of a cast is its
+technique's own base cost times the `AnimaCostMultiplier` row at the gap of intensity level over
+control level (`calculate_effective_anima_cost`, `anima_cost_multiplier`; one row per gap, 0 allowed,
+a gap past either end reads that end's row, an empty table multiplies by 1). Very high control makes
+a cast free. There is no player-chosen extra anima (the strain commitment was removed). If anima cost
+exceeds the character's pool, the excess goes to Soulfray, as before.
 
 - **Authored outcome lines (#3554, ADR-0270):** `hit_narration` / `miss_narration`
   (`TextField`, blank = default sentence). `{actor}` and `{target}` are required and are
@@ -1502,11 +1506,11 @@ may itself exceed the band, and the unclamped sum still reports on the raw
 controls across technique, draft, variant, thread perk, miracle and vow-added-effect damage rows:
 `ignores_soak` (false), `resistance_shift` (nonnegative points, 0) and
 `bypasses_wards` (false). The builder API and draft publication preserve them.
-Soak piercing skips armor-like protection without granting an unarmored damage
-bonus. A typed hit subtracts its shift from signed resistance, crossing zero and
-deepening vulnerability without mutating the target. Any effective profile's ward
-flag bypasses the cast-wide barrier contest, so damage and associated conditions
-pass together. Other success checks still apply. Effect summaries show the authored
+Since #5424 each is read as a level: `ignores_soak` gives the hit no toughness mitigation
+(no unarmored damage bonus), `resistance_shift` takes that many points, at the target's level
+width, off its toughness for the hit (`resistance_shift_levels`), and `bypasses_wards` makes the
+hit skip the barrier pool (`wards_bypassed`) and the cast-wide ward contest, so damage and
+associated conditions pass together. Other success checks still apply. Effect summaries show the authored
 per-hit properties and whole-technique ward scope. See
 [Combat Defense Composition](COMBAT_DEFENSES.md#authored-defense-piercing-4575).
 
@@ -2738,8 +2742,10 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   with no row reaches 0%; the Required content page lists the missing tiers. A zero cap rolls nothing
   (`check_result` is None).
 - **Strain units.** Reached points become strain units at the burned resonance's `Affinity.burn_value` (default
-  1.00), summed over the parts, and added to the anima strain before the one diminishing curve
-  (`strain_to_intensity`) in `use_technique`. Anima strain stays deterministic; only the burn is rolled.
+  1.00), summed over the parts. In `use_technique` they are the cast's burn power as they stand (`_burn_power`,
+  no curve: `strain_to_intensity` and the player's extra-anima commitment were removed, #5424), and they reach
+  damage once as a level term (`burn_part_level_terms`, units over the holder's level width). Only the burn is
+  rolled.
 - **Hasty fall.** A caster whose acting aura (`acting_aura`) is dominantly Abyssal who burns resonance of any
   other affinity falls hastily on that part: the points are first converted at the Fall pair rate
   (`conversion_pair(source, abyssal).conversion_multiplier`) and valued at the Abyssal `burn_value`. A part with
@@ -2757,10 +2763,9 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   daily decay, a Sineater's rescue and Sineating (a Sineater takes it on, #5177; the Rite of Atonement was
   removed, ADR-4751). The caster's share of the ordinary tick grows with her Abyssal share (see "The corruption
   part of a cast" below).
-- **Engagement share.** After every cast whose strain bonus is above 0 (anima-only strain included),
-  `_share_strain_with_engagement` adds `StrainConfig.engagement_share_percent` (default 50) of the bonus, floored,
-  to `CharacterEngagement.intensity_modifier` under a row lock (`select_for_update`). Out of an engagement nothing
-  is added. #4738 reuses it.
+- **No engagement share.** The share of a burn's power that used to feed `CharacterEngagement.intensity_modifier`
+  (`_share_strain_with_engagement`) was removed with the strain curve (#5424): a burn reaches damage only as its
+  level terms. The `StrainConfig.engagement_share_percent` column stays until the columns are dropped.
 - **One burn per declared action, resolved once at resolution (#5347).** Declaration only records what she asked
   (`commit_combat_pull` -> `_resolve_combat_burn` -> `burn.declared_burn`: `PullBurnPart` rows on
   `CombatPull.burn_parts` with `requested` and nothing reached; `burned_for` stays on `CombatPull` = `PullBurnAction`
@@ -2825,9 +2830,9 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   paid, and `available` is False when no strain check is designated or a part's hasty fall has no Fall pair. The
   preview takes every roll at its middle: the burn reaches what the balances and the one ceiling cap it to
   (`capped_burn`), nothing is rolled, written or announced to the room.
-- **Web Strain area.** The burn is entered in the Strain area, not the pull dialog: in combat,
-  `ActionDeclarationCard`'s Strain block under the anima strain slider (`strainBurn` prop, fed by `YourTurn` from
-  `usePullBurnPreview`); on the scene cast, which has no anima strain control, a Strain block of its own under the
+- **Web Strain area.** The burn is entered beside the pull, not in the pull dialog: in combat,
+  `ActionDeclarationCard`'s burn input under the effort pills (`strainBurn` prop, fed by `YourTurn` from
+  `usePullBurnPreview`; the anima strain slider is gone, #5424); on the scene cast, a Strain block of its own under the
   pull picker (`ActionPanel`, `useCastPullSelection`). `PullBurnInput` shows a row for each resonance with balance
   left after the pull is paid, each with its own amount and cells to the one shared ceiling; the corrupting row is
   marked with the safe amount and its surplus is hatched (`SafeAbyssNotice` draws only the warning
@@ -2840,7 +2845,7 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   Compulsion set would take `StrainBurn.forcedResonanceIds` (chip "Set by the Abyss", locked); the preview does
   not carry it yet, so no caller passes it.
 - **Authored numbers.** `StrainConfig.burn_per_intensity`, `safe_burn_per_spare_control`,
-  `engagement_share_percent`, `strain_check_type`, `strain_check_difficulty_level`; `StrainBurnReach` rows;
+  `strain_check_type`, `strain_check_difficulty_level`; `StrainBurnReach` rows;
   `Affinity.burn_value`; `CorruptionConfig.hasty_fall_multiplier`; and for digging deep (#4738)
   `dig_deep_fatigue_category`, `dig_deep_fatigue_cost`, `free_dig_deeps_per_encouragement`. Migrations 0314
   (fields, `CombatPull` burn columns) and 0315 (`SceneActionPullDeclaration.burn`); #5347's single migration
@@ -3097,7 +3102,7 @@ cast's power and its corruption both follow it. The record of why is `docs/adr/a
   lost it since, which drops it to None. An enchanted Strike names no resonance and shows no picker: it is always
   worked in the default resonance (a worn alternate self's, else the Gift thread's leading one), and its combat
   descriptor carries no `cast_resonance_options`. A scene cast confirmed after the Soulfray warning carries the resonance, the
-  form, `cast_openly`, the strain commitment and any pull.
+  form, `cast_openly` and any pull.
 - **Corruption follows it.** `_build_resonance_involvements(character=, runtime_intensity=, cast_resonance=, ...)`
   gives the whole intensity to the cast's resonance as its `stat_bonus_contribution` and gives no other resonance
   any; a pull's spend still attaches to the resonance that paid for it, so a pull paid in Abyssal corrupts
@@ -4820,9 +4825,10 @@ makes the very next eligibility poll pass — no separate re-sync step.
 (`world/magic/services/techniques.py`) reads `SoulfrayConfig.social_safety_bonus`
 (`PositiveIntegerField`, default 10) — the control bonus `get_runtime_technique_stats`
 adds for a caster with no active `CharacterEngagement` row (i.e. not currently in
-combat). Via `calculate_effective_anima_cost`'s control-delta formula (`effective_cost
-= max(base_cost − (control − intensity), 0)`), raising this knob lowers the anima cost
-of social/out-of-combat casting — high enough, it's nearly free. Falls back to the
+combat). It adds to the control level, so through `calculate_effective_anima_cost`
+(`effective_cost = ceil(base_cost x AnimaCostMultiplier(intensity level - control level))`, #5424)
+raising this knob lowers the anima cost of social/out-of-combat casting; high enough, the multiplier is
+0 and the cast is free. Falls back to the
 field's own default (10) when no `SoulfrayConfig` row exists yet, matching
 `apply_anima_ritual_outcome`'s handling of the same singleton in `anima.py`; the
 "soulfray-config" TUNING row on the required-content dashboard already reports that

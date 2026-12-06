@@ -127,7 +127,7 @@ def plan_substance_call_up(  # noqa: PLR0913 - keyword-only reads of one plan, n
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a caster
     gift: Gift | None,
     room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a room
-    control_surplus: int,
+    anima_multiplier: Decimal,
     to_trace_only: bool = False,
     with_lines: bool = True,
     lines_cache: dict[tuple[int, int], tuple[SourcePoints, ...]] | None = None,
@@ -135,8 +135,9 @@ def plan_substance_call_up(  # noqa: PLR0913 - keyword-only reads of one plan, n
     """What calling up ``gift``'s substance in ``room`` would take and do. Pure read.
 
     The cast card, the cast's charge, its power lines and the no-technique call-up all read
-    this plan. ``control_surplus`` is the control she has left after the rest of what she is
-    paying for, which covers that much of the call-up's anima. ``to_trace_only`` is the cast
+    this plan. ``anima_multiplier`` is what her control over her intensity multiplies the
+    call-up's anima by (``anima_cost_multiplier``): below 1 control takes that share off, and at
+    0 the call-up is free. ``to_trace_only`` is the cast
     path: it calls up only where the place holds less than the first step. ``with_lines=False``
     skips the power-line queries for a caller that only reads the call-up (the enhancement
     index, the combat call-up offers); ``lines`` is then empty. ``lines_cache`` is a dict the
@@ -166,12 +167,11 @@ def plan_substance_call_up(  # noqa: PLR0913 - keyword-only reads of one plan, n
         )
         if target is not None:
             call_up_amount = max(target - held_amount(room, substance), 0)
-    call_up_anima = covered = shift = 0
+    call_up_anima = shift = 0
     if call_up_amount:
         config = get_resonance_environment_config()
         shift = _place_shift_pct(character, room, config)
         call_up_anima = math.ceil(config.substance_call_up_anima * (100 + shift) / 100)
-        covered = min(call_up_anima, max(control_surplus, 0))
     return SubstancePlan(
         substance=substance,
         gift=thread.target_gift,
@@ -182,7 +182,7 @@ def plan_substance_call_up(  # noqa: PLR0913 - keyword-only reads of one plan, n
         call_up_amount=call_up_amount,
         blocked=blocked,
         call_up_anima=call_up_anima,
-        covered_anima=covered,
+        anima_multiplier=anima_multiplier,
         place_shift_pct=shift,
         lines=(
             _plan_lines(character, gift, room, call_up_amount, lines_cache) if with_lines else ()
@@ -473,6 +473,7 @@ def call_up_offers(
     from world.magic.constants import TargetKind  # noqa: PLC0415
     from world.magic.models import CharacterAnima  # noqa: PLC0415
     from world.magic.services.techniques import (  # noqa: PLC0415
+        anima_cost_multiplier,
         calculate_effective_anima_cost,
         get_runtime_caster_stats,
     )
@@ -494,7 +495,7 @@ def call_up_offers(
     if not candidates:
         return []
     stats = get_runtime_caster_stats(character)
-    surplus = max(stats.control - stats.intensity, 0)
+    multiplier = anima_cost_multiplier(stats.intensity - stats.control)
     current = (
         CharacterAnima.objects.filter(character_id=character.pk)
         .values_list("current", flat=True)
@@ -507,22 +508,22 @@ def call_up_offers(
             character=character,
             gift=thread.target_gift,
             room=character.location,
-            control_surplus=surplus,
+            anima_multiplier=multiplier,
             with_lines=False,
         )
         if plan.is_empty:
             continue
         cost = calculate_effective_anima_cost(
             base_cost=plan.call_up_anima,
-            runtime_intensity=stats.intensity,
-            runtime_control=stats.control,
+            intensity_level=stats.intensity,
+            control_level=stats.control,
             current_anima=current,
             lethal=lethal,
         )
         uncapped = calculate_effective_anima_cost(
             base_cost=plan.call_up_anima,
-            runtime_intensity=stats.intensity,
-            runtime_control=stats.control,
+            intensity_level=stats.intensity,
+            control_level=stats.control,
             current_anima=current,
             lethal=True,
         )

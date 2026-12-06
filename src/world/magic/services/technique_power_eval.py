@@ -898,8 +898,8 @@ def _effective_anima(technique: Technique) -> int:
 
     result = calculate_effective_anima_cost(
         base_cost=technique.anima_cost,
-        runtime_intensity=technique.intensity,
-        runtime_control=technique.control,
+        intensity_level=technique.intensity,
+        control_level=technique.control,
         current_anima=_ANIMA_HEADROOM,
         lethal=True,
     )

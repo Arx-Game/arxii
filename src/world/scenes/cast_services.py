@@ -163,7 +163,6 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
     difficulty: int,
     scene: Scene | None = None,
     character_sheet: CharacterSheet | None = None,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -184,8 +183,6 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         difficulty: Pre-computed cast difficulty (from ``derive_cast_difficulty``);
             passed in so the caller only computes it once and reuses it for
             ``resolved_difficulty`` on the ``SceneActionRequest``.
-        strain_commitment: Extra anima committed beyond the technique baseline,
-            forwarded to ``use_technique`` so anima costs are tallied correctly.
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         after_roll: Run with the resolved roll and the power ledger inside ``use_technique``'s
@@ -286,7 +283,6 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
         technique=technique,
         resolve_fn=_resolve_fn,
         confirm_soulfray_risk=confirm_soulfray_risk,
-        strain_commitment=strain_commitment,
         applicable_threads=applicable_threads,
         cast_pull=cast_pull,
         pull_target=target,
@@ -719,7 +715,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     caster_persona: Persona,
     target_persona: Persona | None,
     technique: Technique,
-    strain_commitment: int,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -763,7 +758,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         difficulty=difficulty,
         scene=scene,
         character_sheet=caster_persona.character_sheet,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         cast_pull=cast_pull,
@@ -822,7 +816,6 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         persona=caster_persona,
         scene=scene,
         summary_label=f"{resolved_name}",
-        strain_committed=strain_commitment,
         fury_committed=fury_res.realized_tier if fury_res else None,
     )
     if audience.concealed:
@@ -944,7 +937,6 @@ def _route_filtered_group_cast(  # noqa: PLR0913
     scene: Scene,
     initiator_persona: Persona,
     technique: Technique,
-    strain_commitment: int,
     fury_commitment: FuryTier | None,
     fury_resonance: Resonance | None,
     cast_pull: CastPullDeclaration | None,
@@ -975,7 +967,6 @@ def _route_filtered_group_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_persona=None,  # no single primary target; resolve_targets uses supplied_personas
         technique=technique,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         cast_pull=cast_pull,
@@ -995,7 +986,6 @@ def _route_other_pc_cast(  # noqa: PLR0913
     initiator_persona: Persona,
     target_persona: Persona,
     technique: Technique,
-    strain_commitment: int,
     fury_commitment: FuryTier | None,
     fury_resonance: Resonance | None,
     cast_pull: CastPullDeclaration | None,
@@ -1024,7 +1014,6 @@ def _route_other_pc_cast(  # noqa: PLR0913
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_pull=cast_pull,
@@ -1053,7 +1042,6 @@ def _route_other_pc_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_persona=target_persona,
         technique=technique,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         cast_pull=cast_pull,
@@ -1072,7 +1060,6 @@ def request_technique_cast(  # noqa: PLR0913
     initiator_persona: Persona,
     target_persona: Persona | None = None,
     technique: Technique,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -1092,7 +1079,6 @@ def request_technique_cast(  # noqa: PLR0913
         initiator_persona: The casting persona (FK to a CharacterSheet).
         target_persona: The targeted persona, or None for self/room/no-target.
         technique: The technique being cast (must be castable standalone).
-        strain_commitment: Extra anima committed beyond the technique baseline.
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         cast_pull: Optional declared thread pull. Charged in-line on the
@@ -1141,27 +1127,6 @@ def request_technique_cast(  # noqa: PLR0913
             FILTERED_GROUP technique (a deferred path).
     """
     from actions.constants import ActionTargetType  # noqa: PLC0415
-    from world.magic.models import CharacterAnima  # noqa: PLC0415
-
-    if isinstance(strain_commitment, bool) or not isinstance(strain_commitment, int):
-        raise ValidationError({"strain_commitment": "Strain commitment must be an integer."})
-    if strain_commitment < 0:
-        raise ValidationError({"strain_commitment": "Strain commitment cannot be negative."})
-    anima_current = (
-        CharacterAnima.objects.filter(character=initiator_persona.character_sheet)
-        .values_list("current", flat=True)
-        .first()
-        or 0
-    )
-    if strain_commitment > anima_current:
-        raise ValidationError(
-            {
-                "strain_commitment": (
-                    f"Strain commitment ({strain_commitment}) exceeds available "
-                    f"anima ({anima_current})."
-                )
-            }
-        )
 
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
@@ -1195,7 +1160,6 @@ def request_technique_cast(  # noqa: PLR0913
             scene=scene,
             initiator_persona=initiator_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_pull=cast_pull,
@@ -1219,7 +1183,6 @@ def request_technique_cast(  # noqa: PLR0913
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_pull=cast_pull,
@@ -1237,7 +1200,6 @@ def request_technique_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_persona=target_persona,
         technique=technique,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         cast_pull=cast_pull,
@@ -1257,7 +1219,6 @@ def _create_cast_request(  # noqa: PLR0913
     target_persona: Persona | None,
     technique: Technique,
     status: str,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     resolved_at: datetime | None = None,
@@ -1278,7 +1239,6 @@ def _create_cast_request(  # noqa: PLR0913
         target_persona=target_persona,
         technique=technique,
         status=status,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         resolved_at=resolved_at,
@@ -1409,7 +1369,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
     initiator_persona: Persona,
     target_persona: Persona | None,
     technique: Technique,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -1443,7 +1402,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
         warning = soulfray_warning_for_cast(
             character,
             technique,
-            strain_commitment=strain_commitment,
             lethal=False,  # a standalone scene cast is never lethal (the charge below)
             apply_variant=not use_base_form,
             preferred_resonance=preferred_resonance,
@@ -1458,7 +1416,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             target_persona=target_persona,
             technique=technique,
             status=ActionRequestStatus.PENDING,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_openly=cast_openly,
@@ -1469,7 +1426,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             caster_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            strain_commitment=strain_commitment,
             fury_commitment=fury_commitment,
             fury_resonance=fury_resonance,
             cast_pull=cast_pull,

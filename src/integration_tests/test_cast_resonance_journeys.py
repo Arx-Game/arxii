@@ -644,7 +644,7 @@ class WorkingACombatCastInAChosenResonance(_AYsmayWithATwoResonanceGift):
         self.assertEqual(declared.focused_action, self.strike)
         self.assertIsNone(declared.cast_resonance)
 
-    def test_a_combat_cast_confirmed_at_the_soulfray_warning_keeps_its_strain_and_its_pull(
+    def test_a_combat_cast_confirmed_at_the_soulfray_warning_keeps_its_resonance_and_its_pull(
         self,
     ) -> None:
         # A cast stopped at the Soulfray warning is held whole: nothing is recorded, spent or
@@ -653,7 +653,7 @@ class WorkingACombatCastInAChosenResonance(_AYsmayWithATwoResonanceGift):
         _author_a_tier_one_pull(self.warmth)
         _strand_on(sheet, self.warmth, self.strike)
         _soulfray_warning_up(self.ysmay)
-        line = f"cast Ember Lash at Gristle variant={self.ruin.name} strain=2 pull=Strand:Warmth"
+        line = f"cast Ember Lash at Gristle variant={self.ruin.name} pull=Strand:Warmth"
 
         told = self.telnet(self.ysmay, line)
 
@@ -666,11 +666,10 @@ class WorkingACombatCastInAChosenResonance(_AYsmayWithATwoResonanceGift):
         told = self.telnet(self.ysmay, "accept soulfray")
 
         self.assertIn("You steel yourself and complete the casting.", told)
-        # Kept: the resonance she named, the 2 strain she committed, and the pull, which was
-        # charged now (its cost of 1 off her Warmth).
+        # Kept: the resonance she named and the pull, which was charged now (its cost of 1 off
+        # her Warmth).
         declared = self.declared()
         self.assertEqual(declared.cast_resonance, self.ruin)
-        self.assertEqual(declared.strain_commitment, 2)
         self.assertTrue(CombatPull.objects.filter(participant=declared.participant).exists())
         self.assertEqual(self.balance(self.ysmay, self.warmth), 9)
 
@@ -680,14 +679,15 @@ class ACastStoppedAtTheSoulfrayWarning(_AYsmayWithATwoResonanceGift):
 
     She types every choice a cast takes: the Ruin form of her Gift's thread (a Ruin variant,
     unlocked at thread level 30, adds 10 to the technique's intensity), the base form, casting
-    openly, 2 strain and a pull of her Strand thread paid by Warmth. Hand-worked:
+    openly and a pull of her Strand thread paid by Warmth. Hand-worked:
 
     * Nothing is charged or cast while the warning stands.
     * Base form: Quiet Flame's own intensity of 20, not the Ruin form's 30. Worked in Ruin at
       80 percent Primal and 20 percent Abyssal (the light 10 percent): 20 x (10/10) x (10/10)
       x 10 / 100 = 2 corruption in Ruin; the Ruin form would add 3.
-    * Strain: 2 anima on top of a base cost the technique's control (40 over its 20 intensity)
-      wipes out, so 50 anima falls to 48. The pull's anima per thread is 0.
+    * Anima: the technique's control (40 over its 20 intensity) is past the table's last row,
+      which multiplies the base cost by 0, so her 50 anima stays 50. The pull's anima per
+      thread is 0.
     * The pull: it costs 1 of the Warmth that pays, 10 falls to 9.
     """
 
@@ -739,9 +739,7 @@ class ACastStoppedAtTheSoulfrayWarning(_AYsmayWithATwoResonanceGift):
         anima_before = CharacterAnima.objects.get(character=sheet).current
         self.assertEqual(anima_before, 50)
 
-        told = self.type_line(
-            "cast Quiet Flame variant=Ruin strain=2 base openly pull=Strand:Warmth"
-        )
+        told = self.type_line("cast Quiet Flame variant=Ruin base openly pull=Strand:Warmth")
 
         # She is told what the warning says and how to go on, and nothing was charged or cast.
         self.assertIn(SOULFRAY_WARNING, told)
@@ -758,13 +756,12 @@ class ACastStoppedAtTheSoulfrayWarning(_AYsmayWithATwoResonanceGift):
         # The resonance and the base form: Ruin gains the base form's 2, not the Ruin form's 3.
         self.assertEqual(after["Ruin"] - before["Ruin"], 2)
         self.assertEqual(after["Warmth"], before["Warmth"])
-        # Strain: 2 anima spent. Pull: 1 Warmth spent.
-        self.assertEqual(CharacterAnima.objects.get(character=sheet).current, 48)
+        # Anima: the cast is free at her control. Pull: 1 Warmth spent.
+        self.assertEqual(CharacterAnima.objects.get(character=sheet).current, 50)
         self.assertEqual(self.balance(self.ysmay, self.warmth), 9)
-        # Casting openly, and the strain, are on the cast's record.
+        # Casting openly is on the cast's record.
         request = SceneActionRequest.objects.get(technique=self.flame)
         self.assertTrue(request.cast_openly)
-        self.assertEqual(request.strain_commitment, 2)
 
 
 class ACastPastHerAnimaIsWarnedAhead(_AYsmayWithATwoResonanceGift):
@@ -775,8 +772,7 @@ class ACastPastHerAnimaIsWarnedAhead(_AYsmayWithATwoResonanceGift):
     no control, so its cost is far above 3 and a cast takes her below zero; any shortfall
     severity reaches Fraying (first at 1). The exact shortfall comes from the engine's cost
     rules, which the unit tests work by hand, so this journey checks the sentence's shape and
-    that her anima is 0 afterwards. Strain cannot make the shortfall: a scene refuses strain
-    above her anima.
+    that her anima is 0 afterwards.
     """
 
     def setUp(self) -> None:

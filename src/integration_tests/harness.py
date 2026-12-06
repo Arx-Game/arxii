@@ -52,6 +52,7 @@ from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
+from world.seeds.modifier_values import seed_anima_cost_multipliers
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -134,6 +135,9 @@ class JourneyCase(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A cast's anima cost is its base times the multiplier at the gap of intensity over
+        # control (#5424), so every journey plays under the game's seeded table.
+        seed_anima_cost_multipliers()
         self._mailboxes: dict[int, Mailbox] = {}
         self._account_sessions: dict[int, list[MagicMock]] = {}
 

@@ -229,10 +229,7 @@ class TechniqueUseResult:
     was_audere: bool = False  # True if the character was in Audere during the cast
     resonance_involvements: tuple[ResonanceInvolvement, ...] = ()
     corruption_summary: object | None = None  # Placeholder for Task 3 CorruptionAccrualSummary
-    # Strain audit is carried by the inner result so every caller uses one source
-    # of truth, including non-lethal clamping and clash contributions.
-    declared_strain_commitment: int = 0
-    effective_strain_commitment: int = 0
+    #: The burn's power in the cast (its strain units, no curve), 0 with no burn (#5424).
     strain_power_bonus: int = 0
     #: The PRICE this cast paid (#4099), or ``None`` when it paid none: no price on
     #: the hold, or a consumed component the caster did not carry. Every narration

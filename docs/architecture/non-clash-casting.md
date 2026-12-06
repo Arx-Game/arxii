@@ -4,6 +4,12 @@
 **Status:** BUILT & WIRED (including technique targeting, behavior-consent routing, and AoE — see
 reconciliation notes below).
 
+> **Superseded in part (#5424, ADR-5424):** every part of this record about the strain commitment
+> (`strain_commitment`, `StrainAvailability`, `PlayerAction.strain`, the strain slider,
+> `StrainSlider`, the `ConsentPrompt` strain line, `available_strain`) describes a surface that was
+> removed. A cast's anima cost is its base cost times the multiplier at the intensity-over-control
+> level gap; there is no player-chosen extra anima. Read the strain parts as history.
+
 ## Reconciliation — what changed vs. the original spec (#1321)
 
 This section documents the state of surfaces described in this doc against the shipped code.
@@ -585,10 +591,8 @@ Scan executed 2026-05-28 against the codebase. Outcome:
 - Memory: [[feedback-no-polymorphic-models]], [[feedback-no-parallel-implementations]], [[feedback-abstract-base-classes-for-dry]]
 
 
-## Ordinary-cast push (issue #3912)
+## Ordinary-cast push (issue #3912), removed in #5424
 
-Ordinary technique casts use the shared strain contract in ADR-0304. A declared
-push is charged once and converted to an immediate power bonus through
-`use_technique`; it does not alter the check. Scene-action enhancement resolution
-continues to expose strain as cost/Soulfray risk only because its current closure
-does not consume technique power.
+The ordinary-cast push (ADR-0304) was removed by ADR-5424. A cast's anima is the technique's own
+cost times the multiplier at the intensity-over-control level gap, and resonance burning is the one
+way to push harder.

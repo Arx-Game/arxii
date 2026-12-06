@@ -23,9 +23,9 @@ the cast, at resolution, where it is debited (``debit_burn_parts``) and its rows
 
 The reached amount is also a boost in levels (#5424): ``burn_level_terms`` reads each part's
 strain units as a share of a level at the caster's level width, with no curve of its own, and an
-Abyssal caster's hasty fall adds ``HASTY_FALL_BURN_SIZE`` on top. The strain units still join the
-anima strain before the one diminishing curve (``strain_to_intensity``) in ``use_technique``
-until the anima strain is retired; the damage level reads the terms and never that curve.
+Abyssal caster's hasty fall adds ``HASTY_FALL_BURN_SIZE`` on top. The strain units go through no
+curve: the damage level reads the terms once, and the cast's power shows the units as they are
+(``use_technique``'s burn power).
 """
 
 from __future__ import annotations

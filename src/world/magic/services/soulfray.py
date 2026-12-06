@@ -587,6 +587,27 @@ def record_infection_lines(surplus: SurplusDraw | None, applied: Sequence[Applie
             surplus.lines.extend(effect.description.splitlines())
 
 
+def _gap_points(character: ObjectDB, gap_levels: int) -> int:  # noqa: OBJECTDB_PARAM - the caster
+    """``gap_levels`` of control over intensity as check points at the caster's level width.
+
+    A caster whose level has no width on the check lane (the lane is unseeded) reads the gap
+    as points, as the roll did before control and intensity were levels.
+    """
+    from decimal import Decimal  # noqa: PLC0415
+
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.levels import levels_to_points  # noqa: PLC0415
+    from world.mechanics.level_terms import holder_level_of  # noqa: PLC0415
+
+    sheet = character.character_sheet
+    if sheet is None or gap_levels == 0:
+        return gap_levels
+    try:
+        return levels_to_points(Decimal(gap_levels), holder_level=holder_level_of(sheet))
+    except ModifierConfigError:
+        return gap_levels
+
+
 def roll_containment(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - the caster, any puppet with a check
     *,
@@ -598,7 +619,8 @@ def roll_containment(
     """The one roll that contains a cast's surplus of the Abyss (#5347).
 
     The Soulfray resilience roll, plus her skill in the Abyss's affinity and her control
-    against her intensity: ``control - intensity`` counts as a modifier, so spare control
+    against her intensity. Both are levels (#5424), the same gap the anima cost reads: the
+    levels of control over intensity count as points at her level's width, so spare control
     helps her and a surplus of intensity hurts. The mishap draw and every Soulfray stage draw
     of the cast read this one roll.
 
@@ -618,7 +640,7 @@ def roll_containment(
         character=character,
         check_type=config.resilience_check_type,
         target_difficulty=difficulty_points(config.base_check_difficulty_level),
-        extra_modifiers=control - intensity,
+        extra_modifiers=_gap_points(character, control - intensity),
         extra_traits=(
             *activity_skill_terms(MagicActivity.SOULFRAY_RESILIENCE),
             *affinity_skill_terms(abyss_affinity),

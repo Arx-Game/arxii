@@ -14,6 +14,7 @@ from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.table_cache import TableCachedModel
 from world.magic.constants import AnimaRitualEndorsement
 
 
@@ -279,7 +280,7 @@ class AnimaConfig(SharedMemoryModel):
         return f"{type(self).__name__}"
 
 
-class AnimaCostMultiplier(NaturalKeyMixin, SharedMemoryModel):
+class AnimaCostMultiplier(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
     """The multiplier on a technique's base anima cost for one control-to-intensity gap (#5424).
 
     The gap is the technique's intensity level minus the caster's control level. One row per

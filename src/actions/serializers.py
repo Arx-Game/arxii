@@ -195,17 +195,6 @@ class CastPreviewSerializer(serializers.Serializer):
     soulfray_warning = SoulfrayWarningSerializer(read_only=True, allow_null=True)
 
 
-class StrainAvailabilitySerializer(serializers.Serializer):
-    """Read-only serializer for StrainAvailability — per-character strain cap snapshot."""
-
-    cap = serializers.IntegerField(read_only=True)
-    default = serializers.IntegerField(read_only=True)
-    base_effective_cost = serializers.IntegerField(read_only=True)
-    conversion_base = serializers.IntegerField(read_only=True)
-    diminishing_step = serializers.IntegerField(read_only=True)
-    diminishing_floor = serializers.IntegerField(read_only=True)
-
-
 class PlayerActionSerializer(serializers.Serializer):
     """Read-only serializer for PlayerAction — the homogeneous availability descriptor.
 
@@ -225,7 +214,6 @@ class PlayerActionSerializer(serializers.Serializer):
     ref = ActionRefSerializer(read_only=True)
     target_spec = TargetSpecSerializer(read_only=True, allow_null=True)
     enhancements = AvailableEnhancementSerializer(many=True, read_only=True)
-    strain = StrainAvailabilitySerializer(read_only=True, allow_null=True)
     action_category = serializers.ChoiceField(
         choices=ActionCategory.choices, read_only=True, allow_null=True
     )

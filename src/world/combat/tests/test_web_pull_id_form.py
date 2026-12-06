@@ -30,7 +30,7 @@ from django.test import TestCase
 from evennia.utils.idmapper import models as idmapper_models
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import ParticipantStatus
+from world.combat.constants import EncounterType, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatParticipantFactory,
@@ -497,11 +497,15 @@ class RefusedWebDeclarationTests(TestCase):
                 action_slot=CombatActionSlot.FOCUSED,
             ),
         )
-        # A strain far over her budget: the declaration is refused after the pull committed.
+        # A lethal duel she has not acknowledged: the declaration is refused after the pull
+        # committed.
+        encounter = data["encounter"]
+        encounter.encounter_type = EncounterType.DUEL
+        encounter.is_lethal = True
+        encounter.save()
         kwargs = {
             "effort_level": EffortLevel.MEDIUM,
             "confirm_soulfray_risk": True,
-            "strain_commitment": 10_000,
             **data["web_kwargs"],
         }
         resonance = CharacterResonance.objects.get(
@@ -513,7 +517,7 @@ class RefusedWebDeclarationTests(TestCase):
         with self.assertRaises(ActionDispatchError) as cm:
             data["ctx"].record_declaration(data["sheet"], player_action, kwargs)
 
-        self.assertEqual(cm.exception.code, ActionDispatchError.STRAIN_OVER_BUDGET)
+        self.assertEqual(cm.exception.code, ActionDispatchError.LETHAL_RISK_UNACKNOWLEDGED)
         self.assertFalse(CombatPull.objects.filter(participant=data["participant"]).exists())
         # The database was rolled back ...
         self.assertEqual(

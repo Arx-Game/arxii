@@ -171,8 +171,8 @@ class TechniquePowerEvalDamageTests(TestCase):
 
         effective = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=4,
-            runtime_control=6,
+            intensity_level=4,
+            control_level=6,
             current_anima=1_000_000,
             lethal=True,
         )

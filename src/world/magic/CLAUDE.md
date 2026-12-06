@@ -60,6 +60,14 @@ The magic system for Arx II. Power flows from identity and connection.
   `place_conditions.place_forced_burn`; ADR-5347-G). Telnet writes
   `stoke=<resonance>:<points>[,...]` and refuses `resonance=`. `docs/systems/magic.md` "Burning Resonance as a
   Strain Option" has the full flow, and ADR-5347-A the decision.
+- **Anima cost of a cast (#5424, ADR-5424)**: `calculate_effective_anima_cost` in `services/techniques.py` is
+  `ceil(base_cost x AnimaCostMultiplier(intensity level - control level) x cost_multiplier)`. The multiplier
+  (`anima_cost_multiplier(gap)`, rows read through `core.table_cache`) is the highest row at or below the gap,
+  else the lowest row, else 1 for an empty table; 0 is allowed, so very high control makes a cast free.
+  `cost_multiplier` (default 1) is a caller's own factor (a clash's effort). The same gap feeds the containment
+  roll, the surplus's spare control and the mishap pool. The player's strain commitment and `strain_to_intensity`
+  no longer exist: a burn's strain units are the cast's burn power as they stand (`_burn_power`) and reach damage
+  once as level terms. Anima is never refused for lack of it; the shortfall goes to Soulfray.
 - **Affinity edges, one affinity read and the held nudge (#5347)**: `services/entity_affinity.py`
   (`entity_affinity`, `beaten_affinity`) is the one read of an entity's affinity; `services/edges.py` carries
   the additive affinity edge on a cast and the defence edge (`AuraPowerConfig.affinity_edge_percent`,

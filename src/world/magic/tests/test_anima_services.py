@@ -1,5 +1,7 @@
 """Tests for anima cost calculation and deduction services."""
 
+from decimal import Decimal
+
 from django.test import TestCase, tag
 
 from world.conditions.factories import SoulfrayTemplateFactory
@@ -9,6 +11,7 @@ from world.magic.factories import (
     TechniqueFactory,
     ensure_soulfray_config,
 )
+from world.magic.models.anima import AnimaCostMultiplier
 from world.magic.services import (
     calculate_effective_anima_cost,
     calculate_soulfray_severity,
@@ -35,70 +38,87 @@ class RuntimeStatsTests(TestCase):
 
 
 class AnimaCostTests(TestCase):
-    """Tests for calculate_effective_anima_cost."""
+    """Tests for calculate_effective_anima_cost: the base cost times the multiplier at the gap."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        # The spec's placeholder table: gap of intensity over control level, then multiplier.
+        for gap, multiplier in (
+            (-4, "0"),
+            (-3, "0.25"),
+            (-2, "0.5"),
+            (-1, "0.75"),
+            (0, "1"),
+            (1, "1.5"),
+            (2, "2.25"),
+            (3, "3.5"),
+            (4, "5"),
+        ):
+            AnimaCostMultiplier.objects.create(gap=gap, multiplier=Decimal(multiplier))
 
     def test_balanced_intensity_control(self) -> None:
         """Equal intensity and control = base cost unchanged."""
         result = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=10,
-            runtime_control=10,
+            intensity_level=10,
+            control_level=10,
             current_anima=20,
         )
         assert result.effective_cost == 10
         assert result.deficit == 0
 
     def test_high_control_reduces_cost(self) -> None:
-        """Control exceeding intensity reduces cost."""
+        """One level of control over intensity cuts the cost to three quarters, rounded up."""
         result = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=10,
-            runtime_control=15,
+            intensity_level=10,
+            control_level=11,
             current_anima=20,
         )
-        assert result.effective_cost == 5
+        assert result.effective_cost == 8
+        assert result.control_delta == 1
         assert result.deficit == 0
 
-    def test_very_high_control_floors_at_zero(self) -> None:
-        """Very high control can reduce cost to zero."""
+    def test_very_high_control_is_free(self) -> None:
+        """Control past the table's last row reads that row, and the row multiplies by 0."""
         result = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=10,
-            runtime_control=25,
+            intensity_level=10,
+            control_level=25,
             current_anima=20,
         )
         assert result.effective_cost == 0
         assert result.deficit == 0
 
     def test_high_intensity_increases_cost(self) -> None:
-        """Intensity exceeding control increases cost."""
+        """Two levels of intensity over control multiply the cost by 2.25, rounded up."""
         result = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=15,
-            runtime_control=10,
-            current_anima=20,
+            intensity_level=12,
+            control_level=10,
+            current_anima=30,
         )
-        assert result.effective_cost == 15
+        assert result.effective_cost == 23
         assert result.deficit == 0
 
     def test_overburn_calculates_deficit(self) -> None:
-        """Cost exceeding current anima produces a deficit."""
+        """A gap past the top row reads the top row (x5); cost past the pool is a deficit."""
         result = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=25,
-            runtime_control=10,
+            intensity_level=25,
+            control_level=10,
             current_anima=8,
         )
-        assert result.effective_cost == 25
-        assert result.deficit == 17
+        assert result.effective_cost == 50
+        assert result.deficit == 42
         assert result.is_overburn is True
 
     def test_exact_anima_no_overburn(self) -> None:
         """Cost exactly equal to current anima has no deficit."""
         result = calculate_effective_anima_cost(
             base_cost=10,
-            runtime_intensity=10,
-            runtime_control=10,
+            intensity_level=10,
+            control_level=10,
             current_anima=10,
         )
         assert result.deficit == 0
@@ -197,7 +217,8 @@ class NonLethalCastCountsItsShortfallTests(TestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         cls.config = SoulfrayConfigFactory(condition=SoulfrayTemplateFactory(has_progression=True))
-        # Engaged and under-controlled, so the cost is 20 - (2 - 5) = 23.
+        # One table row, so every gap reads it: the base cost of 20 is multiplied by 1.5 to 30.
+        AnimaCostMultiplier.objects.create(gap=0, multiplier=Decimal("1.5"))
         cls.technique = TechniqueFactory(intensity=5, control=2, anima_cost=20)
 
     def test_the_shortfall_reaches_soulfray_and_the_pool_stops_at_zero(self) -> None:
@@ -221,7 +242,7 @@ class NonLethalCastCountsItsShortfallTests(TestCase):
 
         anima.refresh_from_db()
         assert anima.current == 0
-        assert accrue.call_args.kwargs["deficit"] == 20
+        assert accrue.call_args.kwargs["deficit"] == 27
         assert accrue.call_args.kwargs["lethal"] is False
 
 

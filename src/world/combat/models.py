@@ -650,7 +650,7 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=False,
         help_text=(
             "When this attack lands on a PC, it opens a LOCK-flavor Clash — the PC must win "
-            "a Break Free clash to escape. Requires `clash_break_free_force`."
+            "a Break Free clash to escape."
         ),
     )
     is_sustained_attack = models.BooleanField(
@@ -716,10 +716,6 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
         super().clean()
         errors: dict[str, str | list[str]] = {}
-        if self.is_lock_applying and self.clash_break_free_force is None:
-            errors["clash_break_free_force"] = (
-                "clash_break_free_force is required when is_lock_applying=True."
-            )
         if self.is_sustained_attack and self.sustained_duration_rounds is None:
             errors["sustained_duration_rounds"] = (
                 "sustained_duration_rounds is required when is_sustained_attack=True."
@@ -1609,8 +1605,8 @@ class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
     dodge_enabled = models.BooleanField(
         default=True,
         help_text=(
-            "Dodge attacks this round when she has a capability that dodges (#4676). "
-            "Reset to True each round."
+            "Dodge attacks when she has a capability that dodges (#4676). Held across the "
+            "fight until she drops it (#5424)."
         ),
     )
     compulsion_attempt_round = models.PositiveIntegerField(
@@ -1715,22 +1711,6 @@ class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
                 name="unique_participant_per_encounter",
             ),
         ]
-
-    @property
-    def available_strain(self) -> int:
-        """Strain budget for the round — currently the character's anima pool.
-
-        v1: returns CharacterAnima.current. The frontend's YourTurn strain
-        slider reads this as the slider's max. Future iterations may move
-        per-clash-strain-already-committed subtraction server-side; the
-        current frontend manages that client-side.
-
-        Returns 0 if the character has no CharacterAnima row (defensive).
-        """
-        try:
-            return self.character_sheet.character.anima.current
-        except AttributeError:
-            return 0
 
     @cached_property
     def current_position(self) -> "Position | None":

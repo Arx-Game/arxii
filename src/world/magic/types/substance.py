@@ -7,6 +7,8 @@ call-up all read the same plan, so what a player is shown is what she pays.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
+import math
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -71,10 +73,10 @@ class SubstancePlan:
     #: The Primum the call-up adds (0 when nothing is called up).
     call_up_amount: int = 0
     blocked: str = SubstanceBlock.NONE
-    #: Anima the call-up adds before control is taken off (0 when nothing is called up).
+    #: Anima the call-up adds before her control multiplies it (0 when nothing is called up).
     call_up_anima: int = 0
-    #: How much of ``call_up_anima`` her spare control covers.
-    covered_anima: int = 0
+    #: What her control over her intensity multiplies the cost by (``anima_cost_multiplier``).
+    anima_multiplier: Decimal = Decimal(1)
     #: Percent the place's own magic moves the cost: negative cheaper, positive dearer.
     place_shift_pct: int = 0
     lines: tuple[SourcePoints, ...] = ()
@@ -95,7 +97,13 @@ class SubstancePlan:
 
     @property
     def uncovered_anima(self) -> int:
-        return max(self.call_up_anima - self.covered_anima, 0)
+        """The anima the call-up costs once her control has multiplied it."""
+        return math.ceil(self.call_up_anima * self.anima_multiplier)
+
+    @property
+    def covered_anima(self) -> int:
+        """How much of ``call_up_anima`` her control takes off."""
+        return max(self.call_up_anima - self.uncovered_anima, 0)
 
     @property
     def label(self) -> str:

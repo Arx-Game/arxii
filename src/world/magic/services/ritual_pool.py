@@ -277,7 +277,7 @@ def _apply_contributor_fatigue(sheet: CharacterSheet, amount: int) -> int:
 
     if amount <= 0:
         return 0
-    return apply_technique_fatigue(sheet, ActionCategory.PHYSICAL, amount, 0)
+    return apply_technique_fatigue(sheet, ActionCategory.PHYSICAL, amount)
 
 
 def _anima_or_none(sheet: CharacterSheet) -> CharacterAnima | None:

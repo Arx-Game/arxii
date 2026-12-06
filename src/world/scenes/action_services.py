@@ -556,32 +556,6 @@ def _refuse_untagged_npc_action_on_pc(
         raise ValidationError(msg)
 
 
-def _validate_direct_strain_commitment(initiator_persona: Persona, strain_commitment: int) -> None:
-    """Validate direct-service strain declarations, not only REST payloads."""
-    from django.core.exceptions import ValidationError  # noqa: PLC0415
-
-    if isinstance(strain_commitment, bool) or not isinstance(strain_commitment, int):
-        raise ValidationError({"strain_commitment": "Strain commitment must be an integer."})
-    if strain_commitment < 0:
-        raise ValidationError({"strain_commitment": "Strain commitment cannot be negative."})
-    from world.magic.models import CharacterAnima  # noqa: PLC0415
-
-    current = (
-        CharacterAnima.objects.filter(character=initiator_persona.character_sheet)
-        .values_list("current", flat=True)
-        .first()
-        or 0
-    )
-    if strain_commitment > current:
-        raise ValidationError(
-            {
-                "strain_commitment": (
-                    f"Strain commitment ({strain_commitment}) exceeds available anima ({current})."
-                )
-            }
-        )
-
-
 def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     *,
     scene: Scene,
@@ -591,7 +565,6 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     effort_level: str = "medium",
     technique: Technique | None = None,
     ritual_id: int | None = None,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     delivery: str = "",
@@ -629,10 +602,6 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         ritual_id: Optional Ritual PK (execution_kind=SCENE_ACTION). When provided,
             snapshot fields (stat, skill, specialization, resonance, check_type,
             target_difficulty) are populated from the ritual's sidecar config.
-        strain_commitment: Optional non-negative scalar of self-strain the
-            initiator commits to this action. Persisted via the
-            CommittingDeclaration mixin and consumed downstream when the
-            interaction is recorded.
         fury_commitment: Optional FuryTier the initiator declares for this action.
         fury_resonance: the kindled Resonance she gives in to; its strength caps the tier.
         delivery: Explicit audience-routing override (#903). Blank defers to
@@ -683,8 +652,6 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             target's bucket holds none of (#2540 slice 3 honest unavailability —
             NOT a validation error; no row is created either way).
     """
-    _validate_direct_strain_commitment(initiator_persona, strain_commitment)
-
     # Resolved once and reused below (SceneActionRequest.action_template) rather than
     # calling _action_template_for_key(action_key) a second time.
     action_template = _action_template_for_key(action_key)
@@ -718,7 +685,6 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         effort_level=effort_level,
         status=ActionRequestStatus.PENDING,
         technique=technique,
-        strain_commitment=strain_commitment,
         fury_commitment=fury_commitment,
         fury_resonance=fury_resonance,
         delivery=delivery,
@@ -1611,7 +1577,6 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
             context=context,
             effort_modifier=(fatigue_penalty + (favor.value if favor else 0) + pull_flat_bonus),
             effort_level=effort_level,
-            strain_commitment=action_request.strain_commitment,
             fury_commitment=action_request.fury_commitment,
             fury_resonance=action_request.fury_resonance,
             extra_traits=technique_terms,
@@ -1703,7 +1668,6 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     result_interaction = _create_result_interaction(
         action_request=action_request,
         result=result,
-        strain_committed=action_request.strain_commitment,
         target_persona=target_persona,
         fury_committed=result.fury_committed,
     )
@@ -2071,7 +2035,6 @@ def _resolve_enhanced_action(  # noqa: PLR0913
     context: ResolutionContext,
     effort_modifier: int = 0,
     effort_level: str | None = None,
-    strain_commitment: int = 0,
     fury_commitment: FuryTier | None = None,
     fury_resonance: Resonance | None = None,
     cast_pull: CastPullDeclaration | None = None,
@@ -2100,9 +2063,6 @@ def _resolve_enhanced_action(  # noqa: PLR0913
             into start_action_resolution's own effort_level parameter so
             perform_check applies EFFORT_CHECK_MODIFIER exactly once and
             awards check-based development points (#3039) for it.
-        strain_commitment: Optional extra anima the caster commits beyond the
-            technique's baseline cost. Forwarded to use_technique so the cost
-            calculation accounts for the strain.
         fury_commitment: Optional FuryTier the player declared.
         fury_resonance: the kindled Resonance she gives in to (its strength caps the tier).
         extra_traits: Skill terms the action's main check adds (#4450), passed to
@@ -2171,13 +2131,12 @@ def _resolve_enhanced_action(  # noqa: PLR0913
         fury=fury,
         resolve_fn=_resolve_fn,
         confirm_soulfray_risk=True,
-        strain_commitment=strain_commitment,
         applicable_threads=applicable_threads,
         cast_pull=cast_pull,
         pull_target=context.target,
         # The pull's involved traits follow this action's roll, not her Path's magic check.
         cast_check=action_cast_check,
-        strain_power_enabled=False,
+        burn_power_enabled=False,
         # #4089: the Soulfray wheel is played by _create_result_interaction, after
         # this action's own wheels. Its only caller always reaches it.
         defer_soulfray_reveal=True,
@@ -2464,7 +2423,6 @@ def _create_result_interaction(
     *,
     action_request: SceneActionRequest,
     result: EnhancedSceneActionResult,
-    strain_committed: int = 0,
     target_persona: Persona | None = None,
     fury_committed: FuryTier | None = None,
 ) -> Interaction | None:
@@ -2473,8 +2431,6 @@ def _create_result_interaction(
     Args:
         action_request: The resolved SceneActionRequest.
         result: The resolution outcome (including optional technique result).
-        strain_committed: Strain the initiator actually committed; recorded on
-            the resulting Interaction for canonical audit.
         target_persona: Override the target persona for the interaction. When
             None, falls back to ``action_request.target_persona`` (the primary
             target). Pass explicitly when resolving an additional target so the
@@ -2518,7 +2474,6 @@ def _create_result_interaction(
         scene=action_request.scene,
         place=place,
         receivers=interaction_receivers,
-        strain_committed=strain_committed,
         fury_committed=fury_committed,
     )
     if target_personas:

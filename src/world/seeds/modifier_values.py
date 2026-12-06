@@ -327,6 +327,15 @@ def seed_level_seam_tables() -> None:
         )
     for gap, percent in _MITIGATION_BY_GAP:
         MitigationByGap.objects.get_or_create(gap=gap, defaults={"percent": percent})
+    seed_anima_cost_multipliers()
+
+
+def seed_anima_cost_multipliers() -> None:
+    """Create the placeholder anima cost multipliers, one row per gap of -4 to 4 (#5424).
+
+    A gap is the cast's intensity level minus its control level. Create-if-missing, so a staff
+    retune survives. Written from explicit values, never a factory.
+    """
     for gap, multiplier in _ANIMA_COST_MULTIPLIERS:
         AnimaCostMultiplier.objects.get_or_create(gap=gap, defaults={"multiplier": multiplier})
 

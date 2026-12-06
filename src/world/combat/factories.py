@@ -1171,7 +1171,6 @@ class BossFightScenarioFactory:
                     "base_damage": 4,
                     "is_lock_applying": True,
                     "clash_capable": True,
-                    "clash_break_free_force": 5,
                 },
             ),
         ):

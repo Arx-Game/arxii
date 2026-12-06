@@ -279,19 +279,15 @@ class FullBerserkerLoopTests(TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Test 3: Strain + Fury stacked — control delta AND fatigue split correct;
-#          Fury alone accrues NO extra fatigue.
+# Test 3: Fury alone accrues NO extra fatigue.
 # ---------------------------------------------------------------------------
 
 
-class StrainAndFuryStackedTests(TestCase):
-    """Strain + Fury stacked on one cast: surrendered control and the fatigue split.
+class FuryCastFatigueTests(TestCase):
+    """A Fury cast: surrendered control and the fatigue it accrues.
 
     Fury surrenders control onto the engagement (#4738), which lowers runtime control and
-    so raises the anima cost. Strain adds strain_commitment on top (raises effective cost
-    further, AND moves a portion to the higher-rate strain_portion for fatigue).
-
-    Fury alone (no strain_commitment) accrues fatigue only at the base ratio.
+    so raises the anima cost. Fatigue is the anima paid at the base ratio, nothing more.
     """
 
     CONTROL_SURRENDERED = 6
@@ -325,7 +321,7 @@ class StrainAndFuryStackedTests(TestCase):
 
         return SimpleNamespace(check_result=None)
 
-    def _fatigue_after_cast(self, *, control_surrendered: int, strain_commitment: int = 0):
+    def _fatigue_after_cast(self, *, control_surrendered: int):
         from world.fatigue.services import get_or_create_fatigue_pool
 
         caster, sheet = self._make_caster(control_surrendered=control_surrendered)
@@ -333,27 +329,18 @@ class StrainAndFuryStackedTests(TestCase):
             character=caster,
             technique=self.technique,
             resolve_fn=self._noop_resolve,
-            strain_commitment=strain_commitment,
         )
         return get_or_create_fatigue_pool(sheet).get_current(self.technique.action_category)
 
     def test_fury_alone_does_not_accrue_extra_fatigue(self) -> None:
         """Surrendered control raises cost (and so base-rate fatigue), nothing more.
 
-        fatigue = base_portion * base_ratio + strain_portion * strain_ratio; with no
-        strain, a Fury cast's fatigue comes from the same formula at a higher cost.
+        fatigue = anima paid x the base ratio; a Fury cast's fatigue comes from the same
+        formula at a higher cost.
         """
         baseline = self._fatigue_after_cast(control_surrendered=0)
         fury = self._fatigue_after_cast(control_surrendered=self.CONTROL_SURRENDERED)
         self.assertGreaterEqual(fury, baseline)
-
-    def test_strain_adds_fatigue_above_fury_alone(self) -> None:
-        """Strain on top of Fury produces more fatigue than Fury alone."""
-        fury_only = self._fatigue_after_cast(control_surrendered=self.CONTROL_SURRENDERED)
-        stacked = self._fatigue_after_cast(
-            control_surrendered=self.CONTROL_SURRENDERED, strain_commitment=4
-        )
-        self.assertGreater(stacked, fury_only)
 
 
 # ---------------------------------------------------------------------------
@@ -399,7 +386,6 @@ class ClashDeclarationFuryAuditTests(TestCase):
             clash=clash,
             action_slot="FOCUSED",
             technique=technique,
-            strain_commitment=0,
             fury_commitment=self.tier,
             fury_resonance=self.resonance,
         )

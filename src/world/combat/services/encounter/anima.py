@@ -14,8 +14,7 @@ def _get_anima(character: ObjectDB) -> CharacterAnima | None:  # noqa: OBJECTDB_
     """Return the CharacterAnima row for *character*, or None if absent.
 
     Uses the ``anima`` reverse OneToOneField relation set by
-    ``CharacterAnima.character`` (``related_name="anima"``). Mirrors the
-    accessor used by ``CombatParticipant.available_strain``.
+    ``CharacterAnima.character`` (``related_name="anima"``).
 
     Returns None when no CharacterAnima row exists (defensive; characters
     without an anima pool cannot sustain reactive conditions).

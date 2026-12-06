@@ -71,7 +71,6 @@ from world.combat.services.combos.combo_detection import (
 from world.combat.services.combos.combo_outcome import (
     _apply_combo_rider,
     _broadcast_combo_finisher_narration,
-    _damage_multiplier_for_success,
     _group_combo_outcomes,
     _process_combo_outcomes,
     _signature_clause_for,
@@ -188,7 +187,6 @@ from world.combat.services.declarations.declaration_validation import (
     _supplied_target_kind,
     _validate_no_pending_sustained,
     _validate_passive_slot,
-    _validate_strain_commitment,
     _validate_target_kind_alignment,
     _validate_technique_reach,
 )
@@ -625,7 +623,6 @@ __all__ = [
     "_combo_passes_clash_prereqs",
     "_create_participant",
     "_create_pending_opponent_attack",
-    "_damage_multiplier_for_success",
     "_debit_ally_paid_upkeep",
     "_declare_windup_attack",
     "_dispatch_interpose_action",
@@ -770,7 +767,6 @@ __all__ = [
     "_validate_no_pending_sustained",
     "_validate_passive_slot",
     "_validate_redirect_declaration",
-    "_validate_strain_commitment",
     "_validate_target_kind_alignment",
     "_validate_technique_reach",
     "_vulnerability_intensity_bonus",

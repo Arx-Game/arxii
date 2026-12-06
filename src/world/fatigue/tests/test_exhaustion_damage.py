@@ -147,7 +147,7 @@ class TechniqueCastCollapseCostsHealthTests(TestCase):
             patch(_ENDURANCE, return_value=False),
             patch(_POWER_THROUGH, return_value=(False, 8)),
         ):
-            apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 4, 0)
+            apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 4)
         self.vitals.refresh_from_db()
         self.assertEqual(self.vitals.health, 92)
 
@@ -159,7 +159,7 @@ class TechniqueCastCollapseCostsHealthTests(TestCase):
             patch(_POWER_THROUGH, return_value=(False, 8)),
         ):
             apply_technique_fatigue(
-                self.sheet, ActionCategory.PHYSICAL, 4, 0, immune_to_fatigue_collapse=True
+                self.sheet, ActionCategory.PHYSICAL, 4, immune_to_fatigue_collapse=True
             )
         self.vitals.refresh_from_db()
         self.assertEqual(self.vitals.health, 100)

@@ -718,51 +718,30 @@ class ApplyTechniqueFatigueTests(TestCase):
 
     def test_zero_cost_returns_zero(self):
         """Zero effective_anima_cost skips fatigue entirely."""
-        result = apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 0, 0)
+        result = apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 0)
         self.assertEqual(result, 0)
         pool = get_or_create_fatigue_pool(self.sheet)
         self.assertEqual(pool.get_current(ActionCategory.PHYSICAL), 0)
 
-    def test_base_only_no_strain(self):
-        """Base anima with no strain uses base_anima_fatigue_ratio (25%)."""
-        # 8 base anima, 0 strain → (8 * 25 + 0 * 50) // 100 = 2
-        result = apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 8, 0)
+    def test_base_ratio_applies(self):
+        """Anima spent uses base_anima_fatigue_ratio (25%)."""
+        # 8 anima → 8 * 25 // 100 = 2
+        result = apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 8)
         self.assertEqual(result, 2)
         pool = get_or_create_fatigue_pool(self.sheet)
         self.assertEqual(pool.get_current(ActionCategory.PHYSICAL), 2)
 
-    def test_strain_portion_costs_more(self):
-        """Strain portion uses strain_anima_fatigue_ratio (50%), higher than base."""
-        # 10 total (6 base + 4 strain) → (6*25 + 4*50) // 100 = (150+200)//100 = 3
-        result = apply_technique_fatigue(self.sheet, ActionCategory.MENTAL, 10, 4)
-        self.assertEqual(result, 3)
-        pool = get_or_create_fatigue_pool(self.sheet)
-        self.assertEqual(pool.get_current(ActionCategory.MENTAL), 3)
-
     def test_correct_pool_category_used(self):
         """Fatigue accrues to the correct pool category."""
-        apply_technique_fatigue(self.sheet, ActionCategory.SOCIAL, 4, 0)
+        apply_technique_fatigue(self.sheet, ActionCategory.SOCIAL, 4)
         pool = get_or_create_fatigue_pool(self.sheet)
         self.assertEqual(pool.get_current(ActionCategory.PHYSICAL), 0)
         self.assertEqual(pool.get_current(ActionCategory.SOCIAL), 1)  # (4*25)//100=1
 
-    def test_strain_exceeds_effective_cost_clamps_base_to_zero(self):
-        """When strain_commitment > effective_anima_cost, base_portion clamps to 0.
-
-        Documents the intentional clamping in apply_technique_fatigue
-        (#624). With effective=4 and strain=6: base_portion = max(4 - 6, 0) = 0,
-        strain_portion = 6 → (0 * 25 + 6 * 50) // 100 = 3. Prevents future
-        formula changes from silently breaking the invariant per #698.
-        """
-        result = apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 4, 6)
-        self.assertEqual(result, 3)
-        pool = get_or_create_fatigue_pool(self.sheet)
-        self.assertEqual(pool.get_current(ActionCategory.PHYSICAL), 3)
-
     def test_no_collapse_check_below_overexerted(self):
         """Below OVEREXERTED threshold, no collapse check fires."""
         with patch("world.fatigue.services.attempt_endurance_check") as mock_check:
-            apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 4, 0)
+            apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 4)
             mock_check.assert_not_called()
 
     def test_immune_skips_collapse_check(self):
@@ -777,7 +756,6 @@ class ApplyTechniqueFatigueTests(TestCase):
                 self.sheet,
                 ActionCategory.PHYSICAL,
                 4,
-                0,
                 immune_to_fatigue_collapse=True,
             )
             mock_check.assert_not_called()
@@ -798,7 +776,7 @@ class ApplyTechniqueFatigueTests(TestCase):
         with patch(
             "world.fatigue.services.attempt_endurance_check", return_value=True
         ) as mock_check:
-            apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 4, 0)
+            apply_technique_fatigue(self.sheet, ActionCategory.PHYSICAL, 4)
             mock_check.assert_called_once()
 
 

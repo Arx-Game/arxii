@@ -83810,15 +83810,6 @@ components:
             is no persisted status field anymore). The richer frontend status surface
             is tracked by #521/#522.
           readOnly: true
-        available_strain:
-          type: integer
-          nullable: true
-          description: |-
-            Return strain budget (anima pool) — only if viewer owns the PC.
-
-            Uses the same vitals-visibility rules as health/status fields.
-            The frontend's YourTurn strain slider reads this as its max value.
-          readOnly: true
         fatigue:
           type: object
           additionalProperties:
@@ -83958,7 +83949,6 @@ components:
       - active_conditions
       - aftermath
       - audere_state
-      - available_strain
       - call_up
       - character_name
       - character_sheet_id
@@ -89141,11 +89131,6 @@ components:
           items:
             $ref: '#/components/schemas/AvailableEnhancement'
           readOnly: true
-        strain:
-          allOf:
-          - $ref: '#/components/schemas/StrainAvailability'
-          readOnly: true
-          nullable: true
         action_category:
           readOnly: true
           nullable: true
@@ -89240,7 +89225,6 @@ components:
       - reactive_anima_cost
       - ref
       - soulfray_warning
-      - strain
       - target_object_id
       - target_spec
       - volatile_object_options
@@ -94394,12 +94378,6 @@ components:
           readOnly: true
           nullable: true
           description: ACTION-mode Interaction for this cast (carries the power ledger).
-        strain_commitment:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-          description: Extra anima the player commits beyond base cost. Bounded by
-            available anima at resolution time.
         combat_risk_level:
           type: string
           nullable: true
@@ -94511,10 +94489,6 @@ components:
         entry_interaction_id:
           type: integer
           nullable: true
-        strain_commitment:
-          type: integer
-          minimum: 0
-          default: 0
         fury_commitment_id:
           type: integer
           nullable: true
@@ -94632,9 +94606,6 @@ components:
         pose_text:
           type: string
           readOnly: true
-        strain_commitment:
-          type: integer
-          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -94668,7 +94639,6 @@ components:
       - ritual_partner_effect
       - scene
       - status
-      - strain_commitment
       - target_persona_id
       - technique
       - technique_name
@@ -96615,9 +96585,18 @@ components:
         shortfall_line:
           type: string
           readOnly: true
+        loss_chance_percent:
+          type: integer
+          readOnly: true
+          nullable: true
+        loss_chance_line:
+          type: string
+          readOnly: true
       required:
       - anima_shortfall
       - has_death_risk
+      - loss_chance_line
+      - loss_chance_percent
       - shortfall_line
       - stage_description
       - stage_name
@@ -100269,36 +100248,6 @@ components:
       - starting_bindings
       - stats
       - travel_hub
-    StrainAvailability:
-      type: object
-      description: Read-only serializer for StrainAvailability — per-character strain
-        cap snapshot.
-      properties:
-        cap:
-          type: integer
-          readOnly: true
-        default:
-          type: integer
-          readOnly: true
-        base_effective_cost:
-          type: integer
-          readOnly: true
-        conversion_base:
-          type: integer
-          readOnly: true
-        diminishing_step:
-          type: integer
-          readOnly: true
-        diminishing_floor:
-          type: integer
-          readOnly: true
-      required:
-      - base_effective_cost
-      - cap
-      - conversion_base
-      - default
-      - diminishing_floor
-      - diminishing_step
     StrengthEnum:
       enum:
       - 1
@@ -101921,10 +101870,6 @@ components:
           items:
             type: integer
           nullable: true
-        strain_commitment:
-          type: integer
-          minimum: 0
-          default: 0
         fury_commitment_id:
           type: integer
           nullable: true
