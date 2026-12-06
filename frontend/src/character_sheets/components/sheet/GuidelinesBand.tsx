@@ -1,25 +1,21 @@
 /**
- * Goals and guidelines (#3898): the goals, the enemy's public line and the
- * Introductions, gated.
+ * The guidelines (#3898): the enemy's public line and the Introductions.
  *
- * The server decides who reads them: `goals` arrives empty for anyone but the owner
- * and staff (#4106), so this component renders whatever it is handed and never
- * re-implements the gate client-side. The goals are one numbered list (the owner's
- * ruling of 2026-12-06 removed short term and long term). The three answers the band
- * once opened with (what the character would never do, protects, fears) were removed
- * by #5381.
+ * The server decides who reads them, so this component renders whatever it is handed and
+ * never re-implements the gate client-side. The band once opened with the goals and with
+ * three answers (what the character would never do, protects, fears): #5381 removed the
+ * answers and gave the goals, with the likes and struggles, sections of their own on the
+ * sheet (`@/quirks/components/sheet`), so the band is titled for what is left in it.
  *
  * The prompts sit in a three-column grid, which keeps the band short even when every
  * one is answered.
  */
 
-import type { CharacterSheetActorSheet, CharacterSheetGoal } from '@/character_sheets/api';
-import { ENTRY_LABELS } from '@/quirks/labels';
+import type { CharacterSheetActorSheet } from '@/character_sheets/api';
 import { Band } from './primitives';
 
 interface GuidelinesBandProps {
   block: CharacterSheetActorSheet;
-  goals: CharacterSheetGoal[];
 }
 
 /** One answer. Absent when unanswered — an empty prompt tells a reader nothing. */
@@ -33,46 +29,10 @@ function Prompt({ question, answer }: { question: string; answer: string }) {
   );
 }
 
-/** The server's own labels (`GoalStatus`) for a goal that is no longer active. */
-const RECORD_LABEL: Record<string, string> = {
-  inactive: 'Inactive',
-  completed: 'Completed',
-  failed: 'Failed',
-  abandoned: 'Abandoned',
-};
-
-/**
- * The character's goals, each under the number the player's list gives it (#5381): the
- * title, then the description. The list carries the records too, and one of those
- * reads its status after the title; an active goal carries no mark.
- */
-function GoalsPrompt({ question, goals }: { question: string; goals: CharacterSheetGoal[] }) {
-  if (goals.length === 0) return null;
+export function GuidelinesBand({ block }: GuidelinesBandProps) {
   return (
-    <div className="refsheet-prompt">
-      <span className="refsheet-prompt-q">{question}</span>
-      <ol className="refsheet-prompt-a m-0 list-decimal pl-5">
-        {goals.map((goal) => (
-          <li key={goal.id} value={goal.ordinal}>
-            {goal.title}
-            {RECORD_LABEL[goal.status] && (
-              <span className="refsheet-soft"> · {RECORD_LABEL[goal.status]}</span>
-            )}
-            {goal.description && (
-              <p className="refsheet-soft m-0 whitespace-pre-wrap text-base">{goal.description}</p>
-            )}
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-export function GuidelinesBand({ block, goals }: GuidelinesBandProps) {
-  return (
-    <Band title="Goals and guidelines">
+    <Band title="Guidelines">
       <div className="refsheet-columns-3">
-        <GoalsPrompt question={ENTRY_LABELS.goal.many} goals={goals} />
         <Prompt question="Against them" answer={block.enemy_public_line} />
       </div>
       {block.introductions.length > 0 && (

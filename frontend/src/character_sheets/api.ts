@@ -13,6 +13,7 @@
 import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
 import type { components } from '@/generated/api';
+import type { EntryVisibilityFields } from '@/goals/types';
 import type {
   TechniqueEffectSummary,
   TechniqueForm,
@@ -298,13 +299,42 @@ export interface CharacterSheetPersona {
  * records (completed, inactive) beside the active goals; `status` is a `GoalStatus`
  * value, and only active goals count toward goal points.
  */
-export interface CharacterSheetGoal {
+export interface CharacterSheetGoal extends EntryVisibilityFields {
   id: number;
   title: string;
   description: string;
   ordinal: number;
   points: number;
   status: string;
+}
+
+/**
+ * Mirrors `world.character_sheets.types.QuirkEntry` (#5381): one like or struggle as the
+ * owner and staff read it, inactive and hidden ones included. The list arrives empty for
+ * anyone else, who reads `known_for`.
+ */
+export interface CharacterSheetQuirk extends EntryVisibilityFields {
+  id: number;
+  /** A `QuirkKind` value. */
+  kind: 'like' | 'struggle';
+  name: string;
+  description: string;
+  /** A `QuirkStatus` value: active, inactive or hidden. */
+  status: string;
+}
+
+/**
+ * Mirrors `world.character_sheets.types.KnownForEntry` (#5381): one like, struggle or goal
+ * a viewer who is neither the character's player nor staff may read. The server decides
+ * which: a well known entry, or a rumor the viewer's own character has learned. `name` is
+ * a goal's title.
+ */
+export interface CharacterSheetKnownFor {
+  entry_kind: 'like' | 'struggle' | 'goal';
+  id: number;
+  name: string;
+  description: string;
+  public_reach: 'rumor' | 'well_known';
 }
 
 /** Mirrors `world.character_sheets.types.IdNameRef`. */
@@ -614,6 +644,14 @@ export interface CharacterSheetPayload {
   story: CharacterSheetStory;
   actor_sheet: CharacterSheetActorSheet;
   goals: CharacterSheetGoal[];
+  /** The likes and struggles (#5381); empty for anyone but the owner and staff. */
+  quirks: CharacterSheetQuirk[];
+  /**
+   * What another viewer may read of the likes, struggles and goals (#5381): likes first,
+   * then struggles, then goals. Empty for the owner and staff, who read every entry in
+   * `goals` and `quirks`, and under a face the viewer has not seen through.
+   */
+  known_for: CharacterSheetKnownFor[];
   /** The beats of the life (#4124); empty for anyone but the owner and staff. */
   beats: CharacterSheetBeat[];
   personas: CharacterSheetPersona[];

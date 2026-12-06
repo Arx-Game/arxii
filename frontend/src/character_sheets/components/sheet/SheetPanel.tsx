@@ -6,11 +6,19 @@
  * column and the other two ended in dead space beside it, so everything tall now lives
  * in a full-width band instead.
  *
- * Gating is render-or-vanish. The goals band is absent unless the payload carried
- * goals, the abilities band is absent unless it carried stats or skills, the bonuses band
- * is absent unless it carried bonuses, and a viewer who gets no guidelines is offered the
- * rumor band in their place — the page keeps its shape for a stranger, a friend and the
- * character's own player alike.
+ * Gating is render-or-vanish. The guidelines band is absent unless the payload carried an
+ * enemy's public line or an Introduction, the abilities band is absent unless it carried
+ * stats or skills, the bonuses band is absent unless it carried bonuses, and a viewer who
+ * gets no guidelines is offered the rumor band in their place — the page keeps its shape
+ * for a stranger, a friend and the character's own player alike.
+ *
+ * Likes, struggles and goals (#5381) are drawn from what the server sent this viewer and
+ * the page decides nothing about who may read one. Another player gets `known_for` and
+ * reads it as one "Known for" list on the public sheet. The owner and staff get every
+ * entry, so theirs is on the private sheet: the character's own player works on them
+ * there (`OwnEntries`, which reads and writes through the character's own endpoints), and
+ * staff, and the waiting sheet where no character exists yet, read the same sections with
+ * no control (`ReadOnlyEntries`).
  */
 
 import type { ReactNode } from 'react';
@@ -20,9 +28,10 @@ import { urls } from '@/utils/urls';
 import type {
   CharacterSheetDistinction,
   CharacterSheetGift,
-  CharacterSheetGoal,
   CharacterSheetPayload,
 } from '@/character_sheets/api';
+import { KnownFor, ReadOnlyEntries } from '@/quirks/components/sheet/KnownFor';
+import { OwnEntries } from '@/quirks/components/sheet/OwnEntries';
 import { AbilitiesBand } from './AbilitiesBand';
 import { FightingStyle } from './FightingStyle';
 import { BeatsBand } from './BeatsBand';
@@ -87,14 +96,19 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
     { label: 'Speaks', value: languages },
   ];
 
-  const goals = sheet.goals;
-  const hasGuidelines = goals.length > 0 || Boolean(actorSheet.enemy_public_line);
+  const hasGuidelines =
+    Boolean(actorSheet.enemy_public_line) || actorSheet.introductions.length > 0;
   const hasAbilities = Object.keys(sheet.stats).length > 0 || sheet.skills.length > 0;
+
+  // The character's own player works on the likes, struggles and goals (#5381). The
+  // waiting sheet is its player's too, but has no character to write to (its id is 0).
+  const ownsEntries = isMyCharacter && sheet.id > 0;
+  const readsEntries = !ownsEntries && (sheet.quirks.length > 0 || sheet.goals.length > 0);
 
   // The private sheet (#4124): the owner's and staff's own reading of the character,
   // set apart by a tone shift and one heading, never by captions. It is drawn only
   // when the payload carries it, so a stranger's page is the public sheet alone.
-  const hasPrivate = sheet.beats.length > 0;
+  const hasPrivate = sheet.beats.length > 0 || ownsEntries || readsEntries;
 
   return (
     <Stack wide>
@@ -116,8 +130,10 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
         <CastRow slots={story.origin_slots} />
       </div>
 
+      <KnownFor entries={sheet.known_for} />
+
       {hasGuidelines ? (
-        <GuidelinesBand block={actorSheet} goals={goals as CharacterSheetGoal[]} />
+        <GuidelinesBand block={actorSheet} />
       ) : (
         rumor && (
           <div className="refsheet-band" style={{ padding: '0.9rem 1.125rem' }}>
@@ -157,6 +173,11 @@ export function SheetPanel({ sheet, isMyCharacter, rumor, languages }: SheetPane
       {hasPrivate && (
         <section className="refsheet-private" aria-label="Private sheet">
           <Heading>Private sheet</Heading>
+          {ownsEntries ? (
+            <OwnEntries characterId={sheet.id} />
+          ) : (
+            <ReadOnlyEntries quirks={sheet.quirks} goals={sheet.goals} />
+          )}
           <BeatsBand beats={sheet.beats} />
         </section>
       )}

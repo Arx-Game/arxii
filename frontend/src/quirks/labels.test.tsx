@@ -5,7 +5,7 @@
  * rule that a name change should be a small change. `labels.ts` holds each kind's names
  * once. Here the three rows are swapped for other names, and every place that names a kind
  * must then read the other name: a chip, a quirk's row and its add button, the groups of
- * the Context menu, and the error for a list that would not load. A component that typed a
+ * the Context menu, the sheet's sections, and the error for a list that would not load. A component that typed a
  * name out would still read it and fail.
  */
 
@@ -45,6 +45,7 @@ import { QuirkSection } from '@/character-creation/components/finaltouches/Perso
 import { fetchMyQuirks } from './api';
 import { CheckContext } from './components/CheckContext';
 import { CheckContextChips } from './components/CheckContextChips';
+import { ReadOnlyEntries } from './components/sheet/KnownFor';
 import { NO_CHECK_CONTEXT } from './checkContext';
 
 /** The real names, which nothing on the page may still read once the rows are swapped. */
@@ -149,6 +150,52 @@ describe('the names of a like, a struggle and a goal', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Context' }));
     const groups = within(screen.getByRole('combobox', { name: 'Quirk' })).getAllByRole('group');
     expect(groups.map((group) => group.getAttribute('label'))).toEqual(['Fondnesses', 'Vexations']);
+  });
+
+  it("reach the sheet's sections from the labels module", () => {
+    render(
+      <ReadOnlyEntries
+        quirks={[
+          {
+            id: 11,
+            kind: 'like',
+            name: 'Risking herself',
+            description: '',
+            status: 'active',
+            ...PRIVATE,
+          },
+          {
+            id: 13,
+            kind: 'struggle',
+            name: 'Flattery',
+            description: '',
+            status: 'active',
+            ...PRIVATE,
+          },
+        ]}
+        goals={[
+          {
+            id: 3,
+            title: 'Win the summer tourney',
+            description: '',
+            ordinal: 1,
+            points: 10,
+            status: 'active',
+            ...PRIVATE,
+          },
+        ]}
+      />
+    );
+
+    const sections = screen
+      .getAllByRole('region')
+      .map((section) => section.getAttribute('aria-label'));
+    expect(sections).toEqual(['Fondnesses', 'Vexations', 'Aims']);
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Fondnesses',
+      'Vexations',
+      'Aims',
+    ]);
   });
 
   it('reach the error for a list that would not load from the labels module', async () => {

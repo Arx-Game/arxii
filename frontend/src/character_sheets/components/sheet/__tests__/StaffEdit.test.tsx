@@ -176,6 +176,8 @@ function sheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPa
     story: { background: 'Raised at the quay.', origin_slots: [] },
     actor_sheet: { enemy_public_line: '', introductions: [] },
     goals: [],
+    quirks: [],
+    known_for: [],
     beats: [],
     ...overrides,
   } as unknown as CharacterSheetPayload;

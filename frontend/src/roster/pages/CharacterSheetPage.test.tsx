@@ -88,6 +88,13 @@ vi.mock('@/character_sheets/components/sheet/panels', () => ({
   EstatePanel: () => <div data-testid="estate-panel" />,
   GrowthPanel: () => <div data-testid="growth-panel" />,
 }));
+// The owner's likes, struggles and goals read and write through their own endpoints
+// (#5381); a marker stands in, carrying the character the section was mounted for.
+vi.mock('@/quirks/components/sheet/OwnEntries', () => ({
+  OwnEntries: ({ characterId }: { characterId: number }) => (
+    <div data-testid="own-entries" data-character={characterId} />
+  ),
+}));
 vi.mock('@/worship/components/WorshipSection', () => ({
   WorshipSection: () => <div data-testid="worship-section" />,
 }));
@@ -186,6 +193,8 @@ function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterShe
       introductions: [],
     },
     goals: [],
+    quirks: [],
+    known_for: [],
     beats: [],
     personas: [],
     theming: {},
@@ -312,7 +321,7 @@ describe('CharacterSheetPage', () => {
     mountSheet();
     // Render-or-vanish: a stranger gets no guidelines band and no abilities band,
     // and no empty-state card standing in for either.
-    expect(screen.queryByText(/Goals and guidelines/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Guidelines$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Abilities$/)).not.toBeInTheDocument();
   });
 
@@ -328,8 +337,40 @@ describe('CharacterSheetPage', () => {
       }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
-    expect(screen.getByText(/Goals and guidelines/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Guidelines$/)).toBeInTheDocument();
     expect(screen.getByText(/The Rouault want her ruined/i)).toBeInTheDocument();
+  });
+
+  it("gives the character's own player the likes, struggles and goals to work on (#5381)", () => {
+    setEntry(ENTRY);
+    setOwnership(true);
+    mountSheet();
+    // Mounted for the sheet's character, whose id the endpoints take in their header.
+    expect(screen.getByTestId('own-entries')).toHaveAttribute('data-character', '42');
+    expect(screen.queryByRole('region', { name: 'Known for' })).not.toBeInTheDocument();
+  });
+
+  it('gives another player the "Known for" list the server sent, and nothing to work on (#5381)', () => {
+    setEntry(ENTRY);
+    mockUseCharacterSheetQuery.mockReturnValue({
+      data: makeSheet({
+        known_for: [
+          {
+            entry_kind: 'like',
+            id: 11,
+            name: 'Risking herself',
+            description: 'An absolute daredevil who loves going all out.',
+            public_reach: 'well_known',
+          },
+        ],
+      }),
+    } as unknown as ReturnType<typeof useCharacterSheetQuery>);
+    mountSheet();
+    const known = screen.getByRole('region', { name: 'Known for' });
+    expect(within(known).getByText('Risking herself')).toBeInTheDocument();
+    expect(within(known).getByText('Well known')).toBeInTheDocument();
+    expect(screen.queryByTestId('own-entries')).not.toBeInTheDocument();
+    expect(screen.queryByText('Private sheet')).not.toBeInTheDocument();
   });
 
   it("speaks the active character's languages, and nobody else's", async () => {
