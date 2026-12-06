@@ -477,14 +477,15 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
             character_id=initiator_persona.character_sheet_id,
         )
 
+    targets = [target_persona, *(additional_target_personas or [])]
     _refuse_untagged_action_on_pc(
         initiator_persona=initiator_persona,
-        targets=[target_persona, *(additional_target_personas or [])],
+        targets=targets,
         action_template=action_template,
     )
     _refuse_closed_social_targets(
         initiator_persona=initiator_persona,
-        targets=[target_persona, *(additional_target_personas or [])],
+        targets=targets,
         action_template=action_template,
         scene=scene,
     )
