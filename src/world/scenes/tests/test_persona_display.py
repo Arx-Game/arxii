@@ -8,11 +8,10 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
 from evennia_extensions.models import PlayerData
-from world.character_sheets.models import Gender, Pronouns
+from world.character_sheets.models import Gender
 from world.forms.factories import CharacterFormFactory, CharacterFormStateFactory
-from world.forms.models import DetailsBox, FormType
+from world.forms.models import ConcealmentLevel, DetailsBox, FormType
 from world.forms.services.appearance import face_kinds
-from world.magic.services.perks import persona_pronouns
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import InteractionMode, ScenePrivacyMode
@@ -232,19 +231,17 @@ class KitOnlyOnTheWornFaceTests(TestCase):
         _claim_gender(worn, "male")
         sheet.active_persona = worn
         sheet.save(update_fields=["active_persona"])
-        kit = CharacterFormFactory(character=sheet, form_type=FormType.DISGUISE)
+        # The strongest concealment: the kit leaves the face it is on with no claims.
+        kit = CharacterFormFactory(
+            character=sheet,
+            form_type=FormType.DISGUISE,
+            persona=worn,
+            concealment_level=ConcealmentLevel.FULL,
+        )
         CharacterFormStateFactory(character=sheet, active_fake_overlay=kit)
-        pronouns = Pronouns.objects.create(
-            key="kit", display_name="Kit", subject="ze", object="zir", possessive="zirs"
-        )
-        DetailsBox.objects.create(
-            disguise_form=kit, shown_gender=_gender("female"), shown_pronouns=pronouns
-        )
         primary = sheet.primary_persona
 
         assert compose_sdesc(earlier) == "a man wearing a stag mask"
-        assert compose_sdesc(worn) == "a woman wearing an owl mask"
-        assert persona_pronouns(earlier)["subject"] == "they"
-        assert persona_pronouns(worn)["subject"] == "ze"
-        assert persona_pronouns(primary)["subject"] != "ze"
+        assert face_kinds([earlier])[earlier.pk].gender == _gender("male")
+        assert face_kinds([worn])[worn.pk].gender is None
         assert face_kinds([primary])[primary.pk].gender == sheet.gender

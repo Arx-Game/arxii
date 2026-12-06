@@ -200,8 +200,8 @@ They do not use the command system, dispatchers, or handlers.
   the kwargs-via-context convention and gates on the *resolved* room. `set_primary_home`
   stays deliberately location-anchored (tenant verb);
   `details_box.py` (#5403): `EditDetailsBoxAction` (`"edit_details_box"`, REGISTRY,
-  `target_type=SELF`, web only), what a non-primary persona or the worn kit disguise shows. Kwargs:
-  `persona_id` (empty for the kit); `species_id`, `gender_id`, `pronouns_id`, `age`,
+  `target_type=SELF`, web only), what a non-primary persona shows. Kwargs:
+  `persona_id` (empty for the persona the worn kit disguise is worn as); `species_id`, `gender_id`, `pronouns_id`, `age`,
   `height_band_id`; `traits` (`trait_id`, `option_id`, `text`);
   `hidden` (exactly one of `trait_id`, `marking_id`, `scar_template_id`, with `how`). A claim,
   `option_id`, `text` or `how` left out is kept and an empty one clears it. Wraps

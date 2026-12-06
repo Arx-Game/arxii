@@ -54,7 +54,7 @@ from world.forms.models import (
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `PersonaTraitDescriptor` | A face's own value or words for one trait | `persona`, `trait`, `option` (nullable: the value the face shows), `text` (may be blank); a row needs an option or text (`persona_descriptor_option_or_text`), and `clear_trait_descriptor` keeps a row that still has an option |
-| `DetailsBox` | What a non-primary persona or a kit disguise claims | exactly one of `persona` (one-to-one) or `disguise_form` (one-to-one); `shown_species`, `shown_gender`, `shown_pronouns`, `shown_age`, `shown_height_band`. A primary persona has no box |
+| `DetailsBox` | What a non-primary persona claims | `persona` (one-to-one); `shown_species`, `shown_gender`, `shown_pronouns`, `shown_age`, `shown_height_band`. A primary persona has no box, and neither has a kit disguise: a kit is worn as a persona and shows that persona's box |
 | `HiddenFeature` | How a box hides one thing | `box`, at most one of `trait`, `marking`, `scar_template` (a body-marking Mage Scar), `how` (200 characters, shown to nobody who has not passed) |
 | `LookResult` | The one stored roll against a face | `viewer`, `persona`, `disguise_form` (nullable), exactly one of `scene` or `day`, `kind` (`LookResultKind.LOOK` or `IDENTIFY`), `success_level` |
 | `LookOutcomeAward` | Staff's chance per hidden detail for an outcome | an `OutcomeTierAward` with `detail_chance_percent` |
@@ -183,8 +183,9 @@ attempt_revert_form(sheet)                       # Player path (#4802): rolls a 
 reader of a body or a face goes through it. A face is composed in layers:
 
 1. **A worn kit disguise** (`CharacterFormState.active_fake_overlay`) lays over the persona
-   being worn, and over no other persona. A line the kit leaves blank shows what the persona
-   shows.
+   being worn, and over no other persona. A kit writes nothing of its own: it is worn as one
+   persona (`CharacterForm.persona`) and what it shows is that persona's box. It brings its
+   concealment level, and a disguise form staff filled in brings its trait values.
 2. **The persona.** The primary persona reads the character sheet and the body. Any other
    persona reads its own `DetailsBox` and `PersonaTraitDescriptor` rows, and a line it never
    filled is unknown (`UNKNOWN_VALUE`, `???`). Nothing is copied from the sheet.
@@ -239,8 +240,8 @@ viewer gets one roll against a face per scene, or per day where there is no scen
 - `chance_for_success_level` reads `LookOutcomeAward`; a failure shows nothing, and so does an
   outcome with no row. `drawn_detail_keys` draws each hidden detail from the stored roll, so a
   repeat reads the same details.
-- `forget_disguise_rolls(disguise_form)` runs when a different kit is put on, so each viewer
-  gets one new roll. Editing the worn kit never calls it.
+- `forget_disguise_rolls(disguise_form)` runs when a kit is put on, so each viewer gets one
+  new roll. Editing the persona a worn kit is worn as never calls it.
 
 `identify` keeps one result per face per scene or day in the same table
 (`LookResultKind.IDENTIFY`).
@@ -248,14 +249,33 @@ viewer gets one roll against a face per scene, or per day where there is no scen
 ### The details editor (#5403)
 
 `world/forms/services/details_editor.py` is the one read and write of what a non-primary
-persona or a worn kit disguise shows: `read_details_editor`, `edit_details(sheet, *,
-persona_id, claims, traits=(), hidden=())`, `editable_persona`, `worn_kit_disguise`. A write
+persona shows: `read_details_editor`, `edit_details(sheet, *, persona_id, claims, traits=(),
+hidden=())`, `editable_persona`, `worn_kit_disguise`, `worn_kit_persona`. A `persona_id` of
+None names the persona the worn kit disguise is worn as. A write
 changes only what the caller sends: a claim, option or description left out is kept, and one
 sent blank is taken back. Only Eyes, Hair and Skin, the body's other features, the character's
 markings and body-marking Mage Scars, and what the box already hides can be set. A refusal is a
 `DetailsEditError` subclass with a `user_message`. The action is `edit_details_box`
-(`actions/definitions/details_box.py`). All kits a character uses fill the same `DISGUISE`
-form, so they share one box, and a kit at the strongest concealment ignores what the box says.
+(`actions/definitions/details_box.py`). A kit at the strongest concealment ignores what the
+box says.
+
+### Disguise kits worn as personas (#5403)
+
+A character has one `DISGUISE` `CharacterForm` per kit she uses (`CharacterForm.kit_instance`,
+unique per character and kit), made by `use_item` (`world/items/services/usage.py`,
+`_apply_disguise_kit_effects`). The form names the persona the kit is worn as
+(`CharacterForm.persona`, nullable, `SET_NULL`). Several kits may name one persona.
+
+- Using a kit linked to a persona switches the character to that persona
+  (`set_active_persona`), then lays the kit on. The room is sent one list.
+- Using a kit not yet linked links it to the persona worn, unless that is the primary persona,
+  which has no box. The kit then lies over the primary face with nothing written, and the web
+  opens no editor (`wears_kit_disguise` is false).
+- What the kit shows is the persona's: its `DetailsBox`, `PersonaTraitDescriptor` and
+  `HiddenFeature` rows. Nothing the player wrote is on the kit, so nothing is lost or carried
+  when the kit changes hands: a kit handed to another character starts blank for her (her own
+  form for that kit), and the first holder's form and persona stay as they were.
+- Staff may point a kit's form at another of its character's personas in the admin.
 
 ### Alternate-self services
 
@@ -421,9 +441,10 @@ All act on the character named by `X-Character-ID` (else the puppet).
 
 - `GET` / `POST /api/forms/details-box/persona/{persona_id}/` - Read or save what one of the
   character's non-primary personas shows
-- `GET` / `POST /api/forms/details-box/kit/` - The same for the worn kit disguise (404 "No kit
-  disguise is worn.")
-- `GET /api/forms/details-box/kit/worn/` - Whether a kit disguise is worn
+- `GET` / `POST /api/forms/details-box/kit/` - The same for the persona the worn kit disguise
+  is worn as (404 "No kit disguise is worn." when no kit is worn as a persona)
+- `GET /api/forms/details-box/kit/worn/` - The persona the worn kit is worn as
+  (`persona_id`, `persona_name`; null and blank when there is none)
 
 ### Height Bands
 - `GET /api/forms/height-bands/` - List CG-selectable height bands (all for staff)

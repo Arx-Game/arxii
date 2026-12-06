@@ -16,7 +16,8 @@ code under test:
 - a mask's box is its own: a line it never filled reads unknown, so the real species, gender,
   age, height, pronouns, eyes, hair and skin never appear;
 - a body feature is physical, so a mask shows it unless the mask changes or hides it;
-- a kit disguise lays over the persona, so a line it fills replaces the real one;
+- a disguise lays over the persona, so a value its form fills replaces the real one; a kit
+  writes nothing of its own, it is worn as a persona;
 - a hidden or covered trait shows no value at all, and the strongest concealment shows none;
 - a changed body replaces the real value, and a form that says nothing about a trait leaves it;
 - a marking or scar the persona says how it hides is not shown, a kit disguise shows its own
@@ -108,7 +109,7 @@ trait_faces = st.fixed_dictionaries(
         "persona": st.sampled_from(
             ["blank", "claimed", "claimed_words", "words", "hidden", "claimed_hidden"]
         ),
-        "kit": st.sampled_from(["blank", "filled", "hidden"]),
+        "kit": st.sampled_from(["blank", "filled"]),
         "covered": st.booleans(),
         "shifted": st.booleans(),
         "temporary": st.booleans(),
@@ -119,7 +120,6 @@ faces = st.fixed_dictionaries(
         "masked": st.booleans(),
         "disguise": st.sampled_from([None, *ConcealmentLevel.values]),
         "persona_lines": st.booleans(),
-        "kit_lines": st.booleans(),
         # A shapeshift whose form may say nothing about some or all of the traits.
         "shapeshifted": st.booleans(),
         # Whether the mask says how it hides the body's marking, and its Mage Scar.
@@ -146,10 +146,10 @@ def _body_kind(face: dict, name: str) -> str:
 
 
 def _hidden(face: dict, name: str) -> bool:
-    """Whether the face says it hides the trait. A part the kit fills is the kit's part."""
+    """Whether the face says it hides the trait. A part the disguise fills is its part."""
     kit = face[name]["kit"] if face["disguise"] is not None else "blank"
     persona = face[name]["persona"] if face["masked"] else "blank"
-    return kit == "hidden" or (persona.endswith("hidden") and kit != "filled")
+    return persona.endswith("hidden") and kit != "filled"
 
 
 def _trait_words(entries: list) -> str:
@@ -305,22 +305,9 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
 
     def _wear_kit(self, sheet, face: dict, rows: _Rows) -> None:
         kit = CharacterFormFactory(character=sheet, form_type=FormType.DISGUISE)
-        claims = (
-            {
-                "shown_species": rows.species["kit"],
-                "shown_gender": rows.genders["kit"],
-                "shown_age": 31,
-                "shown_height_band": rows.bands["kit"],
-            }
-            if face["kit_lines"]
-            else {}
-        )
-        box = DetailsBox.objects.create(disguise_form=kit, **claims)
         for name, trait in rows.traits.items():
             if face[name]["kit"] == "filled":
                 CharacterFormValueFactory(form=kit, trait=trait, option=rows.options[name]["kit"])
-            elif face[name]["kit"] == "hidden":
-                HiddenFeature.objects.create(box=box, trait=trait, how="how")
         apply_disguise(sheet.character, kit, concealment_level=face["disguise"])
 
     def _everything_sent(self, sheet) -> str:
@@ -348,10 +335,9 @@ class NothingChangedOrHiddenIsShown(HypothesisTestCase):
 
     def _forbidden_fields(self, face: dict) -> list[str]:
         """The claims the spec says this face keeps from a viewer who has not passed."""
-        disguised = face["disguise"] is not None
         full = face["disguise"] == ConcealmentLevel.FULL
         words: list[str] = []
-        if face["masked"] or full or (disguised and face["kit_lines"]):
+        if face["masked"] or full:
             words += ["Qrealspeciesz", "Qrealgenderz", f"age:{REAL_AGE}", f"|{REAL_AGE}|"]
             words.append("Qrealbandz")
         if face["masked"] or full:

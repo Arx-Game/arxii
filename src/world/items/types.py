@@ -59,7 +59,8 @@ class UseItemResult:
 
     ``check_line`` is the on-use roll's line when no row holds it (the user is in neither a
     fight nor a scene); the use returns it to the user in its own response.
-    ``wears_kit_disguise`` says this use put a kit disguise on, whose editor the web opens.
+    ``wears_kit_disguise`` says this use put on a kit disguise worn as a persona, whose editor
+    the web opens.
     """
 
     applied_effects: list[AppliedEffect] = field(default_factory=list)

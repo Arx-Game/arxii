@@ -16,10 +16,7 @@ the future combat/soulfray scar writers (TehomCD's domain) all land through it.
 
 from __future__ import annotations
 
-import contextlib
 from typing import TYPE_CHECKING
-
-from django.db.models import Q
 
 from core_management.permissions import is_staff_observer
 from world.forms.constants import MarkingKind, MarkingSource
@@ -84,23 +81,20 @@ def marking_detail_key(marking_id: int) -> str:
 
 
 def _said_hidden_ids(sheet: CharacterSheet, persona: Persona | None = None) -> set[int]:
-    """The markings a face says how it hides: the persona's rows and a worn kit's.
+    """The markings a face says how it hides: its persona's rows.
 
-    ``persona`` is the face read; without one it is the face worn now. A kit's rows count
-    only for the face worn now.
+    ``persona`` is the face read; without one it is the face worn now. A worn kit is worn as
+    a persona, so its rows are that persona's.
     """
-    from world.forms.services.appearance import worn_overlay  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    boxes = Q(pk__in=[])
-    with contextlib.suppress(Persona.DoesNotExist):
-        boxes |= Q(box__persona=persona or active_persona_for_sheet(sheet))
-    overlay = worn_overlay(sheet, persona)
-    if overlay is not None:
-        boxes |= Q(box__disguise_form=overlay)
+    try:
+        face = persona or active_persona_for_sheet(sheet)
+    except Persona.DoesNotExist:
+        return set()
     return set(
-        HiddenFeature.objects.filter(boxes, marking__isnull=False).values_list(
+        HiddenFeature.objects.filter(box__persona=face, marking__isnull=False).values_list(
             "marking_id", flat=True
         )
     )

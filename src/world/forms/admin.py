@@ -214,7 +214,8 @@ class FormMarkingInline(admin.TabularInline):
 
 @admin.register(CharacterForm)
 class CharacterFormAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["character"]
+    # Staff may point a kit disguise at another of its character's personas (#5403).
+    autocomplete_fields = ["character", "kit_instance", "persona"]
     list_display = ["character", "name", "form_type", "is_player_created", "created_at"]
     list_filter = ["form_type", "is_player_created"]
     search_fields = ["character__db_key", "name"]
@@ -354,11 +355,11 @@ class HiddenFeatureInline(admin.TabularInline):
 
 @admin.register(DetailsBox)
 class DetailsBoxAdmin(EditOnlyAdmin):
-    list_display = ["id", "persona", "disguise_form"]
-    list_select_related = ["persona", "disguise_form"]
-    search_fields = ["persona__name", "disguise_form__character__character__db_key"]
-    readonly_fields = ["persona", "disguise_form"]
-    raw_id_fields = ["persona", "disguise_form"]
+    list_display = ["id", "persona"]
+    list_select_related = ["persona"]
+    search_fields = ["persona__name"]
+    readonly_fields = ["persona"]
+    raw_id_fields = ["persona"]
     inlines = [HiddenFeatureInline]
 
 

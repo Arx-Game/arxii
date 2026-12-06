@@ -1,6 +1,7 @@
 """The ``edit_details_box`` action: what one of the actor's faces shows (#5403).
 
-The web persona editor and kit disguise editor converge here. The write is
+The web persona editor converges here, opened also for the persona a worn kit disguise is
+worn as. The write is
 ``world.forms.services.details_editor.edit_details``, which scopes every id to the actor's own
 character sheet; a ``DetailsEditError`` becomes the refusal, carrying its own ``user_message``.
 """
@@ -85,11 +86,11 @@ def _hidden_edits(value: Any) -> list[HiddenEdit]:
 
 @dataclass
 class EditDetailsBoxAction(Action):
-    """Save what one of the actor's personas, or its worn kit disguise, shows.
+    """Save what one of the actor's personas shows.
 
-    Kwargs: ``persona_id`` (empty for the worn kit disguise); the claims ``species_id``,
-    ``gender_id``, ``pronouns_id``, ``height_band_id`` and ``age``; ``traits``
-    (``trait_id``, ``option_id``, ``text``); ``hidden`` (one of ``trait_id``,
+    Kwargs: ``persona_id`` (empty for the persona the worn kit disguise is worn as); the
+    claims ``species_id``, ``gender_id``, ``pronouns_id``, ``height_band_id`` and ``age``;
+    ``traits`` (``trait_id``, ``option_id``, ``text``); ``hidden`` (one of ``trait_id``,
     ``marking_id`` or ``scar_template_id``, with ``how``). A claim, an ``option_id``, a
     ``text`` or a ``how`` left out is kept; an empty one clears it.
     """
@@ -128,5 +129,5 @@ class EditDetailsBoxAction(Action):
             )
         except DetailsEditError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        message = "Saved the kit disguise." if box.persona is None else f"Saved {box.persona.name}."
+        message = f"Saved {box.persona.name}."
         return ActionResult(success=True, message=message, data={"persona_id": persona_id})

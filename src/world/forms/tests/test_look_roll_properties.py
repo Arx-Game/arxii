@@ -38,13 +38,11 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance
 from world.forms.factories import CharacterFormStateFactory
 from world.forms.models import (
-    CharacterForm,
-    DetailsBox,
     DisguiseKind,
-    FormType,
     LookOutcomeAward,
     LookResult,
 )
+from world.forms.services.details_editor import edit_details
 from world.forms.services.looks import NOTICED_LINE, glance_reveal, look_reveal
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.services.usage import use_item
@@ -150,6 +148,8 @@ class OneRollPerFace(HypothesisTestCase):
                 look_reveal(viewer, target)
             return len(capture.calls)
 
+        # The kit is worn as the mask worn when it goes on.
+        create_mask(target, name="<Mask>")
         use_item(item_instance=kit, user=target.character)
         self.assertTrue(rolls_on_a_look())
         self.assertEqual(rolls_on_a_look(), 0)
@@ -159,8 +159,7 @@ class OneRollPerFace(HypothesisTestCase):
         self.assertEqual(rolls_on_a_look(), 0)
 
         # Editing the worn disguise gives nobody a new roll.
-        form = CharacterForm.objects.get(character=target, form_type=FormType.DISGUISE)
-        DetailsBox.objects.create(disguise_form=form, shown_age=23)
+        edit_details(target, persona_id=None, claims={"age": 23})
         self.assertEqual(rolls_on_a_look(), 0)
 
         other = ItemInstanceFactory(template=template, holder_character_sheet=target)

@@ -226,14 +226,15 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   names the side); a touch screen adds a 44px grip at mid-height
   (`index.css`, `pointer: coarse`). The sidebar's was a 44px strip down the
   whole edge and sat over the battle map's zoom buttons (#4641).
-- **`DetailsBoxDialog.tsx`** (#5403): what one persona or the worn kit disguise
-  (`persona={null}`) shows: physical characteristics, how parts and scars are
-  hidden, and for a persona the perks that show (`magic/components/PerksThatShow`,
+- **`DetailsBoxDialog.tsx`** (#5403): what one persona shows, or (`persona={null}`) the
+  persona the worn kit disguise is worn as, titled "Disguise: (persona name)": physical
+  characteristics, how parts and scars are hidden, and the perks that show (`magic/components/PerksThatShow`,
   controlled). The primary persona has perks only. One Save; requests are in
   `detailsBoxQueries.ts` (`/api/forms/details-box/...`, `X-Character-ID`).
   `PersonaSwitcher` opens it for the worn face. The kit editor has one instance,
   `KitEditorHost` in `components/Layout.tsx`, opened through `kitEditor.ts`: by
-  `PersonaSwitcher`'s "Kit disguise" item while `.../kit/worn/` says one is worn,
+  `PersonaSwitcher`'s "Disguise: (persona name)" item while `.../kit/worn/` names the
+  persona a worn kit is worn as,
   and by a use that puts one on (`wears_kit_disguise`, from `useUseItem` and from
   `target-menu/TargetMenu.tsx`).
 - **`PlaySidebar.tsx`**: The single contextual sidebar — Here / History / Channels mode

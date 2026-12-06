@@ -297,7 +297,8 @@ persona claims and one resolver shows: `world/forms/services/appearance.py`
 (`resolve_appearance`; the functions are listed in [`forms.md`](forms.md)). For a viewer **V**:
 
 1. A worn kit disguise lays over the persona being worn and over no other persona, and the
-   persona lays over the body.
+   persona lays over the body. A kit is worn as one persona and shows that persona's box; it
+   brings only its concealment level (`forms.md`, "Disguise kits worn as personas").
 2. The primary persona reads the character sheet and the body. Any other persona reads only its
    own `DetailsBox` and `PersonaTraitDescriptor` rows, and a line it never filled reads `???`.
 3. A physical feature shows on every persona unless the persona says how it hides it, or
@@ -547,7 +548,9 @@ item-effect model declares the overlay's `DisguiseKind` + `ConcealmentLevel`;
 `use_item` dispatches to `apply_disguise`, stamping the kit `ItemInstance` onto
 `CharacterFormState.applied_kit_instance`. `identification_difficulty` reads
 the kit's `QualityTier.stat_multiplier` for an additive baseline bonus — a
-better-crafted kit is harder to see through. Narratively-applied disguises (no
+better-crafted kit is harder to see through. Since #5403 each kit is worn as one persona
+(`CharacterForm.persona`): using it switches to that persona, and what it shows is the
+persona's details box. Narratively-applied disguises (no
 kit instance) are unaffected (baseline unchanged). The Manipulation-folding
 "convince someone the kit disguise is genuinely you" check remains out of scope.
 

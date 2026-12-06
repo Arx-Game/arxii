@@ -1,7 +1,7 @@
 """The persona and kit disguise details editor over REST (#5403).
 
-A read and a write for one of the acting character's personas, the same for the kit
-disguise it wears, and whether it wears one at all. The acting character is the
+A read and a write for one of the acting character's personas, the same for the persona its
+worn kit disguise is worn as, and which persona that is. The acting character is the
 ``X-Character-ID`` header's character when the account plays it, else the account's selected
 character. Every id is scoped to that character's sheet by
 ``world.forms.services.details_editor``; the write goes through the ``edit_details_box``
@@ -30,7 +30,7 @@ from world.forms.services.details_editor import (
     DetailsEditError,
     NoKitDisguiseWorn,
     read_details_editor,
-    worn_kit_disguise,
+    worn_kit_persona,
 )
 from world.magic.views_actor import PuppetActorMixin
 
@@ -87,7 +87,7 @@ class _DetailsBoxView(CharacterContextMixin, PuppetActorMixin, APIView):
 
 
 class KitWornView(_DetailsBoxView):
-    """Whether the way back into the kit disguise editor is offered."""
+    """Which persona the way back into the kit disguise editor opens, if any."""
 
     http_method_names = ["get", "options"]
 
@@ -96,7 +96,15 @@ class KitWornView(_DetailsBoxView):
         _actor, sheet = self._actor_and_sheet(request)
         if sheet is None:
             return Response({"detail": NO_ACTING_CHARACTER}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(KitWornSerializer({"worn": worn_kit_disguise(sheet) is not None}).data)
+        persona = worn_kit_persona(sheet)
+        return Response(
+            KitWornSerializer(
+                {
+                    "persona_id": persona.pk if persona is not None else None,
+                    "persona_name": persona.name if persona is not None else "",
+                }
+            ).data
+        )
 
 
 class PersonaDetailsBoxView(_DetailsBoxView):
@@ -112,7 +120,7 @@ class PersonaDetailsBoxView(_DetailsBoxView):
 
 
 class KitDetailsBoxView(_DetailsBoxView):
-    """The kit disguise the acting character wears; 404 when none is worn."""
+    """The persona the acting character's worn kit is worn as; 404 when there is none."""
 
     @extend_schema(responses=DetailsEditorSerializer)
     def get(self, request: Request) -> Response:

@@ -1,7 +1,8 @@
 """Journeys for the persona editor and the kit disguise editor (#5403).
 
 Rook, whose body has a tail, sets up what the Stag shows and how it hides the tail and a
-Mage Scar. Later Rook puts on a disguise kit and sets what the kit shows. What each save
+Mage Scar. Later Rook puts on a disguise kit as the Stag and sets what it shows, which is the
+Stag's own box. What each save
 shows is read as Wren is told it by ``glance Rook``, which never rolls. Nobody else can
 read or write either one.
 """
@@ -21,10 +22,9 @@ from world.forms.factories import (
     FormTraitFactory,
     FormTraitOptionFactory,
     HeightBandFactory,
-    PersonaTraitDescriptorFactory,
     SpeciesFormTraitFactory,
 )
-from world.forms.models import FormType, LookResult, TraitType
+from world.forms.models import LookResult, TraitType
 from world.forms.services.markings import ensure_true_form, grant_marking
 from world.items.constants import BodyRegion
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
@@ -286,52 +286,68 @@ class PersonaEditorJourneyTests(_RookWithATail):
 
 
 class KitEditorJourneyTests(_RookWithATail):
-    def test_rook_puts_on_a_kit_and_sets_what_it_shows(self) -> None:
-        template = ItemTemplateFactory(name="<Disguise Kit>")
+    """A kit is worn as one persona, and what it shows is that persona's box."""
+
+    worn_name = "The Stag"
+
+    def _kit(self, name: str, holder):
+        template = ItemTemplateFactory(name=name)
         template.disguise_kit_effects.create()
-        kit = ItemInstanceFactory(
+        return ItemInstanceFactory(
             template=template,
-            game_object=ObjectDBFactory(db_key="<Disguise Kit>", location=self.rook),
-            holder_character_sheet=self.sheet,
+            game_object=ObjectDBFactory(db_key=name, location=holder),
+            holder_character_sheet=holder.sheet_data,
         )
-        set_active_persona(self.sheet, self.sheet.primary_persona)
-        PersonaTraitDescriptorFactory(
-            persona=self.sheet.primary_persona, trait=self.hair, text="<oiled>"
+
+    def use(self, character, kit) -> dict:
+        used = self.call(character, "post", f"/api/items/inventory/{kit.pk}/use/")
+        self.assertEqual(used.status_code, 200, used.content)
+        return used.json()
+
+    def test_rook_puts_on_a_kit_and_sets_what_it_shows(self) -> None:
+        kit = self._kit("<Disguise Kit>", self.rook)
+        stag = PersonaFactory(
+            character_sheet=self.sheet, name="The Stag", persona_type=PersonaType.ESTABLISHED
         )
 
         none_worn = self.call(self.rook, "get", KIT_URL)
         self.assertEqual(none_worn.status_code, 404, none_worn.content)
         self.assertEqual(none_worn.json()["detail"], NO_KIT_LINE)
-        self.assertEqual(self.call(self.rook, "get", KIT_WORN_URL).json(), {"worn": False})
+        self.assertEqual(
+            self.call(self.rook, "get", KIT_WORN_URL).json(),
+            {"persona_id": None, "persona_name": ""},
+        )
         # A kit with nothing but a disguise still offers Use.
         listed = self.call(self.rook, "get", f"/api/items/inventory/?character={self.rook.pk}")
         [row] = [row for row in listed.json()["results"] if row["id"] == kit.pk]
         self.assertTrue(row["is_usable"])
 
-        used = self.call(self.rook, "post", f"/api/items/inventory/{kit.pk}/use/")
-        self.assertEqual(used.status_code, 200, used.content)
-        self.assertTrue(used.json()["wears_kit_disguise"])
-        self.assertEqual(self.call(self.rook, "get", KIT_WORN_URL).json(), {"worn": True})
+        # Put on while the Stag is worn, the kit is worn as the Stag.
+        set_active_persona(self.sheet, stag)
+        self.assertTrue(self.use(self.rook, kit)["wears_kit_disguise"])
+        self.assertEqual(
+            self.call(self.rook, "get", KIT_WORN_URL).json(),
+            {"persona_id": stag.pk, "persona_name": "The Stag"},
+        )
         opened = self.call(self.rook, "get", KIT_URL)
         self.assertEqual(opened.status_code, 200, opened.content)
+        self.assertEqual(opened.json()["persona_id"], stag.pk)
+        self.assertEqual(opened.json()["persona_name"], "The Stag")
         self.assertEqual(opened.json()["kit_instance_id"], kit.pk)
-        self.assertEqual(opened.json()["fallback_species_id"], self.demon.pk)
 
-        worn = self.sheet.forms.get(form_type=FormType.DISGUISE, is_player_created=True)
+        worn = self.sheet.forms.get(kit_instance=kit)
         # Hobb has already rolled against the kit as it was put on.
         hobb = self.make_player("Hobb", room=self.room)
         seen = LookResult.objects.create(
             viewer=hobb.sheet_data,
-            persona=self.sheet.primary_persona,
+            persona=stag,
             disguise_form=worn,
             day=timezone.localdate(),
             kind=LookResultKind.LOOK,
             success_level=1,
         )
 
-        saved = self.call(
-            self.rook,
-            "post",
+        self.save(
             KIT_URL,
             {
                 "species_id": self.human.pk,
@@ -339,38 +355,60 @@ class KitEditorJourneyTests(_RookWithATail):
                 "hidden": [{"trait_id": self.tail.pk, "how": "<under the coat>"}],
             },
         )
-        self.assertEqual(saved.status_code, 200, saved.content)
         lines, oddities = self.glance()
         self.assertIn("Species: <Human>", lines)
-        # The words written about the real hair are not told of the kit's hair.
         self.assertIn("Hair: <Brown>", lines)
         self.assertNotIn("<Barbed>", oddities)
         # Editing a worn disguise gives no viewer a new roll.
         self.assertTrue(LookResult.objects.filter(pk=seen.pk).exists())
-
-        # A line blanked on the kit shows what the persona underneath shows.
-        blanked = self.call(
-            self.rook,
-            "post",
-            KIT_URL,
-            {"species_id": None, "traits": [{"trait_id": self.hair.pk, "option_id": None}]},
+        # What the kit shows is the Stag's own box.
+        self.assertEqual(
+            self.hair_now(self.call(self.rook, "get", persona_url(stag)).json())[0], self.brown.pk
         )
-        self.assertEqual(blanked.status_code, 200, blanked.content)
+
+        # Using the kit while another face is worn puts the Stag back on.
+        set_active_persona(self.sheet, self.sheet.primary_persona)
+        self.use(self.rook, kit)
+        self.sheet.refresh_from_db()
+        self.assertEqual(self.sheet.active_persona_id, stag.pk)
         lines, _oddities = self.glance()
-        self.assertIn("Species: <Demon>", lines)
-        self.assertIn("Hair: <Red> (<oiled>)", lines)
+        self.assertIn("Hair: <Brown>", lines)
 
-        # What the persona underneath already hides stays hidden, and the editor is told.
-        stag = PersonaFactory(
-            character_sheet=self.sheet, name="The Stag", persona_type=PersonaType.ESTABLISHED
-        )
-        self.save(persona_url(stag), {"hidden": [{"trait_id": self.tail.pk, "how": "<strapped>"}]})
-        [tail] = self.call(self.rook, "get", KIT_URL).json()["features"]
-        self.assertFalse(tail["hidden_beneath"])
-        set_active_persona(self.sheet, stag)
-        [tail] = self.call(self.rook, "get", KIT_URL).json()["features"]
-        self.assertTrue(tail["hidden_beneath"])
+        # A second kit put on as the Stag keeps what Rook wrote.
+        spare = self._kit("<Spare Kit>", self.rook)
+        self.use(self.rook, spare)
+        self.assertEqual(self.sheet.forms.get(kit_instance=spare).persona, stag)
+        lines, _oddities = self.glance()
+        self.assertIn("Hair: <Brown>", lines)
 
         self.assertEqual(self.call(self.wren, "get", KIT_URL).status_code, 404)
         refused = self.call(self.wren, "post", KIT_URL, {"age": 99})
         self.assertEqual(refused.json()["detail"], NO_KIT_LINE)
+
+    def test_a_kit_handed_on_starts_blank_and_rook_keeps_his_words(self) -> None:
+        stag = PersonaFactory(
+            character_sheet=self.sheet, name="The Stag", persona_type=PersonaType.ESTABLISHED
+        )
+        set_active_persona(self.sheet, stag)
+        kit = self._kit("<Disguise Kit>", self.rook)
+        self.use(self.rook, kit)
+        self.save(KIT_URL, {"traits": [{"trait_id": self.hair.pk, "option_id": self.brown.pk}]})
+
+        kit.holder_character_sheet = self.wren.sheet_data
+        kit.save(update_fields=["holder_character_sheet"])
+        kit.game_object.location = self.wren
+        kit.game_object.save()
+        # Wren wears her own face, so the kit is worn as no persona and has nothing to edit.
+        self.assertFalse(self.use(self.wren, kit)["wears_kit_disguise"])
+        self.assertEqual(
+            self.call(self.wren, "get", KIT_WORN_URL).json(),
+            {"persona_id": None, "persona_name": ""},
+        )
+        self.assertEqual(self.call(self.wren, "get", KIT_URL).status_code, 404)
+        self.assertIsNone(self.wren.sheet_data.forms.get(kit_instance=kit).persona)
+
+        # Nothing Rook wrote is gone.
+        self.assertEqual(
+            self.hair_now(self.call(self.rook, "get", persona_url(stag)).json())[0], self.brown.pk
+        )
+        self.assertEqual(self.sheet.forms.get(kit_instance=kit).persona, stag)

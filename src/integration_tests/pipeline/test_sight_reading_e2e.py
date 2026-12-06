@@ -159,16 +159,19 @@ class SightReadingTests(TestCase):
             kind=MarkingKind.SCAR,
             name="<true mark>",
         )
-        kit = CharacterFormFactory(character=self.target, form_type=FormType.DISGUISE)
+        kit = CharacterFormFactory(
+            character=self.target, form_type=FormType.DISGUISE, persona=self.mask
+        )
         kit_mark = FormMarking.objects.create(
             form=kit, body_region=BodyRegion.FACE, kind=MarkingKind.SCAR, name="<kit mark>"
         )
         state = self.target.form_state_or_none or CharacterFormStateFactory(character=self.target)
         state.active_fake_overlay = kit
         state.save(update_fields=["active_fake_overlay"])
-        kit_box = DetailsBox.objects.create(disguise_form=kit)
-        HiddenFeature.objects.create(box=kit_box, scar_template=scar, how="<how>")
-        HiddenFeature.objects.create(box=kit_box, marking=kit_mark, how="<how>")
+        # The kit is worn as the mask worn now, so its ways of hiding are the mask's.
+        worn_box = DetailsBox.objects.create(persona=self.mask)
+        HiddenFeature.objects.create(box=worn_box, scar_template=scar, how="<how>")
+        HiddenFeature.objects.create(box=worn_box, marking=kit_mark, how="<how>")
         earlier_box = DetailsBox.objects.create(persona=earlier)
         HiddenFeature.objects.create(box=earlier_box, marking=true_mark, how="<how>")
 

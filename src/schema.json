@@ -17192,7 +17192,8 @@ paths:
   /api/forms/details-box/kit/:
     get:
       operationId: forms_details_box_kit_retrieve
-      description: The kit disguise the acting character wears; 404 when none is worn.
+      description: The persona the acting character's worn kit is worn as; 404 when
+        there is none.
       tags:
       - forms
       security:
@@ -17206,7 +17207,8 @@ paths:
           description: ''
     post:
       operationId: forms_details_box_kit_create
-      description: The kit disguise the acting character wears; 404 when none is worn.
+      description: The persona the acting character's worn kit is worn as; 404 when
+        there is none.
       tags:
       - forms
       requestBody:
@@ -17226,7 +17228,8 @@ paths:
   /api/forms/details-box/kit/worn/:
     get:
       operationId: forms_details_box_kit_worn_retrieve
-      description: Whether the way back into the kit disguise editor is offered.
+      description: Which persona the way back into the kit disguise editor opens,
+        if any.
       tags:
       - forms
       security:
@@ -59524,11 +59527,12 @@ components:
             $ref: '#/components/schemas/DetailsHiddenEditRequest'
     DetailsEditor:
       type: object
-      description: What one persona's or worn kit disguise's editor holds and offers.
+      description: What one persona's editor holds and offers.
       properties:
         persona_id:
           type: integer
-          nullable: true
+        persona_name:
+          type: string
         kit_instance_id:
           type: integer
           nullable: true
@@ -59545,9 +59549,6 @@ components:
           type: integer
           nullable: true
         height_band_id:
-          type: integer
-          nullable: true
-        fallback_species_id:
           type: integer
           nullable: true
         species:
@@ -59580,7 +59581,6 @@ components:
             $ref: '#/components/schemas/DetailsScarRow'
       required:
       - age
-      - fallback_species_id
       - features
       - gender_id
       - genders
@@ -59588,6 +59588,7 @@ components:
       - height_bands
       - kit_instance_id
       - persona_id
+      - persona_name
       - pronouns
       - pronouns_id
       - scars
@@ -59607,10 +59608,7 @@ components:
           type: array
           items:
             type: integer
-        hidden_beneath:
-          type: boolean
       required:
-      - hidden_beneath
       - how
       - label
       - species_ids
@@ -70599,12 +70597,19 @@ components:
       - tier
     KitWorn:
       type: object
-      description: Whether the acting character wears a kit disguise it can edit.
+      description: |-
+        The persona the acting character's worn kit disguise is worn as, if any.
+
+        ``persona_id`` is null when no kit is worn, or a kit lies over the primary face.
       properties:
-        worn:
-          type: boolean
+        persona_id:
+          type: integer
+          nullable: true
+        persona_name:
+          type: string
       required:
-      - worn
+      - persona_id
+      - persona_name
     KnownSecret:
       type: object
       description: One known secret, from the viewer's side, with locked layers shown

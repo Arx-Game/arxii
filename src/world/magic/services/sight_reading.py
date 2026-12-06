@@ -31,8 +31,6 @@ from dataclasses import dataclass
 from functools import cache, partial
 from typing import TYPE_CHECKING
 
-from django.db.models import Q
-
 from world.conditions.line_filler import fill_persona_line
 from world.conditions.services import active_condition_instances_by_sheet
 from world.conditions.sight import active_sight, cast_sights
@@ -158,13 +156,9 @@ def read_marks(
     if not templates or persona is None:
         return []
 
-    overlay = worn_overlay(sheet, persona)
-    boxes = Q(box__persona=persona)
-    if overlay is not None:
-        boxes |= Q(box__disguise_form=overlay)
     said_hidden = set(
         HiddenFeature.objects.filter(
-            boxes, scar_template_id__in=[t.pk for t in templates.values()]
+            box__persona=persona, scar_template_id__in=[t.pk for t in templates.values()]
         ).values_list("scar_template_id", flat=True)
     )
     concealed = face_conceals_fully(sheet, persona)

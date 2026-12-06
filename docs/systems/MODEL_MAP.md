@@ -4630,6 +4630,8 @@
 ### CharacterForm
 **Foreign Keys:**
   - character -> character_sheets.CharacterSheet [FK]
+  - kit_instance -> items.ItemInstance [FK] (nullable)
+  - persona -> scenes.Persona [FK] (nullable)
 **Pointed to by:**
   - pull_effect_targets <- magic.ThreadPullEffect
   - values <- forms.CharacterFormValue
@@ -4640,7 +4642,6 @@
   - alternate_self_grants <- forms.AlternateSelf
   - return_for_active <- forms.ActiveAlternateSelf
   - appearance_changes <- forms.AppearanceChangeLog
-  - details_box <- forms.DetailsBox
   - look_results <- forms.LookResult
 
 ### CharacterFormState
@@ -4666,8 +4667,7 @@
 
 ### DetailsBox
 **Foreign Keys:**
-  - persona -> scenes.Persona [OneToOne] (nullable)
-  - disguise_form -> forms.CharacterForm [OneToOne] (nullable)
+  - persona -> scenes.Persona [OneToOne]
   - shown_species -> species.Species [FK] (nullable)
   - shown_gender -> character_sheets.Gender [FK] (nullable)
   - shown_pronouns -> character_sheets.Pronouns [FK] (nullable)
@@ -5463,6 +5463,7 @@
   - bequests <- estates.Bequest
   - estate_claims <- estates.EstateClaim
   - catering_uses <- events.EventCatering
+  - kit_disguise_forms <- forms.CharacterForm
   - applied_disguise_overlays <- forms.CharacterFormState
   - contents <- items.ItemInstance
   - equipped_slots <- items.EquippedItem
@@ -10219,6 +10220,7 @@
   - invitations_sent <- events.EventInvitation
   - catering_contributions <- events.EventCatering
   - grandeur_contributions <- events.EventGrandeurContribution
+  - kit_disguise_forms <- forms.CharacterForm
   - alternate_self_grants <- forms.AlternateSelf
   - return_for_active <- forms.ActiveAlternateSelf
   - trait_descriptors <- forms.PersonaTraitDescriptor

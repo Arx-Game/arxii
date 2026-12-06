@@ -51,8 +51,8 @@ function avatarSource(p: SwitchablePersona): PersonaAvatarSource {
  *
  * The worn face's looks open in `DetailsBoxDialog` (#5403): "Physical characteristics…"
  * for a non-primary face, "Perks that show…" for the primary one when it holds a perk, whose
- * name is then the button when it is the only face. While a kit disguise is worn, "Kit
- * disguise" opens its editor again.
+ * name is then the button when it is the only face. While a kit disguise is worn as a
+ * persona, "Disguise: (persona name)" opens its editor again.
  *
  * Mounted in two places (#3412): `GameTopBar` (inside `/game`) and the header's
  * app-wide `SelectedCharacterChip` (`frontend/src/components/SelectedCharacterChip.tsx`)
@@ -167,7 +167,7 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
           )}
           {kit.data && (
             <DropdownMenuItem onSelect={() => openKitEditor(characterSheetId)}>
-              Kit disguise
+              {`Disguise: ${kit.data.name}`}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

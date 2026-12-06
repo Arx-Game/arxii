@@ -1,10 +1,10 @@
 /**
  * DetailsBoxDialog (#5403, demo screens 6 and 9): what a persona or a kit disguise shows.
  *
- * A non-primary persona and a worn kit disguise (`persona` null) set their physical
- * characteristics and say how parts and scars are hidden. A persona also picks which perks
- * show. The primary persona reads the character sheet, so it only picks perks. One Save
- * writes everything.
+ * A non-primary persona sets its physical characteristics, says how parts and scars are
+ * hidden and picks which perks show. A worn kit disguise (`persona` null) is worn as a
+ * persona, so its editor is that persona's, titled "Disguise: (persona name)". The primary
+ * persona reads the character sheet, so it only picks perks. One Save writes everything.
  */
 
 import { useState, type FormEvent } from 'react';
@@ -35,10 +35,12 @@ import {
 import type { SwitchablePersona } from '../personaQueries';
 
 type EditedPersona = Pick<SwitchablePersona, 'id' | 'name' | 'persona_type'>;
+/** The persona whose box is edited: the one opened, or the one a worn kit is worn as. */
+type Face = Pick<EditedPersona, 'id' | 'name'>;
 
 interface DetailsBoxDialogProps {
   characterSheetId: number;
-  /** Null for the kit disguise the character wears. */
+  /** Null for the persona the worn kit disguise is worn as. */
   persona: EditedPersona | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -56,14 +58,17 @@ export function DetailsBoxDialog({
   onOpenChange,
 }: DetailsBoxDialogProps) {
   const form = { characterSheetId, persona, onSaved: () => onOpenChange(false) };
+  const kit = useDetails(characterSheetId, null, persona === null);
+  const kitTitle = kit.data ? `Disguise: ${kit.data.persona_name}` : 'Disguise';
+  const title = persona ? persona.name : kitTitle;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent {...NO_DESCRIPTION} className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{persona ? persona.name : 'Kit disguise'}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         {persona?.persona_type === 'primary' ? (
-          <EditorForm {...form} editor={null} />
+          <EditorForm {...form} face={persona} editor={null} />
         ) : (
           <LoadedEditorForm {...form} />
         )}
@@ -95,7 +100,8 @@ function LoadedEditorForm(props: FormProps) {
       </p>
     );
   }
-  return <EditorForm {...props} editor={query.data} />;
+  const face = props.persona ?? { id: query.data.persona_id, name: query.data.persona_name };
+  return <EditorForm {...props} face={face} editor={query.data} />;
 }
 
 interface Draft {
@@ -170,9 +176,10 @@ function editBody(editor: DetailsEditor, draft: Draft, saved: Draft): DetailsEdi
 function EditorForm({
   characterSheetId,
   persona,
+  face,
   onSaved,
   editor: loaded,
-}: FormProps & { editor: DetailsEditor | null }) {
+}: FormProps & { face: Face; editor: DetailsEditor | null }) {
   // The fields stay as they were opened: a later read never moves them under the player.
   const [editor] = useState(loaded);
   const [draft, setDraft] = useState(() => (editor ? initialDraft(editor) : null));
@@ -191,10 +198,8 @@ function EditorForm({
         await save.mutateAsync(editBody(editor, draft, saved));
         setSaved(draft);
       }
-      if (persona) {
-        for (const [holdingId, shown] of perkChoices) {
-          await showPerk.mutateAsync({ holdingId, persona: persona.id, shown });
-        }
+      for (const [holdingId, shown] of perkChoices) {
+        await showPerk.mutateAsync({ holdingId, persona: face.id, shown });
       }
       onSaved();
     } catch (err) {
@@ -205,18 +210,14 @@ function EditorForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       {editor && draft && (
-        <DetailsFields editor={editor} persona={persona} draft={draft} onChange={setDraft} />
+        <DetailsFields editor={editor} face={face} draft={draft} onChange={setDraft} />
       )}
-      {persona && (
-        <PerksThatShow
-          characterSheetId={characterSheetId}
-          personaId={persona.id}
-          choices={perkChoices}
-          onChange={(holdingId, shown) =>
-            setPerkChoices((now) => new Map(now).set(holdingId, shown))
-          }
-        />
-      )}
+      <PerksThatShow
+        characterSheetId={characterSheetId}
+        personaId={face.id}
+        choices={perkChoices}
+        onChange={(holdingId, shown) => setPerkChoices((now) => new Map(now).set(holdingId, shown))}
+      />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -240,28 +241,25 @@ function featureList(rows: FeatureRow[]): string {
 
 function DetailsFields({
   editor,
-  persona,
+  face,
   draft,
   onChange,
 }: {
   editor: DetailsEditor;
-  persona: EditedPersona | null;
+  face: Face;
   draft: Draft;
   onChange: (draft: Draft) => void;
 }) {
-  // A persona line left blank reads ???; a kit line left blank shows the persona's.
-  const blank = persona ? UNKNOWN : '';
-  const speciesId = draft.speciesId ?? editor.fallback_species_id;
+  // A line left blank reads ???.
+  const blank = UNKNOWN;
+  const speciesId = draft.speciesId;
   const species = editor.species.find((choice) => choice.id === speciesId)?.name;
   const lacks = (row: FeatureRow) => speciesId === null || !row.species_ids.includes(speciesId);
   const listed = editor.features.filter(
     (row) => lacks(row) || row.how || draft.how[featureKey(row)]
   );
-  // A part the persona under a kit already hides stays hidden.
   const showing = species
-    ? editor.features.filter(
-        (row) => lacks(row) && !row.hidden_beneath && !draft.how[featureKey(row)].trim()
-      )
+    ? editor.features.filter((row) => lacks(row) && !draft.how[featureKey(row)].trim())
     : [];
 
   const setHow = (key: string, how: string) =>
@@ -295,7 +293,7 @@ function DetailsFields({
         <ChoiceField
           id="details-pronouns"
           label="Pronouns"
-          blank={persona ? DEFAULT_PRONOUNS : ''}
+          blank={DEFAULT_PRONOUNS}
           choices={editor.pronouns}
           value={draft.pronounsId}
           onChange={(value) => onChange({ ...draft, pronounsId: value })}
@@ -329,15 +327,13 @@ function DetailsFields({
               value={draft.traits[row.trait_id].optionId}
               onChange={(value) => setTrait(row.trait_id, { optionId: value })}
             />
-            {persona && (
-              <Input
-                aria-label={`${row.label} description`}
-                placeholder="Description"
-                maxLength={120}
-                value={draft.traits[row.trait_id].text}
-                onChange={(e) => setTrait(row.trait_id, { text: e.target.value })}
-              />
-            )}
+            <Input
+              aria-label={`${row.label} description`}
+              placeholder="Description"
+              maxLength={120}
+              value={draft.traits[row.trait_id].text}
+              onChange={(e) => setTrait(row.trait_id, { text: e.target.value })}
+            />
           </div>
         ))}
       </section>
@@ -359,7 +355,7 @@ function DetailsFields({
           {showing.length > 0 && (
             <Notice>
               {`The ${featureList(showing)} will show under Oddities, and ` +
-                `${persona ? midSentence(persona.name) : 'the disguise'} will not ` +
+                `${midSentence(face.name)} will not ` +
                 `look quite ${species}.`}
             </Notice>
           )}

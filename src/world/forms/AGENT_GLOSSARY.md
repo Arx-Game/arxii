@@ -143,12 +143,18 @@ false positive, misidentification.
 ## What others see (#5403)
 
 **Details box** (#5403, ADR-5403-A):
-What a persona that is not the primary persona, or a kit disguise, claims about a character:
-species, gender, pronouns, age, height band and trait lines, plus how it hides some body
-features (`DetailsBox`). On such a persona a line the player never filled reads `???`; a line a
-kit disguise leaves blank shows what the persona under the kit shows. The primary persona claims
-nothing and reads the sheet. `look` and `glance` head these lines "Physical characteristics".
+What a persona that is not the primary persona claims about a character: species, gender,
+pronouns, age, height band and trait lines, plus how it hides some body features (`DetailsBox`).
+A line the player never filled reads `???`. The primary persona claims nothing and reads the
+sheet. A kit disguise has no box of its own: it shows the box of the persona it is worn as. `look` and `glance` head these lines "Physical characteristics".
 _Avoid_: disguise sheet, fake sheet, claim card.
+
+**Kit disguise** (#5403):
+A disguise put on by using a disguise kit. Each character has one `DISGUISE` form per kit
+(`CharacterForm.kit_instance`), and the form names the persona the kit is worn as
+(`CharacterForm.persona`): using the kit switches to that persona, and what it shows is that
+persona's details box. The kit brings only its concealment level and kind. Shown to players as
+"Disguise: (persona name)". _Avoid_: kit persona, kit box.
 
 **Oddities** (#5403):
 The part of a look or glance that lists what the naked eye reads of a character's Mage Scars and

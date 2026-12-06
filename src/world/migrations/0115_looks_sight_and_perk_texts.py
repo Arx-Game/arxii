@@ -313,22 +313,48 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AddField(
-            model_name="detailsbox",
-            name="disguise_form",
-            field=models.OneToOneField(
+            model_name="characterform",
+            name="kit_instance",
+            field=models.ForeignKey(
                 blank=True,
+                help_text=(
+                    "The disguise kit this DISGUISE form is the character's use of (#5403). "
+                    "One form per character per kit, so a kit handed on starts blank for its "
+                    "new holder."
+                ),
                 null=True,
-                on_delete=django.db.models.deletion.CASCADE,
-                related_name="details_box",
-                to="arxii.characterform",
+                on_delete=django.db.models.deletion.SET_NULL,
+                related_name="kit_disguise_forms",
+                to="arxii.iteminstance",
+            ),
+        ),
+        migrations.AddField(
+            model_name="characterform",
+            name="persona",
+            field=models.ForeignKey(
+                blank=True,
+                help_text=(
+                    "The persona this kit disguise is worn as (#5403). Its details box holds "
+                    "what the disguise shows. Several kits may name one persona."
+                ),
+                null=True,
+                on_delete=django.db.models.deletion.SET_NULL,
+                related_name="kit_disguise_forms",
+                to="arxii.persona",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="characterform",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("kit_instance__isnull", False)),
+                fields=("character", "kit_instance"),
+                name="character_form_one_per_kit",
             ),
         ),
         migrations.AddField(
             model_name="detailsbox",
             name="persona",
             field=models.OneToOneField(
-                blank=True,
-                null=True,
                 on_delete=django.db.models.deletion.CASCADE,
                 related_name="details_box",
                 to="arxii.persona",
@@ -486,18 +512,6 @@ class Migration(migrations.Migration):
                 on_delete=django.db.models.deletion.CASCADE,
                 related_name="shown_perks",
                 to="arxii.persona",
-            ),
-        ),
-        migrations.AddConstraint(
-            model_name="detailsbox",
-            constraint=models.CheckConstraint(
-                condition=models.Q(
-                    models.Q(("disguise_form__isnull", True), ("persona__isnull", False)),
-                    models.Q(("disguise_form__isnull", False), ("persona__isnull", True)),
-                    _connector="OR",
-                ),
-                name="details_box_persona_or_disguise",
-                violation_error_message="A box belongs to one persona or one disguise.",
             ),
         ),
         migrations.AddConstraint(

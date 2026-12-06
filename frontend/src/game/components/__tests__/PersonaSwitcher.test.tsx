@@ -29,7 +29,7 @@ vi.mock('../../faceQueries', () => ({
 }));
 vi.mock('@/roster/gallery', () => ({ useMediaUsageQuery: () => ({ data: undefined }) }));
 vi.mock('../../detailsBoxQueries', () => ({
-  useKitWorn: () => ({ data: false, refetch: vi.fn() }),
+  useKitWorn: () => ({ data: null, refetch: vi.fn() }),
 }));
 vi.mock('@/magic/queries', () => ({ useHeldPerks: () => ({ data: [] }) }));
 

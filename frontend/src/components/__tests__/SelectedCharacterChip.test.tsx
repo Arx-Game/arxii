@@ -54,7 +54,7 @@ vi.mock('@/game/personaQueries', () => ({
 }));
 
 vi.mock('@/game/detailsBoxQueries', () => ({
-  useKitWorn: () => ({ data: false, refetch: vi.fn() }),
+  useKitWorn: () => ({ data: null, refetch: vi.fn() }),
 }));
 vi.mock('@/magic/queries', () => ({ useHeldPerks: () => ({ data: [] }) }));
 

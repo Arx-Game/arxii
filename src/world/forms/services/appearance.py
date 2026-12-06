@@ -3,7 +3,9 @@
 Every reader of a body or a face reads it here. A face is composed in layers:
 
 - **A kit disguise** (``CharacterFormState.active_fake_overlay``) lays over the persona being
-  worn, and over no other face. A line the kit leaves blank shows what the persona shows.
+  worn, and over no other face. It writes nothing of its own: a kit is worn as a persona
+  (``CharacterForm.persona``) and what it shows is that persona's box. It brings only its
+  concealment level, and the trait values of a disguise form staff filled in.
 - **The persona.** The PRIMARY face reads the character sheet and the body. Any other face
   reads its own ``DetailsBox`` and ``PersonaTraitDescriptor`` rows, and an unfilled line is
   unknown: nothing is copied from the sheet.
@@ -23,7 +25,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from django.db.models import Q
 from django.utils.functional import cached_property
 
 from world.forms.constants import BOX_TRAIT_LABELS, DEFAULT_PRONOUNS, UNKNOWN_VALUE, BoxField
@@ -103,7 +104,6 @@ class _Face:
     overlay: CharacterForm | None
     concealment: str
     persona_box: DetailsBox | None
-    kit_box: DetailsBox | None
     rows: dict[int, PersonaTraitDescriptor]
     kit: dict[int, BodyValue]
     hidden: frozenset[int]
@@ -280,7 +280,6 @@ def _face(sheet: CharacterSheet, persona: Persona | None) -> _Face:
             PersonaTraitDescriptor.objects.filter(persona=persona).select_related("trait", "option")
         )
     persona_box = None if primary else _box(persona=persona)
-    kit_box = _box(disguise_form=overlay) if overlay is not None else None
     kit_values = _form_values(form=overlay) if overlay is not None else []
     kit_labels = _labels(kit_values)
     kit = {
@@ -289,28 +288,23 @@ def _face(sheet: CharacterSheet, persona: Persona | None) -> _Face:
     }
 
     persona_hidden: set[int] = set()
-    kit_hidden: set[int] = set()
-    box_ids = [box.pk for box in (persona_box, kit_box) if box is not None]
-    if box_ids:
-        for box_id, trait_id in HiddenFeature.objects.filter(
-            box_id__in=box_ids, trait__isnull=False
-        ).values_list("box_id", "trait_id"):
-            if persona_box is not None and box_id == persona_box.pk:
-                persona_hidden.add(trait_id)
-            else:
-                kit_hidden.add(trait_id)
+    if persona_box is not None:
+        persona_hidden = set(
+            HiddenFeature.objects.filter(box=persona_box, trait__isnull=False).values_list(
+                "trait_id", flat=True
+            )
+        )
 
     return _Face(
         primary=primary,
         overlay=overlay,
         concealment=overlay.concealment_level if overlay is not None else ConcealmentLevel.NONE,
         persona_box=persona_box,
-        kit_box=kit_box,
         rows={row.trait_id: row for row in rows},
         kit=kit,
-        # A part the kit fills is the kit's part, so the persona's way of hiding the one
-        # underneath does not hide it.
-        hidden=frozenset(kit_hidden | (persona_hidden - kit.keys())),
+        # A part the disguise form fills is the form's part, so the persona's way of hiding
+        # the one underneath does not hide it.
+        hidden=frozenset(persona_hidden - kit.keys()),
     )
 
 
@@ -359,7 +353,6 @@ def _real_face(rows: Sequence[PersonaTraitDescriptor]) -> _Face:
         overlay=None,
         concealment=ConcealmentLevel.NONE,
         persona_box=None,
-        kit_box=None,
         rows={row.trait_id: row for row in rows},
         kit={},
         hidden=frozenset(),
@@ -449,12 +442,9 @@ def _over(claims: FaceClaims, box: DetailsBox) -> FaceClaims:
     )
 
 
-def _layered(claims: FaceClaims, *boxes: DetailsBox | None) -> FaceClaims:
-    """``claims`` with each box laid over them in turn: the persona's, then the kit's."""
-    for box in boxes:
-        if box is not None:
-            claims = _over(claims, box)
-    return claims
+def _layered(claims: FaceClaims, box: DetailsBox | None) -> FaceClaims:
+    """``claims`` with the persona's box laid over them."""
+    return claims if box is None else _over(claims, box)
 
 
 def _unseen_height(sheet: CharacterSheet, face: _Face, body: dict[int, BodyValue]) -> set[int]:
@@ -468,7 +458,7 @@ def _claims(sheet: CharacterSheet, face: _Face, body: dict[int, BodyValue]) -> F
     claims = _unfilled_claims()
     if face.primary:
         claims = _sheet_claims(sheet, body, _unseen_height(sheet, face, body))
-    return _layered(claims, face.persona_box, face.kit_box)
+    return _layered(claims, face.persona_box)
 
 
 def _field_texts(claims: FaceClaims) -> dict[str, str]:
@@ -914,13 +904,12 @@ def face_kinds(personas: Sequence[Persona]) -> dict[int, FaceKind]:
     """
     overlays = {p.pk: worn_overlay(p.character_sheet, p) for p in personas}
     mask_ids = [p.pk for p in personas if p.persona_type != PersonaType.PRIMARY]
-    kit_ids = [overlay.pk for overlay in overlays.values() if overlay is not None]
     boxes: list[DetailsBox] = []
-    if mask_ids or kit_ids:
-        wanted = Q(persona_id__in=mask_ids) | Q(disguise_form_id__in=kit_ids)
-        boxes = list(DetailsBox.objects.filter(wanted).select_related(*_BOX_CLAIMS))
-    persona_boxes = {box.persona_id: box for box in boxes if box.persona_id in mask_ids}
-    kit_boxes = {box.disguise_form_id: box for box in boxes if box.disguise_form_id in kit_ids}
+    if mask_ids:
+        boxes = list(
+            DetailsBox.objects.filter(persona_id__in=mask_ids).select_related(*_BOX_CLAIMS)
+        )
+    persona_boxes = {box.persona_id: box for box in boxes}
 
     kinds = {}
     for persona in personas:
@@ -930,8 +919,7 @@ def face_kinds(personas: Sequence[Persona]) -> dict[int, FaceKind]:
             if persona.persona_type == PersonaType.PRIMARY:
                 sheet = persona.character_sheet
                 claims = replace(claims, species=sheet.species, gender=sheet.gender)
-            kit_box = kit_boxes.get(overlay.pk) if overlay is not None else None
-            claims = _layered(claims, persona_boxes.get(persona.pk), kit_box)
+            claims = _layered(claims, persona_boxes.get(persona.pk))
         kinds[persona.pk] = FaceKind(claims.species, claims.gender)
     return kinds
 

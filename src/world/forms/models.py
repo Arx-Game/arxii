@@ -362,11 +362,40 @@ class CharacterForm(SharedMemoryModel):
             "NONE = full trait + descriptor, DESCRIPTOR = value only, FULL = nothing."
         ),
     )
+    kit_instance = models.ForeignKey(
+        "arxii.ItemInstance",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="kit_disguise_forms",
+        help_text=(
+            "The disguise kit this DISGUISE form is the character's use of (#5403). One form "
+            "per character per kit, so a kit handed on starts blank for its new holder."
+        ),
+    )
+    persona = models.ForeignKey(
+        SCENES_PERSONA_FK,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="kit_disguise_forms",
+        help_text=(
+            "The persona this kit disguise is worn as (#5403). Its details box holds what the "
+            "disguise shows. Several kits may name one persona."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = "Character Form"
         verbose_name_plural = "Character Forms"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["character", "kit_instance"],
+                condition=models.Q(kit_instance__isnull=False),
+                name="character_form_one_per_kit",
+            ),
+        ]
 
     def __str__(self):
         if self.name:
@@ -1038,26 +1067,17 @@ class CharacterKnownStyle(SharedMemoryModel):
 
 
 class DetailsBox(SharedMemoryModel):
-    """The physical details a persona or a disguise shows in place of the real ones (#5403).
+    """The physical details a persona shows in place of the real ones (#5403).
 
-    Exactly one of ``persona`` or ``disguise_form`` is set. A primary persona has no box:
-    it reads the character sheet. A blank column is a line nobody filled in. What a box
-    shows for a trait is ``PersonaTraitDescriptor`` for a persona and
-    ``CharacterFormValue`` for a disguise, never a column here.
+    A primary persona has no box: it reads the character sheet. A kit disguise has none of
+    its own: it is worn as a persona (``CharacterForm.persona``) and shows that persona's box.
+    A blank column is a line nobody filled in. What a box shows for a trait is the persona's
+    ``PersonaTraitDescriptor`` rows, never a column here.
     """
 
     persona = models.OneToOneField(
         SCENES_PERSONA_FK,
         on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="details_box",
-    )
-    disguise_form = models.OneToOneField(
-        CharacterForm,
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
         related_name="details_box",
     )
     shown_species = models.ForeignKey(
@@ -1094,35 +1114,20 @@ class DetailsBox(SharedMemoryModel):
         ordering = ["pk"]
         verbose_name = "details box"
         verbose_name_plural = "details boxes"
-        constraints = [
-            models.CheckConstraint(
-                condition=(
-                    models.Q(persona__isnull=False, disguise_form__isnull=True)
-                    | models.Q(persona__isnull=True, disguise_form__isnull=False)
-                ),
-                name="details_box_persona_or_disguise",
-                violation_error_message="A box belongs to one persona or one disguise.",
-            ),
-        ]
 
     def __str__(self) -> str:
-        if self.persona is not None:
-            return f"{self.persona.name}: details box"
-        return f"{self.disguise_form}: details box"
+        return f"{self.persona.name}: details box"
 
     def clean(self) -> None:
         super().clean()
-        # Non-field errors: both columns are read-only on the admin form.
-        if self.persona is not None and self.persona.persona_type == PersonaType.PRIMARY:
+        # A non-field error: the persona column is read-only on the admin form.
+        if self.persona_id is not None and self.persona.persona_type == PersonaType.PRIMARY:
             msg = "A primary persona has no details box."
-            raise ValidationError(msg)
-        if self.disguise_form is not None and self.disguise_form.form_type != FormType.DISGUISE:
-            msg = "Only a disguise form has a details box."
             raise ValidationError(msg)
 
 
 class HiddenFeature(SharedMemoryModel):
-    """How one persona or disguise hides one trait, marking or mage scar (#5403).
+    """How one persona hides one trait, marking or mage scar (#5403).
 
     A row names at most one of the three targets. A row with no target is one whose
     target was deleted: the target columns are SET_NULL so the player's words stay.

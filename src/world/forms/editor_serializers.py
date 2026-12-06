@@ -1,4 +1,4 @@
-"""Wire shapes of the persona and kit disguise details editor (#5403)."""
+"""Wire shapes of the persona details editor, opened also for a worn kit disguise (#5403)."""
 
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ class DetailsFeatureRowSerializer(serializers.Serializer):
     label = serializers.CharField()
     how = serializers.CharField(allow_blank=True)
     species_ids = serializers.ListField(child=serializers.IntegerField())
-    hidden_beneath = serializers.BooleanField()
 
 
 class DetailsScarRowSerializer(serializers.Serializer):
@@ -34,16 +33,16 @@ class DetailsScarRowSerializer(serializers.Serializer):
 
 
 class DetailsEditorSerializer(serializers.Serializer):
-    """What one persona's or worn kit disguise's editor holds and offers."""
+    """What one persona's editor holds and offers."""
 
-    persona_id = serializers.IntegerField(allow_null=True)
+    persona_id = serializers.IntegerField()
+    persona_name = serializers.CharField()
     kit_instance_id = serializers.IntegerField(allow_null=True)
     species_id = serializers.IntegerField(allow_null=True)
     gender_id = serializers.IntegerField(allow_null=True)
     pronouns_id = serializers.IntegerField(allow_null=True)
     age = serializers.IntegerField(allow_null=True)
     height_band_id = serializers.IntegerField(allow_null=True)
-    fallback_species_id = serializers.IntegerField(allow_null=True)
     species = DetailsChoiceSerializer(many=True)
     genders = DetailsChoiceSerializer(many=True)
     pronouns = DetailsChoiceSerializer(many=True)
@@ -54,9 +53,13 @@ class DetailsEditorSerializer(serializers.Serializer):
 
 
 class KitWornSerializer(serializers.Serializer):
-    """Whether the acting character wears a kit disguise it can edit."""
+    """The persona the acting character's worn kit disguise is worn as, if any.
 
-    worn = serializers.BooleanField()
+    ``persona_id`` is null when no kit is worn, or a kit lies over the primary face.
+    """
+
+    persona_id = serializers.IntegerField(allow_null=True)
+    persona_name = serializers.CharField(allow_blank=True)
 
 
 class DetailsTraitEditSerializer(serializers.Serializer):

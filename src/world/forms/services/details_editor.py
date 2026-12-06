@@ -1,8 +1,9 @@
-"""What a persona or a kit disguise shows: the editor's one read and one write (#5403).
+"""What a persona shows: the editor's one read and one write (#5403).
 
-A non-primary persona and a worn kit disguise each hold a ``DetailsBox``. Eyes, Hair and Skin
-are ``PersonaTraitDescriptor`` rows for a persona and ``CharacterFormValue`` rows for a kit.
-A part or a scar is hidden by a ``HiddenFeature`` row that says how.
+A non-primary persona holds a ``DetailsBox``. Eyes, Hair and Skin are its
+``PersonaTraitDescriptor`` rows. A part or a scar is hidden by a ``HiddenFeature`` row that
+says how. A worn kit disguise has no box of its own: it is worn as a persona
+(``CharacterForm.persona``), and editing the kit is editing that persona.
 
 Everything is scoped to one character sheet: a persona must be that character's, a kit must be
 the one that character wears, and a hidden marking or scar must be on that character.
@@ -15,7 +16,8 @@ features, the character's markings and body-marking Mage Scars, and anything the
 already hides (a healed scar keeps its row until the player clears it). Height is any band
 for staff, else a selectable band or the one the box already shows.
 
-``edit_details`` never drops a look roll, so editing a worn kit gives no viewer a new one.
+``edit_details`` never drops a look roll, so editing a worn kit's persona gives no viewer a new
+one.
 """
 
 from __future__ import annotations
@@ -29,7 +31,6 @@ from django.db import transaction
 from world.forms.constants import BOX_TRAIT_LABELS
 from world.forms.models import (
     CharacterForm,
-    CharacterFormValue,
     DetailsBox,
     FormMarking,
     FormTrait,
@@ -111,10 +112,6 @@ class DetailTextTooLong(DetailsEditError):
     user_message = "That text is too long."
 
 
-class KitTakesNoDescription(DetailsEditError):
-    user_message = "A kit disguise takes no description."
-
-
 # --- Whose box ---
 
 
@@ -152,16 +149,34 @@ def worn_kit_disguise(sheet: CharacterSheet) -> CharacterForm | None:
     return overlay
 
 
-def _required_kit(sheet: CharacterSheet) -> CharacterForm:
+def worn_kit_persona(sheet: CharacterSheet) -> Persona | None:
+    """The persona the worn kit disguise is worn as, or None.
+
+    A kit put on over the primary face is worn as no persona and has nothing to edit.
+    """
     kit = worn_kit_disguise(sheet)
-    if kit is None:
-        raise NoKitDisguiseWorn
-    return kit
+    if kit is None or kit.persona is None or kit.persona.character_sheet_id != sheet.pk:
+        return None
+    return kit.persona
 
 
-def _box_for(persona: Persona | None, kit: CharacterForm | None) -> DetailsBox | None:
-    owner = {"persona": persona} if persona is not None else {"disguise_form": kit}
-    return DetailsBox.objects.filter(**owner).first()
+def _edited_persona(sheet: CharacterSheet, persona_id: int | None) -> Persona:
+    """The persona an editor call names, or the one the worn kit is worn as when None.
+
+    Raises:
+        NoKitDisguiseWorn: None was sent and no kit is worn as a persona.
+        PersonaNotOwn, PrimaryHasNoBox: as ``editable_persona``.
+    """
+    if persona_id is None:
+        persona = worn_kit_persona(sheet)
+        if persona is None:
+            raise NoKitDisguiseWorn
+        persona_id = persona.pk
+    return editable_persona(sheet, persona_id)
+
+
+def _box_for(persona: Persona) -> DetailsBox | None:
+    return DetailsBox.objects.filter(persona=persona).first()
 
 
 def _body_features(sheet: CharacterSheet) -> dict[int, FormTrait]:
@@ -233,17 +248,11 @@ def _claim_values(
     return values
 
 
-def _shown_traits(
-    *, persona: Persona | None, kit: CharacterForm | None
-) -> dict[int, tuple[int | None, str]]:
+def _shown_traits(persona: Persona) -> dict[int, tuple[int | None, str]]:
     """The option and words this face shows now, by trait id."""
-    if persona is not None:
-        return {
-            row.trait_id: (row.option_id, row.text)
-            for row in PersonaTraitDescriptor.objects.filter(persona=persona)
-        }
     return {
-        row.trait_id: (row.option_id, "") for row in CharacterFormValue.objects.filter(form=kit)
+        row.trait_id: (row.option_id, row.text)
+        for row in PersonaTraitDescriptor.objects.filter(persona=persona)
     }
 
 
@@ -257,14 +266,10 @@ def _unlearned_option_ids(sheet: CharacterSheet) -> set[int]:
 
 
 def _checked_traits(
-    sheet: CharacterSheet,
-    traits: Sequence[TraitEdit],
-    *,
-    persona: Persona | None,
-    kit: CharacterForm | None,
+    sheet: CharacterSheet, traits: Sequence[TraitEdit], persona: Persona
 ) -> list[tuple[FormTrait, TraitEdit]]:
     """Each entry with its trait. An unlearned option stays only where the face shows it."""
-    shown = _shown_traits(persona=persona, kit=kit)
+    shown = _shown_traits(persona)
     unlearned = _unlearned_option_ids(sheet)
     limit = PersonaTraitDescriptor._meta.get_field("text").max_length  # noqa: SLF001
     box_names = {name for name, _ in BOX_TRAIT_LABELS}
@@ -280,8 +285,6 @@ def _checked_traits(
         if option is not None and option.pk in unlearned and option.pk != showing:
             raise UnknownDetail
         text = None if edit.text is None else edit.text.strip()
-        if kit is not None and text:
-            raise KitTakesNoDescription
         if text is not None and len(text) > limit:
             raise DetailTextTooLong
         checked.append((trait, replace(edit, text=text)))
@@ -355,26 +358,6 @@ def _set_persona_trait(persona: Persona, trait: FormTrait, edit: TraitEdit) -> N
     )
 
 
-def _set_kit_trait(kit: CharacterForm, trait: FormTrait, edit: TraitEdit) -> None:
-    """What the kit shows for one trait. An empty option leaves the line to the persona
-    underneath."""
-    if not edit.sends_option:
-        return
-    option = _catalog_row(FormTraitOption, edit.option_id)
-    row = CharacterFormValue.objects.filter(form=kit, trait=trait).first()
-    if option is None:
-        if row is not None:
-            row.delete()
-    elif row is None:
-        CharacterFormValue.objects.create(form=kit, trait=trait, option=option)
-    elif row.option_id != option.pk:
-        row.components.all().delete()
-        row.option = option
-        row.save(update_fields=["option"])
-    # The form keeps its values on the shared instance for the forms list.
-    kit.__dict__.pop("cached_values", None)
-
-
 def _set_hidden(box: DetailsBox, target: dict[str, int], how: str | None) -> None:
     """Words not sent change nothing; blank words stop hiding it."""
     if how is None:
@@ -407,7 +390,7 @@ def edit_details(  # noqa: PLR0913 - the one write: whose face, and each part of
 
     Args:
         sheet: the character whose face it is.
-        persona_id: the persona; None for the kit disguise the character wears.
+        persona_id: the persona; None for the persona the worn kit disguise is worn as.
         claims: any of ``CLAIM_NAMES``. A name left out is kept; None unfills the line.
         traits: Eyes, Hair and Skin to set. A trait left out is kept, and so is an option
             or a description an entry does not send.
@@ -418,25 +401,20 @@ def edit_details(  # noqa: PLR0913 - the one write: whose face, and each part of
     Raises:
         DetailsEditError: nothing is written.
     """
-    persona = None if persona_id is None else editable_persona(sheet, persona_id)
-    kit = _required_kit(sheet) if persona is None else None
+    persona = _edited_persona(sheet, persona_id)
     # Everything is checked before the shared box instance is touched.
-    existing = _box_for(persona, kit)
+    existing = _box_for(persona)
     values = _claim_values(claims, existing, all_heights=all_heights)
-    checked_traits = _checked_traits(sheet, traits, persona=persona, kit=kit)
+    checked_traits = _checked_traits(sheet, traits, persona)
     checked_hidden = _checked_hidden(sheet, hidden, existing)
 
-    owner = {"persona": persona} if persona is not None else {"disguise_form": kit}
-    box, _created = DetailsBox.objects.get_or_create(**owner)
+    box, _created = DetailsBox.objects.get_or_create(persona=persona)
     if values:
         for column, value in values.items():
             setattr(box, column, value)
         box.save(update_fields=list(values))
     for trait, edit in checked_traits:
-        if persona is not None:
-            _set_persona_trait(persona, trait, edit)
-        else:
-            _set_kit_trait(kit, trait, edit)
+        _set_persona_trait(persona, trait, edit)
     for target, how in checked_hidden:
         _set_hidden(box, target, how)
 
@@ -444,7 +422,7 @@ def edit_details(  # noqa: PLR0913 - the one write: whose face, and each part of
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     worn = active_persona_for_sheet(sheet)
-    if persona is None or persona.pk == worn.pk:
+    if persona.pk == worn.pk:
         broadcast_room_state_after_commit(worn)
     return box
 
@@ -456,15 +434,13 @@ def _choices(rows: Sequence[Model], label: str) -> list[DetailsChoice]:
     return [DetailsChoice(row.pk, getattr(row, label)) for row in rows]
 
 
-def _trait_rows(
-    sheet: CharacterSheet, *, persona: Persona | None, kit: CharacterForm | None
-) -> list[DetailsTraitRow]:
+def _trait_rows(sheet: CharacterSheet, persona: Persona) -> list[DetailsTraitRow]:
     """Eyes, Hair and Skin, with what this face shows now and what it may be set to."""
     by_name = {
         trait.name: trait
         for trait in FormTrait.objects.filter(name__in=[name for name, _ in BOX_TRAIT_LABELS])
     }
-    shown = _shown_traits(persona=persona, kit=kit)
+    shown = _shown_traits(persona)
     withheld = _unlearned_option_ids(sheet) - {option_id for option_id, _text in shown.values()}
     options: dict[int, list[DetailsChoice]] = {}
     for option in FormTraitOption.objects.filter(trait__in=by_name.values()).order_by(
@@ -485,13 +461,9 @@ def _trait_rows(
 
 
 def _feature_rows(
-    sheet: CharacterSheet,
-    hidden: list[HiddenFeature],
-    species: list[Species],
-    hidden_beneath: set[int],
+    sheet: CharacterSheet, hidden: list[HiddenFeature], species: list[Species]
 ) -> list[DetailsFeatureRow]:
-    """The body's features, each with the species that have it, how this face hides it and
-    whether the persona under a kit already hides it."""
+    """The body's features, each with the species that have it and how this face hides it."""
     traits = _body_features(sheet)
     how = {row.trait_id: row.how for row in hidden if row.trait_id is not None}
     for row in hidden:
@@ -512,27 +484,20 @@ def _feature_rows(
             how.get(trait.pk, ""),
             # A species has a part when character creation offers it to it or an ancestor.
             [pk for pk, chain in chains.items() if chain & offered.get(trait.pk, set())],
-            trait.pk in hidden_beneath,
         )
         for trait in sorted(traits.values(), key=lambda item: (item.sort_order, item.pk))
     ]
 
 
-def _scar_rows(
-    sheet: CharacterSheet, hidden: list[HiddenFeature], *, kit: bool
-) -> list[DetailsScarRow]:
-    """The markings and Mage Scars this face can hide.
-
-    A kit lays its own form's markings over the body's, so the body's markings are listed
-    only for a persona. One that already has words is always listed.
-    """
+def _scar_rows(sheet: CharacterSheet, hidden: list[HiddenFeature]) -> list[DetailsScarRow]:
+    """The markings and Mage Scars this face can hide. One that already has words is always
+    listed."""
     marking_how = {row.marking_id: row.how for row in hidden if row.marking_id is not None}
     markings = {row.marking_id: row.marking for row in hidden if row.marking is not None}
-    if not kit:
-        for marking in FormMarking.objects.filter(
-            form__character_id=sheet.pk, form__form_type=FormType.TRUE
-        ):
-            markings[marking.pk] = marking
+    for marking in FormMarking.objects.filter(
+        form__character_id=sheet.pk, form__form_type=FormType.TRUE
+    ):
+        markings[marking.pk] = marking
     rows = [
         DetailsScarRow(marking.pk, None, marking.name, marking_how.get(marking.pk, ""))
         for marking in sorted(markings.values(), key=lambda item: item.pk)
@@ -552,41 +517,19 @@ def _scar_rows(
     return rows
 
 
-def _beneath_kit(sheet: CharacterSheet, kit: CharacterForm) -> tuple[int | None, set[int]]:
-    """What the persona under a kit leaves standing: its species, and the parts it hides.
-
-    A part the kit gives its own value is no longer hidden by the persona.
-    """
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    persona = active_persona_for_sheet(sheet)
-    if persona.persona_type == PersonaType.PRIMARY:
-        return sheet.species_id, set()
-    box = DetailsBox.objects.filter(persona=persona).first()
-    if box is None:
-        return None, set()
-    hidden = set(
-        HiddenFeature.objects.filter(box=box, trait__isnull=False).values_list(
-            "trait_id", flat=True
-        )
-    )
-    kit_traits = set(CharacterFormValue.objects.filter(form=kit).values_list("trait_id", flat=True))
-    return box.shown_species_id, hidden - kit_traits
-
-
 def read_details_editor(
     sheet: CharacterSheet, *, persona_id: int | None, all_heights: bool = False
 ) -> DetailsEditorState:
-    """The editor for one of this character's personas, or its worn kit when None.
+    """The editor for one of this character's personas, or for the one its worn kit disguise
+    is worn as when None.
 
     Raises:
         DetailsEditError: the same refusals as ``edit_details``.
     """
     from world.character_sheets.models import Gender, Pronouns  # noqa: PLC0415
 
-    persona = None if persona_id is None else editable_persona(sheet, persona_id)
-    kit = _required_kit(sheet) if persona is None else None
-    box = _box_for(persona, kit)
+    persona = _edited_persona(sheet, persona_id)
+    box = _box_for(persona)
     hidden: list[HiddenFeature] = []
     if box is not None:
         hidden = list(
@@ -595,19 +538,18 @@ def read_details_editor(
             )
         )
     species = list(Species.objects.order_by("name"))
-    fallback_species_id, hidden_beneath = (
-        _beneath_kit(sheet, kit) if kit is not None else (None, set())
-    )
     state = sheet.form_state_or_none
     return DetailsEditorState(
-        persona_id=persona.pk if persona is not None else None,
-        kit_instance_id=state.applied_kit_instance_id if kit is not None else None,
+        persona_id=persona.pk,
+        persona_name=persona.name,
+        kit_instance_id=(
+            state.applied_kit_instance_id if persona_id is None and state is not None else None
+        ),
         species_id=box.shown_species_id if box is not None else None,
         gender_id=box.shown_gender_id if box is not None else None,
         pronouns_id=box.shown_pronouns_id if box is not None else None,
         age=box.shown_age if box is not None else None,
         height_band_id=box.shown_height_band_id if box is not None else None,
-        fallback_species_id=fallback_species_id,
         species=_choices(species, "name"),
         genders=_choices(list(Gender.objects.order_by("display_name")), "display_name"),
         pronouns=[
@@ -615,7 +557,7 @@ def read_details_editor(
             for row in Pronouns.objects.order_by("display_name")
         ],
         height_bands=_choices(_offered_height_bands(box, all_heights=all_heights), "display_name"),
-        traits=_trait_rows(sheet, persona=persona, kit=kit),
-        features=_feature_rows(sheet, hidden, species, hidden_beneath),
-        scars=_scar_rows(sheet, hidden, kit=kit is not None),
+        traits=_trait_rows(sheet, persona),
+        features=_feature_rows(sheet, hidden, species),
+        scars=_scar_rows(sheet, hidden),
     )

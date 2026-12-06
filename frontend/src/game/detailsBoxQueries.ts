@@ -1,7 +1,7 @@
 /**
- * The persona and kit disguise details editor's requests (#5403).
+ * The persona details editor's requests (#5403).
  *
- * A `personaId` of null means the kit disguise the character wears. The acting character is
+ * A `personaId` of null means the persona the character's worn kit disguise is worn as. The acting character is
  * named by the `X-Character-ID` header, so each tab edits its own character.
  */
 
@@ -26,7 +26,7 @@ function detailsUrl(personaId: number | null): string {
     : `/api/forms/details-box/persona/${personaId}/`;
 }
 
-/** Null when `personaId` is null and no kit disguise is worn. */
+/** Null when `personaId` is null and no kit disguise is worn as a persona. */
 export async function getDetails(
   characterSheetId: number,
   personaId: number | null
@@ -39,15 +39,20 @@ export async function getDetails(
   return (await res.json()) as DetailsEditor;
 }
 
-async function getKitWorn(characterSheetId: number): Promise<boolean> {
+/** The persona the worn kit disguise is worn as, or null. */
+export type KitPersona = { id: number; name: string } | null;
+
+async function getKitWorn(characterSheetId: number): Promise<KitPersona> {
   const res = await apiFetch('/api/forms/details-box/kit/worn/', {
     headers: { 'X-Character-ID': String(characterSheetId) },
   });
   if (!res.ok) await readErrorDetail(res, 'The details could not be loaded.');
-  return ((await res.json()) as components['schemas']['KitWorn']).worn === true;
+  const kit = (await res.json()) as components['schemas']['KitWorn'];
+  return kit.persona_id === null ? null : { id: kit.persona_id, name: kit.persona_name };
 }
 
-/** Whether the character wears a kit disguise. Never held: it comes off in other places. */
+/** The persona the character's worn kit disguise is worn as. Never held: it comes off in
+ * other places. */
 export function useKitWorn(characterSheetId: number) {
   return useQuery({
     queryKey: detailsKeys.kitWorn(characterSheetId),
@@ -71,11 +76,12 @@ async function postDetails(
 }
 
 /** One editor's contents, read afresh each time it is opened. */
-export function useDetails(characterSheetId: number, personaId: number | null) {
+export function useDetails(characterSheetId: number, personaId: number | null, enabled = true) {
   return useQuery({
     queryKey: detailsKeys.box(characterSheetId, personaId),
     queryFn: () => getDetails(characterSheetId, personaId),
     gcTime: 0,
+    enabled,
   });
 }
 

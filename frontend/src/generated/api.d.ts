@@ -10970,10 +10970,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The kit disguise the acting character wears; 404 when none is worn. */
+    /** @description The persona the acting character's worn kit is worn as; 404 when there is none. */
     get: operations['forms_details_box_kit_retrieve'];
     put?: never;
-    /** @description The kit disguise the acting character wears; 404 when none is worn. */
+    /** @description The persona the acting character's worn kit is worn as; 404 when there is none. */
     post: operations['forms_details_box_kit_create'];
     delete?: never;
     options?: never;
@@ -10988,7 +10988,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Whether the way back into the kit disguise editor is offered. */
+    /** @description Which persona the way back into the kit disguise editor opens, if any. */
     get: operations['forms_details_box_kit_worn_retrieve'];
     put?: never;
     post?: never;
@@ -34824,16 +34824,16 @@ export interface components {
       traits?: components['schemas']['DetailsTraitEditRequest'][];
       hidden?: components['schemas']['DetailsHiddenEditRequest'][];
     };
-    /** @description What one persona's or worn kit disguise's editor holds and offers. */
+    /** @description What one persona's editor holds and offers. */
     DetailsEditor: {
-      persona_id: number | null;
+      persona_id: number;
+      persona_name: string;
       kit_instance_id: number | null;
       species_id: number | null;
       gender_id: number | null;
       pronouns_id: number | null;
       age: number | null;
       height_band_id: number | null;
-      fallback_species_id: number | null;
       species: components['schemas']['DetailsChoice'][];
       genders: components['schemas']['DetailsChoice'][];
       pronouns: components['schemas']['DetailsChoice'][];
@@ -34847,7 +34847,6 @@ export interface components {
       label: string;
       how: string;
       species_ids: number[];
-      hidden_beneath: boolean;
     };
     DetailsHiddenEditRequest: {
       trait_id?: number | null;
@@ -39913,9 +39912,14 @@ export interface components {
       age: number | null;
       description: string;
     };
-    /** @description Whether the acting character wears a kit disguise it can edit. */
+    /**
+     * @description The persona the acting character's worn kit disguise is worn as, if any.
+     *
+     *     ``persona_id`` is null when no kit is worn, or a kit lies over the primary face.
+     */
     KitWorn: {
-      worn: boolean;
+      persona_id: number | null;
+      persona_name: string;
     };
     /** @description One known secret, from the viewer's side, with locked layers shown as "Unknown". */
     KnownSecret: {

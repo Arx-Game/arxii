@@ -228,7 +228,7 @@ class IdentificationResult:
 
 @dataclass(frozen=True)
 class TraitEdit:
-    """What a face is to show for one trait (#5403). A kit takes no ``text``.
+    """What a face is to show for one trait (#5403).
 
     ``sends_option`` False keeps the option; ``text`` None keeps the description.
     """
@@ -269,14 +269,12 @@ class DetailsTraitRow:
 
 @dataclass(frozen=True)
 class DetailsFeatureRow:
-    """One part of the body. ``species_ids`` are the species that have such a part;
-    ``hidden_beneath`` says the persona under a kit already hides it."""
+    """One part of the body. ``species_ids`` are the species that have such a part."""
 
     trait_id: int
     label: str
     how: str
     species_ids: list[int]
-    hidden_beneath: bool = False
 
 
 @dataclass(frozen=True)
@@ -291,20 +289,20 @@ class DetailsScarRow:
 
 @dataclass(frozen=True)
 class DetailsEditorState:
-    """What the editor of one persona or worn kit disguise holds, and what it offers.
+    """What the editor of one persona holds, and what it offers.
 
-    ``persona_id`` is None for a kit. ``kit_instance_id`` is the item that put the worn kit
-    on. ``fallback_species_id`` is the species shown under a kit whose species is blank.
+    ``kit_instance_id`` is the item that put the worn kit on, when the editor was opened for
+    the persona a worn kit disguise is worn as.
     """
 
-    persona_id: int | None
+    persona_id: int
+    persona_name: str
     kit_instance_id: int | None
     species_id: int | None
     gender_id: int | None
     pronouns_id: int | None
     age: int | None
     height_band_id: int | None
-    fallback_species_id: int | None
     species: list[DetailsChoice]
     genders: list[DetailsChoice]
     pronouns: list[DetailsChoice]
