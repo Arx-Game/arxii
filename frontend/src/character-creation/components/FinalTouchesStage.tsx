@@ -791,7 +791,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         rows={[
           ...record.head,
           {
-            label: 'Goals',
+            label: ENTRY_LABELS.goal.many,
             value: `${countNoun(goals.length, 'goal')}, ${usedPoints} of ${totalPoints} points`,
           },
           ...enemyRailRows(enemyAsked, enemyLine, enemyAward),
@@ -881,13 +881,13 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
 
       <h2 className="section-h">
         <HelpWord copyKey="finaltouches_goals_heading">
-          {copy?.finaltouches_goals_heading ?? 'Goals'}
+          {copy?.finaltouches_goals_heading ?? ENTRY_LABELS.goal.many}
         </HelpWord>
         <small className={overTotal ? 'over' : undefined}>
           {usedPoints} / {totalPoints} goal points
         </small>
       </h2>
-      <InstrumentFrame label="Goals">
+      <InstrumentFrame label={ENTRY_LABELS.goal.many}>
         {/* One list: a goal's number is its place in it, as the server numbers it. */}
         <div className="instr-group">
           {keyedGoals.map((kg, index) => {
@@ -899,7 +899,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
                 </span>
                 <Field
                   id={`goal-${kg.key}-title`}
-                  label={`Goal ${index + 1}`}
+                  label={`${ENTRY_LABELS.goal.one} ${index + 1}`}
                   className="goal-title"
                 >
                   <input
