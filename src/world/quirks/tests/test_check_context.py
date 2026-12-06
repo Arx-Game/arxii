@@ -15,6 +15,9 @@ The rules these read from, in the owner's words and the confirmed calls:
     92. "A goal's bonus can be drawn once a day, and that is one draw for the character
         across all goals ... A goal tagged after the day's bonus is used still counts as
         tagged. It adds no bonus."
+        As the owner corrected it on 2026-12-06: "The goal limit should not be tied to the
+        fact it is in an interaction, but that a check was done using it ... we need to
+        care about it being used, even if the interaction is not recorded."
     95. A tag on an interaction with no roll "is listed in the entry's record with no
         result, earns nothing and costs nothing."
 
@@ -22,18 +25,23 @@ The journeys (``integration_tests/test_tagged_check_journeys.py``) run on the Po
 tier only, so these are what proves the services on the SQLite tier.
 """
 
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.db.models import RestrictedError
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
+from world.game_clock.week_services import get_current_game_week
 from world.goals.constants import GoalStatus
 from world.goals.factories import CharacterGoalFactory
-from world.goals.services import set_character_goals
+from world.goals.models import GoalBonusUsage
+from world.goals.services import goal_bonuses_used_today, set_character_goals
 from world.mechanics.constants import (
+    GOAL_PERCENT_ALL_TARGET_NAME,
+    GOAL_PERCENT_CATEGORY_NAME,
     GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
     GOAL_POINTS_CATEGORY_NAME,
     TAGGED_CHECK_TIER_CATEGORY_NAME,
@@ -182,17 +190,67 @@ class TheGoalBonus(CheckContextCase):
         grant_lever(
             self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME, 1
         )
+
+        first = self.roll(SUCCESS, goal=self.goal)
+        second = self.roll(SUCCESS, goal=self.goal)
+        third = self.roll(SUCCESS, goal=self.goal)
+
+        assert [row.goal_bonus for row in (first, second, third)] == [10, 10, 0]
+
+    def test_only_a_roll_that_got_a_bonus_uses_the_budget(self) -> None:
         self.roll(SUCCESS, goal=self.goal)
+        self.roll(SUCCESS, goal=self.goal)
+
+        assert goal_bonuses_used_today(self.sheet) == 1
+        assert TaggedCheck.objects.filter(goal_bonus__gt=0).count() == 1
+
+    def test_a_goal_whose_bonus_comes_to_nothing_uses_none_of_the_budget(self) -> None:
+        grant_lever(self.sheet, GOAL_PERCENT_CATEGORY_NAME, GOAL_PERCENT_ALL_TARGET_NAME, -100)
+
+        assert self.open(goal=self.goal).goal_bonus == 0
+        assert goal_bonuses_used_today(self.sheet) == 0
+
+    def test_the_use_is_counted_when_the_context_opens_with_no_record_of_the_roll(self) -> None:
+        self.open(goal=self.goal)
+
+        usage = GoalBonusUsage.objects.get()
+        assert (usage.character, usage.used) == (self.sheet, 1)
+        assert not TaggedCheck.objects.exists()
+
+    def test_a_use_counted_on_an_earlier_date_leaves_today_its_budget(self) -> None:
+        self.roll(SUCCESS, goal=self.goal)
+        usage = GoalBonusUsage.objects.get()
+        usage.day -= timedelta(days=1)
+        usage.save()
+
+        assert goal_bonuses_used_today(self.sheet) == 0
+        assert self.roll(SUCCESS, goal=self.goal).goal_bonus == 10
+        assert goal_bonuses_used_today(self.sheet) == 1
+
+    def test_the_stored_records_are_not_what_the_budget_is_counted_from(self) -> None:
+        # A stored roll of today that shows a bonus, with no use counted: the budget is
+        # still whole, because only a use counts.
+        TaggedCheck.objects.create(
+            character=self.sheet,
+            goal=self.goal,
+            goal_bonus=10,
+            game_week=get_current_game_week(),
+        )
 
         assert self.open(goal=self.goal).goal_bonus == 10
-        self.roll(SUCCESS, goal=self.goal)
-        assert self.open(goal=self.goal).goal_bonus == 0
 
-    def test_only_a_draw_that_gave_a_bonus_is_counted(self) -> None:
-        self.roll(SUCCESS, goal=self.goal)
-        self.roll(SUCCESS, goal=self.goal)
+    @tag("regression")
+    def test_a_bonus_drawn_in_an_ephemeral_scene_uses_the_days_budget(self) -> None:
+        """Regression for #5381. A goal's bonus drawn on a roll in an ephemeral scene used
+        none of the day's budget, because the budget was counted from stored records and
+        an ephemeral scene stores none. The same day's next roll drew the bonus again."""
+        first = self.open(goal=self.goal)
+        settle_check_context(first, make_check_result(SUCCESS), ephemeral=True)
 
-        assert TaggedCheck.objects.filter(goal_bonus__gt=0).count() == 1
+        second = self.open(goal=self.goal)
+
+        assert first.goal_bonus == 10
+        assert second.goal_bonus == 0
 
 
 class TheDifficultyLever(CheckContextCase):
@@ -413,6 +471,7 @@ class AStoredAction(CheckContextCase):
         )
 
         assert reveries_held(self.sheet) == 1
+        assert goal_bonuses_used_today(self.sheet) == 0
         assert not TaggedCheck.objects.exists()
 
     def test_the_roll_opens_it_once(self) -> None:
@@ -478,14 +537,54 @@ class AStoredAction(CheckContextCase):
         opened = self.open_stored()
         assert reveries_held(self.sheet) == 0
 
+        assert goal_bonuses_used_today(self.sheet) == 1
+
         release_check_context(opened, scene_action_request=self.request)
 
         assert reveries_held(self.sheet) == 1
+        assert goal_bonuses_used_today(self.sheet) == 0
         assert not TaggedCheck.objects.exists()
-        # The action's next roll finds it again, and may still draw the day's bonus.
+        # The action's next roll finds it again, and may still use the day's bonus.
         again = self.open_stored()
         assert (again.goal, again.quirk, again.reverie_spent) == (self.goal, self.like, True)
         assert again.goal_bonus == 10
+
+    def test_releasing_a_roll_that_got_no_bonus_gives_no_use_back(self) -> None:
+        self.roll(SUCCESS, goal=self.goal)
+        store_check_context(CheckContext(goal=self.goal), scene_action_request=self.request)
+        opened = self.open_stored()
+        assert opened.goal_bonus == 0
+
+        release_check_context(opened, scene_action_request=self.request)
+
+        assert goal_bonuses_used_today(self.sheet) == 1
+
+    def test_of_two_actions_waiting_only_the_first_to_roll_gets_the_days_bonus(self) -> None:
+        other_request = SceneActionRequestFactory(initiator_persona=self.request.initiator_persona)
+        store_check_context(CheckContext(goal=self.goal), scene_action_request=self.request)
+        store_check_context(CheckContext(goal=self.goal), scene_action_request=other_request)
+        # Declaring used nothing: both are waiting on their targets.
+        assert goal_bonuses_used_today(self.sheet) == 0
+
+        first = settle_check_context(self.open_stored(), make_check_result(SUCCESS))
+        late = open_stored_check_context(
+            self.sheet, check_type=self.check_type, scene_action_request=other_request
+        )
+        second = settle_check_context(late, make_check_result(SUCCESS))
+
+        # The second still rolls and is still about the goal; its record shows no bonus.
+        assert first.goal_bonus == 10
+        assert late.extra_modifiers == 0
+        assert (second.goal, second.goal_bonus) == (self.goal, 0)
+        assert goal_bonuses_used_today(self.sheet) == 1
+
+    def test_an_action_that_never_rolls_uses_none_of_the_budget(self) -> None:
+        store_check_context(CheckContext(goal=self.goal), scene_action_request=self.request)
+        self.request.delete()
+
+        assert not StoredCheckContext.objects.exists()
+        assert goal_bonuses_used_today(self.sheet) == 0
+        assert self.open(goal=self.goal).goal_bonus == 10
 
     def test_releasing_returns_no_reverie_that_was_never_taken(self) -> None:
         store_check_context(

@@ -6,7 +6,7 @@ and says it is about one goal, one like or struggle, or both (ruling 22), and ma
 reverie on it (ruling 35). Every roll path calls the same pair:
 
 1. ``open_check_context`` before the roll. It checks the entries are the roller's own and
-   active, draws the goal's bonus within the day's budget, reads the tag's difficulty
+   active, uses the goal's bonus within the day's budget, reads the tag's difficulty
    lever, and takes the reverie. The caller adds the three numbers it returns to its roll.
 2. ``settle_check_context`` after the roll, with the result. It writes the ``TaggedCheck``,
    pays a reverie earning on a success, and runs the crashout on a failure
@@ -14,6 +14,11 @@ reverie on it (ruling 35). Every roll path calls the same pair:
    line to the player alone).
 
 A roll with no context calls neither, and behaves exactly as it did before.
+
+The day's budget of goal bonuses is counted from use, never from a ``TaggedCheck`` (the
+owner's ruling of 2026-12-06): ``world.goals.services.use_goal_bonus`` counts one as the
+context opens, whether or not the scene stores anything, and ``release_check_context``
+gives it back for a roll that was stopped before it was made.
 
 An action declared now and rolled later (a scene action waiting for its target, a combat
 action waiting for the round) keeps its context in a ``StoredCheckContext``:
@@ -33,7 +38,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.utils import timezone
 
 from actions.constants import ActionCategory
 from world.checks.constants import FAILURE_TIER_MAX_LEVEL, SUCCESS_TIER_MIN_LEVEL
@@ -150,29 +154,22 @@ def validate_check_context(sheet: CharacterSheet, context: CheckContext) -> None
 # --- Before the roll --------------------------------------------------------------------
 
 
-def goal_bonus_draws_today(sheet: CharacterSheet) -> int:
-    """How many times the character has drawn a goal's bonus this server date (call 92).
+def _use_goal_bonus(sheet: CharacterSheet, goal: CharacterGoal | None) -> int:
+    """The bonus the named goal gives this roll: its own, while the day's budget has a use
+    left, and that use is counted here (call 92, as the owner corrected it on 2026-12-06).
 
-    One budget for the character across all goals, counted from the day's ``TaggedCheck``
-    rows that drew a bonus. A tag made after the budget is used holds a bonus of 0 and is
-    not counted.
+    One budget for the character across all goals, counted by
+    ``world.goals.services.use_goal_bonus`` under the sheet's row lock. A goal whose bonus
+    comes to 0 uses nothing, and a roll made after the budget is used gets 0.
     """
-    return TaggedCheck.objects.filter(
-        character=sheet,
-        goal_bonus__gt=0,
-        created_at__date=timezone.now().date(),
-    ).count()
-
-
-def _draw_goal_bonus(sheet: CharacterSheet, goal: CharacterGoal | None) -> int:
-    """The bonus the named goal gives this roll: its own, while the day has a draw left."""
-    from world.goals.services import get_daily_application_budget, get_goal_bonus  # noqa: PLC0415
+    from world.goals.services import get_goal_bonus, use_goal_bonus  # noqa: PLC0415
 
     if goal is None:
         return 0
-    if goal_bonus_draws_today(sheet) >= get_daily_application_budget(sheet):
+    bonus = get_goal_bonus(goal)
+    if bonus <= 0 or not use_goal_bonus(sheet):
         return 0
-    return get_goal_bonus(goal)
+    return bonus
 
 
 def _tag_difficulty_shift(sheet: CharacterSheet, quirk: Quirk | None) -> int:
@@ -221,10 +218,12 @@ def open_check_context(
     result to ``settle_check_context`` after it.
 
     - The goal and the quirk must be the roller's own and active.
-    - The goal's bonus (``get_goal_bonus``) is drawn when the day's budget allows: one
-      draw a day for the character across all goals, moved by the
-      ``goal_points/applications_per_day`` lever. With the budget used the tag still
-      counts, and the bonus is 0 (call 92).
+    - The goal's bonus (``get_goal_bonus``) is used when the day's budget allows: one
+      use a day for the character across all goals, moved by the
+      ``goal_points/applications_per_day`` lever. The use is counted here, under the
+      sheet's row lock, for a roll anywhere: a scene that stores nothing counts as a
+      stored one does. With the budget used the tag still counts, and the bonus is 0
+      (call 92).
     - A like or a struggle moves the difficulty one band for each tier of its lever.
     - A reverie is taken now, when the roll happens. If the character holds none the roll
       goes ahead without the lift, and the record says no reverie was spent.
@@ -238,7 +237,7 @@ def open_check_context(
         check_type=check_type,
         goal=context.goal,
         quirk=context.quirk,
-        goal_bonus=_draw_goal_bonus(sheet, context.goal),
+        goal_bonus=_use_goal_bonus(sheet, context.goal),
         difficulty_shift=_tag_difficulty_shift(sheet, context.quirk),
         reverie_requested=context.spend_reverie,
         reverie_spent=context.spend_reverie and spend_reverie(sheet),
@@ -459,6 +458,8 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
       context opened. A path whose award runs after this calls ``link_recorded_act_on``.
       Nothing is written in an ephemeral scene (``ephemeral``, or an interaction
       that is never stored): the role-play is not kept, so neither is its record (call 89).
+      The goal's bonus was already counted against the day's budget when the context
+      opened, so it is counted there too.
     - Pays ``earn_reverie`` for a like or a struggle when the final result is Success or
       better (rulings 28, 38 and 40). A goal earns from written progress, never here.
     - Calls ``run_crashout`` when the roll was tagged and the final result is Failure or
@@ -543,7 +544,7 @@ def tag_interaction(
     """Record that an interaction with no roll is about a goal, a like or a struggle.
 
     It rides the pose submit (call 95). The row has no stored roll: it shows in the entry's
-    record with no result, draws no bonus, takes no reverie, earns nothing and costs
+    record with no result, uses no bonus, takes no reverie, earns nothing and costs
     nothing. Nothing is written for an interaction that is never stored.
 
     Raises:
@@ -580,7 +581,7 @@ def store_check_context(
     Exactly one stored action is given. A new declaration replaces the whole action, so
     whatever the action carried before is replaced, and None or an empty context leaves it
     carrying nothing. The caller has already checked the entries
-    (``check_context_from_ids``); nothing is drawn or taken until the roll.
+    (``check_context_from_ids``); nothing is used or taken until the roll.
     """
     if (scene_action_request is None) == (combat_round_action is None):
         msg = "store_check_context takes exactly one stored action."
@@ -610,7 +611,7 @@ def read_stored_check_context(*, combat_round_action: CombatRoundAction) -> Chec
     A combat declaration arrives as several calls that each rewrite the round's row (the
     focused action, then each passive), and a rewrite drops the row's context. A passive
     call reads it here first and stores it again, so the focused action keeps the context
-    the player gave it. Nothing is checked, drawn or taken.
+    the player gave it. Nothing is checked, used or taken.
     """
     stored = (
         StoredCheckContext.objects.filter(combat_round_action=combat_round_action)
@@ -642,7 +643,7 @@ def release_unrolled_combat_contexts(encounter: CombatEncounter) -> None:
     A stored context is deleted as its roll opens it, so one that is left when a round has
     resolved, or when the fight has ended, belonged to an action that did not roll (the
     target left reach, the character was taken out first, the fight ended). Nothing was
-    drawn or taken for it, so there is nothing to give back. A technique still being held
+    used or taken for it, so there is nothing to give back. A technique still being held
     for a later round keeps its context.
     """
     from world.combat.models import SustainedAction  # noqa: PLC0415
@@ -669,6 +670,11 @@ def open_stored_check_context(
     rolls plain. An entry that was made inactive, or deleted, between the declaration and
     the roll is dropped without a refusal: the target has already answered, and the roll
     must go ahead.
+
+    The day's goal bonus is asked for here and never at the declaration, so an action that
+    is refused or never answered uses none. When two actions wait at once and the first to
+    roll uses the day's last bonus, the second still rolls: without the bonus, tagged with
+    its goal, and with 0 as the bonus on its record.
     """
     lookup = (
         {"scene_action_request": scene_action_request}
@@ -698,13 +704,17 @@ def release_check_context(
 ) -> None:
     """Undo ``open_check_context`` for a roll that was stopped before it was made.
 
-    A reverie is taken when the roll happens, so a roll that does not happen takes none:
-    the reverie goes back. Nothing else was written by the open (the goal's draw is only
-    counted from a ``TaggedCheck``). When a stored action is given, the context goes back
-    onto it for the action's next roll.
+    A reverie is taken and a goal's bonus is used when the roll happens, so a roll that
+    does not happen takes and uses none: the reverie goes back, and so does the use of the
+    day's goal bonus. Nothing else was written by the open. When a stored action is given,
+    the context goes back onto it for the action's next roll.
     """
+    from world.goals.services import return_goal_bonus_use  # noqa: PLC0415
+
     if opened.reverie_spent:
         return_reverie(opened.sheet)
+    if opened.goal_bonus > 0:
+        return_goal_bonus_use(opened.sheet)
     if scene_action_request is None and combat_round_action is None:
         return
     store_check_context(

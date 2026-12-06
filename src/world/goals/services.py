@@ -7,6 +7,7 @@ path runs on them, the bonus a goal gives a check, written progress and completi
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -22,7 +23,7 @@ from world.goals.constants import (
     GoalHorizon,
     GoalStatus,
 )
-from world.goals.models import CharacterGoal, GoalJournal
+from world.goals.models import CharacterGoal, GoalBonusUsage, GoalJournal
 from world.goals.types import GoalCompletion, GoalError, GoalPointRules
 from world.mechanics.constants import (
     GOAL_PERCENT_ALL_TARGET_NAME,
@@ -464,13 +465,84 @@ def get_goal_bonus(goal: CharacterGoal) -> int:
 
 
 def get_daily_application_budget(character: "CharacterSheet") -> int:
-    """How many times a day this character may draw a goal's bonus (#940, #5381 call 92).
+    """How many times a day this character may roll with a goal's bonus (#940, #5381
+    call 92).
 
     One budget for the character across all goals: ``DEFAULT_APPLICATIONS_PER_DAY`` (1)
-    plus the ``goal_points/applications_per_day`` lever. The draws themselves are made and
-    counted by the check context (``world.quirks.check_context.open_check_context``), from
-    the day's ``TaggedCheck`` rows that drew a bonus.
+    plus the ``goal_points/applications_per_day`` lever. The check context
+    (``world.quirks.check_context.open_check_context``) asks ``use_goal_bonus`` for each
+    roll, and the uses are counted on ``GoalBonusUsage``.
     """
     return DEFAULT_APPLICATIONS_PER_DAY + lever_total(
         character, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME
     )
+
+
+def _goal_bonus_day() -> date:
+    """The day a goal bonus used now is counted on: this server date."""
+    return timezone.now().date()
+
+
+def goal_bonuses_used_today(character: "CharacterSheet") -> int:
+    """How many goal bonuses the character has used this server date (#5381).
+
+    Read from ``GoalBonusUsage``. A character with no row, or whose row is for an earlier
+    date, has used none; reading never writes the row.
+    """
+    usage = GoalBonusUsage.objects.filter(pk=character.pk).values_list("day", "used").first()
+    if usage is None or usage[0] != _goal_bonus_day():
+        return 0
+    return usage[1]
+
+
+def use_goal_bonus(character: "CharacterSheet") -> bool:
+    """Count one use of a goal's bonus against the day's budget, when the budget allows.
+
+    A goal's bonus is used when a check is rolled with it (the owner's ruling of
+    2026-12-06), wherever the roll is made: in a stored scene, an ephemeral one, a very
+    private interaction or outside any interaction. So the roll's own code calls this
+    immediately before the roll, in the roll's transaction, and rolls with the bonus only
+    on True. A roll that is then stopped before it is made calls
+    ``return_goal_bonus_use``.
+
+    The count and the budget are read and written under the character sheet's row lock,
+    which is held until the roll's transaction ends. Two rolls at once therefore cannot
+    both pass: the second waits, then reads the first one's use.
+
+    Returns:
+        True when a use was counted, False when the day's budget is already used.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    budget = get_daily_application_budget(character)
+    with transaction.atomic():
+        CharacterSheet.objects.select_for_update().filter(pk=character.pk).exists()
+        # Read from the database under the lock and written back as a whole value, never
+        # as "one more than the row in memory": a row in the identity map keeps a value an
+        # enclosing transaction rolled back.
+        used = goal_bonuses_used_today(character)
+        if used >= budget:
+            return False
+        GoalBonusUsage.objects.update_or_create(
+            character=character, defaults={"day": _goal_bonus_day(), "used": used + 1}
+        )
+    return True
+
+
+def return_goal_bonus_use(character: "CharacterSheet") -> None:
+    """Give back one use counted for a roll that then did not happen (#5381).
+
+    Only ``world.quirks.check_context.release_check_context`` calls this, for a check
+    context that was opened with a goal's bonus and whose roll was stopped before it was
+    made. A use counted on an earlier date is not given back: that day's budget is over.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    with transaction.atomic():
+        CharacterSheet.objects.select_for_update().filter(pk=character.pk).exists()
+        used = goal_bonuses_used_today(character)
+        if used <= 0:
+            return
+        GoalBonusUsage.objects.update_or_create(
+            character=character, defaults={"day": _goal_bonus_day(), "used": used - 1}
+        )

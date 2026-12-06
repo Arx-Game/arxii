@@ -6,6 +6,9 @@ goal. Only active goals count toward the character's total of goal points; a
 completed or retired goal is kept as the record.
 
 Journals track progress against one goal and award XP.
+
+``GoalBonusUsage`` counts the goal bonuses a character has used on a day, which is what
+the day's budget is read from.
 """
 
 from typing import ClassVar
@@ -150,3 +153,45 @@ class GoalJournal(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.character} - {self.title}"
+
+
+class GoalBonusUsage(SharedMemoryModel):
+    """How many goal bonuses one character has used on one server date (#5381).
+
+    A character may roll with a goal's bonus a set number of times a day
+    (``world.goals.services.get_daily_application_budget``). This row is what that budget
+    is counted from: one row for each character sheet, sharing its key, holding the last
+    date a bonus was used and how many were used on it. A character who has never used
+    one has no row. A count for an earlier date reads as none used today, so nothing
+    resets it.
+
+    It is counted from use, not from a record of the roll (the owner's ruling of
+    2026-12-06): a roll in an ephemeral scene stores nothing and a roll outside any
+    interaction has nothing to hang a record on, and each still uses the day's bonus.
+    The row therefore holds no role-play: who, on which date, and how many. It names no
+    goal, no roll, no scene and no time of day.
+
+    ``world.goals.services`` is the only writer: ``use_goal_bonus`` counts one and
+    ``return_goal_bonus_use`` gives one back for a roll that then did not happen.
+    """
+
+    character = models.OneToOneField(
+        CHARACTER_SHEET_MODEL,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="goal_bonus_usage",
+    )
+    day = models.DateField(
+        help_text="The server date the count is for.",
+    )
+    used = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Goal bonuses the character has used on that date.",
+    )
+
+    class Meta:
+        verbose_name = "Goal bonus usage"
+        verbose_name_plural = "Goal bonus usage"
+
+    def __str__(self) -> str:
+        return f"Goal bonuses: {self.character} ({self.used} on {self.day})"

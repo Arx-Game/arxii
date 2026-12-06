@@ -52,7 +52,8 @@ class OpenedCheckContext:
     check_type: CheckType | None
     goal: CharacterGoal | None = None
     quirk: Quirk | None = None
-    #: The goal's bonus drawn for this roll; 0 when the day's draws were used up.
+    #: The goal's bonus this roll is made with, counted against the day's budget when
+    #: the context opened; 0 when the day's budget was already used.
     goal_bonus: int = 0
     #: Points added to the roll's target difficulty by the tag's lever.
     difficulty_shift: int = 0

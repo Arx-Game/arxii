@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from world.goals.models import CharacterGoal, GoalJournal
+from world.goals.models import CharacterGoal, GoalBonusUsage, GoalJournal
 
 
 @admin.register(CharacterGoal)
@@ -29,3 +29,15 @@ class GoalJournalAdmin(admin.ModelAdmin):
     list_select_related = ["character", "goal"]
     raw_id_fields = ["character", "goal"]
     date_hierarchy = "created_at"
+
+
+@admin.register(GoalBonusUsage)
+class GoalBonusUsageAdmin(admin.ModelAdmin):
+    """The goal bonuses each character has used on the last date they used one. A
+    character with no row has used none, and a row for an earlier date counts as none
+    used today."""
+
+    list_display = ["character", "day", "used"]
+    search_fields = ["character__character__db_key"]
+    list_select_related = ["character"]
+    raw_id_fields = ["character"]

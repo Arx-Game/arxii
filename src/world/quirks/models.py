@@ -387,7 +387,10 @@ class TaggedCheck(SharedMemoryModel):
     )
     goal_bonus = models.PositiveIntegerField(
         default=0,
-        help_text="The goal's bonus this roll drew. 0 when the day's draws were used up.",
+        help_text=(
+            "The goal's bonus this roll was made with. 0 when the day's budget was already "
+            "used. The budget is counted from use (GoalBonusUsage), not from these rows."
+        ),
     )
     reverie_spent = models.BooleanField(
         default=False,
