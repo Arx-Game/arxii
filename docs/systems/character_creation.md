@@ -565,9 +565,11 @@ All seven are seeded in `CG_EXPLANATION_COPY` (`world/seeds/character_creation.p
 the words the page falls back to. The three group headings and the two legend sentences
 carry the seed's `PLACEHOLDER: Apostate rewrite` mark.
 
-**Goals.** `draft_data.goals` rows are `{title, description, points, horizon}` (`GoalHorizon`:
-short term, long term) and the four visibility keys (#5381); finalize numbers them within
-each horizon in list order (`CharacterGoal.ordinal`). Every goal a draft holds becomes an
+**Goals.** `draft_data.goals` rows are `{title, description, points}` and the four
+visibility keys (#5381); finalize numbers them from 1 in list order
+(`CharacterGoal.ordinal`). A draft's goals are one list with one "Add goal" button: short
+term and long term were removed on the owner's ruling of 2026-12-06, and a `horizon` key
+an older draft still holds is dropped the next time the draft is saved. Every goal a draft holds becomes an
 active goal, so each holds at least 1 point and the set passes `validate_goal_points`.
 Goal domains are gone (see [goals.md](goals.md)).
 

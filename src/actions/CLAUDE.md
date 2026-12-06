@@ -216,11 +216,14 @@ They do not use the command system, dispatchers, or handlers.
   `goals.py` (#1350, reworked by #5381: goals have no domain and no weekly limit) — three
   REGISTRY actions, all `target_type=SELF`, thin over `world.goals.services`, a `GoalError`
   becoming a failure `ActionResult(exc.user_message)`: `SetCharacterGoalsAction` (key
-  `"set_character_goals"`, kwarg `goals`: every row `{id?, title, description, points,
-  horizon}` plus the four visibility keys; the service checks the points against the total
+  `"set_character_goals"`, kwarg `goals`: every row `{id?, title, description, points}`
+  plus the four visibility keys; the service checks the points against the total
   and the most one goal may hold), `LogGoalProgressAction` (`"log_goal_progress"`, kwargs
   `goal`, `title`, `content`, `is_public`; the first entry of a week earns the goal source's
-  reverie) and `CompleteGoalAction` (`"complete_goal"`, kwarg `goal_id`, the actor's own
+  reverie; since the owner's ruling of 2026-12-06 it also takes `quirk`, a `Quirk`, and then
+  writes the entry about that like or struggle through
+  `world.quirks.services.log_quirk_entry`: one journal, the same weekly XP cap, no reverie;
+  a request that names a goal and a quirk is refused, ADR-5381-K) and `CompleteGoalAction` (`"complete_goal"`, kwarg `goal_id`, the actor's own
   goal; the first completion of a real month pays `QuirkConfig.goal_completion_xp`). Shared
   by telnet `CmdGoal` and the web `CharacterGoalViewSet` / `GoalJournalViewSet`;
   `quirks.py` (#5381) — four REGISTRY actions, all `target_type=SELF`, `category="quirks"`,

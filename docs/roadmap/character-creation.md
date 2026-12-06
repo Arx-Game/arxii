@@ -35,6 +35,11 @@ few concrete choices to build on, and nothing on it asks an open question.
   at finalize and in play. Both numbers start at 30 and a card can change either. The
   heading shows the points used of the total. Before this no goal could be saved in
   creation on production, because every goal needed a goal domain and none existed.
+- **Goals are one list (owner ruling 2026-12-06).** Previously a goal was short term or
+  long term, numbered within each, and Final Touches had two groups with an add button
+  each. Now a character's goals are one numbered list with one "Add goal" button, and a
+  goal is named by its number in play. `CharacterGoal.horizon` is removed (migrations 0120
+  to 0122, which renumber each character's goals with the short term ones first).
 - **Who can see an entry.** A like, a struggle and a goal are each Private or Public. A
   private entry may be marked "Shareable" (a flag only: sharing with a chosen reader is
   #4113). A public entry is a rumor, at one of the four secret levels the player picks,
@@ -604,7 +609,7 @@ kind of mask (the `disguise_sight` lever, one target per `DisguiseKind`); since 
 the identification check against that kind and never reveals a face by itself. A face's own texts (`Persona.profile`, #1270) and a disguise's kind
 (`DisguiseKind`, #1110) were already built; this wired the two doors on top of them.
 
-## Built (2026-09-07, #3621: the Actor's Sheet) (the three questions and goal domains removed by #5381)
+## Built (2026-09-07, #3621: the Actor's Sheet) (the three questions, goal domains and the short term and long term split removed by #5381)
 
 Final Touches replaced the free-text personality field with the Actor's Sheet: three
 questions ("What would you never do?", "What would you protect at all costs?", "What are

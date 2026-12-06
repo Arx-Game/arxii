@@ -337,7 +337,14 @@ in `honor_deed` checks life-state.
   holds 1 point or more, up to the limit for one goal. Active goals together hold up to the
   character's total. Both numbers are 30 before any card, and a player moves points as
   often as they like. The first goal a character completes in a real month pays 10 XP, and written
-  progress is recorded against one goal. No GM signs off on a goal
+  progress is recorded against one goal. No GM signs off on a goal. A character's goals are
+  one numbered list: short term and long term were removed on the owner's ruling of
+  2026-12-06
+- A player writes a journal entry about a like or a struggle as about a goal (owner ruling
+  2026-12-06). There is one journal: the entry shares the goal entries' weekly XP cap and
+  earns no reverie, and a quirk with an entry is never deleted (ADR-5381-K). The server,
+  telnet and the web's hooks are built; the page that lists and writes them is the sheet
+  work still to come
 - A quirk is a like or a struggle that a player writes for their character, and it has no
   point value (`world/quirks`). A like, a struggle and a goal are each Private or Public, and a public
   one is a rumor (a `Secret` another character learns) or is well known. An entry with a

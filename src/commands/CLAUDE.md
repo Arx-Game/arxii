@@ -1496,12 +1496,18 @@ actions, backends, and service functions.
   dispatch the five actions in `actions/definitions/missives.py`. Parsing only.
 - **`goals.py`**: `CmdGoal` (`goal`, #1350, reworked by #5381: goals have no domain and no
   weekly limit). One `ArxCommand` routes a leading subverb (`goal add title=<text> points=<n>
-  [description=<text>] [horizon=<short or long>]` / `set <goal> [title=] [points=]
+  [description=<text>]` / `set <goal> [title=] [points=]
   [description=]` / `drop <goal>` / `complete <goal>` / `log [goal=<goal>] title=<text>
   content=<text> [public]` / `private <goal> [shareable]` / `rumor <goal> [level=<1-4>]` /
   `wellknown <goal>`) to the registry Actions the web `CharacterGoalViewSet` /
   `GoalJournalViewSet` use: `SetCharacterGoalsAction`, `CompleteGoalAction` and
-  `LogGoalProgressAction`. A goal is named by its horizon and number (`short:1`, `long:2`).
+  `LogGoalProgressAction`. A goal is named by its number alone, as the list shows it
+  (`goal set 2 points=5`; the list prints `[2] <title> - 5 pts`): goals are one list since
+  the owner's ruling of 2026-12-06, which removed short term and long term. `goal log` also
+  writes a journal entry about a like or a struggle: `like=<n>` or `struggle=<n>` in place
+  of `goal=<goal>` (`_logged_quirk`, the keys being the kinds' own typed words, the quirk
+  found by `quirks.quirk_by_number`); the action refuses a line that names a goal as well,
+  and the command one that names both kinds.
   Bare `goal` lists the goals with the points used of the total, and marks a goal that is not
   private ("(Well known)", "(Rumor: Whispers)", "(Shareable)"). The three visibility verbs
   send that goal's row with the four visibility keys through `set_character_goals` and

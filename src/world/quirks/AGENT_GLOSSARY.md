@@ -25,8 +25,12 @@ Active, inactive or hidden. Only an active quirk can be named on a check or show
 _Avoid_: archived, deleted, retired
 
 **Record (of an entry)**:
-The activity on an entry: every tagged check that names it, and for a goal also its written progress. An entry with a record is never deleted (`entry_has_record`); it is made inactive or hidden. Its player reads the record and writes a note on each use, and staff read it too unless the use was on a very private interaction.
+The activity on an entry: every tagged check that names it, and every journal entry written about it (a goal's written progress, a like's or a struggle's entries). An entry with a record is never deleted (`entry_has_record`); it is made inactive or hidden. Its player reads the record and writes a note on each use, and staff read it too unless the use was on a very private interaction.
 _Avoid_: history, log, usage
+
+**Journal entry about a quirk** (`QuirkJournalLink`):
+A journal entry a player wrote about one of their character's likes or struggles, as they write one about a goal. It is a goal journal entry (`GoalJournal`) that names no goal, plus a link row here that names the quirk: one journal, one weekly XP cap shared with goal entries, no reverie. A quirk with one is never deleted (ADR-5381-K).
+_Avoid_: quirk journal (there is no second journal), like log
 
 **Check context** (`CheckContext`):
 What a player adds to one roll they are already making: the goal it is about, the like or struggle it is about, and whether to spend a reverie on it. It is opened before the roll (`open_check_context`) and settled after it (`settle_check_context`). Effort and a thread pull are not part of it. On the page it is the Context menu of a roll's set-up.

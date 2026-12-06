@@ -89,6 +89,7 @@ names still say `struggle` (`ConditionStruggleBand`, `struggle_situation`).
 | `Quirk` | One like or struggle a character holds | `character` (CharacterSheet), `kind`, `name`, `description`, `status`, `created_at`, `updated_at`, and the four visibility columns below |
 | `TaggedCheck` | One roll, or one interaction with no roll, its player said is about an entry: the record of a goal or a quirk | `character`, `goal` and `quirk` (nullable, RESTRICT), `outcome` (the final result tier), `check_type` (the check the roll made, nullable, SET_NULL), `consequence_outcome` (the stored roll, when the path stores one), `interaction` with `interaction_timestamp`, `recorded_act`, `goal_bonus`, `reverie_spent`, `note`, `game_week`, `development_settled` (set by the weekly run), `created_at` |
 | `StoredCheckContext` | What a player chose for a roll that has not happened yet | `scene_action_request` or `combat_round_action` (exactly one, one-to-one), `goal`, `quirk`, `spend_reverie` |
+| `QuirkJournalLink` | Says that one journal entry is about one like or struggle | `journal` (one-to-one to `GoalJournal`, the row's key, CASCADE), `quirk` (RESTRICT) |
 
 A quirk has no point value. Quirks are read off the sheet through
 `CharacterSheet.quirk_rows`, a cached list a quirk's own save or delete clears (ADR-0278),
@@ -648,13 +649,42 @@ pull beside the goal, the quirk and the reverie.
 | `create_quirk(character=, kind=, name=, description=, visibility=)` | A new quirk, active, private unless told otherwise. |
 | `update_quirk(quirk, name=, description=, status=, visibility=)` | Changes a quirk in place; an argument left `None` keeps what it has. An edit rewrites a rumor. |
 | `delete_quirk(quirk)` | Deletes a quirk with no record on it and lets go of its secret. |
-| `entry_has_record(entry)` | Whether a quirk or a goal has activity on it: any `TaggedCheck` that names it, and for a goal also its written progress. The database refuses the delete too (`TaggedCheck.goal` and `.quirk` are RESTRICT). |
+| `entry_has_record(entry)` | Whether a quirk or a goal has activity on it: any `TaggedCheck` that names it, and any journal entry written about it (a goal's written progress, a quirk's `QuirkJournalLink` rows). The database refuses the delete too (`TaggedCheck.goal` and `.quirk` are RESTRICT, and so is `QuirkJournalLink.quirk`). |
+| `log_quirk_entry(character=, quirk=, title=, content=, is_public=False)` | Writes a journal entry about one of the character's likes or struggles. See "Journal entries about a quirk". |
 | `clean_quirk_name` / `clean_quirk_kind` / `clean_quirk_visibility` | The checks play and a draft's save share. |
 
 A player adds and changes quirks with no limit on how many or how often (ruling 14). An
 entry with a record is never deleted. Its player makes it inactive or hides it, and a later
 player of the character can take it up again (ruling 15, call 90). `QuirkError` (types.py)
 is the user-safe exception. A response carries its `user_message` and never `str(exc)`.
+
+### Journal entries about a quirk
+
+A player writes about a like or a struggle as they write about a goal (the owner's ruling
+of 2026-12-06: "a like entry could be something that players also journal about, because
+it could be detailing their ongoing struggle or about how their like develops").
+
+There is one journal and one XP path (ADR-5381-K). `log_quirk_entry` calls
+`world.goals.services.log_goal_progress` with no goal, so the entry is a `GoalJournal` row:
+it counts against the same weekly XP cap as goal entries (the first three entries of a game
+week pay 1 XP each, whatever each is about), it earns no reverie, and `is_public` decides
+who else reads it, as for a goal entry. It then writes a `QuirkJournalLink` naming the
+quirk, in the same transaction. The link lives here and points at the entry, so the goals
+package never imports or points at quirks (ADR-0010).
+
+- **An entry is about at most one thing:** a goal, or a quirk, or nothing. Each service
+  writes one subject (`log_goal_progress` takes no quirk, `log_quirk_entry` takes no goal),
+  the `log_goal_progress` action refuses a request that names both, and
+  `QuirkJournalLink.clean()` refuses an entry that names a goal or belongs to another
+  character. The link shares the entry's key, so an entry has at most one quirk. No
+  database constraint can state the rule across the two tables.
+- **A quirk of any status can be written about,** as a goal of any status can. Another
+  character's quirk is refused as "No such like or struggle found.".
+- **A quirk with an entry about it is never deleted** (`entry_has_record`, and RESTRICT at
+  the database). Deleting the entry takes the link with it.
+- **The XP record** reads "Journal entry: <title>" for a paid entry about a quirk. It names
+  no quirk, because staff read the XP record and a quirk is private until its player says
+  otherwise.
 
 ---
 
@@ -683,6 +713,29 @@ row, and a goal row carries them (see `docs/systems/goals.md`).
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/quirks/reveries/` | `{"held": 2, "limit": 7}` for the active character: what a roll's set-up shows beside its reverie checkbox. Reading creates no row. |
+
+### Journal entries
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/quirks/journals/` | The journal entries the active character has written about its likes and struggles, newest first, paginated (20 a page). `?quirk=<id>` gives the entries about one quirk and `?kind=like` or `?kind=struggle` the entries about one kind. |
+| POST | `/api/quirks/journals/` | Writes an entry. Body: `quirk` (one of the character's own), `title`, `content`, `is_public` (optional). 201 with the row. |
+
+A row is `id, quirk, quirk_name, quirk_kind, title, content, is_public, xp_awarded,
+created_at`; the quirk is named as it reads now. The list is the writer's own
+(`QuirkJournalViewSet`, `QuirkJournalFilterSet`): nobody reads another character's entries
+here. A public entry is read by others through the public journal list
+(`GET /api/goals/journals/public/`), which names no quirk. The POST runs the registry action
+`log_goal_progress` with `quirk`, the action telnet's `goal log` runs, so the off-scene
+gate applies. Another character's quirk is an unknown id (400).
+
+The web client has the calls and no page yet (the sheet pages are the next step of #5381):
+`fetchQuirkJournals(characterId, filters)` and `createQuirkJournalEntry(characterId, body)`
+in `frontend/src/quirks/api.ts`; `useQuirkJournalsQuery(characterId, filters)` and
+`useCreateQuirkJournalMutation(characterId)` in `queries.ts`; the types `QuirkJournalEntry`,
+`QuirkJournalPage`, `CreateQuirkJournalRequest` (generated shapes) and `QuirkJournalFilters`
+(`{quirk?, kind?, page?}`) in `types.ts`. The goal side is `useGoalJournalsQuery` in
+`frontend/src/goals/queries.ts`.
 
 ### The record of an entry
 
@@ -773,6 +826,14 @@ like note <record number>=<text>
 
 `goal private|rumor|wellknown <goal>` does the same for one goal.
 
+A journal entry about a like or a struggle is written with the verb that writes a goal
+entry: `goal log like=<n> title=<text> content=<text> [public]`, or `struggle=<n>`. The
+two keys are the kinds' own typed words. The reply is "You write about your like:
+<title>.". A line that names a goal as well, or both kinds, is refused with "An entry is
+about one thing: a goal, a like or a struggle.", and a number no quirk of the kind has
+with "No quirk 'like:9' found.". Telnet has no verb that lists journal entries, for a goal
+or for a quirk.
+
 `like record <n>` lists each use of one quirk, newest first. `goal record <goal>` lists
 each use of one goal. With no entry named, both commands list every use on the character's
 record. Both print `commands.quirks.record_lines`. A line leads with the record's number.
@@ -817,8 +878,18 @@ viewer's own as a stranger would.
 - `integration_tests/fuzz/test_entry_visibility_properties.py`: whatever a character holds,
   another viewer's sheet carries exactly the entries the rules allow and no text of any
   other.
+- `world/quirks/tests/test_journal.py`: an entry about a quirk is a goal journal entry with
+  its link, is paid from the shared weekly cap, earns no reverie and keeps its quirk from
+  being deleted; the journal endpoints, their filters and whose entries they serve. SQLite
+  tier.
+- `integration_tests/fuzz/test_personal_journal_properties.py`: over any run of entries
+  about a goal, a like, a struggle, nothing, or a goal and a like at once, every written
+  entry is about exactly what was named, the first three of the week are paid and no
+  other, only an entry about a goal earns a reverie, and an entry asked to be about two
+  things is not written.
 - `integration_tests/test_likes_struggles_and_rumors_journeys.py`: a like and a struggle
-  written and one made a rumor; another character learns the rumor by gossip and then reads
+  written and one made a rumor; a journal entry written about each from telnet and the web,
+  read back under its quirk, with the public one read by another player; another character learns the rumor by gossip and then reads
   it on the sheet; the telnet verbs; a goal's visibility; the telnet `sheet` for its own
   player and `sheet/known` for another, which lists nothing while she wears a mask.
 - `world/character_creation/tests/test_waiting_sheet_parity.py`: a draft with quirks and
@@ -852,6 +923,10 @@ on `CharacterGoalAdmin`, because a rumor's secret has to be made or let go of wi
 `QuirkConfigAdmin` edits the one settings row; it can be added once and never deleted.
 `ReveriePoolAdmin` lists what each character holds. `ReverieEarningAdmin` is read-only: the
 rows are the record `earn_reverie` keeps.
+
+`QuirkJournalLinkAdmin` lists which like or struggle each journal entry is about. A link
+is written by play with its entry, so none is added or changed there; deleting one leaves
+the entry as an entry about nothing. The entry itself is edited on `GoalJournalAdmin`.
 
 `TaggedCheckAdmin` is a read-only list of the records. Nobody adds, edits or deletes a
 record by hand, because a hand-made row would count as a use of an entry, draw on the

@@ -7,15 +7,18 @@ against one goal; a bonus on a check from one goal; and a monthly award for comp
 **API Base:** `/api/goals/`
 
 Goal domains are gone (#5381). A goal is the player's own text and nothing else groups it.
+Short term and long term are gone too (the owner's ruling of 2026-12-06: "I don't think we
+need to distinguish between short term or long term. What is important is players being able
+to write about them, and also add updates and notes about these little attempts."). A
+character's goals are one list, each with its own number.
 
 ---
 
 ## Enums and numbers (constants.py)
 
 ```python
-from world.goals.constants import GoalStatus, GoalHorizon
+from world.goals.constants import GoalStatus
 # GoalStatus: ACTIVE, INACTIVE, COMPLETED, FAILED, ABANDONED
-# GoalHorizon: SHORT_TERM, LONG_TERM
 ```
 
 | Constant | Value | Meaning |
@@ -25,7 +28,9 @@ from world.goals.constants import GoalStatus, GoalHorizon
 | `MIN_ACTIVE_GOAL_POINTS` | 1 | An active goal holds at least this many points. |
 | `GOAL_TITLE_MAX_LENGTH` | 200 | The longest title, on the model, in the API and in a draft. |
 | `GOAL_COMPLETION_XP_MESSAGE` | the owner's line | "You completed a goal for the month. Hurray! {xp} xp awarded.", with the amount paid in the place of `{xp}`. |
-| `GOAL_LOG_XP` | `[1, 1, 1]` | XP for the first three progress entries of a game week. |
+| `GOAL_LOG_XP` | `[1, 1, 1]` | XP for the first three journal entries of a game week, whatever each is about. |
+| `GOAL_LOG_XP_DESCRIPTION` | "Goal progress: {title}" | The XP record's line for a paid entry that names a goal. |
+| `JOURNAL_ENTRY_XP_DESCRIPTION` | "Journal entry: {title}" | The XP record's line for a paid entry that names no goal (a reflection, or an entry about a like or a struggle). It names nothing, because staff read the XP record. |
 | `DEFAULT_APPLICATIONS_PER_DAY` | 1 | Rolls a day that may be made with a goal's bonus, before any card. |
 | `EDITABLE_GOAL_STATUSES` | active, inactive | The statuses a player's edit may reach. |
 
@@ -37,7 +42,7 @@ The XP for the first goal completed in a calendar month is `QuirkConfig.goal_com
 ## Types (types.py)
 
 - `GoalInputData` (TypedDict): one active goal in a save. `id` (optional; names a goal the
-  character already holds), `title`, `description` (optional), `points`, `horizon` (optional),
+  character already holds), `title`, `description` (optional), `points`,
   and the four optional visibility keys (`visibility`, `is_shareable`, `public_reach`,
   `secret_level`; #5381).
 - `GoalPointRules` (dataclass): `total` and `limit`, the two numbers a set of goals is
@@ -53,12 +58,15 @@ The XP for the first goal completed in a calendar month is `QuirkConfig.goal_com
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CharacterGoal` | One goal a character holds | `character` (CharacterSheet), `title`, `description`, `horizon`, `ordinal` (the number within its horizon, unique per character and horizon), `points`, `status`, `completed_at`, `updated_at`, and the four visibility columns of `VisibleEntry` (`visibility`, `is_shareable`, `public_reach`, `rumor_secret`) |
-| `GoalJournal` | A journal entry about progress, which awards XP | `character`, `goal` (CharacterGoal, nullable, SET_NULL), `title`, `content`, `is_public`, `xp_awarded`, `game_week`, `created_at` |
+| `CharacterGoal` | One goal a character holds | `character` (CharacterSheet), `title`, `description`, `ordinal` (the goal's number, unique for its character), `points`, `status`, `completed_at`, `updated_at`, and the four visibility columns of `VisibleEntry` (`visibility`, `is_shareable`, `public_reach`, `rumor_secret`) |
+| `GoalJournal` | A journal entry, which awards XP. It is about one goal, or about a like or a struggle (linked from the quirks side, see "One journal" below), or about nothing | `character`, `goal` (CharacterGoal, nullable, SET_NULL), `title`, `content`, `is_public`, `xp_awarded`, `game_week`, `created_at` |
 | `GoalBonusUsage` | How many goal bonuses a character has used on one server date; what the day's budget is counted from | `character` (CharacterSheet, one-to-one, the row's key), `day`, `used` |
 
 `GoalRevision` (the once-a-week limit) and `GoalInstance` (an unfinished link to a roll) were
-removed by #5381.
+removed by #5381, and so was `CharacterGoal.horizon` with `GoalHorizon` (migrations 0120 to
+0122: the old unique constraint dropped, each character's goals renumbered 1..n with the
+short term goals first, then the column removed and `goal_ordinal_unique_per_character`
+added).
 
 Who can see a goal is the goal's own (#5381, which replaced #4106's "never public";
 ADR-5381-D supersedes that half of ADR-0327). A goal
@@ -116,7 +124,8 @@ A draft has no sheet, so its two numbers come from the cards approval will write
 on how often. A row with an `id` changes that goal in place (its journal entries stay with
 it) and makes an inactive goal active again. A row without one is a new goal. An active goal
 left out is deleted, or made inactive when it has a record. A goal keeps its number; a new
-goal, or one moved to the other horizon, takes the next number there.
+goal takes the number after the highest the character holds, records included. Goals are
+returned and listed in number order.
 
 A row that carries any of the four visibility keys sets who can see the goal
 (`set_entry_visibility`, which also makes or lets go of a rumor's secret); a row that carries
@@ -129,11 +138,26 @@ takes its rumor's secret with it.
 against one goal (`goal=None` for a reflection that names none) and pays `GOAL_LOG_XP` for
 the first three entries of a game week. Another character's goal is refused.
 
+The entry's line in the XP record is "Goal progress: <title>" when it names a goal and
+"Journal entry: <title>" when it names none.
+
 An entry that names a goal also asks `world.quirks.services.earn_reverie` for the goal
 source's reverie (#5381 ruling 38). The week's first such entry pays one. An entry written
 while the character holds their limit uses nothing up, so a later entry that week pays once
 they hold fewer (ruling 41). A reflection that names no goal earns none. See
 `docs/systems/quirks.md`, "Reveries".
+
+### One journal
+
+A player writes about a like or a struggle as they write about a goal (the owner's ruling
+of 2026-12-06). There is one journal and one XP path, and both are here: an entry about a
+quirk is a `GoalJournal` row written by `log_goal_progress` with `goal=None`, so it counts
+against the same weekly cap as goal entries and earns no reverie. Which quirk it is about is
+a `QuirkJournalLink` row in `world/quirks`, pointing at the entry; this package names no
+quirk and imports nothing from quirks for it (ADR-5381-K). The writer is
+`world.quirks.services.log_quirk_entry`, and `docs/systems/quirks.md`, "Journal entries
+about a quirk", has the rest. An entry is about at most one thing: a goal, or a quirk, or
+nothing.
 
 ### Completing a goal
 
@@ -201,7 +225,7 @@ All require the `X-Character-ID` header.
 **Response (list, update and complete):**
 ```json
 {
-    "goals": [{"id": 12, "title": "Become Count", "description": "...", "horizon": "short_term",
+    "goals": [{"id": 12, "title": "Become Count", "description": "...",
                "ordinal": 1, "points": 15, "status": "active", "visibility": "private",
                "is_shareable": false, "public_reach": "", "secret_level": null,
                "completed_at": null, "updated_at": "..."}],
@@ -221,7 +245,7 @@ reads) and `xp_awarded` (10 for the month's first, else 0).
 {
     "goals": [
         {"id": 12, "title": "Become Count", "description": "By honest means.", "points": 15},
-        {"title": "Protect my family", "points": 10, "horizon": "long_term",
+        {"title": "Protect my family", "points": 10,
          "visibility": "public", "public_reach": "rumor", "secret_level": 2}
     ]
 }
@@ -233,9 +257,14 @@ a public goal names `public_reach` (`rumor` or `well_known`); a rumor may name
 goal. A row that sends none of the four keeps the visibility its goal has.
 
 ### Journals
-- `GET /api/goals/journals/` - List character's journal entries
+- `GET /api/goals/journals/` - List character's journal entries, newest first; `?goal=<id>`
+  gives the entries about one goal (`GoalJournalFilterSet`). The list also carries the
+  entries that name no goal, entries about a like or a struggle among them
 - `POST /api/goals/journals/` - Create journal entry (awards 1 XP for the first three entries each game week)
-- `GET /api/goals/journals/public/` - List public journal entries (paginated)
+- `GET /api/goals/journals/public/` - List public journal entries (paginated). A public
+  entry about a like or a struggle is listed here too, with no quirk named
+- Entries about a like or a struggle are written and read at `/api/quirks/journals/`
+  (`docs/systems/quirks.md`)
 
 **Create request body:** `goal` is optional and must be one of the writer's own goals.
 ```json
@@ -249,8 +278,8 @@ goal. A row that sends none of the four keeps the visibility its goal has.
 
 ### Character creation
 
-A draft goal is `{title, description, points, horizon}` and the four visibility keys in
-`draft_data["goals"]`; finalize sets each public goal's visibility once the character stands
+A draft goal is `{title, description, points}` and the four visibility keys in
+`draft_data["goals"]`, numbered from 1 in list order; finalize sets each public goal's visibility once the character stands
 in its start room (`_write_entry_visibility`). The draft
 serializer's save runs `validate_goal_points`; the Final Touches stage errors
 (`get_goal_point_errors`) and `_build_and_create_goals` run it again, so a draft whose card
@@ -274,17 +303,19 @@ lives with the quirk actions (`docs/systems/quirks.md`, "Actions & Telnet").
 | Action key | Service | Notes |
 |---|---|---|
 | `set_character_goals` | `set_character_goals` | `goals` is the list above; an empty list drops every active goal. |
-| `log_goal_progress` | `log_goal_progress` | `goal` is a `CharacterGoal` or None. |
+| `log_goal_progress` | `log_goal_progress`, or `world.quirks.services.log_quirk_entry` | `goal` is a `CharacterGoal` or None; `quirk` is a `Quirk` or None. A request that names both is refused: "An entry is about one thing: a goal, a like or a struggle." |
 | `complete_goal` | `complete_goal` | `goal_id`; the message is the owner's line when XP was paid. |
 
-**Telnet** - `CmdGoal` (`src/commands/goals.py`, key `goal`). A goal is named by its horizon
-and number, as the list shows it: `short:1`, `long:2`.
+**Telnet** - `CmdGoal` (`src/commands/goals.py`, key `goal`). A goal is named by its number,
+as the list shows it: `goal set 2 points=5`, and the list prints `[2] <title> - 5 pts`.
 
-- `goal add title=<text> points=<n> [description=<text>] [horizon=short|long]`
+- `goal add title=<text> points=<n> [description=<text>]`
 - `goal set <goal> [title=<text>] [points=<n>] [description=<text>]`
 - `goal drop <goal>`
 - `goal complete <goal>`
-- `goal log [goal=<goal>] title=<text> content=<text> [public]`
+- `goal log [goal=<goal>] title=<text> content=<text> [public]`; `like=<n>` or
+  `struggle=<n>` in place of `goal=` writes the entry about that like or struggle (the two
+  words are the kinds' own typed words, `EntryNames.typed_word`)
 - `goal private <goal> [shareable]`, `goal rumor <goal> [level=<1-4>]`, `goal wellknown <goal>`
   (#5381): who can see one goal; the reply is the goal's line as the list prints it
 - `goal record [<goal>]`: each use of one goal on a roll or a pose, newest first, or every
@@ -298,8 +329,8 @@ and number, as the list shows it: `short:1`, `long:2`.
 ## Web (#3045, #5381)
 
 - **`GoalsPanel`** (`frontend/src/goals/components/GoalsPanel.tsx`, mounted on `XpKudosPage`)
-  lists every goal the active character holds, short term before long term: its number and
-  title, its description, its points, and the status of one that is no longer active. The
+  lists every goal the active character holds in number order: "<number>. <title>"
+  (`goalName`), its description, its points, and the status of one that is no longer active. The
   heading reads the points used out of the total (`points_used` / `points_total`).
   - "Edit Goals" opens on the active goals and saves the whole list through
     `POST /api/goals/my-goals/update/`. A points box takes at most `point_limit`. The
@@ -312,7 +343,7 @@ and number, as the list shows it: `short:1`, `long:2`.
 - **Character creation** (`FinalTouchesStage.tsx`): each goal is a title, a long
   description, its points and who can see it (Private with a "Shareable" tick, or Public
   as a rumor at one of the four secret levels or well known; the controls a like has, see
-  `docs/systems/quirks.md`), numbered within short term and long term. The Goals heading
+  `docs/systems/quirks.md`), in one numbered list with one "Add goal" button. The Goals heading
   reads the points used out of `draft.goal_points.total`, and a points box takes at most
   `draft.goal_points.limit`. A row with no title and no description is not saved. A
   refused save shows the server's sentence under the goals.
@@ -321,10 +352,14 @@ and number, as the list shows it: `short:1`, `long:2`.
   the title.
 - The hand-written types are in `frontend/src/goals/types.ts` (the goal ViewSets give
   drf-spectacular no response schema).
+- **Journal hooks** (`frontend/src/goals/queries.ts`): `useCreateGoalJournalMutation` writes
+  an entry and `useGoalJournalsQuery(characterId, goalId?)` reads the character's entries,
+  or the entries about one goal (`fetchGoalJournals`, type `GoalJournalEntry[]`). No page
+  lists a goal's entries yet; the sheet pages are the next step of #5381.
 
 ---
 
 ## Admin
 
-- `CharacterGoalAdmin` - goals, filterable by status and horizon, searchable by title
+- `CharacterGoalAdmin` - goals with their number, filterable by status, searchable by title
 - `GoalJournalAdmin` - journal entries with date hierarchy

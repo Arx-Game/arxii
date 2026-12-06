@@ -1720,7 +1720,7 @@
 - `deny_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Deny an application.`
 - `draft_glimpse_memory(draft: 'CharacterDraft') -> 'GlimpseMemory' - How much of the Glimpse this draft's character remembers.`
 - `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
-- `draft_goal_rows(draft: 'CharacterDraft') -> 'list[DraftGoalRow]' - The draft's goals in the order the player listed them, numbered within each`
+- `draft_goal_rows(draft: 'CharacterDraft') -> 'list[DraftGoalRow]' - The draft's goals in the order the player listed them, numbered from 1 in that`
 - `draft_quirk_rows(draft: 'CharacterDraft') -> 'list[DraftQuirkRow]' - The draft's likes and struggles in the order the player listed them (#5381).`
 - `family_name_is_taken(name: 'str') -> 'bool' - Case-insensitive collision with any family or organisation name (#3617).`
 - `final_touches_prompts(draft: 'CharacterDraft') -> 'list[str]' - The optional questions the draft's cards ask at Final Touches (#4846), in enum order.`
@@ -5127,6 +5127,8 @@
   - character -> character_sheets.CharacterSheet [FK]
   - goal -> goals.CharacterGoal [FK] (nullable)
   - game_week -> game_clock.GameWeek [FK] (nullable)
+**Pointed to by:**
+  - quirk_link <- quirks.QuirkJournalLink
 
 ### Service Functions
 - `active_goal_points_used(character: 'CharacterSheet') -> int - The points the character's active goals hold together.`
@@ -9434,11 +9436,17 @@
   - rumor_secret -> secrets.Secret [FK] (nullable)
   - character -> character_sheets.CharacterSheet [FK]
 **Pointed to by:**
+  - journal_links <- quirks.QuirkJournalLink
   - tagged_checks <- quirks.TaggedCheck
 
 ### QuirkConfig
 **Foreign Keys:**
   - dismay_condition -> conditions.ConditionTemplate [FK] (nullable)
+
+### QuirkJournalLink
+**Foreign Keys:**
+  - journal -> goals.GoalJournal [OneToOne]
+  - quirk -> quirks.Quirk [FK]
 
 ### ReverieEarning
 **Foreign Keys:**
@@ -9479,6 +9487,8 @@
 - `entry_has_record(entry: 'VisibleEntry') -> 'bool' - Whether a like, a struggle or a goal has activity on it (#5381 ruling 15, call 90).`
 - `has_visibility_keys(data: 'Mapping[str, object]') -> 'bool' - Whether ``data`` says anything about who can see the entry.`
 - `lever_total(sheet: 'CharacterSheet', category_name: 'str', target_name: 'str') -> 'int' - The character's total on one lever target, 0 when the target is not authored.`
+- `log_goal_progress(*, character: 'CharacterSheet', goal: world.goals.models.CharacterGoal | None, title: str, content: str, is_public: bool = False) -> world.goals.models.GoalJournal - Create a goal-progress journal entry and grant weekly-capped XP.`
+- `log_quirk_entry(*, character: 'CharacterSheet', quirk: 'Quirk', title: 'str', content: 'str', is_public: 'bool' = False) -> 'GoalJournal' - Write a journal entry about one of the character's likes or struggles (#5381).`
 - `retire_entry_secret(entry: 'VisibleEntry') -> 'None' - Let go of the entry's secret before the entry itself is deleted.`
 - `return_reverie(sheet: 'CharacterSheet') -> 'None' - Give back a reverie taken for a roll that then did not happen (#5381 step 3).`
 - `reverie_limit(sheet: 'CharacterSheet') -> 'int' - The most reveries the character may hold (#5381 ruling 34).`
