@@ -50,7 +50,13 @@ from world.mechanics.constants import (
     TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME,
 )
 from world.mechanics.levers import lever_total, scale_by_percent
-from world.quirks.constants import CRASHOUT_LINE, CRASHOUT_POOL_WORDS, QuirkKind, QuirkStatus
+from world.quirks.constants import (
+    CRASHOUT_LINE,
+    CRASHOUT_POOL_WORDS,
+    CRASHOUT_STATE_LINE,
+    QuirkKind,
+    QuirkStatus,
+)
 from world.quirks.models import Quirk, QuirkConfig, StoredCheckContext, TaggedCheck
 from world.quirks.services import earn_reverie, return_reverie, spend_reverie
 from world.quirks.types import CheckContext, OpenedCheckContext, QuirkError
@@ -309,16 +315,21 @@ def crashout_fatigue_for(sheet: CharacterSheet) -> int:
     )
 
 
-def crashout_line(pool: str, zone: str) -> str:
+def crashout_line(pool: str, zone: str, *, fatigued: bool = True) -> str:
     """The one line a crashout tells its player (ruling 26), for ``pool`` now in ``zone``.
 
     The owner's wording: "You become more socially fatigued. <New state>." with the
     fatigue zone's own name as the new state, and "mentally" for the mental pool. It
-    names no goal, no quirk and no reason.
+    names no goal, no quirk and no reason. For a crashout that added no fatigue
+    (``fatigued=False``) the line is its second sentence alone, the state, because the
+    character did not become more fatigued.
     """
     from world.fatigue.constants import FatigueZone  # noqa: PLC0415
 
-    return CRASHOUT_LINE.format(pool_word=CRASHOUT_POOL_WORDS[pool], zone=FatigueZone(zone).label)
+    label = FatigueZone(zone).label
+    if not fatigued:
+        return CRASHOUT_STATE_LINE.format(zone=label)
+    return CRASHOUT_LINE.format(pool_word=CRASHOUT_POOL_WORDS[pool], zone=label)
 
 
 def _crashout_condition_amounts(
@@ -414,8 +425,10 @@ def run_crashout(
        build rate applies to each.
     3. The player, and nobody else, is told the owner's line with the pool's new zone
        (``crashout_line``), once the roll's transaction commits. It is sent whether or
-       not the zone changed, and only when fatigue was added: the line says the
-       character is more fatigued. Nothing is sent to the room and nothing is added to
+       not the zone changed. When fatigue was added the line says the character is more
+       fatigued. A crashout that added no fatigue sends the state
+       alone (``CRASHOUT_STATE_LINE``), because the conditions it built tell their bearer
+       nothing of their own. Nothing is sent to the room and nothing is added to
        any frame another player receives (ruling 26); the fatigue and the conditions
        show through their own surfaces.
     """
@@ -432,8 +445,7 @@ def run_crashout(
     for condition, amount in _crashout_condition_amounts(sheet, about_a_goal=about_a_goal):
         _build_condition(character, condition, amount)
 
-    if fatigue > 0:
-        tell_player(sheet, crashout_line(pool, get_fatigue_zone(sheet, pool)))
+    tell_player(sheet, crashout_line(pool, get_fatigue_zone(sheet, pool), fatigued=fatigue > 0))
 
 
 def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path may hold

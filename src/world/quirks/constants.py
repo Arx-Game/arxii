@@ -97,6 +97,10 @@ DEFAULT_TAGGED_DEVELOPMENT_CAP_PER_LEVEL = 100
 # is the fatigue zone's own name (``FatigueZone``), and the word is "mentally" for the
 # mental pool. A crashout never lands in the physical pool, so it has no word.
 CRASHOUT_LINE = "You become more {pool_word} fatigued. {zone}."
+# A crashout that costs no fatigue (a card at -100% on ``crashout/fatigue_percent``) still
+# builds Dismay and the card's conditions, and no condition tells its bearer when it is
+# applied. The player is then told the second sentence of the line alone: the state.
+CRASHOUT_STATE_LINE = "{zone}."
 CRASHOUT_POOL_WORDS: dict[str, str] = {
     ActionCategory.SOCIAL: "socially",
     ActionCategory.MENTAL: "mentally",
