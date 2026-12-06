@@ -3,10 +3,19 @@
  */
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { completeGoal, createGoalJournalEntry, fetchMyGoals, updateMyGoals } from './api';
+import {
+  completeGoal,
+  createGoalJournalEntry,
+  fetchGoalJournals,
+  fetchMyGoals,
+  updateMyGoals,
+} from './api';
 import type { CreateGoalJournalRequest, GoalInput, MyGoalsResponse } from './types';
 
 const myGoalsKey = (characterId: number) => ['my-goals', characterId] as const;
+const goalJournalsAllKey = (characterId: number) => ['goal-journals', characterId] as const;
+const goalJournalsKey = (characterId: number, goalId: number | null) =>
+  ['goal-journals', characterId, goalId] as const;
 
 export function useMyGoalsQuery(characterId: number) {
   return useQuery({
@@ -54,12 +63,26 @@ export function useCompleteGoalMutation(characterId: number) {
   });
 }
 
+/**
+ * The journal entries the character has written, newest first; with `goalId`, the entries
+ * about that one goal, which is what a goal's own page lists. Nothing is asked while no
+ * character is known.
+ */
+export function useGoalJournalsQuery(characterId: number | null, goalId?: number) {
+  return useQuery({
+    queryKey: goalJournalsKey(characterId ?? 0, goalId ?? null),
+    queryFn: () => fetchGoalJournals(characterId as number, goalId),
+    enabled: characterId !== null && characterId > 0,
+  });
+}
+
 export function useCreateGoalJournalMutation(characterId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateGoalJournalRequest) => createGoalJournalEntry(characterId, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: myGoalsKey(characterId) });
+      queryClient.invalidateQueries({ queryKey: goalJournalsAllKey(characterId) });
       queryClient.invalidateQueries({ queryKey: ['account-progression'] });
     },
   });

@@ -55,6 +55,22 @@ export async function completeGoal(
   return res.json() as Promise<CompleteGoalResponse>;
 }
 
+/**
+ * The journal entries the character has written, newest first; with `goalId`, the entries
+ * about that one goal. The list also carries entries that name no goal.
+ */
+export async function fetchGoalJournals(
+  characterId: number,
+  goalId?: number
+): Promise<GoalJournalEntry[]> {
+  const suffix = goalId != null ? `?goal=${goalId}` : '';
+  const res = await apiFetch(`/api/goals/journals/${suffix}`, {
+    headers: characterHeaders(characterId),
+  });
+  if (!res.ok) await readErrorDetail(res, 'Failed to load journal entries');
+  return res.json() as Promise<GoalJournalEntry[]>;
+}
+
 export async function createGoalJournalEntry(
   characterId: number,
   body: CreateGoalJournalRequest

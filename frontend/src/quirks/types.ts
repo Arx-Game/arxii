@@ -1,10 +1,11 @@
 /**
- * Types for a character's likes and struggles, their reveries and the context of a check
- * (#5381).
+ * Types for a character's likes and struggles, their reveries, the journal entries about
+ * them and the context of a check (#5381).
  *
- * `Quirk`, `Reveries` and the feed row's `check_context` are the generated shapes
- * (`world.quirks.serializers`, `world.quirks.readers.check_context_payload`). The context a
- * roll's set-up holds, `CheckContextDraft`, is this client's own.
+ * `Quirk`, `Reveries`, the journal shapes and the feed row's `check_context` are the
+ * generated shapes (`world.quirks.serializers`,
+ * `world.quirks.readers.check_context_payload`). The context a roll's set-up holds,
+ * `CheckContextDraft`, is this client's own.
  */
 
 import type { components } from '@/generated/api';
@@ -17,6 +18,26 @@ export type MyQuirksResponse = components['schemas']['QuirkList'];
 
 /** `GET /api/quirks/reveries/`: how many the character holds and the most they may hold. */
 export type Reveries = components['schemas']['Reveries'];
+
+/**
+ * One journal entry about a like or a struggle, as its own player reads it. It is the same
+ * kind of entry a goal has (`GoalJournalEntry`), with the quirk it is about in place of the
+ * goal; `quirk_kind` is a `Quirk['kind']` value.
+ */
+export type QuirkJournalEntry = components['schemas']['QuirkJournal'];
+
+/** `GET /api/quirks/journals/`: one page of the character's entries, newest first. */
+export type QuirkJournalPage = components['schemas']['PaginatedQuirkJournalList'];
+
+/** `POST /api/quirks/journals/`: an entry about one of the writing character's own quirks. */
+export type CreateQuirkJournalRequest = components['schemas']['QuirkJournalCreateRequest'];
+
+/** What narrows the list: the entries about one quirk, or about one kind, and which page. */
+export interface QuirkJournalFilters {
+  quirk?: number;
+  kind?: Quirk['kind'];
+  page?: number;
+}
 
 /**
  * What this viewer may read of the goal, like or struggle a roll or a pose was about, and
