@@ -227,7 +227,8 @@ class NothingBelowAFailure(CrashoutCase):
     def assert_nothing_happened(self) -> None:
         assert self.fatigue() == (0, 0, 0)
         assert not ConditionInstance.objects.filter(target=self.kathryn).exists()
-        assert not NarrativeMessage.objects.exists()
+        # A success pays a reverie and tells the player so; no crashout line is sent.
+        assert not NarrativeMessage.objects.exclude(body__startswith="You gain a reverie").exists()
 
     def test_a_partial_success_neither_earns_nor_costs(self) -> None:
         self.crash(PARTIAL, about_goal=True)
