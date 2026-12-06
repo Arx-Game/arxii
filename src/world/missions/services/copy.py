@@ -36,6 +36,7 @@ from django.db import transaction
 
 from world.missions.constants import MissionVisibility
 from world.missions.models import (
+    _DURABLE_EXTERNAL_ACTS,
     MissionNode,
     MissionNodeSupportOption,
     MissionOption,
@@ -285,10 +286,15 @@ def _copy_options_routes_rewards(
     track targets that point into the copied set get re-pointed. When
     ``node_map`` is None (single-node copy) they keep their original
     pointers, and routes are still marked needs_rewrite (the author has
-    to re-think the copy).
+    to re-think the copy). A copy that is not the entry step leaves out the
+    choices only an entry step may hold.
     """
     _copy_track_targets(source_node, new_node, node_map)
     for source_option in source_node.options.all():
+        if source_option.required_act in _DURABLE_EXTERNAL_ACTS and not new_node.is_entry:
+            # Only an entry step may hold a "wove a thread" or "swore to a covenant"
+            # choice, and a copy of a step is not one, so the copy leaves it out.
+            continue
         new_option = _copy_option_into(new_node, source_option, node_map)
         for source_route in source_option.routes.all():
             if node_map and source_route.target_node_id in node_map:

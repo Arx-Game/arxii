@@ -639,3 +639,58 @@ class CopySubtreeFollowsBranchAndTrackTargetsTests(TestCase):
         self.assertEqual(copies["w-start"].options.get().branch_target, copies["w-track"])
         self.assertEqual(copies["w-track"].track_success_target, copies["w-won"])
         self.assertEqual(copies["w-track"].track_failure_target, copies["w-lost"])
+
+
+@tag("regression")
+class CopyEntryStepWithDurableActTests(TestCase):
+    """Regression for #5405.
+
+    Only an entry step may hold a "wove a thread" or "swore to a covenant" choice. A
+    copy of a step is never an entry step, so copying the entry step used to fail with a
+    server error. The copy now leaves that choice out and keeps the rest.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.staff = AccountFactory(username="staff-copy-durable", is_staff=True)
+        cls.template = MissionTemplateFactory(name="Durable")
+        cls.entry = MissionNodeFactory(template=cls.template, key="entry", is_entry=True)
+        MissionOptionFactory(
+            node=cls.entry,
+            key="act",
+            option_kind=OptionKind.EXTERNAL_ACT,
+            required_act=ExternalAct.THREAD_WOVEN,
+        )
+        MissionOptionFactory(
+            node=cls.entry,
+            key="check",
+            option_kind=OptionKind.CHECK,
+            source_kind=OptionSource.AUTHORED,
+            authored_check_type=CheckTypeFactory(),
+        )
+
+    def setUp(self) -> None:
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+
+    def test_a_copied_step_keeps_its_other_choices(self) -> None:
+        response = self.client.post(
+            f"/api/missions/nodes/{self.entry.pk}/copy/",
+            {"new_key": "entry-copy"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        copy = MissionNode.objects.get(template=self.template, key="entry-copy")
+        self.assertEqual([option.key for option in copy.options.all()], ["check"])
+
+    def test_a_copied_subtree_keeps_its_other_choices(self) -> None:
+        response = self.client.post(
+            f"/api/missions/nodes/{self.entry.pk}/copy-subtree/",
+            {"new_key_prefix": "s"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        copy = MissionNode.objects.get(template=self.template, key="s-entry")
+        self.assertEqual([option.key for option in copy.options.all()], ["check"])
