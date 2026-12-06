@@ -210,13 +210,10 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   (`focused_ally_target=None`) declaration could never actually fire (Django drops a `None`
   member of `field__in=[...]`) is fixed alongside the new catch seam's identical query shape.
 - Escalation → Audere offer → accept → real power change.
-- **Strain on ordinary casts (#3446).** The push-yourself anima overcommit is no longer
-  Clash-only: `declare_action` accepts and caps `strain_commitment` (the field
-  `CombatRoundAction` always inherited from `CommittingDeclaration` but nothing wrote),
-  round resolution forwards it into `use_technique`'s effective-cost/deficit math, telnet
-  `cast` gained `strain=<n>`, and the focused declaration card gained a strain slider
-  (the scene ActionPanel already had one for standalone casts). No migration — the
-  column already existed.
+- **Strain on ordinary casts (#3446), removed by #5424.** The push-yourself anima overcommit
+  (`strain_commitment`, telnet `cast ... strain=<n>`, the declaration card's strain slider) is
+  gone: a cast costs the technique's own anima at the multiplier its level gap picks
+  (ADR-5424), and migration `0107` drops the column.
 - **Burning resonance on a pull (#4736).** A focused cast or a clash contribution that declares
   a thread pull may add `stoke=<resonance>:<points>[,...]` (telnet) or `pull_burn` (web dispatch, a list of
   `{resonance_id, points}`; one part per resonance she holds since #5347). The burn is rolled,
@@ -1088,7 +1085,7 @@ opposing-affinity / environmental rejection use "backfire" / "rejection" / "diss
   authors a `DefenseStyle` (GEAR_SOAK/EVASION/BARRIER) plus a
   `CovenantRoleDefenseProfile.gear_additive_tenths` fraction — `gear_additive_fraction(character)`
   (MAX fraction across engaged roles) scales the compatible bucket in
-  `apply_equipped_armor_soak`, once, so a vow whose defense style isn't gear can dial down how
+  `armor_soak._worn_soak`, once, so a vow whose defense style isn't gear can dial down how
   much armor stacks on top of it (#4975 moved both onto the character's `CombatStyle`: its
   defense style and `armor_share_tenths` scale all worn armor, and the profile table and
   `gear_additive_fraction` are gone, ADR-4975). `VowGearScaling` (the never-seeded per-archetype gear

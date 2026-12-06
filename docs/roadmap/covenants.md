@@ -146,7 +146,7 @@ Gear compatibility governs two distinct seams:
 Compatible slot adds `role_bonus`; incompatible slot adds `max(0, role_bonus - gear_stat)`.
 Routes through `get_modifier_total` → `covenant_role_bonus`.
 
-**Armor soak** (`apply_equipped_armor_soak`, #1174): whole-character pool blend.
+**Armor soak** (`armor_soak._worn_soak`, #1174; read through `equipped_armor_soak` as part of the defender's toughness since #5424): whole-character pool blend.
 Worn armor is split into compatible vs incompatible buckets. The *resonant soak pool* =
 facet + `covenant_role_base_total` + covenant-level (`covenant_level_bonus`) + mantle +
 motif-style (role base × character level, summed once per character, not per slot). Final soak:
