@@ -173,16 +173,36 @@ function isPoseDispatch(
   return !explicitCommand && (!mode || mode.command === 'pose');
 }
 
+/** The line a send reads: prose, or a command, never a held line. */
+type SendableLine = Exclude<ComposerLine, { kind: 'held' }>;
+
+/** What the line SAYS once its escape is read; a command goes as typed. */
+function spokenOf(line: SendableLine, trimmed: string): string {
+  return line.kind === 'prose' ? line.spoken : trimmed;
+}
+
+/** The leading `@` names a prose line addresses; a command addresses nobody. */
+function typedTargetsOf(line: SendableLine): string[] {
+  return line.kind === 'prose' ? line.targets : [];
+}
+
+/** A `/`, `+` or `@command` line, or a typed known verb, is a command whatever the mode. */
+function isExplicitCommand(firstWord: string, line: SendableLine): boolean {
+  return KNOWN_COMMANDS.has(firstWord) || line.kind === 'command';
+}
+
+/** The mode the legacy socket line is built against, without its label. */
+function socketModeOf(mode: DraftMode | ComposerMode | undefined): ComposerMode | undefined {
+  return mode ? { command: mode.command, targets: mode.targets, label: '' } : undefined;
+}
+
 /**
  * Builds the socket line for a read composer line given the active composer
  * mode. A command (`/look`, `@desc ...`, `+friend ...`, #3857/#4346) goes as
  * read; prose goes through the mode. When the prose already starts with an
  * explicit known command, or there is no composer mode, it is sent verbatim.
  */
-function buildFullCommand(
-  line: Exclude<ComposerLine, { kind: 'held' }>,
-  composerMode?: ComposerMode
-): string {
+function buildFullCommand(line: SendableLine, composerMode?: ComposerMode): string {
   if (line.kind === 'command') return line.line;
   if (!composerMode) return line.socketText;
 
@@ -671,45 +691,45 @@ export function CommandInput({
           ? attachedSendRef.current
           : null;
       attachedSendRef.current = null;
-      if (payload.success) {
-        // The say, whisper or table talk landed: its attached action goes out now, never
-        // before it, and names this send so the server stores the two together (#5381).
-        if (attached && onSubmitAction) {
-          onSubmitAction(attached.action, attached.clientRequestId, attached.fields);
-          setCheckContext(NO_CHECK_CONTEXT);
-        }
-        // A mark's line rides in the same message as a reflection's line; they are told apart.
-        const markLine = markLineOf(payload);
-        if (reflectedSendRef.current === pending.clientRequestId) {
-          reflectedSendRef.current = null;
-          setReflection(NO_REFLECTION);
-          refreshReflectionOptions();
-          const reflectionLine = (payload.message ?? '')
-            .split('\n')
-            .filter((line) => line !== markLine)
-            .join('\n');
-          if (reflectionLine) {
-            showReflectionLine(reflectionLine, payload.data?.reflection_recorded !== false);
-          }
-        }
-        if (reachedSendRef.current === pending.clientRequestId) {
-          reachedSendRef.current = null;
-          setReach(NO_REACH);
-          if (markLine) showMarkLine(markLine, payload.data?.mark_recorded !== false);
-          refreshRecordedActs();
-        }
-        acknowledge(pending.clientRequestId);
-        // Recorded unconditionally: this text demonstrably went out, so
-        // ArrowUp should recall it whether or not the player has since
-        // started typing something else (#3784 — it used to ride the same
-        // guard as the clear, which conflated "was it sent" with "is the
-        // textarea still showing it").
-        setHistory((prev) => [...prev, pending.text]);
-        setHistoryIndex(-1);
-      } else {
+      if (!payload.success) {
         rejectDraft(pending.clientRequestId, payload.message ?? 'Failed to send.');
         toast.error(payload.message ?? 'Failed to send.');
+        return;
       }
+      // The say, whisper or table talk landed: its attached action goes out now, never
+      // before it, and names this send so the server stores the two together (#5381).
+      if (attached && onSubmitAction) {
+        onSubmitAction(attached.action, attached.clientRequestId, attached.fields);
+        setCheckContext(NO_CHECK_CONTEXT);
+      }
+      // A mark's line rides in the same message as a reflection's line; they are told apart.
+      const markLine = markLineOf(payload);
+      if (reflectedSendRef.current === pending.clientRequestId) {
+        reflectedSendRef.current = null;
+        setReflection(NO_REFLECTION);
+        refreshReflectionOptions();
+        const reflectionLine = (payload.message ?? '')
+          .split('\n')
+          .filter((line) => line !== markLine)
+          .join('\n');
+        if (reflectionLine) {
+          showReflectionLine(reflectionLine, payload.data?.reflection_recorded !== false);
+        }
+      }
+      if (reachedSendRef.current === pending.clientRequestId) {
+        reachedSendRef.current = null;
+        setReach(NO_REACH);
+        if (markLine) showMarkLine(markLine, payload.data?.mark_recorded !== false);
+        refreshRecordedActs();
+      }
+      acknowledge(pending.clientRequestId);
+      // Recorded unconditionally: this text demonstrably went out, so
+      // ArrowUp should recall it whether or not the player has since
+      // started typing something else (#3784 — it used to ride the same
+      // guard as the clear, which conflated "was it sent" with "is the
+      // textarea still showing it").
+      setHistory((prev) => [...prev, pending.text]);
+      setHistoryIndex(-1);
     },
     [
       acknowledge,
@@ -930,12 +950,11 @@ export function CommandInput({
     const firstWord = trimmed.split(' ')[0].toLowerCase();
     // A `/`, `+` or `@command` line is a command (#3857, #4346): never a speech
     // dispatch, whatever the mode.
-    const hasExplicitCommandOverride =
-      KNOWN_COMMANDS.has(firstWord) || composerLine.kind === 'command';
+    const hasExplicitCommandOverride = isExplicitCommand(firstWord, composerLine);
     // What the line SAYS once the escape is read: `//`, `@@` and `++` leave one
     // literal character (#3857, #4346). The structured dispatches below carry
     // this; history and the in-flight record keep the line as typed.
-    const spoken = composerLine.kind === 'prose' ? composerLine.spoken : trimmed;
+    const spoken = spokenOf(composerLine, trimmed);
     const { liveSpeechMode, resolvedSpeechMode } = resolveSpeechMode(
       composerMode,
       draft,
@@ -1044,12 +1063,7 @@ export function CommandInput({
     // override whose target/place can't be resolved right now still has to
     // fall through AS THE ORIGINAL MODE (e.g. `whisper <name>=...`), not as
     // whatever the live ModeSelector currently shows.
-    const fullCommand = buildFullCommand(
-      composerLine,
-      dispatchMode
-        ? { command: dispatchMode.command, targets: dispatchMode.targets, label: '' }
-        : undefined
-    );
+    const fullCommand = buildFullCommand(composerLine, socketModeOf(dispatchMode));
 
     // #3760 Task 10 — say/whisper dispatch via `executeAction` (structured
     // ack + idempotency), replacing the raw WS text-command send for these
@@ -1145,7 +1159,7 @@ export function CommandInput({
     const hasDetachments = detachedSet.size > 0;
     const usesRestSubmit = isPose && sceneId !== undefined && personaId != null;
 
-    const typedTargets = composerLine.kind === 'prose' ? composerLine.targets : [];
+    const typedTargets = typedTargetsOf(composerLine);
 
     function submitScenePose(sceneId: string, personaId: number) {
       // The action is correlated to this prose request and runs only after the
@@ -1341,10 +1355,13 @@ export function CommandInput({
     // command dispatch itself as prose acceptance and dispatch the attached
     // action after it, never before it. Structured REST poses use the
     // correlated callback above instead.
-    if (actionAttachment && onSubmitAction) {
-      onSubmitAction(actionAttachment, undefined, attachedFields ?? undefined);
-      setCheckContext(NO_CHECK_CONTEXT);
+    function dispatchAttachedActionAfterSocketSend() {
+      if (actionAttachment && onSubmitAction) {
+        onSubmitAction(actionAttachment, undefined, attachedFields ?? undefined);
+        setCheckContext(NO_CHECK_CONTEXT);
+      }
     }
+    dispatchAttachedActionAfterSocketSend();
 
     // Finding 4 fix (#3760 final review) — this fallback (reached when a
     // stored whisper/tt's target/place can't be resolved right now, an
