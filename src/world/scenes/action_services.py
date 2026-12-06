@@ -649,21 +649,18 @@ def social_actions_closed_to_sender(
         else _persona_current_tenure(initiator_persona)
     )
     sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
-    closed_by_group: dict[int | None, bool] = {}
-    closed: set[int] = set()
+    templates_by_group: dict[int | None, list[ActionTemplate]] = {}
     for template in social:
-        category = template.consent_category
+        templates_by_group.setdefault(template.consent_category_id, []).append(template)
+    closed: set[int] = set()
+    for group_templates in templates_by_group.values():
+        category = group_templates[0].consent_category
         if category is not None and sender_is_story_npc and not category.is_refusable_from_npcs():
             continue
-        if blocked:
-            closed.add(template.pk)
-            continue
-        if template.consent_category_id not in closed_by_group:
-            closed_by_group[template.consent_category_id] = consent_blocks_targeting(
-                owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
-            )
-        if closed_by_group[template.consent_category_id]:
-            closed.add(template.pk)
+        if blocked or consent_blocks_targeting(
+            owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
+        ):
+            closed.update(template.pk for template in group_templates)
     return closed
 
 
