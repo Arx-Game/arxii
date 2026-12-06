@@ -2637,6 +2637,8 @@ def scaled_damage_dealt_percent(
 def get_condition_modifier_total(
     character_sheet: "CharacterSheet",
     modifier_target: "ModifierTarget",
+    *,
+    unscaled: bool = False,
 ) -> int:
     """Sum active-condition contributions to a mechanics ModifierTarget (#636).
 
@@ -2646,9 +2648,13 @@ def get_condition_modifier_total(
     get_capability_status. No floor here — the consumer (e.g. _derive_power) owns
     any clamping, since deltas may legitimately be negative.
 
+    ``unscaled=True`` sums each effect's own ``value`` with no stage or severity scaling: a
+    botch immunity is yes or no, so a stage multiplier below 1 never lowers it (#5424).
+
     Args:
         character_sheet: The character whose conditions are read.
         modifier_target: The mechanics.ModifierTarget to total contributions for.
+        unscaled: Skip the stage and severity scaling.
 
     Returns:
         Integer sum of matching condition-effect contributions (0 when none).
@@ -2663,7 +2669,7 @@ def get_condition_modifier_total(
         effects = ConditionModifierEffect.objects.filter(query, modifier_target=modifier_target)
 
         for effect in effects:
-            total += scaled_condition_effect_value(effect, instance)
+            total += effect.value if unscaled else scaled_condition_effect_value(effect, instance)
 
     return total
 
@@ -2671,6 +2677,8 @@ def get_condition_modifier_total(
 def get_condition_modifier_breakdown(
     character_sheet: "CharacterSheet",
     modifier_target: "ModifierTarget",
+    *,
+    unscaled: bool = False,
 ) -> list[tuple[str, int]]:
     """Per-source sibling of get_condition_modifier_total (#639 power ledger).
 
@@ -2678,8 +2686,8 @@ def get_condition_modifier_breakdown(
     that targets ``modifier_target`` — same walk/scaling as get_condition_modifier_total,
     but attributed per condition instead of summed. ``source_label`` is the condition's
     name. Staged conditions scale by current_stage.severity_multiplier (mirrors the total).
-    The sum of returned values MUST equal get_condition_modifier_total for the same inputs.
-    Empty list when no contributions.
+    The sum of returned values MUST equal get_condition_modifier_total for the same inputs
+    (``unscaled`` included). Empty list when no contributions.
     """
     target = character_sheet.character
     rows: list[tuple[str, int]] = []
@@ -2691,7 +2699,10 @@ def get_condition_modifier_breakdown(
         effects = ConditionModifierEffect.objects.filter(query, modifier_target=modifier_target)
 
         rows.extend(
-            (instance.condition.name, scaled_condition_effect_value(effect, instance))
+            (
+                instance.condition.name,
+                effect.value if unscaled else scaled_condition_effect_value(effect, instance),
+            )
             for effect in effects
         )
 
