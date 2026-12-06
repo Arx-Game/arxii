@@ -147,6 +147,11 @@ THROWN_SPEC_ARCHER = "Bandit archer"
 THROWN_SPEC_TECHNIQUE = "Wreathe the blade"
 THROWN_SPEC_STAFF = "strike_staff"
 THROWN_SPEC_ENCHANT_COST = 4
+#: The levels the e2e weapons and armor count at (placeholders): a weapon with no level is not a
+#: weapon in hand, so without them a strike would read no weapon (#5424).
+THROWN_SPEC_DAGGER_LEVEL = 2
+THROWN_SPEC_GREATSWORD_LEVEL = 3
+THROWN_SPEC_COAT_LEVEL = 2
 
 
 def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0915 - one fight
@@ -324,6 +329,7 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
         name="Parrying dagger",
         gear_archetype=GearArchetype.MELEE_ONE_HAND,
         base_weapon_damage=8,
+        item_level=THROWN_SPEC_DAGGER_LEVEL,
         max_durability=20,
         can_be_thrown=True,
     )
@@ -335,11 +341,27 @@ def seed_thrown_strike_spec(*, username: str) -> ThrownStrikeSeed:  # noqa: PLR0
         equipment_layer=EquipmentLayer.BASE,
     )
     greatsword: ItemTemplate = ItemTemplateFactory(
-        name="Greatsword", gear_archetype=GearArchetype.MELEE_TWO_HAND, base_weapon_damage=10
+        name="Greatsword",
+        gear_archetype=GearArchetype.MELEE_TWO_HAND,
+        base_weapon_damage=10,
+        item_level=THROWN_SPEC_GREATSWORD_LEVEL,
     )
     coat: ItemTemplate = ItemTemplateFactory(
-        name="Salamander-hide coat", gear_archetype=GearArchetype.LIGHT_ARMOR, base_armor_soak=2
+        name="Salamander-hide coat",
+        gear_archetype=GearArchetype.LIGHT_ARMOR,
+        base_armor_soak=2,
+        item_level=THROWN_SPEC_COAT_LEVEL,
     )
+    # A template an earlier run made has no level (the factory only fills a new row's fields),
+    # and a weapon with no level is not a weapon in hand (#5424).
+    for template, level in (
+        (dagger_template, THROWN_SPEC_DAGGER_LEVEL),
+        (greatsword, THROWN_SPEC_GREATSWORD_LEVEL),
+        (coat, THROWN_SPEC_COAT_LEVEL),
+    ):
+        if template.item_level != level:
+            template.item_level = level
+            template.save(update_fields=["item_level"])
 
     CastPowerLevel.objects.get_or_create(min_power=0, defaults={"level": 1})
     ModifierValue.objects.get_or_create(
