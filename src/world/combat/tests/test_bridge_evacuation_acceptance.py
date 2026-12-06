@@ -364,7 +364,6 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         self.assertEqual(self.profile.party_size, 4)
         self.assertEqual(self.boss.level, self.stat_block.level)
         self.assertEqual(self.boss.soak_value, self.stat_block.soak_value)
-        self.assertGreater(self.boss.soak_value, 0)
         self.assertEqual(self.lieutenant.name, "Bridge Lieutenant")
         self.assertEqual(SceneClock.objects.get(scene=self.encounter.scene, beat=beat).filled, 1)
 

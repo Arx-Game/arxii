@@ -3508,7 +3508,10 @@ class OpponentTierTemplate(SharedMemoryModel):
     )
     base_soak = models.PositiveIntegerField(
         default=0,
-        help_text="Base toughness, as points converted to a share of a level (#5424).",
+        help_text=(
+            "No longer affects combat toughness: the tier's toughness is its level offset "
+            "(OPPONENT_TIER_TOUGHNESS_LEVELS), so this is not stamped onto opponents (#5424)."
+        ),
     )
     base_probing_threshold = models.PositiveIntegerField(
         null=True,

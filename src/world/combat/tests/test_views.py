@@ -275,8 +275,8 @@ class GMLifecycleTest(CombatEncounterViewSetTestBase):
         self.assertEqual(opponent.max_health, preview.max_health)
         self.assertEqual(opponent.soak_value, preview.soak_value)
 
-    def test_add_opponent_explicit_zero_soak_is_preserved(self) -> None:
-        """An explicit zero remains a deliberate override in auto-scaling mode."""
+    def test_add_opponent_explicit_soak_is_preserved(self) -> None:
+        """An explicit soak the GM sets stays on the opponent in auto-scaling mode."""
         seed_scaling_defaults()
         pool = ThreatPoolFactory()
         client = APIClient()
@@ -284,10 +284,10 @@ class GMLifecycleTest(CombatEncounterViewSetTestBase):
         response = client.post(
             f"/api/combat/{self.encounter.pk}/add_opponent/",
             {
-                "name": "Unsoaked Elite",
+                "name": "Soaked Elite",
                 "tier": OpponentTier.ELITE,
                 "threat_pool_id": pool.pk,
-                "soak_value": 0,
+                "soak_value": 4,
             },
             format="json",
         )
@@ -295,8 +295,8 @@ class GMLifecycleTest(CombatEncounterViewSetTestBase):
         preview = compute_opponent_stat_block(OpponentTier.ELITE, self.encounter)
         opponent = CombatOpponent.objects.get(encounter=self.encounter)
         self.assertEqual(opponent.max_health, preview.max_health)
-        self.assertEqual(opponent.soak_value, 0)
-        self.assertNotEqual(preview.soak_value, 0)
+        self.assertEqual(opponent.soak_value, 4)
+        self.assertEqual(preview.soak_value, 0)
 
     def test_pause_as_gm(self) -> None:
         """GM can toggle pause."""

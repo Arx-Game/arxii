@@ -95,7 +95,7 @@ class PhaseSpec:
         phase_number: 1-indexed phase number.
         health_trigger_percentage: Health % at which this phase activates.
             None (or 100.0) means the phase is active from full health.
-        soak_value: Flat soak inherited from the computed stat block.
+        soak_value: Toughness points inherited from the computed stat block (0 for a tier).
         probing_threshold: Probing threshold inherited from the computed stat block;
             None when the tier does not use probing.
     """
@@ -116,7 +116,8 @@ class OpponentStatBlock:
 
     Attributes:
         max_health: HP pool for this opponent.
-        soak_value: Flat damage reduction per hit.
+        soak_value: Toughness points as a share of a level; 0 for a tier, whose toughness
+            is its level offset (#5424).
         probing_threshold: Minimum roll to probe the opponent's defenses;
             None when the tier does not use probing.
         swarm_count: Number of swarm bodies; None for non-swarm tiers.
@@ -337,7 +338,9 @@ def compute_opponent_stat_block(
             + cfg.per_avg_level_pct * avg_level
         risk_mult = RiskScalingModifier for encounter.risk_level (falls back to 1.0)
         max_health  = round(tpl.base_health  * risk_mult * party_mult)
-        soak_value  = round(tpl.base_soak    * risk_mult)
+        soak_value  = 0 -- the tier's toughness is its level offset
+            (``OPPONENT_TIER_TOUGHNESS_LEVELS``), not a flat soak, so ``base_soak`` is not
+            stamped (#5424).
         probing_threshold = round(tpl.base_probing_threshold * risk_mult) if not None
         swarm_count = round(tpl.base_swarm_count * party_mult) if not None
         barrier_strength = round(tpl.barrier_strength * risk_mult) if not None
@@ -385,7 +388,7 @@ def compute_opponent_stat_block(
     if tier == OpponentTier.HERO_KILLER:
         return OpponentStatBlock(
             max_health=tpl.base_health,
-            soak_value=tpl.base_soak,
+            soak_value=0,
             probing_threshold=tpl.base_probing_threshold,
             swarm_count=tpl.base_swarm_count,
             body_toughness=tpl.body_toughness,
@@ -406,7 +409,10 @@ def compute_opponent_stat_block(
     party_mult = compute_party_multiplier(resolved_party_size, resolved_avg_level)
 
     max_health = round(Decimal(tpl.base_health) * risk_mult * party_mult)
-    soak_value = round(Decimal(tpl.base_soak) * risk_mult)
+    # A tier's toughness is its level offset (OPPONENT_TIER_TOUGHNESS_LEVELS), so the tier's
+    # base_soak is not stamped onto the opponent: it would count a second time (#5424). Only
+    # a creature template's soak_override and an authored boss phase's soak_value do.
+    soak_value = 0
     probing_threshold = _scale_optional(tpl.base_probing_threshold, risk_mult)
     swarm_count = _scale_optional(tpl.base_swarm_count, party_mult)
     barrier_strength = _scale_optional(tpl.barrier_strength, risk_mult)
