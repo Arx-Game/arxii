@@ -32,12 +32,10 @@ class ClashConstantsTests(TestCase):
 class ClashConfigTests(TestCase):
     def test_strain_config_singleton_defaults(self):
         cfg, _ = StrainConfig.objects.get_or_create(pk=1)
-        self.assertGreater(cfg.conversion_base, 0)
-        self.assertGreaterEqual(cfg.diminishing_step, 1)
+        self.assertGreater(cfg.base_anima_fatigue_ratio, 0)
 
     def test_clash_config_singleton_defaults(self):
         cfg, _ = ClashConfig.objects.get_or_create(pk=1)
-        self.assertGreater(cfg.passive_anima_cap, 0)
         self.assertGreaterEqual(cfg.break_abandon_idle_rounds, 1)
         self.assertGreater(cfg.power_scale, 0)
 
@@ -45,9 +43,7 @@ class ClashConfigTests(TestCase):
         self.assertFalse(StrainConfig.objects.filter(pk=1).exists())
         cfg = get_strain_config()
         self.assertEqual(cfg.pk, 1)
-        self.assertGreater(cfg.conversion_base, 0)
-        self.assertGreaterEqual(cfg.diminishing_step, 1)
-        self.assertGreaterEqual(cfg.diminishing_floor, 1)
+        self.assertGreater(cfg.base_anima_fatigue_ratio, 0)
 
     def test_get_clash_config_lazy_creates_singleton(self):
         from decimal import Decimal
@@ -55,10 +51,8 @@ class ClashConfigTests(TestCase):
         self.assertFalse(ClashConfig.objects.filter(pk=1).exists())
         cfg = get_clash_config()
         self.assertEqual(cfg.pk, 1)
-        self.assertGreater(cfg.passive_anima_cap, 0)
         self.assertEqual(cfg.power_scale, Decimal("0.5"))
         self.assertEqual(cfg.quality_multiplier_critical, Decimal("1.5"))
-        self.assertEqual(cfg.quality_multiplier_great, Decimal("1.25"))
         self.assertEqual(cfg.quality_multiplier_success, Decimal("1.0"))
         self.assertEqual(cfg.quality_multiplier_partial, Decimal("0.5"))
         self.assertEqual(cfg.quality_multiplier_failure, Decimal("0.0"))
@@ -273,14 +267,12 @@ class ClashRoundModelTests(TestCase):
             clash=clash,
             round_number=1,
             pc_progress_delta=2,
-            npc_progress_delta=-1,
             progress_after=2,
         )
         fetched = ClashRound.objects.get(pk=round_row.pk)
         self.assertEqual(fetched.clash_id, clash.pk)
         self.assertEqual(fetched.round_number, 1)
         self.assertEqual(fetched.pc_progress_delta, 2)
-        self.assertEqual(fetched.npc_progress_delta, -1)
         self.assertEqual(fetched.progress_after, 2)
 
     # (b) UniqueConstraint on (clash, round_number) rejects a duplicate.
@@ -294,7 +286,6 @@ class ClashRoundModelTests(TestCase):
             clash=clash,
             round_number=1,
             pc_progress_delta=1,
-            npc_progress_delta=0,
             progress_after=1,
         )
         with self.assertRaises(IntegrityError):
@@ -302,7 +293,6 @@ class ClashRoundModelTests(TestCase):
                 clash=clash,
                 round_number=1,
                 pc_progress_delta=2,
-                npc_progress_delta=-1,
                 progress_after=2,
             )
 
@@ -316,14 +306,12 @@ class ClashRoundModelTests(TestCase):
             clash=clash_a,
             round_number=1,
             pc_progress_delta=1,
-            npc_progress_delta=0,
             progress_after=1,
         )
         row_b = ClashRound.objects.create(
             clash=clash_b,
             round_number=1,
             pc_progress_delta=-1,
-            npc_progress_delta=2,
             progress_after=-1,
         )
         self.assertNotEqual(row_a.clash_id, row_b.clash_id)
@@ -367,7 +355,6 @@ class ClashContributionModelTests(TestCase):
             clash=self.clash,
             round_number=1,
             pc_progress_delta=1,
-            npc_progress_delta=0,
             progress_after=1,
         )
         self.sheet = CharacterSheetFactory()
@@ -420,7 +407,6 @@ class ClashContributionModelTests(TestCase):
             clash=self.clash,
             round_number=2,
             pc_progress_delta=2,
-            npc_progress_delta=-1,
             progress_after=3,
         )
         contrib_1 = self._make_contribution()
@@ -543,7 +529,6 @@ class StrainConfigTests(TestCase):
 
         cfg = StrainConfigFactory()
         self.assertEqual(cfg.base_anima_fatigue_ratio, 25)
-        self.assertEqual(cfg.strain_anima_fatigue_ratio, 50)
 
 
 class ThreatPoolEntryClashValidationTests(TestCase):

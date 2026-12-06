@@ -709,7 +709,7 @@ class DuelMirrorPcReductionTests(TestCase):
                 side_effect=lambda _character, damage: damage - 2,
             ) as thread_dr,
             patch(
-                "world.combat.services.equipment.armor_soak.apply_equipped_armor_soak",
+                "world.combat.services.damage.damage.wear_armor_that_stood",
             ) as armor_soak,
         ):
             result = apply_damage_to_opponent(mirror_b, 10)

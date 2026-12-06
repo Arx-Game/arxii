@@ -3,13 +3,13 @@
 Four test classes:
   (a) Full-chain modifier-total: get_modifier_total(sheet, weapon_damage_target) equals the
       covenant-role marginal bonus (character_level * bonus_per_level) for a compatible weapon.
-  (b) Soak seam: apply_equipped_armor_soak computes
+  (b) Soak seam: equipped_armor_soak computes
       compat_physical + max(incompat_physical, resonant).
   (c) Non-covenant regression guard: no engaged role → resonant pool = 0, soak = armor only.
   (d) Unseeded-target guard: _combat_target_bonus returns 0 when ModifierTarget row absent.
 
 Design notes on the blend (#1174):
-  - apply_equipped_armor_soak splits worn armor into compatible vs incompatible buckets via
+  - equipped_armor_soak splits worn armor into compatible vs incompatible buckets via
     _split_armor_soak_by_compatibility (one bucket per ``StyleGearReach.allows`` test, which
     reads the character's combat style).
   - The resonant pool (_resonant_armor_soak) = eager CharacterModifier total +
@@ -29,7 +29,8 @@ from world.combat.factories import (
     wire_armor_soak_modifier_target,
     wire_weapon_damage_modifier_target,
 )
-from world.combat.services import _combat_target_bonus, apply_equipped_armor_soak
+from world.combat.services import _combat_target_bonus
+from world.combat.services.equipment.armor_soak import equipped_armor_soak
 from world.covenants.factories import (
     CovenantRoleBonusFactory,
     give_combat_style,
@@ -104,7 +105,7 @@ class CovenantWeaponDamageFullChainTests(TestCase):
 
 
 class CovenantArmorSoakSeamTests(TestCase):
-    """(b) Soak seam: apply_equipped_armor_soak uses armor_soak + covenant_soak_bonus."""
+    """(b) Soak seam: equipped_armor_soak uses armor_soak + covenant_soak_bonus."""
 
     def _equip_armor(self, character, base_soak: int, name: str = "SoakArmor"):
         template = ItemTemplateFactory(
@@ -159,7 +160,7 @@ class CovenantArmorSoakSeamTests(TestCase):
         self._equip_armor(char, base_soak=3)
 
         raw_damage = 20
-        result = apply_equipped_armor_soak(char, raw_damage)
+        result = raw_damage - equipped_armor_soak(char)
 
         # compat_physical = 3 (LIGHT_ARMOR is compatible), incompat_physical = 0.
         # resonant = equipment_walk_total_unblended = covenant_role_base_total = 4 (level=2, bpl=2).
@@ -174,7 +175,7 @@ class CovenantArmorSoakSeamTests(TestCase):
         char_nc = CharacterFactory(db_key="NoCovSoakChar")
         sheet_nc = CharacterSheetFactory(character=char_nc, primary_persona=False)  # noqa: F841
         self._equip_armor(char_nc, base_soak=3, name="NoCovArmor")
-        no_cov_result = apply_equipped_armor_soak(char_nc, 20)
+        no_cov_result = 20 - equipped_armor_soak(char_nc)
         # No role → resonant pool = 0; incompat_physical = 3 (no engaged role, armor is
         # incompatible); compat_physical = 0. soak = 0 + max(3, 0) = 3; damage = 17.
         self.assertEqual(no_cov_result, 17)
@@ -199,7 +200,7 @@ class CovenantArmorSoakSeamTests(TestCase):
         )
         self._equip_armor(char_c, base_soak=3, name="CovArmor")
 
-        cov_result = apply_equipped_armor_soak(char_c, 20)
+        cov_result = 20 - equipped_armor_soak(char_c)
         # covenant bonus = 4 → total soak = 7 → damage = 13. Less than non-cov (17).
         self.assertLess(cov_result, no_cov_result)
         self.assertEqual(cov_result, 13)
@@ -218,7 +219,7 @@ class NonCovenantRegressionGuardTests(TestCase):
         self.assertEqual(result, 0)
 
     def test_no_engaged_role_soak_reduces_by_armor_only(self) -> None:
-        """With no engaged covenant role, apply_equipped_armor_soak uses armor soak only.
+        """With no engaged covenant role, equipped_armor_soak uses armor soak only.
 
         Non-covenant: resonant pool = 0 (equipment_walk_total_unblended = 0; no role/facets).
         All armor falls in the incompatible bucket (no engaged role → no compatibility match).
@@ -244,7 +245,7 @@ class NonCovenantRegressionGuardTests(TestCase):
         )
         char.equipped_items.invalidate()
 
-        result = apply_equipped_armor_soak(char, 20)
+        result = 20 - equipped_armor_soak(char)
         # No covenant role → resonant pool = 0; armor falls in incompat bucket.
         # soak = 0 + max(incompat_physical=4, resonant=0) = 4. Damage = max(0, 20 - 4) = 16.
         self.assertEqual(result, 16)

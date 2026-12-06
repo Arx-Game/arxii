@@ -78,7 +78,6 @@ class AggregateClashRoundTests(TestCase):
         )
         self.assertEqual(result.progress_after, 15)
         self.assertEqual(result.pc_delta_sum, 5)
-        self.assertEqual(result.npc_delta, 0)
 
     def test_lock_sustaining_pc_pushes_up(self) -> None:
         """LOCK/SUSTAINING: progress_after = clash.progress + pc_delta_sum."""
@@ -147,7 +146,6 @@ class AggregateClashRoundTests(TestCase):
         self.assertEqual(db_round.clash_id, clash.pk)
         self.assertEqual(db_round.round_number, 1)
         self.assertEqual(db_round.pc_progress_delta, 5)  # 3 + 2
-        self.assertEqual(db_round.npc_progress_delta, 0)
         self.assertEqual(db_round.progress_after, 5)  # 0 + 5
 
         # Two ClashContribution rows.

@@ -665,21 +665,6 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         blank=True,
         help_text="How many rounds a sustained attack persists before the NPC must re-use it.",
     )
-    clash_break_free_force = models.PositiveIntegerField(
-        null=True,
-        blank=True,
-        help_text=(
-            "The BREAK-clash PC win threshold for breaking free of a lock applied "
-            "by this entry. Required when is_lock_applying=True."
-        ),
-    )
-    clash_npc_pressure = models.PositiveIntegerField(
-        null=True,
-        blank=True,
-        help_text=(
-            "NPC's per-round pressure contribution in a Clash initiated or sustained by this entry."
-        ),
-    )
     clash_resolution_pool = models.ForeignKey(
         CONSEQUENCE_POOL_MODEL,
         on_delete=models.PROTECT,
@@ -2889,44 +2874,21 @@ class RoundChallengeDeclaration(SharedMemoryModel):
 
 
 class StrainConfig(SharedMemoryModel):
-    """Singleton tuning surface (pk=1) for the anima→modifier diminishing-returns curve.
+    """Singleton tuning surface (pk=1) for fatigue from anima and for resonance burning.
 
-    ``conversion_base`` is the base unit for converting raw anima commitment
-    into a modifier value.  ``diminishing_step`` controls how quickly successive
-    units are worth less.  ``diminishing_floor`` is the minimum value any unit
-    can contribute.
+    The anima-to-power curve (``conversion_base``, ``diminishing_step`` and
+    ``diminishing_floor``) was removed by #5424 with the player's extra anima commitment.
     """
 
     objects = ArxSharedMemoryManager()
 
-    conversion_base = models.PositiveIntegerField(
-        default=10,
-        help_text="Base anima units required per +1 modifier step.",
-    )
-    diminishing_step = models.PositiveIntegerField(
-        default=5,
-        help_text="Additional anima required per step above the first (diminishing returns).",
-    )
-    diminishing_floor = models.PositiveIntegerField(
-        default=1,
-        help_text="Minimum modifier contribution any anima unit can produce.",
-    )
     base_anima_fatigue_ratio = models.PositiveIntegerField(
         default=25,
         help_text=(
-            "Percentage of non-strain anima spent that converts to fatigue "
+            "Percentage of anima spent that converts to fatigue "
             "(e.g. 25 = 25% = 0.25×). 0 = no fatigue from base casts."
         ),
     )
-    strain_anima_fatigue_ratio = models.PositiveIntegerField(
-        default=50,
-        help_text=(
-            "Percentage of strain_commitment anima that converts to fatigue "
-            "(e.g. 50 = 50% = 0.50×). Set higher than base_anima_fatigue_ratio "
-            "to make pushing harder proportionally more tiring."
-        ),
-    )
-
     burn_per_intensity = models.DecimalField(
         max_digits=4,
         decimal_places=2,
@@ -3064,8 +3026,7 @@ class StrainBurnReach(OutcomeTierAward):
 class ClashConfig(SharedMemoryModel):
     """Singleton tuning surface (pk=1) for clash contest math.
 
-    ``passive_anima_cap`` limits how much anima a passive
-    contribution can commit.  ``break_abandon_idle_rounds`` controls how many
+    ``break_abandon_idle_rounds`` controls how many
     consecutive zero-contribution rounds a BREAK clash tolerates before it
     auto-resolves as ABANDONED.  ``max_round_cap`` is the hard upper limit after
     which any CLASH resolves as MUTUAL.
@@ -3080,10 +3041,6 @@ class ClashConfig(SharedMemoryModel):
 
     objects = ArxSharedMemoryManager()
 
-    passive_anima_cap = models.PositiveIntegerField(
-        default=20,
-        help_text="Maximum anima a passive contribution may commit per round.",
-    )
     break_abandon_idle_rounds = models.PositiveIntegerField(
         default=2,
         help_text=(
@@ -3125,12 +3082,6 @@ class ClashConfig(SharedMemoryModel):
         decimal_places=2,
         default=Decimal("1.5"),
         help_text="Quality multiplier for success_level >= 3 (critical success).",
-    )
-    quality_multiplier_great = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        default=Decimal("1.25"),
-        help_text="Quality multiplier for success_level == 2 (great success).",
     )
     quality_multiplier_success = models.DecimalField(
         max_digits=5,
@@ -3178,8 +3129,8 @@ class ClashConfig(SharedMemoryModel):
           == 0  → partial
           <= -1 → failure (botch backfire is handled by the caller separately)
 
-        ``quality_multiplier_great`` no longer has a band: no canonical outcome sits between
-        Success and Critical Success.
+        No canonical outcome sits between Success and Critical Success, so there is no band
+        between them.
         """
         if success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
             return self.quality_multiplier_critical
@@ -3300,21 +3251,6 @@ class MovementConfig(SharedMemoryModel):
         help_text=(
             "Roll penalty per reaction already made this round, for dodges, guarding and "
             "catches (#4676). No cap: many reactions in one round become very hard."
-        ),
-    )
-    mitigation_level_gap_cap = models.PositiveSmallIntegerField(
-        default=3,
-        help_text=(
-            "How many levels an attacker may be above a mitigation defender before part "
-            "of what their armor stops leaks through (#4759)."
-        ),
-    )
-    mitigation_leak_percent = models.PositiveSmallIntegerField(
-        default=50,
-        validators=[MaxValueValidator(100)],
-        help_text=(
-            "Percent (0 to 100) of what a mitigation defender's armor stops that leaks "
-            "through when the attacker is past the level gap (#4759)."
         ),
     )
     wound_cap_shrink_per_round = models.PositiveSmallIntegerField(
@@ -4148,10 +4084,6 @@ class ClashRound(SharedMemoryModel):
     pc_progress_delta = models.IntegerField(
         help_text="Net signed progress contribution from all PCs this round. "
         "Positive moves the meter toward the PC win threshold.",
-    )
-    npc_progress_delta = models.IntegerField(
-        help_text="Net signed progress contribution from the NPC opponent this round. "
-        "Negative moves the meter toward the NPC win threshold.",
     )
     progress_after = models.IntegerField(
         help_text="Clash progress meter value after this round's deltas are applied. "

@@ -387,7 +387,6 @@ class ClashRoundResult:
         contributions: The persisted ``ClashContribution`` rows — one per PC
             contribution passed in.
         pc_delta_sum: The raw sum of all PC contribution deltas this round.
-        npc_delta: The NPC push magnitude (non-negative) passed in by the caller.
         progress_after: The updated ``clash.progress`` value after this round.
         resolution: The ``ClashResolutionResult`` when this round crossed a
             threshold and the clash resolved; ``None`` for a non-resolving round.
@@ -398,7 +397,6 @@ class ClashRoundResult:
     clash_round: ClashRound
     contributions: list[ClashContribution]
     pc_delta_sum: int
-    npc_delta: int
     progress_after: int
     resolution: ClashResolutionResult | None = None
 

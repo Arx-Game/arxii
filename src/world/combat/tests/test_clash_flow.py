@@ -864,9 +864,9 @@ class AudereDuringClashTests(TestCase):
       (b) MAGICAL_SCARS fires from within use_technique → PendingAlteration queued.
 
     Setup notes:
-    - NPC entry uses clash_npc_pressure=0 so net meter movement per round equals
-      the PC critical delta (+3), reaching pc_win_threshold=10 in ~4 rounds.
-      This avoids the 12-round cap (MUTUAL) that fires when NPC pressure == PC delta.
+    - The meter moves only by what the PCs roll, so net movement per round equals the PC
+      critical delta (+3), reaching pc_win_threshold=10 in ~4 rounds, before the 12-round cap
+      (MUTUAL) fires.
     - AudereThreshold: minimum_warp_stage=stage1, minimum_intensity_tier=threshold=1
       so any non-zero intensity qualifies.  Audere can be accepted as soon as the
       character has Soulfray at stage 1.
@@ -996,7 +996,6 @@ class AudereDuringClashTests(TestCase):
             pool=self.content.threat_pool,
             base_damage=0,
             clash_capable=True,
-            clash_npc_pressure=0,
             clash_resolution_pool=self.content.clash_resolution_pool,
         )
 

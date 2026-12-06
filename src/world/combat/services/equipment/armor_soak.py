@@ -135,54 +135,6 @@ def _split_armor_soak_by_compatibility(
     return compat_soak, incompat_soak, compat_pieces, incompat_pieces
 
 
-def apply_equipped_armor_soak(
-    character: Character, damage: int, damage_type: DamageType | None = None
-) -> int:
-    """Reduce ``damage`` by role-gated equipped-armor soak (#1174, #2533, #4759).
-
-    Armor stands only against the damage types it covers (#5026, owner ruling): every
-    piece stops a Physical hit (``damage_type`` None is Physical); a hit of another type
-    meets only the pieces whose template lists it in ``also_protects_against``. The
-    resonant pool (covenant role, facets, mantles, motif, covenant level) stands against
-    every type.
-
-    Worn armor is split by covenant-role compatibility. How much of it counts comes from
-    ``defense_style_for`` (#4759): the character's ``CombatStyle`` share scales ALL worn
-    armor (a style is how they fight, whatever they wear); with no style, all armor counts
-    (legacy, byte-identical). The resonant soak pool (covenant role base +
-    facet + mantle + motif + covenant-level, un-blended) then competes with
-    *incompatible* armor via ``max``; the (possibly scaled) compatible armor adds on top:
-
-        compat_soak = compat_soak * share / 10        (style)
-        incompat_soak = incompat_soak * share / 10    (style)
-        soak = compat_soak + max(incompat_soak, resonant)
-
-    Because ``resonant`` scales on character level and physical armor does not, a role
-    incompatible with heavy armor sees its resonant protection overtake platemail past
-    low levels. Durability wears only on armor whose physical soak contributes to the
-    result (all compatible pieces, regardless of the scaled soak's magnitude; incompatible
-    pieces only when they win the ``max``).
-
-    Returns post-soak damage, floored at 0. No live blow calls this any more (#5424): armor is
-    part of the defender's toughness (``damage_level.toughness_level``) and a mitigation
-    defender's armor no longer leaks. Its tests read it; the cleanup task decides its fate.
-    """
-    if damage <= 0:
-        return damage
-
-    from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
-
-    soak, contributors = _worn_soak(character, damage_type)
-    if soak <= 0:
-        return damage
-
-    for inst in contributors:
-        decrement_item_durability(item_instance=inst)
-
-    soaked = min(soak, damage)
-    return damage - soaked
-
-
 def wear_armor_that_stood(
     character: Character, damage: int, damage_type: DamageType | None = None
 ) -> None:
@@ -202,9 +154,8 @@ def wear_armor_that_stood(
 
 
 def equipped_armor_soak(character: Character, damage_type: DamageType | None = None) -> int:
-    """The soak ``apply_equipped_armor_soak`` would subtract from a hit of ``damage_type``,
-    read without wearing any armor (#4892): what a technique's target's soak input reads for
-    a duelist."""
+    """The soak a hit of ``damage_type`` meets from worn armor, read without wearing any armor
+    (#4892): what a technique's target's soak input reads for a duelist."""
     return _worn_soak(character, damage_type)[0]
 
 
@@ -213,8 +164,15 @@ def _worn_soak(
 ) -> tuple[int, list[ItemInstance]]:
     """The character's soak against one hit and the armor pieces whose soak counts in it.
 
-    The rule ``apply_equipped_armor_soak`` documents: the style share scales the
-    armor, the resonant pool competes with incompatible armor, compatible armor adds on top.
+    Worn armor is split by covenant-role compatibility (#1174, #2533, #4759). How much of it
+    counts comes from ``defense_style_for``: the style share scales all worn armor, the
+    resonant pool competes with incompatible armor through ``max``, and the compatible armor
+    adds on top:
+
+        compat_soak = compat_soak * share / 10        (style)
+        incompat_soak = incompat_soak * share / 10    (style)
+        soak = compat_soak + max(incompat_soak, resonant)
+
     Only armor whose physical soak contributed is listed, for wear.
     """
     from world.covenants.defense import defense_style_for  # noqa: PLC0415

@@ -2,20 +2,14 @@ from django.db import models
 
 
 class CommittingDeclaration(models.Model):
-    """Player-declared cost commitments attached to an action declaration.
+    """Player-declared commitments attached to an action declaration.
 
-    Concrete declarations (clash + scene-action) inherit this mixin so scalar
-    cost levers are defined in one place. List-shaped commitments
-    (thread pulls) live on their own related models.
+    Concrete declarations (clash + scene-action) inherit this mixin so the fury choice is
+    defined in one place. List-shaped commitments (thread pulls) live on their own related
+    models. The player's extra anima commitment was removed by #5424: a cast costs the
+    technique's own cost at the multiplier its level gap picks.
     """
 
-    strain_commitment = models.PositiveIntegerField(
-        default=0,
-        help_text=(
-            "Extra anima the player commits beyond base cost. "
-            "Bounded by available anima at resolution time."
-        ),
-    )
     fury_commitment = models.ForeignKey(
         "arxii.FuryTier",
         null=True,

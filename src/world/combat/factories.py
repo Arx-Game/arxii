@@ -459,7 +459,6 @@ class StrainConfigFactory(factory_django.DjangoModelFactory):
 
     pk = 1
     base_anima_fatigue_ratio = 25
-    strain_anima_fatigue_ratio = 50
 
 
 class SocialManeuverConfigFactory(factory_django.DjangoModelFactory):
@@ -575,7 +574,6 @@ class ClashRoundFactory(factory_django.DjangoModelFactory):
     clash = factory.SubFactory(ClashFactory)
     round_number = 1
     pc_progress_delta = 1
-    npc_progress_delta = 0
     progress_after = 1
 
 

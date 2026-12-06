@@ -399,7 +399,6 @@ class ClashRoundInline(admin.TabularInline):
     fields = [
         "round_number",
         "pc_progress_delta",
-        "npc_progress_delta",
         "progress_after",
     ]
 
@@ -437,7 +436,6 @@ class ClashRoundAdmin(admin.ModelAdmin):
         "clash",
         "round_number",
         "pc_progress_delta",
-        "npc_progress_delta",
         "progress_after",
     ]
     list_filter = ["clash__flavor"]
@@ -457,9 +455,6 @@ class StrainConfigAdmin(admin.ModelAdmin):
     autocomplete_fields = ["updated_by"]
     list_display = [
         "pk",
-        "conversion_base",
-        "diminishing_step",
-        "diminishing_floor",
         "burn_per_intensity",
         "engagement_share_percent",
         "intensity_per_control_surrendered",
@@ -492,7 +487,6 @@ class ClashConfigAdmin(admin.ModelAdmin):
     autocomplete_fields = ["updated_by"]
     list_display = [
         "pk",
-        "passive_anima_cap",
         "break_abandon_idle_rounds",
         "max_round_cap",
         "updated_at",
@@ -728,8 +722,6 @@ class MovementConfigAdmin(admin.ModelAdmin):
         "reach_anywhere_at",
         "strength_per_success_level_percent",
         "reaction_difficulty_step",
-        "mitigation_level_gap_cap",
-        "mitigation_leak_percent",
         "wound_cap_shrink_per_round",
         "reactive_save_max_cut",
         "steadying_capability",

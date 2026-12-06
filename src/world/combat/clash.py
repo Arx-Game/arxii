@@ -719,7 +719,6 @@ def aggregate_clash_round(
         clash=clash,
         round_number=round_number,
         pc_progress_delta=pc_delta_sum,
-        npc_progress_delta=0,
         progress_after=progress_after,
     )
 
@@ -775,7 +774,6 @@ def aggregate_clash_round(
         clash_round=clash_round,
         contributions=contribution_rows,
         pc_delta_sum=pc_delta_sum,
-        npc_delta=0,
         progress_after=progress_after,
     )
 

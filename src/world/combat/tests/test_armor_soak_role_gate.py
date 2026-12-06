@@ -12,7 +12,11 @@ from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.factories import wire_armor_soak_modifier_target
-from world.combat.services import _resonant_armor_soak, apply_equipped_armor_soak
+from world.combat.services import _resonant_armor_soak
+from world.combat.services.equipment.armor_soak import (
+    equipped_armor_soak,
+    wear_armor_that_stood,
+)
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
     CovenantFactory,
@@ -71,7 +75,7 @@ class ArmorSoakRoleGateTests(TestCase):
         """
         char, _, _ = self._covenant_char(level=1, bonus_per_level=4, db_key="LowLvlIncompat")
         self._equip(char, GearArchetype.HEAVY_ARMOR, 10, "LowPlate")  # no style → incompatible
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 10)
+        self.assertEqual(20 - equipped_armor_soak(char), 10)
 
     def test_incompatible_high_level_resonant_wins(self) -> None:
         """Level 3 incompatible heavy armor: resonant battle-lingerie beats platemail.
@@ -81,7 +85,7 @@ class ArmorSoakRoleGateTests(TestCase):
         """
         char, _, _ = self._covenant_char(level=3, bonus_per_level=4, db_key="HighLvlIncompat")
         self._equip(char, GearArchetype.HEAVY_ARMOR, 10, "HighPlate")
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 8)
+        self.assertEqual(20 - equipped_armor_soak(char), 8)
 
     def test_compatible_is_additive(self) -> None:
         """Compatible role: armor AND resonant both apply.
@@ -96,7 +100,7 @@ class ArmorSoakRoleGateTests(TestCase):
             sheet, roles=[membership.covenant_role], kinds=[GearArchetype.LIGHT_ARMOR]
         )
         self._equip(char, GearArchetype.LIGHT_ARMOR, 3, "CompatArmor")
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 13)
+        self.assertEqual(20 - equipped_armor_soak(char), 13)
 
     def test_non_covenant_armor_only(self) -> None:
         """No engaged role: resonant = 0; soak = max(physical, 0) = physical."""
@@ -104,13 +108,13 @@ class ArmorSoakRoleGateTests(TestCase):
         CharacterSheetFactory(character=char, primary_persona=False)
         wire_armor_soak_modifier_target()
         self._equip(char, GearArchetype.LIGHT_ARMOR, 4, "NonCovArmor")
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 16)
+        self.assertEqual(20 - equipped_armor_soak(char), 16)
 
     def test_incompatible_armor_not_worn_when_resonant_dominates(self) -> None:
         """When resonant beats incompatible armor, that armor does not lose durability."""
         char, _, _ = self._covenant_char(level=3, bonus_per_level=4, db_key="NoWearChar")
         inst = self._equip(char, GearArchetype.HEAVY_ARMOR, 10, "IgnoredPlate", durability=30)
-        apply_equipped_armor_soak(char, 20)  # resonant 12 > physical 10 → plate ignored
+        wear_armor_that_stood(char, 20)  # resonant 12 > physical 10 → plate ignored
         inst.refresh_from_db()
         self.assertEqual(inst.durability, 30)
 
@@ -118,7 +122,7 @@ class ArmorSoakRoleGateTests(TestCase):
         """When incompatible armor wins the max, it does lose durability."""
         char, _, _ = self._covenant_char(level=1, bonus_per_level=4, db_key="WearChar")
         inst = self._equip(char, GearArchetype.HEAVY_ARMOR, 10, "UsedPlate", durability=30)
-        apply_equipped_armor_soak(char, 20)  # physical 10 > resonant 4 → plate used
+        wear_armor_that_stood(char, 20)  # physical 10 > resonant 4 → plate used
         inst.refresh_from_db()
         self.assertLess(inst.durability, 30)
 
@@ -126,7 +130,7 @@ class ArmorSoakRoleGateTests(TestCase):
 class CombatStyleArmorShareTests(TestCase):
     """The combat style's armor share at the armor-soak seam (#2533, #4759, #4975).
 
-    ``apply_equipped_armor_soak`` scales worn armor by the character's combat style share
+    ``equipped_armor_soak`` scales worn armor by the character's combat style share
     before the compatible-additive / incompatible-max blend. No style → share 10 (legacy,
     byte-identical — proven by ``ArmorSoakRoleGateTests`` passing unmodified).
     """
@@ -240,7 +244,7 @@ class CombatStyleArmorShareTests(TestCase):
         self._equip(char, GearArchetype.LIGHT_ARMOR, 10, "FractionArmor")
 
         self.assertEqual(_resonant_armor_soak(char), 4)
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 13)
+        self.assertEqual(20 - equipped_armor_soak(char), 13)
 
     def test_armor_is_compatible_when_any_engaged_role_is_listed(self) -> None:
         """Two engaged roles: armor is compatible when ANY of them is listed by the style.
@@ -271,7 +275,7 @@ class CombatStyleArmorShareTests(TestCase):
         )
 
         self._equip(char, GearArchetype.LIGHT_ARMOR, 10, "MultiRoleArmor")
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 7)
+        self.assertEqual(20 - equipped_armor_soak(char), 7)
 
     def test_sub_role_is_compatible_through_its_anchor(self) -> None:
         """The style lists the anchor vow only; the engaged sub-role fits through it.
@@ -281,7 +285,7 @@ class CombatStyleArmorShareTests(TestCase):
         """
         char, _, _ = self._engaged_subrole_char(style_tenths=3)
         self._equip(char, GearArchetype.LIGHT_ARMOR, 10, "SubRoleArmor")
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 13)
+        self.assertEqual(20 - equipped_armor_soak(char), 13)
 
     def test_style_share_scales_incompatible_armor_too(self) -> None:
         """A style is how the fighter moves, whatever they wear: armor the style does not
@@ -300,7 +304,7 @@ class CombatStyleArmorShareTests(TestCase):
             armor_share_tenths=5,
         )
         self._equip(char, GearArchetype.HEAVY_ARMOR, 10, "ScaledPlate")
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 15)
+        self.assertEqual(20 - equipped_armor_soak(char), 15)
 
     def test_a_style_that_does_not_list_the_vow_leaves_the_armor_incompatible(self) -> None:
         """The style fights with light armor but lists no vow the character holds: the
@@ -312,7 +316,7 @@ class CombatStyleArmorShareTests(TestCase):
         char, sheet, _ = self._covenant_char(level=2, bonus_per_level=2, db_key="NoVowChar")
         give_combat_style(sheet, kinds=[GearArchetype.LIGHT_ARMOR])
         self._equip(char, GearArchetype.LIGHT_ARMOR, 3, "NoVowArmor")
-        self.assertEqual(apply_equipped_armor_soak(char, 20), 16)
+        self.assertEqual(20 - equipped_armor_soak(char), 16)
 
     def test_durability_attribution_unchanged_with_style_share(self) -> None:
         """A compatible piece still wears when a style scales its soak down (#2533).
@@ -331,7 +335,7 @@ class CombatStyleArmorShareTests(TestCase):
         )
         inst = self._equip(char, GearArchetype.LIGHT_ARMOR, 10, "FractionWearArmor", durability=30)
 
-        apply_equipped_armor_soak(char, 20)
+        wear_armor_that_stood(char, 20)
 
         inst.refresh_from_db()
         self.assertLess(inst.durability, 30)

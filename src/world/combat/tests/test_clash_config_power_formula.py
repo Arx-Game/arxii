@@ -28,9 +28,6 @@ class ClashConfigPowerFormulaFieldsTests(TestCase):
     def test_quality_multiplier_critical_default(self) -> None:
         self.assertEqual(self.cfg.quality_multiplier_critical, Decimal("1.5"))
 
-    def test_quality_multiplier_great_default(self) -> None:
-        self.assertEqual(self.cfg.quality_multiplier_great, Decimal("1.25"))
-
     def test_quality_multiplier_success_default(self) -> None:
         self.assertEqual(self.cfg.quality_multiplier_success, Decimal("1.0"))
 

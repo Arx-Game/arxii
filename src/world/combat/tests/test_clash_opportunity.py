@@ -125,8 +125,6 @@ class DetectClashOpportunitiesTests(TestCase):
         # NPC has an action this round so break-free force has a source.
         npc_entry = ThreatPoolEntryFactory(
             pool=opponent.threat_pool,
-            clash_break_free_force=5,
-            clash_npc_pressure=3,
         )
         self._npc_action(opponent=opponent, threat_entry=npc_entry)
 
@@ -278,7 +276,6 @@ class DetectClashOpportunitiesTests(TestCase):
             pool=opponent.threat_pool,
             is_sustained_attack=True,
             sustained_duration_rounds=3,
-            clash_npc_pressure=2,
             clash_resolution_pool=pool,
         )
         self._npc_action(opponent=opponent, threat_entry=npc_entry)

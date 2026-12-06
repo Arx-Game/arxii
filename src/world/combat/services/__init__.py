@@ -359,7 +359,6 @@ from world.combat.services.equipment.armor_soak import (
     _equipped_armor_soak_pieces,
     _resonant_armor_soak,
     _split_armor_soak_by_compatibility,
-    apply_equipped_armor_soak,
     effective_soak_from_armor,
 )
 from world.combat.services.equipment.combat_target_bonus import (
@@ -780,7 +779,6 @@ __all__ = [
     "advance_opponent",
     "apply_damage_to_opponent",
     "apply_damage_to_participant",
-    "apply_equipped_armor_soak",
     "apply_interpose_outcome",
     "apply_position_cover",
     "apply_rampart_interception",

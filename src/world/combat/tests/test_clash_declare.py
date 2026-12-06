@@ -146,7 +146,7 @@ class DeclareClashContributionSerializerTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config = ClashConfigFactory(passive_anima_cap=10)
+        cls.config = ClashConfigFactory()
         cls.encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
             round_number=1,
