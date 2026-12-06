@@ -50,9 +50,10 @@ from world.magic.constants import PULL_TIER_SIZES, EffectKind, TargetKind
 from world.magic.factories import ThreadPullCostFactory, ThreadPullEffectFactory
 from world.magic.models import CharacterAnima, CharacterTechnique, Technique, ThreadPullEffect
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import CharacterTraitValueFactory, SkillTraitFactory, StatTraitFactory
-from world.traits.models import CharacterTraitValue, CheckOutcome
+from world.traits.models import CharacterTraitValue, CheckOutcome, Trait
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.models import CharacterVitals
 
@@ -132,10 +133,12 @@ def mitigated_percent(gap: Decimal) -> Decimal:
     raise AssertionError(gap)
 
 
-def expected_damage(impact: str, *, toughness: Decimal = BOSS_TOUGHNESS) -> int:
-    """The damage of a hit at the scenario caster's attack level and the impact grade named,
+def expected_damage(
+    impact: str, *, toughness: Decimal = BOSS_TOUGHNESS, hit_level: Decimal = HIT_LEVEL
+) -> int:
+    """The damage of a hit at ``hit_level`` (a cast's by default) and the impact grade named,
     rolled at the middle of the range (a forced roll has no dice, so it reads the middle)."""
-    level = HIT_LEVEL + Decimal(IMPACT_SHARE[impact])
+    level = hit_level + Decimal(IMPACT_SHARE[impact])
     percent = mitigated_percent(level - toughness)
     return half_up(range_midpoint(level) * (100 - percent) / 100)
 
@@ -186,7 +189,8 @@ class DamageVariations(BossFightScenarioCase):
 
     def fresh_round(self) -> CombatOpponent:
         """Open the next round with the boss at full health, so a damage reads clean, and the
-        caster rested."""
+        caster rested. The caster's lines are recorded from here on."""
+        self.watch(self.caster())
         boss = self.boss()
         boss.health = boss.max_health = HEALTH
         boss.save()
@@ -207,6 +211,10 @@ class DamageVariations(BossFightScenarioCase):
 
     def lost(self, boss: CombatOpponent) -> int:
         return HEALTH - CombatOpponent.objects.get(pk=boss.pk).health
+
+    def assert_told_damage(self, *, target: str, damage: int) -> None:
+        """The caster was shown the line that names the damage her cast did to ``target``."""
+        self.assertShownRow(self.caster(), f"{target} for {damage} damage")
 
     def cast_at_boss(self, *outcomes: str, **kwargs):
         """Round of one cast of the caster's at the boss; each roll in order lands as the
@@ -238,9 +246,11 @@ class DamageVariations(BossFightScenarioCase):
         self.assertEqual([call.check_type for call in rolled.calls[1:]], [cast_check] * 2)
         self.assertEqual(rolled.calls[2].target_difficulty, 34, "toughness 3, 18 + 2 x 8 points")
         self.assertEqual(lost, expected_damage("Partial Success"))
+        self.assert_told_damage(target=self.boss().name, damage=lost)
 
         lost, _ = self.cast_at_boss("Success", "Critical Success", "Failure")
         self.assertEqual(lost, expected_damage("Success"))
+        self.assert_told_damage(target=self.boss().name, damage=lost)
 
         lost, rolled = self.cast_at_boss("Success", "Failure")
         self.assertEqual(lost, 0)
@@ -267,6 +277,7 @@ class DamageVariations(BossFightScenarioCase):
             low, high = damage_bounds(level)
             percent = mitigated_percent(level - BOSS_TOUGHNESS)
             self.assertEqual(lost, expected_damage(impact), impact)
+            self.assert_told_damage(target=self.boss().name, damage=lost)
             self.assertGreaterEqual(lost, half_up(low * (100 - percent) / 100), impact)
             self.assertLessEqual(lost, half_up(high * (100 - percent) / 100), impact)
 
@@ -432,10 +443,40 @@ class DamageVariations(BossFightScenarioCase):
         cast_rolls = [call for call in rolled.calls if call.check_type == cast_check]
         self.assertEqual(len(cast_rolls), 2 * len(enemies), "an attack and an impact roll each")
         for enemy in enemies:
-            self.assertLess(CombatOpponent.objects.get(pk=enemy.pk).health, HEALTH, enemy.name)
+            hurt = HEALTH - CombatOpponent.objects.get(pk=enemy.pk).health
+            self.assertGreater(hurt, 0, enemy.name)
+            self.assert_told_damage(target=enemy.name, damage=hurt)
+        self.assertEqual(self.lost(boss), single)
         self.assertEqual(50 - self.anima_of_caster(), single_cost)
-        self.assertGreater(single, 0)
-        self.assertGreater(single_cost, 0)
+        self.assertEqual(single, expected_damage("Success"))
+        # The technique's own cost (the factory's base of 2) at a gap of 15 intensity over
+        # control, past the seeded table's last row, which is a multiplier of 5.
+        self.assertEqual(single_cost, technique.anima_cost * 5)
+
+    # -- Verification 5b: a Strike -------------------------------------------------------
+
+    def test_a_strike_rolls_attack_and_impact_and_shows_its_damage(self) -> None:
+        """A bare-handed Strike reads its damage the way a cast does: the attacker's own level
+        on the check it rolls (here the strength the cast uses too, so level 4 and 5/8, with no
+        technique to add half a level), the impact grade's share, and the boss's toughness. The
+        player is shown the damage the boss lost."""
+        ensure_maneuver_effects()
+        unarmed = CheckTypeFactory(name="Unarmed Attack")
+        strength = Trait.objects.get(name="strength")
+        CheckTypeTraitFactory(check_type=unarmed, trait=strength, weight=1)
+        tank = self.tank("evasion")
+        self.watch(tank)
+        boss = self.fresh_round()
+        self.assertTrue(self.web(tank, "combat_strike", opponent_id=boss.pk).detail.success)
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")) as rolled:
+            resolve_round(self.encounter())
+
+        lost = self.lost(boss)
+        self.assertEqual(lost, expected_damage("Success", hit_level=ATTACK_LEVEL))
+        self.assertEqual(len([c for c in rolled.calls if c.check_type == unarmed]), 2)
+        self.assertShownRow(
+            tank, f"strikes {boss.name} with bare hands. A fair hit: {lost} damage."
+        )
 
     # -- the edges of the level seam -------------------------------------------------------
 
