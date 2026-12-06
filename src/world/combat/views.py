@@ -104,6 +104,7 @@ from world.combat.services import (
     end_encounter,
     remove_opponent,
     remove_participant,
+    resolve_opponent_level,
     resolve_round,
     scan_round_combos,
     update_encounter_settings,
@@ -143,6 +144,31 @@ _ERR_INVALID_STATUS = "Encounter is not in a valid status for this action."
 _ERR_ALREADY_COMPLETED = "Encounter is already completed."
 _ERR_COMBO_UPGRADE = "Cannot upgrade to the requested combo."
 _ERR_REMOVE_OPPONENT = "Opponent is not active in this encounter."
+
+
+def _blank_opponent_level(
+    encounter: CombatEncounter,
+    *,
+    persona_id: str | None,
+    creature_template_id: str | None,
+    account: AccountDB,
+) -> int:
+    """The level an opponent takes if its level is left blank (#5405).
+
+    A named NPC this GM may not place is ignored, so the number never shows the level
+    of a character who is not theirs to stand. So is an id that names nothing.
+    """
+    from actions.definitions.gm_combat import _resolve_opponent_persona  # noqa: PLC0415
+
+    persona = None
+    if persona_id and persona_id.isdecimal():
+        resolved = _resolve_opponent_persona(encounter, int(persona_id), account)
+        if not isinstance(resolved, ActionResult):
+            persona = resolved
+    template = None
+    if creature_template_id and creature_template_id.isdecimal():
+        template = CreatureTemplate.objects.filter(pk=int(creature_template_id)).first()
+    return resolve_opponent_level(encounter, persona=persona, creature_template=template)
 
 
 def _resonance_kwargs(serializer: Serializer) -> dict[str, int]:
@@ -809,6 +835,8 @@ class CombatEncounterViewSet(ModelViewSet):
     @extend_schema(
         parameters=[
             OpenApiParameter("tier", str, OpenApiParameter.QUERY, required=True),
+            OpenApiParameter("persona_id", int, OpenApiParameter.QUERY),
+            OpenApiParameter("creature_template_id", int, OpenApiParameter.QUERY),
         ],
         responses=OpponentDefaultsResponseSerializer,
     )
@@ -827,6 +855,11 @@ class CombatEncounterViewSet(ModelViewSet):
 
         Query params:
             tier: An ``OpponentTier`` value (required).
+            persona_id: A named NPC the opponent would be (#5405). Ignored unless this
+                GM may place them.
+            creature_template_id: The bestiary creature it would be spawned from.
+
+        ``blank_level`` is the level the opponent takes if the level is left blank.
 
         Returns:
             200 with block fields + ``stakes_ok`` + ``stakes_message`` (never 400
@@ -865,6 +898,14 @@ class CombatEncounterViewSet(ModelViewSet):
             **OpponentStatBlockSerializer(block).data,
             "stakes_ok": stakes_ok,
             "stakes_message": stakes_message,
+            "blank_level": _blank_opponent_level(
+                encounter,
+                persona_id=request.query_params.get("persona_id"),  # noqa: USE_FILTERSET
+                creature_template_id=request.query_params.get(  # noqa: USE_FILTERSET
+                    "creature_template_id"
+                ),
+                account=cast(AccountDB, request.user),
+            ),
         }
         return Response(data, status=status.HTTP_200_OK)
 

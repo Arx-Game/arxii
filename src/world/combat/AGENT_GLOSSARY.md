@@ -231,7 +231,7 @@ The combat verb (`combat digdeep`, `combat_dig_deep`) by which a player characte
 _Avoid_: steel, steeling yourself, self-buff, psych up
 
 **Surge Tuning** (#4737):
-The authored `SurgeTuning` row for one rolled surge kind (unique per `trigger_kind`): the `check_type` rolled, a `potency_base` and, for Ally Hurt, a `potency_per_depth` (difficulty = base + per_depth x relationship depth). No row for a kind means that beat does not surge (the Required content probe `surge-tuning` reports it). Ally Hurt reads the potency pair and Dug deep reads `potency_base` (`clean` refuses a non-zero value elsewhere). For `RALLIED` the roll is the tuning's `check_type` made by the rallier against the fixed `RALLY_BASE_DIFFICULTY`; with no tuning the Rally check is found by name, and no surge is written.
+The authored `SurgeTuning` row for one rolled surge kind (unique per `trigger_kind`): the `check_type` rolled, a `potency_base` and, for Ally Hurt, a `potency_per_depth` (difficulty = base + per_depth x relationship depth). No row for a kind means that beat does not surge (the Required content probe `surge-tuning` reports it). Ally Hurt reads the potency pair and Dug deep reads `potency_base` (`clean` refuses a non-zero value elsewhere). For `RALLIED` the roll is the tuning's `check_type` made by the rallier at Normal for the scene's level; with no tuning the Rally check is found by name, and no surge is written.
 _Avoid_: surge config, surge rule
 
 **Degree Band** (#4737):
@@ -305,12 +305,17 @@ SEPARATE axis from `OpponentTier`: a level 3 BOSS and a level 20 MOOK are both c
 (tier is the opponent's *role/budget class*; level is where it sits on the same
 power-scaling axis a PC uses). Opposes a PC's checks through `world.checks.services
 .level_opposition` at every combat call site (offense, penetration, and NPC-attack
-defense) and is public in the opponent payload, so a threat readout can be built on it.
+defense). In the encounter payload only the encounter's GM and staff read it; everyone
+else reads null, because players see words, never numbers (#5405).
 Since #3384, `level_opposition` also folds in the opponent's own active
 `ConditionCheckModifier` rows (via `opponent_condition_opposition`), so a debuff
 applied to the opponent lowers the difficulty it presents on the same call sites.
-Auto-scaled spawns default to the encounter's average party level; a GM setting it
-deliberately low is how a soloable or upset-victory boss is authored.
+Left blank at creation, it takes the named character's own level (none for a character
+with no class level), else the `CreatureTemplate.level` or `CompanionArchetype.level`, else
+the scene's (`resolve_opponent_level`, #5405); a mission passes its own level to a line whose
+character and creature have none. It is fixed from then on: a later change to the scene's
+level does not move it, and the party's levels never set it. A GM setting it low is how a
+soloable boss is authored, and a typed level is held to the GM's rank limit.
 _Avoid_: tier (that's `OpponentTier`, a different axis — see above), rank, difficulty
 (for the NPC's class), CR/challenge rating
 

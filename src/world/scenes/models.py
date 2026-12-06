@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -22,6 +22,7 @@ from world.checks.constants import (
     is_vow_only_size,
 )
 from world.magic.constants import LedgerOp, PowerStage
+from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
 from world.scenes.constants import (
     DecisiveCheckMarkerStatus,
     InteractionMode,
@@ -130,6 +131,12 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
             "and cleared by finish_scene_full. String FK form (matches "
             "CombatEncounter.story_beat) to avoid a cross-module import."
         ),
+    )
+
+    level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_CHALLENGE_LEVEL)],
     )
 
     participants = models.ManyToManyField(

@@ -13,6 +13,7 @@ from evennia_extensions.factories import RoomProfileFactory
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.gm_words import gm_word_difficulty
 from world.checks.test_helpers import force_check_outcome
 from world.justice.constants import DEFAULT_HEAT_WEIGHT, EvidenceState
 from world.justice.evidence import (
@@ -24,6 +25,7 @@ from world.justice.factories import AreaLawFactory, CrimeKindFactory
 from world.justice.models import CrimeEvidence, PersonaHeat
 from world.justice.services import accrue_for_deed_knowledge, tag_deed_crimes
 from world.justice.tests.utils import set_character_location
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.factories import SceneFactory
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.security_checks import seed_security_check_content
@@ -95,7 +97,8 @@ class GatherEvidenceTests(EvidenceCheckFixture):
         with force_check_outcome(self.success) as capture:
             result = gather_evidence(self.character, evidence)
         assert result.success
-        assert capture.target_difficulty == evidence.quality
+        # Normal at level 1 (no level declared on the scene), nothing extra on the row.
+        assert capture.target_difficulty == gm_word_difficulty(DifficultyChoice.NORMAL, 1)
         evidence = self._evidence()
         assert evidence.state == EvidenceState.GATHERED
         assert evidence.item_instance is not None

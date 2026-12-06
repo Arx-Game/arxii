@@ -1950,7 +1950,7 @@ class TechniqueRemovedCondition(NaturalKeyMixin, AbstractAppliedCondition):
         decimal_places=2,
         default=Decimal(0),
         help_text=(
-            "Multiplied by eff_intensity and added as extra_modifiers to the opposed "
+            "Multiplied by the cast's power and added to the opposed "
             "cure check (0 = power has no effect on the roll, today's behavior)."
         ),
     )

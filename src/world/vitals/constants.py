@@ -62,18 +62,18 @@ WOUND_DESCRIPTIONS: list[tuple[float, str]] = [
 # Survivability check difficulty scaling
 # ---------------------------------------------------------------------------
 
-# Base difficulty (a level) for knockout check at exactly 20% health
-KNOCKOUT_BASE_DIFFICULTY_LEVEL: int = 1
+# Levels above the scene's level for the knockout check at exactly 20% health
+KNOCKOUT_BASE_DIFFICULTY_LEVEL: int = 0
 # Additional difficulty (tenths of a level's width) per percentage point below 20% health
 KNOCKOUT_SCALING_PER_PERCENT_TENTHS: int = 6
 
-# Base difficulty (a level) for death check at exactly 0% health
-DEATH_BASE_DIFFICULTY_LEVEL: int = 2
+# Levels above the scene's level for the death check at exactly 0% health
+DEATH_BASE_DIFFICULTY_LEVEL: int = 1
 # Additional difficulty (tenths of a level's width) per percentage point below 0%
 DEATH_SCALING_PER_PERCENT_TENTHS: int = 10
 
-# Base difficulty (a level) for permanent wound check at exactly 50% damage
-WOUND_BASE_DIFFICULTY_LEVEL: int = 1
+# Levels above the scene's level for the permanent wound check at exactly 50% damage
+WOUND_BASE_DIFFICULTY_LEVEL: int = 0
 # Additional difficulty (tenths of a level's width) per percentage point of max_health over
 # threshold
 WOUND_SCALING_PER_PERCENT_TENTHS: int = 4
@@ -82,8 +82,8 @@ WOUND_SCALING_PER_PERCENT_TENTHS: int = 4
 # Wake arc (unconscious recovery) + death off-ramp tuning (#2287)
 # ---------------------------------------------------------------------------
 
-# Base difficulty (a level) of the per-round wake (Endurance) check at full health
-WAKE_BASE_DIFFICULTY_LEVEL: int = 1
+# Levels above the scene's level for the per-round wake (Endurance) check at full health
+WAKE_BASE_DIFFICULTY_LEVEL: int = 0
 # Additional difficulty (tenths of a level's width) per percentage point of missing health
 WAKE_SCALING_PER_PERCENT_TENTHS: int = 2
 # Difficulty (tenths of a level's width) eased per round spent unconscious

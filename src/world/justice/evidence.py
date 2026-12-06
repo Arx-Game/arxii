@@ -71,6 +71,16 @@ def _sheet_for(character: ObjectDB):
     return character.sheet_data  # type: ignore[attr-defined] — ObjectDB typeclass extension
 
 
+def evidence_difficulty(character: ObjectDB, extra_points: int) -> int:
+    """Normal at the level of the character's scene, plus ``extra_points`` (#5405)."""
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
+
+    level = level_for_character_scene(character)
+    return gm_word_difficulty(DifficultyChoice.NORMAL, level) + extra_points
+
+
 def gather_evidence(character: ObjectDB, evidence: CrimeEvidence) -> EvidenceResult:
     """Claim the evidence at the scene — a Skulduggery check that mints a real item.
 
@@ -87,7 +97,9 @@ def gather_evidence(character: ObjectDB, evidence: CrimeEvidence) -> EvidenceRes
         raise EvidenceError(_NOT_AT_SCENE)
 
     result = perform_check_with_modifiers(
-        character, _gather_check_type(), target_difficulty=evidence.quality
+        character,
+        _gather_check_type(),
+        target_difficulty=evidence_difficulty(character, evidence.quality),
     )
     if result.success_level < 0:
         return EvidenceResult(success=False, evidence_id=evidence.pk)
@@ -121,7 +133,9 @@ def dispose_evidence(character: ObjectDB, evidence: CrimeEvidence) -> EvidenceRe
         raise EvidenceError(_NOT_HOLDER)
 
     result = perform_check_with_modifiers(
-        character, _gather_check_type(), target_difficulty=evidence.quality
+        character,
+        _gather_check_type(),
+        target_difficulty=evidence_difficulty(character, evidence.quality),
     )
     if result.success_level < 0:
         return EvidenceResult(success=False, evidence_id=evidence.pk)

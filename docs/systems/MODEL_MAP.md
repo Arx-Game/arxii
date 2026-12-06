@@ -2417,7 +2417,7 @@
 - `acquire_clue(roster_entry: 'RosterEntry', clue: 'Clue') -> 'CharacterClue' - Record that a character has found a clue (idempotent).`
 - `clear_rescue_clues(captivity: 'Captivity') -> 'None' - Delete a captivity's rescue clues (and their placements) when it resolves (#931).`
 - `clue_target_kind_allowed(account: 'object', target_kind: 'str') -> 'bool' - The clue authoring policy (#3432) as one callable (#3566).`
-- `create_accusation_counter_clue(secret: 'Secret', *, area: 'Area', difficulty: 'int') -> 'Clue' - Plant the investigable trail an accusation leaves behind (#1825). Idempotent.`
+- `create_accusation_counter_clue(secret: 'Secret', *, area: 'Area', level: 'int') -> 'Clue' - Plant the investigable trail an accusation leaves behind (#1825). Idempotent.`
 - `find_clue(roster_entry: 'RosterEntry', clue: 'Clue') -> 'CharacterClue' - A character finds a clue: hold it, and resolve it on the spot if AUTOMATIC (#4331).`
 - `grant_clue_mission(template: 'MissionTemplate', roster_entry: 'RosterEntry', *, message: 'str | None' = None, ooc_note: 'str' = '') -> 'None' - Hand ``template`` to one character as a clue's payoff (#3429, #4327).`
 - `grant_clue_target(clue: 'Clue', roster_entry: 'RosterEntry') -> 'None' - AUTOMATIC resolution — grant a clue's target to the character on the spot.`
@@ -3051,11 +3051,11 @@
 - `accumulate_threat(encounter: 'CombatEncounter', opponent: 'CombatOpponent', participant: 'CombatParticipant', amount: 'int') -> 'None' - Increment the threat value for an (opponent, participant) pairing (#2020).`
 - `acknowledge_encounter_risk(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet') -> 'EncounterRiskAcknowledgement' - Idempotently record that a character acknowledged the encounter's risk (#777).`
 - `active_combat_engagement_for(character: 'ObjectDB') -> 'CharacterEngagement | None' - The character's live COMBAT ``CharacterEngagement`` (``source`` is the encounter), or None.`
-- `add_opponent(encounter: 'CombatEncounter', *, name: 'str', tier: 'str', threat_pool: 'ThreatPool | None', max_health: 'int | None' = None, description: 'str' = '', soak_value: 'int | None' = None, probing_threshold: 'int | None' = None, swarm_count: 'int | None' = None, body_toughness: 'int | None' = None, bodies_per_attack: 'int | None' = None, barrier_strength: 'int | None' = None, auto_phases: 'bool' = True, persona: 'Persona | None' = None, existing_objectdb: 'ObjectDB | None' = None, acting_account: 'AccountDB | None' = None, position: 'Position | None' = None, level: 'int | None' = None) -> 'CombatOpponent' - Create a CombatOpponent. Three sources for the ObjectDB:`
+- `add_opponent(encounter: 'CombatEncounter', *, name: 'str', tier: 'str', threat_pool: 'ThreatPool | None', max_health: 'int | None' = None, description: 'str' = '', soak_value: 'int | None' = None, probing_threshold: 'int | None' = None, swarm_count: 'int | None' = None, body_toughness: 'int | None' = None, bodies_per_attack: 'int | None' = None, barrier_strength: 'int | None' = None, auto_phases: 'bool' = True, persona: 'Persona | None' = None, existing_objectdb: 'ObjectDB | None' = None, acting_account: 'AccountDB | None' = None, position: 'Position | None' = None, level: 'int | None' = None, creature_template: 'CreatureTemplate | None' = None, companion_archetype: 'CompanionArchetype | None' = None) -> 'CombatOpponent' - Create a CombatOpponent. Three sources for the ObjectDB:`
 - `add_participant(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', *, covenant_role: 'CovenantRole | None' = None) -> 'CombatParticipant' - Create a CombatParticipant linking a PC to an encounter.`
 - `advance_opponent(opponent: 'CombatOpponent', move_row: 'CombatOpponentMove | None', attack_rows: 'list[CombatOpponentAction] | None' = None, *, on_hop: 'HopHook | None' = None, profile: 'MovementProfile | None' = None) -> 'Position | None' - Run an opponent's ADVANCE plan in its resolution slot; returns where it moved, or None.`
-- `apply_damage_to_opponent(opponent: 'CombatOpponent', raw_damage: 'int', *, probes: 'bool' = True, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source_sheet: 'CharacterSheet | None' = None, skip_guardian_shield: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), skip_condition_interactions: 'bool' = False, flat: 'bool' = False, bypass_wards: 'bool' = False, ignores_toughness: 'bool' = False) -> 'OpponentDamageResult' - Apply damage to an NPC opponent that has already met its toughness.`
-- `apply_damage_to_participant(participant: 'CombatParticipant', damage: 'int', *, force_death: 'bool' = False, resistance_shift: 'int' = 0, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source: 'object | None' = None, source_sheet: 'CharacterSheet | None' = None, on_hit_pool: 'ConsequencePool | None' = None, delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), flat: 'bool' = False) -> 'ParticipantDamageResult' - Apply damage to a PC via their CharacterVitals.`
+- `apply_damage_to_opponent(opponent: 'CombatOpponent', raw_damage: 'int', *, probes: 'bool' = True, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source_sheet: 'CharacterSheet | None' = None, skip_guardian_shield: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), skip_condition_interactions: 'bool' = False, flat: 'bool' = False, bypass_wards: 'bool' = False, ignores_toughness: 'bool' = False, mitigation_ratio: 'Decimal' = Decimal('1')) -> 'OpponentDamageResult' - Apply damage to an NPC opponent that has already met its toughness.`
+- `apply_damage_to_participant(participant: 'CombatParticipant', damage: 'int', *, force_death: 'bool' = False, resistance_shift: 'int' = 0, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source: 'object | None' = None, source_sheet: 'CharacterSheet | None' = None, on_hit_pool: 'ConsequencePool | None' = None, delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), flat: 'bool' = False, mitigation_ratio: 'Decimal' = Decimal('1')) -> 'ParticipantDamageResult' - Apply damage to a PC via their CharacterVitals.`
 - `apply_interpose_outcome(pre_payload: 'DamagePreApplyPayload', result: 'ChallengeResolutionResult', *, interposer_sheet: 'CharacterSheet | None' = None) -> 'None' - Map a graded interpose resolution onto *pre_payload*.`
 - `apply_position_cover(character: 'Character', damage: 'int', damage_type: 'DamageType | None') -> 'int' - Subtract attack-cover from damage.`
 - `apply_rampart_interception(character_or_opponent: 'Character', damage: 'int', damage_type: 'DamageType | None', *, attacker_ref: 'object | None', delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False) -> 'int' - Intercept a strike against a rampart-covered position (#2209).`
@@ -3116,6 +3116,7 @@
 - `maybe_pause_encounter_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live CombatEncounter, if any, on disconnect (#1899).`
 - `maybe_resolve_on_ready(encounter: 'CombatEncounter') -> 'RoundResolutionResult | None' - Resolve the round early when every ACTIVE participant is ready (#2120).`
 - `minimum_break_bar_threshold() -> 'int' - Pacing floor for a boss's break-bar threshold (#2642, batch-3 F-7a).`
+- `own_opponent_level(*, sheet: 'CharacterSheet | None' = None, creature_template: 'CreatureTemplate | None' = None, companion_archetype: 'CompanionArchetype | None' = None) -> 'int | None' - The level the opponent brings with it, or None when it declares none (#5405).`
 - `perform_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None) -> world.checks.types.CheckResult - Main check resolution function.`
 - `plan_opponent_round(opponent: 'CombatOpponent', ctx: 'NpcRoundContext') -> 'list[CombatOpponentAction]' - Plan one opponent's round: its attack rows and its one move plan (#4607, #4609).`
 - `refit_targets(npc_action: 'CombatOpponentAction') -> 'bool' - Drop the stored targets this action's strike no longer reaches; False when none is left.`
@@ -3124,13 +3125,14 @@
 - `resolve_cast_position_params(participant: 'CombatParticipant', technique: 'Technique', position_params: 'dict[str, int]') -> 'dict[str, Position | None]' - Validate declared cast positions against the encounter's room + technique reach.`
 - `resolve_combat_technique(*, participant: 'CombatParticipant', action: 'CombatRoundAction', fatigue_category: 'str', cast_check: 'CastCheck', offense_check_fn: 'PerformCheckFn | None') -> 'CombatTechniqueResult' - Route a damage-path combat technique through use_technique.`
 - `resolve_npc_attack(opponent_action: 'CombatOpponentAction', participant: 'CombatParticipant', check_type: 'CheckType', *, perform_check_fn: 'PerformCheckFn | None' = None, interaction_factory: 'Callable[[], Interaction] | None' = None) -> 'DefenseResult' - Resolve one NPC attack against one PC via a defensive check.`
+- `resolve_opponent_level(encounter: 'CombatEncounter', *, persona: 'Persona | None' = None, existing_objectdb: 'ObjectDB | None' = None, creature_template: 'CreatureTemplate | None' = None, companion_archetype: 'CompanionArchetype | None' = None) -> 'int' - The level an opponent added with a blank level takes (#5405).`
 - `resolve_round(encounter: 'CombatEncounter', *, defense_check_fn: 'PerformCheckFn | None' = None, defense_check_type: 'CheckType | None' = None, offense_check_fn: 'PerformCheckFn | None' = None) -> 'RoundResolutionResult' - Orchestrate a full combat round: detect combos -> resolve -> consequences.`
 - `revert_combo_upgrade(action: 'CombatRoundAction') -> 'None' - Remove a combo upgrade from a round action, reverting to normal.`
 - `roll_sustained_absorption_budget(participant: 'CombatParticipant', *, level: 'int | None' = None) -> 'tuple[int, CheckOutcome | None]' - Roll Concentration once to size a held commitment's pool of damage (#2705, #5424).`
 - `scan_round_combos(encounter: 'CombatEncounter', round_number: 'int') -> 'list[RoundCombo]' - List every combo taking shape in this round's declared actions (#3553).`
 - `select_npc_actions(encounter: 'CombatEncounter') -> 'list[CombatOpponentAction]' - Select and create NPC actions for the current round.`
 - `settle_wound_triggers(participant: 'CombatParticipant', result: 'ParticipantDamageResult') -> 'None' - Roll the wound triggers a knockout-band hit held back, once its knockout check landed.`
-- `spawn_from_creature_template(encounter: 'CombatEncounter', template: 'CreatureTemplate', *, position: 'Position | None' = None, acting_account: 'AccountDB | None' = None, line: 'OpponentLine | None' = None) -> 'CombatOpponent' - Spawn a CombatOpponent from a CreatureTemplate bestiary entry (#2016).`
+- `spawn_from_creature_template(encounter: 'CombatEncounter', template: 'CreatureTemplate', *, position: 'Position | None' = None, acting_account: 'AccountDB | None' = None, line: 'OpponentLine | None' = None, level: 'int | None' = None) -> 'CombatOpponent' - Spawn a CombatOpponent from a CreatureTemplate bestiary entry (#2016).`
 - `strike_weapon_options(character: 'Character') -> 'list[StrikeWeapon]' - What ``character`` can Strike with: each equipped weapon, then bare hands.`
 - `swarm_attack_count(swarm_count: 'int', bodies_per_attack: 'int', active_pc_count: 'int') -> 'int' - Attacks a swarm makes this round — scales with remaining bodies (#875).`
 - `swarm_kills(raw_damage: 'int', body_toughness: 'int') -> 'int' - Bodies a single landing attack clears from a swarm (#875).`
@@ -3656,7 +3658,7 @@
 - `place_cast_scope(caster_id: int, affinity_id: int | None, exempt_condition_ids: frozenset[int]) -> collections.abc.Iterator[None] - Let the caster's place condition modifiers reach the checks rolled inside (#3771).`
 - `place_condition_penalty(sheet: 'CharacterSheet | None', check_type: world.checks.models.CheckType) -> int - What the caster's place condition adds to this cast's roll of ``check_type`` (#3771).`
 - `place_test_for(character: 'ObjectDB', condition_id: int) -> 'PlaceTest | None' - The test the place ``character`` stands in puts to them for one place condition.`
-- `priced_percent_severity(*, eff_intensity: int, target: 'ObjectDB') -> int - Apply-time percent severity for the bounded team-damage-percent lane (#2643).`
+- `priced_percent_severity(*, effective_power: int, target: 'ObjectDB') -> int - Apply-time percent severity for the bounded team-damage-percent lane (#2643).`
 - `process_action_tick(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process on-action damage for conditions (when target takes an action).`
 - `process_break_free_tick() -> list[world.conditions.types.BreakFreeResult] - Process periodic break-free attempts for NPC targets (#2706).`
 - `process_damage_interactions(target: 'ObjectDB', damage_type: world.conditions.models.DamageType) -> world.conditions.types.DamageInteractionResult - Process condition interactions when target takes damage.`
@@ -4581,8 +4583,10 @@
 - `get_fatigue_zone_readonly(character_sheet: 'CharacterSheet', category: 'str') -> 'str' - Read a zone without materializing the default fatigue pool.`
 - `get_full_status(character_sheet: 'CharacterSheet', *, pool: 'FatiguePool | None') -> 'dict' - Get fatigue status for all three categories in one pass.`
 - `get_or_create_fatigue_pool(character_sheet: 'CharacterSheet') -> 'FatiguePool' - Get or create a FatiguePool for a character sheet.`
+- `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
 - `lever_total(sheet: 'CharacterSheet', category_name: 'str', target_name: 'str') -> 'int' - The character's total on one lever target, 0 when the target is not authored.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
+- `normal_plus_tenths(tenths: 'int', level: 'int', tables: 'DifficultyTables | None' = None) -> 'int' - Normal at ``level``, moved by ``tenths`` of a level's width there (#5405).`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `recover_fatigue(character_sheet: 'CharacterSheet', category: 'str', amount: 'int') -> 'int' - Reduce one fatigue pool by up to *amount*, floored at zero (#2852).`
 - `reset_fatigue(character_sheet: 'CharacterSheet') -> 'None' - Reset all fatigue pools to 0.`
@@ -5035,6 +5039,7 @@
 - `archive_table(table: 'GMTable') -> 'None' - Mark a table archived. Sets archived_at timestamp.`
 - `award_gm_story_reward(*, gm_profile: 'GMProfile', players_served: 'int', per_player_xp: 'int', event_cap: 'int', description: 'str') -> 'XPTransaction | None' - Award GM Story Reward XP to ``gm_profile.account`` (#2123).`
 - `cap_for_profile(profile: 'GMProfile') -> 'GMLevelCap | None' - The ``GMLevelCap`` row for ``profile.level``, or None when unseeded.`
+- `check_level_refusal(user, level: 'int | None') -> 'str | None' - Why ``user`` may not set ``level``, or None when they may (#5405).`
 - `claim_invite(invite: 'GMRosterInvite', account: 'AccountDB') -> 'RosterApplication' - Mark an invite claimed and create (or reuse) a RosterApplication.`
 - `create_invite(gm: 'GMProfile', roster_entry: 'RosterEntry', is_public: 'bool' = False, invited_email: 'str' = '', expires_at: 'datetime | None' = None) -> 'GMRosterInvite' - Create a GMRosterInvite. Callers must validate GM oversight.`
 - `create_table(gm: 'GMProfile', name: 'str', description: 'str' = '') -> 'GMTable' - Create a new GM table owned by the given GM.`
@@ -5045,6 +5050,7 @@
 - `gm_attention(account: 'AccountDB') -> 'GMAttention' - Count everything waiting on ``account`` as a GM (#4188).`
 - `gm_evidence_summary(profile: 'GMProfile') -> 'GMEvidenceSummary' - Aggregate a GM's track record for staff reviewing a level change.`
 - `gm_level_index(level: str) -> int - Return ``level``'s position in ``GM_LEVEL_ORDER`` (STARTING=0 .. SENIOR=4).`
+- `gm_max_check_level(user) -> 'int' - Highest check level a non-staff GM may set: their GMLevelCap.max_check_level.`
 - `gm_max_risk(user) -> 'str' - RenownRisk ceiling for a non-staff author: their GMLevelCap.max_beat_risk.`
 - `gm_may_review_for_persona(gm_profile: 'GMProfile', persona: 'Persona') -> 'bool' - The review-pool rule (#2631 ruling): staff, or a GM with table access.`
 - `has_build_warrant(account: 'AccountDB | None', *, area: 'Area', level: 'int') -> 'bool' - Whether ``account`` may build-author at ``level`` within ``area``'s subtree.`
@@ -6179,7 +6185,8 @@
 
 ### Service Functions
 - `ap_regen_multiplier_pct(level: 'int') -> 'int' - The AP-regen percentage adjustment for a comfort level (#1514) — 0 at neutral (5).`
-- `area_order_difficulty(area: 'Area | None') -> 'int' - Check difficulty implied by an area's order versus crime (#696 items 1 and 8).`
+- `area_order_difficulty(area: 'Area | None', level: 'int', tables: 'DifficultyTables | None' = None) -> 'int' - Check difficulty at ``level`` implied by an area's order versus crime (#696 items 1 and 8).`
+- `area_order_pressure(area: 'Area | None') -> 'int' - An area's CRIME total minus its ORDER total (#696 items 1 and 8); 0 for no area.`
 - `area_stat_total(area: 'Area | None', stat_key: 'str') -> 'int' - Summed area-level modifier rows for *stat_key* on *area* + ancestors (#2862).`
 - `assign_room_tenant(*, persona: 'Persona', room: 'DefaultObject', tenant_persona: 'Persona', kind: 'str' = LocationRole.TENANT, ends_at: 'datetime | None' = None, notes: 'str' = '') -> 'LocationTenancy' - The player seam over ``grant_tenancy`` (#670, ladder #3902).`
 - `can_grant(persona: 'Persona | None', room: 'DefaultObject', kind: 'str') -> 'bool' - Whether ``persona`` may hand out a grant of ``kind`` at ``room`` (#3902).`
@@ -11852,7 +11859,7 @@
 - `mark_room_rolled(character: 'ObjectDB') -> 'None' - Stamp the per-room anti-spam token: one sneak roll per room per visit.`
 - `refresh_room_state(character: 'ObjectDB') -> 'None' - Re-broadcast room_state at the character's location.`
 - `reroll_on_arrival(character: 'ObjectDB') -> 'bool' - Per-room re-roll as a sneaking character arrives somewhere new.`
-- `roll_sneak(character: 'ObjectDB') -> 'CheckResult' - One concealment roll — the SNEAK security oracle vs the base difficulty.`
+- `roll_sneak(character: 'ObjectDB') -> 'CheckResult' - One concealment roll — the SNEAK security oracle at Normal for the scene's level (#5405).`
 - `room_already_rolled(character: 'ObjectDB') -> 'bool' - Whether this room's one sneak roll has already happened this visit.`
 - `sneak_instance(character: 'ObjectDB') -> 'ConditionInstance | None' - The character's active sneak-sourced Concealed instance, or None.`
 - `start_sneaking(character: 'ObjectDB') -> 'bool' - Apply sneak-sourced concealment after a passed roll. Returns success.`
@@ -12322,6 +12329,8 @@
 - `assign_agent(task: 'OrgTask', npc_asset: 'NPCAsset', handler: 'Persona') -> 'TaskFulfillment' - Dispatch an owned, active agent on an OPEN task.`
 - `create_task(template: 'TaskTemplate', org: 'Organization', issued_by: 'Persona', *, target_room=None, target_org=None, target_domain=None, target_persona=None, target_crisis=None) -> 'OrgTask' - Create an OPEN task instance. Caller (view/action) gates leadership.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
+- `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
+- `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
 - `resolve_due_tasks() -> 'int' - Game-clock sweep: resolve every ASSIGNED task whose deadline has passed.`
 - `resolve_task(task: 'OrgTask') -> 'TaskFulfillment' - Resolve an ASSIGNED task now: agent check -> route payouts + risk pool.`
 - `resolve_task_for_mission(instance, route=None) -> 'None' - Terminal-completion seam (#2820 phase 5) — mirrors the crisis seam.`
@@ -12588,16 +12597,17 @@
 - `apply_clamped_chronic_damage(character_sheet: 'CharacterSheet', amount: 'int') -> 'int' - Reduce health by ``amount`` but never to/below the knockout floor, never increasing it.`
 - `apply_pending_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Apply a deferred certain death once nothing defers it any more (#4098). True = died.`
 - `attempt_wake(character_sheet: 'CharacterSheet | None', *, in_combat_tick: 'bool' = False, destination_room: 'ObjectDB | None' = None) -> 'WakeResult' - Attempt to wake from Unconscious: one Endurance check per round.`
-- `calculate_death_difficulty(*, health_pct: 'float') -> 'int' - Scale death check difficulty by depth of negative health.`
-- `calculate_knockout_difficulty(*, health_pct: 'float') -> 'int' - Scale knockout check difficulty by how far below 20% health.`
-- `calculate_wake_difficulty(*, health_pct: 'float', rounds_elapsed: 'int') -> 'int' - Difficulty of the per-round wake check.`
-- `calculate_wound_difficulty(*, damage: 'int', max_health: 'int') -> 'int' - Scale wound check difficulty by how far damage exceeds 50% threshold.`
+- `calculate_death_difficulty(*, health_pct: 'float', level: 'int') -> 'int' - Scale death check difficulty by depth of negative health.`
+- `calculate_knockout_difficulty(*, health_pct: 'float', level: 'int') -> 'int' - Scale knockout check difficulty by how far below 20% health.`
+- `calculate_wake_difficulty(*, health_pct: 'float', rounds_elapsed: 'int', level: 'int') -> 'int' - Difficulty of the per-round wake check.`
+- `calculate_wound_difficulty(*, damage: 'int', max_health: 'int', level: 'int') -> 'int' - Scale wound check difficulty by how far damage exceeds 50% threshold.`
 - `can_act(character_sheet: 'CharacterSheet | None') -> 'bool' - Coarse 'can engage at all' gate: not dead AND has awareness.`
 - `clear_pending_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Cancel a pending certain death without applying it (#4098 owner ruling).`
 - `collect_check_modifiers(character_sheet: 'CharacterSheet', check_type: 'CheckType', *, scene: 'Scene | None' = None, extra_contributions: list[world.checks.types.ModifierContribution] | None = None, skip_fashion: bool = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None, item_modifiers: 'Sequence[ItemCheckModifier] | None' = None, tapers: 'Mapping[str, TaperRule] | None' = None) -> world.checks.types.ModifierBreakdown - Aggregate all modifier contributions for a check into a ModifierBreakdown.`
 - `conscious_bystander_present(room: 'ObjectDB | None', *, subject_id: 'int', exclude_ids: 'frozenset[int]' = frozenset()) -> 'bool' - True if anyone but ``subject_id`` present in ``room`` is conscious (can_act).`
 - `covenant_role_health(character: 'object', level: 'int') -> 'int' - Level-scaled covenant-role 'armor': sum of level * bonus_per_level over engaged`
-- `death_difficulty_points(difficulty_level: 'int | None', *, health_pct: 'float | None' = None) -> 'int' - The points a death check rolls against at ``difficulty_level`` (#5424).`
+- `death_check_level(character_sheet: 'CharacterSheet', difficulty_level: 'int | None') -> 'int' - The level a death check meets: ``difficulty_level``, else the vitals base (#5424, #5405).`
+- `death_difficulty_points(level: 'int', *, health_pct: 'float | None' = None) -> 'int' - The points a death check at ``level`` rolls against (#5424).`
 - `defer_or_apply_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Soulfray made this death certain (#4098 decision 9). True when deferred.`
 - `derive_base_max_health(character_sheet: 'CharacterSheet') -> 'int' - Derive base_max_health = class stage-rate sum + stamina term + covenant-role armor.`
 - `derive_character_status(character_sheet: 'CharacterSheet | None') -> 'str' - Derive a coarse, read-only life-status string for the wire/API.`
@@ -12610,6 +12620,7 @@
 - `is_dead(character_sheet: 'CharacterSheet | None') -> 'bool' - Return True if the character's mortality marker is DEAD.`
 - `is_retired(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the dead character has been released (retire fired, #2287).`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
+- `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
 - `loss_chance_percent(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', failure_pool: 'ConsequencePool | None') -> 'float | None' - The percent chance ``resolve_loss_check`` ends with the character lost (#5424).`
 - `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
 - `mend_wound(healer_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', wound_instance: 'ConditionInstance', amount: 'int', cap_fraction: 'Decimal | None' = None) -> 'int' - Raise a wounded target's health, double-bounded (#2644 — the attrition invariant).`

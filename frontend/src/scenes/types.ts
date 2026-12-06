@@ -177,6 +177,15 @@ export interface SceneDetail extends SceneListItem {
    */
   running_beat: { id: number; risk: string; clock_size: number } | null;
   /**
+   * The scene's own level (#5405). null when none is set, and for a viewer who may not set it:
+   * players see difficulty words, never numbers.
+   */
+  level?: number | null;
+  /** The running beat's level, used while `level` is null; only a viewer who may set it reads it. */
+  beat_level?: number | null;
+  /** True for staff and for a GM of the scene (#5405). Absent reads as false. */
+  viewer_can_set_level?: boolean;
+  /**
    * Player-visible declared risk tier for the scene-header badge (#3433).
    * Precedence: running_beat.risk -> the active combat encounter's
    * story_beat.risk -> the scene's PENDING DecisiveCheckMarker's beat risk ->

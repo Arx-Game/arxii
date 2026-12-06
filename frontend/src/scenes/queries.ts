@@ -68,12 +68,19 @@ export async function startScene(location: number, name?: string) {
   return res.json();
 }
 
-export async function updateScene(id: string, data: { name?: string; description?: string }) {
+export interface SceneChanges {
+  name?: string;
+  description?: string;
+  /** The level the scene's untargeted checks are measured from (#5405); null clears it. */
+  level?: number | null;
+}
+
+export async function updateScene(id: string, data: SceneChanges) {
   const res = await apiFetch(`/api/scenes/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to update scene');
+  if (!res.ok) await throwApiError(res, 'Failed to update scene');
   return res.json();
 }
 

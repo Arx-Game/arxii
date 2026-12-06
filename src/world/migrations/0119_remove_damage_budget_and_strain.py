@@ -32,7 +32,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0108_default_damage_sizes"),
+        ("arxii", "0118_default_damage_sizes"),
     ]
 
     operations = [

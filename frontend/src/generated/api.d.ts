@@ -6924,6 +6924,11 @@ export interface paths {
      *
      *     Query params:
      *         tier: An ``OpponentTier`` value (required).
+     *         persona_id: A named NPC the opponent would be (#5405). Ignored unless this
+     *             GM may place them.
+     *         creature_template_id: The bestiary creature it would be spawned from.
+     *
+     *     ``blank_level`` is the level the opponent takes if the level is left blank.
      *
      *     Returns:
      *         200 with block fields + ``stakes_ok`` + ``stakes_message`` (never 400
@@ -32858,7 +32863,7 @@ export interface components {
     };
     /** @description A called check as each named roller will see it (``gm_words.CheckCallPreview``). */
     CheckCallPreview: {
-      story_level: number | null;
+      story_level: number;
       rollers: components['schemas']['CheckCallPreviewRoller'][];
     };
     /** @description One roller of a called check: their level and the word and gap they will see. */
@@ -32876,7 +32881,7 @@ export interface components {
      *     the generic REGISTRY action-dispatch endpoint (``answer_check_call``/
      *     ``decline_check_call``) rather than a DRF action here. ``check_card`` is the called
      *     check as the target's own character will roll it: the GM's word measured from the
-     *     scene's story level, or from the character's own level when the story has none.
+     *     scene's level.
      */
     CheckCallTarget: {
       readonly id: number;
@@ -37041,8 +37046,8 @@ export interface components {
     /**
      * @description The requesting GM's own profile: operational fields are writable (#3478).
      *
-     *     ``max_beat_risk`` and ``allow_custom_stakes`` surface the caller's own
-     *     GMLevelCap (#3562) so the beat-authoring form can build its risk/stakes
+     *     ``max_beat_risk``, ``allow_custom_stakes`` and ``max_check_level`` surface the
+     *     caller's own GMLevelCap (#3562, #5405) so the beat-authoring form can build its
      *     options from the same ceiling the API enforces, instead of a client-side
      *     guess. Staff get the top of each scale regardless of any cap row.
      */
@@ -37058,6 +37063,8 @@ export interface components {
       readonly max_beat_risk: string;
       /** @description Whether this GM may author custom (template=null) stakes: True for staff. */
       readonly allow_custom_stakes: boolean;
+      /** @description Highest check level: the top of the scale for staff, else the caller's GMLevelCap. */
+      readonly max_check_level: number;
     };
     /** @description One queue row (#4101). Read-only; resolution goes through actions. */
     GMPrompt: {
@@ -40739,7 +40746,8 @@ export interface components {
      *     existing rows by id (add/edit/delete), same pattern as
      *     ``BeatSerializer.opponent_lines`` (stories/serializers.py:1011-1300).
      *     ``opposition_sheet``/``opposition_check_type`` (#3568) are CONTEST-only:
-     *     the authored opposition whose passive level term adds to the difficulty.
+     *     the authored opposition whose passive rating is the difficulty.
+     *     ``difficulty_word`` is read at the mission's level for an AUTHORED CHECK (#5405).
      */
     MissionOption: {
       readonly id: number;
@@ -40771,6 +40779,8 @@ export interface components {
       /** @description AUTHORED+CHECK: the check resolved by this option. */
       authored_check_type?: number | null;
       authored_base_risk?: number;
+      /** Difficulty */
+      difficulty_word?: components['schemas']['DifficultyChoiceEnum'];
       /** @description Short option-row label shown in the choice list (CharField/200). Keep terse; the longer 'what happens at this node' narration belongs in MissionNode.flavor_text. */
       authored_ic_framing?: string;
       /** @description Phase-D copy service sets True (inherited copy reads as 'rewrite me'); the Phase-D edit service clears it on save. Surfaces in the Studio's 'N flavor fields are still flagged as un-rewritten copy' counter (design §10). NOT cleared automatically at the model layer — service responsibility. */
@@ -40872,7 +40882,8 @@ export interface components {
      *     existing rows by id (add/edit/delete), same pattern as
      *     ``BeatSerializer.opponent_lines`` (stories/serializers.py:1011-1300).
      *     ``opposition_sheet``/``opposition_check_type`` (#3568) are CONTEST-only:
-     *     the authored opposition whose passive level term adds to the difficulty.
+     *     the authored opposition whose passive rating is the difficulty.
+     *     ``difficulty_word`` is read at the mission's level for an AUTHORED CHECK (#5405).
      */
     MissionOptionRequest: {
       node: number;
@@ -40903,6 +40914,8 @@ export interface components {
       /** @description AUTHORED+CHECK: the check resolved by this option. */
       authored_check_type?: number | null;
       authored_base_risk?: number;
+      /** Difficulty */
+      difficulty_word?: components['schemas']['DifficultyChoiceEnum'];
       /** @description Short option-row label shown in the choice list (CharField/200). Keep terse; the longer 'what happens at this node' narration belongs in MissionNode.flavor_text. */
       authored_ic_framing?: string;
       /** @description Phase-D copy service sets True (inherited copy reads as 'rewrite me'); the Phase-D edit service clears it on save. Surfaces in the Studio's 'N flavor fields are still flagged as un-rewritten copy' counter (design §10). NOT cleared automatically at the model layer — service responsibility. */
@@ -42450,11 +42463,9 @@ export interface components {
      *     Soak value and probing threshold are GM-only — players discover
      *     these through gameplay (probing attacks, combo availability).
      *
-     *     ``level`` (#2707) is the opposite: a plain model field, deliberately
-     *     PUBLIC and ungated. Threat assessment is the point -- players are meant
-     *     to be able to look at an opponent and gauge whether they're punching up
-     *     or down, so unlike soak_value/probing_threshold this is not wrapped in a
-     *     SerializerMethodField behind ``_is_gm_or_staff``.
+     *     ``level`` (#2707) is GM-only on the same gate (#5405): it can carry a named
+     *     NPC's own level or a scene level players are not shown, and players see
+     *     words, never numbers.
      *
      *     Boss/morale readouts (phase count, damage multiplier, break bar, morale)
      *     are GM-only on the same gate (#3552); ``is_enraged`` and ``is_wall_broken``
@@ -42467,8 +42478,7 @@ export interface components {
       name: string;
       description?: string;
       tier: components['schemas']['Tier756Enum'];
-      /** @description Power level on the same 1-30 scale as CharacterClassLevel (#2707). A SEPARATE axis from tier: a level 3 boss and a level 20 mook are both coherent. Opposes a PC's checks through world.checks.services.level_opposition, and is public in the opponent payload so a threat readout can be built on it. Auto-scaled spawns default to the encounter's average party level; a GM setting it deliberately low is how a soloable or upset-victory boss is authored. */
-      level?: number;
+      readonly level: number | null;
       health: number;
       max_health: number;
       /** @description Soak value — GM/staff only. */
@@ -42533,7 +42543,7 @@ export interface components {
      * @description Read-only response serializer for the opponent-defaults preview endpoint.
      *
      *     Contains all ``OpponentStatBlock`` scalar fields + ``phases`` + the two
-     *     stakes-gate advisory fields.  Used only for ``@extend_schema`` so that
+     *     stakes-gate advisory fields + ``blank_level``.  Used only for ``@extend_schema`` so that
      *     drf-spectacular emits the correct component instead of inferring the
      *     viewset's default ``EncounterDetail`` schema.
      */
@@ -42548,6 +42558,8 @@ export interface components {
       phases: components['schemas']['PhaseSpec'][];
       stakes_ok: boolean;
       stakes_message: string;
+      /** @description The level the opponent takes if the level is left blank (#5405). */
+      blank_level: number;
     };
     /** @description A slain foe's offer to one character: which character presses Harvest. */
     OpponentHarvestOffer: {
@@ -42587,11 +42599,9 @@ export interface components {
      *     Soak value and probing threshold are GM-only — players discover
      *     these through gameplay (probing attacks, combo availability).
      *
-     *     ``level`` (#2707) is the opposite: a plain model field, deliberately
-     *     PUBLIC and ungated. Threat assessment is the point -- players are meant
-     *     to be able to look at an opponent and gauge whether they're punching up
-     *     or down, so unlike soak_value/probing_threshold this is not wrapped in a
-     *     SerializerMethodField behind ``_is_gm_or_staff``.
+     *     ``level`` (#2707) is GM-only on the same gate (#5405): it can carry a named
+     *     NPC's own level or a scene level players are not shown, and players see
+     *     words, never numbers.
      *
      *     Boss/morale readouts (phase count, damage multiplier, break bar, morale)
      *     are GM-only on the same gate (#3552); ``is_enraged`` and ``is_wall_broken``
@@ -42602,8 +42612,6 @@ export interface components {
       name: string;
       description?: string;
       tier: components['schemas']['Tier756Enum'];
-      /** @description Power level on the same 1-30 scale as CharacterClassLevel (#2707). A SEPARATE axis from tier: a level 3 boss and a level 20 mook are both coherent. Opposes a PC's checks through world.checks.services.level_opposition, and is public in the opponent payload so a threat readout can be built on it. Auto-scaled spawns default to the encounter's average party level; a GM setting it deliberately low is how a soloable or upset-victory boss is authored. */
-      level?: number;
       health: number;
       max_health: number;
       probing_current?: number;
@@ -47885,8 +47893,8 @@ export interface components {
     /**
      * @description The requesting GM's own profile: operational fields are writable (#3478).
      *
-     *     ``max_beat_risk`` and ``allow_custom_stakes`` surface the caller's own
-     *     GMLevelCap (#3562) so the beat-authoring form can build its risk/stakes
+     *     ``max_beat_risk``, ``allow_custom_stakes`` and ``max_check_level`` surface the
+     *     caller's own GMLevelCap (#3562, #5405) so the beat-authoring form can build its
      *     options from the same ceiling the API enforces, instead of a client-side
      *     guess. Staff get the top of each scale regardless of any cap row.
      */
@@ -48097,7 +48105,8 @@ export interface components {
      *     existing rows by id (add/edit/delete), same pattern as
      *     ``BeatSerializer.opponent_lines`` (stories/serializers.py:1011-1300).
      *     ``opposition_sheet``/``opposition_check_type`` (#3568) are CONTEST-only:
-     *     the authored opposition whose passive level term adds to the difficulty.
+     *     the authored opposition whose passive rating is the difficulty.
+     *     ``difficulty_word`` is read at the mission's level for an AUTHORED CHECK (#5405).
      */
     PatchedMissionOptionRequest: {
       node?: number;
@@ -48128,6 +48137,8 @@ export interface components {
       /** @description AUTHORED+CHECK: the check resolved by this option. */
       authored_check_type?: number | null;
       authored_base_risk?: number;
+      /** Difficulty */
+      difficulty_word?: components['schemas']['DifficultyChoiceEnum'];
       /** @description Short option-row label shown in the choice list (CharField/200). Keep terse; the longer 'what happens at this node' narration belongs in MissionNode.flavor_text. */
       authored_ic_framing?: string;
       /** @description Phase-D copy service sets True (inherited copy reads as 'rewrite me'); the Phase-D edit service clears it on save. Surfaces in the Studio's 'N flavor fields are still flagged as un-rewritten copy' counter (design §10). NOT cleared automatically at the model layer — service responsibility. */
@@ -48617,6 +48628,7 @@ export interface components {
        *     * `ephemeral` - Ephemeral
        */
       privacy_mode?: components['schemas']['PrivacyModeEnum'];
+      level?: number | null;
     };
     /** @description Serializer for consent antagonism-blacklist entries (#1698). */
     PatchedSocialConsentBlacklistRequest: {
@@ -49107,7 +49119,7 @@ export interface components {
       category?: components['schemas']['Category59dEnum'];
       /** @description Check both the handler (dispatch) and the agent (resolution) roll. */
       check_type?: number;
-      /** @description Target difficulty for both dispatch and resolution rolls. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description A level. 0 means no difficulty for the task roll. A briefing reads 0 as level 1. */
       check_difficulty_level?: number;
       /** @description Real time from assignment to resolution by the game clock. */
       duration?: string;
@@ -52888,6 +52900,15 @@ export interface components {
       readonly declared_risk: string | null;
       readonly clock: components['schemas']['SceneClock'] | null;
       readonly art_url: string | null;
+      level?: number | null;
+      /**
+       * @description The running beat's target level, used while the scene has none of its own (#5405).
+       *
+       *     A beat internal, so only a viewer who may set the level reads it.
+       */
+      readonly beat_level: number | null;
+      /** @description Staff, or an account that GMs this scene and holds a GM rank (#5405). */
+      readonly viewer_can_set_level: boolean;
     };
     /** @description Full scene representation with personas */
     SceneDetailRequest: {
@@ -52905,6 +52926,7 @@ export interface components {
        *     * `ephemeral` - Ephemeral
        */
       privacy_mode?: components['schemas']['PrivacyModeEnum'];
+      level?: number | null;
     };
     /**
      * @description Serializer for SceneEntryEndorsement create + read (Spec C Task 24).
@@ -55984,7 +56006,7 @@ export interface components {
       category?: components['schemas']['Category59dEnum'];
       /** @description Check both the handler (dispatch) and the agent (resolution) roll. */
       check_type: number;
-      /** @description Target difficulty for both dispatch and resolution rolls. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description A level. 0 means no difficulty for the task roll. A briefing reads 0 as level 1. */
       check_difficulty_level?: number;
       /** @description Real time from assignment to resolution by the game clock. */
       duration: string;
@@ -56015,7 +56037,7 @@ export interface components {
       category?: components['schemas']['Category59dEnum'];
       /** @description Check both the handler (dispatch) and the agent (resolution) roll. */
       check_type: number;
-      /** @description Target difficulty for both dispatch and resolution rolls. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description A level. 0 means no difficulty for the task roll. A briefing reads 0 as level 1. */
       check_difficulty_level?: number;
       /** @description Real time from assignment to resolution by the game clock. */
       duration: string;
@@ -67286,6 +67308,8 @@ export interface operations {
   combat_opponent_defaults_retrieve: {
     parameters: {
       query: {
+        creature_template_id?: number;
+        persona_id?: number;
         tier: string;
       };
       header?: never;

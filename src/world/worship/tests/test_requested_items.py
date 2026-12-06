@@ -20,6 +20,7 @@ from world.items.constants import KeepsakeSubject, MeaningSignalKind
 from world.items.factories import ItemFacetFactory, ItemInstanceFactory, KeepsakeFactory
 from world.items.models import ItemInstance
 from world.magic.factories import FacetFactory
+from world.traits.factories import ensure_level_ladder
 from world.worship.constants import InvocationPieceSource
 from world.worship.factories import RequestedItemFactory
 from world.worship.invocation_services import get_devotion_config, invocation_difficulty
@@ -299,6 +300,7 @@ class CarriedKeepsakeAndRelicTests(RequestedItemTestBase):
         return get_devotion_config()
 
     def test_a_carried_keepsake_of_the_being_eases_the_call(self) -> None:
+        ensure_level_ladder()
         item = self._held()
         KeepsakeFactory(
             item_instance=item,
@@ -313,9 +315,9 @@ class CarriedKeepsakeAndRelicTests(RequestedItemTestBase):
         self.assertEqual(piece.source, InvocationPieceSource.KEEPSAKE)
         # A keepsake of the being: 1 for the subject and 2 for the match, 3 an ease point each.
         self.assertEqual((piece.points, piece.ease), (3, 9))
-        base = invocation_difficulty(self.sheet, self.being, include_worn=False).points
-        eased = invocation_difficulty(self.sheet, self.being)
-        self.assertEqual(eased.points, max(base - 9, 15))
+        base = invocation_difficulty(self.sheet, self.being, level=1, include_worn=False).points
+        eased = invocation_difficulty(self.sheet, self.being, level=1)
+        self.assertEqual(eased.points, base - 9)
         self.assertTrue(any(e.label.startswith("What you wear or carry") for e in eased.eases))
 
     def test_a_keepsake_still_waiting_is_listed_but_eases_nothing(self) -> None:

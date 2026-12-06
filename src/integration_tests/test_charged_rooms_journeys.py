@@ -1407,8 +1407,9 @@ class TheSecondStage(_AbyssalPlace):
         seed_survivability_content()
         # The normal knockout roll fails too (demo screen 3), forced through its difficulty.
         vitals_config = get_vitals_consequence_config()
-        # Level 1 against one rank higher is a Failure on these charts.
-        vitals_config.knockout_base_difficulty_level = 1
+        # Level 1 against one rank higher is a Failure on these charts. 0 is the scene's own
+        # level, which is 1 with none declared (#5405).
+        vitals_config.knockout_base_difficulty_level = 0
         vitals_config.knockout_scaling_per_percent_tenths = 0
         vitals_config.save(
             update_fields=["knockout_base_difficulty_level", "knockout_scaling_per_percent_tenths"]

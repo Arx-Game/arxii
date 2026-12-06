@@ -1380,8 +1380,8 @@ def _build_clash_for_action(
     # Intensity floor — prevents trivial round-1 clashes. When floor is 0
     # (default — set to a real value by seed content), this is a no-op.
     if intensity_floor > 0:
-        eff_intensity = compute_intensity_for_clash(pc_action.participant, pc_action)
-        if eff_intensity < intensity_floor:
+        effective_intensity = compute_intensity_for_clash(pc_action.participant, pc_action)
+        if effective_intensity < intensity_floor:
             return None
 
     # Determine thresholds from authored attack strength. Use the technique's first damage

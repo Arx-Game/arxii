@@ -303,7 +303,7 @@ def _seed_criminal_mission(  # noqa: PLR0913
             "epilogue": "",
             "risk_tier": risk_tier,
             "level_band_min": 1,
-            "level_band_max": 15,
+            "level_band_max": 3,
             "base_weight": 1,
             "created_in_era": None,
             "arc_scope": ArcScope.GLOBAL,

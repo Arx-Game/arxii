@@ -131,15 +131,19 @@ def _grade(
     """The word of the chart read at the preview's rank gap, and that gap; blank, None for none."""
     if check_type is None:
         return "", None
-    difficulty = social_target_difficulty(
-        actor_sheet=None,
-        target_character=None,
-        check_type=check_type,
-        target_level=level,
-        drive_hits=hits,
-        resist_increment=level_opposition(check_type, level=level),
-        extra_bands=bands,
-    ).difficulty
+    difficulty = (
+        social_target_difficulty(
+            actor_sheet=None,
+            target_character=None,
+            check_type=check_type,
+            target_level=level,
+            drive_hits=hits,
+            resist_increment=level_opposition(check_type, level=level),
+            extra_bands=bands,
+        )
+        .floored()
+        .difficulty
+    )
     # A same-level character with ordinary skills: the level's strength, the one
     # level_opposition gives an opponent of that level (#5093).
     example_total = level_strength(level)

@@ -134,6 +134,7 @@ function makeOpponent(overrides: Partial<Opponent> = {}): Opponent {
     tier: 'elite',
     health: 5,
     max_health: 10,
+    level: null,
     soak_value: null,
     probing_threshold: null,
     current_phase: 1,

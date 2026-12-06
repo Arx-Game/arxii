@@ -2394,7 +2394,7 @@ class TreatmentTemplate(SharedMemoryModel):
         decimal_places=2,
         default=Decimal(0),
         help_text=(
-            "Multiplied by the caster's eff_intensity and added to the outcome-tier "
+            "Multiplied by the cast's power and added to the outcome-tier "
             "mend amount of the scene treat roll, before mend_wound()'s never-to-full cap "
             "is applied (0 = power has no effect, today's behavior). A heal a technique casts "
             "takes its amount from its level, not from this column (#5424)."

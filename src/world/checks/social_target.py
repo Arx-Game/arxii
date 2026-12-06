@@ -11,7 +11,7 @@ relationship-gated contributions.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from world.checks.constants import ModifierSourceKind
@@ -39,11 +39,19 @@ class DriveHit:
 
 @dataclass(frozen=True)
 class SocialDifficulty:
-    """Graded difficulty plus the actor-side contributions to pass as extra_contributions."""
+    """Graded difficulty plus the actor-side contributions to pass as extra_contributions.
+
+    ``difficulty`` can be below 0: an easy word at a low level is (#5405). A caller that
+    wants a floor applies it (``floored``).
+    """
 
     difficulty: int
     contributions: list[ModifierContribution] = field(default_factory=list)
     eased_bands: int = 0
+
+    def floored(self) -> SocialDifficulty:
+        """The same grade with the difficulty held at 0 or more."""
+        return replace(self, difficulty=max(0, self.difficulty))
 
 
 def social_target_difficulty(  # noqa: PLR0913
@@ -102,7 +110,7 @@ def social_target_difficulty(  # noqa: PLR0913
             relationship_gated_contributions(perceiver=perceiver_sheet, perceived=actor_sheet)
         )
     return SocialDifficulty(
-        difficulty=max(0, difficulty),
+        difficulty=difficulty,
         contributions=contributions,
         eased_bands=eased_bands,
     )

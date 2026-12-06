@@ -11,10 +11,13 @@ from actions.types import ActionResult, TargetType
 from world.clues.constants import SEARCH_CHECK_TYPE_NAME
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
     from world.checks.models import CheckType
+    from world.conditions.models import ConditionInstance
 
 # Placeholder cost magnitudes — tuned in a later author pass (#1143).
 _SEARCH_AP_COST = 1
@@ -23,6 +26,31 @@ _SEARCH_FATIGUE_COST = 1
 # PLACEHOLDER magnitude, tuned in a later author pass (matches the AP/fatigue
 # placeholders above) — points of detect difficulty per point of concealment severity.
 _CONCEALMENT_DETECT_DIFFICULTY_PER_SEVERITY = 10
+
+
+def _concealed_difficulty(
+    hider: ObjectDB,  # noqa: OBJECTDB_PARAM - any concealed body
+    concealments: Iterable[ConditionInstance],
+    search_check: CheckType,
+) -> int:
+    """The points one search roll must beat to find ``hider``: the larger of the two kinds.
+
+    A hider who sneaks counts as the obstacle on the search check (#5405). Any other
+    concealment (a magical one) counts its severity. The hider is undiscovered, so nothing
+    about the difficulty is shown.
+    """
+    from world.checks.services import compute_obstacle_rating  # noqa: PLC0415
+    from world.stealth.services import SNEAK_SOURCE  # noqa: PLC0415
+
+    instances = list(concealments)
+    others = [inst for inst in instances if inst.source_description != SNEAK_SOURCE]
+    difficulties = []
+    if others:
+        severity = max(inst.effective_severity for inst in others)
+        difficulties.append(severity * _CONCEALMENT_DETECT_DIFFICULTY_PER_SEVERITY)
+    if len(others) < len(instances):
+        difficulties.append(compute_obstacle_rating(hider, search_check))
+    return max(difficulties)
 
 
 @dataclass
@@ -111,11 +139,10 @@ class SearchAction(Action):
             concealments = active_concealments(candidate)
             if not concealments.exists():
                 continue
-            severity = max(inst.effective_severity for inst in concealments)
             result = perform_check(
                 actor,
                 search_check,
-                target_difficulty=severity * _CONCEALMENT_DETECT_DIFFICULTY_PER_SEVERITY,
+                target_difficulty=_concealed_difficulty(candidate, concealments, search_check),
             )
             if result.outcome is not None and result.outcome.success_level >= 0:
                 register_detection(actor_sheet, candidate)

@@ -345,7 +345,7 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
     *,
     technique: Technique,
     success_level: int,
-    eff_intensity: int,
+    effective_power: int,
     targets_by_kind: dict[str, list[ObjectDB]],  # noqa: OBJECTDB_PARAM
     source_character: ObjectDB,  # noqa: OBJECTDB_PARAM
     scene: Scene,
@@ -395,7 +395,7 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
             results = apply_technique_conditions(
                 technique=technique,
                 success_level=success_level,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 targets_by_kind=targets,
                 source_character=source_character,
                 applied_condition_rows=effect.cached_applied_conditions,
@@ -409,7 +409,7 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
             apply_technique_treatments(
                 technique=technique,
                 success_level=success_level,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 targets_by_kind=targets,
                 source_character=source_character,
                 scene=scene,
@@ -424,7 +424,7 @@ def apply_vow_effect_payloads(  # noqa: PLR0913 - the payload seams' own paramet
                 remove_technique_conditions(
                     technique=technique,
                     success_level=success_level,
-                    eff_intensity=eff_intensity,
+                    effective_power=effective_power,
                     targets_by_kind=targets,
                     source_character=source_character,
                     removed_condition_rows=firing.effect.cached_removed_conditions,

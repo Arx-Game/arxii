@@ -386,7 +386,8 @@ class Consequence(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         null=True,
         blank=True,
         help_text=(
-            "The level the death check at this consequence meets (#5424). Blank: the vitals base."
+            "The level the death check at this consequence meets (#5424). Blank: the vitals "
+            "base, counted above the scene's level."
         ),
     )
 

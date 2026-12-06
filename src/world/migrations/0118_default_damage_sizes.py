@@ -41,7 +41,7 @@ def default_damage_sizes(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0107_add_damage_size_columns"),
+        ("arxii", "0117_add_damage_size_columns"),
     ]
 
     operations = [

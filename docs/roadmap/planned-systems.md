@@ -237,7 +237,7 @@ Designed as a connected set (ADRs 0050–0057); most of it has now landed. See
     instance entrances with area inheritance (`spawn_instanced_room(anchor_room=,
     area=)`, the `instance_entrance` package, `MissionOption.instance_area`), and the
     steward's check setting a PC run's difficulty (`OrgTask.derived_difficulty` from
-    `area_order_difficulty` shifted per success level; the Quarry and Lumber camp
+    the task's level, the local order and the check's success levels, #5405; the Quarry and Lumber camp
     holding kinds with `HoldingMaterialSource` rows seed beside the Farmland). Left
     as seams: the garrison's combat contribution (`garrison_term` returns 0 until
     TehomCD's military side wires it) and every magnitude marked PLACEHOLDER.

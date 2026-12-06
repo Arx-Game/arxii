@@ -68,13 +68,13 @@ test('each roller row shows that roller own word and gap', () => {
   expect(rows[0]).toHaveTextContent('<Hard>(−1)');
   expect(rows[1]).toHaveTextContent('<Corin> · level 5');
   expect(rows[1]).toHaveTextContent('<Normal>(+1)');
-  expect(screen.getByText('Story level')).toBeInTheDocument();
+  expect(screen.getByText('Scene level')).toBeInTheDocument();
 });
 
-test('the story level row is absent when each roller is measured from their own level', () => {
-  preview = { ...preview!, story_level: null };
-  renderPicker();
+test('the scene level row is absent before a roller is picked', () => {
+  render(
+    <CheckCallPicker sceneId={3} checkTypeId={7} targetIds={[]} value="hard" onChange={vi.fn()} />
+  );
 
-  expect(screen.queryByText('Story level')).not.toBeInTheDocument();
-  expect(screen.getAllByTestId('check-call-roller')).toHaveLength(2);
+  expect(screen.queryByText('Scene level')).not.toBeInTheDocument();
 });

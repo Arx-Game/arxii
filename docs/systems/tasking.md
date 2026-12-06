@@ -41,17 +41,19 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
 
 - `create_task(template, org, issued_by, *, target_...)` — OPEN instance; caller
   gates leadership. Sets `OrgTask.derived_difficulty` once at issue (#696 gap 8):
-  the local order at the target's area (`locations.services.area_order_difficulty`,
-  CRIME minus ORDER shifting the NORMAL base; a room target reads its profile's
-  area, a domain target its domain's, every other target kind reads as quiet)
-  shifted by the steward's own check against the template's `check_type`,
-  `DIFFICULTY_STEP_PER_LEVEL` (constants.py, 5) per success level, easier on a
-  good roll, clamped to the authored bands. Only the number survives; the roll is
-  never stored. Every roll on the task then reads `task_difficulty(task)` (the
-  derived number, else the template's static `check_difficulty_level`): the handler's
+  the base is the template's `check_difficulty_level` (a level 0 template reads
+  as level 1), moved by the local order at the target's area
+  (`locations.services.area_order_pressure`, CRIME minus ORDER, a tenth of a level per
+  point; a room target reads its profile's area, a domain target its domain's, every other
+  target kind reads as quiet). The steward's own check against the template's
+  `check_type` is rolled against that base and then moves it by
+  `BRIEFING_TENTHS_PER_SUCCESS` (constants.py, 6) tenths of a level per success level,
+  easier on a good roll. No difficulty word bounds the result (#5405). Only the number
+  survives; the roll is never stored. Every roll on the task then reads `task_difficulty(task)` (the
+  derived number, else the points of the template's static `check_difficulty_level`): the handler's
   dispatch check, the agent's resolution check, and a PC pickup's AUTHORED CHECKs
   (`missions.services.resolution._authored_check_difficulty`, replacing the
-  mission template's `risk_tier` for that run).
+  option's difficulty word at the mission's level for that run).
 - `assign_agent(task, npc_asset, handler)` — validates OPEN task, ACTIVE asset,
   handler owns the asset (phase 1; org-owned rows arrive phase 2), handler is an
   active org member. Rolls the handler's **dispatch check**
@@ -102,7 +104,8 @@ missing/mismatched target, never an exception:
   refuses PCs (tenure check) — PC recruitment stays consensual RP.
 - `incriminate_level` — the residue rule: sloppy-tier routes mint a
   GM-provenance (TRUE) `Secret` about the **handler** plus an investigable
-  counter-clue trail in the hubs of the target room's own area (#4085). Never confessed
+  counter-clue trail in the hubs of the target room's own area (#4085), as hard to find as
+  the handler's level (#5405). Never confessed
   in the report. The residue secret names the job's target as its victim (#4448): an
   organization target, a domain target's owning organization, or a person target (never the
   issuing organization itself). On the secret's first exposure the victim organization's
@@ -199,12 +202,17 @@ in the command.
   room's **mechanical residue only** — prose is structurally invisible
   (the surveillance-tenet invariant, ADR-0175). Threshold crossings bank a
   `ListenerHarvest` keyed to a real scene-anchored Secret when one exists.
+  The sweep's tradecraft roll is Normal at the post's own
+  `check_difficulty_level`, else at level 1: the sweep has no scene (#5405).
 - **Collection is physical**: `collect_harvest` requires the handler's body
   in the room (`POST /api/tasking/posts/{id}/collect/`); a real catch mints
   an AUTOMATIC clue targeting the caught secret (→ SecretKnowledge). The
   visit is the exposure surface.
 
 ## Counterplay (phase 4, `counterplay_services.py`)
+
+Suppress, flip and detect each roll Normal at the post's own `check_difficulty_level`, else at
+the level of the actor's scene (#5405).
 
 - **suppress** (Intimidation roll): meter silently freezes for two weeks —
   indistinguishable from bad luck on the board.

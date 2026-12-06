@@ -18,7 +18,7 @@ from world.distinctions.factories import DistinctionEffectFactory, DistinctionFa
 from world.game_clock.week_services import get_current_game_week
 from world.mechanics.constants import FAVOR_EARNING_CATEGORY_NAME, FAVOR_INVOCATION_CATEGORY_NAME
 from world.mechanics.models import ModifierTarget
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.worship.admin import invocation_difficulty_rows
 from world.worship.constants import FavorAwardKind
 from world.worship.factories import (
@@ -56,6 +56,7 @@ class DevotionConfigAdminTests(TestCase):
         )
 
     def test_change_form_shows_terms_awards_and_context(self) -> None:
+        ensure_level_ladder()
         config = DevotionConfigFactory()
         FavorOutcomeAwardFactory(
             config=config, kind=FavorAwardKind.INVOCATION, outcome_tier=self.success, amount=10
@@ -68,12 +69,12 @@ class DevotionConfigAdminTests(TestCase):
 
         for text in (
             "Invocation check",
-            "Daunting (75 points)",
+            "Daunting (42 points)",  # at level 1
             "Favor ease low threshold",
             "Invocations per week",
             "Earning rate",
             "Favor outcome awards: one table, eight kinds",
-            "Resulting invocation difficulty",
+            "the +15 modifier is an example), at level 1",
             "Invocations last week",
         ):
             self.assertIn(text, body, text)
@@ -85,10 +86,12 @@ class DevotionConfigAdminTests(TestCase):
 
         for rank, points in ((0, 0), (1, 25), (2, 50), (3, 75)):
             CheckRankFactory(rank=rank, min_points=points, name=f"Rank {rank}")
-        # Reference roller 48 (rank 1). At the example settings the four example characters
-        # roll at 15 (niche: rank 0, gap +1), 45 (rank 1, gap 0) and 75 (rank 3, gap -2).
+        # The words are read at level 1, rank 1 on this ladder, so Daunting is four ranks up
+        # at 100. Reference roller 48 (rank 1). At the example settings the example
+        # characters roll at 40 (niche: rank 1, gap 0), 70 (rank 2, gap -1) and 100
+        # (rank 4, gap -3).
         botch = CheckOutcomeFactory(name="Critical Failure", success_level=-2)
-        for gap, failure_to, with_botch in ((1, 20, False), (0, 40, False), (-2, 90, True)):
+        for gap, failure_to, with_botch in ((0, 20, False), (-1, 40, False), (-3, 90, True)):
             chart = ResultChartFactory(rank_difference=gap)
             first = 1
             if with_botch:
@@ -122,9 +125,10 @@ class DevotionConfigAdminTests(TestCase):
         self.assertIn("(Devotion config, 30)", body)
         # Each row states the inputs behind its numbers.
         self.assertIn(
-            "favor 65 (ease 30), favor invocation modifier +30, Trivial 15, botch immune", body
+            "favor 65 (ease 30), favor invocation modifier +30, Hard 40, botch immune", body
         )
-        self.assertIn("favor 20 (ease 0), favor invocation modifier +0, Daunting 75", body)
+        self.assertIn("favor 20 (ease 0), favor invocation modifier +0, Daunting 100", body)
+        self.assertIn("Odds by example character, at level 1", body)
         # Faith niche: the chart's Failure 20 and Success 80, no backfire.
         self.assertIn("<td>0%</td><td>20%</td><td>0%</td><td>80%</td><td>0%</td>", body)
         # High favor, no niche: Failure 40, Success 60.
@@ -207,10 +211,10 @@ class DevotionConfigAdminTests(TestCase):
 
         for rank, points in ((0, 0), (1, 25), (2, 50), (3, 75)):
             CheckRankFactory(rank=rank, min_points=points, name=f"Rank {rank}")
-        # Reference roller 48 (rank 1). Daunting 75 is rank 3, eased 10 a point: 65 and 55
-        # are rank 2 (gap -1), 45 and 35 rank 1 (gap 0), 25 rank 1, then the 15 floor
-        # rank 0 (gap +1).
-        for gap, success_width in ((-1, 20), (0, 50), (1, 80)):
+        # Reference roller 48 (rank 1). Daunting at level 1 is 100 on this ladder, eased 10
+        # a point: 90 and 80 are rank 3 (gap -2), 70, 60 and 50 rank 2 (gap -1), and from
+        # 40 down rank 1 or lower (gap 0, or the nearest authored chart, which is 0).
+        for gap, success_width in ((-2, 20), (-1, 50), (0, 80)):
             chart = ResultChartFactory(rank_difference=gap)
             ResultChartOutcome.objects.create(
                 chart=chart, min_roll=1, max_roll=100 - success_width, outcome=self.failure
@@ -299,14 +303,16 @@ class DevotionConfigAdminTests(TestCase):
         )
 
     def test_difficulty_table_follows_the_terms(self) -> None:
+        # Level 1 words: Trivial -32, Easy -16, Normal 0, Hard 26, Daunting 42.
+        ensure_level_ladder()
         config = DevotionConfigFactory()
         rows = invocation_difficulty_rows(config, chosen_ease=30)
         self.assertEqual(
             rows,
             [
-                ["1 to 29", "Daunting", "Hard", "Normal", "Easy"],
-                ["30 to 59", "Hard", "Normal", "Easy", "Trivial"],
-                ["60 or more", "Normal", "Easy", "Trivial", "Trivial"],
+                ["1 to 29", "Daunting", "Hard", "Normal", "Normal"],
+                ["30 to 59", "Hard", "Normal", "Normal", "Easy"],
+                ["60 or more", "Normal", "Normal", "Easy", "Trivial"],
             ],
         )
 

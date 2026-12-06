@@ -84,9 +84,10 @@ class LevelLadderTests(TestCase):
         self.assertAlmostEqual(position.share, 5 / 18)
 
     def test_a_total_below_the_whole_ladder_has_no_rank(self) -> None:
-        position = band_position(-3)
+        position = band_position(-40)
         self.assertIsNone(position.rank)
-        self.assertEqual(position.next_rank.rank, 0)
+        self.assertEqual(position.next_rank.rank, -4)
+        self.assertEqual(position.value, -4)
 
     def test_without_a_rank_zero_row_a_low_total_is_below_rank_one(self) -> None:
         CheckRank.objects.filter(rank=0).delete()
@@ -97,7 +98,7 @@ class LevelLadderTests(TestCase):
 
     def test_the_top_rank_has_no_next_rank(self) -> None:
         position = band_position(900)
-        self.assertEqual(position.rank.rank, 30)
+        self.assertEqual(position.rank.rank, 35)
         self.assertIsNone(position.next_rank)
 
     def test_get_rank_for_points_and_difference_read_the_same_ladder(self) -> None:

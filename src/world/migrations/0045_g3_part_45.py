@@ -297,7 +297,7 @@ class Migration(BatchedCreateModelMigration):
                     models.DecimalField(
                         decimal_places=2,
                         default=Decimal("0"),
-                        help_text="Multiplied by eff_intensity and added as extra_modifiers to the opposed cure check (0 = power has no effect on the roll, today's behavior).",
+                        help_text="Multiplied by the cast's power and added to the opposed cure check (0 = power has no effect on the roll, today's behavior).",
                         max_digits=5,
                     ),
                 ),

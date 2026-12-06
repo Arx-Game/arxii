@@ -634,7 +634,8 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
     tier modifier; covering allies add the catalog's Cover escape bonus each.
     """
 
-    BASE_DIFFICULTY_LEVEL = 5
+    # Levels above the strongest enemy (level 1), or above the scene's level 1 with none.
+    BASE_DIFFICULTY_LEVEL = 4
     BASE_DIFFICULTY = 50  # level 5's baseline: 18 + 8 x 4
     COVER_ESCAPE = 7
 

@@ -42,7 +42,6 @@ from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import collect_check_modifiers
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
-    RALLY_BASE_DIFFICULTY,
     ParticipantStatus,
     SurgeTriggerKind,
     TargetingMode,
@@ -662,7 +661,9 @@ class BeingRallied(_SurgeField):
         record = self.records(SurgeTriggerKind.RALLIED).get()
         self.assertEqual(record.participant, self.tomas_seat)
         self.assertEqual(record.subject_sheet, self.mira.sheet_data)
-        self.assertEqual(record.potency, RALLY_BASE_DIFFICULTY)
+        # Normal at level 1, as the fight's scene declares no level (#5405). Normal is one
+        # rank below level 1's own, and rank 0 starts at 0 points.
+        self.assertEqual(record.potency, 0)
         self.assertCauseReadOnlyBy(self.tomas, self.mira, "Mira rallies Tomas.")
         # The rallier is not the one surged, and is not shown the roll.
         self.assertEqual(self.intensity(self.mira), 0)

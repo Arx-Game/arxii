@@ -17,7 +17,10 @@ from world.combat.services.encounter.behavior_conditions import (
 
 
 def _spawn_reinforcements(encounter: CombatEncounter, phase: BossPhase) -> None:
-    """Spawn reinforcement adds on phase entry."""
+    """Spawn reinforcement adds on phase entry.
+
+    Each add takes its creature template's level, else the scene's (#5405).
+    """
     if phase.reinforcement_template_id is None or phase.reinforcement_count <= 0:
         return
     for _ in range(phase.reinforcement_count):
@@ -28,6 +31,7 @@ def _spawn_reinforcements(encounter: CombatEncounter, phase: BossPhase) -> None:
             threat_pool=phase.reinforcement_template.threat_pool,
             max_health=20,
             auto_phases=False,
+            creature_template=phase.reinforcement_template,
         )
 
 

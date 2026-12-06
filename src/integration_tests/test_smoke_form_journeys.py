@@ -259,7 +259,7 @@ class BaselineDefensesAreFree(_SmokeInTheCellar):
             ],
             technique=oath,
             success_level=1,
-            eff_intensity=1,
+            effective_power=1,
             targets_by_kind={},
             source_character=self.ysolde,
             scene=None,

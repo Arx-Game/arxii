@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
+from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -68,6 +70,7 @@ def spawn_opponent_lines(
     lines: Iterable[OpponentLine],
     *,
     acting_account: AccountDB | None = None,
+    default_level: int | None = None,
 ) -> list[dict[str, Any]]:
     """Spawn every authored opponent line onto ``encounter``; per-line log-and-continue.
 
@@ -76,12 +79,21 @@ def spawn_opponent_lines(
     result payloads. A line whose spawn fails (e.g. the encounter's scaling
     formula rejecting the template) is logged and skipped rather than
     aborting the whole roster - the mission-grant log-and-continue pattern.
+
+    ``default_level`` (#5405) is the level a line takes when neither its named
+    character nor its creature template has one (a mission's level), held at
+    ``MAX_CHALLENGE_LEVEL``. Left None, such a line takes the scene's level.
     """
     from world.areas.positioning.exceptions import PositionError  # noqa: PLC0415
-    from world.combat.services import spawn_from_creature_template  # noqa: PLC0415
+    from world.combat.services import (  # noqa: PLC0415
+        own_opponent_level,
+        spawn_from_creature_template,
+    )
     from world.standoffs.services.placement import line_persona  # noqa: PLC0415
 
     room = encounter.room
+    if default_level is not None:
+        default_level = min(default_level, MAX_CHALLENGE_LEVEL)
     outcomes: list[dict[str, Any]] = []
     for line in lines:
         position = None
@@ -91,7 +103,13 @@ def spawn_opponent_lines(
             if position is None:
                 note = f"position '{line.position_name}' not found; spawned without it"
         # A named NPC line stands one opponent: the NPC itself (#4373).
-        spawn_count = 1 if line_persona(line) is not None else line.count
+        persona = line_persona(line)
+        spawn_count = 1 if persona is not None else line.count
+        own_level = own_opponent_level(
+            sheet=persona.character_sheet if persona is not None else None,
+            creature_template=line.creature_template,
+        )
+        level = default_level if own_level is None else None
         for _index in range(spawn_count):
             try:
                 with transaction.atomic():
@@ -101,6 +119,7 @@ def spawn_opponent_lines(
                         position=position,
                         acting_account=acting_account,
                         line=line,
+                        level=level,
                     )
             except (ValueError, PositionError) as exc:
                 logger.warning(

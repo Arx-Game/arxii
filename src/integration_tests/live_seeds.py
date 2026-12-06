@@ -6454,3 +6454,449 @@ def seed_combat_levels_spec() -> CombatLevelsSeed:
         staff_account=LEVELS_SPEC_STAFF_ACCOUNT,
         password=LEVELS_SPEC_PASSWORD,
     )
+
+
+CHECK_LEVELS_GM = "check-levels-gm"
+CHECK_LEVELS_STAFF = "check-levels-staff"
+CHECK_LEVELS_PARTICIPANT = "check-levels-participant"
+CHECK_LEVELS_PLAYER_ONE = "check-levels-player-one"
+CHECK_LEVELS_PLAYER_SIX = "check-levels-player-six"
+CHECK_LEVELS_SCENE = "‹scene name›"
+CHECK_LEVELS_BEAT_SCENE = "‹scene running a story beat›"
+CHECK_LEVELS_GM_CHARACTER = "‹GM character›"
+CHECK_LEVELS_BEAT_GM_ROOM = "‹second room›"
+CHECK_LEVELS_NAMED_NPC = "‹named NPC›"
+CHECK_LEVELS_NAMED_NPC_LEVEL = 7
+CHECK_LEVELS_CREATURE = "‹creature with a level›"
+CHECK_LEVELS_BLANK_CREATURE = "‹creature›"
+CHECK_LEVELS_CREATURE_LEVEL = 2
+CHECK_LEVELS_CHECK = "‹check name›"
+CHECK_LEVELS_OPTION = "‹option label›"
+CHECK_LEVELS_MISSION = "‹mission name›"
+# With a level's own share, a stat of 9 gives a level 1 character level 1's strength, as the
+# level journeys (test_check_levels_journeys) set it up.
+CHECK_LEVELS_STAT_VALUE = 9
+CHECK_LEVELS_STRONG = 6
+
+
+@dataclass(frozen=True)
+class CheckLevelsSeed:
+    """What `frontend/e2e/evidence/check-levels-5405.spec.ts` reads back."""
+
+    gm_username: str
+    gm_password: str
+    staff_username: str
+    staff_password: str
+    participant_username: str
+    participant_password: str
+    participant_name: str
+    player_one_username: str
+    player_one_password: str
+    player_one_name: str
+    player_six_username: str
+    player_six_password: str
+    player_six_name: str
+    scene_id: int
+    beat_scene_id: int
+    encounter_id: int
+    check_type_id: int
+    threat_pool_name: str
+    named_npc_persona_id: int
+    named_npc_level: int
+    creature_name: str
+    creature_level: int
+    blank_creature_name: str
+    option_label: str
+    mission_name: str
+    mission_template_id: int
+    mission_node_id: int
+    mission_option_id: int
+    player_one_instance_id: int
+    player_six_instance_id: int
+    junior_cap_id: int
+    admin_creature_id: int
+    companion_archetype_id: int
+    vitals_config_id: int
+
+
+def _check_levels_player(  # noqa: PLR0913 - one character: who plays her, where and how strong
+    username: str,
+    name: str,
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - a factory character's room; no narrower model
+    *,
+    password: str,
+    level: int,
+    stat: object,
+) -> CharacterSheet:
+    """The character *name* of a player account, at class level *level* with the check's stat."""
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.classes.factories import CharacterClassLevelFactory  # noqa: PLC0415
+    from world.classes.models import CharacterClassLevel  # noqa: PLC0415
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+    from world.traits.models import CharacterTraitValue  # noqa: PLC0415
+
+    seed_test_account(username=username, email=f"{username}@example.com", password=password)
+    account = AccountDB.objects.get(username=username)
+    account.set_password(password)
+    account.save()
+    sheet = _attested_player(name, account, room)
+    if not CharacterClassLevel.objects.filter(character=sheet).exists():
+        CharacterClassLevelFactory(character=sheet, level=level, is_primary=True)
+    CharacterTraitValue.objects.update_or_create(
+        character=sheet, trait=stat, defaults={"value": CHECK_LEVELS_STAT_VALUE}
+    )
+    return sheet
+
+
+def _check_levels_beat(gm: AccountDB, label: str, **fields: object) -> object:
+    """The one beat of the story *label*, with *fields* written onto it."""
+    from world.stories.factories import (  # noqa: PLC0415
+        BeatFactory,
+        ChapterFactory,
+        EpisodeFactory,
+        StoryFactory,
+    )
+    from world.stories.models import Beat, Story  # noqa: PLC0415
+
+    story = Story.objects.filter(title=label).first() or StoryFactory(
+        title=label, description="‹story description›", owners=[gm]
+    )
+    story.owners.add(gm)
+    beat = Beat.objects.filter(episode__chapter__story=story).first()
+    if beat is None:
+        chapter = ChapterFactory(story=story, title="‹chapter›")
+        beat = BeatFactory(
+            episode=EpisodeFactory(chapter=chapter, title="‹episode›"),
+            internal_description="‹beat›",
+            player_hint="‹beat hint›",
+            player_resolution_text="‹beat resolution›",
+        )
+    for name, value in fields.items():
+        setattr(beat, name, value)
+    beat.save()
+    return beat
+
+
+def _check_levels_fresh_scene(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room a factory scene is attached to
+    name: str,
+    seats: tuple[tuple[AccountDB, bool, bool], ...],
+) -> Scene:
+    """A new active scene *name* in *room* with no level; earlier runs' scenes are closed."""
+    from django.utils import timezone  # noqa: PLC0415
+
+    from world.checks.models import CheckCall  # noqa: PLC0415
+    from world.combat.models import CombatEncounter  # noqa: PLC0415
+    from world.scenes.models import Scene  # noqa: PLC0415
+
+    for earlier in Scene.objects.filter(name=name):
+        CheckCall.objects.filter(scene=earlier).delete()
+        for encounter in CombatEncounter.objects.filter(scene=earlier, completed_at__isnull=True):
+            encounter.completed_at = timezone.now()
+            encounter.save(update_fields=["completed_at"])
+        earlier.is_active = False
+        earlier.name = f"{name} (earlier run {earlier.pk})"
+        earlier.save(update_fields=["is_active", "name"])
+    scene = _attested_scene(room, seats, name=name)
+    scene.description = "‹scene description›"
+    scene.level = None
+    scene.save(update_fields=["description", "level"])
+    return scene
+
+
+def _check_levels_gm(username: str, approver: AccountDB) -> tuple[AccountDB, str]:
+    """The Junior GM account *username*, with a fresh password, and the five seeded rank limits."""
+    from world.gm.constants import GMLevel  # noqa: PLC0415
+    from world.gm.factories import (  # noqa: PLC0415
+        GMProfileFactory,
+        seed_default_gm_level_caps,
+    )
+    from world.gm.models import GMProfile  # noqa: PLC0415
+
+    caps = seed_default_gm_level_caps()
+    for level, limit in (
+        (GMLevel.STARTING, 3),
+        (GMLevel.JUNIOR, 5),
+        (GMLevel.GM, 10),
+        (GMLevel.EXPERIENCED, 15),
+        (GMLevel.SENIOR, 20),
+    ):
+        cap = caps[level]
+        cap.max_check_level = limit
+        cap.save(update_fields=["max_check_level"])
+    account, password = _attested_privileged_account(username, staff=False)
+    profile = GMProfile.objects.filter(account=account).first() or GMProfileFactory(
+        account=account, approved_by=approver
+    )
+    profile.level = GMLevel.JUNIOR
+    profile.save(update_fields=["level"])
+    return account, password
+
+
+def _check_levels_world() -> dict[str, object]:
+    """The check, creatures, threat pool, tier rows and admin rows the screens read."""
+    from world.checks.models import CheckCategory, CheckType, CheckTypeTrait  # noqa: PLC0415
+    from world.combat.constants import OpponentTier  # noqa: PLC0415
+    from world.combat.factories import OpponentTierTemplateFactory  # noqa: PLC0415
+    from world.combat.models import CreatureTemplate, ThreatPool  # noqa: PLC0415
+    from world.companions.constants import CompanionDomain  # noqa: PLC0415
+    from world.companions.models import CompanionArchetype  # noqa: PLC0415
+    from world.seeds.checks import seed_check_resolution_tables  # noqa: PLC0415
+    from world.seeds.modifier_values import seed_modifier_value_tables  # noqa: PLC0415
+    from world.traits.models import ResultChart, Trait, TraitType  # noqa: PLC0415
+    from world.vitals.models import VitalsConsequenceConfig  # noqa: PLC0415
+
+    seed_check_resolution_tables()
+    seed_modifier_value_tables()
+    ResultChart.clear_cache()
+    category, _ = CheckCategory.objects.get_or_create(name="‹check category›")
+    check, _ = CheckType.objects.get_or_create(
+        name=CHECK_LEVELS_CHECK, category=category, defaults={"description": "‹check text›"}
+    )
+    stat, _ = Trait.objects.get_or_create(
+        name="‹check stat›",
+        defaults={"trait_type": TraitType.STAT, "description": "‹stat text›"},
+    )
+    CheckTypeTrait.objects.get_or_create(check_type=check, trait=stat)
+
+    for tier in (OpponentTier.MOOK, OpponentTier.ELITE):
+        OpponentTierTemplateFactory(tier=tier)
+    pool, _ = ThreatPool.objects.get_or_create(name="‹threat pool›")
+    creatures = {}
+    for name, level in (
+        (CHECK_LEVELS_CREATURE, CHECK_LEVELS_CREATURE_LEVEL),
+        (CHECK_LEVELS_BLANK_CREATURE, None),
+    ):
+        creatures[name], _ = CreatureTemplate.objects.update_or_create(
+            name=name, defaults={"tier": OpponentTier.MOOK, "level": level, "threat_pool": pool}
+        )
+    companion, _ = CompanionArchetype.objects.update_or_create(
+        name="‹companion›",
+        defaults={
+            "domain": CompanionDomain.BEAST,
+            "description": "‹companion text›",
+            "bind_difficulty_level": 1,
+            "capacity_cost": 10,
+            "level": None,
+        },
+    )
+    vitals, _ = VitalsConsequenceConfig.objects.update_or_create(
+        pk=1,
+        defaults={
+            "death_base_difficulty_level": 1,
+            "knockout_base_difficulty_level": 0,
+            "wound_base_difficulty_level": 0,
+            "wake_base_difficulty_level": 0,
+        },
+    )
+    return {
+        "check": check,
+        "stat": stat,
+        "pool": pool,
+        "blank_creature": creatures[CHECK_LEVELS_BLANK_CREATURE],
+        "companion": companion,
+        "vitals": vitals,
+    }
+
+
+def _check_levels_mission(check: CheckType) -> tuple[object, object, object]:
+    """The mission open to levels 1 to 3 and its one check option, back at Normal."""
+    from world.missions.constants import (  # noqa: PLC0415
+        MissionVisibility,
+        OptionKind,
+        OptionSource,
+    )
+    from world.missions.factories import (  # noqa: PLC0415
+        MissionNodeFactory,
+        MissionOptionFactory,
+        MissionOptionRouteFactory,
+        MissionTemplateFactory,
+    )
+    from world.missions.models import (  # noqa: PLC0415
+        MissionNode,
+        MissionOption,
+        MissionOptionRoute,
+        MissionTemplate,
+    )
+    from world.scenes.action_constants import DifficultyChoice  # noqa: PLC0415
+    from world.traits.models import CheckOutcome  # noqa: PLC0415
+
+    template = MissionTemplate.objects.filter(
+        name=CHECK_LEVELS_MISSION
+    ).first() or MissionTemplateFactory(
+        name=CHECK_LEVELS_MISSION,
+        summary="‹mission summary›",
+        level_band_min=1,
+        level_band_max=3,
+        risk_tier=1,
+        visibility=MissionVisibility.OPEN,
+    )
+    node = MissionNode.objects.filter(template=template, key="entry").first() or MissionNodeFactory(
+        template=template, key="entry", is_entry=True, flavor_text="‹mission beat›"
+    )
+    option = MissionOption.objects.filter(node=node, key="option").first() or MissionOptionFactory(
+        node=node,
+        key="option",
+        order=0,
+        option_kind=OptionKind.CHECK,
+        source_kind=OptionSource.AUTHORED,
+        authored_check_type=check,
+        authored_ic_framing=CHECK_LEVELS_OPTION,
+    )
+    option.difficulty_word = DifficultyChoice.NORMAL
+    option.save(update_fields=["difficulty_word"])
+    for outcome in CheckOutcome.objects.all():
+        if not MissionOptionRoute.objects.filter(option=option, outcome_tier=outcome).exists():
+            MissionOptionRouteFactory(option=option, outcome_tier=outcome, target_node=None)
+    return template, node, option
+
+
+def seed_check_levels_spec() -> CheckLevelsSeed:
+    """The check level screens' state (#5405), with its own Junior GM account.
+
+    Run it before every run of the evidence spec: it closes the earlier run's scenes and
+    fights, opens new ones with no level, and puts the mission option back to Normal.
+
+    The GM owns and runs "‹scene name›" (no level yet), which holds a fight with no
+    opponents: a named NPC of level 7 its story uses, a creature of level 2 and one with no
+    level stand ready, and the participant plays in it. The GM also runs a second scene
+    whose story beat has level 6. A mission open to levels 1 to 3 is offered to one
+    character of level 1 and one of level 6. A staff superuser reads the admin pages and
+    edits the mission option. Passwords are written fresh on each run.
+    """
+    from django.db import transaction  # noqa: PLC0415
+
+    from evennia_extensions.factories import CharacterFactory  # noqa: PLC0415
+    from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.classes.factories import CharacterClassLevelFactory  # noqa: PLC0415
+    from world.combat.constants import PaceMode, ParticipantStatus  # noqa: PLC0415
+    from world.combat.factories import (  # noqa: PLC0415
+        CombatEncounterFactory,
+        CombatParticipantFactory,
+    )
+    from world.gm.constants import GMLevel  # noqa: PLC0415
+    from world.gm.models import GMLevelCap  # noqa: PLC0415
+    from world.missions.models import MissionInstance  # noqa: PLC0415
+    from world.missions.services.run import staff_assign_mission  # noqa: PLC0415
+    from world.vitals.constants import CharacterLifeState  # noqa: PLC0415
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
+    with transaction.atomic():
+        staff, staff_password = _attested_privileged_account(CHECK_LEVELS_STAFF, staff=True)
+        gm, gm_password = _check_levels_gm(CHECK_LEVELS_GM, staff)
+        world = _check_levels_world()
+        room = _attested_room("‹room›")
+        beat_room = _attested_room(CHECK_LEVELS_BEAT_GM_ROOM)
+        mission_room = _attested_room("‹mission room›")
+        _attested_player(CHECK_LEVELS_GM_CHARACTER, gm, room)
+
+        participant_password = secrets.token_urlsafe(18)
+        participant_name = "‹participant›"
+        participant = _check_levels_player(
+            CHECK_LEVELS_PARTICIPANT,
+            participant_name,
+            room,
+            password=participant_password,
+            level=1,
+            stat=world["stat"],
+        )
+        participant_account = participant.character.db_account
+
+        npc = CharacterSheet.objects.filter(character__db_key=CHECK_LEVELS_NAMED_NPC).first()
+        if npc is None:
+            npc = CharacterSheetFactory(
+                character=CharacterFactory(db_key=CHECK_LEVELS_NAMED_NPC, location=room)
+            )
+            CharacterClassLevelFactory(
+                character=npc, level=CHECK_LEVELS_NAMED_NPC_LEVEL, is_primary=True
+            )
+
+        scene = _check_levels_fresh_scene(
+            room,
+            CHECK_LEVELS_SCENE,
+            ((gm, True, True), (participant_account, False, False)),
+        )
+        # The GM check picker lists who has written in the scene.
+        _attested_earlier_pose(participant, scene, "‹pose›")
+
+        beat = _check_levels_beat(gm, "‹story name›", target_level=6)
+        beat_scene = _check_levels_fresh_scene(
+            beat_room, CHECK_LEVELS_BEAT_SCENE, ((gm, True, True),)
+        )
+        beat_scene.running_beat = beat
+        beat_scene.save(update_fields=["running_beat"])
+
+        # The fight's beat has no level of its own; it is what lets this GM stand the NPC.
+        fight_beat = _check_levels_beat(
+            gm, "‹story of the fight›", target_level=None, required_npc_sheet=npc
+        )
+        encounter = CombatEncounterFactory(
+            room=room, scene=scene, story_beat=fight_beat, pace_mode=PaceMode.MANUAL
+        )
+        CombatParticipantFactory(
+            encounter=encounter, character_sheet=participant, status=ParticipantStatus.ACTIVE
+        )
+        CharacterVitals.objects.update_or_create(
+            character_sheet=participant,
+            defaults={"health": 100, "max_health": 100, "life_state": CharacterLifeState.ALIVE},
+        )
+
+        template, node, option = _check_levels_mission(world["check"])
+        players = []
+        for account_name, name, level in (
+            (CHECK_LEVELS_PLAYER_ONE, "‹level 1 character›", 1),
+            (CHECK_LEVELS_PLAYER_SIX, "‹level 6 character›", CHECK_LEVELS_STRONG),
+        ):
+            password = secrets.token_urlsafe(18)
+            sheet = _check_levels_player(
+                account_name,
+                name,
+                mission_room,
+                password=password,
+                level=level,
+                stat=world["stat"],
+            )
+            instance = MissionInstance.objects.filter(
+                template=template, participants__character=sheet
+            ).first() or staff_assign_mission(template, sheet.character)
+            players.append((account_name, password, name, instance))
+
+    one, six = players
+    return CheckLevelsSeed(
+        gm_username=CHECK_LEVELS_GM,
+        gm_password=gm_password,
+        staff_username=CHECK_LEVELS_STAFF,
+        staff_password=staff_password,
+        participant_username=CHECK_LEVELS_PARTICIPANT,
+        participant_password=participant_password,
+        participant_name=participant_name,
+        player_one_username=one[0],
+        player_one_password=one[1],
+        player_one_name=one[2],
+        player_six_username=six[0],
+        player_six_password=six[1],
+        player_six_name=six[2],
+        scene_id=scene.pk,
+        beat_scene_id=beat_scene.pk,
+        encounter_id=encounter.pk,
+        check_type_id=world["check"].pk,
+        threat_pool_name=world["pool"].name,
+        named_npc_persona_id=npc.primary_persona.pk,
+        named_npc_level=CHECK_LEVELS_NAMED_NPC_LEVEL,
+        creature_name=CHECK_LEVELS_CREATURE,
+        creature_level=CHECK_LEVELS_CREATURE_LEVEL,
+        blank_creature_name=CHECK_LEVELS_BLANK_CREATURE,
+        option_label=CHECK_LEVELS_OPTION,
+        mission_name=CHECK_LEVELS_MISSION,
+        mission_template_id=template.pk,
+        mission_node_id=node.pk,
+        mission_option_id=option.pk,
+        player_one_instance_id=one[3].pk,
+        player_six_instance_id=six[3].pk,
+        junior_cap_id=GMLevelCap.objects.get(level=GMLevel.JUNIOR).pk,
+        admin_creature_id=world["blank_creature"].pk,
+        companion_archetype_id=world["companion"].pk,
+        vitals_config_id=world["vitals"].pk,
+    )

@@ -32,8 +32,7 @@ from world.items.services.meaning import item_meaning
 from world.magic.constants import GainSource, TrickleSource
 from world.magic.factories import FacetFactory, ResonanceFactory, TrickleAccrualFactory
 from world.magic.models import ResonanceGrant, TrickleAccrual
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.worship.constants import BeingResonanceTier
 from world.worship.factories import (
     BeingFacetFactory,
@@ -333,12 +332,13 @@ class InvocationUsesWornPiecesTests(WornPiecesTestBase):
         self.standing = DevotionStandingFactory(
             character_sheet=self.sheet, being=self.being, favor=10
         )
-        self.base = DIFFICULTY_VALUES[DifficultyChoice.DAUNTING]
+        ensure_level_ladder()
+        self.base = 42  # Daunting at level 1 (no scene) on the standard ladder
 
     def test_wearing_the_piece_eases_the_difficulty_once_and_labels_it(self) -> None:
         self.made_piece(self.kestrel, days=400, template__name="riding coat")
 
-        difficulty = invocation_difficulty(self.sheet, self.being)
+        difficulty = invocation_difficulty(self.sheet, self.being, level=1)
 
         worn = [ease for ease in difficulty.eases if ease.label.startswith("What you wear")]
         self.assertEqual([ease.points for ease in worn], [8])
@@ -346,7 +346,7 @@ class InvocationUsesWornPiecesTests(WornPiecesTestBase):
         self.assertEqual(difficulty.points, self.base - 8)
 
     def test_nothing_worn_adds_no_ease_line(self) -> None:
-        difficulty = invocation_difficulty(self.sheet, self.being)
+        difficulty = invocation_difficulty(self.sheet, self.being, level=1)
 
         self.assertFalse([e for e in difficulty.eases if e.label.startswith("What you wear")])
         self.assertEqual(difficulty.points, self.base)

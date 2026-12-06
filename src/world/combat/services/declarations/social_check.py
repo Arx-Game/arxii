@@ -95,7 +95,7 @@ def _social_combat_difficulty(
         target_level=target.level,
         resist_effort=effort_level,
         mindless_resistance=0 if tier_has_morale(target) else MINDLESS_MORALE_RESISTANCE,
-    )
+    ).floored()
 
 
 # What a social verb's deed reads as, by the maneuver that made it.

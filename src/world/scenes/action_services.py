@@ -30,7 +30,6 @@ from world.progression.models.kudos import KudosDifficultyWeight
 from world.progression.services.engagement import accrue
 from world.scenes.action_constants import (
     DIFFICULTY_BAND_STEP,
-    DIFFICULTY_VALUES,
     RESIST_FATIGUE_BASE,
     ActionDelivery,
     ActionRequestStatus,
@@ -795,9 +794,12 @@ def _compute_difficulty_override_for_primary(
     from world.checks.services import compute_resist_increment  # noqa: PLC0415
     from world.fatigue.services import apply_fatigue  # noqa: PLC0415
     from world.scenes.boon_services import npc_boon_tier_shift  # noqa: PLC0415
-    from world.scenes.social_difficulty import resolved_base_difficulty  # noqa: PLC0415
+    from world.scenes.social_difficulty import (  # noqa: PLC0415
+        points_against_target,
+        resolved_difficulty_word,
+    )
 
-    base = resolved_base_difficulty(
+    word = resolved_difficulty_word(
         action_request=action_request,
         difficulty_choice=action_request.difficulty_choice,
         target_sheet=action_request.target_persona.character_sheet,
@@ -821,6 +823,12 @@ def _compute_difficulty_override_for_primary(
         )
     else:
         increment = _npc_passive_resist_increment(action_request.target_persona)
+    base, increment = points_against_target(
+        action_request,
+        word,
+        action_request.target_persona.character_sheet.character,
+        increment,
+    )
     return _graded_scene_difficulty(
         action_request=action_request,
         target_persona=action_request.target_persona,
@@ -884,13 +892,15 @@ def _graded_scene_difficulty(
     from world.checks.social_target import social_target_difficulty  # noqa: PLC0415
 
     template = action_request.action_template
-    return social_target_difficulty(
+    difficulty = social_target_difficulty(
         actor_sheet=action_request.initiator_persona.character_sheet,
         target_character=target_persona.character_sheet.character,
         check_type=template.check_type if template is not None else None,
         base_difficulty=base,
         resist_increment=increment,
     ).difficulty
+    # An easy word at a low level is below 0 points; a technique-carried action keeps its floor.
+    return max(0, difficulty) if action_request.technique is not None else difficulty
 
 
 def _npc_passive_resist_increment(persona: Persona) -> int:
@@ -1384,12 +1394,12 @@ def _social_check_contributions(
 
 
 def _scene_action_difficulty(action_request: SceneActionRequest, override: int | None) -> int:
-    """Use a per-target override when present, otherwise the request's chosen band."""
+    """Use a per-target override when present, otherwise the chosen word in this scene."""
     if override is not None:
         return override
-    return DIFFICULTY_VALUES.get(
-        action_request.difficulty_choice, DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
-    )
+    from world.scenes.social_difficulty import points_in_scene  # noqa: PLC0415
+
+    return points_in_scene(action_request, action_request.scene)
 
 
 def _scene_action_favor(
@@ -1820,9 +1830,12 @@ def _compute_target_difficulty_override(
         return _resisted_difficulty(
             action_request, action_target.target_persona.character_sheet, resist_effort
         )
-    from world.scenes.social_difficulty import resolved_base_difficulty  # noqa: PLC0415
+    from world.scenes.social_difficulty import (  # noqa: PLC0415
+        points_against_target,
+        resolved_difficulty_word,
+    )
 
-    base = resolved_base_difficulty(
+    word = resolved_difficulty_word(
         action_request=action_request,
         difficulty_choice=action_target.difficulty_choice,
         target_sheet=action_target.target_persona.character_sheet,
@@ -1847,6 +1860,12 @@ def _compute_target_difficulty_override(
         )
     else:
         increment = _npc_passive_resist_increment(action_target.target_persona)
+    base, increment = points_against_target(
+        action_request,
+        word,
+        action_target.target_persona.character_sheet.character,
+        increment,
+    )
     return _graded_scene_difficulty(
         action_request=action_request,
         target_persona=action_target.target_persona,
@@ -2565,9 +2584,11 @@ def create_and_resolve_area_action(  # noqa: PLR0913
 
     character = initiator_persona.character_sheet.character
 
-    difficulty = DIFFICULTY_VALUES.get(
-        difficulty_choice, DIFFICULTY_VALUES[DifficultyChoice.NORMAL]
-    )
+    from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
+    from world.scenes.level_services import scene_level  # noqa: PLC0415
+
+    word = difficulty_choice if difficulty_choice in DifficultyChoice.values else None
+    difficulty = gm_word_difficulty(word or DifficultyChoice.NORMAL, scene_level(scene))
 
     with transaction.atomic():
         # AP spend lives INSIDE the atomic (as a savepoint) so a failed

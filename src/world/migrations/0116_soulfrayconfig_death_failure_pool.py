@@ -6,7 +6,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0105_remap_modifier_sizes"),
+        ("arxii", "0115_remap_modifier_sizes"),
     ]
 
     operations = [

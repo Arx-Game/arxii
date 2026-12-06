@@ -8,6 +8,7 @@ Companion (added in Task 2) is the per-PC bound instance.
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from actions.constants import ActionCategory
@@ -17,6 +18,7 @@ from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.combat.constants import OpponentTier
 from world.companions.constants import CompanionAbilityKind, CompanionDomain, CompanionOrderKind
 from world.magic.constants import TechniqueFunction
+from world.scenes.action_constants import MAX_CHALLENGE_LEVEL
 
 
 class CompanionArchetype(NaturalKeyMixin, SharedMemoryModel):
@@ -72,6 +74,12 @@ class CompanionArchetype(NaturalKeyMixin, SharedMemoryModel):
         choices=OpponentTier.choices,
         default=OpponentTier.MOOK,
         help_text="Opponent tier when bridged into a CombatOpponent.",
+    )
+    level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_CHALLENGE_LEVEL)],
+        help_text="Blank takes the scene's level.",
     )
     strength = models.PositiveSmallIntegerField(
         default=5,

@@ -181,15 +181,17 @@ class TierLadderTests(TestCase):
         _make_tiers()
 
     def test_the_ladder_runs_past_rank_thirty_evenly_spaced(self) -> None:
-        # Level 30's baseline 250 plus 120 is 370, fifteen 8-point ranks above rank 30.
+        # Level 30's baseline 250 plus 120 is 370, fifteen 8-point ranks above rank 30, and
+        # the hardest word needs five ranks above that (#5405).
         ranks = load_ranks()
         by_rank = {step.rank: step for step in ranks}
-        self.assertEqual(ranks[-1].rank, 45)
+        self.assertEqual(ranks[-1].rank, 50)
         self.assertEqual(by_rank[30].min_points, 250)
         self.assertEqual(by_rank[31].min_points, 258)
         self.assertEqual(by_rank[45].min_points, 370)
         self.assertGreaterEqual(ranks[-1].min_points, tier_bonus(30) + 250)
-        gaps = {later.min_points - earlier.min_points for earlier, later in pairwise(ranks[1:])}
+        from_one = [step for step in ranks if step.rank >= 1]
+        gaps = {later.min_points - earlier.min_points for earlier, later in pairwise(from_one)}
         self.assertEqual(gaps, {8})
 
     def test_a_rank_without_an_authored_row_is_named_by_its_number(self) -> None:
@@ -211,10 +213,10 @@ class TierLadderTests(TestCase):
         self.assertEqual(position.rank.rank, 31)
         self.assertEqual(position.share, 0.5)
         self.assertEqual(position.text, "Rank 31, 50% toward Rank 32")
-        top = band_position(370)
-        self.assertEqual(top.rank.rank, 45)
+        top = band_position(410)
+        self.assertEqual(top.rank.rank, 50)
         self.assertIsNone(top.next_rank)
-        self.assertEqual(top.text, "Rank 45")
+        self.assertEqual(top.text, "Rank 50")
 
     def test_rank_for_points_and_difference_read_the_extended_ladder(self) -> None:
         self.assertEqual(CheckRank.get_rank_for_points(370).rank, 45)
@@ -234,7 +236,7 @@ class TierLadderTests(TestCase):
 class NoTiersTests(TestCase):
     """U-keep: the empty-tier edge, which journeys never build since they seed tiers.
 
-    With no ``LevelTier`` rows nothing changes: no jump and the ladder ends at 30."""
+    With no ``LevelTier`` rows there is no jump, and the ladder ends five ranks above 30."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -252,10 +254,11 @@ class NoTiersTests(TestCase):
         self.assertEqual(difficulty_points(6), 58)
         self.assertEqual(difficulty_level_for_points(58), 6)
 
-    def test_the_ladder_still_ends_at_rank_thirty(self) -> None:
+    def test_the_ladder_ends_five_ranks_above_the_top_level(self) -> None:
         ranks = load_ranks()
-        self.assertEqual(len(ranks), 31)
-        self.assertEqual(ranks[-1].rank, 30)
+        self.assertEqual(len(ranks), 40)
+        self.assertEqual(ranks[0].rank, -4)
+        self.assertEqual(ranks[-1].rank, 35)
 
     def test_a_tier_alone_with_no_baselines_adds_nothing(self) -> None:
         ModifierLevelBaseline.objects.filter(lane=ModifierLane.CHECK).delete()

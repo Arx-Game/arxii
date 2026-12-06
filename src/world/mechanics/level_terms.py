@@ -19,7 +19,7 @@ Where each source reaches:
 
 The damage level (``world.combat.services.damage_level``) reads these terms and nothing else for
 a boost, so a pull, a burn and a Charge reach damage once: the damage budget and the
-``eff_intensity`` route they used to ride are retired. A burned part's strain units go through
+``effective_power`` route they used to ride are retired. A burned part's strain units go through
 no curve: they are a level term here and the cast's burn power elsewhere.
 
 Points become a level once. A pull's points and a burn's strain units turn into levels by

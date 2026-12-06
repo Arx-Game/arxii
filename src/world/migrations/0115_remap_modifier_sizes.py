@@ -65,7 +65,7 @@ def remap_sizes_backward(apps, schema_editor) -> None:
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0104_level_ladder_schema"),
+        ("arxii", "0114_level_ladder_schema"),
     ]
 
     operations = [

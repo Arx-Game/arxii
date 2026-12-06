@@ -11,7 +11,7 @@ import core.natural_keys
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0103_g3_matviews"),
+        ("arxii", "0113_crimeevidence_quality_default"),
     ]
 
     operations = [

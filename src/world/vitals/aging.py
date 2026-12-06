@@ -206,13 +206,12 @@ def _process_decline_for_sheet(
     character = sheet.character
     if character is None:
         return False
-    from world.progression.services.skill_development import (  # noqa: PLC0415
-        get_character_path_level,
-    )
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
+    # The step is sized at the scene's level, never the character's own (#5405).
     difficulty = difficulty_step_points(
         config.aging_difficulty_per_year_tenths * (sheet.biological_age - start),
-        get_character_path_level(character),
+        level_for_character_scene(character),
     )
     result = perform_check(character, check_type, target_difficulty=difficulty)
     outcome = result.outcome

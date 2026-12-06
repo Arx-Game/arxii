@@ -40,7 +40,7 @@ from world.mechanics.constants import (
 )
 from world.mechanics.factories import CharacterModifierFactory
 from world.mechanics.models import ModifierTarget
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.worship.constants import FavorAwardKind
 from world.worship.exceptions import FavorInvocationRefused
 from world.worship.factories import (
@@ -306,8 +306,13 @@ class EarningRateTests(TestCase):
 
 
 class InvocationTestBase(TestCase):
+    """With no scene an invocation is measured at level 1. ``set_size_worths`` makes each
+    rank 10 points wide, so the words there are Trivial -40, Easy -20, Normal 0, Hard 20,
+    Daunting 40 and Harrowing 60."""
+
     @classmethod
     def setUpTestData(cls) -> None:
+        ensure_level_ladder()
         cls.crit = CheckOutcomeFactory(name="Critical Success", success_level=2)
         cls.success = CheckOutcomeFactory(name="Success", success_level=1)
         cls.partial = CheckOutcomeFactory(name="Partial Success", success_level=0)
@@ -343,11 +348,11 @@ class InvocationTestBase(TestCase):
 
 class InvocationDifficultyTests(InvocationTestBase):
     def test_invoke_favor_difficulty(self) -> None:
-        # Walkthrough B: Ysmay, Ombrin's Chosen, favor 44: 75 - 30 - 15 = 30, Easy.
+        # Walkthrough B: Ysmay, Ombrin's Chosen, favor 44: 40 - 30 - 15 = -5, Normal.
         _make_chosen(self.sheet, self.being, favor=44)
-        difficulty = invocation_difficulty(self.sheet, self.being)
-        self.assertEqual(difficulty.points, 30)
-        self.assertEqual(difficulty.band, "easy")
+        difficulty = invocation_difficulty(self.sheet, self.being, level=1)
+        self.assertEqual(difficulty.points, -5)
+        self.assertEqual(difficulty.band, "normal")
         self.assertEqual(
             [(e.label, e.points) for e in difficulty.eases],
             [
@@ -358,38 +363,38 @@ class InvocationDifficultyTests(InvocationTestBase):
         )
 
     def test_stranger_is_daunting(self) -> None:
-        # Tobiah: favor 12, not Chosen, no modifier: Daunting 75.
+        # Tobiah: favor 12, not Chosen, no modifier: Daunting 40.
         DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=12)
-        difficulty = invocation_difficulty(self.sheet, self.being)
-        self.assertEqual((difficulty.points, difficulty.band), (75, "daunting"))
+        difficulty = invocation_difficulty(self.sheet, self.being, level=1)
+        self.assertEqual((difficulty.points, difficulty.band), (40, "daunting"))
 
     def test_any_being_and_being_scoped_modifiers_ease(self) -> None:
-        # Orla: favor 8, +15 favor invocation against the being: 60, Hard.
+        # Orla: favor 8, +15 favor invocation against the being: 25.
         DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=8)
         CharacterModifierFactory(
             character=self.sheet,
             value=15,
             source__distinction_effect__target=_target(self.being, FAVOR_INVOCATION_CATEGORY_NAME),
         )
-        self.assertEqual(invocation_difficulty(self.sheet, self.being).points, 60)
+        self.assertEqual(invocation_difficulty(self.sheet, self.being, level=1).points, 25)
         CharacterModifierFactory(
             character=self.sheet,
             value=15,
             source__distinction_effect__target=_any_target(FAVOR_INVOCATION_CATEGORY_NAME),
         )
-        self.assertEqual(invocation_difficulty(self.sheet, self.being).points, 45)
+        self.assertEqual(invocation_difficulty(self.sheet, self.being, level=1).points, 10)
 
     def test_high_favor_ease_and_floor(self) -> None:
         _make_chosen(self.sheet, self.being, favor=60)
-        # 75 - 30 - 30 = 15: Trivial.
-        self.assertEqual(invocation_difficulty(self.sheet, self.being).points, 15)
+        # 40 - 30 - 30 = -20.
+        self.assertEqual(invocation_difficulty(self.sheet, self.being, level=1).points, -20)
         CharacterModifierFactory(
             character=self.sheet,
             value=30,
             source__distinction_effect__target=_target(self.being, FAVOR_INVOCATION_CATEGORY_NAME),
         )
-        # Never below Trivial.
-        self.assertEqual(invocation_difficulty(self.sheet, self.being).points, 15)
+        # Never below Trivial: 40 - 90 is held at -40.
+        self.assertEqual(invocation_difficulty(self.sheet, self.being, level=1).points, -40)
 
 
 class InvokeFavorTests(InvocationTestBase):
@@ -422,8 +427,8 @@ class InvokeFavorTests(InvocationTestBase):
         _make_chosen(self.sheet, self.being, favor=44)
         result, capture = self._invoke(self.success)
         self.assertEqual(capture.check_type, self.check_type)
-        self.assertEqual(capture.target_difficulty, 30)
-        self.assertEqual(result.difficulty.points, 30)
+        self.assertEqual(capture.target_difficulty, -5)
+        self.assertEqual(result.difficulty.points, -5)
 
     def test_invoke_favor_check_type_override(self) -> None:
         DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=5)

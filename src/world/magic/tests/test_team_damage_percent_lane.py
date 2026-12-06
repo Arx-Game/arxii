@@ -154,13 +154,13 @@ class TeamDamagePercentPricingIntegrationTests(TestCase):
         results = apply_technique_conditions(
             technique=technique,
             success_level=3,
-            eff_intensity=40,
+            effective_power=40,
             targets_by_kind={row.target_kind: [target_sheet.character]},
             source_character=caster,
         )
 
         self.assertEqual(len(results), 1)
-        # priced: eff_intensity=40, PCT_PER_POWER_TENTHS=10, target_level=4 -> 40/4=10
+        # priced: effective_power=40, PCT_PER_POWER_TENTHS=10, target_level=4 -> 40/4=10
         self.assertEqual(results[0].severity_applied, 10)
 
 

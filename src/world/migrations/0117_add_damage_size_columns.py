@@ -13,7 +13,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0106_soulfrayconfig_death_failure_pool"),
+        ("arxii", "0116_soulfrayconfig_death_failure_pool"),
     ]
 
     operations = [

@@ -100,7 +100,7 @@ class StrikeEnchantment:
     resolver: CombatTechniqueResolver
     technique_bonus: TechniqueDamageBonus
     profiles: list[tuple[AbstractDamageProfile, int]]
-    eff_intensity: int
+    effective_power: int
     # Set once the cast has settled, for the technique roll's row.
     anima_cost: int = 0
     added_types: list[str] = field(default_factory=list)
@@ -381,7 +381,7 @@ class EnchantedStrikeCast:
             for profile in resolver._effective_damage_profiles()  # noqa: SLF001 - its profiles
         ]
         profiles.extend(vow_damage_profiles(fired))
-        eff_intensity = ledger.total
+        effective_power = ledger.total
         skill_name, skill_rating = _technique_skill(sheet, self.cast_check)
         self.enchantment = StrikeEnchantment(
             technique=technique,
@@ -392,7 +392,7 @@ class EnchantedStrikeCast:
             skill_rating=skill_rating,
             to_hit=strike_to_hit(
                 technique,
-                effective_power=eff_intensity,
+                effective_power=effective_power,
                 success_level=technique_roll.success_level,
             ),
             resolver=resolver,
@@ -404,7 +404,7 @@ class EnchantedStrikeCast:
                 cast_resonance=self.cast_resonance,
             ),
             profiles=profiles,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             place_lines=place_lines,
         )
         # The hit roll is the weapon's, not the cast's: the technique roll above took the
@@ -428,10 +428,10 @@ class EnchantedStrikeCast:
         # roll a heal rides (#5424), so no ``cast_roll`` is passed.
         if self.landing.landed:
             applied, removed = resolver._apply_conditions(  # noqa: SLF001 - its conditions
-                technique_roll, eff_intensity=eff_intensity, fired_vow_effects=fired
+                technique_roll, effective_power=effective_power, fired_vow_effects=fired
             )
             morale_shifts = resolver._apply_morale(  # noqa: SLF001 - its morale row
-                technique_roll, eff_intensity=eff_intensity
+                technique_roll, effective_power=effective_power
             )
             if technique_roll.success_level >= 1:
                 record_vow_effect_firings(fired, encounter=self.participant.encounter)

@@ -1274,7 +1274,7 @@ class CombatTechniqueResolver:
         self,
         check_result: CheckResult,
         *,
-        eff_intensity: int,
+        effective_power: int,
         fired_vow_effects: Sequence[FiredVowEffect] = (),
         targets_by_kind: dict[str, list] | None = None,
         cast_roll: CastRoll | None = None,
@@ -1291,7 +1291,7 @@ class CombatTechniqueResolver:
         active (non-DEFEATED) opponents in ``_resolved_opponent_targets()`` rather
         than just the single ``focused_opponent_target``.
 
-        ``eff_intensity`` is the combined effective intensity (injected power + pull bumps)
+        ``effective_power`` is the combined effective intensity (injected power + pull bumps)
         computed by ``__call__`` and forwarded here.
 
         ``targets_by_kind`` is the map ``condition_targets`` made before the roll (worked out
@@ -1333,7 +1333,7 @@ class CombatTechniqueResolver:
         applied = apply_technique_conditions(
             technique=technique,
             success_level=check_result.success_level,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             targets_by_kind=targets_by_kind,
             source_character=caster_od,
             position_params=position_params or None,
@@ -1352,7 +1352,7 @@ class CombatTechniqueResolver:
                 character=caster_od,
                 technique=technique,
                 success_level=check_result.success_level,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 targets_by_kind=targets_by_kind,
                 source_character=caster_od,
                 soulfray_consented=self.action.confirm_soulfray_risk,
@@ -1368,7 +1368,7 @@ class CombatTechniqueResolver:
         apply_technique_treatments(
             technique=technique,
             success_level=check_result.success_level,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             targets_by_kind=targets_by_kind,
             source_character=caster_od,
             scene=self.participant.encounter.scene,
@@ -1389,7 +1389,7 @@ class CombatTechniqueResolver:
                 fired_vow_effects,
                 technique=technique,
                 success_level=check_result.success_level,
-                eff_intensity=eff_intensity,
+                effective_power=effective_power,
                 targets_by_kind=targets_by_kind,
                 source_character=caster_od,
                 scene=self.participant.encounter.scene,
@@ -1403,7 +1403,7 @@ class CombatTechniqueResolver:
         removed = remove_technique_conditions(
             technique=technique,
             success_level=check_result.success_level,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             targets_by_kind=targets_by_kind,
             source_character=caster_od,
         )
@@ -1411,7 +1411,7 @@ class CombatTechniqueResolver:
         return applied, removed
 
     def _apply_morale(
-        self, check_result: CheckResult, *, eff_intensity: int
+        self, check_result: CheckResult, *, effective_power: int
     ) -> list[SpectacleShift]:
         """Shake each enemy the cast resolved on by the technique's own morale row (#4619).
 
@@ -1436,7 +1436,7 @@ class CombatTechniqueResolver:
         success_level = check_result.success_level
         if row is None or success_level < row.minimum_success_level:
             return []
-        amount = row.compute_morale(effective_power=eff_intensity, success_level=success_level)
+        amount = row.compute_morale(effective_power=effective_power, success_level=success_level)
         if amount <= 0:
             return []
         targets = self._resolved_opponent_targets()
@@ -1553,7 +1553,7 @@ class CombatTechniqueResolver:
         spend_contributing_conditions(inputs.breakdown)
         targets = self._resolved_opponent_targets()
         attacks = self._attack_rolls(inputs, check_result, targets)
-        eff_intensity = ledger.total
+        effective_power = ledger.total
 
         fired = self._fired_vow_effects(check_result, riding)
         profiles = [(profile, 0) for profile in self._effective_damage_profiles()]
@@ -1568,7 +1568,7 @@ class CombatTechniqueResolver:
         )
         applied_conditions, removed_conditions = self._apply_conditions(
             check_result,
-            eff_intensity=eff_intensity,
+            effective_power=effective_power,
             fired_vow_effects=fired,
             targets_by_kind=condition_targets,
             cast_roll=CastRoll(
@@ -1578,7 +1578,7 @@ class CombatTechniqueResolver:
                 stat_override=heal_inputs.stat_override,
             ),
         )
-        morale_shifts = self._apply_morale(check_result, eff_intensity=eff_intensity)
+        morale_shifts = self._apply_morale(check_result, effective_power=effective_power)
         # A manifesting technique brings the caster's bound entity into the fight (#4118),
         # but only on a successful, unbounced cast: a failed roll manifests nothing.
         if (check_result.success_level or 0) >= 1:

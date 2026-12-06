@@ -7,6 +7,8 @@ from django.test import TestCase
 from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.services import difficulty_step_points
 from world.checks.test_helpers import force_check_outcome
 from world.currency.constants import IncomeStreamKind
 from world.currency.models import OrgIncomeStream
@@ -17,9 +19,9 @@ from world.currency.services import (
 )
 from world.locations.constants import KeyType, LocationParentType, StatKey
 from world.locations.models import LocationValueModifier
-from world.scenes.action_constants import DIFFICULTY_VALUES, DifficultyChoice
+from world.scenes.action_constants import DifficultyChoice
 from world.societies.factories import OrganizationFactory
-from world.traits.factories import CheckOutcomeFactory
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
 
 def _write_stat_modifier(area, stat_key: str, value: int) -> None:
@@ -38,33 +40,43 @@ def _write_stat_modifier(area, stat_key: str, value: int) -> None:
 class CollectionTargetDifficultyTests(TestCase):
     """Unit coverage of the module-private helper directly."""
 
+    LEVEL = 5
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        ensure_level_ladder()
+
+    def _word(self, word: str) -> int:
+        return gm_word_difficulty(word, self.LEVEL)
+
     def test_no_area_streams_use_normal(self) -> None:
         streams = [OrgIncomeStream(area=None), OrgIncomeStream(area=None)]
-        difficulty = _collection_target_difficulty(streams)
-        self.assertEqual(difficulty, DIFFICULTY_VALUES[DifficultyChoice.NORMAL])
+        difficulty = _collection_target_difficulty(streams, self.LEVEL)
+        self.assertEqual(difficulty, self._word(DifficultyChoice.NORMAL))
 
     def test_crime_raises_difficulty_worst_stop_wins(self) -> None:
         area_a = AreaFactory()
         area_b = AreaFactory()
-        _write_stat_modifier(area_a, StatKey.CRIME, 20)
+        _write_stat_modifier(area_a, StatKey.CRIME, 10)
         _write_stat_modifier(area_b, StatKey.CRIME, 5)
         streams = [OrgIncomeStream(area=area_a), OrgIncomeStream(area=area_b)]
-        difficulty = _collection_target_difficulty(streams)
-        self.assertEqual(difficulty, DIFFICULTY_VALUES[DifficultyChoice.NORMAL] + 20)
+        difficulty = _collection_target_difficulty(streams, self.LEVEL)
+        # Ten points of crime are ten tenths: one whole level's width (8) above Normal.
+        self.assertEqual(difficulty, self._word(DifficultyChoice.NORMAL) + 8)
 
     def test_order_lowers_difficulty_clamped_at_trivial(self) -> None:
         area = AreaFactory()
         _write_stat_modifier(area, StatKey.ORDER, 100)
         streams = [OrgIncomeStream(area=area)]
-        difficulty = _collection_target_difficulty(streams)
-        self.assertEqual(difficulty, DIFFICULTY_VALUES[DifficultyChoice.TRIVIAL])
+        difficulty = _collection_target_difficulty(streams, self.LEVEL)
+        self.assertEqual(difficulty, self._word(DifficultyChoice.TRIVIAL))
 
     def test_clamped_at_harrowing(self) -> None:
         area = AreaFactory()
         _write_stat_modifier(area, StatKey.CRIME, 500)
         streams = [OrgIncomeStream(area=area)]
-        difficulty = _collection_target_difficulty(streams)
-        self.assertEqual(difficulty, DIFFICULTY_VALUES[DifficultyChoice.HARROWING])
+        difficulty = _collection_target_difficulty(streams, self.LEVEL)
+        self.assertEqual(difficulty, self._word(DifficultyChoice.HARROWING))
 
 
 class CollectOrgIncomeDifficultyWiringTests(TestCase):
@@ -75,6 +87,7 @@ class CollectOrgIncomeDifficultyWiringTests(TestCase):
         cls.org = OrganizationFactory()
         cls.character = CharacterSheetFactory().character
         CheckTypeFactory(name="Tax Collection")
+        ensure_level_ladder()
 
     def setUp(self) -> None:
         self.area = AreaFactory()
@@ -95,7 +108,9 @@ class CollectOrgIncomeDifficultyWiringTests(TestCase):
         outcome = CheckOutcomeFactory(name="derived_diff_outcome", success_level=1)
         with force_check_outcome(outcome) as capture:
             collect_org_income(organization=self.org, character=self.character)
-        self.assertEqual(capture.target_difficulty, DIFFICULTY_VALUES[DifficultyChoice.NORMAL] + 20)
+        # No scene, so level 1: Normal there plus 20 tenths of a level (two widths of 8).
+        expected = gm_word_difficulty(DifficultyChoice.NORMAL, 1) + difficulty_step_points(20, 1)
+        self.assertEqual(capture.target_difficulty, expected)
 
     def test_success_level_override_skips_check(self) -> None:
         with patch("world.checks.services.perform_check_with_modifiers") as mocked_check:
