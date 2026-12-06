@@ -188,6 +188,34 @@ class ResultInteractionRoutingTests(TestCase):
         assert can_view_interaction(interaction, self.target) is True
         assert can_view_interaction(interaction, self.outsider) is False
 
+    def test_a_named_whisper_still_tells_everyone_the_whisper_reached(self) -> None:
+        """The composer names "whisper" on an action written in a whisper (#5381)."""
+        confidant = PersonaFactory()
+        whisper = InteractionFactory(
+            persona=self.initiator, scene=self.scene, mode=InteractionMode.WHISPER
+        )
+        InteractionReceiverFactory(interaction=whisper, persona=self.target)
+        InteractionReceiverFactory(interaction=whisper, persona=confidant)
+        request = self._request(delivery=ActionDelivery.WHISPER, source_interaction=whisper)
+        interaction = _create_result_interaction(
+            action_request=request, result=_make_enhanced_result()
+        )
+        assert interaction.mode == InteractionMode.WHISPER
+        assert can_view_interaction(interaction, confidant) is True
+        assert can_view_interaction(interaction, self.outsider) is False
+
+    def test_a_named_pose_is_not_narrowed_by_a_whispered_source(self) -> None:
+        whisper = InteractionFactory(
+            persona=self.initiator, scene=self.scene, mode=InteractionMode.WHISPER
+        )
+        InteractionReceiverFactory(interaction=whisper, persona=self.target)
+        request = self._request(delivery=ActionDelivery.POSE, source_interaction=whisper)
+        interaction = _create_result_interaction(
+            action_request=request, result=_make_enhanced_result()
+        )
+        assert interaction.mode == InteractionMode.ACTION
+        assert can_view_interaction(interaction, self.outsider) is True
+
     def test_result_of_an_action_sent_with_a_pose_keeps_the_rows_default(self) -> None:
         pose = InteractionFactory(persona=self.initiator, scene=self.scene)
         template = ActionTemplateFactory(default_delivery=ActionDelivery.WHISPER)

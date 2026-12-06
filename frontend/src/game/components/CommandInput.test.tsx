@@ -3174,6 +3174,36 @@ describe('the Context of a pose (#5381)', () => {
     expect(onSubmitAction).toHaveBeenCalledWith(intimidate, sendId, {});
   });
 
+  it('says an action written in a whisper is whispered, so its result stays there', async () => {
+    const onSubmitAction = vi.fn();
+    const whisper: ComposerMode = { command: 'whisper', targets: ['Bob'], label: 'Whisper Bob' };
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={whisper}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    await screen.findByLabelText('Effort level');
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Stay a little longer.' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(executeActionMock).toHaveBeenCalled();
+    const sendId = lastDispatchedRequestId();
+
+    act(() => {
+      emitActionResult({ success: true, message: null, data: null, client_request_id: sendId });
+    });
+
+    expect(onSubmitAction).toHaveBeenCalledWith(intimidate, sendId, { delivery: 'whisper' });
+  });
+
   it('sends no attached action when its say is refused', async () => {
     const onSubmitAction = vi.fn();
     const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };

@@ -408,9 +408,13 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
     (`_route_like_source_interaction`, called first by `_route_delivery`): the result
     reaches the people recorded as having received the interaction, plus the target, and
     nobody else. A pose or say to the room decides nothing, so the action row's
-    `default_delivery` applies there, and an explicit `delivery` on the request always
-    wins. Previously a whispered Seduce's result went to the whole room, because the
-    action's row routes to the room by default.
+    `default_delivery` applies there. The composer also names `delivery: "whisper"` (or
+    `"table_talk"`) on an action written in that mode (`carriedDelivery`,
+    `CommandInput.tsx`), because a scene that stores no interaction has none to follow;
+    where the interaction is stored, its recorded receivers still decide who is told
+    (`_source_interaction_decides`). Any other explicit `delivery`, or one that names its
+    own receivers, wins. Previously a whispered Seduce's result went to the whole room,
+    because the action's row routes to the room by default.
   - The line carries the act, the target and the aim, never the difficulty, the effort or
     the check context. The target is named as the reader knows them (`shown_names`, the
     naming an act mark's label uses), so a mask stays a mask; the actor is the name the row

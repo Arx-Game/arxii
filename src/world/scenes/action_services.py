@@ -2393,6 +2393,31 @@ def _route_like_source_interaction(
     return None
 
 
+def _source_interaction_decides(
+    action_request: SceneActionRequest,
+    carried: tuple[str, Place | None, list[Persona] | None],
+) -> bool:
+    """Whether the interaction's own audience routes the result, not the request's delivery.
+
+    It does when the request names no delivery. It also does when the request names the
+    delivery the interaction already implies and no receivers of its own: the composer
+    sends "whisper" or "table talk" with an action written in that mode, so that a scene
+    which stores no interaction is covered too, and where the interaction is stored its
+    recorded receivers are the better answer.
+    """
+    requested = action_request.delivery
+    if not requested:
+        return True
+    if action_request.delivery_receivers.exists():
+        return False
+    mode, place, _told = carried
+    if requested == ActionDelivery.WHISPER:
+        return mode == InteractionMode.WHISPER
+    if requested == ActionDelivery.TABLE_TALK:
+        return place is not None
+    return False
+
+
 def _route_delivery(
     action_request: SceneActionRequest,
     receivers: list[Persona],
@@ -2406,12 +2431,12 @@ def _route_delivery(
     A request that names no delivery and was sent with a whisper, a mutter or table talk
     is routed like that interaction (#5381): its result reaches the people who read the
     interaction and nobody else. A pose or say to the room decides nothing, so the
-    action's own default still applies there.
+    action's own default still applies there. The composer also names "whisper" or
+    "table talk" on an action written in that mode (``_source_interaction_decides``).
     """
-    if not action_request.delivery:
-        carried = _route_like_source_interaction(action_request, receivers)
-        if carried is not None:
-            return carried
+    carried = _route_like_source_interaction(action_request, receivers)
+    if carried is not None and _source_interaction_decides(action_request, carried):
+        return carried
     delivery = resolve_delivery(
         requested=action_request.delivery,
         template=action_request.action_template,

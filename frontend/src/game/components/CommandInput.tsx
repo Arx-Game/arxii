@@ -146,6 +146,20 @@ function resolveSpeechMode(
   return { liveSpeechMode, resolvedSpeechMode };
 }
 
+/**
+ * Who is told the result of an action written in this mode (#5381). A whisper's action is
+ * whispered and table talk's stays at the table; any other mode leaves the action's own
+ * default. The server also follows the stored line, but a scene that stores nothing has
+ * no line to follow, so the composer says it outright.
+ */
+function carriedDelivery(command: string | undefined, atPlace: boolean): { delivery?: string } {
+  if (command === 'whisper') return { delivery: 'whisper' };
+  // The server refuses table talk from someone at no place, and the line itself falls
+  // back to the room then, so the action keeps its default as well.
+  if (command === 'tt' && atPlace) return { delivery: 'table_talk' };
+  return {};
+}
+
 /** A whisper cannot be dispatched without an addressee. */
 function missingWhisperTarget(mode: DraftMode | null): boolean {
   return mode?.command === 'whisper' && mode.targets.length === 0;
@@ -873,7 +887,11 @@ export function CommandInput({
         toast.error(setUpFields.error);
         return;
       }
-      attachedFields = { ...checkContextFields(checkContext), ...setUpFields };
+      attachedFields = {
+        ...checkContextFields(checkContext),
+        ...setUpFields,
+        ...carriedDelivery(composerMode?.command, currentPlaceId != null),
+      };
     }
     function holdAttachedAction(clientRequestId: string) {
       if (actionAttachment && attachedFields && onSubmitAction && sceneId !== undefined) {

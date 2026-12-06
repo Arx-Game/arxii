@@ -589,6 +589,12 @@ export type AttachedActionFields = CheckContextFields & {
   effort_level?: string;
   aim?: string;
   pull?: CastPullRequestBody;
+  /**
+   * Who is told the result: "whisper" or "table_talk" for an action written in that mode,
+   * so the result never reaches more people than the line it went with. Absent otherwise,
+   * and the action's own default applies.
+   */
+  delivery?: string;
 };
 
 export interface Place {
