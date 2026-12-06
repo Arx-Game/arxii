@@ -1,5 +1,7 @@
 """Django admin configuration for the consent system."""
 
+from typing import ClassVar
+
 from django.contrib import admin
 
 from world.admin_utils import OneRowPerFormSet
@@ -43,7 +45,8 @@ class ConsentGroupAdmin(admin.ModelAdmin):
 class SocialConsentCategoryAdmin(admin.ModelAdmin):
     """Admin interface for SocialConsentCategory."""
 
-    list_display = ["key", "name", "display_order"]
+    list_display = ["key", "name", "parent", "default_mode", "display_order"]
+    list_select_related: ClassVar[list[str]] = ["parent"]
     list_editable = ["display_order"]
     search_fields = ["key", "name"]
     ordering = ["display_order", "name"]
