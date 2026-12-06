@@ -173,6 +173,15 @@ const PERSONALITY_GROUPS: Record<PersonalityGroup, { copy: string; label: string
   disadvantage: { copy: 'finaltouches_personality_disadvantages', label: 'Disadvantages' },
 };
 
+/** A personality group's heading, in the page's copy once it loads. */
+function personalityGroupHeading(
+  group: string,
+  copy: ReturnType<typeof useCGExplanations>['data']
+): React.ReactNode {
+  const words = PERSONALITY_GROUPS[group as PersonalityGroup];
+  return <HelpWord copyKey={words.copy}>{copy?.[words.copy] ?? words.label}</HelpWord>;
+}
+
 /** Which group a personality card is in: an advantage costs its points, a disadvantage
  * gives them back (a negative price), and a neutral card is free. */
 function personalityGroup(offer: VisibleOffer): PersonalityGroup {
@@ -855,10 +864,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
             pricing="toned"
             terms={personalityOffers?.terms ?? []}
             groupBy={personalityGroup}
-            groupHeading={(group) => {
-              const words = PERSONALITY_GROUPS[group as PersonalityGroup];
-              return <HelpWord copyKey={words.copy}>{copy?.[words.copy] ?? words.label}</HelpWord>;
-            }}
+            groupHeading={(group) => personalityGroupHeading(group, copy)}
             syncErrorHint={copy?.offers_sync_error}
             wordPerRank={copy?.offers_word_per_rank}
             wordSpent={copy?.offers_word_spent}
