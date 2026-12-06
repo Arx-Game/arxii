@@ -231,7 +231,7 @@ class FormMarkingAdmin(admin.ModelAdmin):
 
 @admin.register(CharacterFormState)
 class CharacterFormStateAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["applied_kit_instance", "character"]
+    autocomplete_fields = ["character"]
     list_display = ["character", "active_form"]
     search_fields = ["character__db_key"]
 

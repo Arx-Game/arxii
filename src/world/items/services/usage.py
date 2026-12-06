@@ -722,9 +722,9 @@ def _apply_disguise_kit_effects(
     A kit not yet linked is linked to the persona worn, unless that is the primary one, which
     has no box: the kit then lies over the primary face with nothing written.
 
-    The form is applied through ``apply_disguise`` with the kit instance, so its
-    ``QualityTier`` is stamped onto ``CharacterFormState.applied_kit_instance`` for the
-    kit-quality bonus in ``identification_difficulty``.
+    The form carries the kit instance (``CharacterForm.kit_instance``), so the kit's
+    ``QualityTier`` feeds the kit-quality bonus in ``identification_difficulty`` once the form
+    is applied as the overlay.
 
     Returns the updated ``CharacterFormState``, or ``None`` when the template has no
     disguise-kit effects or the character has no sheet.
@@ -755,7 +755,6 @@ def _apply_disguise_kit_effects(
     already_worn = CharacterFormState.objects.filter(
         character_id=user.pk,
         active_fake_overlay=disguise_form,
-        applied_kit_instance_id=kit_instance.pk,
     ).exists()
     with single_room_list(user.sheet_data):
         worn = active_persona_for_sheet(user.sheet_data)
@@ -771,7 +770,6 @@ def _apply_disguise_kit_effects(
                 disguise_form,
                 kind=effect.disguise_kind,
                 concealment_level=effect.concealment_level,
-                kit_instance=kit_instance,
             )
         # The others in the room read the disguise without reloading: one list, after a
         # switch of persona as well.

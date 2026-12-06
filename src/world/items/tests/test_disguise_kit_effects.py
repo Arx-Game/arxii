@@ -12,7 +12,6 @@ from world.forms.factories import (
     FormTraitOptionFactory,
 )
 from world.forms.models import CharacterFormState, ConcealmentLevel, DisguiseKind, FormType
-from world.forms.services import apply_disguise, remove_disguise
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import DisguiseKitEffect, ItemTemplate, QualityTier
 from world.items.services.usage import use_item
@@ -94,38 +93,7 @@ class UseItemDisguiseKitDispatchTests(TestCase):
         state = CharacterFormState.objects.get(character=self.character.sheet_data)
         assert state.active_fake_overlay_id is not None
         assert state.overlay_kind == DisguiseKind.MUNDANE
-        assert state.applied_kit_instance_id == self.kit_instance.id
-
-    def test_remove_disguise_clears_kit_instance(self):
-        # Create a fresh character+state to avoid setUpTestData's cached
-        # reverse-accessor returning a stale CharacterFormState to remove_disguise.
-        from world.character_sheets.factories import CharacterSheetFactory
-        from world.forms.factories import (
-            CharacterFormFactory,
-            CharacterFormStateFactory,
-            CharacterFormValueFactory,
-        )
-
-        character = CharacterFactory()
-        CharacterSheetFactory(character=character)
-        true_form = CharacterFormFactory(character=character.sheet_data, form_type=FormType.TRUE)
-        CharacterFormValueFactory(form=true_form, trait=self.hair, option=self.red)
-        CharacterFormStateFactory(character=character.sheet_data, active_form=true_form)
-        disguise = CharacterFormFactory(
-            character=character.sheet_data, form_type=FormType.DISGUISE, is_player_created=True
-        )
-        CharacterFormValueFactory(form=disguise, trait=self.hair, option=self.blonde)
-        apply_disguise(
-            character,
-            disguise,
-            kind=DisguiseKind.MUNDANE,
-            kit_instance=self.kit_instance,
-        )
-        state = CharacterFormState.objects.get(character=character.sheet_data)
-        assert state.applied_kit_instance_id == self.kit_instance.id
-        remove_disguise(character)
-        state.refresh_from_db()
-        assert state.applied_kit_instance_id is None
+        assert state.active_fake_overlay.kit_instance_id == self.kit_instance.id
 
 
 class KitsWornAsPersonasTests(TestCase):

@@ -602,4 +602,8 @@ class Migration(migrations.Migration):
                 fields=("holding", "persona"), name="thread_perk_shown_once_per_persona"
             ),
         ),
+        migrations.RemoveField(
+            model_name="characterformstate",
+            name="applied_kit_instance",
+        ),
     ]

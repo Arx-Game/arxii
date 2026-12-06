@@ -5,7 +5,7 @@ overlay FULL) x (stranger / active relationship / famous true-persona), plus gue
 and the auto-fail band.
 """
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -234,11 +234,10 @@ class IdentificationDifficultyTests(TestCase):
 
     # --- kit-quality bonus (#2249): a kit-crafted disguise raises the baseline ---
 
-    def _apply_overlay_with_kit(self, *, kit_multiplier: float) -> None:
-        from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+    def _kit_tier(self, kit_multiplier: float):
         from world.items.models import QualityTier
 
-        tier = QualityTier.objects.create(
+        return QualityTier.objects.create(
             name=f"Kit Tier {kit_multiplier}",
             color_hex="#123456",
             numeric_min=0,
@@ -246,15 +245,21 @@ class IdentificationDifficultyTests(TestCase):
             stat_multiplier=kit_multiplier,
             sort_order=99,
         )
+
+    def _apply_overlay_with_kit(self, *, kit_multiplier: float) -> None:
+        from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+
+        tier = self._kit_tier(kit_multiplier)
         template = ItemTemplateFactory(name=f"Disguise Kit {kit_multiplier}")
         kit_instance = ItemInstanceFactory(template=template, quality_tier=tier)
-        disguise = CharacterFormFactory(character=self.target_sheet, form_type=FormType.DISGUISE)
+        disguise = CharacterFormFactory(
+            character=self.target_sheet, form_type=FormType.DISGUISE, kit_instance=kit_instance
+        )
         apply_disguise(
             self.target_character,
             disguise,
             kind=DisguiseKind.MUNDANE,
             concealment_level=ConcealmentLevel.DESCRIPTOR,
-            kit_instance=kit_instance,
         )
 
     def test_kit_quality_raises_baseline(self):
@@ -265,6 +270,23 @@ class IdentificationDifficultyTests(TestCase):
         self.assertEqual(
             odds.baseline, gm_word_difficulty(DifficultyChoice.NORMAL, 1) + odds.kit_quality_bonus
         )
+
+    @tag("regression")
+    def test_kit_form_applied_as_a_mask_keeps_quality_bonus(self):
+        """Regression for #5403. A kit form laid on by ``create_mask`` kept no kit quality bonus.
+
+        The bonus was read from a column only ``use_item`` stamped; it now reads the kit off
+        the overlay form, so every way of putting the form on carries it.
+        """
+        from world.items.factories import ItemInstanceFactory
+
+        kit = ItemInstanceFactory(quality_tier=self._kit_tier(2.0))
+        disguise = CharacterFormFactory(
+            character=self.target_sheet, form_type=FormType.DISGUISE, kit_instance=kit
+        )
+        create_mask(self.target_sheet, name="Narrated Mask", disguise_form=disguise)
+        odds = identification_difficulty(self.viewer_sheet, self.target_character)
+        self.assertGreater(odds.kit_quality_bonus, 0)
 
     def test_no_kit_means_no_quality_bonus(self):
         # Narratively-applied disguise (no kit instance) — baseline unchanged.
@@ -291,13 +313,14 @@ class IdentificationDifficultyTests(TestCase):
         )
         template = ItemTemplateFactory(name="Godlike Disguise Kit")
         kit_instance = ItemInstanceFactory(template=template, quality_tier=tier)
-        disguise = CharacterFormFactory(character=self.target_sheet, form_type=FormType.DISGUISE)
+        disguise = CharacterFormFactory(
+            character=self.target_sheet, form_type=FormType.DISGUISE, kit_instance=kit_instance
+        )
         apply_disguise(
             self.target_character,
             disguise,
             kind=DisguiseKind.MAGICAL,
             concealment_level=ConcealmentLevel.FULL,
-            kit_instance=kit_instance,
         )
         odds = identification_difficulty(self.viewer_sheet, self.target_character)
         self.assertTrue(odds.auto_fail)

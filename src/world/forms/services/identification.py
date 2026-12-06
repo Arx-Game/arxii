@@ -156,15 +156,16 @@ def _fame_ease(target_sheet: CharacterSheet) -> int:
 def _kit_quality_bonus(target_character) -> int:
     """The additive baseline raise from a kit-crafted disguise (#2249).
 
-    Reads the active overlay's ``applied_kit_instance.quality_tier
-    .stat_multiplier``. Returns 0 when no kit instance is stamped (narratively-
-    applied disguise — baseline unchanged, the spec's "existing narrative-only
-    disguise flow is unaffected" requirement).
+    Reads the active overlay form's ``kit_instance.quality_tier.stat_multiplier``.
+    Returns 0 when the overlay form has no kit (narratively-applied disguise —
+    baseline unchanged, the spec's "existing narrative-only disguise flow is
+    unaffected" requirement).
     """
     form_state = target_character.form_state_or_none
-    if form_state is None or form_state.applied_kit_instance_id is None:
+    overlay = form_state.active_fake_overlay if form_state is not None else None
+    if overlay is None or overlay.kit_instance_id is None:
         return 0
-    kit = form_state.applied_kit_instance
+    kit = overlay.kit_instance
     if kit is None or kit.quality_tier is None:
         return 0
     from decimal import Decimal  # noqa: PLC0415

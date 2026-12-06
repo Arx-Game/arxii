@@ -579,13 +579,11 @@ def read_details_editor(
             )
         )
     species = list(Species.objects.order_by("name"))
-    state = sheet.form_state_or_none
+    worn_kit = worn_kit_disguise(sheet) if persona_id is None else None
     return DetailsEditorState(
         persona_id=persona.pk,
         persona_name=persona.name,
-        kit_instance_id=(
-            state.applied_kit_instance_id if persona_id is None and state is not None else None
-        ),
+        kit_instance_id=worn_kit.kit_instance_id if worn_kit is not None else None,
         species_id=box.shown_species_id if box is not None else None,
         gender_id=box.shown_gender_id if box is not None else None,
         pronouns_id=box.shown_pronouns_id if box is not None else None,

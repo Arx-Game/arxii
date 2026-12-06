@@ -845,7 +845,6 @@ def apply_disguise(
     *,
     kind: DisguiseKind = DisguiseKind.MUNDANE,
     concealment_level: ConcealmentLevel = ConcealmentLevel.NONE,
-    kit_instance: Any = None,
 ) -> CharacterFormState:
     """Paint a fake overlay over the character's real form (#1110).
 
@@ -856,10 +855,9 @@ def apply_disguise(
     FULL = nothing. Single-slot: applying a new overlay replaces any current one. The disguise
     form must belong to ``character`` and be a DISGUISE.
 
-    ``kit_instance`` (optional, #2249) stamps the ``ItemInstance`` whose use applied this overlay
-    onto ``CharacterFormState.applied_kit_instance``, so ``identification_difficulty`` can read its
-    ``QualityTier.stat_multiplier`` for the kit-quality bonus term. None when the overlay is
-    narratively applied (no kit involved).
+    The kit behind the overlay is the disguise form's own ``kit_instance`` (#5403), which
+    ``identification_difficulty`` reads for the kit-quality bonus (#2249); a form with no kit
+    is a narrative disguise and earns no bonus.
     """
     if disguise_form.character_id != character.id:
         msg = "Cannot wear a disguise belonging to another character"
@@ -872,8 +870,7 @@ def apply_disguise(
     form_state, _ = CharacterFormState.objects.get_or_create(character=character.sheet_data)
     form_state.active_fake_overlay = disguise_form
     form_state.overlay_kind = kind
-    form_state.applied_kit_instance = kit_instance
-    form_state.save(update_fields=["active_fake_overlay", "overlay_kind", "applied_kit_instance"])
+    form_state.save(update_fields=["active_fake_overlay", "overlay_kind"])
     return form_state
 
 
@@ -887,8 +884,7 @@ def remove_disguise(character: Any) -> None:
         return
     form_state.active_fake_overlay = None
     form_state.overlay_kind = ""
-    form_state.applied_kit_instance = None
-    form_state.save(update_fields=["active_fake_overlay", "overlay_kind", "applied_kit_instance"])
+    form_state.save(update_fields=["active_fake_overlay", "overlay_kind"])
 
 
 def get_presented_appearance(character: Any, *, pierced: bool = False) -> list[PresentedTrait]:
