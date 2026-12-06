@@ -7,7 +7,7 @@ generated over the whole seeded ladder, so a retuned table that breaks the rule 
 - more points never reach a lower level;
 - a modifier is worth no more to a higher-level holder than to a lower-level one;
 - a higher damage level never has a lower minimum damage;
-- a lane read at a whole level is that level's row.
+- a lane read at a whole level is the value the spec gives for that level.
 """
 
 from __future__ import annotations
@@ -19,22 +19,48 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.levels import damage_range, level_share, points_to_level, value_at_level
-from world.checks.modifier_values import load_baselines
 from world.seeds.modifier_values import seed_modifier_value_tables
 
 _MAX_POINTS = 400
 _MAX_LEVEL = 30
-_LEVEL_LANES = (
-    ModifierLane.CHECK,
-    ModifierLane.DAMAGE_MIN,
-    ModifierLane.DAMAGE_MAX,
-    ModifierLane.HEALING_MIN,
-    ModifierLane.HEALING_MAX,
-    ModifierLane.HEALTH,
-    ModifierLane.TOUGHNESS,
-    ModifierLane.BARRIER_POOL,
-)
 _levels = st.decimals(min_value=0, max_value=_MAX_LEVEL + 3, places=2)
+
+#: The damage range the spec table gives at levels 1 to 8, minimum and maximum.
+_SPEC_DAMAGE_RANGES = (
+    (10, 15),
+    (15, 22),
+    (22, 34),
+    (34, 51),
+    (51, 76),
+    (76, 114),
+    (114, 171),
+    (171, 256),
+)
+#: What the spec gives each lane at a whole level: the check lane is 18 points at level 1 and 8
+#: more at each level after (the rank ladder), toughness is the same ladder, damage and healing
+#: share the range table, health is 20, 25 and 30 at levels 1 to 3, and the barrier pool is 40
+#: at level 3.
+_SPEC_LANE_VALUES: tuple[tuple[str, int, int], ...] = (
+    *(
+        (lane, level, 18 + 8 * (level - 1))
+        for lane in (ModifierLane.CHECK, ModifierLane.TOUGHNESS)
+        for level in range(1, _MAX_LEVEL + 1)
+    ),
+    *(
+        (lane, level, low)
+        for level, (low, _) in enumerate(_SPEC_DAMAGE_RANGES, start=1)
+        for lane in (ModifierLane.DAMAGE_MIN, ModifierLane.HEALING_MIN)
+    ),
+    *(
+        (lane, level, high)
+        for level, (_, high) in enumerate(_SPEC_DAMAGE_RANGES, start=1)
+        for lane in (ModifierLane.DAMAGE_MAX, ModifierLane.HEALING_MAX)
+    ),
+    (ModifierLane.HEALTH, 1, 20),
+    (ModifierLane.HEALTH, 2, 25),
+    (ModifierLane.HEALTH, 3, 30),
+    (ModifierLane.BARRIER_POOL, 3, 40),
+)
 
 
 class LevelSeamProperties(HypothesisTestCase):
@@ -71,9 +97,10 @@ class LevelSeamProperties(HypothesisTestCase):
         low, high = sorted((first, second))
         self.assertLessEqual(damage_range(low)[0], damage_range(high)[0])
 
-    @settings(deadline=None, max_examples=60)
-    @given(lane=st.sampled_from(_LEVEL_LANES), level=st.integers(1, _MAX_LEVEL))
-    def test_a_lane_read_at_a_whole_level_is_that_levels_row(self, lane: str, level: int) -> None:
-        self.assertEqual(
-            value_at_level(Decimal(level), lane), Decimal(load_baselines(lane).baseline(level))
-        )
+    @settings(deadline=None, max_examples=2 * len(_SPEC_LANE_VALUES))
+    @given(row=st.sampled_from(_SPEC_LANE_VALUES))
+    def test_a_lane_read_at_a_whole_level_is_the_specs_value(
+        self, row: tuple[str, int, int]
+    ) -> None:
+        lane, level, expected = row
+        self.assertEqual(value_at_level(Decimal(level), lane), Decimal(expected))
