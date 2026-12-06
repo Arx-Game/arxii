@@ -68540,11 +68540,14 @@ components:
           items:
             type: object
             description: |-
-              An action a pose's writer is trying on someone, waiting for the target's answer (#5381).
+              An action an interaction's writer is trying on someone, waiting for the target's
+              answer (#5381).
 
               The action's name and the target as this viewer knows them, and ``line``, the sentence
-              a reader is shown. Nothing else of the request is here: no difficulty and nothing of
-              its check context. Built by ``world.scenes.pending_actions.pending_actions_payload``.
+              a reader is shown ("<Actor> is trying to <act> <target>[ <aim>]."), which the server
+              composes and no client rebuilds. Nothing else of the request is here: no difficulty
+              and nothing of its check context. Built by
+              ``world.scenes.pending_actions.pending_actions_payload``.
             properties:
               action_name:
                 type: string
@@ -68557,12 +68560,14 @@ components:
             - line
             - target_name
           description: |-
-            The actions this pose's writer is trying on someone, still unanswered (#5381).
+            The actions this row's writer is trying on someone, still unanswered (#5381).
 
-            One line each, "<Actor> is trying <Action> on <target>.", with the target named as
-            this viewer knows them and the actor as this row names them. It says nothing else
-            of the request. A request whose result is not posed to the room is never listed,
-            and a reader who is not signed in gets none. One builder decides
+            One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+            named as this viewer knows them and the actor as this row names them. It carries
+            the act, the target and the initiator's aim, and nothing else of the request.
+            The requests are the ones stored with this row (the pose, say, whisper or table
+            talk they were sent with), so whoever can read the row reads the line and nobody
+            else does; a reader who is not signed in gets none. One builder decides
             (``world.scenes.pending_actions``).
           readOnly: true
         check_context:
@@ -69092,11 +69097,14 @@ components:
           items:
             type: object
             description: |-
-              An action a pose's writer is trying on someone, waiting for the target's answer (#5381).
+              An action an interaction's writer is trying on someone, waiting for the target's
+              answer (#5381).
 
               The action's name and the target as this viewer knows them, and ``line``, the sentence
-              a reader is shown. Nothing else of the request is here: no difficulty and nothing of
-              its check context. Built by ``world.scenes.pending_actions.pending_actions_payload``.
+              a reader is shown ("<Actor> is trying to <act> <target>[ <aim>]."), which the server
+              composes and no client rebuilds. Nothing else of the request is here: no difficulty
+              and nothing of its check context. Built by
+              ``world.scenes.pending_actions.pending_actions_payload``.
             properties:
               action_name:
                 type: string
@@ -69109,12 +69117,14 @@ components:
             - line
             - target_name
           description: |-
-            The actions this pose's writer is trying on someone, still unanswered (#5381).
+            The actions this row's writer is trying on someone, still unanswered (#5381).
 
-            One line each, "<Actor> is trying <Action> on <target>.", with the target named as
-            this viewer knows them and the actor as this row names them. It says nothing else
-            of the request. A request whose result is not posed to the room is never listed,
-            and a reader who is not signed in gets none. One builder decides
+            One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+            named as this viewer knows them and the actor as this row names them. It carries
+            the act, the target and the initiator's aim, and nothing else of the request.
+            The requests are the ones stored with this row (the pose, say, whisper or table
+            talk they were sent with), so whoever can read the row reads the line and nobody
+            else does; a reader who is not signed in gets none. One builder decides
             (``world.scenes.pending_actions``).
           readOnly: true
         check_context:
@@ -95141,6 +95151,24 @@ components:
           - $ref: '#/components/schemas/CheckCard'
           nullable: true
           readOnly: true
+        aim:
+          type: string
+          readOnly: true
+          description: What the initiator says the action is for, as the tail of the
+            sentence '<Actor> is trying to <act> ...' ('into leaving with her', 'to
+            open the gate'). Optional. Shown to the target on the consent prompt and
+            to whoever can see the interaction the action came with (#5381).
+        attempt_line:
+          type: string
+          description: |-
+            The sentence saying what the initiator is trying, with their aim (#5381).
+
+            "Sharlotte is trying to seduce Ser Aldric into leaving with her." The consent
+            prompt shows it where the target decides the difficulty or refuses. The same
+            builder writes the line a reader of the interaction sees; a request is sent only
+            to its initiator and its target, so both are named by the request's own personas.
+            Blank for a request with no action template or no target (a cast, an area action).
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -95154,6 +95182,8 @@ components:
       required:
       - action_interaction
       - action_name
+      - aim
+      - attempt_line
       - boon
       - check_card
       - combat_risk_level
@@ -95254,6 +95284,14 @@ components:
         spend_reverie:
           type: boolean
           default: false
+        aim:
+          type: string
+          default: ''
+          maxLength: 120
+        interaction_request_id:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - action_key
       - scene

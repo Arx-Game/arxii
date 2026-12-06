@@ -38971,12 +38971,14 @@ export interface components {
         can_answer: boolean;
       }[];
       /**
-       * @description The actions this pose's writer is trying on someone, still unanswered (#5381).
+       * @description The actions this row's writer is trying on someone, still unanswered (#5381).
        *
-       *     One line each, "<Actor> is trying <Action> on <target>.", with the target named as
-       *     this viewer knows them and the actor as this row names them. It says nothing else
-       *     of the request. A request whose result is not posed to the room is never listed,
-       *     and a reader who is not signed in gets none. One builder decides
+       *     One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+       *     named as this viewer knows them and the actor as this row names them. It carries
+       *     the act, the target and the initiator's aim, and nothing else of the request.
+       *     The requests are the ones stored with this row (the pose, say, whisper or table
+       *     talk they were sent with), so whoever can read the row reads the line and nobody
+       *     else does; a reader who is not signed in gets none. One builder decides
        *     (``world.scenes.pending_actions``).
        */
       readonly pending_actions: {
@@ -39263,12 +39265,14 @@ export interface components {
         can_answer: boolean;
       }[];
       /**
-       * @description The actions this pose's writer is trying on someone, still unanswered (#5381).
+       * @description The actions this row's writer is trying on someone, still unanswered (#5381).
        *
-       *     One line each, "<Actor> is trying <Action> on <target>.", with the target named as
-       *     this viewer knows them and the actor as this row names them. It says nothing else
-       *     of the request. A request whose result is not posed to the room is never listed,
-       *     and a reader who is not signed in gets none. One builder decides
+       *     One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+       *     named as this viewer knows them and the actor as this row names them. It carries
+       *     the act, the target and the initiator's aim, and nothing else of the request.
+       *     The requests are the ones stored with this row (the pose, say, whisper or table
+       *     talk they were sent with), so whoever can read the row reads the line and nobody
+       *     else does; a reader who is not signed in gets none. One builder decides
        *     (``world.scenes.pending_actions``).
        */
       readonly pending_actions: {
@@ -53094,6 +53098,18 @@ export interface components {
        */
       readonly ritual_partner_effect: string;
       readonly check_card: components['schemas']['CheckCard'] | null;
+      /** @description What the initiator says the action is for, as the tail of the sentence '<Actor> is trying to <act> ...' ('into leaving with her', 'to open the gate'). Optional. Shown to the target on the consent prompt and to whoever can see the interaction the action came with (#5381). */
+      readonly aim: string;
+      /**
+       * @description The sentence saying what the initiator is trying, with their aim (#5381).
+       *
+       *     "Sharlotte is trying to seduce Ser Aldric into leaving with her." The consent
+       *     prompt shows it where the target decides the difficulty or refuses. The same
+       *     builder writes the line a reader of the interaction sees; a request is sent only
+       *     to its initiator and its target, so both are named by the request's own personas.
+       *     Blank for a request with no action template or no target (a cast, an area action).
+       */
+      readonly attempt_line: string;
       /** Format: date-time */
       readonly created_at: string;
       /**
@@ -53132,6 +53148,10 @@ export interface components {
       tag_quirk_id?: number | null;
       /** @default false */
       spend_reverie: boolean;
+      /** @default  */
+      aim: string;
+      /** Format: uuid */
+      interaction_request_id?: string | null;
     };
     /** @description Flat read payload for a pending additional-target consent row (#1177). */
     SceneActionTarget: {
