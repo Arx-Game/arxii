@@ -800,9 +800,7 @@ def _build_striking_features(
     free-text description and the real form's traits are withheld there. Anyone but
     the owner and staff reads only what shows: a marking under clothing is left out.
     """
-    form_state = sheet.form_state_or_none
-    disguised = form_state is not None and form_state.active_fake_overlay_id is not None
-    if not privileged and (not reveal_identity or disguised):
+    if not privileged and (not reveal_identity or _kit_disguise_worn(sheet)):
         return []
     return [
         StrikingFeatureEntry(feature=line.feature, qualities=line.qualities)
@@ -2551,12 +2549,14 @@ class CharacterSheetSerializer(serializers.Serializer):
         # #4889: the real character's portrait and looks reach the owner, staff and a viewer
         # who has seen through the presented face, and never a viewer of a mask or of a worn
         # alternate self, which show their own picture or the placeholder.
-        shows_real_face = privileged or (reveal_identity and not _alternate_self_worn(sheet))
-        # #5403: the identity and appearance sections read one composition of the body.
-        reading = _read_face(sheet, active, reveal_identity=reveal_identity, privileged=privileged)
+        # #5403: a kit disguise over the primary face hides the real face as it hides the name,
+        # so this reads the same "viewer reads the true character" answer the identity does.
         true_character = _reads_true_character(
             sheet, reveal_identity=reveal_identity, privileged=privileged
         )
+        shows_real_face = privileged or (true_character and not _alternate_self_worn(sheet))
+        # #5403: the identity and appearance sections read one composition of the body.
+        reading = _read_face(sheet, active, reveal_identity=reveal_identity, privileged=privileged)
 
         identity = _build_identity(
             sheet,

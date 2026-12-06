@@ -7,7 +7,7 @@ disguise is worn, Bob does not read it; Alice and staff still do.
 from django.test import tag
 from rest_framework.test import APITestCase
 
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import PlayerAllowList, PlayerData
 from world.character_sheets.types import SheetVisibility
 from world.forms.factories import CharacterFormFactory, CharacterFormStateFactory
@@ -16,6 +16,7 @@ from world.magic.factories import CharacterAuraFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import PersonaFactory
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
 def _played(account):
@@ -76,3 +77,52 @@ class MaskedSheetPermissionTests(APITestCase):
         state.active_fake_overlay = disguise
         state.save(update_fields=["active_fake_overlay"])
         self.assertIsNone(self._magic(self.bob))
+
+    def _payload(self, account):
+        self.client.force_authenticate(user=account)
+        response = self.client.get(f"/api/character-sheets/{self.sheet.pk}/")
+        self.assertEqual(response.status_code, 200)
+        return response.data
+
+    def _kit_disguise(self):
+        """Put the form state in place with no disguise worn; the returned call wears it."""
+        disguise = CharacterFormFactory(character=self.sheet, form_type=FormType.DISGUISE)
+        state = CharacterFormStateFactory(character=self.sheet)
+
+        def wear() -> None:
+            state.active_fake_overlay = disguise
+            state.save(update_fields=["active_fake_overlay"])
+
+        return wear
+
+    def test_a_kit_disguise_over_the_primary_face_keeps_the_real_face_back(self) -> None:
+        """Regression for #5403. The details box read masked but still sent her home."""
+        room = ObjectDBFactory(db_key="Hall", db_typeclass_path="typeclasses.rooms.Room")
+        self.sheet.current_residence = RoomProfileFactory(objectdb=room)
+        self.sheet.save(update_fields=["current_residence"])
+        wear_kit_disguise = self._kit_disguise()
+        self.assertIsNotNone(self._payload(self.bob)["current_residence"])
+
+        wear_kit_disguise()
+
+        masked = self._payload(self.bob)
+        self.assertIsNone(masked["current_residence"])
+        self.assertEqual(masked["looks"], [])
+        self.assertFalse(masked["viewer_is_friend"])
+        self.assertIsNotNone(self._payload(self.alice)["current_residence"])
+        self.assertIsNotNone(self._payload(self.staff)["current_residence"])
+
+    def test_a_friends_standing_is_hidden_from_a_friend_while_masked(self) -> None:
+        """The tier that defaults to FRIENDS follows the masked permissions as magic does."""
+        primary = self.sheet.primary_persona
+        OrganizationMembershipFactory(persona=primary, organization=OrganizationFactory())
+        PlayerAllowList.objects.create(
+            owner=PlayerData.objects.get(account=self.alice),
+            allowed_player=PlayerData.objects.get(account=self.bob),
+        )
+        wear_kit_disguise = self._kit_disguise()
+        self.assertEqual(len(self._payload(self.bob)["standing"]["memberships"]), 1)
+
+        wear_kit_disguise()
+        self.assertEqual(self._payload(self.bob)["standing"]["memberships"], [])
+        self.assertEqual(len(self._payload(self.alice)["standing"]["memberships"]), 1)
