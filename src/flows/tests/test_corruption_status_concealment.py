@@ -10,7 +10,13 @@ from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_every_check_outcome
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.forms.factories import CharacterFormFactory
-from world.forms.models import ConcealmentLevel, FormType, LookOutcomeAward
+from world.forms.models import (
+    ConcealmentLevel,
+    DetailsBox,
+    FormType,
+    HiddenFeature,
+    LookOutcomeAward,
+)
 from world.forms.services import apply_disguise
 from world.magic.factories import ResonanceFactory
 from world.roster.factories import RosterEntryFactory
@@ -56,6 +62,7 @@ class CorruptionStatusConcealmentTests(TestCase):
         tired = ConditionTemplateFactory(
             name="<worn out>", is_visible_to_others=True, observer_description=TIRED_LINE
         )
+        self.corruption = corruption
         ConditionInstanceFactory(target=self.alice, condition=corruption)
         ConditionInstanceFactory(target=self.alice, condition=tired)
 
@@ -91,3 +98,17 @@ class CorruptionStatusConcealmentTests(TestCase):
 
         # She reads her own face whole.
         self.assertIn(CORRUPTION_LINE, self._status(self.failure, actor=self.alice))
+
+    def test_a_plain_mask_that_says_how_hides_the_look_of_corruption(self) -> None:
+        mask = create_mask(self.alice_sheet, name="Stag Mask")
+        box = DetailsBox.objects.create(persona=mask)
+        HiddenFeature.objects.create(
+            box=box, corruption_condition=self.corruption, how="<under paint>"
+        )
+
+        hidden = self._status(self.failure)
+        self.assertNotIn(CORRUPTION_LINE, hidden)
+        self.assertIn(TIRED_LINE, hidden)
+
+        seen = self._status(self.success, actor=self.carol)
+        self.assertIn(CORRUPTION_LINE, seen)

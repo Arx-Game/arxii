@@ -79,6 +79,7 @@ def _hidden_edits(value: Any) -> list[HiddenEdit]:
             trait_id=_optional_id(entry.get("trait_id")),
             marking_id=_optional_id(entry.get("marking_id")),
             scar_template_id=_optional_id(entry.get("scar_template_id")),
+            corruption_condition_id=_optional_id(entry.get("corruption_condition_id")),
         )
         for entry in _entries(value)
     ]
@@ -91,8 +92,8 @@ class EditDetailsBoxAction(Action):
     Kwargs: ``persona_id`` (empty for the persona the worn kit disguise is worn as); the
     claims ``species_id``, ``gender_id``, ``pronouns_id``, ``height_band_id`` and ``age``;
     ``traits`` (``trait_id``, ``option_id``, ``text``); ``hidden`` (one of ``trait_id``,
-    ``marking_id`` or ``scar_template_id``, with ``how``). A claim, an ``option_id``, a
-    ``text`` or a ``how`` left out is kept; an empty one clears it.
+    ``marking_id``, ``scar_template_id`` or ``corruption_condition_id``, with ``how``). A
+    claim, an ``option_id``, a ``text`` or a ``how`` left out is kept; an empty one clears it.
     """
 
     key: str = "edit_details_box"

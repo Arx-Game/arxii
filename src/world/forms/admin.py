@@ -346,8 +346,8 @@ class HiddenFeatureInline(admin.TabularInline):
 
     model = HiddenFeature
     extra = 0
-    fields = ["trait", "marking", "scar_template", "how"]
-    readonly_fields = ["trait", "marking", "scar_template"]
+    fields = ["trait", "marking", "scar_template", "corruption_condition", "how"]
+    readonly_fields = ["trait", "marking", "scar_template", "corruption_condition"]
 
     def has_add_permission(self, request, obj=None):  # noqa: ARG002
         return False

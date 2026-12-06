@@ -1127,10 +1127,12 @@ class DetailsBox(SharedMemoryModel):
 
 
 class HiddenFeature(SharedMemoryModel):
-    """How one persona hides one trait, marking or mage scar (#5403).
+    """How one persona hides one trait, marking, Mage Scar or corruption condition (#5403).
 
-    A row names at most one of the three targets. A row with no target is one whose
-    target was deleted: the target columns are SET_NULL so the player's words stay.
+    A row names at most one of the four targets. A corruption condition hidden here keeps its
+    look off the Status line, as the strongest kit concealment does; what it triggers shows.
+    A row with no target is one whose target was deleted: the target columns are SET_NULL so
+    the player's words stay.
     """
 
     box = models.ForeignKey(DetailsBox, on_delete=models.CASCADE, related_name="hidden_features")
@@ -1156,6 +1158,14 @@ class HiddenFeature(SharedMemoryModel):
         related_name="hidden_features",
         verbose_name="Mage scar",
     )
+    corruption_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="hidden_features",
+        verbose_name="Corruption",
+    )
     how = models.CharField(max_length=200, verbose_name="How hidden")
 
     class Meta:
@@ -1163,10 +1173,24 @@ class HiddenFeature(SharedMemoryModel):
         verbose_name = "hidden feature"
         constraints = [
             models.CheckConstraint(
+                # At most one target: some three of the four are empty.
                 condition=(
-                    models.Q(trait__isnull=True, marking__isnull=True)
-                    | models.Q(trait__isnull=True, scar_template__isnull=True)
-                    | models.Q(marking__isnull=True, scar_template__isnull=True)
+                    models.Q(trait__isnull=True, marking__isnull=True, scar_template__isnull=True)
+                    | models.Q(
+                        trait__isnull=True,
+                        marking__isnull=True,
+                        corruption_condition__isnull=True,
+                    )
+                    | models.Q(
+                        trait__isnull=True,
+                        scar_template__isnull=True,
+                        corruption_condition__isnull=True,
+                    )
+                    | models.Q(
+                        marking__isnull=True,
+                        scar_template__isnull=True,
+                        corruption_condition__isnull=True,
+                    )
                 ),
                 name="hidden_feature_at_most_one_target",
                 violation_error_message="A hidden feature names one thing.",
@@ -1185,6 +1209,11 @@ class HiddenFeature(SharedMemoryModel):
                 fields=["box", "scar_template"],
                 condition=models.Q(scar_template__isnull=False),
                 name="hidden_feature_one_per_scar",
+            ),
+            models.UniqueConstraint(
+                fields=["box", "corruption_condition"],
+                condition=models.Q(corruption_condition__isnull=False),
+                name="hidden_feature_one_per_corruption",
             ),
         ]
 

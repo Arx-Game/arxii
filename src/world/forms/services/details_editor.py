@@ -12,7 +12,8 @@ A write changes only what the caller sends. An option, a description or a "how h
 caller does not send is kept; one sent blank is the player taking it back.
 
 Only what the editor can show and clear can be set: Eyes, Hair and Skin, the body's other
-features, the character's markings and body-marking Mage Scars, and anything the box
+features, the character's markings, body-marking Mage Scars and corruption conditions others
+can see, and anything the box
 already hides (a healed scar keeps its row until the player clears it). Height is any band
 for staff, else a selectable band or the one the box already shows.
 
@@ -309,6 +310,7 @@ def _checked_hidden(
                 ("trait_id", edit.trait_id),
                 ("marking_id", edit.marking_id),
                 ("scar_template_id", edit.scar_template_id),
+                ("corruption_condition_id", edit.corruption_condition_id),
             )
             if value is not None
         }
@@ -328,6 +330,11 @@ def _checked_hidden(
                     pk=edit.marking_id, form__character_id=sheet.pk
                 ).exists()
             )
+        elif edit.corruption_condition_id is not None:
+            on_box = any(
+                row.corruption_condition_id == edit.corruption_condition_id for row in kept
+            )
+            allowed = on_box or edit.corruption_condition_id in _corruption_ids(sheet)
         else:
             on_box = any(row.scar_template_id == edit.scar_template_id for row in kept)
             allowed = (
@@ -489,9 +496,19 @@ def _feature_rows(
     ]
 
 
+def _corruption_ids(sheet: CharacterSheet) -> list[int]:
+    """The corruption conditions this character bears that others can see: the ones that can
+    be hidden."""
+    from world.magic.services.sight_reading import visible_corruption_ids  # noqa: PLC0415
+
+    return visible_corruption_ids(sheet)
+
+
 def _scar_rows(sheet: CharacterSheet, hidden: list[HiddenFeature]) -> list[DetailsScarRow]:
-    """The markings and Mage Scars this face can hide. One that already has words is always
-    listed."""
+    """The markings, Mage Scars and corruption conditions this face can hide. One that
+    already has words is always listed."""
+    from world.conditions.models import ConditionTemplate  # noqa: PLC0415
+
     marking_how = {row.marking_id: row.how for row in hidden if row.marking_id is not None}
     markings = {row.marking_id: row.marking for row in hidden if row.marking is not None}
     for marking in FormMarking.objects.filter(
@@ -514,6 +531,30 @@ def _scar_rows(sheet: CharacterSheet, hidden: list[HiddenFeature]) -> list[Detai
         DetailsScarRow(None, template_id, name, scar_how.get(template_id, ""))
         for template_id, name in scars.items()
     )
+    corruption_how = {
+        row.corruption_condition_id: row.how
+        for row in hidden
+        if row.corruption_condition_id is not None
+    }
+    corruptions = {
+        template.pk: template.name
+        for template in ConditionTemplate.objects.filter(pk__in=_corruption_ids(sheet)).order_by(
+            "pk"
+        )
+    }
+    for row in hidden:
+        if row.corruption_condition is not None:
+            corruptions.setdefault(row.corruption_condition_id, row.corruption_condition.name)
+    rows.extend(
+        DetailsScarRow(
+            None,
+            None,
+            name,
+            corruption_how.get(template_id, ""),
+            corruption_condition_id=template_id,
+        )
+        for template_id, name in corruptions.items()
+    )
     return rows
 
 
@@ -534,7 +575,7 @@ def read_details_editor(
     if box is not None:
         hidden = list(
             HiddenFeature.objects.filter(box=box).select_related(
-                "trait", "marking", "scar_template__condition_template"
+                "trait", "marking", "scar_template__condition_template", "corruption_condition"
             )
         )
     species = list(Species.objects.order_by("name"))

@@ -28,6 +28,7 @@ class DetailsFeatureRowSerializer(serializers.Serializer):
 class DetailsScarRowSerializer(serializers.Serializer):
     marking_id = serializers.IntegerField(allow_null=True)
     scar_template_id = serializers.IntegerField(allow_null=True)
+    corruption_condition_id = serializers.IntegerField(allow_null=True)
     label = serializers.CharField()
     how = serializers.CharField(allow_blank=True)
 
@@ -72,6 +73,7 @@ class DetailsHiddenEditSerializer(serializers.Serializer):
     trait_id = serializers.IntegerField(allow_null=True, required=False)
     marking_id = serializers.IntegerField(allow_null=True, required=False)
     scar_template_id = serializers.IntegerField(allow_null=True, required=False)
+    corruption_condition_id = serializers.IntegerField(allow_null=True, required=False)
     how = serializers.CharField(allow_blank=True, allow_null=True, required=False)
 
 

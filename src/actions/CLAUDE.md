@@ -203,7 +203,8 @@ They do not use the command system, dispatchers, or handlers.
   `target_type=SELF`, web only), what a non-primary persona shows. Kwargs:
   `persona_id` (empty for the persona the worn kit disguise is worn as); `species_id`, `gender_id`, `pronouns_id`, `age`,
   `height_band_id`; `traits` (`trait_id`, `option_id`, `text`);
-  `hidden` (exactly one of `trait_id`, `marking_id`, `scar_template_id`, with `how`). A claim,
+  `hidden` (exactly one of `trait_id`, `marking_id`, `scar_template_id`,
+  `corruption_condition_id`, with `how`). A claim,
   `option_id`, `text` or `how` left out is kept and an empty one clears it. Wraps
   `world.forms.services.details_editor.edit_details`, which scopes every id to the actor's sheet
   and gives no new look roll. Shared by the REST editor (`/api/forms/details-box/...`);

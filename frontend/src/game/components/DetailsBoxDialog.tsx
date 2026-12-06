@@ -118,8 +118,11 @@ type FeatureRow = DetailsEditor['features'][number];
 type ScarRow = DetailsEditor['scars'][number];
 
 const featureKey = (row: FeatureRow) => `trait-${row.trait_id}`;
-const scarKey = (row: ScarRow) =>
-  row.marking_id === null ? `scar-${row.scar_template_id}` : `marking-${row.marking_id}`;
+function scarKey(row: ScarRow): string {
+  if (row.marking_id !== null) return `marking-${row.marking_id}`;
+  if (row.corruption_condition_id !== null) return `corruption-${row.corruption_condition_id}`;
+  return `scar-${row.scar_template_id}`;
+}
 
 function initialDraft(editor: DetailsEditor): Draft {
   return {
@@ -159,6 +162,7 @@ function editBody(editor: DetailsEditor, draft: Draft, saved: Draft): DetailsEdi
     .map((row) => ({
       marking_id: row.marking_id,
       scar_template_id: row.scar_template_id,
+      corruption_condition_id: row.corruption_condition_id,
       how: draft.how[scarKey(row)],
     }));
   return {

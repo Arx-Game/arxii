@@ -34852,11 +34852,13 @@ export interface components {
       trait_id?: number | null;
       marking_id?: number | null;
       scar_template_id?: number | null;
+      corruption_condition_id?: number | null;
       how?: string | null;
     };
     DetailsScarRow: {
       marking_id: number | null;
       scar_template_id: number | null;
+      corruption_condition_id: number | null;
       label: string;
       how: string;
     };

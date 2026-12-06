@@ -55,7 +55,7 @@ from world.forms.models import (
 |-------|---------|------------|
 | `PersonaTraitDescriptor` | A face's own value or words for one trait | `persona`, `trait`, `option` (nullable: the value the face shows), `text` (may be blank); a row needs an option or text (`persona_descriptor_option_or_text`), and `clear_trait_descriptor` keeps a row that still has an option |
 | `DetailsBox` | What a non-primary persona claims | `persona` (one-to-one); `shown_species`, `shown_gender`, `shown_pronouns`, `shown_age`, `shown_height_band`. A primary persona has no box, and neither has a kit disguise: a kit is worn as a persona and shows that persona's box |
-| `HiddenFeature` | How a box hides one thing | `box`, at most one of `trait`, `marking`, `scar_template` (a body-marking Mage Scar), `how` (200 characters, shown to nobody who has not passed) |
+| `HiddenFeature` | How a box hides one thing | `box`, at most one of `trait`, `marking`, `scar_template` (a body-marking Mage Scar), `corruption_condition` (a corruption condition others can see), `how` (200 characters, shown to nobody who has not passed) |
 | `LookResult` | The one stored roll against a face | `viewer`, `persona`, `disguise_form` (nullable), exactly one of `scene` or `day`, `kind` (`LookResultKind.LOOK` or `IDENTIFY`), `success_level` |
 | `LookOutcomeAward` | Staff's chance per hidden detail for an outcome | an `OutcomeTierAward` with `detail_chance_percent` |
 
@@ -202,12 +202,15 @@ the strongest concealment shows nothing and lists no features.
 `corruption_resonance` that is visible to others) is part of how the character looks, so the
 strongest concealment hides its `observer_description` from the Status line and from the
 observed-conditions list, by the same test that hides a Mage Scar (`face_conceals_fully` in
-`world/magic/services/sight_reading.py`). A look turns it up like any hidden detail: its key is
+`world/magic/services/sight_reading.py`). A persona with no kit hides one by saying how in its
+box (`HiddenFeature.corruption_condition`), as it hides a Mage Scar; the details editor offers
+only the corruption conditions the character bears that others can see
+(`visible_corruption_ids`). A look turns it up like any hidden detail: its key is
 `corruption:<condition template pk>`, listed in `revealable_keys`, and `corruption_kept_from`
 is the one decision both readers call. The owner and staff read it whole. A condition a
 corruption sets off, and every other visible condition (wounds, fatigue, hunger), is an event or
-a state and stays on the line. A persona's own `HiddenFeature` cannot name a corruption
-condition, so a mask with no kit hides none of it (owner ruling 2026-12-06).
+a state and stays on the line (owner ruling 2026-12-06: a mask may hide corruption, never what it
+triggers).
 
 | Function | Purpose |
 |----------|---------|

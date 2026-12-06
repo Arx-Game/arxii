@@ -3468,6 +3468,7 @@
   - species_gift_drawbacks <- species.SpeciesGiftGrant
   - species_gift_benefits <- species.SpeciesGiftGrant
   - alternate_self_emergences <- forms.AlternateSelf
+  - hidden_features <- forms.HiddenFeature
   - worn_on_items <- items.ItemWornCondition
   - ward_reactions <- room_features.RoomWardDetails
   - defense_progression_projects <- room_features.DefenseProgressionDetails
@@ -4751,6 +4752,7 @@
   - trait -> forms.FormTrait [FK] (nullable)
   - marking -> forms.FormMarking [FK] (nullable)
   - scar_template -> magic.MagicalAlterationTemplate [FK] (nullable)
+  - corruption_condition -> conditions.ConditionTemplate [FK] (nullable)
 
 ### LookOutcomeAward
 **Foreign Keys:**

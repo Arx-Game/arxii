@@ -250,6 +250,7 @@ class HiddenEdit:
     trait_id: int | None = None
     marking_id: int | None = None
     scar_template_id: int | None = None
+    corruption_condition_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -279,12 +280,13 @@ class DetailsFeatureRow:
 
 @dataclass(frozen=True)
 class DetailsScarRow:
-    """One marking or Mage Scar; exactly one of the two ids is set."""
+    """One marking, Mage Scar or corruption condition; exactly one of the three ids is set."""
 
     marking_id: int | None
     scar_template_id: int | None
     label: str
     how: str
+    corruption_condition_id: int | None = None
 
 
 @dataclass(frozen=True)

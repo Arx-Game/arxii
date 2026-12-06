@@ -15,6 +15,7 @@ from evennia.utils.ansi import strip_ansi
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.models import Gender, Pronouns
+from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import apply_condition, remove_condition
 from world.forms.constants import LookResultKind, MarkingKind
 from world.forms.factories import (
@@ -29,7 +30,7 @@ from world.forms.services.markings import ensure_true_form, grant_marking
 from world.items.constants import BodyRegion
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.constants import AlterationKind
-from world.magic.factories import MagicalAlterationTemplateFactory
+from world.magic.factories import MagicalAlterationTemplateFactory, ResonanceFactory
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.scenes.services import set_active_persona
@@ -139,6 +140,14 @@ class PersonaEditorJourneyTests(_RookWithATail):
         marking = grant_marking(
             self.sheet, body_region=BodyRegion.NECK, kind=MarkingKind.TATTOO, name="<Ink>"
         )
+        corruption = ConditionTemplateFactory(
+            name="<Blackened Veins>",
+            is_visible_to_others=True,
+            corruption_resonance=ResonanceFactory(name="<Spite>"),
+        )
+        apply_condition(self.rook, corruption)
+        plain = ConditionTemplateFactory(name="<Bruised>", is_visible_to_others=True)
+        apply_condition(self.rook, plain)
 
         opened = self.call(self.rook, "get", persona_url(self.stag))
         self.assertEqual(opened.status_code, 200, opened.content)
@@ -151,10 +160,21 @@ class PersonaEditorJourneyTests(_RookWithATail):
         self.assertEqual(tail["trait_id"], self.tail.pk)
         self.assertIn(self.demon.pk, tail["species_ids"])
         self.assertNotIn(self.human.pk, tail["species_ids"])
+        # Only a corruption condition is offered beside the markings and the Mage Scar.
         self.assertEqual(
-            {(row["marking_id"], row["scar_template_id"]) for row in opened.json()["scars"]},
-            {(marking.pk, None), (None, scar.pk)},
+            {
+                (row["marking_id"], row["scar_template_id"], row["corruption_condition_id"])
+                for row in opened.json()["scars"]
+            },
+            {(marking.pk, None, None), (None, scar.pk, None), (None, None, corruption.pk)},
         )
+        refused = self.call(
+            self.rook,
+            "post",
+            persona_url(self.stag),
+            {"hidden": [{"corruption_condition_id": plain.pk, "how": "<sleeves>"}]},
+        )
+        self.assertEqual(refused.json()["detail"], NOT_ON_HER_LINE)
 
         saved = self.call(
             self.rook,
@@ -171,6 +191,7 @@ class PersonaEditorJourneyTests(_RookWithATail):
                     {"trait_id": self.tail.pk, "how": "<strapped>"},
                     {"scar_template_id": scar.pk, "how": "<powdered>"},
                     {"marking_id": marking.pk, "how": "<collared>"},
+                    {"corruption_condition_id": corruption.pk, "how": "<under paint>"},
                 ],
             },
         )
@@ -199,7 +220,8 @@ class PersonaEditorJourneyTests(_RookWithATail):
         self.assertEqual(changed.json()["species_id"], self.human.pk)
         self.assertIsNone(changed.json()["age"])
         self.assertEqual(
-            {row["how"] for row in changed.json()["scars"]}, {"<powdered>", "<collared>"}
+            {row["how"] for row in changed.json()["scars"]},
+            {"<powdered>", "<collared>", "<under paint>"},
         )
         lines, oddities = self.glance()
         self.assertIn("Age: ???", lines)

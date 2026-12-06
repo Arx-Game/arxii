@@ -415,6 +415,18 @@ class Migration(migrations.Migration):
         ),
         migrations.AddField(
             model_name="hiddenfeature",
+            name="corruption_condition",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.SET_NULL,
+                related_name="hidden_features",
+                to="arxii.conditiontemplate",
+                verbose_name="Corruption",
+            ),
+        ),
+        migrations.AddField(
+            model_name="hiddenfeature",
             name="marking",
             field=models.ForeignKey(
                 blank=True,
@@ -518,9 +530,26 @@ class Migration(migrations.Migration):
             model_name="hiddenfeature",
             constraint=models.CheckConstraint(
                 condition=models.Q(
-                    models.Q(("marking__isnull", True), ("trait__isnull", True)),
-                    models.Q(("scar_template__isnull", True), ("trait__isnull", True)),
-                    models.Q(("marking__isnull", True), ("scar_template__isnull", True)),
+                    models.Q(
+                        ("marking__isnull", True),
+                        ("scar_template__isnull", True),
+                        ("trait__isnull", True),
+                    ),
+                    models.Q(
+                        ("corruption_condition__isnull", True),
+                        ("marking__isnull", True),
+                        ("trait__isnull", True),
+                    ),
+                    models.Q(
+                        ("corruption_condition__isnull", True),
+                        ("scar_template__isnull", True),
+                        ("trait__isnull", True),
+                    ),
+                    models.Q(
+                        ("corruption_condition__isnull", True),
+                        ("marking__isnull", True),
+                        ("scar_template__isnull", True),
+                    ),
                     _connector="OR",
                 ),
                 name="hidden_feature_at_most_one_target",
@@ -549,6 +578,14 @@ class Migration(migrations.Migration):
                 condition=models.Q(("scar_template__isnull", False)),
                 fields=("box", "scar_template"),
                 name="hidden_feature_one_per_scar",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="hiddenfeature",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("corruption_condition__isnull", False)),
+                fields=("box", "corruption_condition"),
+                name="hidden_feature_one_per_corruption",
             ),
         ),
         migrations.AddConstraint(

@@ -278,7 +278,7 @@ def scars_the_eye_reads(
     return kept, lines
 
 
-def _corruption_condition_ids(sheet: CharacterSheet) -> list[int]:
+def visible_corruption_ids(sheet: CharacterSheet) -> list[int]:
     """The template ids of the corruption conditions ``sheet`` bears that others can see."""
     return [
         instance.condition_id
@@ -289,20 +289,42 @@ def _corruption_condition_ids(sheet: CharacterSheet) -> list[int]:
     ]
 
 
+def _corruption_hidden_ids(sheet: CharacterSheet, persona: Persona | None) -> list[int]:
+    """The corruption conditions others can see on ``sheet`` that the face hides.
+
+    The strongest kit concealment hides them all; otherwise the face's persona hides each one
+    its box says how it hides. ``persona`` is the face looked at; without one it is the face
+    worn now.
+    """
+    ids = visible_corruption_ids(sheet)
+    if not ids or face_conceals_fully(sheet, persona):
+        return ids
+    face = persona or _presented_persona(sheet)
+    if face is None:
+        return []
+    said = set(
+        HiddenFeature.objects.filter(
+            box__persona=face, corruption_condition_id__in=ids
+        ).values_list("corruption_condition_id", flat=True)
+    )
+    return [condition_id for condition_id in ids if condition_id in said]
+
+
 def corruption_kept_from(
     sheet: CharacterSheet, reveal: AppearanceReveal, *, persona: Persona | None = None
 ) -> frozenset[int]:
     """The corruption conditions a viewer with ``reveal`` is kept from reading on ``sheet``.
 
-    How corruption looks on the body is part of the face, so the strongest concealment
-    hides it as it hides a Mage Scar, until a look turns it up. Only the look is hidden: a
-    trigger the corruption sets off is an event, not part of how she looks.
+    How corruption looks on the body is part of the face, so a persona that says how it hides
+    one, or the strongest concealment, hides it as it hides a Mage Scar, until a look turns it
+    up. Only the look is hidden: a trigger the corruption sets off is an event, not part of
+    how she looks.
     """
-    if reveal.everything or not face_conceals_fully(sheet, persona):
+    if reveal.everything:
         return frozenset()
     return frozenset(
         condition_id
-        for condition_id in _corruption_condition_ids(sheet)
+        for condition_id in _corruption_hidden_ids(sheet, persona)
         if not reveal.shows(corruption_detail_key(condition_id))
     )
 
@@ -311,9 +333,7 @@ def revealable_corruption_keys(
     sheet: CharacterSheet, *, persona: Persona | None = None
 ) -> frozenset[str]:
     """The keys of the corruption looks a look could still turn up: those the face hides."""
-    if not face_conceals_fully(sheet, persona):
-        return frozenset()
-    return frozenset(corruption_detail_key(i) for i in _corruption_condition_ids(sheet))
+    return frozenset(corruption_detail_key(i) for i in _corruption_hidden_ids(sheet, persona))
 
 
 def revealable_scar_keys(

@@ -59625,6 +59625,9 @@ components:
         scar_template_id:
           type: integer
           nullable: true
+        corruption_condition_id:
+          type: integer
+          nullable: true
         how:
           type: string
           nullable: true
@@ -59637,11 +59640,15 @@ components:
         scar_template_id:
           type: integer
           nullable: true
+        corruption_condition_id:
+          type: integer
+          nullable: true
         label:
           type: string
         how:
           type: string
       required:
+      - corruption_condition_id
       - how
       - label
       - marking_id
