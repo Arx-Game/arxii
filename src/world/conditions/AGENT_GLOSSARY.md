@@ -249,9 +249,8 @@ Until then the word was "struggle", which now names only a kind of personality q
 quirks glossary). The owner and TehomCD agreed the change, and the player's action was already
 called Break Free. The code names keep the old word (`ConditionStruggleBand`,
 `struggle_outcomes.py`, `struggle_situation`, `struggle_bands`). Every string a person reads is
-built from `BREAK_FREE_WORDS` in `constants.py`. One name is not changed yet: the model's own
-Meta name still reads "Condition Struggle Band" (in an admin history line and on a delete
-confirmation), because changing it writes a migration. _Avoid_: struggle, struggling, in any
+built from `BREAK_FREE_WORDS` in `constants.py`, the model's own Meta names included
+("Condition Break Free Band", in an admin history line and on a delete confirmation). _Avoid_: struggle, struggling, in any
 text a player or a staff member reads for this meaning.
 
 **Break Free meter** (#5353, ADR-5347-E; "struggle meter" in the issue's own words):

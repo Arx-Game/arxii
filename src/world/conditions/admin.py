@@ -195,9 +195,8 @@ class ConditionStruggleBandInline(admin.TabularInline):
     model = ConditionStruggleBand
     formset = OneRowPerFormSet
     extra = 0
-    # The names staff read for these rows. The model's own Meta names still say
-    # "Condition Struggle Band": changing a model's Meta name writes a migration
-    # (ADR-5415 leaves out field attributes only), and a rename is not worth one.
+    # The names staff read for these rows on a condition's own page. The model's Meta
+    # names are built from the same words ("Condition Break Free Band").
     verbose_name = f"{BREAK_FREE_WORDS.capitalize()} outcome"
     verbose_name_plural = f"{BREAK_FREE_WORDS.capitalize()} outcomes"
     autocomplete_fields = ["outcome"]

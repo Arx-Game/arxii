@@ -29,6 +29,7 @@ from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.conditions.constants import (
+    BREAK_FREE_WORDS,
     Allegiance,
     BreakFreeMode,
     BreakFreeOutcome,
@@ -3030,8 +3031,11 @@ class ConditionStruggleBand(SharedMemoryModel):
     )
 
     class Meta:
-        verbose_name = "Condition Struggle Band"
-        verbose_name_plural = "Condition Struggle Bands"
+        # What staff read for a row (an admin history line, a delete confirmation). Built
+        # from the one line that holds the words; the class name keeps the old word. A
+        # change to that line needs an ``AlterModelOptions`` migration for these two.
+        verbose_name = f"Condition {BREAK_FREE_WORDS.title()} Band"
+        verbose_name_plural = f"Condition {BREAK_FREE_WORDS.title()} Bands"
         ordering = ["condition", "outcome__success_level"]
         constraints = [
             models.UniqueConstraint(

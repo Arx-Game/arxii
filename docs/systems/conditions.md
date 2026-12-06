@@ -1069,9 +1069,10 @@ on them: the roll, its meter and a condition's own rows for it. Until 2026-12-06
 code names were left as they are (`ConditionStruggleBand`, `struggle_outcomes.py`,
 `struggle_situation`, `struggle_bands`), and every string a player or a staff member reads is
 built from `BREAK_FREE_WORDS` in `world/conditions/constants.py`, so another rename changes that
-one line. The model's own Meta name still reads "Condition Struggle Band" (an admin history line
-and a delete confirmation show it): changing a model's Meta name writes a migration, which
-ADR-5415 does not remove.
+one line. The model's own Meta names are built from it too ("Condition Break Free Band", which an
+admin history line and a delete confirmation show; migration 0124). Changing a model's Meta name
+writes an `AlterModelOptions` migration, which ADR-5415 does not remove, so another rename also
+needs `arx manage makemigrations`; that migration runs no SQL.
 
 The Break Free rolls are Break Free itself (`attempt_break_free`), a friend's Rally (`RallyAction`), the
 resist as a condition is laid (`_application_lands_percent`), a pact's resist
