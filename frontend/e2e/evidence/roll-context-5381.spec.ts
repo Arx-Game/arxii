@@ -886,7 +886,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
       await onHim.getByRole('button', { name: /Intimidate/ }).click();
       await expect(page.getByRole('button', { name: 'Detach action' })).toContainText('Ser Aldric');
       const composer = page.locator('.play-composer-safe');
-      await composer.getByRole('button', { name: 'Context' }).click();
+      // An action on someone opens the Context by itself, so nothing is clicked here.
 
       // The aim and the thread pull are in the Context, asked about this target.
       await expect(composer.getByText('Her rivalry with Ser Aldric')).toBeVisible();
