@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from decimal import Decimal
 from types import SimpleNamespace
@@ -443,6 +443,7 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
     delivery: str,
     boon: BoonAsk | None,
     additional_target_personas: list[Persona] | None = None,
+    scene: Scene | None = None,
 ) -> None:
     """Every refusal that must land BEFORE any row exists.
 
@@ -480,6 +481,12 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         initiator_persona=initiator_persona,
         targets=[target_persona, *(additional_target_personas or [])],
         action_template=action_template,
+    )
+    _refuse_closed_social_targets(
+        initiator_persona=initiator_persona,
+        targets=[target_persona, *(additional_target_personas or [])],
+        action_template=action_template,
+        scene=scene,
     )
 
     if action_template is not None and action_template.settles_allegiance:
@@ -565,6 +572,148 @@ def _refuse_untagged_action_on_pc(
             return
         msg = "That action can't be used on a player character yet."
     raise ValidationError(msg)
+
+
+# The one sentence a sender reads when a social action is closed to them (#5412). Every cause
+# reads the same: a consent group's mode, a blacklist row, the master switch, a block and an IC
+# mute. The name is the persona as the sender addressed it, never a real name behind a disguise.
+NOT_RECEPTIVE_REFUSAL = "{target} is not receptive."
+
+
+def not_receptive_refusal(target_persona: Persona) -> str:
+    """The refusal sentence for a closed social action aimed at *target_persona* (#5412)."""
+    return NOT_RECEPTIVE_REFUSAL.format(target=target_persona.name)
+
+
+def social_action_closed_to_sender(
+    *,
+    initiator_persona: Persona,
+    target_persona: Persona,
+    action_template: ActionTemplate | None,
+) -> bool:
+    """True when the target's settings close this social action to this sender (#5412).
+
+    The one decision behind the request refusal, the action's prerequisite and the persona
+    menu. See :func:`social_actions_closed_to_sender` for the order of the tests.
+    """
+    if action_template is None:
+        return False
+    return action_template.pk in social_actions_closed_to_sender(
+        initiator_persona=initiator_persona,
+        target_persona=target_persona,
+        action_templates=[action_template],
+    )
+
+
+def social_actions_closed_to_sender(
+    *,
+    initiator_persona: Persona,
+    target_persona: Persona,
+    action_templates: Iterable[ActionTemplate],
+) -> set[int]:
+    """The ids of the given social templates that *target_persona*'s settings close (#5412).
+
+    The facts about the pair (a block or mute, a disguise, the two tenures) are read once, and
+    the consent decision once per consent group, however many templates share the group. In
+    order:
+
+    - a template that is not a social template is never closed;
+    - a target that is not a player character has no settings, so nothing is closed;
+    - a Story NPC sender is not refused in a group that players cannot refuse from NPCs: the
+      player character resists such an action and may not decline it (ADR-4418);
+    - a block or an IC mute between the two closes the template;
+    - otherwise the target's consent settings decide. When a disguise stands between the two
+      (the target's persona hides its owner and the sender has not seen through it, or the
+      sender's does and the target has not), the sender is read as a stranger: the decision is
+      made with no actor, so the lists are ignored and a group open to everyone admits.
+    """
+    from world.consent.services import consent_blocks_targeting  # noqa: PLC0415
+    from world.roster.services.activity import is_story_npc  # noqa: PLC0415
+    from world.scenes.block_services import social_control_excluded_target_ids  # noqa: PLC0415
+
+    social = [t for t in action_templates if t.category == ActionCategory.SOCIAL]
+    if not social or _persona_is_npc(target_persona):
+        return set()
+    owner_tenure = _persona_current_tenure(target_persona)
+    if owner_tenure is None:
+        return set()
+
+    blocked = bool(
+        social_control_excluded_target_ids(
+            initiator_persona=initiator_persona, target_personas=[target_persona]
+        )
+    )
+    actor_tenure = (
+        None
+        if _disguise_between(initiator_persona, target_persona)
+        else _persona_current_tenure(initiator_persona)
+    )
+    sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
+    closed_by_group: dict[int | None, bool] = {}
+    closed: set[int] = set()
+    for template in social:
+        category = template.consent_category
+        if category is not None and sender_is_story_npc and not category.is_refusable_from_npcs():
+            continue
+        if blocked:
+            closed.add(template.pk)
+            continue
+        if template.consent_category_id not in closed_by_group:
+            closed_by_group[template.consent_category_id] = consent_blocks_targeting(
+                owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
+            )
+        if closed_by_group[template.consent_category_id]:
+            closed.add(template.pk)
+    return closed
+
+
+def _disguise_between(initiator_persona: Persona, target_persona: Persona) -> bool:
+    """True when a disguise stands between the two and the other side has not seen through it.
+
+    A persona that hides its owner is ``Persona.is_fake_name``. Whether the other character
+    has seen through it is the reveal flag of ``build_persona_display_map``, the same one the
+    scene payload reads. Each persona is read as the other character sees it.
+    """
+    from world.scenes.persona_display import build_persona_display_map  # noqa: PLC0415
+
+    target_seen = build_persona_display_map(
+        [target_persona], viewer_sheet=initiator_persona.character_sheet
+    )[target_persona.pk][2]
+    initiator_seen = build_persona_display_map(
+        [initiator_persona], viewer_sheet=target_persona.character_sheet
+    )[initiator_persona.pk][2]
+    return not (target_seen and initiator_seen)
+
+
+def _refuse_closed_social_targets(
+    *,
+    initiator_persona: Persona,
+    targets: list[Persona | None],
+    action_template: ActionTemplate | None,
+    scene: Scene | None,
+) -> None:
+    """Refuse the request when any target's settings close the action to the sender (#5412).
+
+    Every target is read, the primary and each additional one, and the request is refused
+    whole, naming the first closed target. Nothing is written for a refused request except
+    the staff flag for a blocked pair, which is written before the refusal is raised.
+    """
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+    from world.scenes.block_services import flag_blocked_contact_attempt  # noqa: PLC0415
+
+    for target in targets:
+        if target is None:
+            continue
+        if social_action_closed_to_sender(
+            initiator_persona=initiator_persona,
+            target_persona=target,
+            action_template=action_template,
+        ):
+            flag_blocked_contact_attempt(
+                initiator_persona=initiator_persona, target_persona=target, scene=scene
+            )
+            raise ValidationError(not_receptive_refusal(target))
 
 
 def _validate_direct_strain_commitment(initiator_persona: Persona, strain_commitment: int) -> None:
@@ -708,6 +857,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         delivery=delivery,
         boon=boon,
         additional_target_personas=additional_target_personas,
+        scene=scene,
     )
 
     snapshot_kwargs: dict[str, object] = {}
