@@ -1094,7 +1094,7 @@ class DevotionConfigAdmin(admin.ModelAdmin):
     def eases_rule(self, obj: DevotionConfig) -> str:
         del obj
         return (
-            "All eases add, in points; 15 points is one band; never below Trivial (15). "
+            "All eases add as points. The difficulty never drops below Trivial. "
             "The Chosen ease is on Chosen favor config; favor invocation modifiers come "
             "from the modifier system."
         )

@@ -182,6 +182,7 @@ def ensure_court_grant_role(covenant: Covenant) -> NPCRole:
     """
     from world.covenants.factories import wire_court_grant_petition_content  # noqa: PLC0415
     from world.covenants.models import Covenant  # noqa: PLC0415
+    from world.covenants.services import get_court_grant_config  # noqa: PLC0415
     from world.npc_services.constants import OfferKind  # noqa: PLC0415
     from world.npc_services.models import (  # noqa: PLC0415
         CourtGrantOfferDetails,
@@ -198,6 +199,7 @@ def ensure_court_grant_role(covenant: Covenant) -> NPCRole:
         return covenant.court_grant_role
 
     check_type = wire_court_grant_petition_content()
+    config = get_court_grant_config()
 
     role = NPCRole.objects.create(
         name=f"{covenant.name} - Court Master's Grant",
@@ -209,6 +211,7 @@ def ensure_court_grant_role(covenant: Covenant) -> NPCRole:
         label="Petition for greater strength",
         is_final=True,
         check_type=check_type,
+        check_difficulty_level=config.petition_base_difficulty_level,
     )
     CourtGrantOfferDetails.objects.create(offer=offer, covenant=covenant)
 

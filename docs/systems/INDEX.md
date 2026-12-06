@@ -8719,9 +8719,6 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     exceed the ceiling by), `debt_repay_affection_divisor`,
     `debt_repay_mission_divisor`, `petition_failure_escalation_threshold`,
     plus nullable `petition_check_type` / `escalation_consequence_pool` FKs.
-    The petition rolls `petition_levels_above_scene` levels above the petitioner's scene,
-    read at each petition (0 means the scene's level, #5405). The emergency draw during a
-    cast reads `petition_base_difficulty_level` as a level (#5424).
   - **`MentorBondConfig`** (pk=1 singleton, #1165) — `band_width` (default 2),
     `adjacency_offset` (default 1), `max_sidekicks_per_mentor` (nullable = unlimited).
     Staff-tunable in Django admin.

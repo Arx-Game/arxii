@@ -870,7 +870,7 @@ class DevotionConfig(SharedMemoryModel):
         default=30, help_text="Favor at which the first favor ease applies."
     )
     favor_ease_low_points = models.PositiveIntegerField(
-        default=15, help_text="Points eased at the first favor threshold (15 is one band)."
+        default=15, help_text="Points eased at the first favor threshold."
     )
     favor_ease_high_threshold = models.PositiveIntegerField(
         default=60, help_text="Favor at which the second favor ease applies instead."

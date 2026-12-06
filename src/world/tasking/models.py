@@ -58,8 +58,7 @@ class TaskTemplate(NaturalKeyMixin, SharedMemoryModel):
     check_difficulty_level = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Target difficulty for both dispatch and resolution rolls. Authored as a "
-            "level (0 = no difficulty): the roll meets that level's baseline."
+            "A level. 0 means no difficulty for the task roll. A briefing reads 0 as level 1."
         ),
     )
     duration = models.DurationField(
@@ -308,9 +307,9 @@ class OrgTask(SharedMemoryModel, DiscriminatorMixin):
         null=True,
         blank=True,
         help_text=(
-            "Target difficulty for a PC run of this task, set at issue from the local "
-            "order and the steward's check (#696 gap 8). Null: the mission template's "
-            "risk tier applies."
+            "Set at issue from local order and the steward's check. Blank means the "
+            "template's level applies. A mission run reads each choice's word at the "
+            "mission's level."
         ),
     )
     issued_by = models.ForeignKey(
@@ -493,7 +492,8 @@ class ListenerPost(SharedMemoryModel):
     check_difficulty_level = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Authored as a level (0 = no difficulty): the roll meets that level's baseline."
+            "A level. 0 means the scene's level. The weekly sweep has no scene and reads "
+            "0 as level 1."
         ),
     )
     buzz = models.IntegerField(

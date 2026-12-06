@@ -130,7 +130,7 @@ def _mission_where(line: MissionOptionOpponentLine) -> _Where:
         level=level,
         level_note=(
             f"The mission's level band is {template.level_band_min} to "
-            f"{template.level_band_max}; level {level} is its bottom."
+            f"{template.level_band_max}. This page uses the minimum, level {level}."
         ),
     )
 

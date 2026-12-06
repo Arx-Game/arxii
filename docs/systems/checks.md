@@ -1069,9 +1069,10 @@ listed under "Unchanged" below.
 - **A social action on a character** is the word at the target's level, plus only what the target's
   resist rating carries above that level's bare strength.
 - **Settings that count levels above the scene's level** (0 means the scene's level): the
-  knockout, death, wound and waking settings on `VitalsConsequenceConfig`, dream peril, encounter
-  aftermath rules, combat escalation pace, ceremony leak, the court-grant petition
-  (`CourtGrantConfig.petition_levels_above_scene`, read at each petition), and proclamations.
+  knockout, death, wound and waking settings on `VitalsConsequenceConfig`, dream peril (which
+  counts from whoever caused the peril when there is one), encounter
+  aftermath rules, combat escalation pace, ceremony leak, and proclamations. The
+  court-grant petition is not one of them: it keeps a fixed level that staff set on the offer.
 - **Evidence** gathering, disposing and examining are Normal at the level of the roller's scene,
   plus `CrimeEvidence.quality` as extra points; a forgery also adds `tamper_quality`, the
   forger's work (`evidence_difficulty`, `world/justice/evidence.py`).

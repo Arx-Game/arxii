@@ -748,14 +748,9 @@ class CombatOpponent(EncounterPayloadRowMixin, SharedMemoryModel):
         default=1,
         validators=[MinValueValidator(1), MaxValueValidator(30)],
         help_text=(
-            "Power level on the same 1-30 scale as CharacterClassLevel (#2707). A "
-            "SEPARATE axis from tier: a level 3 boss and a level 20 mook are both "
-            "coherent. Opposes a PC's checks through "
-            "world.checks.services.level_opposition, and is public in the opponent "
-            "payload so a threat readout can be built on it. Left blank at creation, "
-            "it takes the named character's level, else the creature's or "
-            "companion's, else the scene's. A GM setting it low is how a soloable "
-            "boss is authored."
+            "Power level from 1 to 30, separate from tier. Left blank at creation, it "
+            "takes the named character's level, else the creature's or companion's, "
+            "else the scene's. A GM setting it low is how a soloable boss is authored."
         ),
     )
     name = models.CharField(max_length=200)

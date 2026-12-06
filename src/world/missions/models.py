@@ -2205,10 +2205,7 @@ class MissionAssistPattern(SharedMemoryModel):
     )
     difficulty_level = models.PositiveSmallIntegerField(
         default=0,
-        help_text=(
-            "Difficulty for the support move's check (retunable). Authored as a level "
-            "(0 = no difficulty): the roll meets that level's baseline."
-        ),
+        help_text="A level. 0 means the mission's level.",
     )
     easing = models.IntegerField(
         default=2,
@@ -2284,9 +2281,7 @@ class MissionNodeSupportOption(SharedMemoryModel):
     )
     difficulty_level = models.PositiveSmallIntegerField(
         default=0,
-        help_text=(
-            "Authored as a level (0 = no difficulty): the roll meets that level's baseline."
-        ),
+        help_text="A level. 0 means the mission's level.",
     )
     easing = models.IntegerField(default=2)
     complication_consequence = models.ForeignKey(

@@ -424,12 +424,12 @@ class CrimeEvidence(SharedMemoryModel):
     )
     quality = models.PositiveIntegerField(
         default=0,
-        help_text="Gather/dispose check difficulty (PLACEHOLDER magnitude).",
+        help_text="Extra points on the gather, destroy and examine rolls.",
     )
     tamper_quality = models.PositiveIntegerField(
         null=True,
         blank=True,
-        help_text="The frame-job's craft — the Scrutinize Evidence check's target difficulty.",
+        help_text="The forger's work, added to the examine roll.",
     )
     created_date = models.DateTimeField(auto_now_add=True)
 
