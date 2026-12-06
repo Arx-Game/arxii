@@ -4,15 +4,20 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.test import TestCase, tag
 
 from actions.constants import ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import create_consent_tagged_social_action_templates
 from world.checks.test_helpers import SeededLevelLadderMixin, make_check_double_recordable
-from world.consent.factories import SocialConsentCategoryFactory
+from world.consent.factories import (
+    SocialConsentCategoryFactory,
+    SocialConsentPreferenceFactory,
+)
 from world.consent.models import SocialConsentBlacklist
 from world.progression.factories import seed_kudos_difficulty_weights
 from world.progression.models import KudosPointsData, KudosSourceCategory, WeeklySocialEngagement
@@ -24,7 +29,7 @@ from world.scenes.action_constants import (
     ConsentDecision,
     DifficultyChoice,
 )
-from world.scenes.action_models import SceneActionTarget
+from world.scenes.action_models import SceneActionRequest, SceneActionTarget
 from world.scenes.action_resolvers import _RESOLVER_REGISTRY, register_resolver
 from world.scenes.action_services import (
     _auto_resolve_npc_targets,
@@ -2036,3 +2041,48 @@ class SocialModifierSeamTests(TestCase):
         self.assertEqual(len(contributions), 1)
         self.assertEqual(contributions[0].value, 10)
         self.assertEqual(contributions[0].source_kind, ModifierSourceKind.RELATIONSHIP)
+
+
+@tag("regression")
+class SeveralTargetsOneClosedTests(TestCase):
+    """A request with several targets, one of whom has closed the action to the sender."""
+
+    def test_the_request_is_refused_whole_and_names_the_first_closed_target(self) -> None:
+        """Regression for #5412. One closed target refuses the whole request.
+
+        No journey seam reaches this. Every social action is registered for a single target,
+        and the request endpoint refuses a second target for one, so only a caller of the
+        service can pass ``additional_target_personas`` with a social template. With every
+        target open the request is created, which shows that the settings refuse it and not
+        the number of targets.
+        """
+        create_consent_tagged_social_action_templates()
+        scene = SceneFactory()
+        initiator, _ = _make_pc_persona()
+        open_target, _ = _make_pc_persona()
+        first_closed, _ = _make_pc_persona()
+        second_closed, _ = _make_pc_persona()
+
+        def send() -> SceneActionRequest:
+            return create_action_request(
+                scene=scene,
+                initiator_persona=initiator,
+                target_persona=open_target,
+                additional_target_personas=[first_closed, second_closed],
+                action_key="intimidate",
+            )
+
+        send()
+        self.assertEqual(SceneActionRequest.objects.count(), 1)
+
+        for closed in (first_closed, second_closed):
+            SocialConsentPreferenceFactory(
+                tenure=closed.character_sheet.roster_entry.current_tenure,
+                allow_social_actions=False,
+            )
+        with self.assertRaises(ValidationError) as refused:
+            send()
+
+        self.assertNotEqual(first_closed.name, second_closed.name)
+        self.assertEqual(refused.exception.messages, [f"{first_closed.name} is not receptive."])
+        self.assertEqual(SceneActionRequest.objects.count(), 1)

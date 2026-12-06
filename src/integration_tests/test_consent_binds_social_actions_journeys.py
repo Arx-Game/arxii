@@ -34,7 +34,7 @@ from world.roster.models.choices import RosterType
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
-from world.scenes.models import Persona
+from world.scenes.models import BlockContactFlag, Persona
 from world.scenes.services import record_persona_discovery
 from world.secrets.models import Secret
 from world.seeds.consent import seed_social_consent_categories
@@ -50,6 +50,10 @@ SCANDAL_REFUSAL = (
     "against them."
 )
 THEFT_REFUSAL = "You can't bring yourself to take that."
+DISFAVOR_REFUSAL = (
+    "They have not opened themselves to being antagonised. "
+    "You can declare favor, but not disfavor, without their consent."
+)
 UNTAGGED_REFUSAL = "That action can't be used on a player character yet."
 # The social check types the seed reads; the seed skips a template whose check is missing.
 SOCIAL_CHECK_NAMES = (
@@ -219,10 +223,12 @@ class ConsentBindsSocialActions(JourneyCase):
         menu = self.menu(self.hobb, self.ysmay)
 
         everything = [*menu["items"], *menu["scene_actions"]]
-        for row in everything:
-            text = " ".join(str(value) for value in row.values()).lower()
+        texts = [" ".join(str(value) for value in row.values()).lower() for row in everything]
+        for text in texts:
             self.assertNotIn("flirt", text)
             self.assertNotIn("seduce", text)
+        # The same scan finds an action she left open, so it would have found a disabled row.
+        self.assertTrue(any("intimidate" in text for text in texts))
 
     def test_antagonism_closed_removes_antagonism_from_the_menu(self) -> None:
         """Regression for #5412. After Ysmay closes antagonism, and then everything."""
@@ -232,7 +238,10 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertLessEqual({"Flirt", "Seduce"} | GENERAL_ACTIONS, listed)
 
         self.telnet(self.ysmay, "consent off")
-        self.assertEqual(self.listed(self.hobb, self.ysmay), set())
+        menu = self.menu(self.hobb, self.ysmay)
+        self.assertEqual(menu["scene_actions"], [])
+        # Only the social actions went: the menu still carries Look and its other rows.
+        self.assertIn("look", {row["key"] for row in menu["items"]})
         self.assertIn(NOT_RECEPTIVE_YSMAY, self.telnet(self.hobb, "perform Ysmay"))
 
     # -- behaviour 4: another reason still shows ------------------------------------------
@@ -300,8 +309,17 @@ class ConsentBindsSocialActions(JourneyCase):
 
         told = self.telnet(self.hobb, "org disfavor Wat in The Silver Hand=A debtor.")
 
+        self.assertIn(DISFAVOR_REFUSAL, told)
         self.assertNotIn("You declare Wat disfavored", told)
         self.assertFalse(StandingDeclaration.objects.exists())
+
+        # Once Wat opens antagonism the same declaration stands, so his settings refused it
+        # and not Hobb's rank.
+        self.telnet(self.wat, "consent category antagonism=everyone")
+        told = self.telnet(self.hobb, "org disfavor Wat in The Silver Hand=A debtor.")
+
+        self.assertIn("You declare Wat disfavored by The Silver Hand: A debtor.", told)
+        self.assertEqual(StandingDeclaration.objects.count(), 1)
 
     def test_a_stranger_cannot_steal_from_a_player_with_default_settings(self) -> None:
         """Regression for #5412. The theft group stays friends-only by default."""
@@ -316,6 +334,17 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertIn(THEFT_REFUSAL, told)
         self.assertEqual(
             ItemInstance.objects.get(pk=purse.pk).holder_character_sheet_id, self.wat.pk
+        )
+
+        # Once Wat opens the theft group the same purse can be taken, so his settings refused
+        # it and not the purse.
+        self.telnet(self.wat, "consent category theft=everyone")
+        told = self.telnet(self.hobb, "steal Leather Purse")
+
+        self.assertNotIn(THEFT_REFUSAL, told)
+        self.assertIn("You take Leather Purse.", told)
+        self.assertEqual(
+            ItemInstance.objects.get(pk=purse.pk).holder_character_sheet_id, self.hobb.pk
         )
 
     # -- behaviour 8: an NPC stays open, and an NPC sender's settings still bind ----------
@@ -377,6 +406,7 @@ class ConsentBindsSocialActions(JourneyCase):
         wat_post = self.post_request(self.wat, mask, "flirt")
 
         self.assertNotIn("Flirt", hobb_menu)
+        self.assertLessEqual({"Intimidate", "Persuade"} | GENERAL_ACTIONS, hobb_menu)
         self.assertEqual(hobb_menu, wat_menu)
         self.assertEqual(hobb_post.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(hobb_post.json(), wat_post.json())
@@ -599,6 +629,106 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(dispatch.detail.message, UNTAGGED_REFUSAL)
         self.assertEqual(self.requests(), 0)
 
+    # -- the Boon asks: never on the menu, and a posted one meets her settings -------------
+
+    def panel(self, viewer) -> set[str]:
+        """The names of every action ``viewer``'s action panel lists."""
+        url = f"/api/actions/characters/{viewer.pk}/available/?page_size=100"
+        response = self.api(self.account_of(viewer)).get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return {row["display_name"] for row in response.json()["results"]}
+
+    def post_boon(self, sender, target_persona: Persona):
+        """A Boon ask for a deed, as the action panel's form sends one."""
+        return self.api(self.account_of(sender)).post(
+            "/api/action-requests/",
+            {
+                "scene": self.scene.pk,
+                "initiator_persona": persona_of(sender).pk,
+                "target_persona": target_persona.pk,
+                "action_key": "boon",
+                "boon": {"kind": "deed", "deed_text": "Speak for me before the magistrate."},
+            },
+            format="json",
+        )
+
+    def test_the_menu_lists_no_boon_ask_even_when_she_allows_everything(self) -> None:
+        """Regression for #5412. The menu cannot send a Boon ask, so it lists none of the four.
+
+        Ysmay opens antagonism and Romantic to everyone. Hobb's action panel offers the four
+        Boon asks and his menu for her lists the other social actions, so the four are missing
+        from the menu because the menu leaves them out and not because her settings do.
+        """
+        self.telnet(self.ysmay, "consent category antagonism=everyone")
+        self.telnet(self.ysmay, "consent category romantic=everyone")
+
+        listed = self.listed(self.hobb, self.ysmay)
+
+        self.assertLessEqual(BOON_ASKS, self.panel(self.hobb))
+        self.assertFalse(BOON_ASKS & listed)
+        self.assertLessEqual({"Flirt", "Seduce", "Intimidate", "Persuade"}, listed)
+
+    def test_a_posted_boon_ask_is_refused_once_she_closes_antagonism(self) -> None:
+        """Regression for #5412. A Boon ask with a valid payload reads her settings too."""
+        admitted = self.post_boon(self.hobb, persona_of(self.ysmay))
+        self.assertEqual(admitted.status_code, status.HTTP_201_CREATED)
+
+        self.telnet(self.ysmay, "consent category antagonism=whitelist")
+        refused = self.post_boon(self.hobb, persona_of(self.ysmay))
+
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(refused.json(), {"detail": [NOT_RECEPTIVE_YSMAY]})
+        self.assertEqual(self.requests(), 1)
+
+    # -- a block and an IC mute read exactly as a consent setting does --------------------
+
+    def _the_line_a_consent_setting_gives(self) -> str:
+        """What Wat reads when Ysmay's Romantic blacklist refuses his Flirt."""
+        self.telnet(self.ysmay, "consent blacklist add Wat to romantic")
+        return self.telnet(self.wat, "flirt Ysmay")
+
+    def test_a_block_reads_as_a_consent_setting_and_leaves_the_staff_flag(self) -> None:
+        """Regression for #5412. Ysmay blocks Hobb; he reads the line a setting gives.
+
+        His Flirt reached her before the block. After it he reads, byte for byte, what Wat
+        reads from her blacklist, no request is written, and staff get the contact flag.
+        """
+        consent_told = self._the_line_a_consent_setting_gives()
+        self.assertEqual(consent_told.strip(), NOT_RECEPTIVE_YSMAY)
+        self.assertIn("Awaiting their response", self.telnet(self.hobb, "flirt Ysmay"))
+        told = self.telnet(self.ysmay, "+block Hobb=He will not take no for an answer.")
+        self.assertIn("You have blocked Hobb (account).", told)
+
+        block_told = self.telnet(self.hobb, "flirt Ysmay")
+        listed = self.listed(self.hobb, self.ysmay)
+        post = self.post_request(self.hobb, persona_of(self.ysmay), "perform")
+
+        self.assertEqual(block_told, consent_told)
+        self.assertFalse({"Flirt", "Intimidate", "Perform"} & listed)
+        self.assertLessEqual({"Flirt", "Intimidate", "Perform"}, self.listed(self.hobb, self.wat))
+        self.assertEqual(post.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(post.json(), {"detail": [NOT_RECEPTIVE_YSMAY]})
+        self.assertEqual(self.requests(), 1)
+        flag = BlockContactFlag.objects.get()
+        self.assertEqual(flag.blocker_account, self.account_of(self.ysmay))
+        self.assertEqual(flag.blocked_account, self.account_of(self.hobb))
+
+    def test_an_ic_mute_reads_as_a_consent_setting_and_flags_nothing(self) -> None:
+        """Regression for #5412. Ysmay mutes Hobb in character; he reads the same line."""
+        consent_told = self._the_line_a_consent_setting_gives()
+        self.assertIn("Awaiting their response", self.telnet(self.hobb, "flirt Ysmay"))
+        told = self.telnet(self.ysmay, "+mute Hobb=ic")
+        self.assertIn("Muted Hobb (IC, account).", told)
+
+        mute_told = self.telnet(self.hobb, "flirt Ysmay")
+        listed = self.listed(self.hobb, self.ysmay)
+
+        self.assertEqual(mute_told, consent_told)
+        self.assertFalse({"Flirt", "Intimidate", "Perform"} & listed)
+        self.assertLessEqual({"Flirt", "Intimidate", "Perform"}, self.listed(self.hobb, self.wat))
+        self.assertEqual(self.requests(), 1)
+        self.assertFalse(BlockContactFlag.objects.exists())
+
     # -- behaviour 12: an admitted sender still waits for the target ----------------------
 
     def test_an_admitted_sender_waits_for_the_target_who_then_answers(self) -> None:
@@ -640,4 +770,6 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(refused_for_the_whole_group.detail.message, NOT_RECEPTIVE_YSMAY)
         # Wat is on her whitelist, so the same dispatch is not refused for him.
         admitted = self.web(self.wat, "seduce", target_persona_id=persona_of(self.ysmay).pk)
-        self.assertNotEqual(admitted.detail.message, NOT_RECEPTIVE_YSMAY)
+        # A direct dispatch says nothing in words: it rolls the action's check at once.
+        self.assertIsNone(admitted.detail.message)
+        self.assertIsNotNone(admitted.detail.data["resolution"].main_result)
