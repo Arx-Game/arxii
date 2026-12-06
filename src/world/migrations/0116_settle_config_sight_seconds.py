@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0116_looks_constraints"),
+        ("arxii", "0115_looks_constraints"),
     ]
 
     operations = [

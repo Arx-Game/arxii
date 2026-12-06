@@ -8,7 +8,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0114_alter_crimeevidence_quality"),
+        ("arxii", "0113_crimeevidence_quality_default"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

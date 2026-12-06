@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0115_looks_sight_and_perk_texts"),
+        ("arxii", "0114_looks_sight_and_perk_texts"),
     ]
 
     operations = [

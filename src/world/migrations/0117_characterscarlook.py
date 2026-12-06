@@ -6,7 +6,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0117_settle_config_sight_seconds"),
+        ("arxii", "0116_settle_config_sight_seconds"),
     ]
 
     operations = [
