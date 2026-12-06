@@ -15,6 +15,8 @@ roll's difficulty is the number of points the toughness level is worth on the se
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -30,6 +32,7 @@ from world.checks.test_helpers import (
     make_check_result,
 )
 from world.classes.factories import CharacterClassLevelFactory
+from world.combat.constants import OpponentTier
 from world.combat.models import (
     BossPhase,
     CombatOpponent,
@@ -42,7 +45,7 @@ from world.combat.services import (
     resolve_round,
 )
 from world.combat.services.boss.boss_phase import check_and_advance_boss_phase
-from world.conditions.constants import TreatmentTargetKind
+from world.conditions.constants import REFLECT_CONDITION_NAME, TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionResistanceModifierFactory,
@@ -57,7 +60,10 @@ from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
-from world.magic.effect_palette_content import ensure_force_field_content
+from world.magic.effect_palette_content import (
+    ensure_force_field_content,
+    ensure_reflect_content,
+)
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterTechniqueFactory,
@@ -99,6 +105,9 @@ TANK_HEALTH = 500
 TANK_MAX_HEALTH = 1000
 ENCHANT_COST = 4
 SUCCESS = "Success"
+#: What a level 3 boss with no soak loses to its own blow reflected back at it, from the seeded
+#: tables: 28 at 80 percent mitigation, 5.6, rounded.
+REFLECTED_BLOW_LOSS = 6
 
 
 class ReviewVariations(BossFightScenarioCase):
@@ -164,6 +173,10 @@ class ReviewVariations(BossFightScenarioCase):
 
     def lost(self, boss: CombatOpponent) -> int:
         return HEALTH - CombatOpponent.objects.get(pk=boss.pk).health
+
+    def lost_since(self, boss: CombatOpponent, health: int) -> int:
+        """The health the boss has lost since it stood at ``health``."""
+        return health - CombatOpponent.objects.get(pk=boss.pk).health
 
     def declare_cast(self, character, **kwargs) -> None:
         """Declare the character's technique at the boss the way the web client does."""
@@ -283,6 +296,48 @@ class ReviewVariations(BossFightScenarioCase):
 
         self.assertLess(resisted, plain)
         self.assertGreater(exposed, plain)
+
+    # -- a blow handed to a second holder ---------------------------------------------------
+
+    @tag("regression")
+    def test_redirected_hit_is_mitigated_once(self) -> None:
+        """Regression for #5424. A blow a Mirror Ward reflects reaches the boss as the blow was
+        before the ward-bearer's toughness took its share, so the boss's own toughness mitigates
+        it once and the bearer takes nothing.
+
+        The numbers come from the seeded tables: the boss is level 3 with no soak and no damage
+        multiplier, so its blow is the middle of level 3's damage range, 28 (22 to 34). The boss's
+        toughness is its level 3 plus the 2 levels its tier adds, 5, so the gap is 3 - 5 = -2,
+        where the seeded mitigation is 80 percent: it loses 28 x 20 / 100 = 5.6, which rounds to 6.
+        Mitigated twice (first by the bearer's own toughness, then by the boss's) it would lose
+        less.
+        """
+        self.fresh_round()
+        ensure_reflect_content()
+        boss = self.boss()
+        boss.soak_value = 0
+        boss.damage_multiplier = Decimal(1)
+        boss.save()
+        character = self.unthreaded()
+        ward = ConditionTemplate.objects.get(name=REFLECT_CONDITION_NAME)
+        ward.reactive_anima_cost = 0
+        ward.save()
+        apply_condition(character, ward)
+        flush_cache()
+        boss = self.boss()
+        self.assertEqual(boss.tier, OpponentTier.BOSS)
+        self.assertEqual((boss.soak_value, boss.damage_multiplier), (0, Decimal(1)))
+        carried = CharacterVitals.objects.get(character_sheet=character.sheet_data).health
+
+        # blow_on sets the boss's level to FOE_LEVEL (3) and returns what the bearer lost.
+        taken = self.blow_on(character)
+
+        self.assertEqual(FOE_LEVEL, 3)
+        self.assertEqual(taken, 0, "the ward turned the whole blow back")
+        self.assertEqual(
+            CharacterVitals.objects.get(character_sheet=character.sheet_data).health, carried
+        )
+        self.assertEqual(self.lost_since(boss, HEALTH), REFLECTED_BLOW_LOSS)
 
     # -- soak ----------------------------------------------------------------------------
 
