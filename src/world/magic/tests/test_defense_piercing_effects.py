@@ -45,7 +45,7 @@ class DefensePiercingEffectTests(TestCase):
         )
         self.assertNotIn("One cold hit", result["summary"])
         self.assertIn(
-            "The whole technique bypasses wards and barriers, and so do the conditions it applies.",
+            "The technique bypasses wards and barriers, and so do the conditions it applies.",
             result["summary"],
         )
         self.assertIn("Applies Bleeding.", result["summary"])

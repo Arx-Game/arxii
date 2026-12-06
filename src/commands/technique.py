@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
+from commands.parsing import parse_choice
 
 if TYPE_CHECKING:
     from actions.models import ConsequencePool
@@ -193,13 +194,12 @@ class CmdTechnique(ArxCommand):
         """
         from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize  # noqa: PLC0415
 
-        for size in ModifierSize:
-            if size <= AUTHORABLE_SIZE_CEILING and size.label.lower() == value.strip().lower():
-                return size.value
-        names = ", ".join(s.label.lower() for s in ModifierSize if s <= AUTHORABLE_SIZE_CEILING)
-        # TODO(5424-copy): the refusal for a damage size that is not on the ladder.
-        msg = f"'size' must be one of: {names}."
-        raise CommandError(msg)
+        sizes = {
+            size.label.lower(): size.value
+            for size in ModifierSize
+            if size <= AUTHORABLE_SIZE_CEILING
+        }
+        return sizes[parse_choice("size", value, list(sizes))]
 
     def _split_payload_action(self, rest: str, usage: str) -> tuple[str, str]:
         """Split a ``<subverb> add|remove …`` payload command into (action, args).

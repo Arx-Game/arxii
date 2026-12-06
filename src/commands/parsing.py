@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 import re
 from typing import TYPE_CHECKING
@@ -17,6 +18,45 @@ _TARGET_PREFIX_RE = re.compile(
     r"^(@[\w-]+(?:\s*,\s*@[\w-]+)*)\s+(.*)",
     re.DOTALL,
 )
+
+_WHOLE_NUMBER_RE = re.compile(r"[0-9]+")
+_SIGNED_WHOLE_NUMBER_RE = re.compile(r"[+-]?[0-9]+")
+
+
+def parse_whole_number(name: str, value: str, *, minimum: int = 0) -> int:
+    """Return *value* as a whole number of at least *minimum*.
+
+    This is the one place the refusal for a typed number is worded, so every command
+    that takes a count refuses it the same way. *name* is the word the player types.
+    A leading sign is accepted only when *minimum* is below zero.
+
+    Raises:
+        CommandError: If *value* is not a whole number of *minimum* or more.
+    """
+    pattern = _SIGNED_WHOLE_NUMBER_RE if minimum < 0 else _WHOLE_NUMBER_RE
+    token = value.strip()
+    if pattern.fullmatch(token) is None or int(token) < minimum:
+        msg = f"'{name}' must be a whole number of {minimum} or more."
+        raise CommandError(msg)
+    return int(token)
+
+
+def parse_choice(name: str, value: str, choices: Sequence[str]) -> str:
+    """Return the entry of *choices* that *value* names, ignoring case and outer spaces.
+
+    This is the one place the refusal for a typed choice is worded, so every command
+    that takes one of a fixed list refuses it the same way and lists what is valid.
+    *name* is the word the player types. The entry comes back as *choices* lists it.
+
+    Raises:
+        CommandError: If *value* matches none of *choices*.
+    """
+    token = value.strip().lower()
+    for choice in choices:
+        if choice.lower() == token:
+            return choice
+    msg = f"'{name}' must be one of: {', '.join(choices)}."
+    raise CommandError(msg)
 
 
 def parse_targets_from_text(

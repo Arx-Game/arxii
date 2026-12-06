@@ -44,6 +44,7 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponent
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.test_helpers import seed_damage_levels
+from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.exceptions import TechniqueDraftMoraleRemovesNothing
 from world.magic.factories import (
@@ -58,6 +59,7 @@ from world.magic.factories import (
 from world.magic.models import (
     Technique,
     TechniqueDraft,
+    TechniqueDraftDamageProfile,
     TechniqueMoraleEffect,
     TechniqueTierBudget,
 )
@@ -172,6 +174,20 @@ class AuthoringAMoraleEffect(JourneyCase):
         self.assertIn(TechniqueDraftMoraleRemovesNothing().user_message, said)
         self.assertFalse(Technique.objects.filter(name="Hollow Threat").exists())
         self.assertTrue(TechniqueDraft.objects.filter(character=warden.sheet_data).exists())
+
+    def test_a_damage_size_off_the_ladder_is_refused_in_the_standard_words(self) -> None:
+        """A damage size that staff cannot author is refused with the sizes that are valid."""
+        room = self.make_room("The Workroom")
+        warden = self.make_player("Warden", room=room)
+        self.account_of(warden).permissions.add("Builder")
+        damage_type = DamageTypeFactory()
+        self.telnet(warden, "technique draft Hollow Threat")
+
+        said = self.telnet(warden, f"technique damage add type={damage_type.pk} size=gigantic")
+
+        self.assertIn("'size' must be one of: ", said)
+        self.assertIn("large", said)
+        self.assertFalse(TechniqueDraftDamageProfile.objects.exists())
 
 
 @contextmanager

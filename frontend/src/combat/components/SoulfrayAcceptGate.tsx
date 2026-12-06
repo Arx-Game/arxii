@@ -66,7 +66,6 @@ export function SoulfrayAcceptGate({
       </h3>
       <p className="mb-1 text-xs text-gray-700 dark:text-gray-300">{warning.stage_description}</p>
       {warning.loss_chance_line ? (
-        // TODO(5424-copy): the loss chance line comes from the server; maintainer approves it.
         <p
           className="mb-1 text-xs font-semibold text-red-700 dark:text-red-300"
           data-testid="soulfray-loss-chance"

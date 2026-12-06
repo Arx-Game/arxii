@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from commands.exceptions import CommandError
+from commands.parsing import parse_whole_number
 from commands.utils.held_resonance import held_resonance
 from commands.utils.thread_lookup import find_thread
 from world.magic.constants import MAX_RESONANCE_BURN
@@ -115,10 +116,7 @@ class PullParsingMixin:
         """
         if beseech_val is None:
             return 0
-        if not beseech_val.isdigit():
-            msg = f"Invalid beseech amount '{beseech_val}' — must be a non-negative integer."
-            raise CommandError(msg)
-        return int(beseech_val)
+        return parse_whole_number("beseech", beseech_val)
 
     @classmethod
     def _extract_pull_keywords(

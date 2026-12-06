@@ -140,18 +140,15 @@ def _piercing_phrases(damage: list[DamageEffectPayload]) -> list[str]:
     for row in damage:
         changes = []
         if row["ignores_soak"]:
-            # TODO(5424-copy): ignores_soak now means toughness takes nothing off the hit.
             changes.append("ignores armor and toughness")
         if row["resistance_shift"]:
-            # TODO(5424-copy): a resistance shift counts in levels of toughness, for every hit.
             changes.append(f"lowers the target's resistance by {row['resistance_shift']} levels")
         if changes:
             kind = f"{row['damage_type']} " if row["damage_type"] else ""
             phrases.append(f"One {kind}hit {_join_phrases(changes)}.")
     if any(row["bypasses_wards"] for row in damage):
-        # TODO(5424-copy): bypasses_wards now also skips a barrier's pool.
         phrases.append(
-            "The whole technique bypasses wards and barriers, and so do the conditions it applies."
+            "The technique bypasses wards and barriers, and so do the conditions it applies."
         )
     return phrases
 

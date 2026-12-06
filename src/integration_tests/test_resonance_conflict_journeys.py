@@ -45,7 +45,7 @@ from world.combat.factories import (
     CombatParticipantFactory,
     StrainConfigFactory,
 )
-from world.combat.models import ClashContribution
+from world.combat.models import ClashContribution, ClashContributionDeclaration
 from world.combat.services import resolve_round
 from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
@@ -469,6 +469,11 @@ class AClashContributionRollsFocus(_DriftingInCombat):
         )
         self.assertEqual(len(rec.cast_breakdowns), 1)
         self.assertEqual(_labels(rec.cast_breakdowns[0]).get(CONFLICT), PENALTY)
+
+    def test_an_effort_that_is_not_a_whole_number_is_refused_in_the_standard_words(self) -> None:
+        told = self.telnet(self.ysmay, "clash Gristle with Ember Lash effort=lots")
+        self.assertIn("'effort' must be a whole number of 0 or more.", told)
+        self.assertFalse(ClashContributionDeclaration.objects.exists())
 
 
 class AnEnchantedFlirtRollsFocusToo(ResonanceCacheIsolationMixin, JourneyCase):

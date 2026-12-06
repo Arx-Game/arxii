@@ -297,7 +297,7 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
         self.assertEqual(protected.subject_kind, StakeSubjectKind.CUSTOM)
 
         self.assertIn(
-            "scope is required and must be one of: appear, harm, remove.",
+            "'scope' must be one of: appear, harm, remove.",
             self.telnet(self.hobb, f"story clearance request protected={protected.pk} scope=fly"),
         )
         self.assertIn(

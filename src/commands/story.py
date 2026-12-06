@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from commands.exceptions import CommandError
 from commands.namespace import ArxNamespaceCommand
-from commands.parsing import parse_kv_and_flags
+from commands.parsing import parse_choice, parse_kv_and_flags
 from commands.utils.gm_resolution import (
     resolve_episode_or_error,
     resolve_numeric_beat_id_or_error,
@@ -647,11 +647,11 @@ class CmdStory(ArxNamespaceCommand):
     def _require_clearance_scope(self, kwargs: dict[str, str]) -> str:
         from world.stories.constants import CustodyScope  # noqa: PLC0415
 
-        scope = kwargs.get("scope", "").strip().lower()
-        if scope not in CustodyScope.values:
-            msg = "scope is required and must be one of: appear, harm, remove."
+        scope = kwargs.get("scope", "").strip()
+        if not scope:
+            msg = "'scope' is required."
             raise CommandError(msg)
-        return scope
+        return parse_choice("scope", scope, CustodyScope.values)
 
     def _resolve_requesting_story(self, kwargs: dict[str, str]) -> Story | None:
         from world.stories.models import Story  # noqa: PLC0415

@@ -102,7 +102,6 @@ class SoulfrayWarning:
         """
         if self.loss_chance_percent is None:
             return ""
-        # TODO(5424-copy): maintainer approval of this line.
         return f"Chance of losing the character: {self.loss_chance_percent}%."
 
 

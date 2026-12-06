@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Any
 from actions.constants import ActionCategory, CombatActionSlot
 from commands.command import DispatchCommand
 from commands.exceptions import CommandError
+from commands.parsing import parse_whole_number
 from commands.pull_parsing import (
     _BASE_KEYWORD,
     _EFFORT_PREFIX,
@@ -1196,12 +1197,7 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
         steps = 0
         for token in raw.split():
             if token.lower().startswith(_EFFORT_PREFIX):
-                value = token[len(_EFFORT_PREFIX) :]
-                if not value.isdigit():
-                    # TODO(5424-copy): the telnet refusal for a bad clash effort.
-                    msg = f"Invalid effort value '{value}' - must be a non-negative integer."
-                    raise CommandError(msg)
-                steps = int(value)
+                steps = parse_whole_number("effort", token[len(_EFFORT_PREFIX) :])
             else:
                 kept.append(token)
         return " ".join(kept), steps
