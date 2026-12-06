@@ -9,7 +9,7 @@ or the defense is a variation of this class, not a new scenario and not a unit t
 What the scenario holds:
 
 - a boss with 3 phases, a break bar, vulnerability windows and a lieutenant, and a combo two of
-  the party know;
+  the party know, and a finisher the same two build up to over two rounds;
 - one threat entry per attack shape: a swarm of small hits, one big blow, a condition applier
   and a hold. The first two and the hold sit in a pool of their own, so a test points the boss
   at one by setting ``boss.threat_pool``; the condition applier is in the boss's own pool;
@@ -87,6 +87,7 @@ class BossFightScenarioCase(JourneyCase):
     caster_pk: int
     unthreaded_pk: int
     combo_pk: int
+    finisher_pk: int
     tank_pks: dict[str, int]
     threat_entry_pks: dict[str, int]
 
@@ -118,6 +119,7 @@ class BossFightScenarioCase(JourneyCase):
         cls.boss_pk = scenario.opponent.pk
         cls.encounter_pk = scenario.encounter.pk
         cls.combo_pk = scenario.combo.pk
+        cls.finisher_pk = scenario.finisher.pk
         cls.caster_pk = caster.pk
         cls.unthreaded_pk = unthreaded.pk
         cls.tank_pks = {style: tank.pk for style, tank in tanks.items()}
@@ -199,6 +201,10 @@ class BossFightScenarioCase(JourneyCase):
 
     def combo(self) -> ComboDefinition:
         return ComboDefinition.objects.get(pk=self.combo_pk)
+
+    def finisher(self) -> ComboDefinition:
+        """The combo that two rounds of set-ups build up to."""
+        return ComboDefinition.objects.get(pk=self.finisher_pk)
 
     def tank(self, style: str) -> ObjectDB:
         """The tank whose vow serves ``style``: ``"evasion"``, ``"mitigation"`` or ``"barrier"``."""

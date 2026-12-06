@@ -916,6 +916,7 @@ class BossFightScenario:
     blow_entry: ThreatPoolEntry | None = None
     hold_entry: ThreatPoolEntry | None = None
     lieutenant: CombatOpponent | None = None
+    finisher: ComboDefinition | None = None
 
 
 class BossFightScenarioFactory:
@@ -1185,7 +1186,80 @@ class BossFightScenarioFactory:
             tier=OpponentTier.ELITE,
             reinforces=scenario.opponent,
         )
+        scenario.finisher = cls._create_finisher(scenario)
         return scenario
+
+    @staticmethod
+    def _create_finisher(scenario: BossFightScenario) -> ComboDefinition:
+        """A finisher the first two PCs build up over two rounds (#5424).
+
+        Its build-up is a staged condition each PC carries until the end of the fight. Stage 1
+        takes one landed set-up, stage 2 a second, and stage 2 is the stage the finisher needs.
+        The locked-in stage carries a botch-immunity modifier that covers every check, so the
+        finisher cannot botch. Every name is a placeholder staff replace.
+        """
+        from world.combat.constants import ComboLearningMethod
+        from world.conditions.constants import DurationType
+        from world.conditions.factories import (
+            ConditionModifierEffectFactory,
+            ConditionStageFactory,
+            ConditionTemplateFactory,
+        )
+        from world.mechanics.constants import BOTCH_IMMUNITY_CATEGORY_NAME
+        from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+        from world.mechanics.models import ModifierTarget
+
+        build_up = ConditionTemplateFactory(
+            name="<placeholder> Finisher Build-up",
+            has_progression=True,
+            default_duration_type=DurationType.UNTIL_END_OF_COMBAT,
+            is_stackable=False,
+        )
+        ConditionStageFactory(
+            condition=build_up,
+            stage_order=1,
+            name="<placeholder> Set up",
+            severity_threshold=1,
+            rounds_to_next=None,
+            severity_multiplier=1,
+        )
+        locked_in = ConditionStageFactory(
+            condition=build_up,
+            stage_order=2,
+            name="<placeholder> Locked in",
+            severity_threshold=2,
+            rounds_to_next=None,
+            severity_multiplier=1,
+        )
+        all_checks = ModifierTargetFactory(
+            category=ModifierCategoryFactory(name=BOTCH_IMMUNITY_CATEGORY_NAME),
+            name="<placeholder> No botch on any check",
+            scope_all_checks=True,
+        )
+        ConditionModifierEffectFactory(
+            condition=None, stage=locked_in, modifier_target=all_checks, value=1
+        )
+        ModifierTarget.clear_trait_cache()
+
+        finisher = ComboDefinitionFactory(
+            name="Boss Fight Finisher",
+            bonus_damage=10,
+            bypass_soak=True,
+            is_finisher=True,
+            required_progress_condition=build_up,
+            required_progress_stage=2,
+        )
+        for slot_number, technique in enumerate(scenario.techniques[:2], start=1):
+            ComboSlotFactory(
+                combo=finisher, slot_number=slot_number, required_action_type=technique.effect_type
+            )
+        for participant in scenario.participants[:2]:
+            ComboLearningFactory(
+                combo=finisher,
+                character_sheet=participant.character_sheet,
+                learned_via=ComboLearningMethod.TRAINING,
+            )
+        return finisher
 
 
 def wire_penetration_check_type():
