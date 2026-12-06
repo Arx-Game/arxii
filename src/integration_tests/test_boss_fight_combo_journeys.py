@@ -7,17 +7,29 @@ a combo through ``combat_combo``, then the round resolves with the rolls the tes
 
 from __future__ import annotations
 
+from evennia.utils.idmapper.models import flush_cache
+
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
+from world.checks.constants import ModifierSize
+from world.checks.levels import level_share
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.constants import BreakContributionKind
 from world.combat.models import BreakBarContribution, CombatOpponent
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.services.npc.offense_climb import offense_climb_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.models import CharacterTechnique, Technique
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.models import CheckOutcome
 
 
 class ComboBossVariations(BossFightScenarioCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_modifier_value_tables()
+        flush_cache()
+
     # -- what a player does, through the seams a player reaches -----------------
 
     def known_technique(self, character, *, effect_type_id: int) -> Technique:
@@ -97,3 +109,24 @@ class ComboBossVariations(BossFightScenarioCase):
         self.assertEqual(crit_rows.count(), 1)
         self.assertEqual(crit_rows.get().participant.character_sheet_id, self.caster_pk)
         self.assertLess(self.boss().break_bar_current, bar_before)
+
+    # -- the boss's offense ----------------------------------------------------
+
+    def test_offense_climbs_each_round(self) -> None:
+        """The boss's offense climbs by a slight share of a level every round past the
+        first, and its defense is not part of the climb.
+
+        The fight plays out round by round through the real round change. The level the
+        boss's attack has climbed by is read in each, and it grows by the same step.
+        """
+        step = level_share(ModifierSize.SLIGHT, modifier_level=1, holder_level=1)
+        self.assertGreater(step, 0)
+
+        climbed = []
+        for _round in range(3):
+            self.next_round()
+            encounter = self.encounter()
+            climbed.append(offense_climb_levels(self.boss(), encounter.round_number))
+            self.resolve_with("Failure")
+
+        self.assertEqual(climbed, [0, step, step * 2])
