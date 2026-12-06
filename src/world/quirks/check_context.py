@@ -436,6 +436,38 @@ def run_crashout(
         tell_player(sheet, crashout_line(pool, get_fatigue_zone(sheet, pool)))
 
 
+def _unsaved_tagged_check(  # noqa: PLR0913 - the settle call's own arguments, passed on
+    opened: OpenedCheckContext,
+    check_result: CheckResult,
+    interaction: Interaction | None,
+    consequence_outcome: ConsequenceOutcome | None,
+    recorded_act: RecordedAct | None,
+    *,
+    unstored: bool,
+) -> TaggedCheck:
+    """The ``TaggedCheck`` ``settle_check_context`` writes, built and not yet saved."""
+    from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
+
+    sheet = opened.sheet
+    linked = None if unstored or interaction is None else interaction
+    return TaggedCheck(
+        character=sheet,
+        goal=opened.goal,
+        quirk=opened.quirk,
+        consequence_outcome=(
+            None if unstored else consequence_outcome or _stored_outcome_for(sheet, linked)
+        ),
+        outcome=check_result.outcome,
+        check_type=_rolled_check_type(opened, check_result),
+        interaction=linked,
+        interaction_timestamp=linked.timestamp if linked is not None else None,
+        recorded_act=None if unstored else recorded_act or _act_recorded_since(opened),
+        goal_bonus=opened.goal_bonus,
+        reverie_spent=opened.reverie_spent,
+        game_week=get_current_game_week(),
+    )
+
+
 def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path may hold
     opened: OpenedCheckContext,
     check_result: CheckResult,
@@ -468,28 +500,17 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
     Returns:
         The row written, or None when nothing was stored.
     """
-    from world.game_clock.week_services import get_current_game_week  # noqa: PLC0415
-
     if not opened.has_record:
         return None
     sheet = opened.sheet
     unstored = ephemeral or (interaction is not None and interaction.is_unstored)
-    linked = None if unstored or interaction is None else interaction
-    tagged_check = TaggedCheck(
-        character=sheet,
-        goal=opened.goal,
-        quirk=opened.quirk,
-        consequence_outcome=(
-            None if unstored else consequence_outcome or _stored_outcome_for(sheet, linked)
-        ),
-        outcome=check_result.outcome,
-        check_type=_rolled_check_type(opened, check_result),
-        interaction=linked,
-        interaction_timestamp=linked.timestamp if linked is not None else None,
-        recorded_act=None if unstored else recorded_act or _act_recorded_since(opened),
-        goal_bonus=opened.goal_bonus,
-        reverie_spent=opened.reverie_spent,
-        game_week=get_current_game_week(),
+    tagged_check = _unsaved_tagged_check(
+        opened,
+        check_result,
+        interaction,
+        consequence_outcome,
+        recorded_act,
+        unstored=unstored,
     )
     if not unstored:
         tagged_check.save(force_insert=True)
