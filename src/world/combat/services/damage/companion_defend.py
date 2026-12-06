@@ -22,9 +22,10 @@ def _try_companion_defend(
     """Check for a companion ordered to DEFEND_ALLY for this participant (#1921).
 
     If found, redirect the damage to the companion's CombatOpponent via
-    ``apply_damage_to_opponent`` (which handles soak, resistance, and defeat).
-    The companion's soak applies. If the companion is defeated, overflow
-    damage passes through to the original target.
+    ``apply_damage_to_opponent`` (which handles toughness, and defeat). The blow
+    goes to the companion as it was before the ally's toughness took its share, so the
+    companion's own toughness mitigates it once (#5424). If the companion is defeated,
+    overflow damage passes through to the original target.
 
     **Guard:** no-op when the encounter is not ``RESOLVING`` so that
     non-combat callers of :func:`apply_damage_to_participant` are unaffected.
@@ -67,7 +68,7 @@ def _try_companion_defend(
     # trigger band still runs.
     _svc.apply_damage_to_opponent(
         companion_opponent,
-        pre_payload.amount,
+        pre_payload.before_mitigation(pre_payload.amount),
         damage_type=pre_payload.damage_type,
         skip_guardian_shield=True,
         flat=True,

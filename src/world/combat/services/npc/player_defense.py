@@ -263,5 +263,6 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
             on_hit_pool=entry.on_hit_consequence_pool,
             delivery=entry.delivery,
             is_area=is_area,
+            mitigation_ratio=blow.unmitigated_ratio,
         )
     return LandedBlow(damage_result=damage_result, final_damage=amount)

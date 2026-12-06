@@ -495,7 +495,9 @@ def reflect_damage(*, payload: Any) -> None:
     if instance is None or not _try_spend_reactive(instance):
         return
 
-    amount = payload.amount
+    # The attacker meets its own toughness once: the blow goes back as it was before the
+    # bearer's toughness took its share (#5424).
+    amount = payload.before_mitigation(payload.amount)
     payload.amount = 0
     _bounce_to_attacker(payload, amount)
     spend_condition_use(instance)

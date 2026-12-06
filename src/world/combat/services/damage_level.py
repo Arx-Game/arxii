@@ -123,6 +123,23 @@ class ImpactResult:
     mitigation_percent: Decimal
     damage: int
 
+    @property
+    def unmitigated_ratio(self) -> Decimal:
+        """How much larger the damage was before mitigation took its share (1 when none did)."""
+        return unmitigated_ratio(self.raw_damage, self.damage)
+
+
+def unmitigated_ratio(unmitigated: int, mitigated: int) -> Decimal:
+    """``unmitigated`` over ``mitigated``: what a second holder of a blow is shown (#5424).
+
+    A reflected, redirected or interposed blow reaches its second holder as the blow before the
+    first holder's toughness took its share, so the second holder mitigates it once by its own
+    toughness. 1 when either amount is 0 or less, or mitigation took nothing.
+    """
+    if unmitigated <= 0 or mitigated <= 0:
+        return Decimal(1)
+    return max(Decimal(1), Decimal(unmitigated) / Decimal(mitigated))
+
 
 # ---------------------------------------------------------------------------
 # Tables
@@ -444,6 +461,11 @@ class NpcBlow:
         if amount <= 0:
             return 0
         return max(1, round_half_up(Decimal(amount) * (Decimal(100) - self.percent) / Decimal(100)))
+
+    @property
+    def unmitigated_ratio(self) -> Decimal:
+        """How much larger the blow was before toughness mitigated it (1 when it took none)."""
+        return unmitigated_ratio(self.raw, self.mitigate(self.raw))
 
     @property
     def unmitigated(self) -> int:

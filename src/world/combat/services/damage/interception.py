@@ -77,6 +77,7 @@ def _emit_opponent_pre_apply(
     raw_damage: int,
     damage_type: DamageType | None,
     source_sheet: CharacterSheet | None,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> tuple[int, bool]:
     """Emit DAMAGE_PRE_APPLY for an opponent; return ``(amount, dropped)``.
 
@@ -94,6 +95,7 @@ def _emit_opponent_pre_apply(
         amount=raw_damage,
         damage_type=damage_type,
         source=damage_source,
+        mitigation_ratio=mitigation_ratio,
     )
     stack = _svc.emit_event(
         EventName.DAMAGE_PRE_APPLY,
@@ -110,6 +112,7 @@ def _try_guardian_shield_opponent(
     raw_damage: int,
     damage_type: DamageType | None,
     source_sheet: CharacterSheet | None,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> tuple[int, bool]:
     """Guardian-shields-a-summon (#2207): run ANY-ALLY Interpose for an
     ALLY-allegiance ``CombatOpponent`` ward. Return ``(amount, dropped)``,
@@ -130,19 +133,21 @@ def _try_guardian_shield_opponent(
         amount=raw_damage,
         damage_type=damage_type,
         source=interpose_source,
+        mitigation_ratio=mitigation_ratio,
     )
     _try_interpose_for_opponent(opponent, interpose_payload)
     amount = int(interpose_payload.amount)
     return amount, amount <= 0
 
 
-def _resolve_opponent_pre_apply(
+def _resolve_opponent_pre_apply(  # noqa: PLR0913 - the hit, its source and what shapes it
     opponent: CombatOpponent,
     raw_damage: int,
     damage_type: DamageType | None,
     source_sheet: CharacterSheet | None,
     *,
     skip_guardian_shield: bool = False,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> tuple[int, bool]:
     """Run DAMAGE_PRE_APPLY, then guardian-shields-a-summon (#2207), for an opponent.
 
@@ -172,12 +177,16 @@ def _resolve_opponent_pre_apply(
             damage_type,
             attacker_ref=source_sheet.character if source_sheet is not None else None,
         )
-    raw_damage, dropped = _emit_opponent_pre_apply(opponent, raw_damage, damage_type, source_sheet)
+    raw_damage, dropped = _emit_opponent_pre_apply(
+        opponent, raw_damage, damage_type, source_sheet, mitigation_ratio
+    )
     if dropped:
         return raw_damage, True
     if skip_guardian_shield:
         return raw_damage, False
-    return _try_guardian_shield_opponent(opponent, raw_damage, damage_type, source_sheet)
+    return _try_guardian_shield_opponent(
+        opponent, raw_damage, damage_type, source_sheet, mitigation_ratio
+    )
 
 
 def _record_opponent_damage_threat(
@@ -204,6 +213,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     flat: bool = False,
     bypass_wards: bool = False,
     ignores_toughness: bool = False,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> OpponentDamageResult:
     """Apply damage to an NPC opponent that has already met its toughness.
 
@@ -222,6 +232,11 @@ def apply_damage_to_opponent(  # noqa: PLR0913
 
     ``ignores_toughness=True`` is a combo with ``bypass_soak``: a ``flat`` amount is not
     mitigated by the target's toughness.
+
+    ``mitigation_ratio`` is how much larger the blow was before the toughness that already
+    mitigated it took its share (``ImpactResult.unmitigated_ratio``, 1 for none): a reflect or
+    an interpose hands the blow to a second holder as it was before that mitigation, so each
+    holder's toughness mitigates it once (#5424). A ``flat`` hit works the ratio out itself.
 
     ``skip_condition_interactions=True`` skips the condition-damage-interaction
     multiplier (#2018): the round tick's damage over time passes it so a tick never
@@ -262,8 +277,12 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     # Untyped damage is Physical (#4742): resolve once so every read below agrees.
     damage_type = resolved_damage_type(damage_type)
     if flat:
-        from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+        from world.combat.services.damage_level import (  # noqa: PLC0415
+            mitigate_flat_damage,
+            unmitigated_ratio,
+        )
 
+        unmitigated = raw_damage
         raw_damage = mitigate_flat_damage(
             raw_damage,
             opponent,
@@ -271,6 +290,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
             encounter=opponent.encounter,
             ignores_toughness=ignores_toughness,
         )
+        mitigation_ratio = unmitigated_ratio(unmitigated, raw_damage)
 
     # DAMAGE_PRE_APPLY (cancellable, amount mutable). bypass_pre_apply=True skips
     # emit + mutation; the bounced-reflect path uses this to terminate re-emission
@@ -286,6 +306,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
                 damage_type,
                 source_sheet,
                 skip_guardian_shield=skip_guardian_shield,
+                mitigation_ratio=mitigation_ratio,
             )
     if dropped or raw_damage <= 0:
         return _zero_opponent_damage_result(opponent)
@@ -1041,7 +1062,9 @@ def _try_technique_interpose(
             force_move_to_position(protected, dest)
 
     if flavor == PROTECTIVE_FLAVOR_REDIRECT:
-        saved = amount_before - pre_payload.amount
+        # The destination mitigates the blow once by its own toughness, so it is sent the saved
+        # share as it was before the ward's toughness took its part (#5424).
+        saved = pre_payload.before_mitigation(amount_before - pre_payload.amount)
         _resolve_technique_redirect(action, interposer, saved, damage_type=pre_payload.damage_type)
     return True
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSourceKind
@@ -33,6 +34,7 @@ from world.combat.services.damage.soak import target_soak_of
 from world.combat.services.damage_level import (
     DamageGatherer,
     DamageLevel,
+    ImpactResult,
     ImpactRoll,
     fire_crit_pool,
     resistance_shift_levels,
@@ -257,6 +259,16 @@ class TechniqueDamageBonus:
 # ---------------------------------------------------------------------------
 # CombatTechniqueResolver - Damage and condition resolution for combat techniques
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ProfilePart:
+    """One damage profile's part of a cast: its amount, its damage type, and how much larger it
+    was before the target's toughness mitigated it (``ImpactResult.unmitigated_ratio``)."""
+
+    amount: int
+    damage_type: DamageType | None
+    mitigation_ratio: Decimal = Decimal(1)
 
 
 @dataclass(frozen=True)
@@ -804,7 +816,7 @@ class CombatTechniqueResolver:
                 if weapon_result is not None:
                     results.append(weapon_result)
                     weapon_landed = True
-            scaled, profile_damage_type = self._profile_damage(
+            part = self.profile_part(
                 profile,
                 weapon,
                 target,
@@ -814,7 +826,8 @@ class CombatTechniqueResolver:
                 budget_bonus=budget_bonus,
                 technique_bonus=technique_bonus,
             )
-            scaled = _amplified(scaled, amplify_percent)
+            profile_damage_type = part.damage_type
+            scaled = _amplified(part.amount, amplify_percent)
             if scaled <= 0:
                 continue
             target.refresh_from_db()
@@ -830,6 +843,7 @@ class CombatTechniqueResolver:
                     # execute from.
                     execute_missing_health_multiplier=profile.execute_missing_health_multiplier,
                     bypass_wards=profile.bypasses_wards,
+                    mitigation_ratio=part.mitigation_ratio,
                 )
             )
             weapon_landed = weapon_landed or (profile.uses_equipped_weapon and weapon is not None)
@@ -874,11 +888,10 @@ class CombatTechniqueResolver:
             weapon=weapon_item,
             modifier_points=weapon_damage_bonus_points(self.participant.character_sheet),
         )
+        result = self._impact_result(level, impact, target, weapon_type, profile)
         amount = _amplified(
             scaled_outgoing_damage(
-                self.participant.character_sheet.character,
-                self._mitigated(level, impact, target, weapon_type, profile),
-                weapon_type,
+                self.participant.character_sheet.character, result.damage, weapon_type
             ),
             amplify_percent,
         )
@@ -894,16 +907,17 @@ class CombatTechniqueResolver:
             source_sheet=self.participant.character_sheet,
             execute_missing_health_multiplier=profile.execute_missing_health_multiplier,
             bypass_wards=profile.bypasses_wards,
+            mitigation_ratio=result.unmitigated_ratio,
         )
 
-    def _mitigated(
+    def _impact_result(
         self,
         level: DamageLevel,
         impact: ImpactRoll,
         target: CombatOpponent,
         damage_type: DamageType | None,
         profile: AbstractDamageProfile | None = None,
-    ) -> int:
+    ) -> ImpactResult:
         """The damage of a part at ``level``: read from its range at the impact roll's grade,
         less what ``target``'s toughness to ``damage_type`` mitigates (#5424).
 
@@ -921,7 +935,7 @@ class CombatTechniqueResolver:
             impact=impact,
             toughness=toughness,
             ignores_toughness=profile is not None and profile.ignores_soak,
-        ).damage
+        )
 
     def _effective_damage_profiles(self) -> list[AbstractDamageProfile]:
         """Collect resolved technique and active signature rows for this cast."""
@@ -1133,7 +1147,34 @@ class CombatTechniqueResolver:
         technique_bonus: TechniqueDamageBonus,
         joined_type: DamageType | None = None,
     ) -> tuple[int, DamageType | None]:
-        """Damage + effective damage_type for one profile (0 if it deals nothing).
+        """Damage + effective damage_type for one profile (0 if it deals nothing)."""
+        part = self.profile_part(
+            profile,
+            weapon,
+            target,
+            impact=impact,
+            gatherer=gatherer,
+            weapon_item=weapon_item,
+            budget_bonus=budget_bonus,
+            technique_bonus=technique_bonus,
+            joined_type=joined_type,
+        )
+        return part.amount, part.damage_type
+
+    def profile_part(  # noqa: PLR0913
+        self,
+        profile: AbstractDamageProfile,
+        weapon: WeaponContribution | None,
+        target: CombatOpponent,
+        *,
+        impact: ImpactRoll,
+        gatherer: DamageGatherer,
+        weapon_item: ItemInstance | None,
+        budget_bonus: int = 0,
+        technique_bonus: TechniqueDamageBonus,
+        joined_type: DamageType | None = None,
+    ) -> ProfilePart:
+        """One profile's damage, its effective damage type and what mitigation took off it.
 
         The profile's damage level is the attacker's own level, its technique's size
         (``damage_size``), the equipped weapon's level when the profile uses it with no type
@@ -1200,12 +1241,11 @@ class CombatTechniqueResolver:
             weapon=weapon_item if joins_weapon else None,
             modifier_points=points,
         )
+        result = self._impact_result(level, impact, target, damage_type, profile)
         scaled = scaled_outgoing_damage(
-            self.participant.character_sheet.character,
-            self._mitigated(level, impact, target, damage_type, profile),
-            damage_type,
+            self.participant.character_sheet.character, result.damage, damage_type
         )
-        return scaled, damage_type
+        return ProfilePart(scaled, damage_type, result.unmitigated_ratio)
 
     def condition_targets(self) -> dict[str, list]:
         """The cast's condition targets by kind: SELF and ALLY single, ENEMY every opponent an

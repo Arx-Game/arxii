@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from world.checks.constants import CombatRollKind, ModifierLane, ModifierSourceKind
@@ -67,6 +68,7 @@ class TypedPart:
     amount: int
     damage_type: DamageType | None
     profile: AbstractDamageProfile
+    mitigation_ratio: Decimal = Decimal(1)
 
 
 @dataclass(frozen=True)
@@ -166,7 +168,7 @@ class StrikeEnchantment:
             if success_level < profile.minimum_success_level or not profile.deals_damage:
                 continue
             joins_weapon = profile.damage_type is None and profile.uses_equipped_weapon
-            amount, part_type = self.resolver._profile_damage(  # noqa: SLF001 - one damage formula
+            result = self.resolver.profile_part(
                 profile,
                 None,
                 target,
@@ -177,9 +179,17 @@ class StrikeEnchantment:
                 technique_bonus=self.technique_bonus,
                 joined_type=weapon_type,
             )
+            amount, part_type = result.amount, result.damage_type
             if amount <= 0:
                 continue
-            parts.append(TypedPart(amount, None if joins_weapon else part_type, profile))
+            parts.append(
+                TypedPart(
+                    amount,
+                    None if joins_weapon else part_type,
+                    profile,
+                    result.mitigation_ratio,
+                )
+            )
             if not joins_weapon and part_type is not None:
                 word = part_type.name.lower()
                 self.part_amounts[word] = self.part_amounts.get(word, 0) + amount

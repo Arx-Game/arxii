@@ -278,6 +278,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
     is_area: bool = False,
     execute_missing_health_multiplier: Decimal = Decimal(0),
     flat: bool = False,
+    mitigation_ratio: Decimal = Decimal(1),
 ) -> ParticipantDamageResult:
     """Apply damage to a PC via their CharacterVitals.
 
@@ -291,6 +292,12 @@ def apply_damage_to_participant(  # noqa: PLR0913
     reduction always applies, regardless of attack type. Damage-type resistance counts in her
     toughness (``toughness_level``), not here. ``resistance_shift`` takes points off that
     resistance for a ``flat`` hit's mitigation only.
+
+    ``mitigation_ratio`` is how much larger the blow was before the toughness that already
+    mitigated it took its share (``ImpactResult.unmitigated_ratio``, 1 for none). A reflect,
+    an interpose or a companion's defence hands the blow to a second holder as it was before
+    that mitigation, so each holder's toughness mitigates it once (#5424). A ``flat`` hit works
+    the ratio out itself.
 
     Does NOT roll for knockout/death/wounds — only reports eligibility.
     The caller is responsible for acting on the result.
@@ -339,10 +346,14 @@ def apply_damage_to_participant(  # noqa: PLR0913
         from world.combat.services.damage.form_resistance import (  # noqa: PLC0415
             blow_form_shift,
         )
-        from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+        from world.combat.services.damage_level import (  # noqa: PLC0415
+            mitigate_flat_damage,
+            unmitigated_ratio,
+        )
 
         # A form she cast on herself is paid and rolled on every blow it softens (#5066
         # decision 18): its resistance counts in her toughness as far as this roll made it.
+        unmitigated = damage
         damage = mitigate_flat_damage(
             damage,
             participant.character_sheet,
@@ -350,6 +361,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
             encounter=participant.encounter,
             resistance_shift=resistance_shift + blow_form_shift(participant, damage_type),
         )
+        mitigation_ratio = unmitigated_ratio(unmitigated, damage)
 
     if not bypass_pre_apply:
         damage = apply_rampart_interception(
@@ -372,6 +384,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
         amount=damage,
         damage_type=damage_type,
         source=damage_source,
+        mitigation_ratio=mitigation_ratio,
     )
     if not bypass_pre_apply:
         early = _run_pre_apply_interceptors(participant, pre_payload, room, vitals)

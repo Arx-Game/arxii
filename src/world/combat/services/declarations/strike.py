@@ -47,6 +47,7 @@ from world.scenes.constants import RoundStatus
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
+    from decimal import Decimal
 
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
@@ -59,7 +60,11 @@ if TYPE_CHECKING:
         RollLine,
         RollSnapshot,
     )
-    from world.combat.services.declarations.enchanted_strike import StrikeEnchantment
+    from world.combat.services.damage_level import DamageLevel, ImpactRoll
+    from world.combat.services.declarations.enchanted_strike import (
+        StrikeEnchantment,
+        WeaponPierce,
+    )
     from world.combat.services.techniques.technique_resolver import (
         CombatTechniqueResolver,
         OffenseInputs,
@@ -686,9 +691,6 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         DamageGatherer,
         ImpactRoll,
         fire_crit_pool,
-        resistance_shift_levels,
-        resolve_impact,
-        toughness_level,
     )
     from world.combat.services.declarations.enchanted_strike import WeaponPierce  # noqa: PLC0415
     from world.combat.services.techniques.intensity import (  # noqa: PLC0415
@@ -697,7 +699,6 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     )
     from world.conditions.services import (  # noqa: PLC0415
         resolved_damage_type,
-        scaled_outgoing_damage,
     )
     from world.mechanics.level_terms import LevelTermContext  # noqa: PLC0415
 
@@ -756,19 +757,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     # An enchantment's weapon-using profiles carry their controls to the weapon's part, as a
     # cast's weapon part carries its profile's (#5424).
     pierce = enchantment.weapon_pierce() if enchantment is not None else WeaponPierce()
-    dealt = scaled_outgoing_damage(
-        character,
-        resolve_impact(
-            level,
-            impact=impact,
-            toughness=toughness_level(
-                target, damage_type=weapon_type, encounter=participant.encounter
-            )
-            - resistance_shift_levels(pierce.resistance_shift, target),
-            ignores_toughness=pierce.ignores_toughness,
-        ).damage,
-        weapon_type,
-    )
+    dealt, weapon_ratio = _weapon_blow(participant, level, impact, target, weapon_type, pierce)
     typed_parts = enchantment.typed_parts(target, weapon_type, impact) if enchantment else []
     # An untyped weapon profile's damage joins the weapon's (#5026 Decision 14).
     dealt += sum(part.amount for part in typed_parts if part.damage_type is None)
@@ -778,6 +767,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         damage_type=weapon_type,
         source_sheet=sheet,
         bypass_wards=pierce.bypasses_wards,
+        mitigation_ratio=weapon_ratio,
     )
     landing.damage_results.append(weapon_result)
     landing.part_labels.append(_damage_type_word(weapon_type))
@@ -795,6 +785,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
                 source_sheet=sheet,
                 execute_missing_health_multiplier=part.profile.execute_missing_health_multiplier,
                 bypass_wards=part.profile.bypasses_wards,
+                mitigation_ratio=part.mitigation_ratio,
             )
         )
         landing.part_labels.append(_damage_type_word(part.damage_type))
@@ -819,6 +810,36 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         )
     )
     return landing
+
+
+def _weapon_blow(  # noqa: PLR0913 - the weapon's level, the roll, the target and what pierces
+    participant: CombatParticipant,
+    level: DamageLevel,
+    impact: ImpactRoll,
+    target: CombatOpponent,
+    weapon_type: DamageType | None,
+    pierce: WeaponPierce,
+) -> tuple[int, Decimal]:
+    """What the Strike's weapon part deals to ``target``, and how much larger it was before the
+    target's toughness mitigated it (what a reflect hands back, #5424)."""
+    from world.combat.services.damage_level import (  # noqa: PLC0415
+        resistance_shift_levels,
+        resolve_impact,
+        toughness_level,
+    )
+    from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
+
+    result = resolve_impact(
+        level,
+        impact=impact,
+        toughness=toughness_level(target, damage_type=weapon_type, encounter=participant.encounter)
+        - resistance_shift_levels(pierce.resistance_shift, target),
+        ignores_toughness=pierce.ignores_toughness,
+    )
+    dealt = scaled_outgoing_damage(
+        participant.character_sheet.character, result.damage, weapon_type
+    )
+    return dealt, result.unmitigated_ratio
 
 
 def _damage_summary(landing: StrikeLanding) -> str:
