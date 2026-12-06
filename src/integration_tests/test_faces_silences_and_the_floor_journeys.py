@@ -554,7 +554,7 @@ class PressingSomeoneInAScene(JourneyCase):
         told = self.telnet(self.ysmay, "intimidate Hobb")
         (request,) = self.pending_for(self.hobb)
         self.assertIn(
-            f"You move to intimidate Hobb. Awaiting their response (request #{request.pk}).", told
+            f"You try to intimidate Hobb. Awaiting their response (request #{request.pk}).", told
         )
         self.assertEqual(request.initiator_persona, self.ysmay.sheet_data.primary_persona)
         self.assertEqual(request.action_key, "intimidate")

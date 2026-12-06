@@ -22,22 +22,27 @@ logger = logging.getLogger(__name__)
 
 _OUTCOME_PARTIAL_SUCCESS = "Partial Success"
 
-# (key, template_name, check_type_name, target_type, icon, difficulty_tier_modifier).
+# (key, template_name, check_type_name, target_type, icon, difficulty_tier_modifier,
+# attempt_phrase).
 # ``key`` is the coded action's registry key and is how the row is found again (#5381):
 # the name is what a player reads, and staff may change it. Seduce reuses the Seduction
 # check but rolls one tier harder than Flirt (#1697).
+# ``attempt_phrase`` is PLACEHOLDER wording, the owner's to replace: how the action reads
+# while its target has not answered, "<Actor> is trying to <phrase>." (#5381). It is
+# written on a NEW row only; an existing row's phrase is staff's and is never changed
+# here. The two area actions have no target and never wait, so they have none.
 _SOCIAL_ACTION_TEMPLATES = [
-    ("intimidate", "Intimidate", "Intimidation", "single", "skull", 0),
+    ("intimidate", "Intimidate", "Intimidation", "single", "skull", 0, "intimidate {target}"),
     # Blackmail reuses the Intimidation check (coercion by threat), gated by the
     # `blackmail` consent category and resolved by the defender's plausibility band; on
     # success BlackmailAction mints Leverage founded on the pressed secret (#1680).
-    ("blackmail", "Blackmail", "Intimidation", "single", "lock", 0),
-    ("persuade", "Persuade", "Persuasion", "single", "handshake", 0),
+    ("blackmail", "Blackmail", "Intimidation", "single", "lock", 0, "blackmail {target}"),
+    ("persuade", "Persuade", "Persuasion", "single", "handshake", 0, "persuade {target}"),
     # Boon (#2540): the structured social ask — a named payload (money / held item / vault
     # item / deed) riding the request, gated by the `boon` consent category; fulfillment
     # fires via the `boon` action resolver on a successful roll. Reuses the Persuasion
     # check.
-    ("boon", "Boon", "Persuasion", "single", "gift", 0),
+    ("boon", "Boon", "Persuasion", "single", "gift", 0, "ask a boon of {target}"),
     # #2540 slice 3 — the ask flavors: sibling templates over the same Boon payload,
     # each rolling its own check type. "Manipulation"/"Seduction"/"Intimidation" are
     # specializations, not CheckTypes (see seeds/social_checks.py) — Con a Boon rolls
@@ -45,23 +50,39 @@ _SOCIAL_ACTION_TEMPLATES = [
     # seeded name for that composition. Menace a Boon carries +1 like Seduce's
     # harder-than-Flirt precedent (Intimidate's own row stays 0 — Menace is the edgier
     # ask, not a mirror of Intimidate's modifier).
-    ("boon_con", "Con a Boon", "Con", "single", "gift", 0),
-    ("boon_charm", "Charm a Boon", "Seduction", "single", "gift", 0),
-    ("boon_menace", "Menace a Boon", "Intimidation", "single", "gift", 1),
-    ("deceive", "Deceive", "Deceive", "single", "mask", 0),
-    ("flirt", "Flirt", "Seduction", "single", "heart", 0),
+    ("boon_con", "Con a Boon", "Con", "single", "gift", 0, "talk {target} into a boon"),
+    (
+        "boon_charm",
+        "Charm a Boon",
+        "Seduction",
+        "single",
+        "gift",
+        0,
+        "charm a boon out of {target}",
+    ),
+    (
+        "boon_menace",
+        "Menace a Boon",
+        "Intimidation",
+        "single",
+        "gift",
+        1,
+        "menace {target} into a boon",
+    ),
+    ("deceive", "Deceive", "Deceive", "single", "mask", 0, "deceive {target}"),
+    ("flirt", "Flirt", "Seduction", "single", "heart", 0, "flirt with {target}"),
     # #2853 — the feeding skins; one tier harder like Seduce (PLACEHOLDER check reuse:
     # a dedicated predation check is a content follow-through on the spec issue).
-    ("feed", "Feed", "Seduction", "single", "droplet", 1),
-    ("drain", "Drain", "Seduction", "single", "sparkles", 1),
-    ("seduce", "Seduce", "Seduction", "single", "flame", 1),
+    ("feed", "Feed", "Seduction", "single", "droplet", 1, "feed on {target}"),
+    ("drain", "Drain", "Seduction", "single", "sparkles", 1, "drain {target}"),
+    ("seduce", "Seduce", "Seduction", "single", "flame", 1, "seduce {target}"),
     # #2845 — talk a berserk ally down through force of personality and connection.
     # The removal effect itself is seeded by conditions.berserk_content (the
     # ActionEnhancement + RemoveConditionOnCheckConfig targeting Berserk). Players read
     # "Calm" (owner ruling 2026-12-06; it was "Restore to Sense"); the key is unchanged.
-    ("restore_sense", "Calm", "Persuasion", "single", "sunrise", 0),
-    ("perform", "Perform", "Performance", "area", "music", 0),
-    ("entrance", "Entrance", "Presence", "area", "sparkles", 0),
+    ("restore_sense", "Calm", "Persuasion", "single", "sunrise", 0, "calm {target} down"),
+    ("perform", "Perform", "Performance", "area", "music", 0, ""),
+    ("entrance", "Entrance", "Presence", "area", "sparkles", 0, ""),
 ]
 _ENTRANCE_TEMPLATE_KEY = "entrance"
 _POOL_PREFIX = "Social"
@@ -209,7 +230,15 @@ def ensure_social_action_templates() -> dict[str, object]:
     from world.checks.models import CheckType  # noqa: PLC0415
 
     templates: dict[str, object] = {}
-    for key, name, check_type_name, target_type, icon, tier_modifier in _SOCIAL_ACTION_TEMPLATES:
+    for (
+        key,
+        name,
+        check_type_name,
+        target_type,
+        icon,
+        tier_modifier,
+        attempt_phrase,
+    ) in _SOCIAL_ACTION_TEMPLATES:
         check_type = CheckType.objects.filter(name=check_type_name).first()
         if check_type is None:
             # The check isn't seeded — "Presence" (Entrance) is a deliberate placeholder the
@@ -236,8 +265,10 @@ def ensure_social_action_templates() -> dict[str, object]:
                 category="social",
                 grants_entry_flourish=key == _ENTRANCE_TEMPLATE_KEY,
                 difficulty_tier_modifier=tier_modifier,
+                attempt_phrase=attempt_phrase,
             )
-        # An existing row is never renamed here: its name is staff's. Keep its key and
+        # An existing row is never renamed here, and its phrase is never written: its
+        # name and its phrase are staff's. Keep its key and
         # its pool/check_type/tier wired.
         if (
             template.key != key

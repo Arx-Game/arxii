@@ -209,3 +209,42 @@ class SocialActionTemplateKeyTests(TestCase):
         flirt.refresh_from_db()
         self.assertEqual(flirt.key, "flirt")
         self.assertEqual(ActionTemplate.objects.filter(name="Flirt").count(), 1)
+
+    def test_a_new_row_gets_its_starting_phrase_and_an_area_action_gets_none(self) -> None:
+        """PLACEHOLDER wording, the owner's to replace: each phrase places the target."""
+        from actions.models import ActionTemplate
+
+        seed_social_action_content()
+        phrases = dict(
+            ActionTemplate.objects.filter(key__isnull=False).values_list("key", "attempt_phrase")
+        )
+        self.assertEqual(phrases["intimidate"], "intimidate {target}")
+        self.assertEqual(phrases["flirt"], "flirt with {target}")
+        self.assertEqual(phrases["feed"], "feed on {target}")
+        self.assertEqual(phrases["boon"], "ask a boon of {target}")
+        self.assertEqual(phrases["restore_sense"], "calm {target} down")
+        # Perform is an area action: no target, no wait, so the line never applies.
+        self.assertEqual(phrases["perform"], "")
+        for key, phrase in phrases.items():
+            if phrase:
+                self.assertIn("{target}", phrase, key)
+                ActionTemplate.objects.get(key=key).full_clean()
+
+    def test_an_existing_rows_phrase_is_staffs_and_is_never_written(self) -> None:
+        """A production row gets its phrase from the admin, never from a later seed."""
+        from actions.models import ActionTemplate
+
+        seed_social_action_content()
+        blank = ActionTemplate.objects.get(key="seduce")
+        blank.attempt_phrase = ""
+        blank.save(update_fields=["attempt_phrase"])
+        authored = ActionTemplate.objects.get(key="flirt")
+        authored.attempt_phrase = "make eyes at {target}"
+        authored.save(update_fields=["attempt_phrase"])
+
+        seed_social_action_content()
+
+        blank.refresh_from_db()
+        authored.refresh_from_db()
+        self.assertEqual(blank.attempt_phrase, "")
+        self.assertEqual(authored.attempt_phrase, "make eyes at {target}")

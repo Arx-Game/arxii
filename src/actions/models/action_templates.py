@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from actions.attempt_phrases import ATTEMPT_PHRASE_MAX_LENGTH, validate_attempt_phrase
 from actions.constants import ActionTargetType, GateRole, Pipeline
 from actions.models.consequence_pools import ConsequencePool
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
@@ -61,6 +62,18 @@ class ActionTemplate(NaturalKeyMixin, SharedMemoryModel):
     description = models.TextField(
         blank=True,
         help_text="Narrative description of this action.",
+    )
+    attempt_phrase = models.CharField(
+        max_length=ATTEMPT_PHRASE_MAX_LENGTH,
+        blank=True,
+        default="",
+        help_text=(
+            "How the action reads while someone is trying it on a target, with {target} "
+            "where the target goes: 'intimidate {target}', 'flirt with {target}', "
+            "'calm {target} down'. Shown as '<Actor> is trying to <phrase>.' You may also "
+            "use {they}, {them} and {their} for the target's pronouns. Blank uses the "
+            "action's name followed by the target."
+        ),
     )
     check_type = models.ForeignKey(
         "arxii.CheckType",
@@ -172,6 +185,10 @@ class ActionTemplate(NaturalKeyMixin, SharedMemoryModel):
 
     def clean(self) -> None:
         super().clean()
+        try:
+            validate_attempt_phrase(self.attempt_phrase)
+        except ValidationError as exc:
+            raise ValidationError({"attempt_phrase": exc.messages}) from exc
         if self.settles_allegiance:
             if self.category != "social":  # noqa: STRING_LITERAL - mirrors _SOCIAL_CATEGORY
                 raise ValidationError({"category": "The Settle action must be a social action."})

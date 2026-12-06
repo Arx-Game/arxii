@@ -36,6 +36,9 @@ PROSE_FIELD_NAMES = frozenset(
     {
         "announce_template",
         "arrival_verb",
+        # #5381: how an action reads while its target has not answered ("calm {target}
+        # down"), staff-written and read in "<Actor> is trying to <phrase>."
+        "attempt_phrase",
         # #4587: the line a reactive condition moment is told with, staff-written for players.
         "grace_narration",
         "guard_narration",

@@ -1794,7 +1794,7 @@ class TomasTalksTheBeastDown(_ATalkedDownBeast):
         RestoreToSenseActionTemplateFactory(check_type=CheckTypeFactory(name="Willpower"))
 
     def talk_her_down(self) -> None:
-        self.telnet(self.tomas, "restore_sense Mira")
+        self.telnet(self.tomas, "calm Mira")
         with patch("world.checks.services.random.randint", return_value=95):
             self.telnet(self.mira, "accept")
         self.assertFalse(has_condition(self.mira, self.berserk))

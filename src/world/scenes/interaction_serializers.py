@@ -1080,11 +1080,13 @@ class InteractionListSerializer(serializers.ModelSerializer):
         GM and staff (#5327), from the one builder the live frame shares."""
         return pending_picks_payload(obj, self._pose_viewer())
 
-    def _pending_requests_by_pose(self) -> "dict[int, list[SceneActionRequest]]":
+    def _pending_requests_by_interaction(self) -> "dict[int, list[SceneActionRequest]]":
         """The pending action requests the rows of this page show, resolved once for the page."""
-        cache_key = "_pending_requests_by_pose_cache"
+        cache_key = "_pending_requests_by_interaction_cache"
         if cache_key not in self.context:
-            from world.scenes.pending_actions import pending_requests_by_pose  # noqa: PLC0415
+            from world.scenes.pending_actions import (  # noqa: PLC0415
+                pending_requests_by_interaction,
+            )
 
             if self.parent is not None:
                 rows = list(self.parent.instance or [])
@@ -1092,24 +1094,26 @@ class InteractionListSerializer(serializers.ModelSerializer):
                 rows = [self.instance]
             else:
                 rows = []
-            self.context[cache_key] = pending_requests_by_pose(
+            self.context[cache_key] = pending_requests_by_interaction(
                 [row for row in rows if row is not None]
             )
         return self.context[cache_key]
 
     def get_pending_actions(self, obj: Interaction) -> list[PendingActionPayload]:
-        """The actions this pose's writer is trying on someone, still unanswered (#5381).
+        """The actions this row's writer is trying on someone, still unanswered (#5381).
 
-        One line each, "<Actor> is trying <Action> on <target>.", with the target named as
-        this viewer knows them and the actor as this row names them. It says nothing else
-        of the request. A request whose result is not posed to the room is never listed,
-        and a reader who is not signed in gets none. One builder decides
+        One sentence each, "<Actor> is trying to <act> <target>[ <aim>].", with the target
+        named as this viewer knows them and the actor as this row names them. It carries
+        the act, the target and the initiator's aim, and nothing else of the request.
+        The requests are the ones stored with this row (the pose, say, whisper or table
+        talk they were sent with), so whoever can read the row reads the line and nobody
+        else does; a reader who is not signed in gets none. One builder decides
         (``world.scenes.pending_actions``).
         """
         viewer = self._pose_viewer()
         if viewer is None:
             return []
-        requests = self._pending_requests_by_pose().get(obj.pk)
+        requests = self._pending_requests_by_interaction().get(obj.pk)
         if not requests:
             return []
         from world.scenes.pending_actions import pending_actions_payload  # noqa: PLC0415

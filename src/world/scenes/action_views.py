@@ -48,7 +48,7 @@ from world.scenes.action_services import (
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
-from world.scenes.models import Persona, Scene
+from world.scenes.models import Interaction, Persona, PoseSubmission, Scene
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.services import active_persona_for_sheet
 
@@ -118,6 +118,32 @@ def _check_context_or_error(
         )
     except QuirkError as exc:
         return Response({"detail": [exc.user_message]}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _source_interaction_or_error(
+    validated_data: dict, initiator_persona: Persona
+) -> Interaction | Response | None:
+    """The interaction a request says it was sent with (#5381), or a 400.
+
+    ``interaction_request_id`` is the ``client_request_id`` of a pose, say, whisper or
+    table talk. Only the initiator's own submission (any face of the same character) is
+    found under it, so a request can never ride someone else's writing. None when the
+    request names none, and for a submission in an ephemeral scene, which stored no
+    interaction. That it belongs to the request's scene is checked by
+    ``create_action_request``.
+    """
+    request_id = validated_data.get("interaction_request_id")
+    if request_id is None:
+        return None
+    from world.scenes.pending_actions import MSG_INTERACTION_NOT_YOURS  # noqa: PLC0415
+
+    submission = PoseSubmission.objects.filter(
+        persona__character_sheet_id=initiator_persona.character_sheet_id,
+        client_request_id=request_id,
+    ).first()
+    if submission is None:
+        return Response({"detail": [MSG_INTERACTION_NOT_YOURS]}, status=status.HTTP_400_BAD_REQUEST)
+    return submission.resolve_interaction()
 
 
 def _build_boon_from_validated(validated_data: dict) -> BoonAsk | None:
@@ -651,12 +677,17 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
 
         ``validated_data`` carries the check context's three fields (#5381); an entry
         that is not the initiator's own, or is not active, is a 400 before any row exists.
+        It also carries the aim and ``interaction_request_id``, the send the action came
+        with; a send that is not the initiator's own is a 400 too.
         """
         from world.scenes.boon_services import BoonUnavailable  # noqa: PLC0415
 
         check_context = _check_context_or_error(validated_data, initiator_persona)
         if isinstance(check_context, Response):
             return check_context
+        source_interaction = _source_interaction_or_error(validated_data, initiator_persona)
+        if isinstance(source_interaction, Response):
+            return source_interaction
         try:
             return create_action_request(
                 scene=scene,
@@ -673,6 +704,8 @@ class SceneActionRequestViewSet(PuppetActorMixin, viewsets.ModelViewSet):
                 boon=boon,
                 invoke=invoke,
                 check_context=check_context,
+                aim=validated_data.get("aim", ""),
+                source_interaction=source_interaction,
                 **treat_condition_kwargs,
             )
         except BoonUnavailable as exc:

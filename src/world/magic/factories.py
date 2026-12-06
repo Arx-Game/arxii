@@ -5028,6 +5028,8 @@ BerserkConditionTemplateFactory = _BerserkConditionTemplateFactory()
 # "Restore to Sense"), and the key the coded action finds its template by (#5381).
 RESTORE_TO_SENSE_TEMPLATE_NAME = "Calm"
 RESTORE_TO_SENSE_TEMPLATE_KEY = "restore_sense"
+# How the action reads while its target has not answered: "... is trying to calm Hobb down."
+RESTORE_TO_SENSE_ATTEMPT_PHRASE = "calm {target} down"
 
 
 class _RestoreToSenseActionTemplateFactory:
@@ -5067,6 +5069,7 @@ class _RestoreToSenseActionTemplateFactory:
         template = ActionTemplateFactory(
             name=RESTORE_TO_SENSE_TEMPLATE_NAME,
             key=RESTORE_TO_SENSE_TEMPLATE_KEY,
+            attempt_phrase=RESTORE_TO_SENSE_ATTEMPT_PHRASE,
             check_type=check_type,
             category="social",
         )

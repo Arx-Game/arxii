@@ -98,11 +98,14 @@ class PendingPickPayload(TypedDict):
 
 
 class PendingActionPayload(TypedDict):
-    """An action a pose's writer is trying on someone, waiting for the target's answer (#5381).
+    """An action an interaction's writer is trying on someone, waiting for the target's
+    answer (#5381).
 
     The action's name and the target as this viewer knows them, and ``line``, the sentence
-    a reader is shown. Nothing else of the request is here: no difficulty and nothing of
-    its check context. Built by ``world.scenes.pending_actions.pending_actions_payload``.
+    a reader is shown ("<Actor> is trying to <act> <target>[ <aim>]."), which the server
+    composes and no client rebuilds. Nothing else of the request is here: no difficulty
+    and nothing of its check context. Built by
+    ``world.scenes.pending_actions.pending_actions_payload``.
     """
 
     action_name: str

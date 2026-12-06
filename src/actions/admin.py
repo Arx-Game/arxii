@@ -40,7 +40,15 @@ class ActionTemplateGateInline(admin.TabularInline):
 
 @admin.register(ActionTemplate)
 class ActionTemplateAdmin(admin.ModelAdmin):
-    list_display = ("name", "key", "pipeline", "check_type", "consequence_pool", "category")
+    list_display = (
+        "name",
+        "key",
+        "attempt_phrase",
+        "pipeline",
+        "check_type",
+        "consequence_pool",
+        "category",
+    )
     list_filter = ("pipeline", "category")
     search_fields = ("name", "key")
     raw_id_fields = ("consequence_pool",)

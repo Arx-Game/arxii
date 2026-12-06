@@ -20,6 +20,7 @@ call to the shared service — which owns all consent logic.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
@@ -38,6 +39,7 @@ from world.scenes.action_services import (
     respond_to_action_request,
 )
 from world.scenes.interaction_services import get_active_scene
+from world.scenes.pending_actions import own_attempt_line
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
@@ -63,14 +65,36 @@ class ConsentRequestCommand(PullParsingMixin, ArxCommand):
     A trailing ``/invoke <being>[=<line>]`` calls on that being's favor before
     the action's check (#4333); the invocation rolls when the target accepts.
 
+    ``aim=<text>`` says what the action is for (#5381), the tail of the sentence the
+    target reads on their prompt: ``seduce Aldric aim=into leaving with her`` reads
+    "... is trying to seduce Aldric into leaving with her." Its text runs to the next
+    ``pull=`` / ``tier=`` token, the ``/invoke`` clause or the end of the line.
+
+    A telnet request is sent with no pose, so the room reads nothing until its result.
+
     Usage:
-        <key> <character> [pull=<thread>[,…] [tier=<1-3>]]
+        <key> <character> [aim=<what for>] [pull=<thread>[,…] [tier=<1-3>]]
             [/invoke <being>[=<line>]]
     """
 
     action_key: ClassVar[str] = ""
     locks = "cmd:all()"
     action = None
+
+    # ``aim=`` and its text, up to the next pull keyword or the end of the line.
+    _AIM_RE: ClassVar[re.Pattern[str]] = re.compile(
+        r"(?:^|\s)aim=(?P<aim>.*?)(?=\s+(?:pull|resonance|tier|beseech)=|$)",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+    @classmethod
+    def _extract_aim(cls, raw: str) -> tuple[str, str]:
+        """Split ``raw`` into (the rest, the aim's text); the aim is blank when none is typed."""
+        match = cls._AIM_RE.search(raw)
+        if match is None:
+            return raw, ""
+        rest = f"{raw[: match.start()]} {raw[match.end() :]}"
+        return " ".join(rest.split()), match.group("aim").strip()
 
     def _execute(self) -> None:
         # DjangoValidationError converted to CommandError so the base try/except
@@ -83,6 +107,9 @@ class ConsentRequestCommand(PullParsingMixin, ArxCommand):
         # #4333: a trailing '/invoke <being>[=<line>]' calls on a being's favor.
         raw, being_name, invoke_line = split_invocation(raw)
         invoke = invocation_choice_for(self.caller, being_name, invoke_line)
+        # #5381: 'aim=<what for>' comes out before the pull keywords, whose own values
+        # run greedily and would swallow it.
+        raw, aim = self._extract_aim(raw)
         raw, pull_thread_str, pull_tier, _beseech = self._extract_pull_keywords(raw)
         # Re-set self.args so _resolve_target_persona searches the cleaned remainder.
         self.args = raw
@@ -96,14 +123,22 @@ class ConsentRequestCommand(PullParsingMixin, ArxCommand):
                 action_key=self.action_key,
                 pull=cast_pull,
                 invoke=invoke,
+                aim=aim,
             )
         except DjangoValidationError as err:
             msg = "; ".join(err.messages)
             raise CommandError(msg) from err
-        self.msg(
-            f"You move to {self.action_key} {target_persona.name}. "
-            f"Awaiting their response (request #{request.pk})."
-        )
+        self.msg(f"{self._opening_line(request)} Awaiting their response (request #{request.pk}).")
+
+    def _opening_line(self, request: SceneActionRequest) -> str:
+        """What the caller is told they are trying, in the action's own phrase (#5381).
+
+        "You try to calm Hobb down." A request with no action template (none is seeded
+        for the action) has no phrase and reads by the typed word.
+        """
+        if request.action_template_id is None:
+            return f"You try to {self.key} {request.target_persona.name}."
+        return own_attempt_line(request)
 
     def _resolve_scene_and_initiator(self) -> tuple[Scene, Persona]:
         """Resolve (active Scene, initiator Persona) for the caller.
@@ -149,7 +184,7 @@ class CmdIntimidate(ConsentRequestCommand):
     """Attempt to intimidate another character (they must accept or deny).
 
     Usage:
-        intimidate <character>
+        intimidate <character> [aim=<what for>]
     """
 
     key = "intimidate"
@@ -160,7 +195,7 @@ class CmdPersuade(ConsentRequestCommand):
     """Attempt to persuade another character (they must accept or deny).
 
     Usage:
-        persuade <character>
+        persuade <character> [aim=<what for>]
     """
 
     key = "persuade"
@@ -171,7 +206,7 @@ class CmdDeceive(ConsentRequestCommand):
     """Attempt to deceive another character (they must accept or deny).
 
     Usage:
-        deceive <character>
+        deceive <character> [aim=<what for>]
     """
 
     key = "deceive"
@@ -182,7 +217,7 @@ class CmdFlirt(ConsentRequestCommand):
     """Flirt with another character (they must accept or deny).
 
     Usage:
-        flirt <character>
+        flirt <character> [aim=<what for>]
     """
 
     key = "flirt"
@@ -193,7 +228,7 @@ class CmdSeduce(ConsentRequestCommand):
     """Seduce another character (they must accept or deny).
 
     Usage:
-        seduce <character>
+        seduce <character> [aim=<what for>]
     """
 
     key = "seduce"
@@ -232,7 +267,7 @@ class CmdRestoreSense(ConsentRequestCommand):
     They must accept or deny.
 
     Usage:
-        calm <character>
+        calm <character> [aim=<what for>]
     """
 
     # The word a player types is the action's name, Calm (owner ruling 2026-12-06; it was
@@ -384,8 +419,8 @@ class _FeedingCommand(ConsentRequestCommand):
     """Base for the feeding verbs (#2853): consent flow for PCs, direct for NPCs.
 
     Usage:
-        <key> <character>            - PC target: opens a consent request (DRINK)
-        <key> <character> = <mode>   - NPC target only: sip / drink / gorge
+        <key> <character> [aim=<what for>]  - PC target: opens a consent request (DRINK)
+        <key> <character> = <mode>          - NPC target only: sip / drink / gorge
 
     An NPC target (no active RosterTenure -- not just "no player account": an
     offline PC still has one, #4091 task 12 fix round 3) skips consent entirely
@@ -397,7 +432,8 @@ class _FeedingCommand(ConsentRequestCommand):
     _DEFAULT_MODE: ClassVar[str] = "DRINK"
 
     def _execute(self) -> None:
-        raw = (self.args or "").strip()
+        # The aim comes out first: its ``aim=`` would otherwise be read as the mode's ``=``.
+        raw, aim = self._extract_aim((self.args or "").strip())
         mode = None
         if "=" in raw:
             raw, _, mode_token = raw.partition("=")
@@ -422,7 +458,7 @@ class _FeedingCommand(ConsentRequestCommand):
             return
         if mode is not None and mode != self._DEFAULT_MODE:
             self.msg("|x(Feeding depth on a player character resolves through the scene.)|n")
-        self.args = name
+        self.args = f"{name} aim={aim}" if aim else name
         super()._execute()
 
     def _feed_npc(self, target: object, mode: str) -> None:
@@ -437,7 +473,7 @@ class CmdFeed(_FeedingCommand):
     """Drink blood from a living target (Appetite: Blood).
 
     Usage:
-      feed <character>             - open a consent request (players)
+      feed <character> [aim=<what for>]  - open a consent request (players)
       feed <character> = <mode>    - NPCs only: sip / drink / gorge
     """
 
@@ -449,7 +485,7 @@ class CmdDrain(_FeedingCommand):
     """Drain living essence by touch or glamour (Appetite: Essence).
 
     Usage:
-      drain <character>            - open a consent request (players)
+      drain <character> [aim=<what for>]  - open a consent request (players)
       drain <character> = <mode>   - NPCs only: sip / drink / gorge
     """
 

@@ -583,6 +583,35 @@ def _validate_direct_strain_commitment(initiator_persona: Persona, strain_commit
         )
 
 
+def _validated_aim_and_source(
+    *,
+    scene: Scene,
+    initiator_persona: Persona,
+    target_persona: Persona | None,
+    aim: str,
+    source_interaction: Interaction | None,
+) -> tuple[str, Interaction | None]:
+    """The aim and the interaction a new request is stored with (#5381), or ``ValidationError``.
+
+    Checked here for every caller, not only the REST serializer: telnet and direct
+    service calls reach ``create_action_request`` without one.
+    """
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+    from world.scenes.pending_actions import (  # noqa: PLC0415
+        MSG_AIM_NEEDS_TARGET,
+        clean_aim,
+        source_interaction_for,
+    )
+
+    aim = clean_aim(aim)
+    if aim and target_persona is None:
+        raise ValidationError(MSG_AIM_NEEDS_TARGET)
+    return aim, source_interaction_for(
+        scene=scene, initiator_persona=initiator_persona, interaction=source_interaction
+    )
+
+
 def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     *,
     scene: Scene,
@@ -606,6 +635,8 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     boon: BoonAsk | None = None,
     invoke: InvocationChoice | None = None,
     check_context: CheckContext | None = None,
+    aim: str = "",
+    source_interaction: Interaction | None = None,
 ) -> SceneActionRequest:
     """Create a pending action request for consent.
 
@@ -668,6 +699,16 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             roll is about, and a reverie to spend on it (#5381). The caller has checked
             the entries; it is kept with the request (``StoredCheckContext``) BEFORE NPC
             auto-resolve, and nothing is drawn or taken until the roll happens.
+        aim: Optional short line saying what the action is for (#5381), the tail of
+            "<Actor> is trying to <act> ...": "into leaving with her". One line of at
+            most ``ACTION_AIM_MAX_LENGTH`` characters; only an action on someone takes
+            one. The target reads it on the consent prompt, and the readers of
+            ``source_interaction`` read it in the line.
+        source_interaction: The pose, say, whisper or table talk this action was sent
+            with (#5381): the initiator's own writing in this scene. While the target
+            has not answered, that interaction's readers read that the initiator is
+            trying the action (``world.scenes.pending_actions``). None, or an unstored
+            row from an ephemeral scene, links nothing and shows nothing.
 
     Returns:
         The created SceneActionRequest. Status is PENDING when the primary
@@ -684,12 +725,21 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     Raises:
         ValidationError: If technique is provided but fails validation, if
             TABLE_TALK delivery is requested while the initiator is not at a
-            place, or if a boon ask is ineligible (see ``validate_boon_ask``).
+            place, if a boon ask is ineligible (see ``validate_boon_ask``), if the
+            aim is too long, on two lines or on an action with no target, or if
+            ``source_interaction`` is not the initiator's own writing in this scene.
         BoonUnavailable: If a well-formed MATERIAL boon ask names a category the
             target's bucket holds none of (#2540 slice 3 honest unavailability —
             NOT a validation error; no row is created either way).
     """
     _validate_direct_strain_commitment(initiator_persona, strain_commitment)
+    aim, source_interaction = _validated_aim_and_source(
+        scene=scene,
+        initiator_persona=initiator_persona,
+        target_persona=target_persona,
+        aim=aim,
+        source_interaction=source_interaction,
+    )
 
     # Resolved once and reused below (SceneActionRequest.action_template) rather than
     # calling _action_template_for_key(action_key) a second time.
@@ -734,6 +784,8 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         thread_used=thread_used,
         invoke_being=invocation.being if invocation is not None else None,
         invoke_line=invocation.player_line if invocation is not None else "",
+        aim=aim,
+        source_interaction=source_interaction,
         **snapshot_kwargs,
     )
     if delivery_receivers:
@@ -783,12 +835,12 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             flag_blocked_contact_attempt(
                 initiator_persona=initiator_persona, target_persona=persona, scene=scene
             )
-    # #5381: while the target has not answered, the pose this request goes with says that
-    # the initiator is trying the action, so its readers read it again.
+    # #5381: while the target has not answered, the interaction this request came with says
+    # that the initiator is trying the action, so its readers read it again.
     if request.status == ActionRequestStatus.PENDING:
-        from world.scenes.pending_actions import notify_request_pose_changed  # noqa: PLC0415
+        from world.scenes.pending_actions import notify_request_interaction_changed  # noqa: PLC0415
 
-        notify_request_pose_changed(request)
+        notify_request_interaction_changed(request)
     return request
 
 
@@ -1187,13 +1239,13 @@ def respond_to_action_request(
     if action_request.status != ActionRequestStatus.PENDING:
         return None
     # #5381: an answer takes the "is trying" line off the pose the request went with.
-    from world.scenes.pending_actions import notify_request_pose_changed  # noqa: PLC0415
+    from world.scenes.pending_actions import notify_request_interaction_changed  # noqa: PLC0415
 
     if decision == ConsentDecision.DENY:
         if request_is_resist_only(action_request):
             raise ResistOnlyError(ResistOnlyError.user_message)
         _deny_action_request(action_request, blacklist_actor)
-        notify_request_pose_changed(action_request)
+        notify_request_interaction_changed(action_request)
         return None
 
     if decision == ConsentDecision.ACCEPT:
@@ -1207,7 +1259,7 @@ def respond_to_action_request(
 
             _accrue_engagement_for_primary(action_request)
             _invoke_action_resolver(action_request, result)
-            notify_request_pose_changed(action_request)
+            notify_request_interaction_changed(action_request)
 
         return result
 
