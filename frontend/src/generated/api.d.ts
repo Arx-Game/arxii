@@ -12493,7 +12493,7 @@ export interface paths {
      *         {
      *             "goals": [
      *                 {"id": 12, "title": "Become Count", "description": "...", "points": 15},
-     *                 {"title": "Protect my family", "points": 10, "horizon": "long_term"},
+     *                 {"title": "Protect my family", "points": 10},
      *                 ...
      *             ]
      *         }
@@ -37871,8 +37871,6 @@ export interface components {
       /** @default  */
       description: string;
       points: number;
-      /** @default short_term */
-      horizon: components['schemas']['HorizonEnum'];
     };
     /**
      * @description * `plant` - Plant
@@ -38264,12 +38262,6 @@ export interface components {
       ap_left: number;
       ap_cap: number;
     };
-    /**
-     * @description * `short_term` - Short term
-     *     * `long_term` - Long term
-     * @enum {string}
-     */
-    HorizonEnum: 'short_term' | 'long_term';
     /**
      * @description One authored answer in an aspect catalog (#2079).
      *

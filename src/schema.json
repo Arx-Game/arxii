@@ -19645,7 +19645,7 @@ paths:
             {
                 "goals": [
                     {"id": 12, "title": "Become Count", "description": "...", "points": 15},
-                    {"title": "Protect my family", "points": 10, "horizon": "long_term"},
+                    {"title": "Protect my family", "points": 10},
                     ...
                 ]
             }
@@ -66159,10 +66159,6 @@ components:
         points:
           type: integer
           minimum: 1
-        horizon:
-          allOf:
-          - $ref: '#/components/schemas/HorizonEnum'
-          default: short_term
       required:
       - points
       - title
@@ -67072,14 +67068,6 @@ components:
       - being_id
       - being_name
       - site
-    HorizonEnum:
-      enum:
-      - short_term
-      - long_term
-      type: string
-      description: |-
-        * `short_term` - Short term
-        * `long_term` - Long term
     HouseCharterOption:
       type: object
       description: |-
