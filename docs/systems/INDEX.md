@@ -1674,7 +1674,7 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   conditions; `reactive_anima_cost` int — anima paid per reactive-defense fire; ADR-0060),
   `ConditionStage`, `ConditionInstance` (`absorb_remaining` int nullable — Aegis Field
   absorption buffer seeded by `init_absorb_buffer`), `ConditionCapabilityEffect`,
-  the struggle outcome rows (#5353, ADR-5347-E: `BreakFreeOutcomeAward`, `RallyOutcomeAward`,
+  the Break Free outcome rows (called "struggle" in code; `BREAK_FREE_WORDS` in `constants.py` is the word people read; #5353, ADR-5347-E: `BreakFreeOutcomeAward`, `RallyOutcomeAward`,
   `ApplicationResistAward`, with defaults and readers in `conditions/struggle_outcomes.py`;
   `ConditionTemplate.break_free_tenths_per_severity`, `ConditionStruggleBand` (a condition's own `break_free_result`
   / `break_free_severity` / `forced_burn_percent`, #5347), `struggle_situation`,

@@ -9,7 +9,7 @@ The positive quirk (`QuirkKind.LIKE`): something the character enjoys doing and 
 _Avoid_: passion, interest, hobby
 
 **Struggle**:
-The negative quirk (`QuirkKind.STRUGGLE`, written "Struggle" for people and `struggle` in code): something that rattles the character or that they find hard to refuse, such as an upset, a temptation, a revulsion, an addiction or a hated group. The owner renamed it from "Hang-up" on 2026-12-05. The conditions system also says "struggle" today, for a character fighting off a condition that has a hold on them (Struggle meter, Struggle roll, Struggle band, in the conditions glossary). That is a different thing, and it is being given another word separately; until it is, "Struggle" with a capital and no other word after it is this quirk.
+The negative quirk (`QuirkKind.STRUGGLE`, written "Struggle" for people and `struggle` in code): something that rattles the character or that they find hard to refuse, such as an upset, a temptation, a revulsion, an addiction or a hated group. The owner renamed it from "Hang-up" on 2026-12-05. The conditions system used the same word for a character fighting off a condition that has a hold on them. Since 2026-12-06 its word for people is Break Free (Break Free meter, Break Free roll, Break Free band, in the conditions glossary), so in any text a person reads "struggle" is this quirk and nothing else. The conditions code names still say `struggle` (`ConditionStruggleBand`, `struggle_situation`).
 _Avoid_: Hang-up (the name before 2026-12-05), flaw, weakness, vice
 
 **Entry names** (`EntryNames`, in `world/secrets/constants.py`):

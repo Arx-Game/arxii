@@ -67,9 +67,10 @@ class EntryNames:
 
 
 LIKE_ENTRY_NAMES = EntryNames("Like", "Likes")
-# The negative quirk. "Struggle" here is the quirk's name and nothing else: the
-# conditions system's struggle (a character fighting off a condition's hold) is another
-# thing, which is being given another word.
+# The negative quirk. "Struggle" here is the quirk's name and nothing else. A character
+# fighting off a condition's hold is another thing, and people read "Break Free" for it
+# since 2026-12-06 (``world.conditions.constants.BREAK_FREE_WORDS``); only the conditions
+# code names still say ``struggle``.
 STRUGGLE_ENTRY_NAMES = EntryNames("Struggle", "Struggles")
 GOAL_ENTRY_NAMES = EntryNames("Goal", "Goals")
 

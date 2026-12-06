@@ -75,9 +75,10 @@ for a text that kept the old name.
 A character's quirks are listed in the order of the stored value (`Quirk.Meta.ordering`,
 `CharacterSheet.quirk_rows`), so likes come before struggles, oldest first within each kind.
 
-The conditions system also says "struggle" today, for a character fighting off a condition
-that has a hold on them (the struggle meter, `ConditionStruggleBand`). That is a different
-thing and is being given another word separately.
+The conditions system used the same word for a character fighting off a condition that has
+a hold on them. Since 2026-12-06 people read "Break Free" for that (the Break Free meter,
+the "Break free outcomes" rows; `docs/systems/conditions.md`), and only the conditions code
+names still say `struggle` (`ConditionStruggleBand`, `struggle_situation`).
 
 ---
 

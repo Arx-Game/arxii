@@ -1016,7 +1016,7 @@ Berserk of ADR-0183. Everything below is a `ConditionTemplate`-hung model in
     `extra_difficulty_tenths`. Unique per compulsion and action.
   - **`CompulsionResistBand`**: per `CheckOutcome`, a `result` (`CompulsionResult`:
     `ACTS_FREELY`, `ACTS_STRAINED`, `COMPULSION_ACTS`), an `action_penalty` and a
-    `control_change`, validated monotonic by `validate_compulsion_bands`. What a struggle outcome does to
+    `control_change`, validated monotonic by `validate_compulsion_bands`. What a Break Free roll's outcome does to
     the condition itself (its Break Free result and the share of her burn reach a failed resist forces)
     lives on the condition's own `ConditionStruggleBand` rows, below; #5347 moved those columns off this
     band. The penalty bites
@@ -1061,9 +1061,19 @@ drives `in_control`, consent and form revert. `breakable_condition_filter()` in
 `BreakFreeAction`, `RallyAction` and `process_break_free_tick`; `RevealConditionAction` stays on
 `alters_behavior`. Conditions still need a `break_free_mode` other than NONE.
 
-## Struggle rolls reach vow perks (#5353, #5354)
+## Break Free rolls reach vow perks (#5353, #5354)
 
-The struggle rolls are Break Free (`attempt_break_free`), a friend's Rally (`RallyAction`), the
+**The word.** People read "Break Free" for a character fighting off a condition that has a hold
+on them: the roll, its meter and a condition's own rows for it. Until 2026-12-06 the word was
+"struggle", which now names only a kind of personality quirk (`docs/systems/quirks.md`). The
+code names were left as they are (`ConditionStruggleBand`, `struggle_outcomes.py`,
+`struggle_situation`, `struggle_bands`), and every string a player or a staff member reads is
+built from `BREAK_FREE_WORDS` in `world/conditions/constants.py`, so another rename changes that
+one line. The model's own Meta name still reads "Condition Struggle Band" (an admin history line
+and a delete confirmation show it): changing a model's Meta name writes a migration, which
+ADR-5415 does not remove.
+
+The Break Free rolls are Break Free itself (`attempt_break_free`), a friend's Rally (`RallyAction`), the
 resist as a condition is laid (`_application_lands_percent`), a pact's resist
 (`world.pacts.services._resist_rise`), feeding restraint
 (`world.magic.services.feeding._restraint_overrun_percent`) and a Compulsion's resist in a fight
@@ -1074,7 +1084,7 @@ reaches them as it reaches an attack, and her conditions, gear and rollmods reac
 restraint, which used to roll bare `perform_check`. With no perk and no modifier every roll is
 unchanged. Proved by `src/integration_tests/test_struggle_roll_perk_journeys.py`.
 
-## Severity is the struggle meter (#5353, ADR-5347-E)
+## Severity is the Break Free meter (#5353, ADR-5347-E)
 
 A condition's own severity is how hard it grips her. Break Free results, a Rally and treatment
 move it down by amounts staff author; a worsening Break Free result or a worsening source moves
@@ -1082,15 +1092,15 @@ it up; at zero she is free (`decay_condition_severity` resolves the instance). T
 card draws it as a bar (`ConditionInstanceSerializer.severity_scale`: the condition's highest
 stage threshold, or its severity when higher; `SeverityMeter` in
 `frontend/src/combat/modals/ConditionDetailModal.tsx`), and telnet states it after each
-struggle ("Honeyed Words holds you at severity 2."). Existing severities and thresholds are not
+attempt ("Honeyed Words holds you at severity 2."). Existing severities and thresholds are not
 rescaled.
 
 - **Break Free difficulty climbs with severity.** `break_free_difficulty(instance, check_type)`
   is `break_free_difficulty_tenths` plus `break_free_tenths_per_severity` x severity (default 0)
   in tenths of a level, plus the caster's opposition. Rally reads the same difficulty.
 - **What a result does.** `break_free_effect(instance, outcome, level)` reads the condition's own
-  struggle row for the outcome first (`ConditionStruggleBand`, one row per `(condition, outcome)`,
-  authored in the "Struggle outcomes" inline on the condition's admin page; #5347): a non-blank
+  Break Free row for the outcome first (`ConditionStruggleBand`, one row per `(condition, outcome)`,
+  authored in the "Break free outcomes" inline on the condition's admin page; #5347): a non-blank
   `break_free_result` (with `break_free_severity`) decides. Its `forced_burn_percent` is the share of her
   burn reach a failed resist forces into a cast, read for a resonance Compulsion on the condition and for
   a corrupting place condition at its second stage (`docs/systems/magic.md`). A place condition with no
@@ -1153,7 +1163,7 @@ is told once what eased among her place conditions. A Rally on a compelled ally 
   every hold has had its try, and it stamps them all. The persona menu offers a `rally` item listing the
   target's visible, breakable, known conditions (`PersonaMenuCondition`).
 - **Place conditions** (`is_place_condition`, `place_test_for`; `docs/systems/magic.md` "Abyssal places
-  and room charge"). Break Free rolls the place's resist and reads the same struggle rows
+  and room charge"). Break Free rolls the place's resist and reads the same Break Free rows
   (`_place_break_free_result`), a landed Rally moves the bearer one level toward Fortified, and any
   treatment that would reduce severity moves one level at no less than the place's difficulty and tells
   helper and patient what eased. The Break Free and Rally times survive the bearer leaving and returning

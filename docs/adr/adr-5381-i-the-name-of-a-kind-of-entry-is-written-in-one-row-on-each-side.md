@@ -6,7 +6,7 @@ A kind's stored value (`struggle`) is code and does not follow its name. Giving 
 
 The rows sit in the secrets package, not on `QuirkKind`, because three general modules name a kind and must not import the quirks package: the lever readings (`world/mechanics/levers.py`), the development source label (`world/progression/types.py`) and `SecretProvenance` itself. Quirks and goals already build on `world/secrets/entry_visibility.py`, so every package that names a kind can read `world/secrets/constants.py` without a general package depending on a specific one (ADR-0010).
 
-The conditions system also says "struggle" today, for a character fighting off a condition that has a hold on them. The owner and that system's maintainer agreed it will be given another word. That change is separate, and this one touches none of it.
+The conditions system also says "struggle" today, for a character fighting off a condition that has a hold on them. The owner and that system's maintainer agreed it will be given another word. That change is separate, and this one touches none of it. It was made on 2026-12-06: people now read "Break Free" for that meaning, every such string is built from `BREAK_FREE_WORDS` in `world/conditions/constants.py`, and the conditions code names still say `struggle`.
 
 **Migrations.** The stored value and the label appear in the `choices` of this branch's own migrations 0105 and 0107, which are left as generated because a choices or help text change needs no migration (ADR-5415). The column `QuirkConfig.struggle_reveries_per_week` is renamed in place in the branch's own unmerged 0107. No database had 0104 to 0117 applied, so a `RenameField` migration would have renamed a column in the same deploy that creates it.
 

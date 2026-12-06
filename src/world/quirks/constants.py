@@ -19,9 +19,10 @@ class QuirkKind(models.TextChoices):
     kind's row of names in ``world.secrets.constants``, and ``names`` gives the plural and
     the forms a sentence needs. The stored value is code and does not follow the name.
 
-    The conditions system also says "struggle", for a character fighting off a condition
-    that has a hold on them (``ConditionStruggleBand``, the struggle meter). That is
-    another thing and is being given another word; nothing here reads it.
+    The conditions code also says ``struggle``, for a character fighting off a condition
+    that has a hold on them (``ConditionStruggleBand``, ``struggle_situation``). That is
+    another thing, people read "Break Free" for it since 2026-12-06, and nothing here
+    reads it.
     """
 
     LIKE = "like", LIKE_ENTRY_NAMES.singular

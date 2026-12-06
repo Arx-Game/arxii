@@ -243,26 +243,42 @@ One row per check outcome saying what that outcome does. A better outcome may ne
 the character. Same idea as the surge `DegreeBand` in the combat glossary. _Avoid_: tier,
 result table.
 
-**Struggle meter** (#5353, ADR-5347-E):
+**Break Free** (the word for people, since 2026-12-06):
+What players and staff read for a character fighting off a condition that has a hold on them.
+Until then the word was "struggle", which now names only a kind of personality quirk (the
+quirks glossary). The owner and TehomCD agreed the change, and the player's action was already
+called Break Free. The code names keep the old word (`ConditionStruggleBand`,
+`struggle_outcomes.py`, `struggle_situation`, `struggle_bands`). Every string a person reads is
+built from `BREAK_FREE_WORDS` in `constants.py`. One name is not changed yet: the model's own
+Meta name still reads "Condition Struggle Band" (in an admin history line and on a delete
+confirmation), because changing it writes a migration. _Avoid_: struggle, struggling, in any
+text a player or a staff member reads for this meaning.
+
+**Break Free meter** (#5353, ADR-5347-E; "struggle meter" in the issue's own words):
 A condition's own severity, read as how hard it grips her. Break Free, a Rally and treatment
 move it down by amounts staff author, a worsening result moves it up, and at zero she is free.
-The web card draws it as a bar against `severity_scale`; telnet states it after each struggle.
-_Avoid_: grip points, hold meter, a second meter beside severity.
+The web card draws it as a bar against `severity_scale`; telnet states it after each attempt.
+No code name carries the word: it is `severity` and `severity_scale`.
+_Avoid_: struggle meter (in text for people), grip points, hold meter, a second meter beside
+severity.
 
-**Struggle roll** (#5353, #5354):
+**Break Free roll** (#5353, #5354; the code name still says `struggle`, as in
+`struggle_situation`):
 A roll she makes against a condition, or a friend makes for her: Break Free, Rally, the resist
 as a condition is laid, a pact's resist, feeding restraint and a Compulsion's resist. Each
 passes `struggle_situation`, so vow perks reach it, and each turns its outcome into an effect
 through a row staff author per outcome (`BreakFreeOutcomeAward`, `RallyOutcomeAward`,
-`ApplicationResistAward`, `FeedingRestraintAward`, or the condition's own **Struggle band**).
-_Avoid_: resist roll (for the whole family), save.
+`ApplicationResistAward`, `FeedingRestraintAward`, or the condition's own **Break Free band**).
+_Avoid_: struggle roll (in text for people), resist roll (for the whole family), save.
 
-**Struggle band** (`ConditionStruggleBand`, #5347, ADR-5347-G):
-One condition's own row for one struggle outcome: what Break Free at that outcome does to it, and
-the share of her burn reach a failed resist forces into a cast (for a resonance Compulsion on the
-condition, or a corrupting place condition at its second stage). Read before the general rows; a
-place condition with none eases only on a Critical Success or a Rally. _Avoid_: compulsion band
-(for these columns), place table.
+**Break Free band** (`ConditionStruggleBand`, #5347, ADR-5347-G; the code name still says
+`struggle`):
+One condition's own row for one outcome of a Break Free roll: what Break Free at that outcome
+does to it, and the share of her burn reach a failed resist forces into a cast (for a resonance
+Compulsion on the condition, or a corrupting place condition at its second stage). Read before
+the general rows; a place condition with none eases only on a Critical Success or a Rally.
+Staff author the rows in the "Break free outcomes" inline on the condition's admin page.
+_Avoid_: struggle band (in text for people), compulsion band (for these columns), place table.
 
 **Rally** (#2706, #2015, #5353, ADR-5347-D):
 The one action by which a friend helps her against what grips her, in a scene or a fight. One
