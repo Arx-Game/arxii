@@ -4,7 +4,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { fetchScene, SceneDetail } from '../queries';
 import { createActionRequest, fetchPlaces } from '../actionQueries';
-import type { CheckContextFields } from '@/quirks/types';
 import { AttachedActionSubmissionGuard } from '../actionSubmissionGuard';
 import { useDetachedActionIds } from '../useDetachedActionIds';
 import { SceneHeader } from '../components/SceneHeader';
@@ -31,7 +30,7 @@ import type { ComposerMode } from '@/game/components/CommandInput';
 import { CharacterCardDrawer } from '@/game/components/CharacterCardDrawer';
 import { PersonaCardContext } from '@/game/persona-menu/PersonaCardContext';
 import type { PoseUnitAvatarClickPersona } from '../components/PoseUnit';
-import type { ActionAttachmentInfo } from '../actionTypes';
+import type { ActionAttachmentInfo, AttachedActionFields } from '../actionTypes';
 import { useAccount, useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -294,17 +293,24 @@ export function SceneDetailPage() {
     mutationFn: ({
       action,
       context,
+      interactionRequestId,
     }: {
       action: ActionAttachmentInfo;
       clientRequestId: string;
-      context?: CheckContextFields;
+      context?: AttachedActionFields;
+      /** The send the action goes with (#5381); absent for a line that went as raw text. */
+      interactionRequestId?: string;
     }) =>
       createActionRequest(id, {
         action_key: action.actionKey,
         target_persona_id: action.targetPersonaId,
         technique_id: action.techniqueId,
-        // What the roll is about and the reverie spent on it (#5381).
+        // What the roll is about, the reverie spent on it, and the action's set-up:
+        // effort, thread pull and aim (#5381).
         ...context,
+        // The server stores the action with this send, so its readers read that the
+        // action is being tried until the target answers.
+        interaction_request_id: interactionRequestId,
       }),
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
@@ -320,11 +326,16 @@ export function SceneDetailPage() {
   const attachedActionGuard = useRef(new AttachedActionSubmissionGuard());
 
   const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string, context?: CheckContextFields) => {
+    (action: ActionAttachmentInfo, clientRequestId?: string, context?: AttachedActionFields) => {
       const correlationId =
         clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
       if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({ action, clientRequestId: correlationId, context });
+      submitAction.mutate({
+        action,
+        clientRequestId: correlationId,
+        context,
+        interactionRequestId: clientRequestId,
+      });
     },
     [submitAction]
   );

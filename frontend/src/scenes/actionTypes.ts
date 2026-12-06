@@ -406,6 +406,10 @@ export interface ActionRequest {
   resist_check_name: string | null;
   /** What an Anima ritual will do to the partner's fatigue; blank for anything else (#5181). */
   ritual_partner_effect?: string;
+  /** What the initiator says the action is for, the tail of `attempt_line`; blank for none (#5381). */
+  aim?: string;
+  /** The server's sentence: "<Initiator> is trying to <act> <target>[ <aim>]." (#5381). */
+  attempt_line?: string;
   created_at: string;
 }
 
@@ -570,7 +574,22 @@ export interface ActionAttachmentInfo {
   requiresTarget: boolean;
   techniqueId?: number;
   targetPersonaId?: number;
+  /** Whether the server charges a thread pull declared on this action (`takesThreadPull`). */
+  takesPull?: boolean;
+  /** Whether the action can say what it is for (`takesAim`, #5381). */
+  takesAim?: boolean;
 }
+
+/**
+ * What the composer sends with an attached action once its pose is accepted (#5381): the
+ * context of its roll and the fields of its set-up (effort, thread pull, aim), the same
+ * ones the action panel's set-up card sends.
+ */
+export type AttachedActionFields = CheckContextFields & {
+  effort_level?: string;
+  aim?: string;
+  pull?: CastPullRequestBody;
+};
 
 export interface Place {
   id: number;

@@ -160,6 +160,18 @@ export async function createActionRequest(
      * the target accepts. A scene action's pull burns nothing, so `burn` is never sent here.
      */
     pull?: CastPullRequestBody;
+    /**
+     * What the action is for (#5381): the tail of the sentence the scene and the target
+     * read ("into leaving with her"). One short line; the server writes the sentence.
+     */
+    aim?: string;
+    /**
+     * The `client_request_id` of the pose, say, whisper or table talk this action was sent
+     * with (#5381). The server stores that interaction on the request, and its readers
+     * read that the action is being tried until the target answers. Omit for an action
+     * sent with nothing: the scene then reads nothing until the result.
+     */
+    interaction_request_id?: string;
   } & CheckContextFields
 ): Promise<ActionRequestResponse> {
   // Backend SceneActionRequestCreateSerializer expects:
@@ -187,6 +199,8 @@ export async function createActionRequest(
   copyDefinedField(requestBody, 'invoke_being_id', body.invoke_being_id);
   copyDefinedField(requestBody, 'invoke_line', body.invoke_line);
   copyDefinedField(requestBody, 'pull', body.pull);
+  copyDefinedField(requestBody, 'aim', body.aim);
+  copyDefinedField(requestBody, 'interaction_request_id', body.interaction_request_id);
   // The context of the action's roll (#5381): kept with the request until the target answers.
   copyDefinedField(requestBody, 'tag_goal_id', body.tag_goal_id);
   copyDefinedField(requestBody, 'tag_quirk_id', body.tag_quirk_id);

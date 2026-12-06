@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -53,11 +53,15 @@ import {
 import { isSineating, NO_SINEATING, sineatingFields, type SineatingDraft } from '@/magic/sineating';
 import { CheckContext } from '@/quirks/components/CheckContext';
 import { NO_CHECK_CONTEXT, checkContextFields, entryTagFields } from '@/quirks/checkContext';
-import type { CheckContextDraft, CheckContextFields } from '@/quirks/types';
+import type { CheckContextDraft } from '@/quirks/types';
 import type { MyRosterEntry } from '@/roster/types';
 import { refreshSceneFeedRow } from '@/scenes/sceneFeedCache';
 import type { Interaction } from '@/scenes/types';
-import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
+import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/actionTypes';
+import {
+  AttachedActionSetUp,
+  type AttachedActionSetUpHandle,
+} from '@/scenes/components/AttachedActionSetUp';
 import { createActionRequest } from '@/scenes/actionQueries';
 import { useUnsavedNavigationGuard } from '../useUnsavedNavigationGuard';
 import { submitPose, fetchScene, sceneKeys, fetchPoseSubmission } from '@/scenes/queries';
@@ -205,13 +209,15 @@ interface CommandInputProps {
   onActionAttach?: (action: ActionAttachmentInfo) => void;
   onActionDetach?: () => void;
   /**
-   * Send the attached action once its pose is accepted. `context` is what the action's roll
-   * is about and the reverie spent on it (#5381), from the composer's Context.
+   * Send the attached action once the pose, say, whisper or table talk it goes with is
+   * accepted. `clientRequestId` is that send's own id, which the server links the action
+   * to; it is absent for a line that went as raw text. `context` is what the action's roll
+   * is about, the reverie spent on it, and its set-up: effort, thread pull and aim (#5381).
    */
   onSubmitAction?: (
     action: ActionAttachmentInfo,
     clientRequestId?: string,
-    context?: CheckContextFields
+    context?: AttachedActionFields
   ) => void;
   /** Persona id for the active character — used to call submit_pose REST endpoint. */
   personaId?: number | null;
@@ -520,6 +526,22 @@ export function CommandInput({
   // ...) no longer risks misattribution here.
   const pendingSpeechRef = useRef<{ clientRequestId: string; text: string } | null>(null);
 
+  // The set-up of an attached action on someone (#5381): its effort, its thread pull and
+  // what it is for. `AttachedActionSetUp` holds it with the hook and the fields the action
+  // panel's set-up card uses, so an action attached here goes out with what that card
+  // sends. It is mounted only while such an action is attached, and anew for each one.
+  const attachmentKey = actionAttachment
+    ? `${actionAttachment.actionKey}:${actionAttachment.targetPersonaId ?? ''}`
+    : null;
+  const attachedSetUpRef = useRef<AttachedActionSetUpHandle>(null);
+  // The attached action of a say, a whisper or table talk in flight: it goes out once that
+  // send is acknowledged, named by the send's id so the server links the two.
+  const attachedSendRef = useRef<{
+    clientRequestId: string;
+    action: ActionAttachmentInfo;
+    fields: AttachedActionFields;
+  } | null>(null);
+
   const { data: sceneDetail } = useQuery<SceneDetail>({
     queryKey: sceneKeys.detail(sceneId ?? ''),
     queryFn: () => fetchScene(sceneId!),
@@ -620,7 +642,18 @@ export function CommandInput({
       if (!pending) return;
       if (payload.client_request_id !== pending.clientRequestId) return;
       pendingSpeechRef.current = null;
+      const attached =
+        attachedSendRef.current?.clientRequestId === pending.clientRequestId
+          ? attachedSendRef.current
+          : null;
+      attachedSendRef.current = null;
       if (payload.success) {
+        // The say, whisper or table talk landed: its attached action goes out now, never
+        // before it, and names this send so the server stores the two together (#5381).
+        if (attached && onSubmitAction) {
+          onSubmitAction(attached.action, attached.clientRequestId, attached.fields);
+          setCheckContext(NO_CHECK_CONTEXT);
+        }
         // A mark's line rides in the same message as a reflection's line; they are told apart.
         const markLine = markLineOf(payload);
         if (reflectedSendRef.current === pending.clientRequestId) {
@@ -661,6 +694,7 @@ export function CommandInput({
       showReflectionLine,
       showMarkLine,
       refreshRecordedActs,
+      onSubmitAction,
     ]
   );
   useActionResult(handleActionResult);
@@ -818,6 +852,28 @@ export function CommandInput({
       return true;
     }
     if (!isSendable()) return;
+
+    // What the attached action goes out with (#5381): the context of its roll and, for an
+    // action on someone, its set-up. A pull that cannot be sent yet holds the whole send,
+    // so the line never goes without the action it was written with.
+    let attachedFields: AttachedActionFields | null = null;
+    if (actionAttachment) {
+      const setUpFields = attachedSetUpRef.current?.requestFields() ?? {};
+      if ('error' in setUpFields) {
+        toast.error(setUpFields.error);
+        return;
+      }
+      attachedFields = { ...checkContextFields(checkContext), ...setUpFields };
+    }
+    function holdAttachedAction(clientRequestId: string) {
+      if (actionAttachment && attachedFields && onSubmitAction && sceneId !== undefined) {
+        attachedSendRef.current = {
+          clientRequestId,
+          action: actionAttachment,
+          fields: attachedFields,
+        };
+      }
+    }
 
     // #3760 Task 10 — say/whisper/tt candidate mode from the LIVE composer
     // selection right now. Only relevant when the active mode itself is
@@ -979,6 +1035,7 @@ export function CommandInput({
         case 'say': {
           const clientRequestId = beginSend(liveSpeechMode);
           pendingSpeechRef.current = { clientRequestId, text: trimmed };
+          holdAttachedAction(clientRequestId);
           executeAction(character, 'say', { text: spoken, client_request_id: clientRequestId });
           submittingRef.current = false;
           return true;
@@ -1001,6 +1058,7 @@ export function CommandInput({
           if (whisperTargetId > 0) {
             const clientRequestId = beginSend(liveSpeechMode);
             pendingSpeechRef.current = { clientRequestId, text: trimmed };
+            holdAttachedAction(clientRequestId);
             executeAction(character, 'whisper', {
               text: spoken,
               target_id: whisperTargetId,
@@ -1025,6 +1083,7 @@ export function CommandInput({
           if (currentPlaceId != null) {
             const clientRequestId = beginSend(liveSpeechMode);
             pendingSpeechRef.current = { clientRequestId, text: trimmed };
+            holdAttachedAction(clientRequestId);
             executeAction(character, 'pose', {
               text: spoken,
               place: currentPlaceId,
@@ -1094,7 +1153,7 @@ export function CommandInput({
       // The Context (#5381). With an action attached it belongs to that action's roll and
       // goes with the action, so the roll is recorded once; with none, the goal and the like
       // or struggle go with the pose itself.
-      const rollContext = checkContextFields(checkContext);
+      const rollContext = attachedFields ?? checkContextFields(checkContext);
       const poseTags = attachedAction ? {} : entryTagFields(checkContext);
       function settleContext(response: SubmitPoseResult | undefined) {
         setCheckContext(NO_CHECK_CONTEXT);
@@ -1255,7 +1314,7 @@ export function CommandInput({
     // action after it, never before it. Structured REST poses use the
     // correlated callback above instead.
     if (actionAttachment && onSubmitAction) {
-      onSubmitAction(actionAttachment, undefined, checkContextFields(checkContext));
+      onSubmitAction(actionAttachment, undefined, attachedFields ?? undefined);
       setCheckContext(NO_CHECK_CONTEXT);
     }
 
@@ -1455,6 +1514,49 @@ export function CommandInput({
     </div>
   ) : undefined;
 
+  // The Context menu of what is being sent, with the attached action's set-up placed first
+  // when there is one. The resonance mark belongs to a pose alone.
+  function sendContext(setUpFields: ReactNode, defaultOpen: boolean, withReach: boolean) {
+    return (
+      <CheckContext
+        characterId={sceneId !== undefined && personaId != null ? (characterSheetId ?? null) : null}
+        value={checkContext}
+        onChange={setCheckContext}
+        rolls={Boolean(actionAttachment)}
+        defaultOpen={defaultOpen}
+        className="m-2"
+      >
+        {setUpFields}
+        {withReach && hasResonances && (
+          <ReachRow
+            characterSheetId={characterSheetId ?? null}
+            value={reach}
+            onChange={setReach}
+            ephemeral={sceneDetail?.is_ephemeral === true}
+            className="border-0 p-0"
+          />
+        )}
+      </CheckContext>
+    );
+  }
+
+  // The Context of an attached action on someone (#5381), whatever is being sent with it: a
+  // pose, a say, a whisper or table talk. Null with no such action attached.
+  function attachedActionContext(withReach: boolean) {
+    if (actionAttachment?.targetPersonaId == null) return null;
+    return (
+      <AttachedActionSetUp
+        key={attachmentKey}
+        ref={attachedSetUpRef}
+        attachment={actionAttachment}
+        characterId={characterSheetId ?? null}
+        sceneId={sceneId ?? ''}
+      >
+        {(setUpFields) => sendContext(setUpFields, true, withReach)}
+      </AttachedActionSetUp>
+    );
+  }
+
   return (
     <div className="play-composer-safe shrink-0 border-t">
       {storageUnavailable && (
@@ -1637,7 +1739,7 @@ export function CommandInput({
         footer={
           !isCommandsMode &&
           !asCompanion &&
-          (!composerMode || composerMode.command === 'pose') && (
+          (!composerMode || composerMode.command === 'pose' ? (
             <>
               <SineatingRow
                 characterSheetId={characterSheetId ?? null}
@@ -1654,29 +1756,16 @@ export function CommandInput({
               />
               {/* The Context of the pose (#5381, call 95): the resonance mark, a goal, a
                   like or a struggle and, with an action attached, the reverie for its roll.
-                  The entries ride the scene pose endpoint, so they show only in a scene. */}
-              <CheckContext
-                characterId={
-                  sceneId !== undefined && personaId != null ? (characterSheetId ?? null) : null
-                }
-                value={checkContext}
-                onChange={setCheckContext}
-                rolls={Boolean(actionAttachment)}
-                defaultOpen={reach.on}
-                className="m-2"
-              >
-                {hasResonances && (
-                  <ReachRow
-                    characterSheetId={characterSheetId ?? null}
-                    value={reach}
-                    onChange={setReach}
-                    ephemeral={sceneDetail?.is_ephemeral === true}
-                    className="border-0 p-0"
-                  />
-                )}
-              </CheckContext>
+                  The entries ride the scene pose endpoint, so they show only in a scene. An
+                  attached action on someone adds its set-up (effort, thread pull, what it is
+                  for) and opens the Context on it. */}
+              {attachedActionContext(true) ?? sendContext(null, reach.on, true)}
             </>
-          )
+          ) : (
+            // A say, a whisper or table talk has no footer of its own; an action attached
+            // to one still shows its set-up.
+            attachedActionContext(false)
+          ))
         }
         ghostText={ghostText}
         autocompleteItems={autocompleteItems}

@@ -237,6 +237,8 @@ vi.mock('@/magic/api', () => ({
   getReflectionOptions: () => getReflectionOptionsMock(),
   getSineatingOptions: () => getSineatingOptionsMock(),
   getRecordedActs: () => getRecordedActsMock(),
+  // Read by the set-up of an attached action on someone, for its thread pull (#5381).
+  getCharacterResonances: () => Promise.resolve([]),
 }));
 
 // #5381 — the composer's Context reads the active character's goals, likes and struggles and,
@@ -3047,7 +3049,7 @@ describe('the Context of a pose (#5381)', () => {
         onSubmitAction={onSubmitAction}
       />
     );
-    await openContext();
+    // An attached action on someone opens the Context on its set-up.
     fireEvent.change(await screen.findByRole('combobox', { name: 'Goal' }), {
       target: { value: '3' },
     });
@@ -3069,6 +3071,125 @@ describe('the Context of a pose (#5381)', () => {
       spend_reverie: true,
     });
     expect(refreshSceneFeedRowMock).not.toHaveBeenCalled();
+  });
+
+  it("sends an attached action's set-up with it: what it is for and the effort", async () => {
+    const onSubmitAction = vi.fn();
+    const seduce = { ...intimidate, actionKey: 'seduce', name: 'Seduce', takesAim: true };
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={seduce}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    // The same fields the action panel's set-up card shows: the effort and the aim.
+    const aim = await screen.findByTestId('action-aim');
+    expect(aim).toHaveAttribute('maxlength', '120');
+    fireEvent.change(aim, { target: { value: '  into leaving with her ' } });
+    expect(screen.getByLabelText('Effort level')).toBeInTheDocument();
+
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Mara leans closer.' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    await waitFor(() => expect(onSubmitAction).toHaveBeenCalled());
+
+    // The pose's own send id goes with the action, so the server stores the two together.
+    const sendId = (submitPoseMock.mock.calls[0] as unknown as [{ client_request_id: string }])[0]
+      .client_request_id;
+    expect(onSubmitAction).toHaveBeenCalledWith(seduce, sendId, {
+      aim: 'into leaving with her',
+    });
+  });
+
+  it('sends an action attached to a say once the say is acknowledged, named by that send', async () => {
+    const onSubmitAction = vi.fn();
+    const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={say}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    await screen.findByLabelText('Effort level');
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'You will open that gate.' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    // Nothing goes out for the action until the say itself has landed.
+    expect(executeActionMock).toHaveBeenCalled();
+    expect(onSubmitAction).not.toHaveBeenCalled();
+    const sendId = lastDispatchedRequestId();
+
+    act(() => {
+      emitActionResult({ success: true, message: null, data: null, client_request_id: sendId });
+    });
+
+    expect(onSubmitAction).toHaveBeenCalledWith(intimidate, sendId, {});
+  });
+
+  it('sends no attached action when its say is refused', async () => {
+    const onSubmitAction = vi.fn();
+    const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={say}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    await screen.findByLabelText('Effort level');
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'You will open that gate.' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    act(() => {
+      emitActionResult({
+        success: false,
+        message: 'Say what?',
+        data: null,
+        client_request_id: lastDispatchedRequestId(),
+      });
+    });
+
+    expect(onSubmitAction).not.toHaveBeenCalled();
+  });
+
+  it('offers no aim for an attached action that takes none', async () => {
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={vi.fn()}
+      />
+    );
+    expect(await screen.findByLabelText('Effort level')).toBeInTheDocument();
+    expect(screen.queryByTestId('action-aim')).not.toBeInTheDocument();
   });
 
   it('offers no goal or quirk outside a scene, where the pose endpoint is not used', async () => {

@@ -2101,6 +2101,40 @@ describe('ActionPanel', () => {
     });
   });
 
+  it('takes one short line saying what the action is for, and sends it (#5381)', async () => {
+    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
+    const user = userEvent.setup();
+
+    const setUp = await openIntimidateOnAlice(user);
+    const aim = within(setUp).getByTestId('action-aim');
+    expect(aim).toHaveAttribute('maxlength', '120');
+    await user.type(aim, '  to open the gate ');
+    await user.click(within(setUp).getByRole('button', { name: 'Intimidate' }));
+
+    await waitFor(() => {
+      expect(createActionRequest).toHaveBeenCalledWith(
+        '42',
+        expect.objectContaining({
+          action_key: 'intimidate',
+          target_persona_id: 100,
+          aim: 'to open the gate',
+        })
+      );
+    });
+  });
+
+  it('sends no aim when none is written', async () => {
+    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
+    const user = userEvent.setup();
+
+    const setUp = await openIntimidateOnAlice(user);
+    await user.click(within(setUp).getByRole('button', { name: 'Intimidate' }));
+
+    await waitFor(() => expect(createActionRequest).toHaveBeenCalled());
+    const body = vi.mocked(createActionRequest).mock.calls[0][1];
+    expect(body).not.toHaveProperty('aim');
+  });
+
   it('sends no pull when none is picked, and Cancel returns to the actions', async () => {
     vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
     const user = userEvent.setup();

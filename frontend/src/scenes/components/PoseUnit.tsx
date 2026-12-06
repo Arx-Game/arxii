@@ -154,9 +154,12 @@ function CompanionTell({ interaction }: { interaction: Interaction }) {
 // ---------------------------------------------------------------------------
 
 /**
- * One line for each action the pose's writer is trying on someone and whose target has
- * not answered yet. The sentence is the server's, written for this viewer; the line goes
- * when the row is read again after the answer, and the result arrives as its own row.
+ * One line for each action the row's writer is trying on someone and whose target has
+ * not answered yet: "Sharlotte is trying to seduce Ser Aldric into leaving with her."
+ * The sentence is the server's, written for this viewer, aim and all, and nothing here
+ * builds or alters it. It rides the pose, say, whisper or table talk the action was sent
+ * with, so whoever is sent the row reads the line. It goes when the row is read again
+ * after the answer, and the result arrives as its own row.
  */
 function PendingActionLines({ interaction }: { interaction: Interaction }) {
   const pending = interaction.pending_actions ?? [];

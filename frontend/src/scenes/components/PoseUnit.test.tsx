@@ -1177,16 +1177,38 @@ describe('PoseUnit pending action lines (#5381)', () => {
           {
             action_name: 'Intimidate',
             target_name: 'Ser Aldric',
-            line: 'Kathryn is trying Intimidate on Ser Aldric.',
+            line: 'Kathryn is trying to intimidate Ser Aldric.',
           },
         ],
       })
     );
 
     expect(screen.getByTestId('pending-action-line')).toHaveTextContent(
-      'Kathryn is trying Intimidate on Ser Aldric.'
+      'Kathryn is trying to intimidate Ser Aldric.'
     );
     expect(screen.queryByTestId('check-line')).not.toBeInTheDocument();
+  });
+
+  it('shows the sentence as sent, aim and all, and builds nothing from the other fields', () => {
+    renderPose(
+      makeInteraction({
+        content: 'Sharlotte leans closer.',
+        pending_actions: [
+          {
+            // The other fields would spell a different sentence: only `line` is drawn.
+            action_name: 'Seduce',
+            target_name: 'a man wearing a stag mask',
+            line: 'Sharlotte is trying to seduce Ser Aldric into leaving with her.',
+          },
+        ],
+      })
+    );
+
+    const line = screen.getByTestId('pending-action-line');
+    expect(line).toHaveTextContent(
+      'Sharlotte is trying to seduce Ser Aldric into leaving with her.'
+    );
+    expect(line).not.toHaveTextContent('stag mask');
   });
 
   it('shows no line on a pose with no pending action, or with the field absent', () => {
