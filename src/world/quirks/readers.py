@@ -67,12 +67,15 @@ def check_context_payload(
     very_private = interaction.visibility == InteractionVisibility.VERY_PRIVATE
     staff = viewer.is_staff and not very_private
     gm_or_staff = staff or (not very_private and _is_scene_gm(interaction, viewer))
+    # "Mine" is the character the viewer is acting as, not every sheet the account plays:
+    # in one character's tab the player reads nothing of another character's tags.
+    own_sheet_ids = frozenset({viewer.sheet.pk}) if viewer.sheet is not None else viewer.sheet_ids
 
     tags: list[EntryTagPayload] = []
     reverie_spent = False
     own_record_id: int | None = None
     for row in rows:
-        mine = row.character_id in viewer.sheet_ids
+        mine = row.character_id in own_sheet_ids
         if mine and own_record_id is None:
             own_record_id = row.pk
         if mine or staff:

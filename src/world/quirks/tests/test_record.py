@@ -19,7 +19,7 @@ is shared with" is nobody yet. The property that no other player's payload carri
 
 import uuid
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -148,6 +148,27 @@ class WhoReadsTheContext(RecordCase):
             check_context_payload(self.interaction, self.viewer(self.hobb_account, self.hobb))
             is None
         )
+
+    @tag("regression")
+    def test_a_player_reads_only_the_active_characters_tags(self) -> None:
+        """Regression for #5381. In one character's tab the player does not read the tags
+        of another character the same account plays."""
+        record = self.record(reverie=True)
+        other_sheet = CharacterSheetFactory()
+        play_as(self.account, other_sheet)
+        sheet_ids = frozenset({self.sheet.pk, other_sheet.pk})
+
+        in_other_tab = PoseViewer(
+            account=self.account, sheet_ids=sheet_ids, is_staff=False, sheet=other_sheet
+        )
+        in_own_tab = PoseViewer(
+            account=self.account, sheet_ids=sheet_ids, is_staff=False, sheet=self.sheet
+        )
+
+        assert check_context_payload(self.interaction, in_other_tab) is None
+        payload = check_context_payload(self.interaction, in_own_tab)
+        assert payload["tagged_check_id"] == record.pk
+        assert [tag["name"] for tag in payload["tags"]] == ["Win the seat", "Fine wine"]
 
     def test_the_room_wide_frame_carries_nothing(self) -> None:
         self.record(reverie=True)
