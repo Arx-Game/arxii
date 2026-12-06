@@ -118,7 +118,7 @@ class CombatCastTelnetE2ETests(TestCase):
 
         # -- Threat pool for the mook opponent --
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        ThreatPoolEntryFactory(pool=pool)
 
         # -- Mook opponent --
         self.opponent = CombatOpponentFactory(

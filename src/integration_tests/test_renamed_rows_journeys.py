@@ -331,7 +331,6 @@ class RenamingBleedingOutChangesNothing(SeededLevelLadderMixin, _StaffRenameRows
         entry = ThreatPoolEntryFactory(
             pool=self.captain.threat_pool,
             name="Killing Blow",
-            base_damage=TOMAS_LAST_HEALTH * 2,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.SPECIFIC_ROLE,
         )

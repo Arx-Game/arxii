@@ -121,7 +121,7 @@ class _AFightWhereAffinitiesMeet(_BurningResonance):
             status=RoundStatus.DECLARING, round_number=1, room=self.lantern
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,

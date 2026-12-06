@@ -297,7 +297,6 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=self.NPC_DAMAGE,
             damage_type=self.damage_type,
         )
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool)
@@ -340,10 +339,9 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
         baseline = self._damage_taken(with_passive=False)
         defended = self._damage_taken(with_passive=True)
 
-        # Baseline takes the whole blow (the opponent's level in its damage range, #5424), so
-        # it is larger than the resistance; the defensive passive takes RESIST_AMOUNT off it.
-        self.assertGreater(baseline, self.RESIST_AMOUNT)
-        self.assertEqual(defended, baseline - self.RESIST_AMOUNT)
+        # The passive's resistance is toughness (#5424): a share of a level at the target's
+        # level, which mitigates the blow, so it takes a share off and not RESIST_AMOUNT points.
+        self.assertGreater(baseline, 0)
         self.assertLess(
             defended,
             baseline,

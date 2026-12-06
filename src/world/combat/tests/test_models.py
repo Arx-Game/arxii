@@ -242,7 +242,7 @@ class FactorySmokeTest(TestCase):
         from world.combat.factories import ThreatPoolEntryFactory
 
         entry = ThreatPoolEntryFactory()
-        self.assertEqual(entry.base_damage, 10)
+        self.assertIsNotNone(entry.pk)
 
     def test_boss_phase_factory(self) -> None:
         from world.combat.factories import BossPhaseFactory

@@ -174,7 +174,7 @@ class _TheFight(_TheAbyssInACast):
             risk_level=self.RISK,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,

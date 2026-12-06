@@ -67,7 +67,6 @@ class WindupDeclarationTests(TestCase):
         self.entry = ThreatPoolEntryFactory(
             pool=pool,
             windup_rounds=1,
-            base_damage=100,
             weight=100,
             windup_telegraph="{opponent} winds up something huge!",
         )
@@ -265,7 +264,7 @@ class WindupMaturationTests(TestCase):
     def setUp(self) -> None:
         self.encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=2)
         pool = ThreatPoolFactory()
-        self.entry = ThreatPoolEntryFactory(pool=pool, windup_rounds=1, base_damage=100)
+        self.entry = ThreatPoolEntryFactory(pool=pool, windup_rounds=1)
         # Deliberately NOT wired to this pool — decouples the opponent's live
         # selection (the resolve_round auto-select fallback, #2637 design 8)
         # from the manually-created pending row under test, which references

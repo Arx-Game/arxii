@@ -501,9 +501,7 @@ class ResolveNpcActionOnOpponentTargetNeverRollsTest(TestCase):
             target=self.target_opponent.objectdb, condition=self.charm, severity=6
         )
         self.attacker = CombatOpponentFactory(encounter=self.encounter)
-        self.npc_action = CombatOpponentActionFactory(
-            opponent=self.attacker, threat_entry__base_damage=20
-        )
+        self.npc_action = CombatOpponentActionFactory(opponent=self.attacker)
 
     def test_npc_action_on_opponent_target_never_rolls(self):
         outcome = ActionOutcome(entity_type="npc", entity_label="Attacker")

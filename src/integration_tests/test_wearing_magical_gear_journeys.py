@@ -484,7 +484,6 @@ class TheCloakBlinks(_TheCellar):
         ThreatPoolEntryFactory(
             pool=pool,
             name="Archer shot",
-            base_damage=10,
             delivery=StrikeDelivery.MISSILE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

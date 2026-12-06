@@ -191,7 +191,6 @@ class _TheCauseway(JourneyCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name=f"{name} strike",
-            base_damage=BITE,
             delivery=delivery,
             targeting_mode=TargetingMode.SINGLE,
             **entry_kwargs,

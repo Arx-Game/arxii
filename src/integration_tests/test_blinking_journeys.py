@@ -237,7 +237,6 @@ class _TheCellar(JourneyCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name=f"{name} shot",
-            base_damage=10,
             delivery=StrikeDelivery.MISSILE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

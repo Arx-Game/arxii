@@ -266,7 +266,7 @@ class AreaCastNarration(JourneyCase):
     def test_an_npc_attack_keeps_the_one_figure_line(self) -> None:
         # The Hound mauls Hobb; an opponent's attack on a participant is never split, so the
         # room reads the single-figure line, with the damage Hobb lost.
-        entry = ThreatPoolEntryFactory(name="Maul", base_damage=7)
+        entry = ThreatPoolEntryFactory(name="Maul")
         action = CombatOpponentActionFactory(
             opponent=self.hound, round_number=1, threat_entry=entry
         )

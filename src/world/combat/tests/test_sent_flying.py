@@ -123,7 +123,7 @@ class SentFlyingTriggerTests(TestCase):
         sheet = CharacterSheetFactory()
         self.participant = CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
         _make_vitals(self.participant)
-        self.entry = ThreatPoolEntryFactory(sends_flying=True, base_damage=40)
+        self.entry = ThreatPoolEntryFactory(sends_flying=True)
         self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.npc_action = CombatOpponentActionFactory(
             opponent=self.opponent, round_number=1, threat_entry=self.entry
@@ -394,7 +394,7 @@ class SendsFlyingFalseNeverTriggersTests(TestCase):
     def test_normal_attack_never_applies_the_marker(self) -> None:
         ensure_sent_flying_content()
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, round_number=1)
-        entry = ThreatPoolEntryFactory(sends_flying=False, base_damage=40, weight=100)
+        entry = ThreatPoolEntryFactory(sends_flying=False, weight=100)
         opponent = CombatOpponentFactory(encounter=encounter)
         sheet = CharacterSheetFactory()
         participant = CombatParticipantFactory(encounter=encounter, character_sheet=sheet)

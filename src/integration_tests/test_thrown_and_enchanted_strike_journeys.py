@@ -36,7 +36,6 @@ from actions.types import ActionRef
 from integration_tests.test_combat_style_journeys import STYLE, _give_style, _style
 from integration_tests.test_defense_style_journeys import (
     HEALTH,
-    STRIKE,
     RollsInTurn,
     _TheYard,
 )
@@ -596,7 +595,6 @@ class ArmorOnAPlayer(_TheYard):
         entry = ThreatPoolEntryFactory(
             pool=pool,
             name="Physical bolt",
-            base_damage=STRIKE,
             damage_type=self.physical,
             delivery=StrikeDelivery.MELEE,
             targeting_mode=TargetingMode.SINGLE,

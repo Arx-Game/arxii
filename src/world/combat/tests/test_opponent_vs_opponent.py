@@ -34,7 +34,7 @@ class OpponentVsOpponentTargetingTests(TestCase):
             soak_value=0,
         )
         summon = CombatOpponentFactory(encounter=enc, allegiance=CombatAllegiance.ALLY)
-        ThreatPoolEntryFactory(pool=summon.threat_pool, base_damage=15)
+        ThreatPoolEntryFactory(pool=summon.threat_pool)
 
         actions = select_npc_actions(enc)
         summon_actions = [a for a in actions if a.opponent_id == summon.pk]
@@ -91,7 +91,7 @@ class OpponentVsOpponentDamageTests(TestCase):
             soak_value=0,
         )
         summon = CombatOpponentFactory(encounter=enc, allegiance=CombatAllegiance.ALLY)
-        ThreatPoolEntryFactory(pool=summon.threat_pool, base_damage=15)
+        ThreatPoolEntryFactory(pool=summon.threat_pool)
 
         actions = select_npc_actions(enc)
         summon_action = next(a for a in actions if a.opponent_id == summon.pk)

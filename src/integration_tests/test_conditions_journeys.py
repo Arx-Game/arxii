@@ -432,7 +432,7 @@ class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
     def struck_by(self, name: str, *, affinity) -> None:
         """A significant creature, authored with ``affinity``, lands one 60-damage blow."""
         pool = ThreatPoolFactory(name=f"{name} moves")
-        entry = ThreatPoolEntryFactory(pool=pool, name="Rend", base_damage=60)
+        entry = ThreatPoolEntryFactory(pool=pool, name="Rend")
         encounter = LethalDuelFactory.create(
             pc_sheet=self.sheet,
             room=self.room,

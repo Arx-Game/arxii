@@ -81,7 +81,7 @@ class ResolveRoundBasicTests(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -351,14 +351,14 @@ class ResolveRoundDefenseCheckTests(TestCase):
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
 
-    def test_defense_check_reduces_damage(self) -> None:
-        """With defense_check_type and a partial success, damage is reduced."""
+    def test_defense_check_success_avoids_the_hit(self) -> None:
+        """With defense_check_type and a Success, the hit is avoided (#5424)."""
         encounter = CombatEncounterFactory(
             status=RoundStatus.DECLARING,
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=100)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -399,7 +399,7 @@ class ResolveRoundDefenseCheckTests(TestCase):
         )
         npc_action.targets.add(participant)
 
-        # Mock defense check to return partial success (success_level=1 → 50% damage)
+        # Mock defense check to return a Success (success_level=1: the hit is avoided)
         # A real check type and result: the defense roll is recorded from them (#4884).
         mock_check_type = CheckTypeFactory()
         mock_check = MagicMock(return_value=make_check_result(1, check_type=mock_check_type))
@@ -416,13 +416,8 @@ class ResolveRoundDefenseCheckTests(TestCase):
         )
 
         vitals = CharacterVitals.objects.get(character_sheet=sheet)
-        # A partial success on the defense roll halves the blow (#5424: the blow is the
-        # opponent's level in its damage range).
-        from world.combat.services.damage_level import npc_blow_damage
-
-        full = npc_blow_damage(opponent, entry, sheet)
-        self.assertGreater(full, 0)
-        self.assertEqual(vitals.health, 200 - int(full * 0.5))
+        # A Success on the defense roll avoids the hit outright (#5424): it lands for no damage.
+        self.assertEqual(vitals.health, 200)
 
 
 class ResolveRoundBossPhaseTests(TestCase):
@@ -1135,7 +1130,7 @@ class OffenseCheckSourceTests(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=30)
+        entry = ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,

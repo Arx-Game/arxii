@@ -236,7 +236,6 @@ class _TheCellar(JourneyCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name=entry_kwargs.pop("attack_name", f"{name} strike"),
-            base_damage=STRIKE,
             delivery=StrikeDelivery.MISSILE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

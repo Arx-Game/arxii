@@ -345,7 +345,6 @@ class ARampartFalls(_TheYard):
         pool = ThreatPoolFactory()
         ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=BRUTE_SWING,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
         )

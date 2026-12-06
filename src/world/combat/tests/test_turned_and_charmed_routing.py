@@ -161,7 +161,7 @@ class ConditionsAppliedOnOpponentTargetTests(TestCase):
         self.pc = CombatParticipantFactory(encounter=self.enc)
         self.a = CombatOpponentFactory(encounter=self.enc, health=50, max_health=50, soak_value=0)
         self.b = CombatOpponentFactory(encounter=self.enc, health=50, max_health=50, soak_value=0)
-        self.entry = ThreatPoolEntryFactory(pool=self.a.threat_pool, base_damage=15)
+        self.entry = ThreatPoolEntryFactory(pool=self.a.threat_pool)
         self.entry.conditions_applied.add(self.scorch)
         ThreatPoolEntryFactory(pool=self.b.threat_pool)
 
@@ -201,7 +201,7 @@ class AreaSparesCharmedOpponentTests(TestCase):
 
         encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         charmed = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,

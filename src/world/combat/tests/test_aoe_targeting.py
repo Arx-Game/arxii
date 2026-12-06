@@ -70,7 +70,7 @@ def _build_encounter_with_two_opponents(technique):
     """Build an encounter with two MOOK opponents and one participant."""
     encounter = CombatEncounterFactory(round_number=1)
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=10)
+    ThreatPoolEntryFactory(pool=pool)
     opponent_a = CombatOpponentFactory(
         encounter=encounter,
         tier=OpponentTier.MOOK,
@@ -194,7 +194,7 @@ class AoEDamageExpansionTests(TestCase):
         technique = _area_technique()
         encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         opponent_a = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -245,7 +245,7 @@ class AoEDamageExpansionTests(TestCase):
         technique = _area_technique()
         encounter = CombatEncounterFactory(round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         opponent_a = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,

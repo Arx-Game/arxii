@@ -599,7 +599,7 @@ class AttackPreResolveCancellationTest(TestCase):
     def _build_npc_attack_setup(self):
         """Build minimal objects for resolve_npc_attack."""
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=20)
+        entry = ThreatPoolEntryFactory(pool=pool)
         encounter = CombatEncounterFactory()
         opponent = CombatOpponentFactory(encounter=encounter, health=100, max_health=100)
         action = CombatOpponentAction.objects.create(

@@ -720,14 +720,14 @@ class DuelMirrorPcReductionTests(TestCase):
         self.assertEqual(thread_dr.call_args.args[0], self.sheet_b.character)
         armor_soak.assert_not_called()
 
-    def test_bypass_soak_keeps_thread_dr(self):
+    def test_a_non_probing_hit_keeps_thread_dr(self):
         mirror_b = self._mirror_b()
 
         with patch(
             "world.magic.services.apply_damage_reduction_from_threads",
             side_effect=lambda _character, damage: damage - 2,
         ) as thread_dr:
-            result = apply_damage_to_opponent(mirror_b, 10, bypass_soak=True)
+            result = apply_damage_to_opponent(mirror_b, 10, probes=False)
 
         self.assertEqual(result.damage_dealt, 8)
         thread_dr.assert_called_once()

@@ -1169,7 +1169,7 @@ class DeclareAndResolveE2ETest(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=5)
+        ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             health=100,
@@ -1207,7 +1207,7 @@ class DeclareAndResolveE2ETest(TestCase):
         npc_action = CombatOpponentAction.objects.create(
             opponent=opponent,
             round_number=1,
-            threat_entry=ThreatPoolEntryFactory(pool=pool, base_damage=5),
+            threat_entry=ThreatPoolEntryFactory(pool=pool),
         )
         npc_action.targets.add(participant)
 

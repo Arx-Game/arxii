@@ -253,7 +253,6 @@ class AnAttackTechniqueTakesItAndADodgeDoesNot(_AttackRollPerkField):
         ThreatPoolEntryFactory(
             pool=pool,
             name="Blade swing",
-            base_damage=1,
             delivery=StrikeDelivery.MELEE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

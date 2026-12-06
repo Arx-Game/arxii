@@ -122,7 +122,7 @@ class FlatThreatEnrageTests(TestCase):
             tier=OpponentTier.BOSS,
             damage_multiplier=Decimal(multiplier),
         )
-        entry = ThreatPoolEntryFactory(base_damage=10)
+        entry = ThreatPoolEntryFactory()
         action = CombatOpponentActionFactory(
             opponent=opp, threat_entry=entry, damage_scale=damage_scale
         )

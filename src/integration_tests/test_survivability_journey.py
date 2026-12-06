@@ -49,7 +49,7 @@ class SurvivabilityJourneyTests(SeededLevelLadderMixin, TestCase):
         cls.failure_outcome = CheckOutcome.objects.get(name="Failure")
         cls.success_outcome = CheckOutcome.objects.get(name="Success")
 
-    def _lethal_duel(self, *, source_account: bool = True, base_damage: int = 40, health: int = 20):
+    def _lethal_duel(self, *, source_account: bool = True, health: int = 20):
         """Build a lethal duel whose NPC hit deals exactly 40 damage."""
         sheet = CharacterSheetFactory()
         if source_account:
@@ -58,7 +58,7 @@ class SurvivabilityJourneyTests(SeededLevelLadderMixin, TestCase):
             sheet.character.save(update_fields=["db_account"])
         room = create_object("typeclasses.rooms.Room", key="Survivability Room", nohome=True)
         pool = ThreatPoolFactory(name="Survivability Lethal Pool")
-        entry = ThreatPoolEntryFactory(pool=pool, name="Lethal Strike", base_damage=base_damage)
+        entry = ThreatPoolEntryFactory(pool=pool, name="Lethal Strike")
         encounter = LethalDuelFactory.create(
             pc_sheet=sheet,
             room=room,
@@ -160,7 +160,7 @@ class SurvivabilityJourneyTests(SeededLevelLadderMixin, TestCase):
 
     def test_knockout_reaches_guaranteed_wake(self) -> None:
         """A combat KO applies Unconscious and the deadline wakes the character."""
-        encounter, sheet, _ = self._lethal_duel(base_damage=5, health=10)
+        encounter, sheet, _ = self._lethal_duel(health=10)
         with force_check_outcome(self.failure_outcome):
             resolve_round(encounter)
 

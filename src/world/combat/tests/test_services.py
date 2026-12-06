@@ -859,7 +859,7 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
         participant = self._add_pc(encounter, role=self.fast_role)
         self._seed_config()
 
-        entry = ThreatPoolEntryFactory(pool=opponent.threat_pool, base_damage=30)
+        entry = ThreatPoolEntryFactory(pool=opponent.threat_pool)
         npc_action = CombatOpponentAction.objects.create(
             opponent=opponent,
             round_number=1,

@@ -63,7 +63,7 @@ def _setup_pc_attacking_mook(
         round_number=1,
     )
     pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool, base_damage=30)
+    ThreatPoolEntryFactory(pool=pool)
     opponent = CombatOpponentFactory(
         encounter=encounter,
         tier=OpponentTier.MOOK,
@@ -590,7 +590,7 @@ class CombatAoETargetPrerequisitesPreFlightTest(TestCase):
 
         encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=1)
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         # opponent_a is the "primary" focused_opponent_target (the arbitrary
         # "first" resolved opponent for AoE dispatch) but does NOT carry the
         # required property.

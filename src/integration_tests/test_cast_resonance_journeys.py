@@ -419,7 +419,7 @@ class WorkingACombatCastInAChosenResonance(_AYsmayWithATwoResonanceGift):
             room=self.room,
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.gristle = CombatOpponentFactory(
             encounter=self.encounter,
             name="Gristle",

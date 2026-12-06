@@ -219,7 +219,7 @@ class ResolveNpcAttackPassesOnHitPoolTest(TestCase):
         character.save(update_fields=["db_location"])
 
         pool = ConsequencePoolFactory()
-        self.threat_entry = ThreatPoolEntryFactory(base_damage=10, on_hit_consequence_pool=pool)
+        self.threat_entry = ThreatPoolEntryFactory(on_hit_consequence_pool=pool)
         self.opponent = CombatOpponentFactory(encounter=self.encounter)
         self.opponent_action = CombatOpponentAction.objects.create(
             opponent=self.opponent,
@@ -274,7 +274,7 @@ class KnockbackViaResolveRoundTest(TestCase):
         )
         ConsequencePoolEntryFactory(pool=knockback_pool, consequence=knockback_consequence)
         self.threat_entry = ThreatPoolEntryFactory(
-            pool=pool, base_damage=10, on_hit_consequence_pool=knockback_pool
+            pool=pool, on_hit_consequence_pool=knockback_pool
         )
 
         self.opponent = CombatOpponentFactory(encounter=self.encounter, threat_pool=pool)

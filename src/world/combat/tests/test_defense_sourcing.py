@@ -65,9 +65,7 @@ class DefenseCheckSourcingTests(TestCase):
         """When defense_check_type=None (production), the threat entry's FK
         is sourced — resolve_npc_attack is called with the entry's CheckType.
         """
-        entry = ThreatPoolEntryFactory(
-            pool=self.pool, base_damage=100, defense_check_type=self.check_type
-        )
+        entry = ThreatPoolEntryFactory(pool=self.pool, defense_check_type=self.check_type)
         action = self._make_action(entry)
 
         mock_fn = MagicMock()
@@ -92,9 +90,7 @@ class DefenseCheckSourcingTests(TestCase):
 
         category2 = CheckCategory.objects.create(name="test-category-override")
         override_ct = CheckType.objects.create(name="override-defense", category=category2)
-        entry = ThreatPoolEntryFactory(
-            pool=self.pool, base_damage=100, defense_check_type=self.check_type
-        )
+        entry = ThreatPoolEntryFactory(pool=self.pool, defense_check_type=self.check_type)
         action = self._make_action(entry)
 
         mock_fn = MagicMock()
@@ -114,7 +110,7 @@ class DefenseCheckSourcingTests(TestCase):
         """When both param and entry FK are None, the blow lands unscaled by any defense
         roll: health decreases by the opponent's blow at its level (#5424).
         """
-        entry = ThreatPoolEntryFactory(pool=self.pool, base_damage=50, defense_check_type=None)
+        entry = ThreatPoolEntryFactory(pool=self.pool, defense_check_type=None)
         action = self._make_action(entry)
 
         _resolve_npc_action(

@@ -82,6 +82,7 @@ class CovenantWeaponDamageFullChainTests(TestCase):
         template = ItemTemplateFactory(
             gear_archetype=GearArchetype.MELEE_ONE_HAND,
             base_weapon_damage=5,
+            item_level=1,
             max_durability=10,
         )
         item = ItemInstanceFactory(template=template, durability=10)
@@ -278,6 +279,7 @@ class UnseededTargetGuardTests(TestCase):
         template = ItemTemplateFactory(
             gear_archetype=GearArchetype.MELEE_ONE_HAND,
             base_weapon_damage=5,
+            item_level=1,
             max_durability=10,
             name="SeededNoRoleWeapon",
         )

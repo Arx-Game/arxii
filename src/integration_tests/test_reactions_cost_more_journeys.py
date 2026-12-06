@@ -139,7 +139,6 @@ if TYPE_CHECKING:
     from world.magic.models import Technique
 
 PC_HEALTH = 100
-SWING = 14
 WARD_HEALTH = 30  # knockout line is 20 of 100: a 14 would leave her at 16
 SAVED_HEALTH = 21  # just above the line
 SERA_ANIMA = 10
@@ -184,11 +183,10 @@ class _TheYard(JourneyCase):
         )
         return character, seat
 
-    def brute(  # noqa: PLR0913 - a brute's swing, size, level, actions and encounter
+    def brute(
         self,
         hates: CombatParticipant,
         *,
-        swing: int = SWING,
         size: int | None = None,
         level: int = 1,
         actions: int = 1,
@@ -205,7 +203,6 @@ class _TheYard(JourneyCase):
         pool = ThreatPoolFactory()
         self.swing_entry = ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=swing,
             attack_size=size,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

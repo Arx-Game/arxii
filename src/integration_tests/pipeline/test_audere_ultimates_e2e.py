@@ -219,7 +219,7 @@ class _AudereCombatFixture(APITestCase):
             status=RoundStatus.BETWEEN_ROUNDS, round_number=0, risk_level=self.risk_level
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -531,7 +531,7 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
         )
         self.being.ultimate_techniques.add(self.ultimate)
         self.avatar_pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=self.avatar_pool, name="Avatar strike", base_damage=40)
+        ThreatPoolEntryFactory(pool=self.avatar_pool, name="Avatar strike")
         option = TechniqueManifestOptionFactory(
             technique=self.ultimate,
             being=self.being,

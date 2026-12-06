@@ -300,7 +300,7 @@ class CombatCastPullFlatBonusReadPathE2ETests(TestCase):
 
         # Mook opponent (required by the combat encounter context).
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,
@@ -449,7 +449,7 @@ class CombatClashPullIntensityReadPathE2ETests(TestCase):
 
         # Mook opponent.
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         self.opponent = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,

@@ -135,9 +135,7 @@ class SpendContributingConditionsTests(TestCase):
         participant = CombatParticipantFactory(encounter=encounter, character_sheet=self.sheet)
         CharacterVitalsFactory(character_sheet=self.sheet, health=200, max_health=200)
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=ThreatPoolFactory())
-        entry = ThreatPoolEntryFactory(
-            pool=opponent.threat_pool, base_damage=10, defense_check_type=self.ct
-        )
+        entry = ThreatPoolEntryFactory(pool=opponent.threat_pool, defense_check_type=self.ct)
         swing = CombatOpponentAction.objects.create(
             opponent=opponent, round_number=1, threat_entry=entry
         )

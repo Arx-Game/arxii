@@ -114,7 +114,7 @@ class SummonSpiritTelnetE2ETests(TestCase):
 
         # -- Summon Spirit technique + CONDITION_APPLIED wiring (Task 14a) --
         # ensure_effect_palette_content() seeds the full palette idempotently,
-        # including the Summon Spirit Technique, its ThreatPool (base_damage=6),
+        # including the Summon Spirit Technique, its ThreatPool (a level-only blow),
         # the Summoning ConditionTemplate, the FlowDefinition → summon_ally_on_condition
         # adapter, and the TriggerDefinition on CONDITION_APPLIED.
         ensure_effect_palette_content()
@@ -128,7 +128,7 @@ class SummonSpiritTelnetE2ETests(TestCase):
 
         # -- ENEMY mook with its own ThreatPool --
         enemy_pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=enemy_pool, base_damage=30)
+        ThreatPoolEntryFactory(pool=enemy_pool)
         self.enemy = CombatOpponentFactory(
             encounter=self.encounter,
             tier=OpponentTier.MOOK,

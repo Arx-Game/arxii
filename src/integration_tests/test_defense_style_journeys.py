@@ -159,7 +159,6 @@ class _TheYard(JourneyCase):
         self.blade_entry = ThreatPoolEntryFactory(
             pool=pool,
             name="Blade strike",
-            base_damage=STRIKE,
             delivery=StrikeDelivery.MELEE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

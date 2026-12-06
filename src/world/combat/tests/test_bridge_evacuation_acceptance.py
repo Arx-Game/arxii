@@ -604,7 +604,6 @@ class BridgeEvacuationAcceptanceTests(TestCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name="Telegraphed Breaker",
-            base_damage=40,
             weight=100,
             windup_rounds=1,
         )

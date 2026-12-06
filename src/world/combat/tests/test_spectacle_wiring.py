@@ -86,7 +86,7 @@ class SpectacleWiringTests(TestCase):
             scene=scene, status=RoundStatus.DECLARING, round_number=1
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        entry = ThreatPoolEntryFactory(pool=pool)
         template = OpponentTierTemplate.objects.filter(tier=OpponentTier.MOOK).first()
         if template is not None:
             template.has_morale = True

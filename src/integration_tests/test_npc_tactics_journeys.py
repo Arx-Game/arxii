@@ -67,7 +67,7 @@ from world.areas.positioning.services import (
     set_position_cover,
     strike_reaches,
 )
-from world.checks.constants import EffectTarget, EffectType
+from world.checks.constants import EffectTarget, EffectType, ModifierSize
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
@@ -210,17 +210,17 @@ class _TheField(JourneyCase):
         tactics: str = CreatureTactics.CUNNING,
         hops: int = 1,
         traversal: str = CreatureTraversal.WALKS,
-        bite: int = 10,
+        bite: int | None = None,
         delivery: str = StrikeDelivery.MELEE,
         windup_rounds: int = 0,
         extra_entry: dict | None = None,
     ) -> CombatOpponent:
-        """An enemy spawned from its bestiary entry at ``at``, with one attack of ``bite``."""
+        """An enemy spawned from its bestiary entry at ``at``, with one attack of size ``bite``."""
         pool = ThreatPoolFactory(name=f"{name} attacks")
         ThreatPoolEntryFactory(
             pool=pool,
             name=f"{name} strike",
-            base_damage=bite,
+            attack_size=bite,
             delivery=delivery,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
@@ -311,13 +311,13 @@ class AWallSplitsAPack(_TheField):
         super().setUp()
         self.west, self.middle, self.east = self.places("West", "Middle", "East")
         self.hobb = self.fighter("Hobb", at=self.west)
-        self.grey = self.creature("Grey Wolf", at=self.east, hops=2, bite=4)
+        self.grey = self.creature("Grey Wolf", at=self.east, hops=2, bite=ModifierSize.SLIGHT)
         self.brute = self.creature(
-            "Hulking Brute", at=self.east, tactics=CreatureTactics.MINDLESS, bite=9
+            "Hulking Brute", at=self.east, tactics=CreatureTactics.MINDLESS, bite=ModifierSize.MINOR
         )
 
     def test_the_pack_batters_the_wall_down_in_one_round_and_is_on_hobb_the_next(self) -> None:
-        self.dun = self.creature("Dun Wolf", at=self.east, hops=2, bite=4)
+        self.dun = self.creature("Dun Wolf", at=self.east, hops=2, bite=ModifierSize.SLIGHT)
         # 4 + 4 + 9 = 17 a round against 12: well inside three rounds, so all three bash.
         self.conjured_wall(self.middle, self.east, integrity=12)
 
@@ -385,7 +385,7 @@ class AWallTooStrongWithNoWayRound(_TheField):
     def test_a_cunning_wolf_waits_once_then_batters_the_wall_anyway(self) -> None:
         # Alone it chips 4 a round: 12 in three rounds, far short of 40, and there is no
         # way round. It judges the wall unbreakable and waits for an opening first.
-        wolf = self.creature("Grey Wolf", at=self.east, hops=2, bite=4)
+        wolf = self.creature("Grey Wolf", at=self.east, hops=2, bite=ModifierSize.SLIGHT)
 
         self.resolve()
 
@@ -403,7 +403,7 @@ class AWallTooStrongWithNoWayRound(_TheField):
 
     def test_a_mindless_brute_batters_it_at_once(self) -> None:
         brute = self.creature(
-            "Hulking Brute", at=self.east, tactics=CreatureTactics.MINDLESS, bite=9
+            "Hulking Brute", at=self.east, tactics=CreatureTactics.MINDLESS, bite=ModifierSize.MINOR
         )
 
         self.resolve()
@@ -436,7 +436,7 @@ class TheFirstChoiceIsWalledOff(_TheField):
         self.wren = self.fighter("Wren", at=self.moor)
 
     def test_a_cunning_wolf_goes_for_the_one_it_can_reach(self) -> None:
-        wolf = self.creature("Grey Wolf", at=self.den, bite=4)
+        wolf = self.creature("Grey Wolf", at=self.den, bite=ModifierSize.SLIGHT)
 
         self.resolve()
 
@@ -461,7 +461,7 @@ class TheFirstChoiceIsWalledOff(_TheField):
 
     def test_a_mindless_brute_batters_the_wall_toward_its_first_choice(self) -> None:
         brute = self.creature(
-            "Hulking Brute", at=self.den, tactics=CreatureTactics.MINDLESS, bite=9
+            "Hulking Brute", at=self.den, tactics=CreatureTactics.MINDLESS, bite=ModifierSize.MINOR
         )
 
         self.resolve()
@@ -587,7 +587,7 @@ class BringingDownAFlier(_TheField):
         pool = ConsequencePoolEntryFactory(consequence=grounds).pool
         return {
             "name": "Weighted Net",
-            "base_damage": 2,
+            "attack_size": ModifierSize.TINY,
             "delivery": StrikeDelivery.MISSILE,
             "on_hit_consequence_pool": pool,
             "weight": 1,

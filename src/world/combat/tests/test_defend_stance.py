@@ -226,7 +226,6 @@ class ShieldedConditionHalvesDamageTest(TestCase):
         pool = ThreatPoolFactory()
         entry = ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=self.NPC_DAMAGE,
             damage_type=None,
         )
         opponent = CombatOpponentFactory(encounter=encounter, threat_pool=pool)

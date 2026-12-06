@@ -27,6 +27,7 @@ class WeaponStatMappingTests(TestCase):
         template = ItemTemplateFactory(
             gear_archetype=archetype,
             base_weapon_damage=5,
+            item_level=1,
             name=name,
             max_durability=30,
             weapon_class=weapon_class,
@@ -90,6 +91,7 @@ class WeaponStatOverrideBlendTests(TestCase):
         template = ItemTemplateFactory(
             gear_archetype=archetype,
             base_weapon_damage=5,
+            item_level=1,
             name=name,
             max_durability=30,
             weapon_class=weapon_class,
@@ -183,6 +185,7 @@ class WeaponClassCheckResolutionEndToEndTests(TestCase):
         # separately); _select_equipped_weapon requires positive effective damage
         # to consider an equipped item a weapon at all.
         greatsword.base_weapon_damage = greatsword.weapon_class.default_damage
+        greatsword.item_level = 1
         greatsword.save()
 
         inst = ItemInstanceFactory(template=greatsword, durability=30)

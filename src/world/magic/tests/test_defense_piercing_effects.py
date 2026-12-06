@@ -39,8 +39,8 @@ class DefensePiercingEffectTests(TestCase):
             [(True, 5, True), (False, 0, False)],
         )
         self.assertIn(
-            "One fire hit ignores armor and toughness and shifts resistance 5 points "
-            "toward vulnerability.",
+            "One fire hit ignores armor and toughness and shifts the target's resistance 5 "
+            "levels toward vulnerability.",
             result["summary"],
         )
         self.assertNotIn("One cold hit", result["summary"])
@@ -50,11 +50,15 @@ class DefensePiercingEffectTests(TestCase):
         )
         self.assertIn("Applies Bleeding.", result["summary"])
 
-    def test_untyped_shift_is_not_advertised_as_a_damage_bonus(self):
+    def test_untyped_shift_is_advertised_as_a_shift_in_levels(self):
+        """An untyped hit is Physical, so its resistance shift counts like any other (#5424)."""
         technique = TechniqueFactory(effect_type=BinaryEffectTypeFactory(), damage_profile=False)
         TechniqueDamageProfileFactory(technique=technique, damage_type=None, resistance_shift=5)
 
         result = summarize_technique_effects(technique)
 
-        self.assertNotIn("toward vulnerability", result["summary"])
+        self.assertIn(
+            "One hit shifts the target's resistance 5 levels toward vulnerability.",
+            result["summary"],
+        )
         self.assertNotIn("bypasses wards", result["summary"])

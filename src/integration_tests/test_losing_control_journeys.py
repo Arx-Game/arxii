@@ -269,8 +269,8 @@ class WoundTriggers(_ControlLossCase):
         with self.captureOnCommitCallbacks(execute=True):
             settle_wound_triggers(self.seat, apply_damage_to_participant(self.seat, damage))
 
-    def brute_swings(self, damage: int, outcome) -> MagicMock:
-        """A brute's swing for *damage* through a real round, every roll landing on *outcome*.
+    def brute_swings(self, outcome) -> MagicMock:
+        """A brute's swing through a real round, every roll landing on *outcome*.
 
         The round rolls the hit's knockout check before any wound trigger. Returns a spy
         on every roll, wherever it was made from.
@@ -283,7 +283,6 @@ class WoundTriggers(_ControlLossCase):
         swing = ThreatPoolEntryFactory(
             pool=pool,
             name="Haymaker",
-            base_damage=damage,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.SPECIFIC_ROLE,
         )
@@ -427,7 +426,7 @@ class WoundTriggers(_ControlLossCase):
         witness = self.make_player("Witness", room=self.field)
         self.watch(self.garrick, witness)
 
-        spy = self.brute_swings(85, self.failure)
+        spy = self.brute_swings(self.failure)
 
         self.assertEqual(self.vitals.__class__.objects.get(pk=self.vitals.pk).health, 15)
         self.assertTrue(
@@ -442,7 +441,7 @@ class WoundTriggers(_ControlLossCase):
         """N1, the other half: a passed knockout check leaves him able to act, so he rolls."""
         self.knockout_pool(knock_out_condition())
 
-        spy = self.brute_swings(85, self.success)
+        spy = self.brute_swings(self.success)
 
         self.assertEqual(self.trigger_rolls(spy), 1)
 
@@ -534,7 +533,7 @@ class WoundTriggers(_ControlLossCase):
         witness = self.make_player("Witness", room=self.field)
         self.watch(witness)
 
-        self.brute_swings(60, self.failure)
+        self.brute_swings(self.failure)
 
         self.assertIsNotNone(_berserk_of(self.garrick))
         line = "a hooded man fights to keep control."
@@ -567,7 +566,7 @@ class WoundTriggers(_ControlLossCase):
         witness = self.make_player("Witness", room=self.field)
         self.watch(witness)
 
-        self.brute_swings(10, self.success)
+        self.brute_swings(self.success)
 
         self.assertShownRow(witness, "a hooded man holds back.")
         self.assertNotShownRow(witness, "Garrick")

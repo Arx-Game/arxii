@@ -120,7 +120,7 @@ class _AtTheFord(JourneyCase):
             status=RoundStatus.DECLARING, round_number=1, room=self.ford
         )
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=1)
+        ThreatPoolEntryFactory(pool=pool)
         self.bandit = CombatOpponentFactory(
             encounter=self.encounter,
             name="Bandit",

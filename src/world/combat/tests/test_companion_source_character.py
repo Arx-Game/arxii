@@ -54,7 +54,7 @@ class NpcConditionSourceCharacterTests(TestCase):
         opponent.save(update_fields=["objectdb"])
 
         condition_template = ConditionTemplateFactory(name="TestPoison2666")
-        threat_entry = ThreatPoolEntryFactory(base_damage=5)
+        threat_entry = ThreatPoolEntryFactory()
         threat_entry.conditions_applied.add(condition_template)
         npc_action = CombatOpponentActionFactory(
             opponent=opponent,

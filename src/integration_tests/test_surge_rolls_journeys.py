@@ -280,7 +280,6 @@ class BeingTauntedByAnNpc(_SurgeField):
         self.entry = ThreatPoolEntryFactory(
             pool=self.captain.threat_pool,
             name="Sneering Jibe",
-            base_damage=0,
             taunt_potency=TAUNT_POTENCY,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.SPECIFIC_ROLE,
@@ -321,7 +320,6 @@ class BeingTauntedByAnNpc(_SurgeField):
         witty = ThreatPoolEntryFactory(
             pool=self.captain.threat_pool,
             name="Witty Jibe",
-            base_damage=0,
             taunt_potency=TAUNT_POTENCY,
             hit_narration="{actor} sneers at {target}.",
             targeting_mode=TargetingMode.SINGLE,
@@ -488,7 +486,6 @@ class ADebuffBandHurtsTheNextCheck(_SurgeField):
         entry = ThreatPoolEntryFactory(
             pool=self.captain.threat_pool,
             name="Sneering Jibe",
-            base_damage=0,
             taunt_potency=TAUNT_POTENCY,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.SPECIFIC_ROLE,
@@ -568,7 +565,6 @@ class TheRoundPayloadShowsTheRollToTheRightPeople(_SurgeField):
         entry = ThreatPoolEntryFactory(
             pool=self.captain.threat_pool,
             name="Sneering Jibe",
-            base_damage=0,
             taunt_potency=TAUNT_POTENCY,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.SPECIFIC_ROLE,
@@ -615,7 +611,6 @@ class AMaskedFighterSurgesUnderTheMask(_SurgeField):
         entry = ThreatPoolEntryFactory(
             pool=self.captain.threat_pool,
             name="Sneering Jibe",
-            base_damage=0,
             taunt_potency=TAUNT_POTENCY,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.SPECIFIC_ROLE,

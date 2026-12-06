@@ -174,7 +174,6 @@ class NoEnemyIdles(HypothesisTestCase):
             ThreatPoolEntryFactory(
                 pool=pool,
                 name=f"Enemy{index} bite",
-                base_damage=5,
                 delivery=StrikeDelivery.MELEE,
                 targeting_mode=TargetingMode.SINGLE,
                 target_selection=TargetSelection.RANDOM,
@@ -183,7 +182,6 @@ class NoEnemyIdles(HypothesisTestCase):
                 ThreatPoolEntryFactory(
                     pool=pool,
                     name=f"Enemy{index} arrow",
-                    base_damage=5,
                     delivery=StrikeDelivery.MISSILE,
                     targeting_mode=TargetingMode.SINGLE,
                     target_selection=TargetSelection.RANDOM,

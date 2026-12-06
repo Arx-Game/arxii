@@ -232,7 +232,6 @@ class _TheCauseway(JourneyCase):
         ThreatPoolEntryFactory(
             pool=pool,
             name=f"{name} strike",
-            base_damage=BITE,
             delivery=StrikeDelivery.MELEE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,

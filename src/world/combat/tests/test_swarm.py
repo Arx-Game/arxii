@@ -140,7 +140,7 @@ class SwarmResolutionTests(TestCase):
         )
         pool = ThreatPoolFactory()
         # base_damage applied directly (no defense_check_type in resolve_round call).
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         swarm = SwarmOpponentFactory(
             encounter=encounter,
             swarm_count=30,

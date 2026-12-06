@@ -106,7 +106,7 @@ class CombatClashTelnetE2ETests(TestCase):
 
         # -- Threat pool for the mook opponent --
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
 
         # -- NPC opponent to attach the Clash to --
         self.opponent = CombatOpponentFactory(

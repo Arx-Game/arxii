@@ -358,7 +358,7 @@ class SuppressFlowTests(TestCase):
         )
 
         # NPC action (any non-lock entry so the encounter can proceed).
-        npc_entry = ThreatPoolEntryFactory(pool=self.content.threat_pool, base_damage=5)
+        npc_entry = ThreatPoolEntryFactory(pool=self.content.threat_pool)
         _npc_action_for_entry(self.boss, npc_entry, round_number=1, targets=[self.participant])
 
         with force_check_outcome(self.outcomes[1]):
@@ -388,7 +388,7 @@ class SuppressFlowTests(TestCase):
 
             _pc_passive_action(self.participant, rn)
 
-            entry = ThreatPoolEntryFactory(pool=self.content.threat_pool, base_damage=0)
+            entry = ThreatPoolEntryFactory(pool=self.content.threat_pool)
             _npc_action_for_entry(self.boss, entry, round_number=rn, targets=[self.participant])
 
             declare_clash_contribution(
@@ -564,7 +564,6 @@ class BreakFreeFlowTests(TestCase):
             # NPC maintains the lock (any entry from the pool).
             entry = ThreatPoolEntryFactory(
                 pool=self.content.threat_pool,
-                base_damage=0,
             )
             _npc_action_for_entry(self.boss, entry, round_number=rn, targets=[self.participant])
 
@@ -768,7 +767,7 @@ class BreakFlavorFlowTests(TestCase):
         # ------------------------------------------------------------------ #
         _pc_passive_action(self.participant, round_number=1)
 
-        npc_entry = ThreatPoolEntryFactory(pool=self.content.threat_pool, base_damage=5)
+        npc_entry = ThreatPoolEntryFactory(pool=self.content.threat_pool)
         _npc_action_for_entry(self.boss, npc_entry, round_number=1, targets=[self.participant])
 
         with force_check_outcome(self.outcomes[1]):
@@ -800,7 +799,7 @@ class BreakFlavorFlowTests(TestCase):
 
             _pc_passive_action(self.participant, rn)
 
-            entry = ThreatPoolEntryFactory(pool=self.content.threat_pool, base_damage=0)
+            entry = ThreatPoolEntryFactory(pool=self.content.threat_pool)
             _npc_action_for_entry(self.boss, entry, round_number=rn, targets=[self.participant])
 
             declare_clash_contribution(
@@ -994,7 +993,6 @@ class AudereDuringClashTests(TestCase):
         # by ensuring the meter reaches pc_win_threshold before the cap fires.
         self.zero_pressure_entry = ThreatPoolEntryFactory(
             pool=self.content.threat_pool,
-            base_damage=0,
             clash_capable=True,
             clash_resolution_pool=self.content.clash_resolution_pool,
         )

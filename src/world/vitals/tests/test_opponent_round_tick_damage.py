@@ -136,7 +136,7 @@ class OpponentRoundTickDamageTests(TestCase):
         """Control: the same condition raises an ordinary hit by half and is consumed by it."""
         apply_condition(self.body, self.brittle)
         apply_damage_to_opponent(
-            self.opponent, 6, bypass_soak=True, bypass_pre_apply=True, damage_type=self.fire
+            self.opponent, 6, probes=False, bypass_pre_apply=True, damage_type=self.fire
         )
         self.opponent.refresh_from_db()
         self.assertEqual(self.opponent.health, 41)

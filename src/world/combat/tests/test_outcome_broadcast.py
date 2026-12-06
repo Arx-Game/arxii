@@ -64,7 +64,7 @@ class OutcomeBroadcastTest(TestCase):
             round_number=1,
         )
         pool = ThreatPoolFactory()
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=30, hit_narration=npc_hit_text)
+        entry = ThreatPoolEntryFactory(pool=pool, hit_narration=npc_hit_text)
         opponent = CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,

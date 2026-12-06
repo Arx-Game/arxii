@@ -176,7 +176,7 @@ class NotableNpcCriticalHitRegardHookTests(TestCase):
 
         # base_damage=50 drives health_after to -40 <= DEATH_HEALTH_THRESHOLD (0),
         # so dmg_result.death_eligible is True.
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=50, defense_check_type=None)
+        entry = ThreatPoolEntryFactory(pool=pool, defense_check_type=None)
         action = _declare_npc_action(opponent, participant, entry)
 
         _resolve_npc_action(opponent, action, defense_check_type=None, defense_check_fn=MagicMock())
@@ -200,7 +200,7 @@ class NotableNpcCriticalHitRegardHookTests(TestCase):
 
         # base_damage=10 leaves health_after=190 (well above the death threshold)
         # and effective_damage=10 (well under 50% of max_health) — neither flag fires.
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=10, defense_check_type=None)
+        entry = ThreatPoolEntryFactory(pool=pool, defense_check_type=None)
         action = _declare_npc_action(opponent, participant, entry)
 
         _resolve_npc_action(opponent, action, defense_check_type=None, defense_check_fn=MagicMock())
@@ -217,7 +217,7 @@ class NotableNpcCriticalHitRegardHookTests(TestCase):
         CharacterVitals.objects.create(character_sheet=pc_sheet, health=10, max_health=200)
         participant = CombatParticipantFactory(encounter=encounter, character_sheet=pc_sheet)
 
-        entry = ThreatPoolEntryFactory(pool=pool, base_damage=50, defense_check_type=None)
+        entry = ThreatPoolEntryFactory(pool=pool, defense_check_type=None)
         action = _declare_npc_action(opponent, participant, entry)
 
         _resolve_npc_action(opponent, action, defense_check_type=None, defense_check_fn=MagicMock())

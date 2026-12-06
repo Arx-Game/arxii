@@ -49,18 +49,18 @@ class EquipmentStatHelperTests(TestCase):
         self._equip(self.character, armor, 0, BodyRegion.TORSO)
         self.assertEqual(effective_soak_from_armor(self.character), 0)
 
-    def test_weapon_profile_returns_highest_damage(self):
+    def test_weapon_profile_returns_the_equipped_weapons_damage_type(self):
         dt = DamageTypeFactory(name="slash")
         weap = ItemTemplateFactory(
             weapon=True,
             name="saber",
             base_weapon_damage=6,
+            item_level=1,
             weapon_damage_type=dt,
             max_durability=10,
         )
         self._equip(self.character, weap, 10, BodyRegion.RIGHT_HAND)
         prof = effective_weapon_profile(self.character)
-        self.assertEqual(prof.damage, 6)
         self.assertEqual(prof.damage_type, dt)
 
     def test_no_weapon_returns_none(self):

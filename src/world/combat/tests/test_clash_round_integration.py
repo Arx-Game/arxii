@@ -101,7 +101,7 @@ class ResolveRoundClashIntegrationTests(TestCase):
 
     def _make_opponent(self, encounter: CombatEncounter) -> object:
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(pool=pool, base_damage=10)
+        ThreatPoolEntryFactory(pool=pool)
         return CombatOpponentFactory(
             encounter=encounter,
             tier=OpponentTier.MOOK,
@@ -169,7 +169,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
         npc_entry = ThreatPoolEntryFactory(
             pool=pool,
             clash_capable=True,
-            base_damage=10,
         )
         opponent = CombatOpponentFactory(
             encounter=encounter,
@@ -454,7 +453,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
         npc_entry = ThreatPoolEntryFactory(
             pool=pool,
             clash_capable=True,
-            base_damage=10,
         )
         opponent = CombatOpponentFactory(
             encounter=encounter,
