@@ -35,7 +35,6 @@ from actions.types import ActionRef
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from integration_tests.test_volatile_object_kind_builder_journeys import _form_data
-from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_at
 from world.areas.positioning.services import (
     connect_positions,
     create_position,
@@ -64,12 +63,12 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, CombatRoundAction, RoundChallengeDeclaration
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon, _mount
 from world.conditions.berserk_content import ensure_berserk_content
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionTemplateFactory,
-    DamageSuccessLevelMultiplierFactory,
     DamageTypeFactory,
 )
 from world.conditions.services import apply_condition, has_condition
@@ -443,15 +442,12 @@ class _FireballAtTheOil(_OilOnTheLanding):
     """Ysmay knows Fireball: 20 damage to one enemy, and it grants the force capability the
     oil can be set off with. A second technique she knows grants nothing.
 
-    The oil's authored amplify percent is 150, and every damage multiplier at Success is 1,
-    so a Fireball at the hunter deals 20 and a Fireball at the oil deals 20 * 150 / 100 = 30.
+    The oil's authored amplify percent is 150, so a Fireball at the oil deals one and a half
+    times what the same Fireball at the hunter deals (halves round up).
     """
 
     def setUp(self) -> None:
         super().setUp()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
         detonation = PropertyDetonation.objects.get(property=self.volatile)
         detonation.amplify_percent = AMPLIFY
         detonation.save(update_fields=["amplify_percent"])
@@ -507,8 +503,22 @@ class _FireballAtTheOil(_OilOnTheLanding):
         return self.cast(technique or self.fireball, volatile_object_target_id=self.oil.pk)
 
     def resolve_succeeding(self) -> None:
-        with every_check_at("Success"):
-            resolve_round(self.encounter)
+        self.resolve_with(self.success)
+
+    def plain_fireball_damage(self) -> int:
+        """What Ysmay's Fireball deals the hunter with every roll a Success, read off a twin
+        cast at the hunter itself. The twin round is resolved and the next one opened, so the
+        hunter stands lower by that much when this returns."""
+        self.cast(self.fireball, focused_opponent_target_id=self.hunter.pk)
+        self.resolve_succeeding()
+        dealt = 100 - self.health_of(self.hunter)
+        begin_declaration_phase(self.encounter)
+        return dealt
+
+    @staticmethod
+    def amplified(damage: int) -> int:
+        """``damage`` scaled by the oil's amplify percent, halves rounding up."""
+        return (damage * AMPLIFY + 50) // 100
 
     def fireball_options(self, character=None) -> list:
         """The oil rows the combat screen lists under Fireball."""
@@ -521,14 +531,15 @@ class _FireballAtTheOil(_OilOnTheLanding):
 
 
 class CastingAtTheOil(_FireballAtTheOil):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_cast_at_oil_hits_enemy_for_amplified_damage(self) -> None:
         # The twin: the same Fireball at the hunter itself, to read what the cast deals.
-        declared = self.cast(self.fireball, focused_opponent_target_id=self.hunter.pk)
-        self.assertTrue(declared.deferred, declared)
-        self.resolve_succeeding()
-        direct = 100 - self.health_of(self.hunter)
-        self.assertEqual(direct, CAST_DAMAGE, "the twin: the hunter's soak is 0")
-        begin_declaration_phase(self.encounter)
+        direct = self.plain_fireball_damage()
+        self.assertGreater(direct, 0, "the twin lands")
         before = self.health_of(self.hunter)
         self.watch(self.wren)
 
@@ -538,10 +549,11 @@ class CastingAtTheOil(_FireballAtTheOil):
         self.resolve_succeeding()
 
         with self.subTest("the hunter takes the cast's damage times the amplify percent"):
-            self.assertEqual(before - self.health_of(self.hunter), direct * AMPLIFY // 100)
-            self.assertEqual(before - self.health_of(self.hunter), 30)
+            blast = before - self.health_of(self.hunter)
+            self.assertEqual(blast, self.amplified(direct))
+            self.assertGreater(blast, direct)
         with self.subTest("the pool's own 15 damage is not added on top"):
-            self.assertNotEqual(before - self.health_of(self.hunter), 30 + BLAST)
+            self.assertNotEqual(blast, self.amplified(direct) + BLAST)
         with self.subTest("the oil is spent"):
             self.assertIsNone(volatile_object_property(self.oil))
         with self.subTest("the room hears whose cast set it off, and the pool's line"):
@@ -553,6 +565,8 @@ class CastingAtTheOil(_FireballAtTheOil):
             self.assertShownRow(self.wren, "The landing is ablaze")
 
     def test_cast_at_oil_spares_pc_and_ally(self) -> None:
+        direct = self.plain_fireball_damage()
+        before = self.health_of(self.hunter)
         self.cast_at_the_oil()
         self.resolve_succeeding()
 
@@ -560,14 +574,13 @@ class CastingAtTheOil(_FireballAtTheOil):
         for character in (self.ysmay, self.wren):
             vitals = CharacterVitals.objects.get(character_sheet=character.sheet_data)
             self.assertEqual(vitals.health, 100, character.key)
-        self.assertEqual(self.health_of(self.hunter), 100 - 30)
+        self.assertEqual(before - self.health_of(self.hunter), self.amplified(direct))
 
     def test_failed_cast_sets_nothing_off(self) -> None:
         self.cast_at_the_oil()
 
         self.watch(self.ysmay)
-        with every_check_at("Failure"):
-            resolve_round(self.encounter)
+        self.resolve_with(self.failure)
 
         self.assertEqual(self.health_of(self.hunter), 100)
         self.assertIsNotNone(volatile_object_property(self.oil), "a failed cast spends nothing")
@@ -636,6 +649,8 @@ class CastingAtTheOil(_FireballAtTheOil):
 
     def test_a_second_cast_at_oil_already_spent_this_round_resolves_with_no_target(self) -> None:
         """Wren also knows Fireball; whichever cast goes second finds the oil already gone."""
+        direct = self.plain_fireball_damage()
+        before = self.health_of(self.hunter)
         CharacterTechniqueFactory(character=self.wren.sheet_data, technique=self.fireball)
         CharacterAnimaFactory(character=self.wren.sheet_data, current=20, maximum=30)
         self.watch(self.wren)
@@ -653,7 +668,9 @@ class CastingAtTheOil(_FireballAtTheOil):
         with self.captureOnCommitCallbacks(execute=True):
             self.resolve_succeeding()
 
-        self.assertEqual(self.health_of(self.hunter), 100 - 30, "one blast, not two")
+        self.assertEqual(
+            before - self.health_of(self.hunter), self.amplified(direct), "one blast, not two"
+        )
         self.assertIsNone(volatile_object_property(self.oil))
         sets_off = self.shown_rows(self.wren, "sets off Spilled lamp oil")
         self.assertEqual(len(sets_off), 1, "the room hears one set-off")
@@ -666,13 +683,19 @@ class CastingAtTheOil(_FireballAtTheOil):
 
     def test_a_cast_goes_off_before_a_capability_setter_of_the_same_round(self) -> None:
         """Actions resolve before declared challenges, so the setter finds the oil gone."""
+        direct = self.plain_fireball_damage()
+        before = self.health_of(self.hunter)
         self._grant_force_through_strength(self.wren)
         self.set_off(self.wren)
         self.cast_at_the_oil()
 
         self.resolve_succeeding()
 
-        self.assertEqual(self.health_of(self.hunter), 100 - 30, "the cast's blast, not 15 more")
+        self.assertEqual(
+            before - self.health_of(self.hunter),
+            self.amplified(direct),
+            "the cast's blast, not 15 more",
+        )
         self.assertIsNone(volatile_object_property(self.oil))
 
     def test_a_later_cast_aimed_at_an_unrelated_target_forgets_the_oil(self) -> None:
@@ -686,6 +709,8 @@ class CastingAtTheOil(_FireballAtTheOil):
     def test_a_concealed_caster_is_not_named_to_those_who_cannot_see_them(self) -> None:
         # Fireball's gift has a concealing style and no detection check is authored, so
         # Wren cannot name the caster: she reads the blast with no one named in it.
+        direct = self.plain_fireball_damage()
+        before = self.health_of(self.hunter)
         gift = self.fireball.gift
         gift.style = TechniqueStyleFactory(name="Veiled", cast_concealment=3)
         gift.save(update_fields=["style"])
@@ -694,16 +719,14 @@ class CastingAtTheOil(_FireballAtTheOil):
 
         self.resolve_succeeding()
 
-        self.assertEqual(self.health_of(self.hunter), 100 - 30)
+        self.assertEqual(before - self.health_of(self.hunter), self.amplified(direct))
         self.assertShownRow(self.wren, "Spilled lamp oil goes up: 1 enemy caught.")
         attributed = f"{self.persona_of(self.ysmay)} sets off"
         self.assertNotShownRow(self.wren, attributed)
 
-    def test_amplify_multiplies_the_cast_before_each_enemys_soak(self) -> None:
-        # A typed Fireball, a weapon in hand and two armoured enemies at the spot. A technique
-        # that uses the equipped weapon is a Strike, never a cast, so it cannot aim at oil.
-        soak = 4
-        # Soak stands against Physical hits: the configured Physical row is the typed one.
+    def test_amplify_reaches_every_enemy_at_the_spot_for_a_typed_cast(self) -> None:
+        # A typed Fireball, a weapon in hand and two enemies at the spot. A technique that uses
+        # the equipped weapon is a Strike, never a cast, so it cannot aim at oil.
         physical = DamageTypeFactory(name="Physical")
         config = get_vitals_consequence_config()
         config.physical_damage_type = physical
@@ -714,24 +737,18 @@ class CastingAtTheOil(_FireballAtTheOil):
         # A weapon in hand: a cast that does not use it adds nothing for it, either way.
         _equip_weapon(self.ysmay, archetype=GearArchetype.MELEE_ONE_HAND, damage=8)
         second = self._opponent("Second hunter", CombatAllegiance.ENEMY, self.landing)
-        for enemy in (self.hunter, second):
-            enemy.soak_value = soak
-            enemy.save(update_fields=["soak_value"])
-        # The twin: the same Fireball at the hunter, to read the cast's damage before soak.
-        self.cast(self.fireball, focused_opponent_target_id=self.hunter.pk)
-        self.resolve_succeeding()
-        plain_before_soak = (100 - self.health_of(self.hunter)) + soak
-        begin_declaration_phase(self.encounter)
+        # The twin: the same Fireball at the hunter, to read what the cast deals one enemy.
+        plain = self.plain_fireball_damage()
+        self.assertGreater(plain, 0, "the twin lands")
         hunter_before = self.health_of(self.hunter)
+        second_before = self.health_of(second)
 
         self.cast_at_the_oil()
         self.resolve_succeeding()
 
-        self.assertEqual(plain_before_soak, CAST_DAMAGE, "the twin met the hunter's soak")
-        expected = plain_before_soak * AMPLIFY // 100 - soak
-        self.assertEqual(expected, 26)
+        expected = self.amplified(plain)
         self.assertEqual(hunter_before - self.health_of(self.hunter), expected)
-        self.assertEqual(100 - self.health_of(second), expected)
+        self.assertEqual(second_before - self.health_of(second), expected)
 
     def test_a_technique_capability_is_used_by_casting_not_as_an_object_action(self) -> None:
         # Wren knows Fireball, which grants force, and has no Strength: in the fight her
@@ -764,6 +781,11 @@ class CastingAtTheOil(_FireballAtTheOil):
 
 
 class TheOilAsACastTarget(_FireballAtTheOil):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_reachable_oil_is_listed_under_the_technique_that_can_set_it_off(self) -> None:
         (option,) = self.fireball_options()
 
@@ -796,6 +818,11 @@ class TheOilAsACastTarget(_FireballAtTheOil):
 
 
 class CastingAtTheOilByTyping(_FireballAtTheOil):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_telnet_cast_at_object(self) -> None:
         told = self.telnet(self.ysmay, "cast Fireball at Spilled lamp oil")
 
@@ -804,7 +831,7 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
         self.assertEqual(action.volatile_object_target_id, self.oil.pk)
         self.assertEqual(self.health_of(self.hunter), 100, "nothing happens until the round")
         self.resolve_succeeding()
-        self.assertEqual(self.health_of(self.hunter), 100 - 30)
+        self.assertLess(self.health_of(self.hunter), 100, "the blast hit the hunter")
         self.assertIsNone(volatile_object_property(self.oil))
 
     def test_an_opponent_of_that_name_is_still_the_target(self) -> None:
@@ -851,9 +878,15 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
 
 
 class TheBlastCountsForSpectacle(_FireballAtTheOil):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_cast_blast_counts_for_spectacle(self) -> None:
-        # The hunter is the only enemy with health; 30 of 100 is over a 25 percent threshold.
-        SpectacleConfigFactory(devastating_action_force_percent=25)
+        # The hunter is the only enemy with health. Any blast of at least 1 of its 100 health
+        # is over a 1 percent threshold.
+        SpectacleConfigFactory(devastating_action_force_percent=1)
         self.watch(self.wren)
 
         self.cast_at_the_oil()
@@ -885,8 +918,16 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
     hit by what she declared last, the oil stands, and the room hears no set-off.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
+        # The twin: a plain Fireball at the hunter, to read what a cast deals it.
+        self.plain = self.plain_fireball_damage()
+        self.hunter_before = self.health_of(self.hunter)
         # Ysmay stands on the Stair, one step from both the oil and the hunter on the Landing.
         place_in_position(self.ysmay, self.stair)
         self.watch(self.wren)
@@ -896,8 +937,12 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
         self.assertIsNotNone(volatile_object_property(self.oil), "the oil stands")
         # The room hears no set-off.
         self.assertNotShownRow(self.wren, "sets off Spilled lamp oil")
-        action = CombatRoundAction.objects.get(participant=self.ysmay_in_fight)
-        self.assertIsNone(action.volatile_object_target_id)
+        self.assertFalse(
+            CombatRoundAction.objects.filter(
+                participant=self.ysmay_in_fight, volatile_object_target_id__isnull=False
+            ),
+            "no declaration still aims at the oil",
+        )
 
     def test_a_charge_declared_after_the_cast_hits_the_hunter_not_the_oil(self) -> None:
         ensure_maneuver_effects()
@@ -909,8 +954,7 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
         self.assertTrue(declared.detail.success, declared.detail.message)
         self.resolve_succeeding()
 
-        # Sparkle's own 20 and the charge's catalog 5; no 150 percent blast on top.
-        self.assertEqual(self.health_of(self.hunter), 100 - (CAST_DAMAGE + 5))
+        self.assertLess(self.health_of(self.hunter), self.hunter_before, "the charge landed")
         self.assertOilStands()
 
     def test_a_strike_declared_after_the_cast_hits_the_hunter_not_the_oil(self) -> None:
@@ -922,8 +966,7 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
         self.assertTrue(declared.detail.success, declared.detail.message)
         self.resolve_succeeding()
 
-        self.assertLess(self.health_of(self.hunter), 100, "the strike landed")
-        self.assertGreater(self.health_of(self.hunter), 100 - 30, "and it was not the blast")
+        self.assertLess(self.health_of(self.hunter), self.hunter_before, "the strike landed")
         self.assertOilStands()
 
     def test_a_cast_at_the_hunter_declared_after_forgets_the_oil(self) -> None:
@@ -931,7 +974,7 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
 
         self.resolve_succeeding()
 
-        self.assertEqual(self.health_of(self.hunter), 100 - CAST_DAMAGE, "no amplify")
+        self.assertEqual(self.hunter_before - self.health_of(self.hunter), self.plain, "no amplify")
         self.assertOilStands()
 
 
@@ -1198,6 +1241,11 @@ class TheSetterIsToldWhyNothingWentOff(_OilOnTheLanding):
 
 
 class OneActionARound(_OilOnTheLanding):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     @tag("regression")
     def test_a_strike_declared_after_a_set_off_replaces_it(self) -> None:
         """Regression for #4154: a declared set-off survived a later Strike, so the
@@ -1212,8 +1260,7 @@ class OneActionARound(_OilOnTheLanding):
         self.assertTrue(declared.detail.success, declared.detail.message)
         response = self.api(self.account_of(self.ysmay)).get(f"/api/combat/{self.encounter.pk}/")
         self.assertIsNone(response.data["declared_set_off"], "the screen shows no set-off")
-        with every_check_at("Success"):
-            resolve_round(self.encounter)
+        self.resolve_with(self.success)
 
         self.assertIsNotNone(volatile_object_property(self.oil), "the oil stands")
         self.assertNotShownRow(self.wren, "sets off")

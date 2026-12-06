@@ -34,6 +34,7 @@ from world.combat.models import (
     PendingSelection,
 )
 from world.combat.services import _resolve_npc_action, begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import FORCE_FIELD_CONDITION_NAME, DurationType
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -68,6 +69,11 @@ WARD_BUFFER = 10
 
 
 class BossFightBugRegressions(BossFightScenarioCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     # -- what a player does, through the seams a player reaches -----------------
 
     def known_technique(self, character, *, effect_type_id: int) -> Technique:

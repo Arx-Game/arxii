@@ -1,118 +1,22 @@
 """E2E journey test: 3-PC party vs a factory-composed boss (#2095).
 
-Walks the full DoD beat sequence via ``resolve_round`` against a
-``BossFightScenarioFactory``-built encounter: solo-spam mitigation -> combo
-break-bar break -> vulnerability window -> phase 2 transition (reinforcement
-adds) -> phase 3 transition (enrage) -> a break-bar re-break -> the party
+Walks the DoD beat sequence via ``resolve_round`` against a ``BossFightScenarioFactory``
+encounter: solo hits -> combo break-bar break -> vulnerability window -> phase 2 transition
+(reinforcement adds) -> phase 3 transition (enrage) -> a break-bar re-break -> the party
 finishing the boss off while still inside the reopened vulnerability window.
 
-Round-by-round numeric derivation (all authored, not tuned by trial and
-error — see ``BossFightScenarioFactory`` in ``world/combat/factories.py``
-for the underlying config). Break-bar depletion uses the #2642
-diversity-weighted formula (``assess_break_bar``): 1 unit per distinct
-(actor, kind) pair this round, doubled to 2 for a (kind, effect_type) pair's
-first-ever occurrence in the encounter, plus a landed combo's flat
-``bonus_damage``, undivided here (no lieutenants — ``reinforces`` is unset —
-so the #2642 gate divisor is always 1):
+A hit's damage is read from the per-level range and mitigated by the boss's toughness
+(#5424), so this journey states no damage numbers. The boss starts with 1000 health and the
+test sets its health just above a phase trigger before the round that should cross it, so each
+transition is deterministic: any landed hit deals at least 1.
 
-- Phase 1: ``soak_value=15``, ``break_bar_threshold=10`` (raised from the
-  pre-#2642 6 so round 1's now-larger novelty-loaded depletion doesn't
-  prematurely open the vulnerability window — see round 1 below). Each PC's
-  technique deals ``base_damage=10`` (``EffectType.base_power=10``, no
-  intensity/SL scaling, ``DamageSuccessLevelMultiplier`` seeded at
-  ``min_success_level=1`` -> ``1.00``). ``apply_damage_to_opponent``'s
-  ``damage_through = max(0, raw - soak - resistance)`` -> ``10 - 15 = 0`` for
-  a solo hit: fully soaked while the guard is unbroken.
-- Round 1: 3 PCs solo-attack (no combo) -> 0 damage through each -> boss
-  health unchanged (100). Each PC's outcome still "damaged" the boss per
-  ``_outcome_damaged_boss`` (which only checks that a result references the
-  boss, not that damage_through > 0), persisting 3 DAMAGE
-  ``BreakBarContribution`` rows — 3 distinct (actor, DAMAGE) pairs (3 base
-  units), each pair's effect_type the encounter's first occurrence (+3
-  novelty bonus) -> 6 raw depletion -> break bar 10 -> 4 (not asserted;
-  crucially still > 0, so the vulnerability window stays closed and round 2's
-  damage math is unaffected). Also two NPC attacks are resolved directly via
-  ``_resolve_npc_action`` (proven pattern — see
-  ``test_defense_sourcing.DefenseCheckSourcingTests``) against a fixed
-  ``defense_check_fn`` (``success_level=0`` -> ``DEFENSE_FULL_MULTIPLIER``
-  1.0, isolating ``opponent.damage_multiplier`` as the only variable): the
-  flat entry (``base_damage=12``) establishes the pre-enrage damage baseline
-  (``12``), and the ``conditions_applied`` entry (``base_damage=8``) proves
-  enemy-NPC condition application onto a PC (see the DoD-wording-discrepancy
-  note below). Each direct hit is measured as the health PC3 loses across that
-  one call (``_damage_taken_from``), never as ``100 - health``: ``resolve_round``
-  auto-selects the boss's own attack each round while its threat pool has
-  entries (rounds 1-3), and with no ``Meta.ordering`` on ``CombatParticipant``
-  the planner's default target is whichever participant the database returns
-  first. On Postgres that is not always PC1, so the boss's own round-1 hit can
-  land on PC3 (24 = 12 + 12, 20 = 12 + 8 on shard-8, #5005). The direct hit's
-  damage is what the baseline and enrage assertions are about; the boss's
-  auto-selected hits are not.
-- Round 2: PC1+PC2 upgrade to the learned combo (``bonus_damage=10``,
-  ``bypass_soak=True``); PC3 solo. Combo riders bypass soak entirely
-  (``2 x 10 = 20`` damage through); each PC's own technique is still soaked
-  to 0. Health 100 -> 80. All 3 PCs still register a DAMAGE row (as round 1);
-  the combo also persists its own COMBO row (1 more base unit), and (COMBO,
-  effect_type) is a first-ever pair this encounter (+1 novelty bonus) -> 4
-  base + 1 novelty + 10 ``bonus_damage`` = 15 raw depletion against
-  ``break_bar_current=4`` -> clamped to 0 -> ``vulnerability_rounds_remaining
-  = vulnerability_rounds = 2``. No phase transition yet (80% > phase 2's 70%
-  trigger), so this vulnerability write survives past round 2 untouched —
-  the DoD's "vulnerability window opens" beat is asserted right here.
-- Round 3: vulnerability decremented 2 -> 1 at the top of the round (still
-  active for this round's own actions) -> soak is fully bypassed
-  (``_effective_soak_for_opponent`` returns 0 when vulnerable) -> 3 PCs solo
-  now deal their full ``10`` raw damage each -> 30 through. Health 80 -> 50
-  (50%), crossing phase 2's ``health_trigger_percentage=0.70`` ->
-  ``check_and_advance_boss_phase`` transitions 1 -> 2 at the end of this same
-  round: reinforcements spawn (``reinforcement_count=2``) and the break bar
-  is re-stamped from phase 2's config (``threshold=1``) — which, per
-  ``_stamp_break_bar``, *always* resets ``vulnerability_rounds_remaining`` to
-  0 regardless of branch. That reset happens only after round 3's own damage
-  was already applied, so it doesn't retroactively undo anything asserted at
-  round 2.
-- Round 4: PC1+PC2 combo again (``2 x 10 = 20`` bypass-soak damage; PC3 solo
-  vs phase 2's ``soak_value=20`` -> 0). Health 50 -> 30 (30%), crossing phase
-  3's ``health_trigger_percentage=0.30`` -> transition 2 -> 3: enrage
-  (``damage_multiplier=2.50``) is stamped, and the break bar resets again
-  (phase 3's own ``threshold=1``). ``assess_break_bar`` also runs earlier in
-  this same round (phase 2's bar is unvulnerable entering round 4, since
-  round 3's phase transition reset ``vulnerability_rounds_remaining`` to 0)
-  and would break phase 2's 1-unit bar on its own — but that write is
-  immediately overwritten by the phase-3 transition's ``_stamp_break_bar``
-  call later the same round, so it's not separately observable.
-- Round 5: no combo — the DAMAGE feed alone (3 actors, none novel — all 3
-  effect_types were already established in round 1) chips phase 3's tiny bar
-  from 1 -> 0 (3 raw units, clamped) -> ``vulnerability_rounds_remaining =
-  2`` (a *second* window, opened in the final phase — nothing will transition
-  again to reset it, since phase 3 is the last authored phase). A second
-  direct ``_resolve_npc_action`` call with the same flat entry now applies
-  ``int(12 * 2.50) = 30`` damage — 2.5x the round-1 baseline of 12,
-  demonstrating the enrage delta via a real damage comparison, not just a
-  field read.
-- Round 6: vulnerability decremented 2 -> 1 (still active this round) -> 3
-  PCs solo-attack unsoaked (phase 3's ``soak_value=10`` is bypassed) ->
-  ``3 x 10 = 30`` damage through, exactly zeroing the boss's remaining 30
-  health -> ``OpponentStatus.DEFEATED``. Because the boss dies mid
-  action-resolution, ``assess_break_bar``/``_check_boss_transitions`` (which
-  both filter ``status=ACTIVE``) never run again for it that round, so
-  ``vulnerability_rounds_remaining`` is left exactly as the top-of-round
-  decrement set it: 1 (> 0) — proving the kill landed *inside* the
-  vulnerability window, not merely after a health check happened to cross 0.
+Break-bar depletion uses the #2642 diversity-weighted formula (``assess_break_bar``): 1 unit
+per distinct (actor, kind) pair this round, doubled to 2 for a (kind, effect_type) pair's
+first-ever occurrence in the encounter, plus a landed combo's flat ``bonus_damage``. A combo
+rider needs the attack to land (#5424), so every offense roll here is a Success.
 
-DoD-wording discrepancy (documented per the task instructions rather than
-forced into a wrong assertion): the issue's beat 5 says "condition applied to
-the boss (enemy-NPC condition application proof via
-``ThreatPoolEntry.conditions_applied``)". Reading the resolution path
-(``_resolve_npc_action_on_target`` in ``world/combat/services.py``) shows
-``conditions_applied`` conditions from an NPC's threat entry land on the *PC*
-target of that NPC's attack, never on the NPC/boss itself — there is no code
-path that lets a PC's incoming damage apply a threat-entry condition back
-onto the attacking boss. Task 1's own spec text is accurate here ("enemy-NPC
-condition application is provable via the resolution path"); only beat 5's
-"to the boss" phrasing is imprecise. This test proves the mechanism as it
-actually works: an NPC (boss) attack with ``conditions_applied`` lands that
-condition on the targeted PC.
+Enemy-NPC condition application: a boss attack with ``conditions_applied`` lands that
+condition on the targeted PC, never on the boss itself.
 """
 
 from __future__ import annotations
@@ -127,7 +31,7 @@ from world.combat.constants import OpponentStatus, OpponentTier
 from world.combat.factories import BossFightScenarioFactory
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import _resolve_npc_action, resolve_round, upgrade_action_to_combo
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
@@ -146,17 +50,19 @@ def _defense_check_fn(*args: object, **kwargs: object) -> MagicMock:
 class BossFightJourneyTest(TestCase):
     """3-PC party vs a factory-composed boss: the full break-bar/phase/enrage journey."""
 
+    BOSS_HEALTH = 1000
+
     @classmethod
     def setUpTestData(cls) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
         self.scenario = BossFightScenarioFactory.create(num_pcs=3)
         self.encounter = self.scenario.encounter
         self.opponent = self.scenario.opponent
+        self.opponent.health = self.opponent.max_health = self.BOSS_HEALTH
+        self.opponent.save(update_fields=["health", "max_health"])
         self.participants = self.scenario.participants
         self.techniques = self.scenario.techniques
         self.combo = self.scenario.combo
@@ -192,6 +98,11 @@ class BossFightJourneyTest(TestCase):
             upgrade_action_to_combo(actions[i], self.combo)
         return actions
 
+    def _set_boss_health(self, health: int) -> None:
+        self.opponent.refresh_from_db()
+        self.opponent.health = health
+        self.opponent.save(update_fields=["health"])
+
     def _damage_taken_from(self, entry: object, *, round_number: int) -> int:
         """Health PC3 loses to one direct NPC hit with ``entry``, fixed defense roll.
 
@@ -216,6 +127,26 @@ class BossFightJourneyTest(TestCase):
         vitals.refresh_from_db()
         return health_before - vitals.health
 
+    def _assert_enrage_scales_a_blow(self, *, round_number: int) -> None:
+        """The same blow at the same moment, once enraged and once with the multiplier lifted.
+
+        Armor wear from the earlier rounds can move the mitigation, so the round-1 baseline is
+        not the figure to compare with.
+        """
+        enraged_damage = self._damage_taken_from(
+            self.scenario.flat_entry, round_number=round_number
+        )
+        self.opponent.refresh_from_db()
+        self.opponent.damage_multiplier = Decimal("1.00")
+        self.opponent.save(update_fields=["damage_multiplier"])
+        plain_damage = self._damage_taken_from(self.scenario.flat_entry, round_number=round_number)
+        self.assertGreater(plain_damage, 0)
+        self.assertEqual(
+            enraged_damage,
+            int(plain_damage * Decimal("2.50")),
+            "an enraged hit is the same blow at 2.50x",
+        )
+
     def _resolve(self) -> object:
         return resolve_round(
             self.encounter,
@@ -223,22 +154,22 @@ class BossFightJourneyTest(TestCase):
         )
 
     def test_boss_fight_journey(self) -> None:
-        """Walk every DoD beat in order: mitigation -> break -> vuln -> phase 2 ->
+        """Walk every DoD beat in order: hit -> break -> vuln -> phase 2 ->
         phase 3 (enrage) -> re-break -> win inside the reopened vulnerability window.
         """
-        # --- Round 1: solo spam. Damage fully soaked while the guard is unbroken. ---
+        # --- Round 1: solo hits land and the boss is still in phase 1. ---
         self._declare_round(1)
         self._resolve()
 
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 100, "phase-1 soak should fully mitigate solo hits")
+        self.assertLess(self.opponent.health, self.BOSS_HEALTH, "solo hits land (no soak wall)")
         self.assertEqual(self.opponent.current_phase, 1)
 
         # Baseline enrage measurement (opponent.damage_multiplier is still 1.0):
         # a direct NPC attack via the flat threat entry, forced to a fixed
         # success_level=0 defense roll so only the enrage multiplier varies.
         baseline_damage = self._damage_taken_from(self.scenario.flat_entry, round_number=1)
-        self.assertEqual(baseline_damage, 12, "pre-enrage NPC hit should be flat base_damage")
+        self.assertGreater(baseline_damage, 0, "a pre-enrage NPC hit deals damage")
 
         # Enemy-NPC condition application: the boss's Venom Bite entry
         # (conditions_applied=[condition_template]) landing on a PC target.
@@ -256,21 +187,23 @@ class BossFightJourneyTest(TestCase):
         )
 
         # --- Round 2: combo lands. Break bar hits 0; vulnerability window opens. ---
+        health_before_combo = self.opponent.health
         self._declare_round(2, combo_pcs=(0, 1))
         self._resolve()
 
         self.opponent.refresh_from_db()
         self.assertEqual(self.opponent.break_bar_current, 0)
         self.assertGreater(self.opponent.vulnerability_rounds_remaining, 0)
-        self.assertEqual(self.opponent.health, 80)
+        self.assertLess(self.opponent.health, health_before_combo)
         self.assertEqual(self.opponent.current_phase, 1, "phase-2 trigger not yet crossed")
 
-        # --- Round 3: vulnerable — soak bypassed. Phase 2 transition: adds spawn. ---
+        # --- Round 3: the boss sits just above phase 2's 70% trigger, so any landed hit
+        # crosses it. Phase 2 transition: adds spawn. ---
+        self._set_boss_health(int(self.BOSS_HEALTH * 0.7) + 1)
         self._declare_round(3)
         self._resolve()
 
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 50)
         self.assertEqual(self.opponent.current_phase, 2)
         reinforcement_count = self.opponent.encounter.opponents.filter(
             tier=OpponentTier.MOOK,
@@ -278,26 +211,19 @@ class BossFightJourneyTest(TestCase):
         ).count()
         self.assertEqual(reinforcement_count, 2, "phase-2 transition should spawn its adds")
 
-        # --- Round 4: combo again crosses phase 3's trigger. Enrage stamped. ---
+        # --- Round 4: just above phase 3's 30% trigger, a combo crosses it. Enrage stamped. ---
+        self._set_boss_health(int(self.BOSS_HEALTH * 0.3) + 1)
         self._declare_round(4, combo_pcs=(0, 1))
         self._resolve()
 
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 30)
         self.assertEqual(self.opponent.current_phase, 3)
         self.assertEqual(self.opponent.damage_multiplier, Decimal("2.50"))
 
-        # Enrage proof via a real damage comparison against the round-1 baseline.
-        enraged_damage = self._damage_taken_from(self.scenario.flat_entry, round_number=4)
-        self.assertEqual(enraged_damage, 30, "enraged hit should be 2.50x the base_damage")
-        expected_enraged = int(self.scenario.flat_entry.base_damage * Decimal("2.50"))
-        self.assertEqual(enraged_damage, expected_enraged)
+        self._assert_enrage_scales_a_blow(round_number=4)
 
-        # Enemy-NPC condition application (round 1's Venom Bite hit PC1 — see the
-        # module docstring's DoD-wording-discrepancy note: conditions_applied
-        # flows NPC-attack -> PC target, never PC/boss-ward, so this proves the
-        # mechanism as it actually works rather than forcing the issue's literal
-        # "to the boss" phrasing).
+        # Enemy-NPC condition application (round 1's Venom Bite hit PC1): conditions_applied
+        # flows NPC-attack -> PC target, never PC/boss-ward.
         pc1_character = self.participants[0].character_sheet.character
         self.assertTrue(
             ConditionInstance.objects.filter(
@@ -318,11 +244,12 @@ class BossFightJourneyTest(TestCase):
         self.assertEqual(self.opponent.current_phase, 3, "no further phase to transition into")
 
         # --- Round 6: vulnerable again — the party finishes the boss off. ---
+        self._set_boss_health(1)
         self._declare_round(6)
         self._resolve()
 
         self.opponent.refresh_from_db()
-        self.assertEqual(self.opponent.health, 0)
+        self.assertLessEqual(self.opponent.health, 0)
         self.assertEqual(self.opponent.status, OpponentStatus.DEFEATED)
         self.assertGreater(
             self.opponent.vulnerability_rounds_remaining,

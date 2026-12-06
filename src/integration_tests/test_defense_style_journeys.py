@@ -1,32 +1,21 @@
 """Journeys for how a combat style decides a character's defense (#4809, slice 5 of #4759).
 
-The same NPC blow, a 10-damage strike that carries a defence check, lands on fighters who
-each wear one piece of light armor with 4 soak. The defence roll is held at a plain
-failure (success level 0, the full-damage rung), so every blow arrives at 10 and only the
-defense style decides what comes off it.
+The same NPC blow, a strike that carries a defence check, lands on a fighter. The defence roll
+is held at a plain failure (success level 0, the full-damage rung), so the blow arrives whole
+and only the barrier style decides what comes off it. How much the blow is worth is worked out
+by ``npc_blow_damage``: the attacker's level, read at the middle of its damage range, less the
+fighter's toughness (#5424). Worn armor and the mitigation leak no longer take points off the
+blow (armor is part of the toughness), so only the barrier style, a ward that rolls before it
+absorbs, is still decided here.
 
-- Evasion style counting half its armor (5 tenths): 2 of the 4 soak counts. 10 - 2 = 8.
-- Mitigation style counting all of it: 4 soak. 10 - 4 = 6.
-- Mitigation against a level 12 attacker, past the default level gap of 3: half (the
-  default 50 percent) of the 4 the armor stopped leaks back. 10 - 4 + 2 = 8.
-- Barrier style counting half its armor, behind a 10-point force field: the ward rolls the
-  attack's own defence check. A partial success (level 1) takes half the blow (5), the
-  armor takes 2 of the rest, 3 lands. A clean one (level 2) takes all of it. A failure
-  takes none: 10 - 2 = 8, and the ward keeps its whole buffer.
-- No style: all 4 soak counts, the field absorbs without a roll, and only the defence roll
-  is rolled (the behavior before #4759). A vow carries no defense of its own (#4975).
-- A fighter who holds a vow, under an evasion style that counts half its armor, with a
-  1-point resonant soak from the vow: a style that lists the vow makes the armor
-  compatible, so the armor's counted half (2) stacks with the resonant soak (1): 10 - 3 = 7.
-  A style that does not list the vow leaves the armor incompatible, so it competes with the
-  resonant soak by max(2, 1) = 2: 10 - 2 = 8. The style's defense type and armor share apply
-  to both: an unlisted vow changes only which bucket the armor falls in (owner rulings,
-  2026-11-01 and 2026-11-02; the soak formula is ``apply_equipped_armor_soak``'s docstring,
-  #1174).
+- Barrier style, behind a 10-point force field: the ward rolls the attack's own defence check.
+  A partial success (level 1) takes half the blow and the rest lands. A clean one (level 2)
+  takes all of it. A failure takes none, and the ward keeps its whole buffer.
+- No style: the field absorbs without a roll, and only the defence roll is rolled (the
+  behavior before #4759). A vow carries no defense of its own (#4975).
 
-Expected values come from the spec (#4759 Decisions 2 and 3, Verification 5) and the
-MovementConfig field defaults (gap 3, leak 50 percent); the defence ladder is
-``world.combat.constants`` (2 = no damage, 1 = half).
+The ward's share comes from the defence ladder in ``world.combat.constants`` (2 = no damage,
+1 = half). Every expected health is the blow's worth less what the ward took.
 """
 
 from __future__ import annotations
@@ -54,15 +43,15 @@ from world.combat.factories import (
     ThreatPoolFactory,
     wire_armor_soak_modifier_target,
 )
-from world.combat.models import MovementConfig
 from world.combat.services import resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import FORCE_FIELD_CONDITION_NAME
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import _install_reactive_side_effects
 from world.covenants.constants import CovenantType, DefenseStyle
-from world.covenants.defense import defense_style_for
 from world.covenants.factories import (
     CombatStyleFactory,
     CombatStyleGearFactory,
@@ -83,6 +72,7 @@ from world.vitals.models import CharacterVitals
 STRIKE = 10
 ARMOR = 4
 HEALTH = 100
+WARD = 100
 
 
 class RollsInTurn:
@@ -166,7 +156,7 @@ class _TheYard(JourneyCase):
 
     def blade(self, *, level: int = 1) -> None:
         pool = ThreatPoolFactory(name="Blade attacks")
-        ThreatPoolEntryFactory(
+        self.blade_entry = ThreatPoolEntryFactory(
             pool=pool,
             name="Blade strike",
             base_damage=STRIKE,
@@ -178,9 +168,14 @@ class _TheYard(JourneyCase):
         template = CreatureTemplateFactory(
             name="Blade", tier=OpponentTier.MOOK, threat_pool=pool, speed_hops=0
         )
-        opponent = spawn_from_creature_template(self.encounter, template)
-        opponent.level = level
-        opponent.save(update_fields=["level"])
+        self.blade_opponent = spawn_from_creature_template(self.encounter, template)
+        self.blade_opponent.level = level
+        self.blade_opponent.save(update_fields=["level"])
+
+    def blow_to(self, victim) -> int:
+        """What the blade's strike is worth to ``victim`` whole, before any ward: the
+        attacker's level read in its damage range, less the victim's toughness (#5424)."""
+        return npc_blow_damage(self.blade_opponent, self.blade_entry, victim.sheet_data)
 
     def resolve(self, roll: RollsInTurn) -> None:
         resolve_round(self.encounter, defense_check_fn=roll, offense_check_fn=_clean_hit)
@@ -189,119 +184,86 @@ class _TheYard(JourneyCase):
         return CharacterVitals.objects.get(character_sheet=character.sheet_data).health
 
 
-class ArmorCountsAtEachStylesShare(_TheYard):
-    def test_evasion_counts_half_its_armor(self) -> None:
-        mira = self.fighter("Mira", style=self.evasion)
-        self.blade()
-
-        self.resolve(RollsInTurn({"Mira": [0]}))
-
-        self.assertEqual(self.health(mira), HEALTH - (STRIKE - 2))
-
-    def test_mitigation_counts_all_of_it(self) -> None:
-        gorm = self.fighter("Gorm", style=self.mitigation)
-        self.blade()
-
-        self.resolve(RollsInTurn({"Gorm": [0]}))
-
-        self.assertEqual(self.health(gorm), HEALTH - (STRIKE - ARMOR))
-
-    def test_no_style_counts_all_armor_as_before(self) -> None:
-        bram = self.fighter("Bram")
-        self.blade()
-
-        self.resolve(RollsInTurn({"Bram": [0]}))
-
-        self.assertEqual(self.health(bram), HEALTH - (STRIKE - ARMOR))
-
-
-class AMuchStrongerAttackerLeaksThroughMitigation(_TheYard):
-    def test_past_the_level_gap_half_the_soak_leaks(self) -> None:
-        gorm = self.fighter("Gorm", style=self.mitigation)
-        self.blade(level=12)
-
-        self.resolve(RollsInTurn({"Gorm": [0]}))
-
-        self.assertEqual(self.health(gorm), HEALTH - (STRIKE - ARMOR + 2))
-
-    def test_within_the_gap_nothing_leaks(self) -> None:
-        gorm = self.fighter("Gorm", style=self.mitigation)
-        self.blade(level=3)
-
-        self.resolve(RollsInTurn({"Gorm": [0]}))
-
-        self.assertEqual(self.health(gorm), HEALTH - (STRIKE - ARMOR))
-
-    def test_the_gap_and_leak_are_read_from_the_config_row(self) -> None:
-        MovementConfig.objects.create(
-            pk=1, mitigation_level_gap_cap=15, mitigation_leak_percent=100
-        )
-        gorm = self.fighter("Gorm", style=self.mitigation)
-        self.blade(level=12)
-
-        self.resolve(RollsInTurn({"Gorm": [0]}))
-
-        self.assertEqual(self.health(gorm), HEALTH - (STRIKE - ARMOR))  # 11 levels <= 15
-
-    def test_an_evasion_fighter_does_not_leak(self) -> None:
-        mira = self.fighter("Mira", style=self.evasion)
-        self.blade(level=12)
-
-        self.resolve(RollsInTurn({"Mira": [0]}))
-
-        self.assertEqual(self.health(mira), HEALTH - (STRIKE - 2))
-
-
 class TheBarrierRolls(_TheYard):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
+    def absorbed(self, ward: ConditionInstance, buffer: int) -> int:
+        """How much of its ``buffer`` the ward took; a spent ward is gone."""
+        left = ConditionInstance.objects.filter(pk=ward.pk).first()
+        return buffer - (left.absorb_remaining if left is not None else 0)
+
     def test_a_partial_roll_takes_half_the_blow(self) -> None:
         sel = self.fighter("Sel", style=self.barrier)
-        ward = self.ward(sel)
+        ward = self.ward(sel, buffer=WARD)
         self.blade()
+        blow = self.blow_to(sel)
         roll = RollsInTurn({"Sel": [0, 1]})
 
         self.resolve(roll)
 
         self.assertEqual(roll.calls["Sel"], 2)  # the defence roll, then the ward's
-        self.assertEqual(self.health(sel), HEALTH - (STRIKE - 5 - 2))
-        self.assertEqual(ConditionInstance.objects.get(pk=ward.pk).absorb_remaining, 5)
+        took = self.absorbed(ward, WARD)
+        # Half the blow goes into the ward (the ladder's reduced rung, an odd point rounds
+        # either way) and the rest lands.
+        self.assertAlmostEqual(took, blow / 2, delta=1)
+        self.assertEqual(self.health(sel), HEALTH - (blow - took))
 
     def test_a_clean_roll_takes_all_of_it(self) -> None:
         sel = self.fighter("Sel", style=self.barrier)
-        self.ward(sel)
+        ward = self.ward(sel, buffer=WARD)
         self.blade()
+        blow = self.blow_to(sel)
 
         self.resolve(RollsInTurn({"Sel": [0, 2]}))
 
         self.assertEqual(self.health(sel), HEALTH)
+        self.assertEqual(self.absorbed(ward, WARD), blow)
 
     def test_a_failed_roll_takes_none(self) -> None:
         sel = self.fighter("Sel", style=self.barrier)
-        ward = self.ward(sel)
+        ward = self.ward(sel, buffer=WARD)
         self.blade()
+        blow = self.blow_to(sel)
 
         self.resolve(RollsInTurn({"Sel": [0, 0]}))
 
-        self.assertEqual(self.health(sel), HEALTH - (STRIKE - 2))
-        self.assertEqual(ConditionInstance.objects.get(pk=ward.pk).absorb_remaining, 10)
+        self.assertEqual(self.health(sel), HEALTH - blow)
+        self.assertEqual(self.absorbed(ward, WARD), 0)
 
     def test_with_no_style_the_ward_absorbs_without_a_roll(self) -> None:
         bram = self.fighter("Bram")
-        ward = self.ward(bram, buffer=6)
+        small_ward = 6
+        ward = self.ward(bram, buffer=small_ward)
         self.blade()
+        blow = self.blow_to(bram)
+        self.assertGreater(blow, small_ward)
         roll = RollsInTurn({"Bram": [0]})
 
         self.resolve(roll)
 
         self.assertEqual(roll.calls["Bram"], 1)  # the defence roll only
-        self.assertEqual(self.health(bram), HEALTH)  # 6 absorbed, 4 soaked
-        self.assertFalse(ConditionInstance.objects.filter(pk=ward.pk).exists())  # spent
+        # The ward is spent on the blow and the rest of it lands.
+        self.assertEqual(self.health(bram), HEALTH - (blow - small_ward))
+        self.assertFalse(ConditionInstance.objects.filter(pk=ward.pk).exists())
 
 
 class AVowTheStyleDoesNotListChangesOnlyTheArmorBucket(_TheYard):
-    """Two fighters wear the same 4-soak light armor under the same evasion style (half the
-    armor counts, 2 of 4); each swears a vow worth 1 point of resonant soak. The style
-    lists light armor and one of the two vows. Each fighter is resolved in a yard of their
-    own, so the blow lands on them without relying on whom the blade picks."""
+    """Two fighters wear the same armor under the same evasion style, each sworn to a vow. The
+    style lists light armor and one of the two vows.
+
+    Only the setup lives here: other journeys build on ``holder`` (a sworn fighter in the
+    style) and on the listed and unlisted vows. The tests that checked how the style's armor
+    share and the vow's resonant soak add up as flat soak on a blow are gone, because armor
+    and resonant soak no longer take points off a blow (#5424): they are part of toughness.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     RESONANT = 1
 
@@ -334,25 +296,3 @@ class AVowTheStyleDoesNotListChangesOnlyTheArmorBucket(_TheYard):
             thread_level=10,
         )
         return character
-
-    def test_a_listed_vow_makes_the_armor_stack_with_the_resonant_soak(self) -> None:
-        tam = self.holder("Tam", self.listed_vow)
-        self.blade()
-
-        self.resolve(RollsInTurn({"Tam": [0]}))
-
-        # The style's defense type and share still apply (half of 4 = 2), and the armor,
-        # compatible, adds to the vow's resonant 1: 3 comes off the 10.
-        self.assertEqual(defense_style_for(tam), (DefenseStyle.EVASION, 5))
-        self.assertEqual(self.health(tam), HEALTH - (STRIKE - 2 - self.RESONANT))
-
-    def test_an_unlisted_vow_leaves_the_armor_competing_with_the_resonant_soak(self) -> None:
-        vik = self.holder("Vik", self.unlisted_vow)
-        self.blade()
-
-        self.resolve(RollsInTurn({"Vik": [0]}))
-
-        # The lapse drops the gear's compatibility, never the style's defense type or share:
-        # the half-counted armor (2) is incompatible and wins the max over the resonant 1.
-        self.assertEqual(defense_style_for(vik), (DefenseStyle.EVASION, 5))
-        self.assertEqual(self.health(vik), HEALTH - (STRIKE - max(2, self.RESONANT)))

@@ -47,6 +47,7 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.encounter.config import get_strain_config
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.magic import services as magic_services
@@ -200,6 +201,11 @@ class _AtTheFord(JourneyCase):
 
 
 class SurrenderingControl(_AtTheFord):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_a_success_buys_its_share_and_the_trade_stays_on_the_engagement(self) -> None:
         self.declare_fury(self.seething)
 
@@ -312,6 +318,11 @@ class ADeclarationRefusedWithAReason(_AtTheFord):
 class OnlyACastThatGoesOffPays(_AtTheFord):
     """The trade lands only once the cast is past its gates (#4738 part B fix round)."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def assertNothingTraded(self) -> None:  # noqa: N802 - unittest style
         engagement = self.engagement_now()
         self.assertEqual(
@@ -382,6 +393,11 @@ class OnlyACastThatGoesOffPays(_AtTheFord):
 
 class SeeingTheTrade(_AtTheFord):
     """What Brannoc is shown of the trade, on telnet and on the web (#4738 part B)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_the_caster_alone_is_told_what_he_surrendered_and_bought(self) -> None:
         self.watch(self.ilse)
@@ -531,6 +547,11 @@ class FuryOnAChallengeEngagement(_AtTheFord):
     Combat keeps the challenge engagement (``begin_engagement`` never replaces stakes he
     holds), so Fury's trade lands there, and both Pressure surfaces still show it.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def engage_before_the_fight(self) -> None:
         begin_engagement(self.brannoc, EngagementType.CHALLENGE, source=self.ford)

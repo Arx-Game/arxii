@@ -9,7 +9,9 @@ once-only grace keeps Cassian on his feet through one knockout.
 Every expected number below is an authored value on a row built in ``setUp`` or in the test,
 not something read back from the code under test:
 
-- The brute has 50 health and no soak. Its one threat entry swings for 12 at its highest threat.
+- The brute has 50 health and no soak. Its one threat entry swings at its highest threat. What
+  the swing is worth to each player is ``npc_blow_damage`` (the brute's level in its damage
+  range, less the player's toughness), read before the round it lands in (#5424).
 - Cassian has 20 threat with the brute and Brenna none, so unprovoked the brute hits Cassian.
 - Both players have 100 health. Brenna has 20 of 30 anima.
 - Defence rolls are fixed at success level 0, which takes a swing at full strength. Brenna's
@@ -30,8 +32,9 @@ not something read back from the code under test:
   standoff grade view call; other previews use their own paths) counts the +3 and spends
   nothing.
 - "Stay Standing" (once only, stops a knockout) sits on Cassian at 15 of 100 health while the
-  brute swings for 2: 13 of 100 is inside the knockout band, the knockout roll is forced to
-  fail, and the knockout pool's only result for that failure is Unconscious.
+  brute swings: Cassian starts at the health that one swing takes to 13 of 100, which is inside
+  the knockout band, the knockout roll is forced to fail, and the knockout pool's only result
+  for that failure is Unconscious.
 """
 
 from __future__ import annotations
@@ -78,6 +81,8 @@ from world.combat.factories import (
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.models import CombatOpponentAction
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
@@ -122,15 +127,13 @@ if TYPE_CHECKING:
 
 PC_HEALTH = 100
 BRUTE_HEALTH = 50
-BRUTE_SWING = 12
 CASSIAN_THREAT = 20
 BRENNA_ANIMA = 20
 OFFENSE_SUCCESS = 2
 THORN_DAMAGE = 5
 THORN_COST = 2
 BLESSING = 3
-GRACE_HEALTH = 15
-GRACE_SWING = 2
+GRACE_BAND_HEALTH = 13  # inside the knockout band of 100 health
 GUARD_FATIGUE = 1  # interpose base 3 x very low effort 0.1, floored at 1
 SECOND_GUARD_FATIGUE = 3  # the first guard's 1, x (1 + reaction step 2 x 1) (#4810)
 
@@ -176,7 +179,6 @@ class _TheYard(JourneyCase):
         pool = ThreatPoolFactory()
         self.swing = ThreatPoolEntryFactory(
             pool=pool,
-            base_damage=BRUTE_SWING,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
         )
@@ -264,6 +266,10 @@ class _TheYard(JourneyCase):
 
     # -- reading the world ----------------------------------------------------
 
+    def _blow(self, player: ObjectDB) -> int:
+        """What the brute's swing is worth to ``player`` this round, before any defence."""
+        return npc_blow_damage(self.brute, self.swing, player.sheet_data)
+
     def _health(self, player: ObjectDB) -> int:
         return CharacterVitals.objects.get(character_sheet=player.sheet_data).health
 
@@ -284,27 +290,34 @@ class _TheYard(JourneyCase):
 class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
     """A challenge, a thorn ward, a blessing and a grace, each through the combat round."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     # -- a challenge ----------------------------------------------------------
 
     def test_a_challenge_turns_the_brute_onto_brenna_next_round(self) -> None:
+        first_blow = self._blow(self.cassian)
         self._brenna_declares(self.challenge)
         self._round()
 
         # The brute chose before the challenge landed, so this round it still hits Cassian.
         self.assertEqual(self._swing_targets(round_number=1), [self.cassian_seat])
-        self.assertEqual(self._health(self.cassian), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self._health(self.cassian), PC_HEALTH - first_blow)
         called = ConditionInstance.objects.get(
             target=self.brute.objectdb, condition=self.called_out
         )
         self.assertEqual(called.source_character, self.brenna)
 
         self._next_round()
+        second_blow = self._blow(self.brenna)
         self._brenna_declares(self.plain)
         self._round()
 
         self.assertEqual(self._swing_targets(round_number=2), [self.brenna_seat])
-        self.assertEqual(self._health(self.brenna), PC_HEALTH - BRUTE_SWING)
-        self.assertEqual(self._health(self.cassian), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self._health(self.brenna), PC_HEALTH - second_blow)
+        self.assertEqual(self._health(self.cassian), PC_HEALTH - first_blow)
 
     # -- a thorn ward ---------------------------------------------------------
 
@@ -317,11 +330,12 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
             reactive_anima_cost=THORN_COST,
         )
         apply_condition(self.cassian, thorn_ward, source_character=self.brenna)
+        first_blow = self._blow(self.cassian)
 
         self._round()
 
         self.assertEqual(self._swing_targets(round_number=1), [self.cassian_seat])
-        self.assertEqual(self._health(self.cassian), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self._health(self.cassian), PC_HEALTH - first_blow)
         self.brute.refresh_from_db()
         self.assertEqual(self.brute.health, BRUTE_HEALTH - THORN_DAMAGE)
         self.assertEqual(self._anima(self.brenna), BRENNA_ANIMA - THORN_COST)
@@ -333,10 +347,11 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
         self.assertTrue(self._has(self.cassian, thorn_ward))
 
         self._next_round()
+        second_blow = self._blow(self.brenna)
         self._round()
 
         self.assertEqual(self._swing_targets(round_number=2), [self.brenna_seat])
-        self.assertEqual(self._health(self.brenna), PC_HEALTH - BRUTE_SWING)
+        self.assertEqual(self._health(self.brenna), PC_HEALTH - second_blow)
 
     def test_a_once_only_thorn_ward_answers_only_the_first_of_two_hits(self) -> None:
         self.brute.actions_per_round = 2
@@ -349,11 +364,12 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
             reactive_anima_cost=THORN_COST,
         )
         apply_condition(self.cassian, thorn_oath, source_character=self.brenna)
+        blow = self._blow(self.cassian)
 
         self._round()
 
         # Both blows land on Cassian, but only the first is answered, and the oath is spent.
-        self.assertEqual(self._health(self.cassian), PC_HEALTH - 2 * BRUTE_SWING)
+        self.assertEqual(self._health(self.cassian), PC_HEALTH - 2 * blow)
         self.brute.refresh_from_db()
         self.assertEqual(self.brute.health, BRUTE_HEALTH - THORN_DAMAGE)
         self.assertEqual(self._anima(self.brenna), BRENNA_ANIMA - THORN_COST)
@@ -425,11 +441,11 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
 
     @override_settings(SEED_SAMPLE_CONTENT=True)  # the Endurance check type gates on #2698
     def test_stay_standing_stops_one_knockout(self) -> None:
+        blow = self._blow(self.cassian)
+        # One swing takes Cassian to 13 of 100, inside the knockout band.
         vitals = CharacterVitals.objects.get(character_sheet=self.cassian.sheet_data)
-        vitals.health = GRACE_HEALTH
+        vitals.health = GRACE_BAND_HEALTH + blow
         vitals.save(update_fields=["health"])
-        self.swing.base_damage = GRACE_SWING
-        self.swing.save(update_fields=["base_damage"])
         unconscious = UnconsciousConditionFactory()
         failure = self._knockout_pool_of(unconscious)
         stay_standing = ConditionTemplateFactory(
@@ -442,7 +458,7 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
         with force_check_outcome(failure):
             self._round()
 
-        self.assertEqual(self._health(self.cassian), GRACE_HEALTH - GRACE_SWING)
+        self.assertEqual(self._health(self.cassian), GRACE_BAND_HEALTH)
         self.assertFalse(self._has(self.cassian, unconscious))
         self.assertFalse(self._has(self.cassian, stay_standing))
 
@@ -450,7 +466,7 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
         with force_check_outcome(failure):
             self._round()
 
-        self.assertEqual(self._health(self.cassian), GRACE_HEALTH - 2 * GRACE_SWING)
+        self.assertEqual(self._health(self.cassian), GRACE_BAND_HEALTH - blow)
         self.assertTrue(self._has(self.cassian, unconscious))
 
     def _knockout_pool_of(self, unconscious: ConditionTemplate) -> CheckOutcome:
@@ -534,6 +550,11 @@ class _TheGuardedYard(_TheYard):
 
 class BrennaStandsGuard(_TheGuardedYard):
     """Brenna's standing guard over Cassian: she steps into the brute's swing without declaring."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_brenna_guards_cassian_and_still_takes_her_turn(self) -> None:
         self._brenna_declares(self.plain)

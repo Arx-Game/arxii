@@ -43,6 +43,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import add_participant
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.thumbnail_services import BUILTIN_FACE_PLACEHOLDER_URL
 from world.roster.factories import MediaFactory
 from world.scenes.constants import PersonaType, RoundStatus
@@ -238,6 +239,11 @@ class AMaskedFighterIsListedUnderTheMask(_AdaWatchesTheCauseway):
 
 
 class ABrokenWallClosesOnTime(_AdaWatchesTheCauseway):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_window_shuts_after_its_last_round(self) -> None:
         wolf = self.creature("Grey Wolf", at=self.tower)
         wolf.vulnerability_rounds_remaining = 1

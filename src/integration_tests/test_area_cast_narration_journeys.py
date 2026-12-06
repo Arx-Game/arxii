@@ -1,13 +1,14 @@
 """Journeys for an area cast's combat narration (#4842).
 
 Hobb is a fighter in the Yard. He sweeps the room with an AREA technique of one Fire profile
-of 6 (no intensity or extra-level scaling) and every check in the round is forced to Success,
-so a profile deals exactly its 6 less the opponent's soak. The Hound has no soak, the Wyrm
-soak 2 and the Drake soak 6, so the sweep costs them 6, 4 and 0.
+and every check in the round is forced to Success, the impact roll included, so the same hit
+always deals the same damage. The Hound is a mook, the Wyrm an elite and the Drake a boss,
+and a tougher opponent takes less of the same hit, so the sweep costs the three of them
+different amounts. How much each lost is read back from its health.
 
-Expected values come from the spec, not from running the code: the round's narration names
-each opponent the sweep hurt with its own figure, the focused target first, and leaves out
-the one that took nothing. A single-target strike keeps the one-figure line.
+Expected results come from the spec, not from running the code: the round's narration names
+each opponent the sweep hurt with the damage it took, the focused target first. A single-target
+strike keeps the one-figure line.
 """
 
 from __future__ import annotations
@@ -22,9 +23,9 @@ from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
-from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_succeeds
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
-from world.combat.constants import ActionCategory, ParticipantStatus
+from world.checks.test_helpers import force_every_check_outcome
+from world.combat.constants import ActionCategory, OpponentTier, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentActionFactory,
@@ -32,9 +33,11 @@ from world.combat.factories import (
     CombatParticipantFactory,
     ThreatPoolEntryFactory,
 )
-from world.combat.models import CombatRoundAction
-from world.combat.services import resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory, DamageTypeFactory
+from world.combat.models import CombatOpponent, CombatRoundAction
+from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
+from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -49,18 +52,21 @@ from world.magic.models import Technique
 from world.scenes.constants import InteractionMode, RoundStatus
 from world.scenes.models import Interaction
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 
 class AreaCastNarration(JourneyCase):
     """Hobb in the Yard, sweeping three opponents with an area technique."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
         self.yard = self.make_room("The Yard")
         self.hobb = self.make_player("Hobb", room=self.yard)
         self.sheet = self.hobb.sheet_data
@@ -77,19 +83,23 @@ class AreaCastNarration(JourneyCase):
         CombatParticipantFactory(
             encounter=self.encounter, character_sheet=self.sheet, status=ParticipantStatus.ACTIVE
         )
-        self.hound = self.opponent("Hound", soak=0)
-        self.wyrm = self.opponent("Wyrm", soak=2)
-        self.drake = self.opponent("Drake", soak=6)
+        self.hound = self.opponent("Hound")
+        self.wyrm = self.opponent("Wyrm", tier=OpponentTier.ELITE)
+        self.drake = self.opponent("Drake", tier=OpponentTier.BOSS)
 
-    def opponent(self, name: str, *, soak: int, health: int = 200):
+    def opponent(self, name: str, *, tier: str = OpponentTier.MOOK, health: int = 200):
         return CombatOpponentFactory(
-            encounter=self.encounter, name=name, health=health, max_health=200, soak_value=soak
+            encounter=self.encounter, name=name, health=health, max_health=200, tier=tier
         )
 
-    def technique(self, target_type: str, *, style=None) -> Technique:
-        """A Fire technique of 6 damage with the given reach (and casting style, if any)."""
+    def lost(self, opponent: CombatOpponent, started_with: int = 200) -> int:
+        """What ``opponent`` lost, read from its health (a defeated one keeps what it had)."""
+        return started_with - CombatOpponent.objects.get(pk=opponent.pk).health
+
+    def technique(self, target_type: str, *, style=None, gift_name: str = "Ember") -> Technique:
+        """A Physical technique with the given reach (and casting style, if any)."""
         technique = TechniqueFactory(
-            gift=GiftFactory(name="Ember", style=style),
+            gift=GiftFactory(name=gift_name, style=style),
             name="Sweep",
             target_type=target_type,
             anima_cost=1,
@@ -101,7 +111,6 @@ class AreaCastNarration(JourneyCase):
         TechniqueDamageProfileFactory(
             technique=technique,
             base_damage=6,
-            # Physical, the type the opponents' soak stands against (#5026).
             damage_type=None,
             damage_intensity_multiplier=Decimal(0),
             damage_per_extra_sl=0,
@@ -122,7 +131,7 @@ class AreaCastNarration(JourneyCase):
             {"effort_level": EffortLevel.MEDIUM, "focused_opponent_target_id": focused.pk},
         )
         self.assertTrue(declared.deferred, declared)
-        with every_check_succeeds():
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
             resolve_round(self.encounter)
 
     def cast_at(self, technique: Technique, focused) -> str:
@@ -130,78 +139,94 @@ class AreaCastNarration(JourneyCase):
         self.declare_and_resolve(technique, focused)
         return (
             Interaction.objects.filter(mode=InteractionMode.OUTCOME, content__contains="Sweep")
-            .get()
+            .order_by("-pk")
+            .first()
             .content
         )
 
     def test_an_area_sweep_names_each_hurt_opponent_with_its_own_damage(self) -> None:
-        # Hobb focuses the Wyrm. The Wyrm takes 6 - 2 = 4, the Hound 6 and the Drake
-        # 6 - 6 = 0, so the room reads, the focused Wyrm first and the unhurt Drake left out:
-        #   "Hobb’s Sweep strikes Wyrm for 4 damage and Hound for 6 damage."
+        # Hobb focuses the Wyrm, so the room reads the focused Wyrm first, then the others.
         line = self.cast_at(self.technique(ActionTargetType.AREA), self.wyrm)
 
-        self.assertEqual(line, "Hobb’s Sweep strikes Wyrm for 4 damage and Hound for 6 damage.")
+        wyrm, hound, drake = (self.lost(o) for o in (self.wyrm, self.hound, self.drake))
+        self.assertEqual(
+            line,
+            f"Hobb’s Sweep strikes Wyrm for {wyrm} damage, Hound for {hound} damage "
+            f"and Drake for {drake} damage.",
+        )
+        self.assertGreater(min(wyrm, hound, drake), 0, "a landed hit always hurts")
 
     def test_a_single_target_strike_keeps_the_one_figure_line(self) -> None:
-        # Only the Hound is struck, for 6:
-        #   "Hobb’s Sweep strikes Hound for 6 damage."
         line = self.cast_at(self.technique(ActionTargetType.SINGLE), self.hound)
 
-        self.assertEqual(line, "Hobb’s Sweep strikes Hound for 6 damage.")
+        hound = self.lost(self.hound)
+        self.assertGreater(hound, 0)
+        self.assertEqual(line, f"Hobb’s Sweep strikes Hound for {hound} damage.")
+        self.assertEqual(self.lost(self.wyrm), 0, "the others were not struck")
+
+    def mook_hit(self) -> int:
+        """What one hit of the sweep's damage costs a mook: a single-target cast at the Hound,
+        read from its health. The next round is opened and the Hound left standing."""
+        before = self.lost(self.hound)
+        self.cast_at(self.technique(ActionTargetType.SINGLE, gift_name="Ash"), self.hound)
+        begin_declaration_phase(self.encounter)
+        return self.lost(self.hound) - before
 
     def test_an_area_hit_that_defeats_one_opponent_names_it(self) -> None:
-        # The Wyrm has 3 health left, so its 4 damage drops it; the Hound (200 health) takes
-        # its 6 and stands. The tail names who fell, not "them":
-        #   "Hobb’s Sweep strikes Wyrm for 4 damage and Hound for 6 damage, defeating Wyrm."
-        wyrm = self.opponent("Marsh Wyrm", soak=2, health=3)
+        # The Marsh Wyrm has 1 health left, so any landed hit drops it; the Hound (200 health)
+        # takes the same hit and stands. The tail names who fell, not "them".
+        hit = self.mook_hit()
+        self.assertGreater(hit, 0)
         self.wyrm.delete()
+        self.drake.delete()
+        wyrm = self.opponent("Marsh Wyrm", health=1)
 
         line = self.cast_at(self.technique(ActionTargetType.AREA), wyrm)
 
         self.assertEqual(
             line,
-            "Hobb’s Sweep strikes Marsh Wyrm for 4 damage and Hound for 6 damage, "
+            f"Hobb’s Sweep strikes Marsh Wyrm for {hit} damage and Hound for {hit} damage, "
             "defeating Marsh Wyrm.",
         )
 
     def test_an_area_hit_that_defeats_two_opponents_names_both(self) -> None:
-        # The Wyrm has 3 health and takes 4; the Hound has 5 and takes 6. Both fall, the
-        # focused Wyrm first:
-        #   "Hobb’s Sweep strikes Marsh Wyrm for 4 damage and Pack Hound for 6 damage,
-        #    defeating Marsh Wyrm and Pack Hound."
-        wyrm = self.opponent("Marsh Wyrm", soak=2, health=3)
-        self.opponent("Pack Hound", soak=0, health=5)
-        self.wyrm.delete()
-        self.hound.delete()
+        # The Marsh Wyrm and the Pack Hound have 1 health each, so both fall, the focused Wyrm
+        # first.
+        hit = self.mook_hit()
+        wyrm = self.opponent("Marsh Wyrm", health=1)
+        self.opponent("Pack Hound", health=1)
+        for standing in (self.wyrm, self.hound, self.drake):
+            standing.delete()
 
         line = self.cast_at(self.technique(ActionTargetType.AREA), wyrm)
 
         self.assertEqual(
             line,
-            "Hobb’s Sweep strikes Marsh Wyrm for 4 damage and Pack Hound for 6 damage, "
+            f"Hobb’s Sweep strikes Marsh Wyrm for {hit} damage and Pack Hound for {hit} damage, "
             "defeating Marsh Wyrm and Pack Hound.",
         )
 
     def test_a_single_target_defeat_still_says_them(self) -> None:
-        # Only the Hound is struck, and its 5 health does not survive the 6:
-        #   "Hobb’s Sweep strikes Pack Hound for 6 damage, defeating them."
-        hound = self.opponent("Pack Hound", soak=0, health=5)
+        # Only the Pack Hound is struck, and its 1 health does not survive.
+        hit = self.mook_hit()
+        hound = self.opponent("Pack Hound", health=1)
 
         line = self.cast_at(self.technique(ActionTargetType.SINGLE), hound)
 
-        self.assertEqual(line, "Hobb’s Sweep strikes Pack Hound for 6 damage, defeating them.")
+        self.assertEqual(line, f"Hobb’s Sweep strikes Pack Hound for {hit} damage, defeating them.")
 
     def test_a_concealed_area_cast_splits_the_same_way(self) -> None:
         # Hobb's gift has a concealing style and Mira is in the Yard; with no detection check
         # authored nobody can name the caster, so Mira reads the effect with no caster in it,
-        # split the same way, the focused Wyrm first:
-        #   "Wyrm is struck for 4 damage and Hound for 6 damage."
-        # while Hobb himself still reads the attributed line.
+        # split the same way, the focused Wyrm first, while Hobb himself still reads the
+        # attributed line.
         self.make_player("Mira", room=self.yard)
         style = TechniqueStyleFactory(name="Veiled", cast_concealment=3)
 
         self.declare_and_resolve(self.technique(ActionTargetType.AREA, style=style), self.wyrm)
 
+        wyrm, hound, drake = (self.lost(o) for o in (self.wyrm, self.hound, self.drake))
+        figures = f"{hound} damage and Drake for {drake} damage."
         lines = sorted(
             Interaction.objects.filter(mode=InteractionMode.OUTCOME).values_list(
                 "content", flat=True
@@ -209,10 +234,12 @@ class AreaCastNarration(JourneyCase):
         )
         self.assertEqual(
             lines,
-            [
-                "Hobb’s Sweep strikes Wyrm for 4 damage and Hound for 6 damage.",
-                "Wyrm is struck for 4 damage and Hound for 6 damage.",
-            ],
+            sorted(
+                [
+                    f"Hobb’s Sweep strikes Wyrm for {wyrm} damage, Hound for {figures}",
+                    f"Wyrm is struck for {wyrm} damage, Hound for {figures}",
+                ]
+            ),
         )
 
     def opponent_name_queries(self, technique: Technique, focused) -> int:
@@ -238,13 +265,12 @@ class AreaCastNarration(JourneyCase):
         self.encounter.status = RoundStatus.COMPLETED
         self.encounter.save()
         self.encounter = solo_encounter
-        only = self.opponent("Lone Hound", soak=0)
+        only = self.opponent("Lone Hound")
         self.assertEqual(self.opponent_name_queries(area, only), 0)
 
     def test_an_npc_attack_keeps_the_one_figure_line(self) -> None:
-        # The Hound mauls Hobb for a flat 7 (no soak on Hobb); an opponent's attack on a
-        # participant is never split, so the room reads the single-figure line:
-        #   "Hound’s Maul strikes Hobb for 7 damage."
+        # The Hound mauls Hobb; an opponent's attack on a participant is never split, so the
+        # room reads the single-figure line, with the damage Hobb lost.
         entry = ThreatPoolEntryFactory(name="Maul", base_damage=7)
         action = CombatOpponentActionFactory(
             opponent=self.hound, round_number=1, threat_entry=entry
@@ -254,13 +280,17 @@ class AreaCastNarration(JourneyCase):
         CombatRoundAction.objects.create(
             participant=participant, round_number=1, focused_action=None, focused_category=None
         )
+        blow = npc_blow_damage(self.hound, entry, self.sheet)
 
-        with every_check_succeeds():
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
             resolve_round(self.encounter)
 
+        lost = 100 - CharacterVitals.objects.get(character_sheet=self.sheet).health
         line = (
             Interaction.objects.filter(mode=InteractionMode.OUTCOME, content__contains="Maul")
             .get()
             .content
         )
-        self.assertEqual(line, "Hound’s Maul strikes Hobb for 7 damage.")
+        self.assertGreater(lost, 0)
+        self.assertEqual(lost, blow, "the blow, less Hobb's toughness, as the opponent deals it")
+        self.assertEqual(line, f"Hound’s Maul strikes Hobb for {lost} damage.")

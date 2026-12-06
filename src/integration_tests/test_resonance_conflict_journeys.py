@@ -47,6 +47,7 @@ from world.combat.factories import (
 )
 from world.combat.models import ClashContribution
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -404,6 +405,11 @@ class _DriftingInCombat(_AShifter):
 class ACombatCastRollsFocusOnce(_DriftingInCombat):
     """Ysmay declares a technique in a combat round from telnet; the round's resolution
     rolls her focus once, before her offense roll."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_the_round_rolls_focus_once_and_the_conflict_reaches_the_offense_roll(self) -> None:
         failure = CheckOutcome.objects.get(name="Failure")

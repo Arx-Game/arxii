@@ -1,29 +1,30 @@
 """Journeys for a modifier on a technique's damage (#4822).
 
 Hobb is a fighter in the Yard against a bandit with 200 health and no resistances. Every check
-in the round is forced to Success (success level 1, damage multiplier 1), and each technique's
-damage profile has no intensity or extra-level scaling, so a profile deals exactly its
-``base_damage``. Hobb declares a technique through the web client's combat dispatch, the round
-resolves, and the bandit's lost health is what the hit dealt. A "+N damage" modifier is a
+in the round is forced to Success, the attack roll and the impact roll alike, so the same hit
+always deals the same damage. A technique's damage profile is only the mark that it deals
+damage: how much comes from Hobb's level and the damage ranges, so two techniques of the same
+size deal the same. Hobb declares a technique through the web client's combat dispatch, the
+round resolves, and the bandit's lost health is what the hit dealt. A "+N damage" modifier is a
 ModifierTarget in the maneuver effect category with the damage effect kind, granted to Hobb
-through a distinction.
+through a distinction. Each journey strikes first with no modifier and then with it, so the
+numbers it compares are the same hit before and after.
 
-Expected values come from the spec, not from running the code:
+Expected results come from the spec, not from running the code:
 
-* A "+4 damage" modifier scoped to gift Ember and to Fire adds 4 to a Fire hit from an Ember
-  technique (6 + 4 = 10). A Fire hit from another gift stays 6, and a Cold hit from an Ember
-  technique stays 6 (4 is not added when any scope fails to match).
+* A "+4 damage" modifier scoped to gift Ember and to Fire raises a Fire hit from an Ember
+  technique. A Fire hit from another gift and a Cold hit from an Ember technique stay as they
+  were (the bonus is not added when any scope fails to match).
 * A kind-only "+2 damage" modifier counts once per damage profile, like a vow's damage bonus:
-  a technique with a Fire profile of 6 and a Cold profile of 4 deals 6 + 2 + 4 + 2 = 14.
-* An area technique applies the modifier to each opponent it hits: a Fire profile of 6 with a
-  kind-only "+2 damage" costs each of two opponents 8.
-* A "-50 damage" modifier cannot heal: a hit of 6 deals 0.
-* Untyped damage is Physical. A "+3 damage, Physical" modifier lifts an untyped profile of 5 to
-  8, and leaves a Fire hit of 6 alone.
-* A charge reads its own damage target for the catalog's Charge damage (5, with +3 on a target
-  scoped to Charge damage itself). A kind-only "+3 damage" modifier already reaches a charge
-  through the technique's damage, so a charge technique with no damage of its own deals
-  5 + 3 = 8: the +3 is counted once, not twice.
+  a technique with two profiles gains more from it than a technique with one.
+* An area technique applies the modifier to each opponent it hits.
+* A "-50 damage" modifier cannot heal: a landed hit still deals at least 1, and less than it
+  dealt unmodified.
+* Untyped damage is Physical. A "+3 damage, Physical" modifier raises an untyped profile, and
+  leaves a Fire hit alone.
+* A charge reads its own damage target for the catalog's Charge damage (5). A kind-only "+3
+  damage" modifier already reaches a charge through the technique's damage, so a charge deals
+  the same as a charge whose catalog base is 5 + 3 = 8: the +3 is counted once, not twice.
 """
 
 from __future__ import annotations
@@ -35,9 +36,9 @@ from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
-from integration_tests.test_charge_effect_journeys import _ChargeField
-from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_succeeds
+from integration_tests.test_charge_effect_journeys import DAMAGE, _ChargeField
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.test_helpers import force_every_check_outcome
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -46,7 +47,8 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.conditions.factories import DamageSuccessLevelMultiplierFactory, DamageTypeFactory
+from world.combat.test_helpers import seed_damage_levels
+from world.conditions.factories import DamageTypeFactory
 from world.distinctions.factories import DistinctionEffectFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -67,6 +69,7 @@ from world.mechanics.factories import (
 from world.mechanics.models import ModifierCategory, ModifierTarget
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
+from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 from world.vitals.services import get_vitals_consequence_config
 
@@ -95,9 +98,6 @@ class _DamageField(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("1.00"), label="Full"
-        )
         self.yard = self.make_room("The Yard")
         self.hobb = self.make_player("Hobb", room=self.yard)
         self.sheet = self.hobb.sheet_data
@@ -161,7 +161,8 @@ class _DamageField(JourneyCase):
         )
         self.assertTrue(declared.deferred, declared)
         before = self.bandit_health()
-        with every_check_succeeds():
+        # Forced in the check service itself, so the impact roll lands at Success too.
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
             resolve_round(self.encounter)
         damage = before - self.bandit_health()
         begin_declaration_phase(self.encounter)
@@ -180,62 +181,95 @@ class _DamageField(JourneyCase):
 
 
 class TechniqueDamageModifiers(_DamageField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_gift_and_type_scoped_bonus_raises_matching_hit(self) -> None:
-        grant_damage_modifier(
-            self.sheet, "Ember fire", 4, scope_gift=self.ember, scope_damage_type=self.fire
-        )
         ember_fire = self.technique(self.ember, (6, self.fire))
         frost_fire = self.technique(GiftFactory(name="Frost"), (6, self.fire))
         ember_cold = self.technique(self.ember, (6, self.cold))
+        plain = {
+            "ember fire": self.strike(ember_fire),
+            "frost fire": self.strike(frost_fire),
+            "ember cold": self.strike(ember_cold),
+        }
+        self.assertGreater(min(plain.values()), 0)
+        grant_damage_modifier(
+            self.sheet, "Ember fire", 4, scope_gift=self.ember, scope_damage_type=self.fire
+        )
 
-        self.assertEqual(self.strike(ember_fire), 6 + 4)
-        self.assertEqual(self.strike(frost_fire), 6)
-        self.assertEqual(self.strike(ember_cold), 6)
+        self.assertGreater(self.strike(ember_fire), plain["ember fire"])
+        self.assertEqual(self.strike(frost_fire), plain["frost fire"])
+        self.assertEqual(self.strike(ember_cold), plain["ember cold"])
 
     def test_bonus_applies_per_profile(self) -> None:
-        grant_damage_modifier(self.sheet, "Any damage", 2)
         twin = self.technique(self.ember, (6, self.fire), (4, self.cold))
+        single = self.technique(self.ember, (6, self.fire))
+        twin_plain = self.strike(twin)
+        single_plain = self.strike(single)
+        grant_damage_modifier(self.sheet, "Any damage", 2)
 
-        self.assertEqual(self.strike(twin), (6 + 2) + (4 + 2))
+        twin_gain = self.strike(twin) - twin_plain
+        single_gain = self.strike(single) - single_plain
+
+        self.assertGreater(single_gain, 0)
+        self.assertGreater(twin_gain, single_gain, "each profile counts the bonus")
 
     def test_bonus_raises_the_hit_on_every_opponent_of_an_area_technique(self) -> None:
-        grant_damage_modifier(self.sheet, "Any damage", 2)
         second = CombatOpponentFactory(
             encounter=self.encounter, name="Archer", health=200, max_health=200
         )
         sweep = self.technique(self.ember, (6, self.fire), target_type=ActionTargetType.AREA)
+        self.strike(sweep)
+        plain = (200 - self.bandit_health(), 200 - self.health_of(second))
+        self.assertGreater(min(plain), 0)
+        grant_damage_modifier(self.sheet, "Any damage", 2)
 
         self.strike(sweep)
 
-        self.assertEqual(200 - self.bandit_health(), 6 + 2)
-        self.assertEqual(200 - self.health_of(second), 6 + 2)
+        self.assertGreater(200 - self.bandit_health() - plain[0], plain[0])
+        self.assertGreater(200 - self.health_of(second) - plain[1], plain[1])
 
     def test_a_large_negative_modifier_floors_the_hit_at_nothing(self) -> None:
-        grant_damage_modifier(self.sheet, "Dulled", -50)
         blow = self.technique(self.ember, (6, self.fire))
+        plain = self.strike(blow)
+        grant_damage_modifier(self.sheet, "Dulled", -50)
 
-        self.assertEqual(self.strike(blow), 0)
+        dulled = self.strike(blow)
+
+        self.assertGreaterEqual(dulled, 1, "a landed hit never heals and never deals less than 1")
+        self.assertLess(dulled, plain)
 
     def test_untyped_profile_matches_physical_scope(self) -> None:
         self.designate_physical()
+        untyped = self.technique(self.ember, (5, None))
+        fire = self.technique(self.ember, (6, self.fire))
+        untyped_plain = self.strike(untyped)
+        fire_plain = self.strike(fire)
         grant_damage_modifier(
             self.sheet,
             "Physical damage",
             3,
             scope_damage_type=get_vitals_consequence_config().physical_damage_type,
         )
-        untyped = self.technique(self.ember, (5, None))
-        fire = self.technique(self.ember, (6, self.fire))
 
-        self.assertEqual(self.strike(untyped), 5 + 3)
-        self.assertEqual(self.strike(fire), 6)
+        self.assertGreater(self.strike(untyped), untyped_plain)
+        self.assertEqual(self.strike(fire), fire_plain)
 
 
 class ChargeCountsAKindWideDamageTargetOnce(_ChargeField):
     def test_charge_counts_kind_damage_once(self) -> None:
+        # A charge whose flat catalog base is 5 + 3: what the charge deals with the +3 counted
+        # once, as the base's points on their own.
+        self.set_flat_charge_damage(DAMAGE + 3)
+        baseline_to_hit, counted_once = self.charge_and_resolve()
+        self.next_round()
+        self.set_flat_charge_damage(DAMAGE)
         grant_damage_modifier(self.sheet, "Any damage", 3)
 
         to_hit, damage = self.charge_and_resolve()
 
-        self.assertEqual(damage, 5 + 3)
-        self.assertEqual(to_hit, 10)
+        self.assertEqual(damage, counted_once)
+        self.assertEqual(to_hit, baseline_to_hit)

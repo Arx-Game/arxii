@@ -23,9 +23,12 @@ on and the whole rank gap, written "+1", "0" or "-1".
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 import re
 from typing import Any
+from unittest.mock import patch
 
 from django.test import tag
 
@@ -55,6 +58,7 @@ from integration_tests.test_the_wheel_journeys import ROLL_WELL, persona_of
 from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_succeeds
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
+from world.checks.services import perform_check
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
     ActionCategory,
@@ -70,6 +74,7 @@ from world.combat.factories import (
 )
 from world.combat.models import FleeConfig
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory, DamageTypeFactory
 from world.consent.factories import SocialConsentCategoryFactory
 from world.fatigue.constants import EffortLevel
@@ -123,6 +128,29 @@ class AStrikeReadOnTelnet(_TheSteading):
         self.connect_telnet(self.wren)
         self.connect_telnet(self.hobb)
 
+    @contextmanager
+    def forced_rolls(self, *outcome_names: str) -> Iterator[None]:
+        """Each Strike roll lands at the next named success level, hit roll then impact roll.
+
+        The hit roll goes through the combat services' name for ``perform_check`` and the
+        impact roll through the check services' own, so both are patched; a roll left to the
+        dice would read as a different word on some runs.
+        """
+        outcomes = [ensure_canonical_check_outcome(name) for name in outcome_names]
+        rolled: list[object] = []
+
+        def forced(character, check_type, *args, **kwargs):
+            rolled.append(check_type)
+            outcome = outcomes[min(len(rolled), len(outcomes)) - 1]
+            with force_check_outcome(outcome):
+                return perform_check(character, check_type, *args, **kwargs)
+
+        with (
+            patch("world.combat.services.perform_check", side_effect=forced),
+            patch("world.checks.services.perform_check", side_effect=forced),
+        ):
+            yield
+
     @tag("regression")
     def test_telnet_reads_the_hit_roll_and_the_damage_roll_ahead_of_the_narration(self) -> None:
         """Regression for #5373. A fight's rolls were recorded but telnet was sent only the
@@ -154,6 +182,11 @@ class AStrikeReadOnTelnet(_TheSteading):
 
 class ADefendedBlowReadOnTelnet(_TheYard):
     """A Blade hits Mira in the Yard; Mira and Bram are on telnet."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     @tag("regression")
     def test_the_defence_roll_is_read_by_the_target_and_the_onlooker(self) -> None:
@@ -274,6 +307,11 @@ class _TheYardCast(_TheFeed):
 
 
 class ATechniqueCastInAFight(_TheYardCast):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     @tag("regression")
     def test_the_browser_is_pushed_the_cast_roll_and_reads_it_again_on_a_refetch(self) -> None:
         """Regression for #5373. A technique cast wrote a row and recorded no roll."""
@@ -303,6 +341,11 @@ class ATechniqueCastInAFight(_TheYardCast):
 
 
 class ATechniqueCastInAnEphemeralFight(_TheYardCast):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         make_ephemeral(self.encounter, self.yard)

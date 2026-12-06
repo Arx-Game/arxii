@@ -40,6 +40,7 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.services import add_participant, begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     DamageSuccessLevelMultiplierFactory,
@@ -183,6 +184,11 @@ class _HighControlOpensAudere(_AFightWithAFrayedSoul):
 
 
 class HighControlOpensAudereAStageEarlier(_HighControlOpensAudere):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_offer_opens_at_tearing_and_the_surge_holds_on_accept(self) -> None:
         self.step(25)
         self.frayed_at(self.tearing, TEARING_SEVERITY)
@@ -236,6 +242,11 @@ class ControlStepsBackAlongTheLadderNotTheNumbers(_HighControlOpensAudere):
     """Staff number the ladder 10, 20, 30. One step of control is one stage, Tearing,
     not stage order 29."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         for stage, order in ((self.ripping, 30), (self.tearing, 20), (self.fraying, 10)):
@@ -261,6 +272,11 @@ class ControlStepsBackAlongTheLadderNotTheNumbers(_HighControlOpensAudere):
 
 class ControlNeverAsksBelowTheFirstStage(_HighControlOpensAudere):
     """A step of 1 is 30 stages earlier for her 30 control; the ladder starts at Fraying."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -289,6 +305,11 @@ class SoulfrayStartsOnlyBelowZeroAnima(_AFightWithAFrayedSoul):
     sends her no line about it and no telnet command reads it back. So these journeys
     assert the stage and her anima as stored.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

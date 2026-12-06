@@ -33,7 +33,7 @@ from commands.combat import CmdDeclareTechnique
 from commands.combat_maneuvers import CmdCombat
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import recordable_check_double
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
@@ -47,6 +47,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.magic.factories import (
     BuffPassiveTechniqueFactory,
@@ -97,6 +98,11 @@ class CombatCastTelnetE2ETests(TestCase):
     materialized view in this scenario (no apply_condition calls on the
     DECLARING-phase hot path), so no @tag("postgres") is required.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         # Flush SharedMemoryModel identity-map cache to prevent PK recycling
@@ -208,7 +214,7 @@ class CombatCastTelnetE2ETests(TestCase):
 
         # Step 3: resolve the round (patching perform_check to return SL=2).
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         # Step 4a: anima was spent (current < before).
@@ -425,7 +431,7 @@ class CombatCastTelnetE2ETests(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         self.anima.refresh_from_db()
@@ -470,8 +476,8 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
-            mock_control.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_offense.return_value = make_check_result(2)
+            mock_control.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         self.anima.refresh_from_db()
@@ -526,7 +532,7 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_offense.return_value = make_check_result(2)
             # A strong control roll: Berserk is chosen, not rolled into.
             mock_control.return_value = recordable_check_double(success_level=3, outcome=None)
             resolve_round(self.encounter)
@@ -637,7 +643,7 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.combat.services.perform_check") as mock_offense,
             patch("world.checks.services.perform_check") as mock_control,
         ):
-            mock_offense.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_offense.return_value = make_check_result(2)
             mock_control.return_value = recordable_check_double(success_level=1, outcome=None)
             resolve_round(self.encounter)
 

@@ -24,6 +24,7 @@ from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
 from world.combat.constants import ParticipantStatus
 from world.combat.models import CombatParticipant
+from world.combat.test_helpers import seed_damage_levels
 from world.covenants.factories import VowSituationalPerkFactory
 from world.covenants.perks.constants import PerkBeneficiary, PerkEffectKind, PerkRollKind
 from world.magic.factories import ThreadFactory, ThreadPerkFactory
@@ -34,6 +35,11 @@ PERK_ANSWERS = "perk answers the attack!"
 
 class AThreadPerkBoughtAndRefundedChangesTheRoll(_AttackRollPerkField):
     """Hobb's thrown Strike hit roll gains the perk's 8 while he holds the perk and only then."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

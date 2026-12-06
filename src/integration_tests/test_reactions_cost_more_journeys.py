@@ -74,7 +74,9 @@ from world.combat.factories import (
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.models import CombatRoundAction, MovementConfig
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.services.damage_level import npc_blow_damage
 from world.combat.services.encounter.completion import end_encounter
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
@@ -137,10 +139,9 @@ SAVED_HEALTH = 21  # just above the line
 SERA_ANIMA = 10
 FIRST_SAVE = 2  # MovementConfig.dodge_anima_cost default
 SECOND_SAVE = 6  # 2 x (1 + reaction_difficulty_step 2 x 1)
-WOUND_BLOW = 60
+WOUND_BRUTE_LEVEL = 5  # a level whose damage range reaches past half of Cassian's health
+MEND_CAP_FRACTION = Decimal("0.75")  # the treatment row's own mend cap
 SHRINK_PER_ROUND = 10  # percent, set on the MovementConfig row in the test
-SAME_ROUND_MEND = 45  # 0.75 x 60
-FOURTH_ROUND_MEND = 27  # (0.75 - 3 x 0.10) x 60
 
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 
@@ -177,20 +178,29 @@ class _TheYard(JourneyCase):
         )
         return character, seat
 
-    def brute(
+    def brute(  # noqa: PLR0913 - a brute's swing, size, level, actions and encounter
         self,
         hates: CombatParticipant,
         *,
         swing: int = SWING,
+        size: int | None = None,
+        level: int = 1,
         actions: int = 1,
         encounter: CombatEncounter | None = None,
     ) -> CombatOpponent:
-        """A brute whose one threat entry hits whoever it hates most, for ``swing``."""
+        """A brute whose one threat entry hits whoever it hates most.
+
+        The entry is as strong as ``size`` and the brute is of ``level``.
+
+        A blow is the opponent's level and the attack's size read from the damage tables
+        (#5424); ``self.swing_entry`` is the entry, to work out what it deals.
+        """
         encounter = encounter or self.encounter
         pool = ThreatPoolFactory()
-        ThreatPoolEntryFactory(
+        self.swing_entry = ThreatPoolEntryFactory(
             pool=pool,
             base_damage=swing,
+            attack_size=size,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
         )
@@ -199,7 +209,7 @@ class _TheYard(JourneyCase):
             threat_pool=pool,
             health=200,
             max_health=200,
-            soak_value=0,
+            level=level,
             actions_per_round=actions,
         )
         ThreatRecordFactory(encounter=encounter, opponent=brute, participant=hates, threat_value=20)
@@ -231,6 +241,11 @@ class _TheYard(JourneyCase):
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_interpose_content gates on #2698
 class EachInterposeCostsMore(_TheYard):
     """Brenna declares an interpose over Cassian and steps into three swings in one round."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         seed_combat_check_content()
@@ -313,6 +328,11 @@ class EachInterposeCostsMore(_TheYard):
 
 class TheHealersSave(_TheYard):
     """Sera, her own turn declared, softens two blows that would drop her covenant-mates."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -439,6 +459,11 @@ def casting_well() -> Iterator[None]:
 class TheWoundClock(SeededLevelLadderMixin, _TheYard):
     """Cassian is wounded in round 1; Ilse mends it in round 1, in round 4, or in a new fight."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         seed_survivability_content()
         super().setUp()
@@ -484,20 +509,33 @@ class TheWoundClock(SeededLevelLadderMixin, _TheYard):
             treatment_template=self.binding,
             target_kind=ConditionTargetKind.ALLY,
             minimum_success_level=1,
-            mend_cap_fraction=Decimal("0.75"),
+            mend_cap_fraction=MEND_CAP_FRACTION,
         )
         return technique
 
     def _wounded_in_round_one(self) -> WoundDetails:
-        self.brute(self.cassian_seat, swing=WOUND_BLOW)
+        """Cassian takes one blow in round 1; ``self.wound`` is what the damage tables say
+        it deals him, and the wound the blow leaves records exactly that."""
+        brute = self.brute(self.cassian_seat, level=WOUND_BRUTE_LEVEL)
+        self.wound = npc_blow_damage(brute, self.swing_entry, self.cassian.sheet_data)
+        # Half of Cassian's health or more makes a lasting wound; under 80 keeps the mend cap
+        # (three quarters of it) below the 60 the treatment can close at most.
+        self.assertGreaterEqual(self.wound, PC_HEALTH // 2)
+        self.assertLess(self.wound, 80)
         with force_check_outcome(self.wound_failure):
             self.run_round()
-        self.assertEqual(self.health(self.cassian), PC_HEALTH - WOUND_BLOW)
+        self.assertEqual(self.health(self.cassian), PC_HEALTH - self.wound)
         crippling = ConditionTemplate.objects.get(name=WOUND_CRIPPLING_NAME)
         instance = get_active_conditions(self.cassian, condition=crippling).get()
         details = WoundDetails.objects.get(condition_instance=instance)
-        self.assertEqual(details.damage_taken, WOUND_BLOW)
+        self.assertEqual(details.damage_taken, self.wound)
         return details
+
+    def _mend_cap(self, rounds_since_wound: int) -> int:
+        """What the mend may close: the authored cap fraction, less the shrink for each round
+        since the wound, of the wound's size, whole points."""
+        shrink = Decimal(SHRINK_PER_ROUND) / 100 * rounds_since_wound
+        return int((MEND_CAP_FRACTION - shrink) * self.wound)
 
     def _mend(self) -> int:
         with casting_well():
@@ -524,15 +562,18 @@ class TheWoundClock(SeededLevelLadderMixin, _TheYard):
     def test_a_mend_in_the_round_of_the_wound_closes_the_full_share(self) -> None:
         self._wounded_in_round_one()
 
-        self.assertEqual(self._mend(), SAME_ROUND_MEND)
-        self.assertEqual(self.health(self.cassian), PC_HEALTH - WOUND_BLOW + SAME_ROUND_MEND)
+        same_round = self._mend_cap(0)
+        self.assertEqual(self._mend(), same_round)
+        self.assertEqual(self.health(self.cassian), PC_HEALTH - self.wound + same_round)
 
     def test_a_mend_three_rounds_later_closes_less(self) -> None:
         self._wounded_in_round_one()
         self._advance_to_round_four(self.encounter)
 
-        self.assertEqual(self._mend(), FOURTH_ROUND_MEND)
-        self.assertEqual(self.health(self.cassian), PC_HEALTH - WOUND_BLOW + FOURTH_ROUND_MEND)
+        fourth_round = self._mend_cap(3)
+        self.assertLess(fourth_round, self._mend_cap(0))
+        self.assertEqual(self._mend(), fourth_round)
+        self.assertEqual(self.health(self.cassian), PC_HEALTH - self.wound + fourth_round)
 
     def test_a_wound_from_a_fight_that_ended_does_not_shrink(self) -> None:
         self._wounded_in_round_one()
@@ -548,4 +589,4 @@ class TheWoundClock(SeededLevelLadderMixin, _TheYard):
         CombatOpponentFactory(encounter=next_fight)  # a round opens only with an enemy present
         self._advance_to_round_four(next_fight)
 
-        self.assertEqual(self._mend(), SAME_ROUND_MEND)
+        self.assertEqual(self._mend(), self._mend_cap(0))

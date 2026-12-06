@@ -16,7 +16,7 @@ code's output:
 - the PC defense roll adds the style skill while the worn armor and vows are on the style;
 - the bonus lapses on an unlisted weapon, armor or vow: the style skill stops counting,
   the hit stat and the defense type still apply, and the style's armor share is
-  unchanged (an evasion style counting half of 4 soak takes 10 - 2 = 8 either way);
+  unchanged (the roll still reads "Armor, 5 of 10", and the same blow lands either way);
 - the breakdown names the reason, the style struck through, and keeps the style's name
   as it was when the roll was made.
 """
@@ -47,6 +47,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.covenants.constants import CovenantType, DefenseStyle
 from world.covenants.factories import (
@@ -133,6 +134,11 @@ class _StyledStriker(_StrikeField):
 
 
 class StrikingInStyle(_StyledStriker):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_a_listed_weapon_adds_the_style_skill_and_hits_with_the_style_stat(self) -> None:
         style = self.styled(GearArchetype.MELEE_ONE_HAND)
         sword = self.equip_sword()
@@ -218,6 +224,11 @@ class StrikingInStyle(_StyledStriker):
 
 
 class StrikingUnderAVow(_StyledStriker):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_a_vow_the_style_lists_keeps_the_skill(self) -> None:
         style = self.styled(GearArchetype.MELEE_ONE_HAND)
         quicksilver = CovenantRoleFactory(name="Quicksilver")
@@ -251,6 +262,11 @@ class StrikingUnderAVow(_StyledStriker):
 
 
 class StrikeRecordsTheStyle(_StyledStriker):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_renaming_the_style_later_does_not_rewrite_the_roll(self) -> None:
         style = self.styled(GearArchetype.MELEE_ONE_HAND)
         sword = self.equip_sword()
@@ -392,7 +408,8 @@ class TechniquesInStyle(JourneyCase):
 
 
 class _DefenseYard(_TheYard):
-    """Each fighter wears light armor with 4 soak; the evasion style counts half of it."""
+    """Each fighter wears light armor; the evasion style counts half of it. ``blow`` is what
+    the blade's strike is worth to the fighter it hits (``npc_blow_damage``, #5424)."""
 
     def defend(self, fighter) -> dict[str, Any]:
         """Resolve one blade blow at ``fighter``, its defence roll a plain failure; return
@@ -405,6 +422,7 @@ class _DefenseYard(_TheYard):
             return make_check_result(0)
 
         self.blade()
+        self.blow = self.blow_to(fighter)
         resolve_round(
             self.encounter,
             defense_check_fn=defence,
@@ -418,6 +436,11 @@ class _DefenseYard(_TheYard):
 
 
 class DefendingInStyle(_DefenseYard):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_listed_armor_adds_the_style_skill(self) -> None:
         style = self.styled(GearArchetype.MELEE_ONE_HAND, GearArchetype.LIGHT_ARMOR)
         mira = self.fighter("Mira", style=style)
@@ -427,7 +450,7 @@ class DefendingInStyle(_DefenseYard):
         self.assertEqual(
             tuple(roll["extra_traits"]), (ExtraTraitTerm(trait=style.skill, weight=ONE),)
         )
-        self.assertEqual(self.health(mira), 100 - (10 - 2))
+        self.assertEqual(self.health(mira), 100 - self.blow)
 
     def test_unlisted_armor_lapses_the_skill_and_keeps_the_armor_share(self) -> None:
         mira = self.fighter(
@@ -437,8 +460,8 @@ class DefendingInStyle(_DefenseYard):
         roll = self.defend(mira)
 
         self.assertEqual(tuple(roll["extra_traits"]), ())
-        # The defense type still applies, and the style's share is unchanged: 2 of the 4.
-        self.assertEqual(self.health(mira), 100 - (10 - 2))
+        # The defense type still applies, and the same blow lands as under listed armor.
+        self.assertEqual(self.health(mira), 100 - self.blow)
 
     def test_a_vow_the_style_does_not_list_lapses_the_defense_too(self) -> None:
         mira = self.fighter("Mira", style=self.styled(GearArchetype.LIGHT_ARMOR))
@@ -452,9 +475,14 @@ class DefendingInStyle(_DefenseYard):
 class ReadingTheDefenseRoll(_DefenseYard):
     """Mira's defense roll, as her Last Outcome card reads it (demo screen 5, "Defending in
     plate"). The Parry check weights Dodge, in which she has 15; she has 20 in the style
-    skill. The defense roll lands at Partial Success, the full-damage rung, so the 10 blow
-    lands on her armor: 2 of the 4 soak counts (5 of 10), and 8 lands. The result line is
-    the roll's outcome, then the damage: "Partial Success, 8 damage"."""
+    skill. The defense roll lands at Partial Success, the full-damage rung, so the whole
+    blow lands. The result line is the roll's outcome, then the damage: "Partial Success,
+    <blow> damage", where the blow is what the blade's strike is worth to her."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -466,9 +494,9 @@ class ReadingTheDefenseRoll(_DefenseYard):
         """Resolve one blade blow at ``fighter``; her real defence roll lands at Partial
         Success (success level 0, the full-damage rung). ``nameless`` blanks the
         attacker's name first."""
-        del fighter  # she is the only fighter in the yard, so the blow is hers
         partial = CheckOutcome.objects.get(name="Partial Success")
         self.blade()
+        self.blow = self.blow_to(fighter)  # she is the only fighter in the yard
         if nameless:
             attacker = CombatOpponent.objects.get(encounter=self.encounter)
             attacker.name = ""
@@ -535,7 +563,7 @@ class ReadingTheDefenseRoll(_DefenseYard):
                         "lapsed": False,
                     },
                 ],
-                "result": "Partial Success, 8 damage",
+                "result": f"Partial Success, {self.blow} damage",
                 "result_note": "",
             },
         )
@@ -555,7 +583,7 @@ class ReadingTheDefenseRoll(_DefenseYard):
             },
         )
         self.assertEqual(lines[2]["label"], "Armor, 5 of 10")
-        self.assertEqual(self.health(mira), 100 - (10 - 2))
+        self.assertEqual(self.health(mira), 100 - self.blow)
 
     def test_a_bystander_sees_no_breakdown(self) -> None:
         from world.scenes.factories import SceneParticipationFactory
@@ -572,7 +600,7 @@ class ReadingTheDefenseRoll(_DefenseYard):
         # Nor the numbers behind it, nor how much damage she took.
         self.assertEqual(rows[0]["modifiers"], [])
         self.assertEqual(rows[0]["summary"], "")
-        self.assertEqual(self.defense_row(mira)["summary"], "Partial Success, 8 damage")
+        self.assertEqual(self.defense_row(mira)["summary"], f"Partial Success, {self.blow} damage")
         self.assertIsNotNone(self.defense_row(mira)["roll_breakdown"])
 
     def test_a_nameless_attacker_still_gives_a_defense_row_kept_from_bystanders(self) -> None:
@@ -589,7 +617,7 @@ class ReadingTheDefenseRoll(_DefenseYard):
         self.assertEqual(seen["summary"], "")
         own = self.defense_row(mira)["roll_breakdown"]
         self.assertEqual(own["heading"], "Defense roll")
-        self.assertEqual(own["result"], "Partial Success, 8 damage")
+        self.assertEqual(own["result"], f"Partial Success, {self.blow} damage")
 
     def test_renaming_the_style_later_does_not_rewrite_the_row(self) -> None:
         mira, style = self.mira(GearArchetype.LIGHT_ARMOR)

@@ -13,8 +13,10 @@ roll's flat bonus is the labelled "Combat pull" line the offense roll's modifier
 carries; nothing persists that breakdown, so the journey reads it as the resolver hands it
 to the modifier seam.
 
-- Related: she casts Shadow Step and pulls the thread with it. The cast's ledger shows
-  "combat pulls" +3 and its roll carries "Combat pull" +2.
+- Related: she casts Shadow Step and pulls the thread with it. Its roll carries "Combat pull"
+  +3 (the larger of the thread's two tier-1 effects, not their sum). The pull is a level
+  term on the rolls and on damage (#5424), so the cast's own power ledger has no "combat
+  pulls" line; a clash contribution's still does.
 - Unrelated: she casts Ember Lash and puts the same pull on a clash contribution with
   Shadow Step (as the client sends it when a clash is chosen). Ember Lash's ledger has no
   "combat pulls" line and its roll no "Combat pull" line (before the fix it had both);
@@ -44,6 +46,7 @@ from world.combat.factories import (
 )
 from world.combat.models import ClashContribution, CombatPull, CombatRoundAction
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.distinctions.factories import (
     CharacterDistinctionFactory,
     DistinctionEffectFactory,
@@ -76,10 +79,18 @@ from world.vitals.models import CharacterVitals
 
 FLAT_BONUS = 2
 INTENSITY_BUMP = 3
+# A cast's pull is one boost per thread, the largest of the thread's effects and never their
+# sum (#5424): here the intensity bump beats the flat bonus.
+THREAD_BOOST = max(FLAT_BONUS, INTENSITY_BUMP)
 
 
 class APullBoostsOnlyWhatItRelatesTo(JourneyCase):
     """Decision 14 of #5066: a round's pull reaches a use only through related threads."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -305,8 +316,9 @@ class APullBoostsOnlyWhatItRelatesTo(JourneyCase):
 
         rolled = self.resolve(self.shadow_step)
 
-        self.assertEqual(self.pull_ledger_rows(self.cast_ledger()), [INTENSITY_BUMP])
-        self.assertEqual(rolled[self.shadow_step.pk], [FLAT_BONUS])
+        # The bump is a level term now, never a second addition to the cast's power ledger.
+        self.assertEqual(self.pull_ledger_rows(self.cast_ledger()), [])
+        self.assertEqual(rolled[self.shadow_step.pk], [THREAD_BOOST])
 
     def test_a_pull_never_boosts_a_cast_its_threads_do_not_relate_to(self) -> None:
         """The pull rides her Shadow Step clash contribution: that gets it, Ember Lash not."""
@@ -327,8 +339,9 @@ class APullBoostsOnlyWhatItRelatesTo(JourneyCase):
 
         rolled = self.resolve(self.shadow_step)
 
-        self.assertEqual(self.pull_ledger_rows(self.cast_ledger()), [INTENSITY_BUMP])
-        self.assertEqual(rolled[self.shadow_step.pk], [FLAT_BONUS])
+        # The bump is a level term now, never a second addition to the cast's power ledger.
+        self.assertEqual(self.pull_ledger_rows(self.cast_ledger()), [])
+        self.assertEqual(rolled[self.shadow_step.pk], [THREAD_BOOST])
 
     def test_a_distinction_bonus_on_the_pull_follows_any_related_thread(self) -> None:
         """A distinction's resonance bonus rides the pull as a whole (+6 here).

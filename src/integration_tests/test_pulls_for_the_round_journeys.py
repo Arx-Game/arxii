@@ -37,6 +37,7 @@ from world.checks.factories import CheckTypeTraitFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.models import CombatPull
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
     CharacterResonanceFactory,
@@ -119,6 +120,11 @@ class _PullsInTheCellar(_TheCellar):
 
 
 class APullOnItsOwn(_PullsInTheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_it_costs_once_and_boosts_every_related_dodge_this_round(self) -> None:
         told = self.pull(self.strand)
         self.assertTrue(told.detail.success, told.detail.message)
@@ -210,6 +216,11 @@ class TypingTheDefensivePull(_PullsInTheCellar):
 
 
 class PullingForDefense(_PullsInTheCellar):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         told = self.web(
@@ -258,6 +269,11 @@ class PullingForDefense(_PullsInTheCellar):
 
 class APullMixingResonances(_PullsInTheCellar):
     """Each thread is paid from its own resonance (maintainer ruling 2026-11-11)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

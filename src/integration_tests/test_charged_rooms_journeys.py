@@ -99,6 +99,7 @@ from world.combat.services import (
     resolve_round,
 )
 from world.combat.services.encounter.config import get_strain_config
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     BLEED_OUT_SEED_TEMPLATE_NAME,
     UNCONSCIOUS_CONDITION_NAME,
@@ -1439,6 +1440,11 @@ class TheSecondStage(_AbyssalPlace):
 class ReflexiveAndDeliberate(_PlaceWorld, _TheCellar):
     """Verification 5 in a charged cellar: an automatic dodge and the automatic defensive pull
     roll nothing; a chosen move and a declared pull roll."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

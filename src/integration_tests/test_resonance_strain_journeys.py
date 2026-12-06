@@ -54,6 +54,7 @@ from world.combat.factories import (
 from world.combat.models import ClashContribution, CombatPull, StrainBurnReach
 from world.combat.services import resolve_round
 from world.combat.services.encounter.config import get_strain_config
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import EffectKind, PowerStage, TargetKind
@@ -585,6 +586,11 @@ class BurningResonanceOnTheWeb(_BurningResonance):
 
 class BurningResonanceInCombat(_BurningResonance):
     """Review focus 5 and the one-action ruling, by telnet and the web dispatch endpoint."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

@@ -44,6 +44,7 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
     wire_escalation_content,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.berserk_content import ensure_berserk_compulsion
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
@@ -106,6 +107,11 @@ class _StaffRenameRows:
 
 
 class RenamingAudereChangesNothing(_StaffRenameRows, _HighControlOpensAudere):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.sign_in_staff()

@@ -78,9 +78,12 @@ from world.combat.models import (
     CombatOpponentAction,
     CombatParticipant,
     PendingOpponentAttack,
+    ThreatPoolEntry,
 )
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.conditions.models import CapabilityType
 from world.fatigue.constants import EffortLevel
@@ -249,6 +252,11 @@ class _TheCauseway(JourneyCase):
 
 class AnEnemyClosesIn(_TheCauseway):
     """Enemies move on the map before they strike, and strike only what they reach."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -483,6 +491,11 @@ class HobbMovesTwoHops(_TheCauseway):
 class HobbsStrikeFindsNoOne(_TheCauseway):
     """A strike whose target is no longer in reach when its turn comes fizzles for free."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         DamageSuccessLevelMultiplierFactory(min_success_level=0, multiplier=1)
@@ -536,6 +549,11 @@ class ABruteWindsUp(_TheCauseway):
     A brute winding up stands still: the telegraph is its action.
     """
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def brute(self, *, at) -> CombatOpponent:
         return self.creature(
             "Brute", at=at, windup_rounds=1, target_selection=TargetSelection.LOWEST_HEALTH
@@ -566,8 +584,12 @@ class ABruteWindsUp(_TheCauseway):
         self.assertEqual(self.health(hobb), FULL_HEALTH)
 
         self.next_round()
+        # The brute's pressure builds each round, so its blow is worth what round 3 makes it.
+        blow = npc_blow_damage(
+            brute, ThreatPoolEntry.objects.get(pool=brute.threat_pool), hobb.sheet_data
+        )
         self.resolve()  # round 3: Hobb stayed put, so the blow lands
-        self.assertEqual(self.health(hobb), FULL_HEALTH - BITE)
+        self.assertEqual(self.health(hobb), FULL_HEALTH - blow)
         self.assertStrikeRow(hobb, "Brute", "Hobb")
 
     def test_the_blow_lands_on_the_weakest_still_in_reach_after_hobb_steps_away(self) -> None:
@@ -608,6 +630,11 @@ class ABruteWindsUp(_TheCauseway):
 class TwoEnemiesOnHobb(_TheCauseway):
     """Two enemies whose attacks name the same fighter each keep their own target (#4607)."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_brute_calls_off_while_the_wolf_still_bites(self) -> None:
         hobb = self.fighter("Hobb", at=self.gate)
         brute = self.creature(
@@ -632,6 +659,11 @@ class TwoEnemiesOnHobb(_TheCauseway):
 
 class WallsOnTheCauseway(_TheCauseway):
     """A wall between the Gate and the Yard; Hobb holds the Gate, the enemy is in the Yard."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

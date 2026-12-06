@@ -62,6 +62,7 @@ from world.combat.factories import (
     WardClashFactory,
 )
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionCapabilityEffectFactory, ConditionTemplateFactory
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition
@@ -327,6 +328,11 @@ class AHardSeal(_TheYard):
 
 class ARampartFalls(_TheYard):
     """A Stone Rampart at Middle seals both of its edges; however it ends, they open."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

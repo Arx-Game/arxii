@@ -11,9 +11,9 @@ the hands still feel the sun.
 
 In a fight (``_StrikeField``, the Strike journeys' Steading) the claws are a Strike weapon
 listed before bare hands, rolled on "Unarmed Attack", and a landed Strike deals the claws'
-own damage: 5 at a Success damage roll (x1), above the Strike's base damage of 3. A Wolf
+own damage: more than the same Strike with bare hands, both rolled at Success. A Wolf
 facet on the claws, with a Wolf thread at level 10 and "+2 Strike: base damage" on the
-facet, adds 2: the claws take enchantments through the ordinary facet path.
+facet, adds to it: the claws take enchantments through the ordinary facet path.
 """
 
 from __future__ import annotations
@@ -21,11 +21,13 @@ from __future__ import annotations
 from evennia.objects.models import ObjectDB
 
 from integration_tests.harness import JourneyCase
-from integration_tests.test_strike_journeys import BARE_HANDS_DAMAGE, _StrikeField
+from integration_tests.test_strike_journeys import _StrikeField
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
-from world.combat.services import resolve_round
+from world.combat.models import CombatOpponent
+from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.declarations.strike import strike_weapon_options
+from world.combat.test_helpers import seed_damage_levels
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import (
     ItemFacetFactory,
@@ -58,6 +60,8 @@ def clawed_gift():
         name=CLAWS,
         gear_archetype=GearArchetype.UNARMED,
         base_weapon_damage=CLAWS_DAMAGE,
+        # A weapon deals damage at its own level (#5424): without one it adds nothing.
+        item_level=1,
         facet_capacity=1,
     )
     for region in HANDS:
@@ -386,6 +390,11 @@ class TheClawsNeverComeOff(_ClawedField):
 
 
 class StrikingWithClaws(_ClawedField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_turn_panel_lists_the_claws_before_bare_hands(self) -> None:
         response = self.api(self.account_of(self.hobb)).get(f"/api/combat/{self.encounter.pk}/")
 
@@ -416,10 +425,12 @@ class StrikingWithClaws(_ClawedField):
         )
 
     def test_a_claw_strike_rolls_unarmed_and_deals_the_claws_damage(self) -> None:
+        bare_hands, _rolled = self.strike_and_resolve("Success", "Success")
+        begin_declaration_phase(self.encounter)
+
         damage, rolled = self.strike_and_resolve("Success", "Success", weapon_id=self.claws.pk)
 
-        self.assertEqual(damage, CLAWS_DAMAGE)
-        self.assertGreater(damage, BARE_HANDS_DAMAGE)
+        self.assertGreater(damage, bare_hands)
         self.assertEqual([roll["check_type"] for roll in rolled], [self.unarmed, self.unarmed])
 
     def test_telnet_strikes_with_the_claws(self) -> None:
@@ -440,13 +451,17 @@ class StrikingWithClaws(_ClawedField):
         ):
             resolve_round(self.encounter)
 
+        dealt = 200 - CombatOpponent.objects.get(pk=self.bandit.pk).health
+        self.assertGreater(dealt, 0)
         self.assertTold(self.hobb, f"You strike Bandit with your {CLAWS}.")
-        self.assertTold(
-            wren, f"Hobb strikes Bandit with {CLAWS}. A fair hit: {CLAWS_DAMAGE} damage."
-        )
+        self.assertTold(wren, f"Hobb strikes Bandit with {CLAWS}. A fair hit: {dealt} damage.")
         self.assertNotTold(wren, f"with a {CLAWS}")
 
     def test_a_facet_on_the_claws_reaches_the_strike(self) -> None:
+        without_the_facet, _rolled = self.strike_and_resolve(
+            "Success", "Success", weapon_id=self.claws.pk
+        )
+        begin_declaration_phase(self.encounter)
         wolf = FacetFactory(name="Wolf")
         ItemFacetFactory(item_instance=self.claws, facet=wolf)
         ThreadFactory(
@@ -466,10 +481,12 @@ class StrikingWithClaws(_ClawedField):
         seed_pool_and_cap_lanes()
         FacetEffectBonus.objects.create(facet=wolf, target=target, amount_tenths=2)
         self.hobb.equipped_items.invalidate()
+        # The first strike read the claws' facets (none); the claws row remembers them.
+        self.claws.__dict__.pop("cached_item_facets", None)
 
         damage, _rolled = self.strike_and_resolve("Success", "Success", weapon_id=self.claws.pk)
 
-        self.assertEqual(damage, CLAWS_DAMAGE + 2)
+        self.assertGreater(damage, without_the_facet)
 
 
 class AnNpcCopyTakesTheClawsWithTheGift(JourneyCase):

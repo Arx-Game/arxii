@@ -276,9 +276,6 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
         seed_damage_levels()
 
     def setUp(self) -> None:
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full 4091 round1"
-        )
         self.break_check = CheckTypeFactory(name="Allegiance Break Harm Round1 4091")
         self.charm = ConditionTemplateFactory(
             name="Charm Hold Round1 4091",
@@ -334,8 +331,11 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
         kwargs = mock_break.call_args.kwargs
         self.assertEqual(kwargs["opponent"], self.opp)
         self.assertEqual(kwargs["striker"], self.sheet)
-        # 10 (auto-seeded profile) + 5 (second profile), soak 0, SL2 multiplier 1.0.
-        self.assertEqual(kwargs["damage_dealt"], 15)
+        # Both profiles' damage, summed once: exactly what the opponent lost.
+        self.opp.refresh_from_db()
+        lost = self.opp.max_health - self.opp.health
+        self.assertGreater(lost, 0)
+        self.assertEqual(kwargs["damage_dealt"], lost)
 
     def test_combo_rider_plus_a_profile_rolls_once(self):
         combo = ComboDefinitionFactory(bonus_damage=7, bypass_soak=True)
@@ -348,8 +348,12 @@ class PcActionAllegianceBreakAggregationTests(TestCase):
             _resolve_pc_action(self.participant, action)
         mock_break.assert_called_once()
         kwargs = mock_break.call_args.kwargs
-        # 10 (the technique's own profile) + 7 (the combo rider), summed once.
-        self.assertEqual(kwargs["damage_dealt"], 17)
+        # The technique's own profile and the combo rider (a flat 7, landing whole), summed
+        # once: exactly what the opponent lost, and more than the rider alone.
+        self.opp.refresh_from_db()
+        lost = self.opp.max_health - self.opp.health
+        self.assertGreater(lost, combo.bonus_damage)
+        self.assertEqual(kwargs["damage_dealt"], lost)
 
 
 class MissingBreakCheckTypeTests(TestCase):

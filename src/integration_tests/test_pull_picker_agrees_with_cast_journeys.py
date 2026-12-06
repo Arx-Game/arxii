@@ -10,6 +10,7 @@ from __future__ import annotations
 from django.test import tag
 
 from actions.factories import ActionTemplateFactory
+from commands import pending_actions
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
@@ -45,6 +46,10 @@ class ChoosingAPullForACast(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # The anti-spam memory is process-wide and keyed by sheet pk: an earlier test's cast by
+        # the sheet with this pk would read as "You must wait before acting again."
+        pending_actions._LAST_ACTED.clear()
+        self.addCleanup(pending_actions._LAST_ACTED.clear)
         CheckSystemSetupFactory.create()
         self.room = self.make_room("The Lantern")
         self.scene = SceneFactory(room=self.room)

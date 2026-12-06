@@ -83,6 +83,7 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.services import resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.models import FatiguePool
 from world.magic.constants import TechniqueReach
@@ -264,6 +265,11 @@ class _TheSteading(JourneyCase):
 class ARoofStopsAFlier(_TheSteading):
     """No strike passes between the air and the roofed Barn, though they are joined."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.hobb = self.fighter("Hobb", at=self.barn)
@@ -342,6 +348,11 @@ class ARoofStopsAFlier(_TheSteading):
 class AScreenedLane(_TheSteading):
     """A screen lets a missile in only from the same position or the one beside it."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         set_position_cover(self.lane, roofed=False, screens_ranged=True)
@@ -379,6 +390,11 @@ class AScreenedLane(_TheSteading):
 
 class HobbWaitsForAnOpening(_TheSteading):
     """Hobb holds the Barn's doorway with a lunge ready for the first enemy to come at him."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -576,6 +592,11 @@ class HobbWaitsForAnOpening(_TheSteading):
 class HobbFightsOnTelnet(_TheSteading):
     """Hobb plays on telnet and reads each round's outcome lines as the web log does (#4640)."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         set_position_cover(self.barn, roofed=False, screens_ranged=False)
@@ -613,6 +634,11 @@ class HobbFightsOnTelnet(_TheSteading):
 
 class KnockedOutOfTheAir(_TheSteading):
     """Grounding is a fall, not a landing."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

@@ -31,11 +31,13 @@ outcome is chosen by the test and the degrees are deterministic.
 from __future__ import annotations
 
 from decimal import Decimal
+import math
 
 from django.test import override_settings
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
+from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import collect_check_modifiers
 from world.checks.test_helpers import force_check_outcome
@@ -60,6 +62,8 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction, DramaticSurgeRecord
 from world.combat.services import begin_declaration_phase, resolve_round
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionCheckModifierFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.mechanics.constants import EngagementType
@@ -691,6 +695,11 @@ class BeingRallied(_SurgeField):
 class AnAllyBeingWounded(_SurgeField):
     """Mira is bonded to Tomas; the captain wounds him through a real round."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     # Round 2 (after the first round closes) installs the escalation triggers in the room.
     WOUND_ROUND = 2
 
@@ -720,83 +729,107 @@ class AnAllyBeingWounded(_SurgeField):
         self.next_round()
         self.assertEqual(self.encounter.round_number, self.WOUND_ROUND)
 
-    def _captain_wounds_tomas(self, damage: int, round_number: int = WOUND_ROUND) -> None:
-        entry = ThreatPoolEntryFactory(
+    def _blow_entry(self, size: int):
+        """A threat entry of the captain's whose blow is ``size`` strong."""
+        return ThreatPoolEntryFactory(
             pool=self.captain.threat_pool,
-            name=f"Heavy Blow {damage}",
-            base_damage=damage,
+            name=f"Heavy Blow {size}",
+            attack_size=size,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.SPECIFIC_ROLE,
         )
+
+    def _blow_on_tomas(self, entry) -> int:
+        """What ``entry``'s blow deals Tomas: the captain's level plus the attack's size, read
+        from the damage tables and less Tomas's toughness (#5424)."""
+        return npc_blow_damage(self.captain, entry, self.tomas.sheet_data)
+
+    def _captain_wounds_tomas(
+        self, size: int = ModifierSize.MAJOR, round_number: int = WOUND_ROUND
+    ) -> int:
+        """The captain's blow at Tomas, sized ``size``; the damage it will deal to him."""
+        entry = self._blow_entry(size)
         action = CombatOpponentActionFactory(
             opponent=self.captain, threat_entry=entry, round_number=round_number
         )
         action.targets.add(self.tomas_seat)
+        return self._blow_on_tomas(entry)
 
     def _tomas_health(self) -> int:
         return CharacterVitals.objects.get(character_sheet=self.tomas.sheet_data).health
 
+    @staticmethod
+    def _band_share(wound: int) -> int:
+        """The Success band's 15 scaled to ``wound`` percent of a hundred health, half up."""
+        return math.floor(HURT_SUCCESS_INTENSITY * wound / 100 + 0.5)
+
     def test_a_bonded_ally_s_wound_surges_her_in_proportion(self) -> None:
-        self._captain_wounds_tomas(60)
+        wound = self._captain_wounds_tomas()
+        self.assertGreater(wound, 0)
+        self.assertLess(wound, 100)
 
         self.resolve(self.success)
 
-        self.assertEqual(self._tomas_health(), 40)
-        # Sixty of a hundred health is 60 percent of the Success band's 15.
-        self.assertEqual(self.intensity(self.mira), 9)
+        self.assertEqual(self._tomas_health(), 100 - wound)
+        # The wound, as a share of a hundred health, scales the Success band's 15.
+        expected = self._band_share(wound)
+        self.assertGreater(expected, 0)
+        self.assertEqual(self.intensity(self.mira), expected)
         self.assertTold(self.mira, "[Composure")
-        self.assertTold(self.mira, "· Success · Intensity +9 (the wound scaled it)")
+        self.assertTold(self.mira, f"· Success · Intensity +{expected} (the wound scaled it)")
         record = self.records(SurgeTriggerKind.ALLY_HURT).get()
         self.assertEqual(record.participant, self.mira_seat)
         self.assertEqual(record.subject_sheet, self.tomas.sheet_data)
         self.assertCauseReadOnlyBy(
-            self.mira, self.tomas, "Tomas, bonded to Mira, loses 60% of their health."
+            self.mira, self.tomas, f"Tomas, bonded to Mira, loses {wound}% of their health."
         )
         # The one who was hurt is not the one surged.
         self.assertEqual(self.intensity(self.tomas), 0)
 
     def test_a_smaller_wound_surges_her_less(self) -> None:
-        self._captain_wounds_tomas(20)
+        larger = self._blow_on_tomas(self._blow_entry(ModifierSize.MASSIVE))
+        smaller = self._captain_wounds_tomas(ModifierSize.TRACE)
+        self.assertLess(smaller, larger)
 
         self.resolve(self.success)
 
-        self.assertEqual(self._tomas_health(), 80)
-        # Twenty percent of 15.
-        self.assertEqual(self.intensity(self.mira), 3)
+        self.assertEqual(self._tomas_health(), 100 - smaller)
+        self.assertEqual(self.intensity(self.mira), self._band_share(smaller))
+        self.assertLess(self.intensity(self.mira), self._band_share(larger))
 
     def test_without_the_bond_the_wound_surges_nobody(self) -> None:
         CharacterRelationship.objects.filter(source=self.mira.sheet_data).delete()
-        self._captain_wounds_tomas(60)
+        wound = self._captain_wounds_tomas()
 
         self.resolve(self.success)
 
-        self.assertEqual(self._tomas_health(), 40)
+        self.assertEqual(self._tomas_health(), 100 - wound)
         self.assertFalse(self.records(SurgeTriggerKind.ALLY_HURT).exists())
         self.assertEqual(self.intensity(self.mira), 0)
 
     def test_the_next_round_s_wound_surges_her_again(self) -> None:
-        self._captain_wounds_tomas(60)
+        self._captain_wounds_tomas()
         self.resolve(self.success)
         self.next_round()
         self.assertEqual(self.encounter.round_number, self.WOUND_ROUND + 1)
 
-        self._captain_wounds_tomas(20, round_number=self.WOUND_ROUND + 1)
+        second = self._captain_wounds_tomas(ModifierSize.MINOR, round_number=self.WOUND_ROUND + 1)
         self.resolve(self.success)
 
-        # The second round's wound is a fresh surge of its own: twenty percent of the Success
-        # band's 15, as in the smaller-wound journey. The record's own amount is pinned, so
-        # the assertion does not depend on the rest of her engagement intensity.
+        # The second round's wound is a fresh surge of its own, scaled by that wound. The
+        # record's own amount is pinned, so the assertion does not depend on the rest of
+        # her engagement intensity.
         surges = list(self.records(SurgeTriggerKind.ALLY_HURT).order_by("repeat_round"))
         self.assertEqual(len(surges), 2)
-        self.assertEqual(surges[1].amount, 3)
+        self.assertEqual(surges[1].amount, self._band_share(second))
 
     def test_an_encounter_without_a_curve_surges_nobody(self) -> None:
         self.encounter.escalation_curve = None
         self.encounter.save()
-        self._captain_wounds_tomas(60)
+        wound = self._captain_wounds_tomas()
 
         self.resolve(self.success)
 
-        self.assertEqual(self._tomas_health(), 40)
+        self.assertEqual(self._tomas_health(), 100 - wound)
         self.assertFalse(self.records(SurgeTriggerKind.ALLY_HURT).exists())
         self.assertEqual(self.intensity(self.mira), 0)

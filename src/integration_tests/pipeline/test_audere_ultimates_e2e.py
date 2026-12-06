@@ -40,9 +40,10 @@ SQLite tier: both classes run on the fast tier; no ``DISTINCT ON`` path is hit.
 
 from __future__ import annotations
 
-from decimal import Decimal
+from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
+from django.test import override_settings
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper import models as idmapper_models
 from rest_framework.test import APITestCase
@@ -54,7 +55,7 @@ from commands.combat import CmdDeclareTechnique
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.checks.test_helpers import recordable_check_double
+from world.checks.test_helpers import make_check_result, recordable_check_double
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
@@ -82,9 +83,9 @@ from world.combat.services import (
     complete_encounter,
     resolve_round,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
-    DamageSuccessLevelMultiplierFactory,
 )
 from world.conditions.models import ConditionInstance
 from world.covenants.constants import RoleArchetype
@@ -114,8 +115,10 @@ from world.roster.factories import RosterTenureFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.traits.factories import CheckOutcomeFactory
+from world.traits.models import CheckOutcome
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
+from world.vitals.seeds import ensure_soulfray_death_failure_pool, ensure_unconscious_condition
 from world.vitals.services import can_act
 from world.worship.factories import DevotionStandingFactory, WorshippedBeingFactory
 from world.worship.models import PatronageValence
@@ -156,12 +159,6 @@ class _AudereCombatFixture(APITestCase):
         threshold.deferred_death_text = _DEATH_TEXT
         threshold.save()
 
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=2, multiplier=Decimal("1.00"), label="Full"
-        )
-        DamageSuccessLevelMultiplierFactory(
-            min_success_level=1, multiplier=Decimal("0.50"), label="Partial"
-        )
         self.action_template = ensure_technique_cast_content()
 
         # Account-owned sheet (the API auth path walks the roster tenure).
@@ -272,6 +269,11 @@ class _AudereCombatFixture(APITestCase):
 class AudereUltimateJourneyTests(_AudereCombatFixture):
     """Reach Audere, choose an undiscovered ultimate, cast it; next time it is known."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.ultimate = UltimateTechniqueFactory(
@@ -366,8 +368,14 @@ class AudereUltimateJourneyTests(_AudereCombatFixture):
         self.assertEqual(cards[0]["description"], self.ultimate.description)
 
 
+@override_settings(SEED_SAMPLE_CONTENT=True)  # the death check and Unconscious are authored content
 class _LethalAudereFixture(_AudereCombatFixture):
-    """A lethal encounter whose gate-stage Soulfray pool holds only ``character_loss``."""
+    """A lethal encounter whose gate-stage Soulfray pool holds only ``character_loss``.
+
+    A Soulfray outcome that can lose the character rolls the death check, and a failed check
+    draws from the config's failure pool, whose death row is the certain death (#5424). The
+    journeys below fix that roll to a failure.
+    """
 
     tier_suffix = "ult_e2e_death"
     risk_level = RiskLevel.LETHAL
@@ -376,7 +384,12 @@ class _LethalAudereFixture(_AudereCombatFixture):
         super().setUp()
         # Soulfray accrues once a cast takes her below 0 anima; the gate stage's
         # pool holds one consequence, and it is character_loss.
-        self.soulfray_config = SoulfrayConfigFactory(resilience_check_type=CheckTypeFactory())
+        self.soulfray_config = SoulfrayConfigFactory(
+            resilience_check_type=CheckTypeFactory(),
+            death_failure_pool=ensure_soulfray_death_failure_pool(ensure_unconscious_condition()),
+        )
+        # The tier the failure pool's death row is drawn at.
+        self.death_check_failed = CheckOutcome.objects.get(name="Failure")
         self.loss_tier = CheckOutcomeFactory(name="Soulfray loss tier E2E", success_level=-3)
         pool = ConsequencePoolFactory(name="Soulfray lethal E2E")
         ConsequencePoolEntryFactory(
@@ -402,11 +415,22 @@ class _LethalAudereFixture(_AudereCombatFixture):
         )
         CharacterTechnique.objects.create(character=self.sheet, technique=self.overdraw)
 
+    def _death_check_failing(self):
+        """The death check rolls a failure, the tier the failure pool's death row is drawn at."""
+        return patch(
+            "world.vitals.services.perform_check",
+            return_value=make_check_result(-1, outcome=self.death_check_failed),
+        )
+
     def _resolve_with_resilience_roll(self, encounter: CombatEncounter) -> None:
-        """Resolve a round, fixing the Soulfray resilience roll to the loss tier."""
-        with patch(
-            "world.checks.services.perform_check_with_modifiers",
-            return_value=MagicMock(outcome=self.loss_tier),
+        """Resolve a round, fixing the Soulfray resilience roll to the loss tier and the death
+        check it leads to to a failure."""
+        with (
+            patch(
+                "world.checks.services.perform_check_with_modifiers",
+                return_value=MagicMock(outcome=self.loss_tier),
+            ),
+            self._death_check_failing(),
         ):
             self._resolve(encounter)
 
@@ -416,6 +440,11 @@ class _LethalAudereFixture(_AudereCombatFixture):
 
 class DeferredDeathJourneyTests(_LethalAudereFixture):
     """A certain Soulfray death under Audere waits for the lethal encounter's end."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def test_lethal_soulfray_in_audere_waits_for_encounter_end(self) -> None:
         self.assertTrue(self.encounter.is_lethal)
@@ -468,6 +497,11 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
     """The #4076 replay: Audere, a patron's ultimate, the being arrives and fights, the
     martyr dies at the end, and the scene's GM is prompted for each moment."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     tier_suffix = "ult_e2e_being"
 
     def setUp(self) -> None:
@@ -513,9 +547,12 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
         # The roll that would sink an ordinary cast: an ultimate must not fail on it.
         self.fumble = CheckOutcomeFactory(name="Fumble E2E", success_level=-2)
 
-    def _resolve_rolling(self, encounter: CombatEncounter, outcome) -> None:
+    def _resolve_rolling(
+        self, encounter: CombatEncounter, outcome, *, death_check_fails: bool = False
+    ) -> None:
         """Resolve a round with the offense roll fixed to ``outcome`` (a real result, so
-        the resolver's own handling of it runs) and the Soulfray roll fixed to the loss."""
+        the resolver's own handling of it runs) and the Soulfray roll fixed to the loss.
+        With ``death_check_fails`` the death check that loss leads to is a failure too."""
         result = CheckResult(
             check_type=CheckTypeFactory(),
             outcome=outcome,
@@ -533,6 +570,7 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
                 "world.checks.services.perform_check_with_modifiers",
                 return_value=MagicMock(outcome=self.loss_tier),
             ),
+            self._death_check_failing() if death_check_fails else nullcontext(),
         ):
             resolve_round(encounter)
         encounter.refresh_from_db()
@@ -583,7 +621,7 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
         begin_declaration_phase(self.encounter)
         self.encounter.refresh_from_db()
         _cast(self.character, f"{self.overdraw.name} at {self.opponent.name} soulfray")
-        self._resolve_rolling(self.encounter, self.combat_outcome)
+        self._resolve_rolling(self.encounter, self.combat_outcome, death_check_fails=True)
         self.assertTrue(self._vitals().death_certain_pending)
         self.assertEqual(self._vitals().life_state, CharacterLifeState.ALIVE)
         strike = CombatOpponentAction.objects.get(opponent=avatar)

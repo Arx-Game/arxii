@@ -1,32 +1,29 @@
-"""Journeys for thrown weapons, enchanted Strikes and armor by damage type (#5026).
+"""Journeys for thrown weapons, enchanted Strikes and armor in a fight (#5026).
 
 Hobb carries a parrying dagger that can also be thrown. In a fight at the Steading the
 positions run Lane - Barn - Yard: Hobb stands in the Lane, a bandit archer in the Yard, two
 positions away. Every roll is forced to the outcome a test names, in the order the Strike
 rolls them: the technique roll (an enchanted Strike only), the hit roll, the damage roll.
 
-Expected values come from the spec and its owner rulings, not from the code:
+Damage is read from levels (#5424): the attacker's own level, the weapon's level and the
+technique's size, read inside the damage range, less the target's toughness. A weapon adds
+damage only when it has a level of its own. So the journeys name relations, not damage numbers:
 
-* The dagger deals 8. A throw deals the catalog's "Strike: thrown damage" share, 75 percent
-  to start: 8 x 75 / 100 = 6. It reaches anywhere in the room and rolls Thrown Combat; a
-  slash cannot reach two positions. The dagger is still equipped after the throw.
-* "Wreathe the blade" is a weapon technique: one Fire profile of 4 that uses the weapon,
-  costing 4 anima, with a Moderate Strike to-hit size. The to-hit table here holds 2 for a
-  Moderate modifier at level 1, and every cast is level 1. On a Success technique roll it
-  adds +2 to hit and a 4-point fire part; the steel stays physical.
-* An ordinary opponent's soak (1) stops physical only; its fire weakness (resistance -3)
-  makes the fire part 4 + 3 = 7. So a thrown, enchanted Strike on the archer deals
-  (6 - 1) physical + 7 fire = 12.
+* The dagger is a level 2 weapon. A throw deals the catalog's "Strike: thrown damage" share of
+  it, 75 percent to start. It reaches anywhere in the room and rolls Thrown Combat; a slash
+  cannot reach two positions. The dagger is still equipped after the throw.
+* "Wreathe the blade" is a weapon technique: one Fire profile that uses the weapon, costing 4
+  anima, with a Moderate Strike to-hit size. The to-hit table here holds 2 for a Moderate
+  modifier at level 1, and every cast is level 1. On a Success technique roll it adds +2 to
+  hit and a fire part to the damage; the steel stays physical.
 * A failed technique roll still costs the 4 anima; it adds nothing, and the Strike lands as
   a plain throw.
 * With 2 anima and a 4-anima enchantment the Strike still goes off: the overspend is a
   deficit of 2 and anima ends at 0, never a refusal.
-* Armor stands only against the types it covers: a coat that lists Fire soaks the fire part
-  too (4 - 2 = 2 against a 2-soak coat).
-* A boss's soak (3) is a wall against every type: the fire part meets it (4 - 3 = 1). Its
-  break window drops soak and resistance to zero, as it does today.
-* A player in plate (4 soak) hit by an NPC's 10-point fire blow takes all 10; a steel blow
-  of 10 takes 6.
+* A boss is harder to hurt than an ordinary opponent until its break window opens, and a
+  hero-killer harder still: the opponent's tier is part of its toughness.
+* A player's worn armor with a level of its own is part of her toughness, so the same blow
+  does less to her than it would unarmored.
 """
 
 from __future__ import annotations
@@ -40,10 +37,8 @@ from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from integration_tests.test_combat_style_journeys import STYLE, _give_style, _style
 from integration_tests.test_defense_style_journeys import (
-    ARMOR,
     HEALTH,
     STRIKE,
-    AVowTheStyleDoesNotListChangesOnlyTheArmorBucket,
     RollsInTurn,
     _TheYard,
 )
@@ -64,13 +59,12 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
-from world.combat.models import CombatOpponent, CombatRoundAction
-from world.combat.services import resolve_round
+from world.combat.models import CombatOpponent, CombatRoundAction, ThreatPoolEntry
+from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.services.damage_level import npc_blow_damage
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
-    ConditionInstanceFactory,
-    ConditionResistanceModifierFactory,
-    ConditionTemplateFactory,
     DamageTypeFactory,
 )
 from world.fatigue.constants import EffortLevel
@@ -93,12 +87,13 @@ from world.traits.models import CharacterTraitValue, Trait
 from world.vitals.services import get_vitals_consequence_config
 
 DAGGER_DAMAGE = 8
-THROWN_DAMAGE = 6  # 8 x 75 percent
-FIRE_PART = 4
+DAGGER_LEVEL = 2
+FIRE_PART = 4  # the number only marks the profile as authored damage; levels set the damage
 ENCHANT_COST = 4
-ARCHER_SOAK = 1
-FIRE_WEAKNESS = 3
 PULL_BONUS = 2
+HARD_HITTER_POINTS = 30
+HIGH_LEVEL = 4  # the level of the NPC whose blow meets a player's armor
+ARMOR_LEVEL = 4
 
 
 class _ThrowingField(_StrikeField):
@@ -129,20 +124,15 @@ class _ThrowingField(_StrikeField):
             name="Bandit archer",
             health=200,
             max_health=200,
-            soak_value=ARCHER_SOAK,
         )
         place_in_position(self.archer.objectdb, yard)
-        weak = ConditionTemplateFactory(name="Tinder-dry")
-        ConditionResistanceModifierFactory(
-            condition=weak, damage_type=self.fire, modifier_value=-FIRE_WEAKNESS
-        )
-        ConditionInstanceFactory(condition=weak, target=self.archer.objectdb)
 
         template = ItemTemplateFactory(
             name="Parrying dagger",
             weapon=True,
             gear_archetype=GearArchetype.MELEE_ONE_HAND,
             base_weapon_damage=DAGGER_DAMAGE,
+            item_level=DAGGER_LEVEL,
             max_durability=20,
             can_be_thrown=True,
         )
@@ -158,7 +148,7 @@ class _ThrowingField(_StrikeField):
     def wreathe_the_blade(self, *, anima: int = 20):
         """Hobb knows the fire weapon technique and holds ``anima``."""
         CharacterAnimaFactory(character=self.sheet, current=anima, maximum=30)
-        CastPowerLevel.objects.create(min_power=0, level=1)
+        CastPowerLevel.objects.update_or_create(min_power=0, defaults={"level": 1})
         ModifierValue.objects.create(
             lane=ModifierLane.TO_HIT, level=1, size=ModifierSize.MODERATE, value=2
         )
@@ -209,8 +199,28 @@ class _ThrowingField(_StrikeField):
     def anima(self) -> int:
         return CharacterAnima.objects.get(character=self.sheet).current
 
+    def damage_parts(self, damage_row: dict, lost: int) -> dict[str, int]:
+        """The damage by type the damage row reports ("12 damage: 6 physical, 6 fire"), after
+        checking that the parts add up to the ``lost`` health. A hit of one untyped part reads
+        "8 damage" and has no parts to list: it comes back empty."""
+        head, _, rest = damage_row["roll_breakdown"]["result"].partition(" damage: ")
+        self.assertEqual(int(head.removesuffix(" damage")), lost)
+        if not rest:
+            return {}
+        parts = {}
+        for part in rest.split(", "):
+            amount, word = part.split(" ", 1)
+            parts[word] = int(amount)
+        self.assertEqual(sum(parts.values()), lost)
+        return parts
+
 
 class ThrowingTheDagger(_ThrowingField):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_dagger_is_offered_to_slash_and_to_throw(self) -> None:
         response = self.api(self.account_of(self.hobb)).get(f"/api/combat/{self.encounter.pk}/")
         own = next(
@@ -231,7 +241,7 @@ class ThrowingTheDagger(_ThrowingField):
 
         lost = self.throw_at(self.archer, "Success", "Success")
 
-        self.assertEqual(lost, THROWN_DAMAGE - ARCHER_SOAK)
+        self.assertGreater(lost, 0)
         self.assertTrue(
             EquippedItem.objects.filter(character=self.sheet, item_instance=self.dagger).exists()
         )
@@ -282,16 +292,25 @@ class ThrowingTheDagger(_ThrowingField):
 
 
 class EnchantingTheStrike(_ThrowingField):
-    def test_the_fire_part_meets_the_weakness_and_passes_physical_soak(self) -> None:
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
+    def test_the_enchantment_adds_a_fire_part_to_the_throw_and_pays(self) -> None:
         technique = self.wreathe_the_blade()
 
         lost = self.throw_at(
             self.archer, "Success", "Success", "Success", technique_id=technique.pk
         )
 
-        self.assertEqual(lost, (THROWN_DAMAGE - ARCHER_SOAK) + (FIRE_PART + FIRE_WEAKNESS))
         self.assertEqual(self.anima(), 20 - ENCHANT_COST)
         technique_row, hit_row, damage_row = self.shown_rolls()
+        # The steel stays physical and the technique adds a fire part beside it.
+        parts = self.damage_parts(damage_row, lost)
+        self.assertEqual(sorted(parts), ["fire", "physical"])
+        self.assertGreater(parts["physical"], 0)
+        self.assertGreater(parts["fire"], 0)
         self.assertEqual(
             technique_row["roll_breakdown"]["heading"], "Technique roll: Wreathe the blade"
         )
@@ -308,9 +327,10 @@ class EnchantingTheStrike(_ThrowingField):
             {"label": "Fire Magic", "value": "30", "detail": "technique skill", "lapsed": False},
             technique_row["roll_breakdown"]["lines"],
         )
-        # The fire part as the technique roll set it, before the archer's weakness.
+        # The fire part as the technique roll set it.
         self.assertEqual(
-            technique_row["roll_breakdown"]["result"], f"Success: +2 to hit, {FIRE_PART} fire"
+            technique_row["roll_breakdown"]["result"],
+            f"Success: +2 to hit, {parts['fire']} fire",
         )
         self.assertIn(
             {
@@ -323,22 +343,27 @@ class EnchantingTheStrike(_ThrowingField):
         )
         self.assertEqual(hit_row["roll_breakdown"]["lines"][0]["label"], "Thrown Combat")
         self.assertIn("Wreathe the blade", [line["label"] for line in hit_row["modifiers"]])
-        self.assertEqual(
-            damage_row["roll_breakdown"]["result"],
-            f"{lost} damage: {THROWN_DAMAGE - ARCHER_SOAK} physical, "
-            f"{FIRE_PART + FIRE_WEAKNESS} fire",
-        )
 
     def test_a_kind_wide_damage_modifier_counts_once_on_the_weapon_part(self) -> None:
-        grant_damage_modifier(self.sheet, "Any damage", 3)
         technique = self.wreathe_the_blade()
+        before = self.damage_parts_of_a_throw(technique)
+        grant_damage_modifier(self.sheet, "Any damage", 3)
+        begin_declaration_phase(self.encounter)
+        self.encounter.refresh_from_db()
 
+        after = self.damage_parts_of_a_throw(technique)
+
+        # The modifier reaches the steel through "Strike: base damage" and never the fire part.
+        self.assertGreater(after["physical"], before["physical"])
+        self.assertEqual(after["fire"], before["fire"])
+
+    def damage_parts_of_a_throw(self, technique) -> dict[str, int]:
+        """An enchanted throw at the archer through a round; the damage by type it dealt."""
+        shown = len(self.shown_rolls())
         lost = self.throw_at(
             self.archer, "Success", "Success", "Success", technique_id=technique.pk
         )
-
-        # +3 reaches the steel through "Strike: base damage" and never the fire part.
-        self.assertEqual(lost, (THROWN_DAMAGE + 3 - ARCHER_SOAK) + (FIRE_PART + FIRE_WEAKNESS))
+        return self.damage_parts(self.shown_rolls()[shown + 2], lost)
 
     def test_a_failed_technique_roll_still_pays_and_adds_nothing(self) -> None:
         technique = self.wreathe_the_blade()
@@ -347,11 +372,12 @@ class EnchantingTheStrike(_ThrowingField):
             self.archer, "Failure", "Success", "Success", technique_id=technique.pk
         )
 
-        self.assertEqual(lost, THROWN_DAMAGE - ARCHER_SOAK)
         self.assertEqual(self.anima(), 20 - ENCHANT_COST)
-        self.assertEqual(
-            self.shown_rolls()[0]["roll_breakdown"]["result"], "Failure: nothing added"
-        )
+        technique_row, _hit_row, damage_row = self.shown_rolls()
+        self.assertEqual(technique_row["roll_breakdown"]["result"], "Failure: nothing added")
+        # Only the steel landed, as a plain throw: no fire part is listed beside it.
+        self.assertGreater(lost, 0)
+        self.assertEqual(self.damage_parts(damage_row, lost), {})
 
     def test_a_missed_enchanted_strike_still_pays(self) -> None:
         technique = self.wreathe_the_blade()
@@ -373,7 +399,7 @@ class EnchantingTheStrike(_ThrowingField):
             confirm_soulfray_risk=True,
         )
 
-        self.assertEqual(lost, (THROWN_DAMAGE - ARCHER_SOAK) + (FIRE_PART + FIRE_WEAKNESS))
+        self.assertGreater(lost, 0)
         self.assertEqual(self.anima(), 0)
 
 
@@ -385,6 +411,11 @@ class APullReachesTheEnchantmentThroughItsThread(_ThrowingField):
     that round, so the journey commits the round's pull at its service seam and reads the
     technique roll the turn panel shows.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def pull_on_a_thread_for(self, technique) -> None:
         from world.combat.models import CombatParticipant
@@ -459,6 +490,11 @@ class APullReachesTheEnchantmentThroughItsThread(_ThrowingField):
 class AKnifeStyleCountsOnAThrow(_ThrowingField):
     """A style that lists one-handed melee fits the dagger thrown too (owner ruling)."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def test_the_style_skill_counts_on_the_throw(self) -> None:
         style = _style(GearArchetype.MELEE_ONE_HAND)
         CharacterTraitValue.objects.create(character=self.sheet, trait=style.skill, value=20)
@@ -474,48 +510,48 @@ class AKnifeStyleCountsOnAThrow(_ThrowingField):
 
 
 class FireOnNPCsBeyondTheStrike(_DamageField):
-    """A player's fire technique (6, not a weapon technique) through the round: an ordinary
-    bandit's soak (2) stops physical only; a boss's soak is a wall against every type, until
-    its break window opens."""
+    """A player's fire technique (not a weapon technique) through the round: a boss and a
+    hero-killer are harder to hurt than an ordinary bandit, a boss until its break window
+    opens (#5424: the tier is part of the opponent's toughness)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
         self.designate_physical()
         self.bolt = self.technique(self.ember, (6, self.fire))
+        # Strong enough that the tiers' toughness shows in what lands: a weak hit is mitigated
+        # to the same few points whatever it meets.
+        grant_damage_modifier(self.sheet, "Any damage", HARD_HITTER_POINTS)
 
-    def test_fire_passes_an_ordinary_soak(self) -> None:
-        self.bandit.soak_value = 2
-        self.bandit.save(update_fields=["soak_value"])
-
-        self.assertEqual(self.strike(self.bolt), 6)
-
-    def test_fire_meets_a_boss_wall_until_it_breaks(self) -> None:
+    def test_a_boss_takes_less_than_an_ordinary_opponent_until_its_window_opens(self) -> None:
+        ordinary = self.strike(self.bolt)
         self.bandit.tier = OpponentTier.BOSS
-        self.bandit.soak_value = 2
-        self.bandit.save(update_fields=["tier", "soak_value"])
+        self.bandit.save(update_fields=["tier"])
 
-        self.assertEqual(self.strike(self.bolt), 6 - 2)
+        walled = self.strike(self.bolt)
 
+        self.assertGreater(ordinary, 0)
+        self.assertGreater(walled, 0)
+        self.assertLess(walled, ordinary)
         self.bandit.vulnerability_rounds_remaining = 2
         self.bandit.save(update_fields=["vulnerability_rounds_remaining"])
-        self.assertEqual(self.strike(self.bolt), 6)
+        self.assertGreater(self.strike(self.bolt), walled)
 
-    def test_a_hero_killer_and_a_probing_wall_stand_against_fire(self) -> None:
+    def test_a_hero_killer_takes_less_than_a_boss(self) -> None:
+        self.bandit.tier = OpponentTier.BOSS
+        self.bandit.save(update_fields=["tier"])
+        boss = self.strike(self.bolt)
         self.bandit.tier = OpponentTier.HERO_KILLER
-        self.bandit.soak_value = 2
-        self.bandit.save(update_fields=["tier", "soak_value"])
-        self.assertEqual(self.strike(self.bolt), 6 - 2)
+        self.bandit.save(update_fields=["tier"])
 
-        walled = CombatOpponentFactory(
-            encounter=self.encounter,
-            name="Gate captain",
-            health=200,
-            max_health=200,
-            soak_value=2,
-            probing_threshold=5,
-        )
-        self.bandit = walled
-        self.assertEqual(self.strike(self.bolt), 6 - 2)
+        hero_killer = self.strike(self.bolt)
+
+        self.assertGreater(hero_killer, 0)
+        self.assertLess(hero_killer, boss)
 
 
 class AWeaponTechniqueIsCastOnlyIntoAStrike(_DamageField):
@@ -542,36 +578,15 @@ class AWeaponTechniqueIsCastOnlyIntoAStrike(_DamageField):
         self.assertFalse(CombatRoundAction.objects.filter(participant__encounter=self.encounter))
 
 
-class ArmorByDamageType(_ThrowingField):
-    """The armor rule on hits that are not a Strike: a player's fire technique on NPCs, and an
-    NPC's fire blow on a player in plate."""
-
-    def test_a_boss_wall_meets_fire_like_steel_until_its_window_opens(self) -> None:
-        technique = self.wreathe_the_blade()
-        boss = CombatOpponentFactory(
-            encounter=self.encounter,
-            name="Warden",
-            tier=OpponentTier.BOSS,
-            health=200,
-            max_health=200,
-            soak_value=3,
-        )
-        place_in_position(boss.objectdb, self.archer_position())
-
-        lost = self.throw_at(boss, "Success", "Success", "Success", technique_id=technique.pk)
-
-        # Steel 6 - 3, fire 4 - 3: the wall stands against both.
-        self.assertEqual(lost, (THROWN_DAMAGE - 3) + (FIRE_PART - 3))
-
-    def archer_position(self):
-        from world.areas.positioning.services import position_of
-
-        return position_of(self.archer.objectdb)
-
-
 class ArmorOnAPlayer(_TheYard):
-    """Mira in a 4-soak jerkin, struck by an NPC's blow of 10 through a real round; her
-    defence roll is held at a plain failure, so the whole blow arrives."""
+    """Mira in a jerkin, struck by an NPC's blow through a real round; her defence roll is held
+    at a plain failure, so the whole blow arrives. Armor with a level of its own is part of her
+    toughness (#5424), so what lands is the blow's worth against that toughness."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -579,92 +594,42 @@ class ArmorOnAPlayer(_TheYard):
         self.physical = DamageTypeFactory(name="Physical")
         config.physical_damage_type = self.physical
         config.save(update_fields=["physical_damage_type"])
-        self.fire = DamageTypeFactory(name="Fire")
 
-    def npc_blow(self, damage_type) -> None:
-        pool = ThreatPoolFactory(name=f"{damage_type.name} attacks")
-        ThreatPoolEntryFactory(
+    def npc_blow(self) -> tuple[CombatOpponent, ThreatPoolEntry]:
+        """A blade-wielder joins the fight; its opponent and its entry."""
+        pool = ThreatPoolFactory(name="Physical attacks")
+        entry = ThreatPoolEntryFactory(
             pool=pool,
-            name=f"{damage_type.name} bolt",
+            name="Physical bolt",
             base_damage=STRIKE,
-            damage_type=damage_type,
+            damage_type=self.physical,
             delivery=StrikeDelivery.MELEE,
             targeting_mode=TargetingMode.SINGLE,
             target_selection=TargetSelection.HIGHEST_THREAT,
             defense_check_type=self.defense,
         )
         template = CreatureTemplateFactory(
-            name=f"{damage_type.name} caster",
-            tier=OpponentTier.MOOK,
-            threat_pool=pool,
-            speed_hops=0,
+            name="Physical caster", tier=OpponentTier.MOOK, threat_pool=pool, speed_hops=0
         )
-        spawn_from_creature_template(self.encounter, template)
+        opponent = spawn_from_creature_template(self.encounter, template)
+        opponent.level = HIGH_LEVEL
+        opponent.save(update_fields=["level"])
+        return opponent, entry
 
     def jerkin_of(self, character):
         return EquippedItem.objects.get(character=character.sheet_data).item_instance.template
 
-    def test_steel_meets_the_armor(self) -> None:
+    def test_armor_with_a_level_lowers_the_blow_that_lands(self) -> None:
         mira = self.fighter("Mira")
-        self.npc_blow(self.physical)
+        opponent, entry = self.npc_blow()
+        unarmored = npc_blow_damage(opponent, entry, mira.sheet_data)
+        template = self.jerkin_of(mira)
+        template.item_level = ARMOR_LEVEL
+        template.save(update_fields=["item_level"])
+        mira.equipped_items.invalidate()
+        armored = npc_blow_damage(opponent, entry, mira.sheet_data)
 
         self.resolve(RollsInTurn({"Mira": [0]}))
 
-        self.assertEqual(self.health(mira), HEALTH - (STRIKE - ARMOR))
-
-    def test_fire_passes_armor_that_covers_physical_only(self) -> None:
-        mira = self.fighter("Mira")
-        self.npc_blow(self.fire)
-
-        self.resolve(RollsInTurn({"Mira": [0]}))
-
-        self.assertEqual(self.health(mira), HEALTH - STRIKE)
-
-    def test_armor_that_lists_fire_soaks_fire(self) -> None:
-        mira = self.fighter("Mira")
-        self.jerkin_of(mira).also_protects_against.add(self.fire)
-        self.npc_blow(self.fire)
-
-        self.resolve(RollsInTurn({"Mira": [0]}))
-
-        self.assertEqual(self.health(mira), HEALTH - (STRIKE - ARMOR))
-
-
-class CovenantProtectionStandsAgainstFire(AVowTheStyleDoesNotListChangesOnlyTheArmorBucket):
-    """A vow's resonant soak (1) is covenant protection: it stands against every type."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        config = get_vitals_consequence_config()
-        config.physical_damage_type = DamageTypeFactory(name="Physical")
-        config.save(update_fields=["physical_damage_type"])
-        self.fire = DamageTypeFactory(name="Fire")
-
-    def test_the_vow_soaks_a_fire_blow_the_jerkin_lets_through(self) -> None:
-        vik = self.holder("Vik", self.unlisted_vow)
-        pool = ThreatPoolFactory(name="Fire attacks")
-        ThreatPoolEntryFactory(
-            pool=pool,
-            name="Fire bolt",
-            base_damage=STRIKE,
-            damage_type=self.fire,
-            delivery=StrikeDelivery.MELEE,
-            targeting_mode=TargetingMode.SINGLE,
-            target_selection=TargetSelection.HIGHEST_THREAT,
-            defense_check_type=self.defense,
-        )
-        spawn_from_creature_template(
-            self.encounter,
-            CreatureTemplateFactory(
-                name="Fire caster", tier=OpponentTier.MOOK, threat_pool=pool, speed_hops=0
-            ),
-        )
-
-        self.resolve(RollsInTurn({"Vik": [0]}))
-
-        # The jerkin covers physical only; the vow's 1 resonant soak covers every type.
-        self.assertEqual(self.health(vik), HEALTH - (STRIKE - self.RESONANT))
-
-    # The parent's tests rerun here unchanged; they are its own, not this rule's.
-    test_a_listed_vow_makes_the_armor_stack_with_the_resonant_soak = None  # type: ignore[assignment]
-    test_an_unlisted_vow_leaves_the_armor_competing_with_the_resonant_soak = None  # type: ignore[assignment]
+        self.assertLess(armored, unarmored)
+        self.assertEqual(self.health(mira), HEALTH - armored)

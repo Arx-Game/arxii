@@ -226,7 +226,11 @@ class _TheSteading(_TheFeed):
 
     @contextmanager
     def forced_rolls(self, *outcome_names: str) -> Iterator[None]:
-        """Each Strike roll lands at the next named success level (hit roll, then damage)."""
+        """Each Strike roll lands at the next named success level (hit roll, then impact roll).
+
+        The hit roll goes through the combat services' name for ``perform_check`` and the
+        impact roll through the check services' own, so both are patched.
+        """
         outcomes = [ensure_canonical_check_outcome(name) for name in outcome_names]
         rolled: list[object] = []
 
@@ -236,7 +240,10 @@ class _TheSteading(_TheFeed):
             with force_check_outcome(outcome):
                 return perform_check(character, check_type, *args, **kwargs)
 
-        with patch("world.combat.services.perform_check", side_effect=forced):
+        with (
+            patch("world.combat.services.perform_check", side_effect=forced),
+            patch("world.checks.services.perform_check", side_effect=forced),
+        ):
             yield
 
     def strike_and_resolve(self) -> None:

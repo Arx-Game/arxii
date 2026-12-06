@@ -59,6 +59,7 @@ from world.combat.services.damage.damage import (
     apply_damage_to_participant,
     settle_wound_triggers,
 )
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.berserk_content import ensure_berserk_content, outcome_at_level
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
@@ -238,6 +239,11 @@ class _ControlLossCase(JourneyCase):
 
 
 class WoundTriggers(_ControlLossCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     def setUp(self) -> None:
         super().setUp()
         self.field = self.make_room("The Field")

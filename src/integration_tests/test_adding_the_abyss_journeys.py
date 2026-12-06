@@ -55,6 +55,7 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageSuccessLevelMultiplierFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -236,6 +237,11 @@ class AddingTheAbyssToAPrimalCast(_TheFight):
     """Verification 1: the preview shows what is safe, the Abyss adds power, and burning up to
     safe costs only the usual corruption."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     RISK = RiskLevel.LETHAL
 
     def test_the_preview_names_safe_four_and_surplus_three_and_the_abyss_adds_power(self) -> None:
@@ -396,6 +402,11 @@ class APastSafeBurnInAFight(_TheFight):
 
 
 class APastSafeBurnInALethalFight(APastSafeBurnInAFight):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     RISK = RiskLevel.LETHAL
 
     def test_the_surplus_draws_a_mishap_and_moves_two_thread_points(self) -> None:
@@ -408,6 +419,11 @@ class APastSafeBurnInALethalFight(APastSafeBurnInAFight):
 
 
 class APastSafeBurnInAFightNobodyCanDieIn(APastSafeBurnInAFight):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
     RISK = RiskLevel.MODERATE
 
     def test_only_the_resonance_is_lost(self) -> None:

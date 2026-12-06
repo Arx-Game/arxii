@@ -18,6 +18,7 @@ from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcom
 from world.combat.factories import LethalDuelFactory, ThreatPoolEntryFactory, ThreatPoolFactory
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import acknowledge_encounter_risk, resolve_round
+from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import BreakFreeMode, TreatmentTargetKind
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -410,6 +411,11 @@ class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
     past half, so the wound tier fires, and every roll lands at Failure, which the seeded wound
     pool answers with a Crippling Wound. What she is shown of it is that she carries it.
     """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
