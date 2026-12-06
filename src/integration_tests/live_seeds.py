@@ -6240,3 +6240,195 @@ def seed_thread_perks_spec(*, username: str) -> ThreadPerksSeed:  # noqa: PLR091
         staff_username=THREAD_PERKS_STAFF,
         staff_password=staff_password,
     )
+
+
+@dataclass(frozen=True)
+class CombatLevelsSeed:
+    """What `frontend/e2e/evidence/combat-levels-5424.spec.ts` reads back (#5424)."""
+
+    fight_character_id: int
+    encounter_id: int
+    scene_id: int
+    scene_account: str
+    staff_account: str
+    password: str
+
+
+#: Every account the combat-levels spec signs in as shares the e2e password. The fight belongs to
+#: ``e2e_test_account``. The scene and the technique builder each get an account of their own, so
+#: the scene seed's selected character never changes the character the fight spec connects as.
+LEVELS_SPEC_PASSWORD = "TestPass123!"  # noqa: S105 - the public e2e password, throwaway databases
+LEVELS_SPEC_SCENE_ACCOUNT = "rt_5424_scene"
+LEVELS_SPEC_STAFF_ACCOUNT = "rt_5424_staff"
+LEVELS_SPEC_GIFT = "<placeholder> Builder gift"
+#: How much of the Fraying stage's draw is a row that can lose the character, against safe rows.
+LEVELS_SPEC_KILL_WEIGHT = 1
+LEVELS_SPEC_SAFE_WEIGHT = 3
+
+
+def _levels_account(username: str, *, staff: bool) -> AccountDB:
+    """A verified account with the shared e2e password, made once; staff when asked."""
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from world.seeds.test_account import seed_test_account  # noqa: PLC0415
+
+    seed_test_account(
+        username=username, email=f"{username}@example.com", password=LEVELS_SPEC_PASSWORD
+    )
+    account = AccountDB.objects.get(username=username)
+    account.is_staff = staff
+    account.is_superuser = staff
+    account.save()
+    return account
+
+
+def _levels_dodge_capability(sheet: CharacterSheet) -> None:
+    """Give the character a way to dodge: a traversal capability and a dodging application."""
+    from world.conditions.factories import CapabilityTypeFactory  # noqa: PLC0415
+    from world.mechanics.factories import (  # noqa: PLC0415
+        ModifierCategoryFactory,
+        MovementApplicationFactory,
+    )
+    from world.mechanics.models import (  # noqa: PLC0415
+        CharacterModifier,
+        ModifierSource,
+        ModifierTarget,
+    )
+
+    traversal = CapabilityTypeFactory(name="traversal", innate_baseline=0)
+    MovementApplicationFactory(name="Tumble", capability=traversal, dodges=True)
+    target, _ = ModifierTarget.objects.get_or_create(
+        name=f"capability_{traversal.pk}",
+        category=ModifierCategoryFactory(name="capability"),
+        defaults={
+            "description": "",
+            "display_order": 0,
+            "is_active": True,
+            "target_capability": traversal,
+        },
+    )
+    if not CharacterModifier.objects.filter(character=sheet, target=target).exists():
+        CharacterModifier.objects.create(
+            character=sheet, target=target, value=3, source=ModifierSource.objects.create()
+        )
+
+
+def _levels_fight() -> tuple[int, int]:
+    """The thrown-strike fight made deadly, with a held dodge: (character id, encounter id).
+
+    The fight is declaring, round 1, and the character stands in the Lane able to dodge. Every
+    run turns the dodge back on, points it at no landing and reopens the round, so the spec
+    always starts from a set dodge.
+    """
+    from world.combat.constants import RiskLevel  # noqa: PLC0415
+    from world.combat.models import CombatParticipant  # noqa: PLC0415
+
+    thrown = seed_thrown_strike_spec(username="e2e_test_account")
+    participant = CombatParticipant.objects.filter(encounter_id=thrown.encounter_id).get()
+    _levels_dodge_capability(participant.character_sheet)
+    encounter = participant.encounter
+    encounter.risk_level = RiskLevel.LETHAL
+    encounter.save(update_fields=["risk_level"])
+    participant.dodge_enabled = True
+    participant.dodge_landing = None
+    participant.save(update_fields=["dodge_enabled", "dodge_landing"])
+    return thrown.character_id, thrown.encounter_id
+
+
+def _levels_loss_pool() -> object:
+    """A placeholder consequence pool with a row that can lose the character at every result."""
+    from actions.factories import (  # noqa: PLC0415
+        ConsequencePoolEntryFactory,
+        ConsequencePoolFactory,
+    )
+    from world.checks.factories import ConsequenceFactory  # noqa: PLC0415
+    from world.traits.models import CheckOutcome  # noqa: PLC0415
+
+    pool = ConsequencePoolFactory(name="<placeholder> Fraying draw")
+    for tier in CheckOutcome.objects.all():
+        for label, loss, weight in (
+            (f"<placeholder> Fraying loss {tier.name}", True, LEVELS_SPEC_KILL_WEIGHT),
+            (f"<placeholder> Fraying safe {tier.name}", False, LEVELS_SPEC_SAFE_WEIGHT),
+        ):
+            consequence = ConsequenceFactory(
+                outcome_tier=tier, label=label, character_loss=loss, weight=weight
+            )
+            ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
+    return pool
+
+
+def _levels_soulfray_loss_chance(character_id: int) -> None:
+    """Make the shortfall seed's Fraying stage able to lose the character, with its odds readable.
+
+    The loss chance is two real rolls read off check cards: the stage's resilience roll and the
+    death check. This gives the resilience roll and the death check their traits, the result chart
+    their rows, the death failure pool its rows, and the Fraying stage a pool whose rows can kill.
+    Idempotent: a second run adds no second pool.
+    """
+    from django.test import override_settings  # noqa: PLC0415
+
+    from world.checks.models import CheckTypeTrait  # noqa: PLC0415
+    from world.conditions.models import ConditionStage  # noqa: PLC0415
+    from world.magic.models import SoulfrayConfig  # noqa: PLC0415
+    from world.seeds.checks import seed_check_resolution_tables  # noqa: PLC0415
+    from world.seeds.modifier_values import seed_modifier_value_tables  # noqa: PLC0415
+    from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
+    from world.vitals.seeds import (  # noqa: PLC0415
+        ensure_soulfray_death_failure_pool,
+        ensure_unconscious_condition,
+    )
+    from world.vitals.services import _ensure_death_check_type  # noqa: PLC0415
+
+    with override_settings(SEED_SAMPLE_CONTENT=True):
+        seed_check_resolution_tables()
+        seed_modifier_value_tables()
+        _ensure_death_check_type()
+        death_pool = ensure_soulfray_death_failure_pool(ensure_unconscious_condition())
+    willpower = Trait.objects.filter(name__iexact="willpower").first() or Trait.objects.create(
+        name="willpower", trait_type=TraitType.STAT
+    )
+    CharacterTraitValue.objects.get_or_create(
+        character_id=character_id, trait=willpower, defaults={"value": 30}
+    )
+    config = SoulfrayConfig.objects.first()
+    CheckTypeTrait.objects.get_or_create(check_type=config.resilience_check_type, trait=willpower)
+    config.death_failure_pool = death_pool
+    config.save(update_fields=["death_failure_pool"])
+    stage = ConditionStage.objects.get(name=SOULFRAY_SHORTFALL_STAGE)
+    if stage.consequence_pool_id is None:
+        stage.consequence_pool = _levels_loss_pool()
+        stage.save(update_fields=["consequence_pool"])
+
+
+def seed_combat_levels_spec() -> CombatLevelsSeed:
+    """Everything the #5424 evidence spec reads, in an ``rt_`` database only.
+
+    The combat panel: ``e2e_test_account``'s Strike Tester in a deadly fight, able to dodge.
+    The scene: the shadow caster of :func:`seed_soulfray_shortfall_spec`, owned by
+    ``rt_5424_scene``, whose Fraying stage can lose the character and whose death check and
+    resilience roll can be read. The technique builder: a staff account, two damage types and a
+    gift so the page loads. Idempotent.
+    """
+    from world.conditions.models import DamageType  # noqa: PLC0415
+    from world.magic.models import Gift  # noqa: PLC0415
+
+    _require_throwaway_database()
+    fight_character_id, encounter_id = _levels_fight()
+
+    _levels_account(LEVELS_SPEC_SCENE_ACCOUNT, staff=False)
+    scene = seed_soulfray_shortfall_spec(username=LEVELS_SPEC_SCENE_ACCOUNT)
+    _levels_soulfray_loss_chance(scene.character_id)
+
+    _levels_account(LEVELS_SPEC_STAFF_ACCOUNT, staff=True)
+    for name in ("Physical", "Fire"):
+        DamageType.objects.get_or_create(name=name)
+    Gift.objects.get_or_create(name=LEVELS_SPEC_GIFT)
+
+    return CombatLevelsSeed(
+        fight_character_id=fight_character_id,
+        encounter_id=encounter_id,
+        scene_id=scene.scene_id,
+        scene_account=LEVELS_SPEC_SCENE_ACCOUNT,
+        staff_account=LEVELS_SPEC_STAFF_ACCOUNT,
+        password=LEVELS_SPEC_PASSWORD,
+    )
