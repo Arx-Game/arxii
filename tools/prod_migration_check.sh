@@ -325,6 +325,18 @@ migrate_step() {
     echo "  ${expect} is recorded; the newest row is ${tip} (a generation crossing records its names in no chain order)"
     return 0
   fi
+  # A back step has reached its target when the target is still recorded and every
+  # migration it unapplied is gone, whatever row is newest after a generation crossing.
+  if [[ "${label}" == back* && "$(recorded_count "${expect}")" == 1 ]]; then
+    local name left=0
+    while read -r name; do
+      [[ "$(recorded_count "${name}")" == 0 ]] || { left=1; echo "  ${name} is still recorded"; }
+    done < <(sed -nE 's/^ *Unapplying arxii\.([A-Za-z0-9_]+)\.\.\. OK$/\1/p' "${logf}" | sort -u)
+    if [[ "${left}" == 0 ]]; then
+      echo "  ${expect} is recorded and every unapplied migration is gone; the newest row is ${tip} (a generation crossing records its names in no chain order)"
+      return 0
+    fi
+  fi
   tail -30 "${logf}" >&2
   fail "after '${label}' the recorded tip is '${tip}', expected '${expect}'"
 }
