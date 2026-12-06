@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest import mock
 
-from django.test import TestCase, override_settings, tag
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
@@ -39,7 +39,7 @@ from world.covenants.factories import (
 from world.covenants.mentorship import mentor_band_problem
 from world.covenants.models import CharacterCovenantRole, MentorBond, MentorBondConfig
 from world.forms.factories import PersonaTraitDescriptorFactory
-from world.forms.models import PersonaTraitDescriptor
+from world.forms.models import DetailsBox, HiddenFeature, PersonaTraitDescriptor
 from world.narrative.models import NarrativeMessage
 from world.relationships.constants import LabelAwareness, TypeValence
 from world.relationships.factories import RelationshipTierFactory, RelationshipTypeFactory
@@ -105,20 +105,18 @@ class PersonaWriterTests(TestCase):
             remove_persona(face)
         assert Persona.objects.filter(pk=face.pk).exists()
 
-    @tag("regression")
-    def test_a_face_whose_looks_its_player_wrote_stays(self) -> None:
-        """Regression for #5403.
-
-        Removing an identity with no history deleted the words its player wrote for how
-        it looks.
-        """
+    def test_staff_remove_a_face_that_has_look_words_and_a_details_box(self) -> None:
         face = create_established_persona(self.sheet, "The Grey Lady")
         PersonaTraitDescriptorFactory(persona=face, text="<hair words>")
+        box = DetailsBox.objects.create(persona=face)
+        HiddenFeature.objects.create(box=box, how="<words with no target>")
 
-        with self.assertRaises(SheetWriteError):
-            remove_persona(face)
+        remove_persona(face)
 
-        assert PersonaTraitDescriptor.objects.get(persona=face).text == "<hair words>"
+        assert not Persona.objects.filter(pk=face.pk).exists()
+        assert not PersonaTraitDescriptor.objects.filter(text="<hair words>").exists()
+        assert not DetailsBox.objects.filter(pk=box.pk).exists()
+        assert not HiddenFeature.objects.filter(box_id=box.pk).exists()
 
 
 class TitleWriterTests(TestCase):

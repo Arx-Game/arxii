@@ -35,7 +35,15 @@ them is the kind of thing a friend would know and a stranger would have to ask a
 (`_viewer_access_level`: staff/owner = SELF, on the owner's `PlayerAllowList` = FRIENDS, else
 PUBLIC) and shows each section when access meets its tier (`SHEET_VISIBILITY_RANK`). The FRIENDS
 allow-list lookup runs only when a section is actually FRIENDS-gated, so the all-default case adds
-no query. Bio/story tiers (entangled with the presented-identity gating) and the player-facing
+no query. **While the character is masked, every tier is closed to other viewers (#5403):**
+`_presents_a_mask` is true when the presented face is not the primary persona or a kit
+disguise lies over it (the same state `_read_face` and `_reads_true_character` read), and
+`_viewer_access_level(..., masked=True)` then returns `SHEET_ACCESS_MASKED` (below every tier)
+for anyone who is not the owner or staff, without an allow-list query. What a player shows
+friends or everyone, such as the aura and Glimpse story in the magic section, would give the
+mask away, so it is hidden from others until the mask comes off. The telnet `sheet` command
+reads only the player's own characters (or any, for staff), so no widened tier reaches it.
+Bio/story tiers (entangled with the presented-identity gating) and the player-facing
 tier-setting UI are follow-ups.
 
 ## The Reference Sheet (#3898)
@@ -567,10 +575,9 @@ values and null when unfilled, no birthday or build is sent, and the form traits
 band are the presented ones. `appearance.unknown_lines` names the details lines that read
 `???` on look (species, gender, age, height, and eyes, hair and skin where the shown species
 has them), and the web sheet shows that text on those rows. Telnet's own sheet reads the real
-body. A persona whose details
-box says how it hides something, or that has words written for how it looks
-(`PersonaTraitDescriptor.text`), cannot be removed, because those are the player's words
-(`group_writer`).
+body. Staff may remove any
+persona that has no history (`group_writer.remove_persona`); its details box, hidden-part
+rows and look words go with it.
 
 ## Character Data
 

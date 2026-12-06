@@ -15,7 +15,7 @@ class DeleteHiddenFeatureTests(TestCase):
     """Regression for #5403.
 
     A hidden feature whose target was deleted kept its persona from ever being removed,
-    and no page let staff delete the row.
+    and no page let staff delete the row. Staff may delete any row.
     """
 
     def setUp(self) -> None:
@@ -47,6 +47,6 @@ class DeleteHiddenFeatureTests(TestCase):
         self.assertEqual(self._post(self.lost).status_code, 302)
         self.assertEqual(self._words(), {"<words about a part>"})
 
-    def test_a_row_that_still_names_something_is_not_deleted(self) -> None:
-        self.assertEqual(self._post(self.kept).status_code, 200)
-        self.assertEqual(self._words(), {"<words with no target>", "<words about a part>"})
+    def test_staff_delete_a_row_that_still_names_a_part(self) -> None:
+        self.assertEqual(self._post(self.kept).status_code, 302)
+        self.assertEqual(self._words(), {"<words with no target>"})

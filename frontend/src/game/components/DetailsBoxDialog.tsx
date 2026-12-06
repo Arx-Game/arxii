@@ -344,7 +344,9 @@ function DetailsFields({
 
       {listed.length > 0 && (
         <section className="space-y-2">
-          <SectionHeading>{species ? `Not ${species}` : 'Oddities'}</SectionHeading>
+          <SectionHeading>
+            {species ? `Non-${species} features that must be hidden to pass as one:` : 'Oddities'}
+          </SectionHeading>
           {listed.map((row) => (
             <HowField
               key={row.trait_id}
