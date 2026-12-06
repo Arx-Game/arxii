@@ -15,8 +15,10 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
  * `tag_quirk_id`, `spend_reverie`).
  *
  * Screen 3: the pose while the target has not answered, as a bystander reads it (the
- * sentence the server writes in `pending_actions`, and no result), and then the same feed row
- * as three kinds of reader. The fixtures are the three payloads
+ * sentence the server writes in `pending_actions`, "<Actor> is trying to <act> <target>.",
+ * with the player's aim after it when one was written, and no result), the prompt the
+ * target answers, which shows that sentence, and then the same feed row as three kinds of
+ * reader. The fixtures are the three payloads
  * `world.quirks.readers.check_context_payload` sends: nothing to another player, the tags and
  * the reverie to staff, and the same with the record's id to the roll's own player.
  *
@@ -121,6 +123,19 @@ const INTIMIDATE = {
   strain: null,
 };
 
+/** Calm, the action that talks a berserk character down (it was "Restore to Sense"). */
+const CALM = {
+  ...INTIMIDATE,
+  display_name: 'Calm',
+  check_card: { ...INTIMIDATE.check_card, check_name: 'Persuasion' },
+  check_type: { id: 2, name: 'Persuasion' },
+  action_template: { id: 9, name: 'Calm', default_delivery: 'pose' },
+  ref: { ...INTIMIDATE.ref, registry_key: 'restore_sense' },
+};
+
+/** What the player says the action is for: the tail of the sentence the server writes. */
+const AIM = 'into giving up the letter';
+
 const SCENE = {
   id: 1,
   name: 'Evening in the courtyard',
@@ -177,8 +192,49 @@ const TAGS = [
 ];
 
 type Reader = 'bystander' | 'staff' | 'own';
-/** Whether the target has answered: before it, the feed holds the pose alone. */
-type Stage = 'pending' | 'answered';
+/**
+ * Whether the target has answered: before it, the feed holds the pose alone, with the
+ * server's sentence under it (`pending-aim`: the sentence ends in the player's aim).
+ */
+type Stage = 'pending' | 'pending-aim' | 'answered';
+
+/** The sentence the server composes; the page shows it as sent and builds none of it. */
+const pendingLine = (actor: string, stage: Stage) =>
+  stage === 'pending-aim'
+    ? `${actor} is trying to intimidate Ser Aldric ${AIM}.`
+    : `${actor} is trying to intimidate Ser Aldric.`;
+
+/** The request as the target's prompt is sent it, with the initiator's aim. */
+const INCOMING_REQUEST = {
+  id: 6,
+  scene: 1,
+  initiator_persona: 55,
+  initiator_name: 'Kathryn',
+  target_persona: CHARACTER.active_persona_id,
+  target_name: CHARACTER.name,
+  action_key: 'intimidate',
+  action_name: 'Intimidate',
+  action_template: 4,
+  technique: null,
+  technique_name: null,
+  delivery: '',
+  status: 'pending',
+  difficulty_choice: 'normal',
+  result_interaction: null,
+  action_interaction: null,
+  strain_commitment: 0,
+  combat_risk_level: null,
+  combat_stakes: null,
+  boon: null,
+  resist_only: false,
+  resist_check_name: null,
+  ritual_partner_effect: '',
+  check_card: null,
+  aim: AIM,
+  attempt_line: `Kathryn is trying to intimidate ${CHARACTER.name} ${AIM}.`,
+  created_at: '2026-12-05T12:00:00Z',
+  resolved_at: null,
+};
 
 /**
  * The pose and, once the target has answered, the result row of one tagged roll, as the
@@ -227,17 +283,17 @@ function feedRows(reader: Reader, stage: Stage = 'answered') {
     check_lines: [],
     check_context: null,
     pending_actions:
-      stage === 'pending'
-        ? [
+      stage === 'answered'
+        ? []
+        : [
             {
               action_name: 'Intimidate',
               target_name: 'Ser Aldric',
-              line: `${roller.name} is trying Intimidate on Ser Aldric.`,
+              line: pendingLine(roller.name, stage),
             },
-          ]
-        : [],
+          ],
   };
-  if (stage === 'pending') return [poseRow];
+  if (stage !== 'answered') return [poseRow];
   return [
     {
       ...row,
@@ -284,7 +340,7 @@ async function openScene(
   page: Page,
   theme: (typeof THEMES)[number],
   at: (typeof SIZES)[number],
-  options: { reader?: Reader; stage?: Stage } = {}
+  options: { reader?: Reader; stage?: Stage; incoming?: boolean } = {}
 ): Promise<Sent> {
   const sent: Sent = { actionRequests: [], poses: [], applicablePulls: [] };
   await page.addInitScript((value) => window.localStorage.setItem('theme', value), theme);
@@ -295,7 +351,7 @@ async function openScene(
     const method = route.request().method();
     if (p === `/api/actions/characters/${CHARACTER.character_id}/available/`) {
       await route.fulfill({
-        json: { count: 1, next: null, previous: null, results: [INTIMIDATE] },
+        json: { count: 2, next: null, previous: null, results: [INTIMIDATE, CALM] },
       });
     } else if (p === '/api/scenes/1/') {
       await route.fulfill({ json: SCENE });
@@ -329,7 +385,12 @@ async function openScene(
       sent.actionRequests.push(route.request().postDataJSON() as Record<string, unknown>);
       await route.fulfill({ json: { id: 5, status: 'pending' } });
     } else if (p === '/api/action-requests/') {
-      await route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } });
+      // The requests waiting on this player's answer: one, for the prompt's picture.
+      const results =
+        options.incoming && url.searchParams.get('role') === 'incoming' ? [INCOMING_REQUEST] : [];
+      await route.fulfill({
+        json: { count: results.length, next: null, previous: null, results },
+      });
     } else if (p === '/api/interactions/submit-pose/' && method === 'POST') {
       sent.poses.push(route.request().postDataJSON() as Record<string, unknown>);
       await route.fulfill({ json: { id: 950 } });
@@ -347,6 +408,33 @@ async function openScene(
 }
 
 const panelOf = (page: Page) => page.locator('[data-radix-popper-content-wrapper] > *').first();
+
+/**
+ * A picture is of the resting state: every opening or closing animation of a popover has run
+ * to its end. This waits on what the page shows (no finite animation still running inside a
+ * popover), never on a clock.
+ */
+async function expectPopoversSettled(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.getAnimations().filter((animation) => {
+            const effect = animation.effect as KeyframeEffect | null;
+            const target = effect?.target;
+            const endTime = effect?.getComputedTiming().endTime;
+            return (
+              target instanceof Element &&
+              target.closest('[data-radix-popper-content-wrapper]') !== null &&
+              animation.playState === 'running' &&
+              typeof endTime === 'number' &&
+              Number.isFinite(endTime)
+            );
+          }).length
+      )
+    )
+    .toBe(0);
+}
 
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -366,10 +454,22 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         // The owner's order: the action on the target first, then its Context.
         await page.locator('.play-action-fab button').first().click();
         await expect(panelOf(page).getByText('Actions', { exact: true })).toBeVisible();
+        // The action that talks a berserk character down reads "Calm", never its old name.
+        await expect(panelOf(page).getByRole('button', { name: /Calm/ })).toBeVisible();
+        await expect(page.getByText('Restore to Sense')).toHaveCount(0);
         await panelOf(page)
           .getByRole('button', { name: /Intimidate/ })
           .click();
-        await expect(page.locator('p', { hasText: 'Select target' })).toBeVisible();
+        // The target picker has finished opening before its picture is taken: it is open,
+        // nothing in a popover is still animating, and it is fully opaque.
+        const picker = page.locator('[data-radix-popper-content-wrapper] > *', {
+          has: page.locator('p', { hasText: 'Select target' }),
+        });
+        await expect(picker).toBeVisible();
+        await expect(picker).toHaveAttribute('data-state', 'open');
+        await expect(picker.getByRole('button', { name: 'Ser Aldric' })).toBeVisible();
+        await expectPopoversSettled(page);
+        await expect(picker).toHaveCSS('opacity', '1');
         await page.screenshot({ path: shot(`panel-target-${theme}-${at.width}.png`) });
         await page.getByRole('button', { name: 'Ser Aldric' }).click();
         // Choosing the target sends nothing: the action's own card does.
@@ -433,9 +533,22 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         expect(box!.y).toBeGreaterThanOrEqual(0);
         expect(box!.y + box!.height).toBeLessThanOrEqual(at.height);
         await expectNoSidewaysScroll(page);
+        await expectPopoversSettled(page);
         await page.screenshot({ path: shot(`panel-context-${theme}-${at.width}.png`) });
 
-        // The card's own button sends it, with the pull and the three fields.
+        // What the action is for: one short optional line in the same card, with no label.
+        const aim = panel.getByTestId('action-aim');
+        await expect(aim).toHaveAttribute('maxlength', '120');
+        await expect(aim).toHaveValue('');
+        await aim.fill(AIM);
+        const withAim = await panelOf(page).boundingBox();
+        expect(withAim!.x).toBeGreaterThanOrEqual(0);
+        expect(withAim!.x + withAim!.width).toBeLessThanOrEqual(at.width);
+        await expectNoSidewaysScroll(page);
+        await aim.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: shot(`panel-aim-${theme}-${at.width}.png`) });
+
+        // The card's own button sends it, with the pull, the three fields and the aim.
         await panel.getByRole('button', { name: 'Intimidate', exact: true }).click();
         await expect.poll(() => sent.actionRequests.length).toBe(1);
         expect(sent.actionRequests[0]).toMatchObject({
@@ -446,6 +559,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
           tag_goal_id: 3,
           tag_quirk_id: 13,
           spend_reverie: true,
+          aim: AIM,
         });
       });
 
@@ -486,6 +600,9 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
           tag_quirk_id: 13,
           spend_reverie: true,
         });
+        // The action names the pose it was sent with, so the server stores the two together
+        // and the pose's readers read that the action is being tried.
+        expect(sent.actionRequests[0].interaction_request_id).toBe(sent.poses[0].client_request_id);
       });
 
       test(`${theme} at ${at.width}px: the pose while the target has not answered, as a bystander`, async ({
@@ -496,7 +613,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         // The owner's ruling: the scene sees that she is trying it, and no result.
         const line = page.getByTestId('pending-action-line');
         await expect(line).toHaveCount(1, { timeout: 15000 });
-        await expect(line).toHaveText('Kathryn is trying Intimidate on Ser Aldric.');
+        await expect(line).toHaveText('Kathryn is trying to intimidate Ser Aldric.');
         await expect(page.getByTestId('check-line')).toHaveCount(0);
         await expect(page.getByTestId('check-context-chips')).toHaveCount(0);
         await expect(page.getByText(/Goal:|Struggle:|Reverie|Failure|Success/)).toHaveCount(0);
@@ -510,6 +627,24 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
         await expectNoSidewaysScroll(page);
         await line.scrollIntoViewIfNeeded();
         await page.screenshot({ path: shot(`feed-pending-bystander-${theme}-${at.width}.png`) });
+      });
+
+      test(`${theme} at ${at.width}px: the pending line with the player's aim, as a bystander`, async ({
+        page,
+      }) => {
+        await openScene(page, theme, at, { reader: 'bystander', stage: 'pending-aim' });
+
+        // The sentence is the server's, aim and all; the page shows it as sent.
+        const line = page.getByTestId('pending-action-line');
+        await expect(line).toHaveCount(1, { timeout: 15000 });
+        await expect(line).toHaveText(`Kathryn is trying to intimidate Ser Aldric ${AIM}.`);
+        await expect(page.getByTestId('check-line')).toHaveCount(0);
+        await expect(page.getByText(/Goal:|Struggle:|Reverie|Failure|Success/)).toHaveCount(0);
+        await expectNoSidewaysScroll(page);
+        await line.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: shot(`feed-pending-aim-bystander-${theme}-${at.width}.png`),
+        });
       });
 
       test(`${theme} at ${at.width}px: the same feed row as three kinds of reader`, async ({
@@ -560,4 +695,23 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
       });
     }
   }
+
+  test("light at 1366px: the target's prompt shows what the action is for", async ({ page }) => {
+    await openScene(page, 'light', SIZES[0], { incoming: true });
+
+    // Where the target decides the difficulty or refuses, they read the server's sentence.
+    const sentence = page.getByTestId('consent-attempt-line');
+    await expect(sentence).toHaveCount(1, { timeout: 15000 });
+    await expect(sentence).toHaveText(`Kathryn is trying to intimidate ${CHARACTER.name} ${AIM}.`);
+    const actions = page.getByTestId('consent-actions');
+    await expect(actions).toBeVisible();
+    // The notice of the same request has finished sliding in before the picture is taken.
+    const notice = page.locator('[data-sonner-toast]', { hasText: 'Consent request' });
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveCSS('opacity', '1');
+    await expect.poll(() => notice.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await expectNoSidewaysScroll(page);
+    await sentence.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: shot('prompt-aim-light-1366.png') });
+  });
 });
