@@ -61,6 +61,7 @@ from world.scenes.tests.cast_test_helpers import (
     grant_technique,
     make_benign_castable_technique,
 )
+from world.seeds.consent import seed_social_consent_categories
 from world.traits.factories import CheckSystemSetupFactory
 
 CRASHOUT = "world.quirks.check_context.run_crashout"
@@ -207,7 +208,11 @@ class ASceneAction(TestCase):
         CheckSystemSetupFactory.create()
         self.tiers = outcome_tiers()
         templates = create_social_action_templates()
+        # The consent groups tag each social action; one with no group is refused against a
+        # player character (#5412).
+        seed_social_consent_categories()
         self.template = next(t for t in templates if t.name == "Intimidate")
+        self.template.refresh_from_db()
         self.scene = SceneFactory()
         self.ysmay = self.player()
         self.hobb = self.player()

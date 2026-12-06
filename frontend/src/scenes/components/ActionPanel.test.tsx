@@ -170,6 +170,7 @@ import { useThreads, usePullBurnPreview } from '@/magic/queries';
 import { fetchMyGoals } from '@/goals/api';
 import { fetchMyQuirks, fetchReveries } from '@/quirks/api';
 import type { Thread } from '@/magic/types';
+import { throwApiError } from '@/lib/errors';
 import { ActionPanel } from './ActionPanel';
 
 function createWrapper() {
@@ -876,6 +877,31 @@ describe('ActionPanel', () => {
           action_key: 'perform',
         })
       );
+    });
+  });
+
+  it("shows the server's sentence when a request is refused (#5412)", async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    // The real error parser turns the 400 body into the thrown error, so this also proves the
+    // sentence arrives bare, with no field name in front of it.
+    vi.mocked(createActionRequest).mockImplementation(() =>
+      throwApiError(
+        new Response(JSON.stringify({ detail: ['Kess is not receptive.'] }), { status: 400 }),
+        'Failed to perform action'
+      )
+    );
+    const user = userEvent.setup();
+
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+
+    await user.click(screen.getByRole('button'));
+    await waitFor(() => {
+      expect(screen.getByText('Perform')).toBeInTheDocument();
+    });
+    await user.click(screen.getByText('Perform'));
+
+    await waitFor(() => {
+      expect(toastErrorMock).toHaveBeenCalledWith('Kess is not receptive.');
     });
   });
 

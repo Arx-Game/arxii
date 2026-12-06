@@ -44,7 +44,7 @@ from integration_tests.test_charged_rooms_journeys import (
     resisted,
 )
 from integration_tests.test_losing_control_journeys import _CompelledMira
-from world.checks.factories import create_social_action_templates
+from world.checks.factories import create_consent_tagged_social_action_templates
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import (
     EncounterType,
@@ -190,7 +190,7 @@ class PayingASocialPullInAPlace(_AbyssalPlace):
     def setUp(self) -> None:
         super().setUp()
         self.seed_social_engagement()
-        templates = create_social_action_templates()
+        templates = create_consent_tagged_social_action_templates()
         persuade = next(t for t in templates if t.name == "Persuade")
         self.stat = persuade.check_type.traits.first().trait
         self.scene = self.run_a_scene()

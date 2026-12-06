@@ -79,6 +79,11 @@ class _SocialTemplateAction(Action):
     action_category: ActionCategory | None = ActionCategory.SOCIAL
     costs_turn: bool = True
 
+    def get_prerequisites(self) -> list[Prerequisite]:
+        from actions.prerequisites import SocialConsentPrerequisite  # noqa: PLC0415
+
+        return [SocialConsentPrerequisite(action=self)]
+
     def execute(
         self,
         actor: ObjectDB,

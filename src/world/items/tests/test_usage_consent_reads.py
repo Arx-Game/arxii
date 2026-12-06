@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
@@ -75,10 +75,15 @@ class UsageConsentReadTests(TestCase):
         self.form = CharacterFormFactory(character=self.target_sheet)
         CharacterFormValueFactory(form=self.form, trait=self.trait, option=self.old)
 
-    def category(self, *, parent: SocialConsentCategory | None = None) -> SocialConsentCategory:
+    def category(
+        self,
+        *,
+        parent: SocialConsentCategory | None = None,
+        default_mode: str = ConsentMode.ALLOWLIST,
+    ) -> SocialConsentCategory:
         return SocialConsentCategoryFactory(
             key="makeover",
-            default_mode=ConsentMode.ALLOWLIST,
+            default_mode=default_mode,
             parent=parent,
         )
 
@@ -210,15 +215,23 @@ class UsageConsentReadTests(TestCase):
         )
         self.read(self.target, blocked=True)
 
-    def test_parent_blacklist_and_root_default_are_preserved(self) -> None:
-        parent = SocialConsentCategoryFactory(default_mode=ConsentMode.ALL_BUT_BLACKLIST)
-        self.category(parent=parent)
+    def test_parent_blacklist_and_the_childs_own_default_are_preserved(self) -> None:
+        """A blacklist row on the parent bars the actor; the child's own default decides."""
+        parent = SocialConsentCategoryFactory(default_mode=ConsentMode.ALLOWLIST)
+        self.category(parent=parent, default_mode=ConsentMode.ALL_BUT_BLACKLIST)
         self.read(self.target)
         SocialConsentBlacklistFactory(
             owner_tenure=self.owner,
             blocked_tenure=self.actor_tenure,
             category=parent,
         )
+        self.read(self.target, blocked=True)
+
+    @tag("regression")
+    def test_the_childs_own_default_applies_beneath_an_open_parent(self) -> None:
+        """Regression for #5412. A closed child is not opened by an open parent's default."""
+        parent = SocialConsentCategoryFactory(default_mode=ConsentMode.ALL_BUT_BLACKLIST)
+        self.category(parent=parent, default_mode=ConsentMode.ALLOWLIST)
         self.read(self.target, blocked=True)
 
     def test_revoked_consent_is_rechecked_before_effects_and_charges(self) -> None:

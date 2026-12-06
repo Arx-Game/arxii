@@ -1458,8 +1458,9 @@ Cross-references:
     `DeceiveAction`, `FlirtAction`, `PerformAction`) registered in `actions/registry.py` with
     `TargetKind.PERSONA` and scene-scoped consent filtering.
   - `SocialConsentPreference` (allow/require-whitelist) + `SocialConsentWhitelist` (per-pair
-    allowlist) in `world/consent/`; `_social_consent_exclusions()` threads consent exclusions
-    into `TargetFilters.excluded_persona_ids` for all social actions.
+    allowlist) in `world/consent/`. (A first build threaded consent exclusions into the target
+    spec for all social actions; #5412 replaced that with one decision asked when the action is
+    aimed, see `docs/systems/consent.md`.)
   - `ActionTemplate.grants_entry_flourish` BooleanField; Entrance template seeded with
     `True`; `create_social_consequence_pools()` seeds one `ConsequencePool` per social action
     (6 pools × 3 consequence entries), wired into `create_social_action_templates()`.

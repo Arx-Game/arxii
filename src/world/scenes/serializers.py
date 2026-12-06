@@ -121,8 +121,7 @@ class _PersonaListSerializer(serializers.ListSerializer):
 class PersonaSerializer(serializers.ModelSerializer):
     """A persona as a list or a profile shows it."""
 
-    # ``character_sheet`` and ``roster_entry`` name the character behind the face (and
-    # ``allow_social_actions`` reads that character's own setting), so for a
+    # ``character_sheet`` and ``roster_entry`` name the character behind the face, so for a
     # disguise they reach only the viewers ``_sheet_linked_persona_ids`` allows and are null
     # for everyone else (#4888). Pass the request (and, for a scene's list, the scene) in
     # context; without a request a disguise is never linked.
@@ -145,7 +144,6 @@ class PersonaSerializer(serializers.ModelSerializer):
     # Whether the face holds a picture of its own, so the editor offers "Remove portrait"
     # only then (#4889). The portrait itself is already in ``thumbnail_url``.
     has_portrait = serializers.SerializerMethodField()
-    allow_social_actions = serializers.SerializerMethodField()
     # #3261 — the particled composed name at this persona's preferred degree.
     display_name = serializers.SerializerMethodField()
     # #1682 — the guise's fabricated bio (null profile → empty strings), so the
@@ -175,7 +173,6 @@ class PersonaSerializer(serializers.ModelSerializer):
             "description",
             "has_portrait",
             "roster_entry",
-            "allow_social_actions",
             "guise_concept",
             "guise_quote",
             "guise_background",
@@ -183,7 +180,6 @@ class PersonaSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "roster_entry",
-            "allow_social_actions",
             "display_name",
             "believed_deceased",
         ]
@@ -196,9 +192,6 @@ class PersonaSerializer(serializers.ModelSerializer):
         if instance.pk not in linked:
             data["character_sheet"] = None
             data["roster_entry"] = None
-            # The real character's consent setting is a fact about them, so a disguise
-            # shows the default; dispatch still enforces the real gate.
-            data["allow_social_actions"] = True
         return data
 
     def get_display_name(self, obj: Persona) -> str:
@@ -246,30 +239,6 @@ class PersonaSerializer(serializers.ModelSerializer):
         except AttributeError:
             return None
         return resolve_thumbnail(character, persona=obj)
-
-    def get_allow_social_actions(self, obj: Persona) -> bool:
-        """Whether this persona's character may be targeted by social actions.
-
-        Mirrors the challenge consent gate (``_tenure_blocks_actor`` with
-        ``category=None``): blocked only when the active tenure's
-        ``SocialConsentPreference`` has ``allow_social_actions=False``. Lets the
-        scene UI hide/disable the duel-challenge affordance for opted-out
-        characters (#1181); the backend still enforces the full gate at dispatch.
-        Defaults to True when there is no tenure or preference row.
-        """
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-        sheet = obj.character_sheet
-        if sheet is None:
-            return True
-        try:
-            entry = sheet.roster_entry
-            tenure = entry.current_tenure if entry else None
-            if tenure is None:
-                return True
-            return tenure.social_consent_preference.allow_social_actions
-        except ObjectDoesNotExist:
-            return True
 
     def get_roster_entry(self, obj: Persona) -> dict[str, int | str] | None:
         try:

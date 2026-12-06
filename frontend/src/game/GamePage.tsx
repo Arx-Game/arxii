@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { GameLayout } from './components/GameLayout';
 import { GameTopBar } from './components/GameTopBar';
 import { GameWindow } from './components/GameWindow';
@@ -1193,8 +1194,9 @@ export function GamePage() {
       setActionAttachment(null);
       refreshActionOutcome(queryClient, sceneId ?? null, activeEntry?.character_id ?? null);
     },
-    onError: (_error, variables) => {
+    onError: (error: Error, variables) => {
       attachedActionGuard.current.fail(variables.clientRequestId);
+      toast.error(error.message);
       // Keep the attachment so the user can retry.
     },
   });

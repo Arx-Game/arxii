@@ -8,10 +8,11 @@ class ConsentMode(models.TextChoices):
 
     The modes span the permissive→restrictive axis:
 
-    - ``EVERYONE`` — anyone may target (default-allow).
-    - ``ALL_BUT_BLACKLIST`` — anyone *except* people on this category's antagonism
-      blacklist (default-allow with exceptions). The "I'll RP with anyone, but not
-      *that* person" setting (#1698).
+    - ``EVERYONE``: anyone may target (default-allow), except a person on this category's
+      blacklist, because a blacklist row refuses in every mode (#5412).
+    - ``ALL_BUT_BLACKLIST``: the "I'll RP with anyone, but not *that* person" setting
+      (#1698). Since a blacklist row refuses in every mode, it decides the same as
+      ``EVERYONE``; it stays a separate choice for the players and rows that already use it.
     - ``FRIENDS_WHITELIST`` — only OOC friends (``scenes.Friendship``) plus anyone on
       the explicit per-category whitelist (default-deny, friends auto-pass) (#1698).
     - ``RIVALS`` — only characters you hold a **mutual hostile relationship label**
@@ -34,23 +35,32 @@ class ConsentMode(models.TextChoices):
     ALLOWLIST = "allowlist", "Allowlist only"
 
 
+# The key of the All Antagonism group, the root every hostile or coercive group hangs under
+# (#2170). The gates for framing a character and for declaring disfavor read this row itself,
+# not Hostile, so a player's Hostile setting covers Intimidate only (#5412).
+ANTAGONISM_CATEGORY_KEY = "antagonism"
+
+
 # PLACEHOLDER (agent-drafted onboarding/settings copy — Apostate to rewrite, #2170).
 # The "explain the pros and cons of each mode" surface: shown alongside the consent-mode
 # picker (web settings + telnet `consent`) so a player chooses their antagonism openness
 # understanding the trade-off, rather than being silently defaulted. Keyed by ConsentMode value.
 CONSENT_MODE_GUIDANCE: dict[str, str] = {
+    # PLACEHOLDER (agent-drafted player-facing copy - Apostate to rewrite, #5412).
     ConsentMode.EVERYONE.value: (
-        "Wide open: anyone may do this to you. Most spontaneous conflict and story, but you "
-        "can't refuse a particular player short of blocking them outright."
+        "Wide open: anyone may do this to you, except the specific people you put on this "
+        "category's blacklist. Most spontaneous conflict and story."
     ),
     # PLACEHOLDER (agent-drafted player-facing copy — Apostate to rewrite, #4187).
     ConsentMode.ASK.value: (
         "Ask me: anyone may offer, and you answer each time. The default for things done to "
         "your character's appearance."
     ),
+    # PLACEHOLDER (agent-drafted player-facing copy - Apostate to rewrite, #5412).
     ConsentMode.ALL_BUT_BLACKLIST.value: (
         "Open, with exceptions: anyone may do this to you except the specific people you list. "
-        "Good when you're happy to be antagonised in general but not by one or two players."
+        "Everyone works the same way, because a blacklist row refuses in every mode. Good when "
+        "you're happy to be antagonised in general but not by one or two players."
     ),
     ConsentMode.FRIENDS_WHITELIST.value: (
         "Opt-in: only your OOC friends (and anyone you add to this category's allow list) may do "

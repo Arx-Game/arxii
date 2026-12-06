@@ -260,12 +260,9 @@ def known_label_q(
 
     ``target_ref=None`` (the default) leaves the target UNCONSTRAINED — any target counts —
     for a caller asking "does this source hold ANY known hostile label," not one aimed at a
-    specific other sheet (#3957 fix round 1: the consent picker sweep in
-    ``actions.player_interface._load_category_consent_data`` is that caller, on the
-    source-fixed/target-open side of its intersection). The mirror "any source, target
-    fixed" case has no native shortcut here — that caller passes an explicit
-    ``F("relationship__source_id")`` self-comparison for ``source_id`` instead, since only
-    the target slot gets this None treatment.
+    specific other sheet. The mirror "any source, target fixed" case has no native shortcut
+    here: a caller passes an explicit ``F("relationship__source_id")`` self-comparison for
+    ``source_id`` instead, since only the target slot gets this None treatment.
     """
     q = Q(
         relationship__source_id=source_id,

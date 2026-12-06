@@ -140,9 +140,9 @@ class AMaskInTheScenesPersonaList(JourneyCase):
         personas, positions = self._scene(wat)
         self.assertIsNone(personas["Stag Mask"]["character_sheet"])
         self.assertIsNone(personas["Stag Mask"]["roster_entry"])
-        # Her own refusal of social actions stays hers: the mask shows the default.
-        self.assertFalse(personas["Ysmay"]["allow_social_actions"])
-        self.assertTrue(personas["Stag Mask"]["allow_social_actions"])
+        # Her own refusal of social actions stays hers: no persona row carries it.
+        self.assertNotIn("allow_social_actions", personas["Ysmay"])
+        self.assertNotIn("allow_social_actions", personas["Stag Mask"])
         # Her barefaced face is unchanged, and so is Wat's own.
         self.assertEqual(personas["Ysmay"]["character_sheet"], self.ysmay.pk)
         self.assertEqual(personas["Ysmay"]["roster_entry"]["name"], "Ysmay")

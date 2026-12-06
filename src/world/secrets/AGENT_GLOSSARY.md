@@ -41,7 +41,7 @@ The highest area a rumor has climbed to; every social hub inside it hears the ru
 _Avoid_: region, gossip region, regional heat, scope.
 
 **Smear**:
-The one-move Level-1 accusation through the rumor mill (`plant_smear`, #1825): a single Gossip roll gates hub + skill + the target's hostile consent, mints the ACCUSATION secret, seeds its gossip heat at the hub's area, and plants the counter-clue whose difficulty the same roll sets. A miss mints nothing.
+The one-move Level-1 accusation through the rumor mill (`plant_smear`, #1825): a single Gossip roll gates hub + skill + the target's All Antagonism consent group, mints the ACCUSATION secret, seeds its gossip heat at the hub's area, and plants the counter-clue whose difficulty the same roll sets. A miss mints nothing.
 _Avoid_: slander (no such verb), gossip attack.
 
 **Rebuttal**:

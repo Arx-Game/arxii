@@ -69,9 +69,8 @@ Registry exclusion note:
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
 from actions.constants import ActionBackend, ActionCategory, TargetKind
@@ -107,7 +106,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.types import PassOption
     from world.conditions.models import ConditionTemplate
-    from world.consent.models import SocialConsentCategory
     from world.magic.models import CharacterAnima, Resonance, Technique
     from world.magic.types.kindling import KindledResonance
     from world.magic.types.techniques import CastResonanceOption
@@ -2284,18 +2282,13 @@ def _enrich_player_actions(
     if strain_config is None:
         strain_config = StrainConfig(conversion_base=0, diminishing_step=1, diminishing_floor=0)
 
-    # The consent sweep depends on the actor and the template's consent category only, so
-    # it runs once per category however many social templates are listed.
-    consent_exclusions: dict[int | None, frozenset[int]] = {}
     for action in actions:
         enhancements = _enhancements_for_action(
             action=action,
             enhancements_by_action_key=enhancements_by_action_key,
         )
         action.enhancements = enhancements
-        action.target_spec = _target_spec_for_action(
-            action, character=character, consent_exclusions=consent_exclusions
-        )
+        action.target_spec = _target_spec_for_action(action)
         action.action_category = _action_category_for_action(action)
         if enhancements and strain_cap is not None:
             action.strain = StrainAvailability(
@@ -2427,19 +2420,6 @@ def _resolve_action_key(action: PlayerAction) -> str:
     return ""
 
 
-def _tenure_persona_ids(tenure: object) -> set[int]:
-    """Return persona PKs attached to *tenure*'s roster entry's character sheet.
-
-    Returns an empty set if the relationship chain is broken.
-    """
-    try:
-        sheet = tenure.roster_entry.character_sheet  # type: ignore[union-attr]
-        return set(sheet.personas.values_list("pk", flat=True))
-    except (AttributeError, ObjectDoesNotExist):
-        # Broken tenure→sheet chain (test/NPC data); read-only helper.
-        return set()
-
-
 def _tenure_blocks_actor(
     tenure: object, actor_tenure: object | None, category: object | None
 ) -> bool:
@@ -2448,8 +2428,7 @@ def _tenure_blocks_actor(
     Thin wrapper over :func:`world.consent.services.consent_blocks_targeting` — the
     single-tenure gate decision now lives there (#1909) so later gates (e.g. the steal
     gate) can call it directly without reaching into the dispatch layer. This name
-    stays so existing callers (duels, tests) are untouched. The scene-wide picker
-    sweep batches the same decision in :func:`_consent_excluded_persona_ids`.
+    stays so the duel challenge, which reads the master switch through it, is untouched.
     """
     from world.consent.services import consent_blocks_targeting  # noqa: PLC0415
 
@@ -2458,375 +2437,20 @@ def _tenure_blocks_actor(
     )
 
 
-class _CategoryConsentData(NamedTuple):
-    """Batched per-category consent lookups for a participant sweep (owner-tenure id sets)."""
-
-    effective_mode_by_pref: dict[int, str]
-    root_default_mode: str | None
-    whitelisted_owner_ids: set[int]
-    blacklisted_owner_ids: set[int]
-    friend_owner_ids: set[int]
-    rival_owner_ids: set[int]
-
-
-def _load_category_consent_data(
-    prefs_by_tenure: dict[int, object],
-    tenure_ids: list[int],
-    category: object | None,
-    actor_tenure: object | None,
-) -> _CategoryConsentData:
-    """Batch-load the per-category consent data for a participant sweep (#2170, #3957).
-
-    Returns a :class:`_CategoryConsentData` whose ``effective_mode_by_pref`` maps a
-    preference id to its *resolved* ConsentMode after tree inheritance (the nearest rule up
-    the category's ancestor chain, else the root's ``default_mode``), ``root_default_mode``
-    holds that root default for owner tenures with no preference row, and whose four
-    owner-id sets record which owner tenures have (respectively) whitelisted, blacklisted,
-    friended *actor_tenure*, or hold a mutual hostile relationship label with it
-    (``world.relationships.services.mutual_hostile``, #3957 — the RIVALS predicate).
-    Everything is empty when *category* is ``None`` (uncategorized → master switch only).
-    Rules and whitelist/blacklist are loaded across the whole ancestor chain in one query
-    each, independent of participant count; friendship/mutual-hostile-labels are
-    category-independent. This mirrors :func:`world.consent.services.consent_blocks_targeting`
-    so the picker sweep and the per-tenure gate agree.
-    """
-    from world.consent.models import (  # noqa: PLC0415
-        SocialConsentBlacklist,
-        SocialConsentCategoryRule,
-        SocialConsentWhitelist,
-    )
-    from world.scenes.models import Friendship  # noqa: PLC0415
-
-    effective_mode_by_pref: dict[int, str] = {}
-    whitelisted_owner_ids: set[int] = set()
-    blacklisted_owner_ids: set[int] = set()
-    friend_owner_ids: set[int] = set()
-    rival_owner_ids: set[int] = set()
-    if category is None:
-        return _CategoryConsentData(
-            effective_mode_by_pref,
-            None,
-            whitelisted_owner_ids,
-            blacklisted_owner_ids,
-            friend_owner_ids,
-            rival_owner_ids,
-        )
-
-    chain = category.ancestor_chain()  # [leaf, …, root]
-    chain_ids = [node.pk for node in chain]
-    root_default_mode = chain[-1].default_mode
-
-    pref_ids = [pref.pk for pref in prefs_by_tenure.values()]
-    if pref_ids:
-        # One query: rules across the whole ancestor chain for all of those preferences.
-        rules_by_pref_cat: dict[tuple[int, int], str] = {
-            (rule.preference_id, rule.category_id): rule.mode
-            for rule in SocialConsentCategoryRule.objects.filter(
-                preference_id__in=pref_ids, category_id__in=chain_ids
-            )
-        }
-        for pref_id in pref_ids:
-            mode = root_default_mode
-            for node in chain:  # leaf → root: first rule up the chain wins.
-                node_mode = rules_by_pref_cat.get((pref_id, node.pk))
-                if node_mode is not None:
-                    mode = node_mode
-                    break
-            effective_mode_by_pref[pref_id] = mode
-    if actor_tenure is not None:
-        # One query each: whitelist / blacklist entries naming the actor anywhere on the
-        # chain (a parent whitelist admits the actor for its children too), plus friendships
-        # / mutual rivalries the owner tenures hold toward the actor (category-independent).
-        whitelisted_owner_ids = set(
-            SocialConsentWhitelist.objects.filter(
-                owner_tenure_id__in=tenure_ids,
-                allowed_tenure=actor_tenure,
-                category_id__in=chain_ids,
-            ).values_list("owner_tenure_id", flat=True)
-        )
-        blacklisted_owner_ids = set(
-            SocialConsentBlacklist.objects.filter(
-                owner_tenure_id__in=tenure_ids,
-                blocked_tenure=actor_tenure,
-                category_id__in=chain_ids,
-            ).values_list("owner_tenure_id", flat=True)
-        )
-        friend_owner_ids = set(
-            Friendship.objects.filter(
-                friender_tenure_id__in=tenure_ids,
-                friend_tenure=actor_tenure,
-            ).values_list("friender_tenure_id", flat=True)
-        )
-        # Mutual hostile labels (#3957, was Rivalry double opt-in): owner tenures whose
-        # sheet holds a hostile label toward the actor's sheet AND whom the actor's sheet
-        # holds a hostile label toward — the intersection is the RIVALS set. Two label
-        # queries (bounded, independent of tenure_ids' size) rather than one per tenure.
-        from django.db.models import F, Q  # noqa: PLC0415
-
-        from world.relationships.constants import TypeValence  # noqa: PLC0415
-        from world.relationships.models import RelationshipLabel  # noqa: PLC0415
-        from world.relationships.services import known_label_q  # noqa: PLC0415
-        from world.roster.models import RosterTenure  # noqa: PLC0415
-
-        actor_sheet = actor_tenure.roster_entry.character_sheet
-        hostile = Q(type__valence=TypeValence.HOSTILE)
-        # known_label_q's target_ref=None leaves the target unconstrained (any target) while
-        # still applying its known-ness checks — the actor's own hostile labels, any direction.
-        actor_hostile_target_ids = set(
-            RelationshipLabel.objects.filter(known_label_q(actor_sheet.pk, None) & hostile)
-            .order_by()
-            .values_list("relationship__target_id", flat=True)
-        )
-        # The mirror "any source, target fixed" case has no native shortcut (only the target
-        # slot takes None) — F("relationship__source_id") self-compares to the same effect.
-        hostile_toward_actor_source_ids = set(
-            RelationshipLabel.objects.filter(
-                known_label_q(F("relationship__source_id"), actor_sheet.pk) & hostile
-            )
-            .order_by()
-            .values_list("relationship__source_id", flat=True)
-        )
-        mutual_hostile_sheet_ids = actor_hostile_target_ids & hostile_toward_actor_source_ids
-        # One query: map the mutually-hostile sheet ids back to the owning tenures.
-        rival_owner_ids = {
-            tenure_id
-            for tenure_id, sheet_id in RosterTenure.objects.filter(pk__in=tenure_ids).values_list(
-                "pk", "roster_entry__character_sheet_id"
-            )
-            if sheet_id in mutual_hostile_sheet_ids
-        }
-    return _CategoryConsentData(
-        effective_mode_by_pref,
-        root_default_mode,
-        whitelisted_owner_ids,
-        blacklisted_owner_ids,
-        friend_owner_ids,
-        rival_owner_ids,
-    )
-
-
-def _consent_excluded_persona_ids(
-    tenures: list,
-    tenure_ids: list[int],
-    category: object | None,
-    actor_tenure: object | None,
-) -> set[int]:
-    """Persona ids of *tenures* whose consent blocks the actor, decided from batched data.
-
-    Mirrors the per-tenure decision in :func:`world.consent.services.consent_blocks_targeting`
-    but loads the preference / category-rule / whitelist / blacklist / friendship data once
-    for the whole set (one preference query plus the loads in
-    :func:`_load_category_consent_data`).
-
-    Hierarchical (#2170): the effective mode walks the category's ancestor chain (nearest
-    rule wins, else the root's ``default_mode``). An owner tenure with NO preference row is
-    NOT auto-allowed — it resolves to the root default too (only the ``allow_social_actions``
-    master switch is unique to the preference row). This makes the picker sweep honor
-    ``default_mode`` in agreement with ``consent_blocks_targeting`` (resolving the earlier
-    #1909 divergence where the sweep was allow-only).
-    """
-    from world.consent.models import SocialConsentPreference  # noqa: PLC0415
-    from world.consent.services import decide_consent_block  # noqa: PLC0415
-
-    # One query: preferences for those tenures, keyed by tenure id (missing → root default).
-    prefs_by_tenure: dict[int, object] = {
-        pref.tenure_id: pref
-        for pref in SocialConsentPreference.objects.filter(tenure_id__in=tenure_ids)
-    }
-    data = _load_category_consent_data(prefs_by_tenure, tenure_ids, category, actor_tenure)
-
-    actor_present = actor_tenure is not None
-    excluded: set[int] = set()
-    for tenure in tenures:
-        pref = prefs_by_tenure.get(tenure.pk)
-        if pref is not None and not pref.allow_social_actions:
-            excluded.update(_tenure_persona_ids(tenure))
-            continue
-        if category is None:
-            continue  # uncategorized → master switch only
-        rule_mode = (
-            data.effective_mode_by_pref.get(pref.pk) if pref is not None else data.root_default_mode
-        )
-        if decide_consent_block(
-            rule_mode,
-            actor_present=actor_present,
-            whitelisted=tenure.pk in data.whitelisted_owner_ids,
-            blacklisted=tenure.pk in data.blacklisted_owner_ids,
-            is_friend=tenure.pk in data.friend_owner_ids,
-            is_rival=tenure.pk in data.rival_owner_ids,
-        ):
-            excluded.update(_tenure_persona_ids(tenure))
-    return excluded
-
-
-def _block_excludes(
-    block: object,
-    actor_player_id: int,
-    actor_persona_id: int | None,
-    persona_ids: set[int],
-) -> set[int]:
-    """Persona ids a single block removes from the actor's target picker (#1278).
-
-    Either direction. A persona-scoped block applies only while the actor presents the relevant
-    face; ``account_level`` covers all of the blocker's faces. Only the exact blocked/blocker
-    faces are excluded — never the rest of the player's roster (anti-derivation).
-    """
-    if block.owner_id == actor_player_id:  # actor is the blocker
-        if not block.account_level and block.blocker_persona_id not in (None, actor_persona_id):
-            return set()
-        if block.blocked_persona_id is None:
-            return set(persona_ids)
-        return {block.blocked_persona_id} if block.blocked_persona_id in persona_ids else set()
-    # actor is the blocked
-    if block.account_level:
-        return set(persona_ids)
-    if block.blocker_persona_id in persona_ids and block.blocked_persona_id in (
-        None,
-        actor_persona_id,
-    ):
-        return {block.blocker_persona_id}
-    return set()
-
-
-def _block_excluded_persona_ids(
-    actor_tenure: object | None,
-    actor_persona_id: int | None,
-    tenures: list,
-) -> set[int]:
-    """Persona ids in the scene the actor cannot target due to an active block (#1278).
-
-    Loads the actor's active blocks once, then matches each participant tenure's personas in
-    Python — no per-candidate query. Mutual; the per-block decision is ``_block_excludes``.
-    """
-    if actor_tenure is None:
-        return set()
-    from django.db.models import Q  # noqa: PLC0415
-    from django.utils import timezone  # noqa: PLC0415
-
-    from world.scenes.models import Block  # noqa: PLC0415
-
-    actor_player_id = actor_tenure.player_data_id
-    blocks = list(
-        Block.objects.filter(
-            Q(pending_removal_at__isnull=True) | Q(pending_removal_at__gt=timezone.now())
-        ).filter(Q(owner_id=actor_player_id) | Q(blocked_player_id=actor_player_id))
-    )
-    if not blocks:
-        return set()
-
-    excluded: set[int] = set()
-    for tenure in tenures:
-        other_player_id = tenure.player_data_id
-        if other_player_id == actor_player_id:
-            continue
-        persona_ids = _tenure_persona_ids(tenure)
-        for block in blocks:
-            if {block.owner_id, block.blocked_player_id} == {actor_player_id, other_player_id}:
-                excluded |= _block_excludes(block, actor_player_id, actor_persona_id, persona_ids)
-    return excluded
-
-
-def _social_consent_exclusions(
-    character: ObjectDB, category: SocialConsentCategory | None
-) -> frozenset[int]:
-    """Return persona IDs of characters that don't consent to social actions from *character*.
-
-    Checks SocialConsentPreference for all tenures participating in the character's
-    current scene. Returns a frozenset of Persona PKs to exclude from the target picker.
-    *category* gates per-category enforcement (mirrors :func:`_tenure_blocks_actor`).
-
-    The preference / category-rule / whitelist lookups are **batched** across the whole
-    participant set: a bounded number of queries per sweep (one tenure load, one
-    preference load, and — when *category* is set — one category-rule load plus, when the
-    actor has a tenure, one whitelist load), rather than the per-tenure fan-out that would
-    scale with scene size (#1248).
-    """
-    from world.roster.models import RosterTenure  # noqa: PLC0415
-    from world.roster.services.activity import is_story_npc  # noqa: PLC0415
-    from world.scenes.models import Scene, SceneParticipation  # noqa: PLC0415
-
-    location = character.db_location
-    if location is None:
-        return frozenset()
-
-    scene = Scene.objects.active_for_room(location).order_by("-date_started").first()
-    if scene is None:
-        return frozenset()
-
-    actor_sheet = _get_character_sheet(character)
-    actor_tenure: RosterTenure | None = None
-    if actor_sheet is not None:
-        actor_tenure = RosterTenure.objects.filter(
-            roster_entry__character_sheet=actor_sheet,
-            end_date__isnull=True,
-        ).first()
-
-    participations = list(SceneParticipation.objects.filter(scene=scene).select_related("account"))
-    account_ids = {p.account_id for p in participations if p.account_id is not None}
-    if not account_ids:
-        return frozenset()
-
-    # One query: every active tenure for the participating accounts.
-    tenures = list(
-        RosterTenure.objects.filter(
-            player_data__account_id__in=account_ids,
-            end_date__isnull=True,
-        )
-    )
-    if not tenures:
-        return frozenset()
-    tenure_ids = [tenure.pk for tenure in tenures]
-
-    # A story NPC's consent is skipped on a category players cannot refuse from NPCs;
-    # blocks below still apply (#4418).
-    skip_consent = (
-        category is not None
-        and not category.is_refusable_from_npcs()
-        and actor_sheet is not None
-        and is_story_npc(actor_sheet)
-    )
-    consent_excluded = (
-        set()
-        if skip_consent
-        else _consent_excluded_persona_ids(tenures, tenure_ids, category, actor_tenure)
-    )
-
-    # #1278 — a coded block also removes the blocked persona from the actor's target picker.
-    actor_persona_id: int | None = None
-    if actor_sheet is not None:
-        from world.scenes.constants import PersonaType  # noqa: PLC0415
-
-        active_id = actor_sheet.active_persona_id
-        if active_id is not None:
-            actor_persona_id = active_id
-        else:
-            primary = actor_sheet.personas.filter(persona_type=PersonaType.PRIMARY).first()
-            actor_persona_id = primary.pk if primary is not None else None
-    block_excluded = _block_excluded_persona_ids(actor_tenure, actor_persona_id, tenures)
-
-    return frozenset(consent_excluded | block_excluded)
-
-
-def _target_spec_for_action(
-    action: PlayerAction,
-    character: ObjectDB | None = None,
-    consent_exclusions: dict[int | None, frozenset[int]] | None = None,
-) -> TargetSpec | None:
+def _target_spec_for_action(action: PlayerAction) -> TargetSpec | None:
     """Synthesize a ``TargetSpec`` for *action* by inspecting available metadata.
 
     Resolution order:
     1. Hand-coded ``Action`` subclass via the dispatch ref's ``registry_key``;
        read its ``target_kind`` and ``target_filters`` class fields.
     2. Data-driven social ``ActionTemplate`` (category=="social"): synthesize
-       a PERSONA + SINGLE + in_same_scene/exclude_self + consent exclusions.
+       a PERSONA + SINGLE + in_same_scene/exclude_self target. A target's consent
+       settings are read when the action is aimed (``social_action_closed_to_sender``),
+       never here.
     3. COMBAT technique action (``ref.technique_id`` set): synthesize from
        the technique's ``target_type`` and derived relationship. Returns ``None``
        for SELF-targeting techniques (no frontend picker needed).
     4. Anything else: ``None`` (self-action or shape we don't know yet).
-
-    ``consent_exclusions`` is a caller's dict, by consent category id, that holds each
-    category's consent sweep once the sweep has run, so a listing of many social templates
-    sweeps once per category. Without one, each call sweeps for itself.
     """
     if action.ref.registry_key:
         registry_action = get_action(action.ref.registry_key)
@@ -2839,23 +2463,10 @@ def _target_spec_for_action(
 
     template = action.action_template
     if template is not None and _template_is_social(template):
-        excluded: frozenset[int] = frozenset()
-        if character is not None:
-            category_id = template.consent_category_id
-            if consent_exclusions is not None and category_id in consent_exclusions:
-                excluded = consent_exclusions[category_id]
-            else:
-                excluded = _social_consent_exclusions(character, template.consent_category)
-                if consent_exclusions is not None:
-                    consent_exclusions[category_id] = excluded
         return TargetSpec(
             kind=TargetKind.PERSONA,
             cardinality=TargetType.SINGLE,
-            filters=TargetFilters(
-                in_same_scene=True,
-                exclude_self=True,
-                excluded_persona_ids=excluded,
-            ),
+            filters=TargetFilters(in_same_scene=True, exclude_self=True),
         )
 
     if action.backend == ActionBackend.COMBAT and action.ref.technique_id is not None:

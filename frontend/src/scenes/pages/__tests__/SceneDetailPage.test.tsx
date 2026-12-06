@@ -16,13 +16,16 @@ import type { ReactNode } from 'react';
 import { Routes, Route, MemoryRouter, useNavigate } from 'react-router-dom';
 import { describe, it, vi, beforeEach, expect } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { render, fireEvent, screen, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { Provider } from 'react-redux';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { store } from '@/store/store';
 import { SceneDetailPage } from '../SceneDetailPage';
-import { fetchPlaces } from '../../actionQueries';
+import { createActionRequest, fetchPlaces } from '../../actionQueries';
+import { throwApiError } from '@/lib/errors';
+import type { ActionAttachmentInfo } from '../../actionTypes';
 
 // ---------------------------------------------------------------------------
 // Mock scene queries
@@ -991,6 +994,66 @@ describe('SceneDetailPage', () => {
         speakingAs: { name: 'Aria', thumbnailUrl: 'https://example.com/aria.png' },
       })
     );
+  });
+
+  it("shows the server's sentence when an attached action is refused (#5412)", async () => {
+    // This suite stubs useMutation; this case needs the real one to run the page's onError.
+    const stubbed = vi.mocked(useMutation).getMockImplementation();
+    const actual =
+      await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+    vi.mocked(useMutation).mockImplementation(actual.useMutation as typeof useMutation);
+    const errorSpy = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-id');
+    // The real error parser turns the 400 body into the thrown error, so this also proves the
+    // sentence arrives bare, with no field name in front of it.
+    vi.mocked(createActionRequest).mockImplementation(() =>
+      throwApiError(
+        new Response(JSON.stringify({ detail: ['Kess is not receptive.'] }), { status: 400 }),
+        'Failed to perform action'
+      )
+    );
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [
+        {
+          id: 1,
+          name: 'Aria',
+          character_id: 42,
+          profile_picture_url: null,
+          primary_persona_id: 7,
+          active_persona_id: 7,
+          unread_narrative_count: 0,
+          lifecycle_state: 'ALIVE',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    });
+    mockGameActive = 'Aria';
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/scenes/:id" element={<SceneDetailPage />} />
+        </Routes>,
+        { initialEntries: ['/scenes/1'] }
+      );
+      const props = mockCommandInput.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+      };
+      const action: ActionAttachmentInfo = {
+        actionKey: 'intimidate',
+        name: 'Intimidate',
+        requiresTarget: true,
+        targetPersonaId: 9,
+      };
+      act(() => props.onSubmitAction(action, 'attempt-1'));
+
+      await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Kess is not receptive.'));
+      // The retry guard was released: the same attempt can be sent again.
+      act(() => props.onSubmitAction(action, 'attempt-1'));
+      await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(2));
+    } finally {
+      errorSpy.mockRestore();
+      if (stubbed) vi.mocked(useMutation).mockImplementation(stubbed);
+    }
   });
 
   it('omits speakingAs from CommandInput when there is no active roster entry (#3412 S4)', () => {

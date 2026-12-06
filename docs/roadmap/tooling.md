@@ -139,7 +139,9 @@ gained `covenant request-gm`, the GM queue, `gm claim` and `covenant withdraw-gm
 Its fourth step (2026-10-18) rules the consent group: `test_consent_preferences` is removed,
 `test_social_consent_enforcement` keeps only the no-actor branches and the batched sweep's
 query budget, `test_consent_rivals_sweep` only the batched sweep, and
-`test_block_target_exclusion` stays (the target picker's predicate over faces); the
+`test_block_target_exclusion` stays (the predicate over faces, now `social_control_excluded_target_ids`,
+which the social-action refusal reads since #5412; that change also removed the batched sweep, so
+`test_consent_rivals_sweep` became `test_consent_rivals_decision`); the
 body-handling journey gained `consent category` for every mode tried against the carry
 (everyone, all-but-blacklist, friends with the owner's friendship counting and the actor's
 not, rivals through `relationship declare` from both sides, the default), `consent off`/`on`,

@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { fetchScene, SceneDetail } from '../queries';
 import { createActionRequest, fetchPlaces } from '../actionQueries';
@@ -317,8 +318,9 @@ export function SceneDetailPage() {
       setActionAttachment(null);
       refreshActionOutcome(queryClient, id, activeEntry?.character_id ?? null);
     },
-    onError: (_error, variables) => {
+    onError: (error: Error, variables) => {
       attachedActionGuard.current.fail(variables.clientRequestId);
+      toast.error(error.message);
       // Keep the attachment so user can retry
     },
   });

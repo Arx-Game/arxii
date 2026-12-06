@@ -371,6 +371,9 @@ export function ActionPanel({ sceneId }: Props) {
         ...params,
         initiator_persona: initiatorPersonaId ?? undefined,
       }),
+    // A refused request (a target whose consent settings close the action, #5412) reaches
+    // the player as the server's own sentence, as it does from the persona menu.
+    onError: (error: Error) => toast.error(error.message),
     onSuccess: (data) => {
       if (data.boon_refused) {
         // #2540 slice 3 honest unavailability: the ask was well-formed (a real

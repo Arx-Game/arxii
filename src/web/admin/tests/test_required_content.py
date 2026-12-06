@@ -877,21 +877,21 @@ class TestWillpowerStatTraitProbe(TestCase):
         self.assertTrue(result.present)
 
 
-class TestHostileSocialConsentCategoryProbe(TestCase):
-    """A row named 'Hostile' under the wrong key must report missing (key, not name)."""
+class TestAntagonismSocialConsentCategoryProbe(TestCase):
+    """A row named 'All Antagonism' under the wrong key must report missing (key, not name)."""
 
     def test_missing_when_the_key_is_wrong(self) -> None:
         from world.consent.factories import SocialConsentCategoryFactory
 
-        SocialConsentCategoryFactory(key="antagonism", name="Hostile")
-        result = _probe_for("hostile-social-consent-category").resolve(None)
+        SocialConsentCategoryFactory(key="hostile", name="All Antagonism")
+        result = _probe_for("antagonism-social-consent-category").resolve(None)
         self.assertFalse(result.present)
 
     def test_present_when_the_key_matches(self) -> None:
         from world.consent.factories import SocialConsentCategoryFactory
 
-        SocialConsentCategoryFactory(key="hostile", name="Hostile")
-        result = _probe_for("hostile-social-consent-category").resolve(None)
+        SocialConsentCategoryFactory(key="antagonism", name="All Antagonism")
+        result = _probe_for("antagonism-social-consent-category").resolve(None)
         self.assertTrue(result.present)
 
     def test_present_when_the_key_differs_only_by_case(self) -> None:
@@ -901,8 +901,8 @@ class TestHostileSocialConsentCategoryProbe(TestCase):
         review item 3)."""
         from world.consent.factories import SocialConsentCategoryFactory
 
-        SocialConsentCategoryFactory(key="Hostile", name="Hostile")
-        result = _probe_for("hostile-social-consent-category").resolve(None)
+        SocialConsentCategoryFactory(key="Antagonism", name="All Antagonism")
+        result = _probe_for("antagonism-social-consent-category").resolve(None)
         self.assertTrue(result.present)
 
 

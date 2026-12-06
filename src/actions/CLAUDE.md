@@ -29,8 +29,12 @@ They do not use the command system, dispatchers, or handlers.
   is trying it on a target, with `{target}` in it ("calm {target} down"; `actions/attempt_phrases.py`
   validates and renders it, `clean()` refuses an unknown placeholder), shown as "<Actor> is trying
   to <phrase>." (`world/scenes/pending_actions.py`). Also includes `consent_category` (nullable FK →
-  `SocialConsentCategory`). Social templates are tagged by staff (or the seed loader); uncategorized
-  templates are gated only by the master `allow_social_actions` switch. See `docs/systems/consent.md`.
+  `SocialConsentCategory`). Social templates are tagged by staff (or the seed loader). A contested
+  social template (category social, single target) with no category is refused against a player
+  character, whoever acts (#5412); any other uncategorized template is gated only by the master
+  `allow_social_actions` switch. A target's consent settings close a social action to a sender
+  through one decision, `social_action_closed_to_sender`, asked by the request service, by
+  `SocialConsentPrerequisite` and by the persona menu (#5412). See `docs/systems/consent.md`.
   `resist_check_type` (nullable FK → `CheckType`, #4418) is the check a PC rolls when a story NPC
   uses the template on them; see "Playing the cast" below.
 - **`kwarg_parsing.py`** (#4418): `truthy_kwarg(value)`. A yes/no kwarg arrives as a JSON bool on the
@@ -38,7 +42,9 @@ They do not use the command system, dispatchers, or handlers.
 - **`effect_configs.py`**: FK-backed config models (`ModifyKwargsConfig`, `AddModifierConfig`, `ConditionOnCheckConfig`)
 - **`effects/`**: Effect handler package — dispatch registry and typed handlers
 - **`enhancements.py`**: `get_involuntary_enhancements()` — query function for auto-applied enhancements
-- **`prerequisites.py`**: `Prerequisite` base class — `is_met(actor, target, context)`
+- **`prerequisites.py`**: `Prerequisite` base class with `is_met(actor, target, context)`;
+  `SocialConsentPrerequisite` gates every social template action (see "Prerequisite
+  implementations")
 - **`registry.py`**: Action lookup by key (`get_action`) and by target type (`get_actions_for_target_type`)
 - **`definitions/`**: Concrete action implementations grouped by category
   (e.g. `alterations.py` — `ResolveAlterationAction`, key `"resolve_alteration"`,
@@ -885,7 +891,9 @@ coupled to the action's kwarg names by the base class.
 - **`ChallengeTargetPrerequisite`** (#4030, `definitions/duels.py`), delegates to
   `challenge_refusal(actor, target)`, the one check `ChallengeAction.execute()` used to
   run inline; now both the prerequisite and the persona menu call it, so a challenge
-  item never shows as available when `run()` would refuse it.
+  item never shows as available when `run()` would refuse it. When the target's master
+  switch or a block closes the challenge, the refusal is the one `not_receptive_refusal`
+  sentence and the menu leaves the item out (`challenge_is_closed`, #5412).
 - **`IsGuidePrerequisite(or_gm=False)`** (#4418) - the acting account is an active `GuideProfile`
   (staff bypass). `or_gm=True` also admits any `GMProfile`, for the verbs both use
   (`answer_npc_loan`, `request_npc_borrow`). The account is the one puppeting the actor, so a
@@ -902,6 +910,13 @@ coupled to the action's kwarg names by the base class.
   shared by `SuccorAction`/`InterposeAction`'s `execute()` and their prerequisite. Resolves
   the ally by `ally_persona_id` (the persona menu's shape, which still works under a mask)
   or, for telnet, by character key via `ally_name`.
+- **`SocialConsentPrerequisite`** (#5412, ADR-5412-A), returned by
+  `_SocialTemplateAction.get_prerequisites()`. Reads `target_persona_id` from the
+  kwargs-via-context convention and asks `world.scenes.action_services.social_action_closed_to_sender`,
+  the same decision the request service asks, so `Action.run()` refuses a closed social action
+  with `<target> is not receptive.` (a contested template with no consent group reads "That
+  action can't be used on a player character yet."). It passes when no target is named or the
+  target persona does not resolve.
 
 ## Persona Menu (#4030)
 
@@ -915,7 +930,15 @@ and the model for any later per-target menu (items, room objects, exits).
   menu in four groups (`PersonaMenuGroupKey` in `constants.py`: perception, conflict, scene,
   social). A self-target gets only Look plus a notice that nothing here targets yourself; an
   empty group carries its own `empty_state` line (e.g. "Scene actions ... show here once a scene
-  is running") instead of vanishing silently.
+  is running") instead of vanishing silently. `_targeted_scene_actions` drops, without a word,
+  each social template action that the clicked persona's consent settings close to the viewer
+  (`social_actions_closed_to_sender`, read once per consent group) and the four Boon asks, which
+  the menu cannot send (no payload; issue #5430). The decision reads the face the target is
+  wearing, not the persona id in the URL, so the list is the same whichever of a character's
+  faces a client names. Consent is the one cause that removes an item
+  without a reason, because a reason would state the target's private setting (ADR-5412-A); an
+  item unavailable for any other reason still shows its reason. A viewer with no face in play is
+  listed no social action.
 - **`types.py`**: frozen dataclasses `PersonaMenu`/`PersonaMenuGroup`/`PersonaMenuItem`, next to
   `ActionAvailability`. Each item's `available`/`reason` **is** the result of calling the
   underlying action's `check_availability()` (via `get_action(key).check_availability(...)`,
@@ -957,8 +980,9 @@ GMs and Guides play Story NPCs; the actions are web tools over services, with no
 - **`mint_story_npc`** (`definitions/gm_npcs.py`) takes `as_template`.
 - **NPC actors on PCs.** `player_interface` does not offer whoever plays a Story NPC a contested
   social template that lacks `resist_check_type` or `consent_category`; the scenes service refuses
-  it too. Consent is skipped for a Story NPC's action only in a category not
-  `refusable_from_npcs`. Resolution is `actions.services.start_resisted_action_resolution`: the
+  it too. A player's consent settings are skipped for a Story NPC's action only in a category not
+  `refusable_from_npcs` (`social_actions_closed_to_sender`, #5412); a block or IC mute still
+  closes it. Resolution is `actions.services.start_resisted_action_resolution`: the
   PC rolls, the NPC never does. Flow and rules: `docs/systems/scenes.md`, `docs/systems/checks.md`.
 - **NPC-ness is the character's.** An action that needs "is this a PC" calls
   `world.roster.services.activity.is_player_character` / `is_story_npc`, never `db_account`

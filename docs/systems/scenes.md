@@ -478,6 +478,36 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
 - **NPC/area fallback.** When there is no consenting player, `difficulty_choice` defaults
   to its authored value (never an initiator pick); area actions use their own field.
 
+### A target's settings close a social action (#5412)
+
+Previously `create_action_request` read no consent setting, so a sender a player's settings
+excluded still opened a request and the target was asked anyway (a blacklisted sender who typed
+`intimidate Ysmay` still opened one). Now `_validate_request_preconditions` refuses, before any
+row exists, every social action that the target's settings close to the sender. The refusal
+runs right after `_refuse_untagged_action_on_pc`, through `_refuse_closed_social_targets`, for
+the primary target and every additional target; the request is refused whole and names the
+first closed target.
+
+- **The decision** is `social_action_closed_to_sender` (and `social_actions_closed_to_sender`
+  for several templates at once), in `world/scenes/action_services.py`. Its order, the disguise
+  rule and the block and IC mute rule are in `docs/systems/consent.md`.
+- **The sentence** is `NOT_RECEPTIVE_REFUSAL`, `<target> is not receptive.`, the same for a
+  group mode, a blacklist row, the master switch, a block and an IC mute. A contested social
+  template with no consent group keeps "That action can't be used on a player character yet.".
+  The 400 body is `{"detail": ["<name> is not receptive."]}`; nothing is written and the target
+  is told nothing. A blocked pair still gets its staff flag, written before the refusal.
+- **The scene payload says nothing of a target's settings.** `PersonaSerializer` sends no
+  persona-level `allow_social_actions`, so the scene detail and `/api/personas/` read the same
+  whether a character's master switch is on or off (#5412).
+- **Three callers ask the one decision.** The request service above; `SocialConsentPrerequisite`
+  on every `_SocialTemplateAction`, so `Action.run()` (websocket `execute_action`, REST
+  dispatch) refuses with the same sentence; and the persona menu, which drops a closed social
+  action for the clicked persona without a word and also drops the four Boon asks, which it
+  cannot send (issue #5430 covers their design).
+- **The action panel is unchanged.** `AvailableActionsView` still lists every social action and
+  the panel still shows its target picker for each. A closed pick reads the server's sentence as
+  an error toast, and so do the two "Attach to Pose" handlers.
+
 ### Models
 
 | Model | Purpose | Key Fields |
@@ -538,12 +568,18 @@ unheld NPC.
   400, telnet `consent` answers in words). The request and target serializers expose
   `resist_only` and, when set, the template's resist check, so the response card offers
   Roll or Believe and no refusal.
-- `_refuse_untagged_npc_action_on_pc` refuses at creation when the template has no
+- `_refuse_untagged_action_on_pc` refuses at creation when the template has no
   `resist_check_type` or no `consent_category` ("That action can't be used by an NPC on a
-  player character yet."), so an untagged template (Seduce today) can never become
-  resist-only. `actions.player_interface` also stops offering such a template to whoever
-  plays an NPC. The Required content dashboard lists those templates under
-  `npc-resist-checks`.
+  player character yet."), so an untagged template can never become resist-only. Since
+  #5412 it also refuses a player character's contested social template with no
+  `consent_category` aimed at a player character ("That action can't be used on a player
+  character yet."), and the seed puts Seduce in Romantic. `actions.player_interface` also
+  stops offering such a template to whoever plays an NPC. The Required content dashboard lists
+  those templates under `npc-resist-checks`.
+- A Story NPC's action is not refused by a player's consent settings in a group that players
+  cannot refuse from NPCs (`social_actions_closed_to_sender` skips the consent read there);
+  in Romantic, the one group refusable from NPCs, the settings apply. A block or an IC mute
+  closes the action whoever sends it.
 
 **Cast list** (`cast_list_services.scene_cast_list`, `GET /api/scenes/{id}/cast-list/`).
 Derived, no table. Rows are `CastListEntry`: `kind` `npc` (a story NPC standing in the

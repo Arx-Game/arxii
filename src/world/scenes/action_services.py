@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from decimal import Decimal
 from types import SimpleNamespace
@@ -443,6 +443,7 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
     delivery: str,
     boon: BoonAsk | None,
     additional_target_personas: list[Persona] | None = None,
+    scene: Scene | None = None,
 ) -> None:
     """Every refusal that must land BEFORE any row exists.
 
@@ -476,10 +477,17 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
             character_id=initiator_persona.character_sheet_id,
         )
 
-    _refuse_untagged_npc_action_on_pc(
+    targets = [target_persona, *(additional_target_personas or [])]
+    _refuse_untagged_action_on_pc(
         initiator_persona=initiator_persona,
-        targets=[target_persona, *(additional_target_personas or [])],
+        targets=targets,
         action_template=action_template,
+    )
+    _refuse_closed_social_targets(
+        initiator_persona=initiator_persona,
+        targets=targets,
+        action_template=action_template,
+        scene=scene,
     )
 
     if action_template is not None and action_template.settles_allegiance:
@@ -517,8 +525,9 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
 def is_contested_social_template(template: ActionTemplate | None) -> bool:
     """True for a single-target social template, the kind a PC resists from an NPC (#4418).
 
-    The flipped roll and the NPC-on-PC refusal apply only to these. The same scope as
-    the ``npc-resist-checks`` Required-content sentinel (social, single target).
+    The flipped roll and the refusal of an untagged action on a player character
+    (``_refuse_untagged_action_on_pc``) apply only to these. The same scope as the
+    ``npc-resist-checks`` Required-content sentinel (social, single target).
     """
     return (
         template is not None
@@ -527,33 +536,246 @@ def is_contested_social_template(template: ActionTemplate | None) -> bool:
     )
 
 
-def _refuse_untagged_npc_action_on_pc(
+# The sentences a sender reads when a contested social template has no consent group (#5412).
+UNTAGGED_ACTION_ON_PC_REFUSAL = "That action can't be used on a player character yet."
+UNTAGGED_NPC_ACTION_ON_PC_REFUSAL = "That action can't be used by an NPC on a player character yet."
+
+
+def _refuse_untagged_action_on_pc(
     *,
     initiator_persona: Persona,
     targets: list[Persona | None],
     action_template: ActionTemplate | None,
 ) -> None:
-    """Refuse an NPC's contested social action on any PC when the template is untagged (#4418).
+    """Refuse a contested social action on any PC when the template lacks its tags (#4418, #5412).
 
-    A PC resists an NPC's action with the template's resist check, and the consent category
-    decides whether they may refuse it. A template missing either (Seduce, today) fails
-    closed rather than becoming a resist-only request. Every PC target is checked, the
-    primary and each additional target alike.
+    Only a contested social template aimed at a player character can be refused. Every PC
+    target is checked, the primary and each additional target alike.
+
+    A template with no consent category is refused whoever acts: the category is what puts a
+    target's consent settings in front of the action, so an untagged action would skip them.
+    Seduce was that action until #5412 gave it the Romantic group.
+
+    An NPC acting also needs ``resist_check_type``: a PC resists an NPC's action with that
+    check, and the consent category decides whether they may refuse it. A template missing
+    either fails closed rather than becoming a resist-only request.
     """
     from django.core.exceptions import ValidationError  # noqa: PLC0415
 
     if not is_contested_social_template(action_template):
         return
-    if (
-        action_template.resist_check_type_id is not None
-        and action_template.consent_category_id is not None
-    ):
+    if not any(target is not None and not _persona_is_npc(target) for target in targets):
         return
-    if not _persona_is_npc(initiator_persona):
+    if _persona_is_npc(initiator_persona):
+        if (
+            action_template.resist_check_type_id is not None
+            and action_template.consent_category_id is not None
+        ):
+            return
+    elif action_template.consent_category_id is not None:
         return
-    if any(target is not None and not _persona_is_npc(target) for target in targets):
-        msg = "That action can't be used by an NPC on a player character yet."
-        raise ValidationError(msg)
+    raise ValidationError(untagged_action_refusal(initiator_persona))
+
+
+def untagged_action_refusal(initiator_persona: Persona) -> str:
+    """The sentence refusing a contested social template that has no consent group (#5412).
+
+    The request path and the action's prerequisite both give this sentence, so a player reads
+    the same words however the action was sent. It names the NPC case when an NPC sends it.
+    """
+    if _persona_is_npc(initiator_persona):
+        return UNTAGGED_NPC_ACTION_ON_PC_REFUSAL
+    return UNTAGGED_ACTION_ON_PC_REFUSAL
+
+
+# The one sentence a sender reads when a social action is closed to them (#5412). Every cause
+# reads the same: a consent group's mode, a blacklist row, the master switch, a block and an IC
+# mute. The name is the persona as the sender addressed it, never a real name behind a disguise.
+NOT_RECEPTIVE_REFUSAL = "{target} is not receptive."
+
+
+def not_receptive_refusal(target_persona: Persona) -> str:
+    """The refusal sentence for a closed social action aimed at *target_persona* (#5412)."""
+    return NOT_RECEPTIVE_REFUSAL.format(target=target_persona.name)
+
+
+def social_action_closed_to_sender(
+    *,
+    initiator_persona: Persona,
+    target_persona: Persona,
+    action_template: ActionTemplate | None,
+) -> bool:
+    """True when the target's settings close this social action to this sender (#5412).
+
+    The one decision behind the request refusal, the action's prerequisite and the persona
+    menu. See :func:`social_actions_closed_to_sender` for the order of the tests.
+    """
+    if action_template is None:
+        return False
+    return action_template.pk in social_actions_closed_to_sender(
+        initiator_persona=initiator_persona,
+        target_persona=target_persona,
+        action_templates=[action_template],
+    )
+
+
+def social_actions_closed_to_sender(
+    *,
+    initiator_persona: Persona,
+    target_persona: Persona,
+    action_templates: Iterable[ActionTemplate],
+) -> set[int]:
+    """The ids of the given social templates that *target_persona*'s settings close (#5412).
+
+    The facts about the pair (a block or mute, a hidden identity, the two tenures) are read
+    once, and the consent decision once per consent group, however many templates share the
+    group. In order:
+
+    - a template that is not a social template is never closed;
+    - a target that is not a player character has no settings, so nothing is closed;
+    - a contested social template with no consent group is closed, the same case
+      ``_refuse_untagged_action_on_pc`` refuses on a request. This holds even for a player
+      character with no current tenure, who has no settings to read;
+    - a block or an IC mute between the two closes the template, whoever sends it;
+    - a Story NPC sender is not refused by consent settings in a group that players cannot
+      refuse from NPCs: the player character resists such an action and may not decline it
+      (ADR-4418);
+    - otherwise the target's consent settings decide. When either character's identity is
+      hidden from the other, the sender is read as a stranger: the decision is made with no
+      actor, so the lists are ignored and a group open to everyone admits.
+
+    Every test of the pair reads the faces the two characters are WEARING
+    (``active_persona_for_sheet``), never the personas the caller passes. A client names the
+    target persona by id and can name any face of a character, worn or not. Reading the named
+    face would let a whitelisted sender name a masked character's own face and learn from the
+    answer who wears the mask, and would let a blacklisted sender slip the list by naming a
+    mask the target is not wearing. So the answer is the same whichever of a character's
+    personas is passed. ``target_persona`` still names the character whose settings are read.
+
+    An identity is hidden by the one reveal rule, ``identity_revealed_to_viewer``: a mask the
+    other character has not seen through, and a named alter ego, whose tie to its owner stays
+    hidden. A whitelist that admitted an alter ego would tell the target that someone on the
+    list plays it (ADR-4189 already treats every face but the primary as masked).
+
+    A character with no face at all (the primary persona is missing) closes every template.
+    """
+    from world.consent.services import consent_blocks_targeting  # noqa: PLC0415
+    from world.roster.services.activity import is_story_npc  # noqa: PLC0415
+    from world.scenes.block_services import social_control_excluded_target_ids  # noqa: PLC0415
+
+    social = [t for t in action_templates if t.category == ActionCategory.SOCIAL]
+    if not social or _persona_is_npc(target_persona):
+        return set()
+    templates_by_group: dict[int | None, list[ActionTemplate]] = {}
+    closed: set[int] = set()
+    for template in social:
+        if template.consent_category_id is None and is_contested_social_template(template):
+            # No group puts no setting in front of the action, so the request path refuses it
+            # against a player character (``_refuse_untagged_action_on_pc``); the menu must not
+            # offer it either. This is read before the tenure, so the three paths agree.
+            closed.add(template.pk)
+            continue
+        templates_by_group.setdefault(template.consent_category_id, []).append(template)
+    owner_tenure = _persona_current_tenure(target_persona)
+    if owner_tenure is None:
+        return closed
+    worn = _worn_faces(initiator_persona, target_persona)
+    if worn is None:
+        return {template.pk for template in social}
+    worn_initiator, worn_target = worn
+
+    blocked = bool(
+        social_control_excluded_target_ids(
+            initiator_persona=worn_initiator, target_personas=[worn_target]
+        )
+    )
+    actor_tenure = (
+        None
+        if _identity_hidden_between(worn_initiator, worn_target)
+        else _persona_current_tenure(worn_initiator)
+    )
+    sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
+    for group_templates in templates_by_group.values():
+        category = group_templates[0].consent_category
+        skips_consent = (
+            category is not None and sender_is_story_npc and not category.is_refusable_from_npcs()
+        )
+        if blocked or (
+            not skips_consent
+            and consent_blocks_targeting(
+                owner_tenure=owner_tenure, category=category, actor_tenure=actor_tenure
+            )
+        ):
+            closed.update(template.pk for template in group_templates)
+    return closed
+
+
+def _worn_faces(
+    initiator_persona: Persona, target_persona: Persona
+) -> tuple[Persona, Persona] | None:
+    """The faces the two characters are wearing now, the sender's first (#5412).
+
+    None when either character has no face to wear: ``active_persona_for_sheet`` raises
+    ``Persona.DoesNotExist`` only when a sheet has lost its primary persona, and the caller
+    turns that into a refusal.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    try:
+        return (
+            active_persona_for_sheet(initiator_persona.character_sheet),
+            active_persona_for_sheet(target_persona.character_sheet),
+        )
+    except Persona.DoesNotExist:
+        return None
+
+
+def _identity_hidden_between(worn_initiator: Persona, worn_target: Persona) -> bool:
+    """True when either character's identity is hidden from the other (#5412).
+
+    Each argument is the face its character is wearing, and each is read as the other
+    character sees it through the one reveal rule, ``identity_revealed_to_viewer``. A primary
+    face is revealed. A mask (``Persona.is_fake_name``) is revealed only to a character who has
+    seen through it. A named alter ego is never revealed, because its tie to its owner stays
+    hidden. A character's own face is always revealed to itself.
+    """
+    from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
+
+    return not (
+        identity_revealed_to_viewer(worn_target, viewer_sheet=worn_initiator.character_sheet)
+        and identity_revealed_to_viewer(worn_initiator, viewer_sheet=worn_target.character_sheet)
+    )
+
+
+def _refuse_closed_social_targets(
+    *,
+    initiator_persona: Persona,
+    targets: list[Persona | None],
+    action_template: ActionTemplate | None,
+    scene: Scene | None,
+) -> None:
+    """Refuse the request when any target's settings close the action to the sender (#5412).
+
+    Every target is read, the primary and each additional one, and the request is refused
+    whole, naming the first closed target. Nothing is written for a refused request except
+    the staff flag for a blocked pair, which is written before the refusal is raised.
+    """
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+    from world.scenes.block_services import flag_blocked_contact_attempt  # noqa: PLC0415
+
+    for target in targets:
+        if target is None:
+            continue
+        if social_action_closed_to_sender(
+            initiator_persona=initiator_persona,
+            target_persona=target,
+            action_template=action_template,
+        ):
+            flag_blocked_contact_attempt(
+                initiator_persona=initiator_persona, target_persona=target, scene=scene
+            )
+            raise ValidationError(not_receptive_refusal(target))
 
 
 def _validate_direct_strain_commitment(initiator_persona: Persona, strain_commitment: int) -> None:
@@ -752,6 +974,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         delivery=delivery,
         boon=boon,
         additional_target_personas=additional_target_personas,
+        scene=scene,
     )
 
     snapshot_kwargs: dict[str, object] = {}

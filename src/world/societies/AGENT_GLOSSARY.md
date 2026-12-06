@@ -114,7 +114,7 @@ A per-organization rung on the five-tier rank ladder (tier 1 highest, tier 5 low
 _Avoid_: rank row, rank level.
 
 **Standing Declaration** (`StandingDeclaration`, #3290):
-A leader's deliberate, audited act of officially declaring a persona favored or disfavored with an organization — the one player-facing writer of `OrganizationReputation` (every other write is an automated consequence: secret reveals, gang turf, stake resolution). Rank-gated (`OrganizationRank.can_declare_standing`); DISFAVOR additionally requires the target's `hostile` antagonism consent (#2170, the same category the frame-job denounce gate consults); rate-limited to one per (organization, target persona) per IC week. The delta applies through the existing `bump_organization_reputation` — the declaration row is an audit trail, never a parallel writer. Public by design, unlike the hidden reputation value it moves.
+A leader's deliberate, audited act of officially declaring a persona favored or disfavored with an organization; it is the one player-facing writer of `OrganizationReputation` (every other write is an automated consequence: secret reveals, gang turf, stake resolution). Rank-gated (`OrganizationRank.can_declare_standing`); DISFAVOR additionally requires the target's All Antagonism consent group (#2170, #5412, the same category the frame-job denounce gate consults); rate-limited to one per (organization, target persona) per IC week. The delta applies through the existing `bump_organization_reputation`, and the declaration row is an audit trail, never a parallel writer. Public by design, unlike the hidden reputation value it moves.
 _Avoid_: standing bump (that conflates the act with the mechanism), favor grant, disfavor order.
 
 **OrganizationMembershipOffer**:

@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 from django.test import TestCase
-from evennia.objects.models import ObjectDB
 
 from actions.constants import ActionCategory, ActionTargetType
 from actions.factories import ActionTemplateFactory
-from actions.player_interface import _social_consent_exclusions, get_player_actions
-from evennia_extensions.factories import ObjectDBFactory
+from actions.player_interface import get_player_actions
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.consent.constants import ConsentMode
@@ -20,7 +18,7 @@ from world.consent.factories import (
 )
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.models.choices import RosterType
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.action_services import social_action_closed_to_sender
 from world.scenes.models import Block
 
 
@@ -56,21 +54,15 @@ class NpcSceneActionsTests(TestCase):
 
 
 class StoryNpcTargetingConsentTests(TestCase):
-    """A story NPC skips a PC's consent exclusion only where the PC cannot refuse (#4418)."""
+    """A story NPC skips a PC's consent settings only where the PC cannot refuse (#4418, #5412)."""
 
     def setUp(self) -> None:
-        self.room = ObjectDBFactory(db_key="Parlour")
         npc_entry = RosterEntryFactory(roster__roster_type=RosterType.NPC)
-        self.npc_char = npc_entry.character_sheet.character
         self.npc_tenure = RosterTenureFactory(roster_entry=npc_entry, end_date=None)
+        self.npc_persona = npc_entry.character_sheet.primary_persona
         pc_entry = RosterEntryFactory(roster__roster_type=RosterType.ACTIVE)
         self.pc_tenure = RosterTenureFactory(roster_entry=pc_entry, end_date=None)
-        self.pc_persona_ids = set(pc_entry.character_sheet.personas.values_list("pk", flat=True))
-        ObjectDB.objects.filter(pk=self.npc_char.pk).update(db_location=self.room)
-        self.npc_char.db_location = self.room
-        scene = SceneFactory(room=self.room, is_active=True)
-        for tenure in (self.npc_tenure, self.pc_tenure):
-            SceneParticipationFactory(scene=scene, account=tenure.player_data.account)
+        self.pc_persona = pc_entry.character_sheet.primary_persona
         self.pref = SocialConsentPreferenceFactory(tenure=self.pc_tenure)
         self.romantic = SocialConsentCategoryFactory(key="romantic", name="Romantic")
         self.romantic.refusable_from_npcs = True
@@ -81,18 +73,29 @@ class StoryNpcTargetingConsentTests(TestCase):
             preference=self.pref, category=category, mode=ConsentMode.ALLOWLIST
         )
 
-    def test_a_child_of_a_refusable_category_keeps_the_exclusion(self) -> None:
+    def _closed_to_the_npc(self, category) -> bool:
+        template = ActionTemplateFactory(
+            name=f"Npc Action {category.key}",
+            category=ActionCategory.SOCIAL,
+            consent_category=category,
+        )
+        return social_action_closed_to_sender(
+            initiator_persona=self.npc_persona,
+            target_persona=self.pc_persona,
+            action_template=template,
+        )
+
+    def test_a_child_of_a_refusable_category_keeps_the_refusal(self) -> None:
         child = SocialConsentCategoryFactory(
             key="courtship", name="Courtship", parent=self.romantic
         )
         self._opt_out(child)
-        excluded = _social_consent_exclusions(self.npc_char, child)
-        self.assertTrue(self.pc_persona_ids <= excluded)
+        self.assertTrue(self._closed_to_the_npc(child))
 
-    def test_a_category_players_cannot_refuse_skips_the_exclusion(self) -> None:
+    def test_a_category_players_cannot_refuse_skips_the_refusal(self) -> None:
         hostile = SocialConsentCategoryFactory(key="hostile", name="Hostile")
         self._opt_out(hostile)
-        self.assertFalse(self.pc_persona_ids & _social_consent_exclusions(self.npc_char, hostile))
+        self.assertFalse(self._closed_to_the_npc(hostile))
 
     def test_a_block_still_applies_where_consent_is_skipped(self) -> None:
         hostile = SocialConsentCategoryFactory(key="hostile", name="Hostile")
@@ -101,5 +104,4 @@ class StoryNpcTargetingConsentTests(TestCase):
             blocked_player=self.npc_tenure.player_data,
             account_level=True,
         )
-        excluded = _social_consent_exclusions(self.npc_char, hostile)
-        self.assertTrue(self.pc_persona_ids <= excluded)
+        self.assertTrue(self._closed_to_the_npc(hostile))
