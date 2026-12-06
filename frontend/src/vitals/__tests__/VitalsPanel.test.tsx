@@ -26,6 +26,7 @@ const VITALS: CharacterVitalsData = {
     social: { current: 0, capacity: 8, percentage: 0, zone: 'fresh' },
     mental: { current: 0, capacity: 8, percentage: 0, zone: 'fresh' },
   },
+  rest_ap_cost: 25,
   held_breath: [],
 };
 
