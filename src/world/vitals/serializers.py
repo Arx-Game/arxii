@@ -51,4 +51,7 @@ class CharacterVitalsSerializer(serializers.Serializer):
         ]
     )
     fatigue = VitalsFatigueSerializer()
+    rest_ap_cost = serializers.IntegerField(
+        help_text="Action points one Rest costs (FatigueConfig.rest_ap_cost)."
+    )
     held_breath = HeldBreathSerializer(many=True)

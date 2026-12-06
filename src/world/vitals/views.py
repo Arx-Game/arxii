@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from world.character_sheets.models import CharacterSheet
 from world.conditions.services import held_breath_instances
+from world.fatigue.models import FatigueConfig
 from world.fatigue.services import get_full_status
 from world.gm.permissions import HasGMTrust
 from world.roster.models import RosterEntry
@@ -115,6 +116,8 @@ class CharacterVitalsView(APIView):
             "wound_description": wound_description,
             "status": vitals_status,
             "fatigue": get_full_status(sheet, pool=fatigue_pool),
+            # What the page prints on its Rest control (#5381); never a number of its own.
+            "rest_ap_cost": FatigueConfig.get_singleton().rest_ap_cost,
             "held_breath": [
                 {"name": i.condition.name, "rounds_remaining": i.rounds_remaining}
                 for i in held_breath_instances(sheet.character)
