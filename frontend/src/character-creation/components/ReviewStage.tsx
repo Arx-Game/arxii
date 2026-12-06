@@ -27,8 +27,11 @@ import type { GMTable } from '@/tables/types';
 import { useDraftDistinctions } from '@/hooks/useDistinctions';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
 import { ExternalLink } from 'lucide-react';
+import { visibilityWord } from '@/quirks/components/sheet/words';
+import { ENTRY_LABELS, type EntryKind } from '@/quirks/labels';
 import { ChapterLeaf, Marginalia, Note, NightPlate } from '../folio';
 import { FinalizeForTableDialog } from './FinalizeForTableDialog';
+import { visibilityFromDraft } from './finaltouches/entryVisibility';
 import {
   useAddToRoster,
   useCGExplanations,
@@ -57,6 +60,15 @@ function arrivalWord(
   if (arrivals.includes('bundled')) return copy?.review_arrival_bundled ?? 'bundled';
   if (arrivals.includes('carried')) return copy?.review_arrival_carried ?? 'carried';
   return copy?.review_arrival_choice ?? 'choice';
+}
+
+/** One like, struggle or goal as Review lists it (#5381). */
+interface PersonalRow {
+  name: string;
+  /** A goal's points. */
+  gloss?: string;
+  /** Who can see the entry, in the words of the control that set it. */
+  seenBy: string;
 }
 
 /** The waiting sheet (#5206): the submitted character's sheet, read while staff review it. */
@@ -188,6 +200,28 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
     { label: 'Path', value: draft.selected_path?.name, stage: Stage.PATH },
     { label: 'Tradition', value: draft.selected_tradition?.name, stage: Stage.GIFT },
   ];
+  // The likes, struggles and goals written on Final Touches (#5381), read-only: each
+  // entry's name and who can see it, and a goal's points. A row with no name is one the
+  // stage does not save.
+  const quirkRows = (kind: 'like' | 'struggle'): PersonalRow[] =>
+    (draftData.quirks ?? [])
+      .filter((quirk) => quirk.kind === kind && quirk.name.trim() !== '')
+      .map((quirk) => ({ name: quirk.name, seenBy: visibilityWord(visibilityFromDraft(quirk)) }));
+  const personal: { kind: EntryKind; rows: PersonalRow[] }[] = [
+    { kind: 'like', rows: quirkRows('like') },
+    { kind: 'struggle', rows: quirkRows('struggle') },
+    {
+      kind: 'goal',
+      rows: (draftData.goals ?? [])
+        .filter((goal) => goal.title.trim() !== '')
+        .map((goal) => ({
+          name: goal.title,
+          gloss: `${goal.points} pts`,
+          seenBy: visibilityWord(visibilityFromDraft(goal)),
+        })),
+    },
+  ];
+  const hasPersonal = personal.some((group) => group.rows.length > 0);
   const firstIncomplete = incompleteStages[0];
   const submitted = hasApplication && (appStatus === 'submitted' || appStatus === 'in_review');
 
@@ -299,6 +333,40 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
               ))}
             </ul>
           </div>
+        )}
+
+        {personal
+          .filter((group) => group.rows.length > 0)
+          .map((group) => (
+            <div className="field" key={group.kind}>
+              <label>{ENTRY_LABELS[group.kind].many}</label>
+              <ul className="stances" aria-label={ENTRY_LABELS[group.kind].many}>
+                {group.rows.map((row, index) => (
+                  // A draft's entries have no id; their place in the list is their key.
+                  <li key={index}>
+                    <div className="stance" aria-pressed="true" aria-disabled="true">
+                      <span className="dot sq" />
+                      <span>
+                        <b>{row.name}</b>
+                        {row.gloss && <span className="g">{row.gloss}</span>}
+                      </span>
+                      <span className="price">
+                        <span className="locked">{row.seenBy}</span>
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        {hasPersonal && (
+          <button
+            type="button"
+            className="quiet-link"
+            onClick={() => onStageSelect(Stage.FINAL_TOUCHES)}
+          >
+            Edit in {STAGE_LABELS[Stage.FINAL_TOUCHES]}
+          </button>
         )}
 
         {!hasApplication && (
