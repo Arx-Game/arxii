@@ -53110,6 +53110,8 @@ export interface components {
        *     builder writes the line a reader of the interaction sees; a request is sent only
        *     to its initiator and its target, so both are named by the request's own personas.
        *     Blank for a request with no action template or no target (a cast, an area action).
+       *     The target's pronouns are the ones the reader may read: the initiator's player reads
+       *     them as the initiator, anyone else this serializer is shown to as the target.
        */
       readonly attempt_line: string;
       /** Format: date-time */
