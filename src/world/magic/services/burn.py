@@ -421,7 +421,7 @@ def burn_part_level_terms(
         # TODO(5424-copy): the breakdown label for a burned resonance's term.
         terms.append(
             LevelTerm(
-                label=f"Burned: {resonance.name}",
+                label=f"Stoked: {resonance.name}",
                 levels=points_to_level_share(strain_units, holder_level=holder_level),
                 source_kind=ModifierSourceKind.PULL,
             )

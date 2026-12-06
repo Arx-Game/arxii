@@ -1175,7 +1175,7 @@ class MarkAction(Action):
 _DODGE_KWARG = "dodge"
 _NO_DODGE_MSG = "Nothing you have lets you dodge."
 # TODO(5424-copy): the stance is held across rounds, so turning it off holds too.
-_DODGE_OFF_MSG = "You won't dodge until you set a dodge again."
+_DODGE_OFF_MSG = "Your magic won't help you defend until you turn it on again."
 _DODGE_IN_PLACE_MSG = "If you're attacked, you'll dodge in place."
 _DODGE_TO_MSG = "If you're attacked, you'll dodge to {place}."
 _DODGE_CANNOT_REACH_MSG = "Your dodge can't reach {place}."
@@ -1187,10 +1187,12 @@ class DodgePlanAction(Action):
     """Set this round's dodge plan while declaring (#4676).
 
     The dodge itself is automatic (``world.combat.services.reactions``); this only
-    says whether to dodge and where to land. Kwargs: ``dodge`` (false turns dodging
-    off), and ``position_id`` (web) or ``place`` (telnet name) for the landing; with
-    neither she dodges in place. A plan is private. Whether to dodge is a stance held across
-    rounds (#5424); the landing is the round's own and resets each round.
+    says whether magic helps her defend and where to land. Kwargs: ``dodge`` (false turns
+    magic off in defense: techniques, the Phase Step ward and anima-paid gear stop, while
+    trained movement and plain gear keep moving her), and ``position_id`` (web) or ``place``
+    (telnet name) for the landing; with neither she dodges in place. A plan is private. The
+    magic switch is a stance held across rounds (#5424); the landing is the round's own and
+    resets each round.
     """
 
     key: str = "combat_dodge"

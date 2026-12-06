@@ -206,7 +206,9 @@ def charge_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]
     if levels is None or levels == 0:
         return []
     # TODO(5424-copy): the breakdown label for a Charge's damage term.
-    return [LevelTerm(label="Charge", levels=levels, source_kind=ModifierSourceKind.CHARACTER)]
+    return [
+        LevelTerm(label="Charge damage", levels=levels, source_kind=ModifierSourceKind.CHARACTER)
+    ]
 
 
 def _wields_lance(sheet: CharacterSheet) -> bool:

@@ -194,7 +194,7 @@ test.describe('#4676 dodging and area attacks', () => {
       'true'
     );
     await expect(plan.getByRole('button', { name: 'Dodge to Stage' })).toBeVisible();
-    await expect(plan.getByRole('button', { name: "Don't dodge" })).toBeVisible();
+    await expect(plan.getByRole('button', { name: 'No magic in defense' })).toBeVisible();
     await expect(plan).toContainText(PLAN.cost_line);
     await expect(page.getByTestId('reaction-availability')).toContainText(
       'Malvaine: 1 reaction this round'
@@ -215,7 +215,7 @@ test.describe('#4676 dodging and area attacks', () => {
       ref: { backend: 'registry', registry_key: 'combat_dodge' },
       kwargs: { position_id: 3 },
     });
-    await plan.getByRole('button', { name: "Don't dodge" }).click();
+    await plan.getByRole('button', { name: 'No magic in defense' }).click();
     await expect.poll(() => sent.length).toBe(2);
     expect(sent[1]).toMatchObject({ kwargs: { dodge: false } });
   });

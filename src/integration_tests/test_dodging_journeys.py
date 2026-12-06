@@ -15,8 +15,9 @@ spawned beside them with a 10-damage strike that carries a defence check.
   all three fire.
 - She sets where to land while declaring ("If you're attacked, you'll dodge to Gallery."),
   and a dodge that at least partly succeeds puts her there; a failed one leaves her in place.
-  Turned off ("You won't dodge until you set a dodge again.") she pays nothing and gets no
-  bonus, and it stays off in later rounds (#5424). The landing resets each round.
+  Turned off ("Your magic won't help you defend until you turn it on again.") her techniques
+  and wards stop (she pays nothing and gets no bonus from them), trained movement keeps
+  working, and it stays off in later rounds (#5424). The landing resets each round.
 - Strength 4 reaches a neighbouring place (the MovementConfig bands: 1 a neighbour, 5 two
   places, 10 anywhere), so her plan offers the Floor and the Gallery beside her Stage.
   A failed technique roll still pays and gives no strength: she dodges in place.
@@ -114,7 +115,7 @@ from world.vitals.seeds import ensure_foundational_capabilities
 STRIKE = 10
 DODGED_TO = "If you're attacked, you'll dodge to {place}."
 DODGE_IN_PLACE = "If you're attacked, you'll dodge in place."
-DODGE_OFF = "You won't dodge until you set a dodge again."
+DODGE_OFF = "Your magic won't help you defend until you turn it on again."
 CANNOT_REACH = "Your dodge can't reach {place}."
 NO_DODGE = "Nothing you have lets you dodge."
 
@@ -370,7 +371,8 @@ class DodgingAutomatically(_TheCellar):
         self.assertEqual(position_of(self.ondrelle), self.stage)
         self.assertEqual(self.anima(self.ondrelle), 18)  # the attempt was still paid
 
-    def test_turned_off_she_pays_nothing_and_gets_no_bonus(self) -> None:
+    def test_turned_off_with_only_a_technique_she_pays_nothing_and_gets_no_bonus(self) -> None:
+        """The switch stops magic: with nothing but Blink Step to dodge with, nothing answers."""
         told = self.web(self.ondrelle, "combat_dodge", dodge=False)
         self.assertEqual(told.detail.message, DODGE_OFF)
         self.blade("Archer", at=self.doorway)
@@ -480,6 +482,49 @@ class ReachAndCost(_TheCellar):
         after = FatiguePool.objects.get(character_sheet=malvaine.sheet_data)
         self.assertGreater(after.physical_current, before_total)
         self.assertEqual(self.anima(malvaine), 20)
+
+
+class MagicOffInDefense(_TheCellar):
+    """The switch turns off magic only (#5424): a trained dodge keeps answering."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()
+
+    def trained_blinker(self):
+        """She knows Blink Step (strength 4, 2 anima) and trains Tumble (strength 3, fatigue)."""
+        return self.fighter(
+            "Malvaine", at=self.stage, capability=self.traversal, value=3, blinks=True
+        )
+
+    def test_with_magic_on_the_stronger_technique_answers(self) -> None:
+        malvaine = self.trained_blinker()
+        self.blade("Archer", at=self.gallery)
+        roll = RecordingRoll(2)
+
+        self.resolve(roll)
+
+        self.assertEqual(roll.extras()[0], 4)
+        self.assertEqual(self.anima(malvaine), 18)
+
+    def test_trained_movement_still_dodges_and_no_anima_is_spent(self) -> None:
+        malvaine = self.trained_blinker()
+        self.blade("Archer", at=self.gallery)
+        self.web(malvaine, "combat_dodge", dodge=False)
+        roll = RecordingRoll(2)
+        fatigue = FatiguePool.objects.filter(character_sheet=malvaine.sheet_data).first()
+        tired_before = 0 if fatigue is None else fatigue.physical_current
+
+        self.resolve(roll)
+
+        self.assertEqual(roll.extras()[0], 3, "the trained movement's strength, not Blink Step's")
+        self.assertEqual(self.anima(malvaine), 20, "no anima is spent")
+        self.assertGreater(
+            FatiguePool.objects.get(character_sheet=malvaine.sheet_data).physical_current,
+            tired_before,
+            "the trained dodge costs fatigue as before",
+        )
 
 
 class GettingClearOfAnAreaAttack(_TheCellar):

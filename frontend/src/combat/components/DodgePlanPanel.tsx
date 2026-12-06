@@ -9,7 +9,9 @@
  * #5066: the technique answering her dodges, whether to keep dodging into Soulfray, and
  * an automatic defensive thread pull, all through the `dodge_settings` registry action.
  *
- * #5424: the stance is held across the fight, so dropping it in a lethal fight asks first.
+ * #5424: the stance is held across the fight, so turning magic off in defense in a lethal
+ * fight asks first. The off option stops only magic (techniques, the Phase Step ward, gear that
+ * costs anima); trained movement and plain gear keep moving her.
  * Combat never pauses for a dodge, so this is the one place the question is asked.
  */
 
@@ -149,8 +151,9 @@ function DodgeSection({
           onClick={() => send({ position_id: option.id })}
         />
       ))}
+      {/* TODO(5424-copy) */}
       <DodgeOption
-        label="Don't dodge"
+        label="No magic in defense"
         chosen={!plan.enabled}
         disabled={isLocked}
         testId="dodge-off"
@@ -160,21 +163,22 @@ function DodgeSection({
         <AlertDialogContent data-testid="dodge-drop-confirm">
           <AlertDialogHeader>
             {/* TODO(5424-copy) */}
-            <AlertDialogTitle>Stop dodging in a deadly fight</AlertDialogTitle>
+            <AlertDialogTitle>Defend without magic in a deadly fight</AlertDialogTitle>
             {/* TODO(5424-copy) */}
             <AlertDialogDescription>
-              Attacks that land on you can kill. Nothing dodges for you until you set a dodge again.
+              Attacks that land on you can kill. Your magic won't help you defend until you turn it
+              on again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             {/* TODO(5424-copy) */}
-            <AlertDialogCancel>Keep dodging</AlertDialogCancel>
+            <AlertDialogCancel>Keep using magic</AlertDialogCancel>
             {/* TODO(5424-copy) */}
             <AlertDialogAction
               data-testid="dodge-drop-confirm-action"
               onClick={() => send({ dodge: false })}
             >
-              Stop dodging
+              Defend without magic
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

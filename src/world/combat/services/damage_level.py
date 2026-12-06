@@ -428,9 +428,7 @@ def npc_damage_level(opponent: CombatOpponent, entry: ThreatPoolEntry) -> Damage
     if climb:
         # TODO(5424-copy): the breakdown label for the pressure an NPC builds each round.
         terms.append(
-            LevelTerm(
-                label="Rising pressure", levels=climb, source_kind=ModifierSourceKind.CHARACTER
-            )
+            LevelTerm(label="Escalation", levels=climb, source_kind=ModifierSourceKind.CHARACTER)
         )
     return DamageLevel.of(terms)
 

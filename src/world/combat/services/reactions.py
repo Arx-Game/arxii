@@ -12,11 +12,12 @@ the first also costs more anima, one step of the size ladder (``step_up``) highe
 (``ramp_surcharge``, #5424): only dodges count for that, not a guard or a catch. There is no cap.
 
 Her plan (``CombatParticipant.dodge_enabled`` / ``dodge_landing`` / ``dodge_technique`` /
-``dodge_into_soulfray``) says whether to dodge, where to land, which technique answers
-(else her saved ``CharacterTechnique.default_dodge``, else her strongest source) and whether
-to keep dodging when the cast would overspend into Soulfray. With no landing she dodges in
-place. The Phase Step ward keeps its own payer rule (a ward someone else cast charges its
-caster, #2208).
+``dodge_into_soulfray``) says whether magic helps her defend (``dodge_enabled`` off drops every
+technique, the Phase Step ward and anima-paid gear, never trained movement or plain gear), where
+to land, which technique answers (else her saved ``CharacterTechnique.default_dodge``, else her
+strongest source) and whether to keep dodging when the cast would overspend into Soulfray.
+With no landing she dodges in place. The Phase Step ward keeps its own payer rule (a ward
+someone else cast charges its caster, #2208).
 """
 
 from __future__ import annotations
@@ -280,19 +281,34 @@ def _reachable_dodge_source(
     )
 
 
+def _is_magic_source(participant: CombatParticipant, source: DodgeSource) -> bool:
+    """True when this dodge source is magic: a technique, the Phase Step ward, or worn gear
+    whose power costs anima per use (#5074). Trained movement and plain gear are not."""
+    if source.ward is not None or source.technique_id is not None:
+        return True
+    if source.movement is None:
+        return False
+    from world.combat.services.movement_use import gear_condition_with_cost  # noqa: PLC0415
+
+    character = participant.character_sheet.character
+    return gear_condition_with_cost(character, source.movement) is not None
+
+
 def choose_dodge(
     participant: CombatParticipant, *, covered_position: Position | None = None
 ) -> Dodge | None:
-    """The dodge she means to make against this attack, or None (plain defense roll).
+    """The defense movement she means to make against this attack, or None (plain defense roll).
 
-    A planned landing is used when some source reaches it at its standing strength;
-    otherwise she dodges in place with her first source. Against a place-covering attack
+    With the magic switch off (``dodge_enabled`` false) only magic sources are dropped (a
+    technique, the Phase Step ward, gear that costs anima per use): trained movement and plain
+    gear still move her. A planned landing is used when some source reaches it at its standing
+    strength; otherwise she dodges in place with her first source. Against a place-covering attack
     only a landing outside the covered place helps, so with no such landing she does not
     dodge. A technique dodge's own roll may still land her short (``make_dodge``).
     """
-    if not participant.dodge_enabled:
-        return None
     sources = dodge_sources(participant)
+    if not participant.dodge_enabled:
+        sources = [s for s in sources if not _is_magic_source(participant, s)]
     if not sources:
         return None
     current = position_of(participant.character_sheet.character)
@@ -453,23 +469,23 @@ def dodge_cost_line(participant: CombatParticipant, source: DodgeSource) -> str:
         )
     else:
         cost = ""
-    # TODO(5424-copy): every anima-paid dodge, a ward's too, says a later dodge costs more anima.
+    # TODO(5424-copy): every anima-paid defense, a ward's too, says a later one costs more anima.
     if source.technique_id is not None:
         return (
-            f"Each dodge casts {source.name}: {cost} and a roll whose strength is the bonus. "
-            "Each dodge after the first this round is harder and costs more anima."
+            f"Each defense casts {source.name}: {cost} and a roll whose strength is the bonus. "
+            "Each defense after the first this round is harder and costs more anima."
         )
     if source.movement is not None and gear_condition_with_cost(
         participant.character_sheet.character, source.movement
     ):
         return (
-            f"Each dodge costs {cost}, and past your anima it draws Soulfray. "
-            "Each dodge after the first this round is harder and costs more anima."
+            f"Each defense costs {cost}, and past your anima it draws Soulfray. "
+            "Each defense after the first this round is harder and costs more anima."
         )
     if source.ward is not None:
         return (
-            f"Each dodge costs {cost}. "
-            "Each dodge after the first this round is harder and costs more anima."
+            f"Each defense costs {cost}. "
+            "Each defense after the first this round is harder and costs more anima."
         )
     return f"Each dodge costs {cost}. Each dodge after the first this round is harder."
 

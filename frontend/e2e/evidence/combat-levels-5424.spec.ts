@@ -8,9 +8,10 @@ import { test, expect, type Page } from '@playwright/test';
  * Expected, written from the issue before running:
  *  - Your turn panel: no strain slider or strain commitment anywhere. A dodge is set ("Dodge in
  *    place" pressed) and stays set after a full reload, because the stance is held across the
- *    fight. In a deadly fight, "Stop dodging" does not drop the stance at once: a dialog titled
- *    "Stop dodging in a deadly fight" asks first, with "Keep dodging" and "Stop dodging".
- *    "Keep dodging" closes it and leaves the dodge set; "Stop dodging" turns it off.
+ *    fight. In a deadly fight, "No magic in defense" does not drop the stance at once: a dialog
+ *    titled "Defend without magic in a deadly fight" asks first, with "Keep using magic" and
+ *    "Defend without magic". "Keep using magic" closes it and leaves the dodge set; "Defend
+ *    without magic" turns it off.
  *  - The cast card's Soulfray warning, for a shadow caster whose Fraying stage holds a row that
  *    can lose the character, reads "Chance of losing the character: N%." with N above 0.
  *  - The scene action panel has no slider and no "Strain commitment" text on any action.
@@ -113,19 +114,19 @@ test.describe('combat levels (#5424)', () => {
     await page.getByTestId('dodge-off').click();
     const dialog = page.getByRole('alertdialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('Stop dodging in a deadly fight');
-    await expect(dialog.getByRole('button', { name: 'Keep dodging' })).toBeVisible();
-    await expect(dialog.getByRole('button', { name: 'Stop dodging' })).toBeVisible();
+    await expect(dialog).toContainText('Defend without magic in a deadly fight');
+    await expect(dialog.getByRole('button', { name: 'Keep using magic' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Defend without magic' })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('dodge-stop-dialog.png') });
 
-    // Keep dodging: the dialog closes and the dodge is still set.
-    await dialog.getByRole('button', { name: 'Keep dodging' }).click();
+    // Keep using magic: the dialog closes and the dodge is still set.
+    await dialog.getByRole('button', { name: 'Keep using magic' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByTestId('dodge-in-place')).toHaveAttribute('aria-pressed', 'true');
 
-    // Stop dodging: the stance goes off. Put it back so the next run starts set.
+    // Defend without magic: the stance goes off. Put it back so the next run starts set.
     await page.getByTestId('dodge-off').click();
-    await dialog.getByRole('button', { name: 'Stop dodging' }).click();
+    await dialog.getByRole('button', { name: 'Defend without magic' }).click();
     await expect(page.getByTestId('dodge-off')).toHaveAttribute('aria-pressed', 'true', {
       timeout: 15000,
     });

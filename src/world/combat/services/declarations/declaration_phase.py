@@ -122,8 +122,8 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
         reset_participant.reactions_used = 0
         reset_participant.dodges_used = 0
         reset_participant.hops_used = 0
-        # The dodge stance is held across the fight (#5424): ``dodge_enabled`` is left as she set
-        # it. Where she lands is per round (#4676): dodge again, in place, until set.
+        # The magic-in-defense switch is held across the fight (#5424): ``dodge_enabled`` is left
+        # as she set it. Where she lands is per round (#4676): dodge again, in place, until set.
         reset_participant.dodge_landing = None
     if reset_participants:
         CombatParticipant.objects.bulk_update_with_reason(

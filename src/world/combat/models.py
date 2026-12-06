@@ -1597,8 +1597,9 @@ class CombatParticipant(EncounterPayloadRowMixin, SharedMemoryModel):
     dodge_enabled = models.BooleanField(
         default=True,
         help_text=(
-            "Dodge attacks when she has a capability that dodges (#4676). Held across the "
-            "fight until she drops it (#5424)."
+            "Magic helps her defend (#4676). Off drops only magic from a defense: techniques, "
+            "the Phase Step ward and gear that costs anima per use. Trained movement and "
+            "plain gear still move her. Held across the fight until she changes it (#5424)."
         ),
     )
     compulsion_attempt_round = models.PositiveIntegerField(

@@ -39,13 +39,13 @@ class DefensePiercingEffectTests(TestCase):
             [(True, 5, True), (False, 0, False)],
         )
         self.assertIn(
-            "One fire hit ignores armor and toughness and shifts the target's resistance 5 "
-            "levels toward vulnerability.",
+            "One fire hit ignores armor and toughness and lowers the target's resistance by 5 "
+            "levels.",
             result["summary"],
         )
         self.assertNotIn("One cold hit", result["summary"])
         self.assertIn(
-            "The whole technique bypasses wards and barriers, including its conditions.",
+            "The whole technique bypasses wards and barriers, and so do the conditions it applies.",
             result["summary"],
         )
         self.assertIn("Applies Bleeding.", result["summary"])
@@ -58,7 +58,7 @@ class DefensePiercingEffectTests(TestCase):
         result = summarize_technique_effects(technique)
 
         self.assertIn(
-            "One hit shifts the target's resistance 5 levels toward vulnerability.",
+            "One hit lowers the target's resistance by 5 levels.",
             result["summary"],
         )
         self.assertNotIn("bypasses wards", result["summary"])

@@ -167,8 +167,10 @@ action).
 
 **Dodge plan** (#4676, #5066):
 `CombatParticipant.dodge_enabled` and `dodge_landing`, set while declaring (`combat_dodge`):
-dodge in place, land in a place one of her dodge sources reaches, or do not dodge; reset each
-round. Beside it stand her **dodge settings** for the whole fight (`dodge_settings`):
+dodge in place or land in a place one of her dodge sources reaches (the landing resets each
+round), and `dodge_enabled`, the switch for whether magic helps her defend: off drops techniques,
+the Phase Step ward and gear that costs anima per use, never trained movement or plain gear, and
+it is held across the fight. Beside it stand her **dodge settings** for the whole fight (`dodge_settings`):
 `dodge_technique` (which technique answers; unset falls back to her saved
 `CharacterTechnique.default_dodge`, then her strongest source), `dodge_into_soulfray` (keep
 dodging when the cast would overspend into Soulfray; the turn's Soulfray check-in asks it), and

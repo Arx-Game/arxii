@@ -137,7 +137,7 @@ describe('DodgePlanPanel', () => {
     expect(screen.getByTestId('dodge-in-place')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Dodge to Gallery')).toBeInTheDocument();
     expect(screen.queryByText('Dodge to Stage')).not.toBeInTheDocument();
-    expect(screen.getByText("Don't dodge")).toBeInTheDocument();
+    expect(screen.getByText('No magic in defense')).toBeInTheDocument();
     expect(screen.getByTestId('dodge-cost')).toHaveTextContent(PLAN.cost_line);
   });
 
@@ -156,7 +156,7 @@ describe('DodgePlanPanel', () => {
       ref: { backend: 'registry', registry_key: 'combat_dodge' },
       kwargs: { position_id: 14 },
     });
-    await userEvent.click(screen.getByText("Don't dodge"));
+    await userEvent.click(screen.getByText('No magic in defense'));
     expect(dispatch).toHaveBeenLastCalledWith({
       ref: { backend: 'registry', registry_key: 'combat_dodge' },
       kwargs: { dodge: false },
@@ -176,7 +176,7 @@ describe('DodgePlanPanel dropping the held stance in a lethal fight', () => {
         lethal
       />
     );
-    await userEvent.click(screen.getByText("Don't dodge"));
+    await userEvent.click(screen.getByText('No magic in defense'));
     expect(dispatch).not.toHaveBeenCalled();
     expect(screen.getByTestId('dodge-drop-confirm')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('dodge-drop-confirm-action'));
@@ -197,8 +197,8 @@ describe('DodgePlanPanel dropping the held stance in a lethal fight', () => {
         lethal
       />
     );
-    await userEvent.click(screen.getByText("Don't dodge"));
-    await userEvent.click(screen.getByText('Keep dodging'));
+    await userEvent.click(screen.getByText('No magic in defense'));
+    await userEvent.click(screen.getByText('Keep using magic'));
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
