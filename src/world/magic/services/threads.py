@@ -1308,16 +1308,32 @@ def vow_thread_width(thread_level: int, table: BaselineTable | None = None) -> i
     return table.width(rung)
 
 
-def survivability_save_baselines(character: ObjectDB) -> ThreadSurvivabilitySaves:
-    """Per-tier survivability save modifiers from thread investment (#1250).
+def _survivability_save(character: ObjectDB, vital_target: str) -> int:
+    """One save's modifier: the thread investment baseline, plus the thread's own vital bonuses.
 
-    Each is a soft-capped baseline added to the character's rollmod in the
-    matching tier of ``process_damage_consequences``. All 0 for a lone wolf.
+    The baseline is the soft-capped score of every owned thread (#1175). The passive tier-0
+    ``VITAL_BONUS`` rows authored for this target and the paid pulls' snapshots of the same
+    target add to it, the way they already add to max health and damage reduction (#5424).
+    """
+    return (
+        survivability_baseline(character, vital_target)
+        + character.threads.passive_vital_bonuses(vital_target)
+        + character.combat_pulls.active_pull_vital_bonuses(vital_target)
+    )
+
+
+def survivability_save_baselines(character: ObjectDB) -> ThreadSurvivabilitySaves:
+    """Per-tier survivability save modifiers from thread investment (#1250, #5424).
+
+    Each is added to the character's rollmod in the matching tier of
+    ``process_damage_consequences``: the soft-capped baseline of her threads, the passive
+    ``VITAL_BONUS`` rows authored for that save, and what her pulled threads add this round.
+    All 0 for a lone wolf.
     """
     return ThreadSurvivabilitySaves(
-        wound=survivability_baseline(character, VitalBonusTarget.PERMANENT_WOUND_RESIST),
-        death=survivability_baseline(character, VitalBonusTarget.DEATH_SAVE),
-        knockout=survivability_baseline(character, VitalBonusTarget.KNOCKOUT_RESIST),
+        wound=_survivability_save(character, VitalBonusTarget.PERMANENT_WOUND_RESIST),
+        death=_survivability_save(character, VitalBonusTarget.DEATH_SAVE),
+        knockout=_survivability_save(character, VitalBonusTarget.KNOCKOUT_RESIST),
     )
 
 
