@@ -46,7 +46,7 @@ class DeclareClashContributionTests(TestCase):
             clash=self.clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=self.technique,
-            strain_commitment=5,
+            effort_level=5,
         )
 
         self.assertIsInstance(decl, ClashContributionDeclaration)
@@ -54,7 +54,7 @@ class DeclareClashContributionTests(TestCase):
         self.assertEqual(decl.clash, self.clash)
         self.assertEqual(decl.action_slot, ClashActionSlot.FOCUSED)
         self.assertEqual(decl.technique, self.technique)
-        self.assertEqual(decl.strain_commitment, 5)
+        self.assertEqual(decl.effort_level, 5)
         self.assertEqual(decl.encounter, self.encounter)
 
     def test_round_number_from_encounter(self) -> None:
@@ -64,12 +64,12 @@ class DeclareClashContributionTests(TestCase):
             clash=self.clash,
             action_slot=ClashActionSlot.PASSIVE,
             technique=self.technique,
-            strain_commitment=0,
+            effort_level=0,
         )
         self.assertEqual(decl.round_number, self.encounter.round_number)
 
     def test_idempotent_redeclaration_overrides(self) -> None:
-        """Calling twice with different technique/strain creates ONE row (latter values win)."""
+        """Calling twice with different technique/effort creates ONE row (latter values win)."""
         technique2 = TechniqueFactory()
 
         declare_clash_contribution(
@@ -77,14 +77,14 @@ class DeclareClashContributionTests(TestCase):
             clash=self.clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=self.technique,
-            strain_commitment=3,
+            effort_level=3,
         )
         decl2 = declare_clash_contribution(
             participant=self.participant,
             clash=self.clash,
             action_slot=ClashActionSlot.PASSIVE,
             technique=technique2,
-            strain_commitment=7,
+            effort_level=7,
         )
 
         total = ClashContributionDeclaration.objects.filter(
@@ -96,7 +96,7 @@ class DeclareClashContributionTests(TestCase):
         self.assertEqual(total, 1)
         self.assertEqual(decl2.action_slot, ClashActionSlot.PASSIVE)
         self.assertEqual(decl2.technique, technique2)
-        self.assertEqual(decl2.strain_commitment, 7)
+        self.assertEqual(decl2.effort_level, 7)
 
     def test_defensive_assertion_encounter_mismatch(self) -> None:
         """ValueError raised when clash.encounter != participant.encounter (programmer error)."""
@@ -112,7 +112,7 @@ class DeclareClashContributionTests(TestCase):
                 clash=other_clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.technique,
-                strain_commitment=0,
+                effort_level=0,
             )
 
     def test_atomic(self) -> None:
@@ -127,7 +127,7 @@ class DeclareClashContributionTests(TestCase):
                     clash=self.clash,
                     action_slot=ClashActionSlot.FOCUSED,
                     technique=self.technique,
-                    strain_commitment=0,
+                    effort_level=0,
                 )
 
         # Nothing should have been written.
@@ -179,14 +179,14 @@ class DeclareClashContributionSerializerTests(TestCase):
                 "clash": self.clash.pk,
                 "action_slot": ClashActionSlot.FOCUSED,
                 "technique": self.technique.pk,
-                "strain_commitment": 3,
+                "effort_level": 3,
             }
         )
         self.assertIsInstance(validated["clash"], Clash)
         self.assertEqual(validated["clash"].pk, self.clash.pk)
         self.assertEqual(validated["action_slot"], ClashActionSlot.FOCUSED)
         self.assertEqual(validated["technique"].pk, self.technique.pk)
-        self.assertEqual(validated["strain_commitment"], 3)
+        self.assertEqual(validated["effort_level"], 3)
 
     def test_inactive_clash_rejected(self) -> None:
         """Clash with status=RESOLVED raises ValidationError."""
@@ -199,7 +199,7 @@ class DeclareClashContributionSerializerTests(TestCase):
                 "clash": resolved_clash.pk,
                 "action_slot": ClashActionSlot.FOCUSED,
                 "technique": self.technique.pk,
-                "strain_commitment": 0,
+                "effort_level": 0,
             },
             context={"participant": self.participant},
         )
@@ -217,53 +217,13 @@ class DeclareClashContributionSerializerTests(TestCase):
                 "clash": other_clash.pk,
                 "action_slot": ClashActionSlot.FOCUSED,
                 "technique": self.technique.pk,
-                "strain_commitment": 0,
+                "effort_level": 0,
             },
             context={"participant": self.participant},
         )
         with self.assertRaises(ValidationError) as ctx:
             serializer.is_valid(raise_exception=True)
         self.assertIn("clash", ctx.exception.detail)
-
-    def test_passive_strain_above_cap_rejected(self) -> None:
-        """PASSIVE contribution with strain_commitment > passive_anima_cap raises."""
-        serializer = DeclareClashContributionSerializer(
-            data={
-                "clash": self.clash.pk,
-                "action_slot": ClashActionSlot.PASSIVE,
-                "technique": self.technique.pk,
-                "strain_commitment": self.config.passive_anima_cap + 1,
-            },
-            context={"participant": self.participant},
-        )
-        with self.assertRaises(ValidationError) as ctx:
-            serializer.is_valid(raise_exception=True)
-        self.assertIn("strain_commitment", ctx.exception.detail)
-
-    def test_passive_strain_at_cap_passes(self) -> None:
-        """PASSIVE contribution at exactly the passive_anima_cap is valid."""
-        validated = self._serialize(
-            {
-                "clash": self.clash.pk,
-                "action_slot": ClashActionSlot.PASSIVE,
-                "technique": self.technique.pk,
-                "strain_commitment": self.config.passive_anima_cap,
-            }
-        )
-        self.assertEqual(validated["strain_commitment"], self.config.passive_anima_cap)
-
-    def test_focused_strain_above_passive_cap_passes(self) -> None:
-        """FOCUSED slot has no passive cap; high strain_commitment is valid."""
-        high_strain = self.config.passive_anima_cap + 100
-        validated = self._serialize(
-            {
-                "clash": self.clash.pk,
-                "action_slot": ClashActionSlot.FOCUSED,
-                "technique": self.technique.pk,
-                "strain_commitment": high_strain,
-            }
-        )
-        self.assertEqual(validated["strain_commitment"], high_strain)
 
     def test_unknown_technique_pk_rejected(self) -> None:
         """Non-existent technique PK raises ValidationError."""
@@ -272,7 +232,7 @@ class DeclareClashContributionSerializerTests(TestCase):
                 "clash": self.clash.pk,
                 "action_slot": ClashActionSlot.FOCUSED,
                 "technique": 999999,
-                "strain_commitment": 0,
+                "effort_level": 0,
             },
             context={"participant": self.participant},
         )
@@ -290,7 +250,7 @@ class DeclareClashContributionSerializerTests(TestCase):
                 "clash": self.clash.pk,
                 "action_slot": ClashActionSlot.FOCUSED,
                 "technique": unowned_technique.pk,
-                "strain_commitment": 0,
+                "effort_level": 0,
             },
             context={"participant": self.participant},
         )

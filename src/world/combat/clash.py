@@ -1,4 +1,4 @@
-"""Clash service layer — strain conversion, clash-commit, per-round resolution, and related logic.
+"""Clash service layer — clash-commit, per-round resolution, and related logic.
 
 This module is the single entry point for all Clash mechanic operations.  It is
 intentionally kept free of Django model writes and HTTP/Evennia I/O so that
@@ -7,10 +7,6 @@ each function is unit-testable in isolation.  Higher-level orchestration
 Clash logic themselves.
 
 Current scope (Tasks 2.1–5.1):
-  - ``strain_to_intensity``: converts anima committed past the strain floor into
-    a diminishing-returns intensity bonus, driven entirely by ``StrainConfig``
-    tuning knobs.  The bonus is passed as ``power_intensity_bonus`` to
-    ``use_technique`` so strain scales power — not the check roll.
   - ``outcome_to_delta``: maps a ``CheckOutcome`` tier and power value to a per-round
     progress delta, driven by ``ClashConfig.power_scale``, per-tier quality multipliers,
     and ``ClashConfig.botch_backfire_fraction``.
@@ -47,7 +43,7 @@ from world.combat.constants import (
     LockPcRole,
     PullBurnAction,
 )
-from world.combat.models import ClashConfig, ClashContribution, ClashRound, StrainConfig
+from world.combat.models import ClashConfig, ClashContribution, ClashRound
 from world.combat.types import (
     ClashContributionResult,
     ClashResolutionResult,
@@ -57,7 +53,6 @@ from world.combat.types import (
 from world.conditions.services import spend_contributing_conditions
 from world.magic.constants import EffectKind, PowerStage
 from world.magic.services import use_technique
-from world.magic.services.strain import strain_to_intensity as _strain_to_intensity
 from world.magic.types.power_ledger import PowerLedger, PowerLedgerBuilder
 from world.traits.models import CheckOutcome
 
@@ -99,11 +94,6 @@ def can_clash(
     if not props_a or not props_b:
         return False
     return bool(props_a & props_b)
-
-
-def strain_to_intensity(*, strain_commitment: int, config: StrainConfig) -> int:
-    """Compatibility wrapper for the shared strain conversion curve."""
-    return _strain_to_intensity(strain_commitment=strain_commitment, config=config)
 
 
 def outcome_to_delta(*, check_outcome: CheckOutcome, power: int, config: ClashConfig) -> int:
@@ -215,16 +205,13 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     character_sheet: CharacterSheet,
     technique: Technique,
     clash: Clash,
-    strain_commitment: int,
     action_slot: str,
     config_clash: ClashConfig,
-    config_strain: StrainConfig,
     targets: list | None = None,
 ) -> ClashContributionResult:
     """Run a PC's per-round clash contribution through the cast pipeline.
 
-    Resolves the technique through ``use_technique`` with an anima strain on top
-    of the normal effective cost, captures the ``CheckResult``, converts the
+    Resolves the technique through ``use_technique``, captures the ``CheckResult``, converts the
     outcome tier to a progress delta via ``outcome_to_delta``, and returns a
     frozen ``ClashContributionResult``.  No damage or conditions are applied —
     the resolve closure performs only the check roll.
@@ -236,15 +223,11 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         clash: The active Clash instance this contribution belongs to. Its
             ``encounter`` supplies the lethal flag threaded into ``use_technique``
             so the non-lethal cap holds on the clash path (#1182).
-        strain_commitment: Extra anima committed on top of the effective cost floor.
         action_slot: ``ClashActionSlot`` value (``"FOCUSED"`` or ``"PASSIVE"``);
             echoed into the returned ``ClashContributionResult`` for audit use by
             the round aggregator.
         config_clash: Clash tuning knobs for ``outcome_to_delta``.
-        config_strain: Strain curve knobs for ``strain_to_intensity``.
         targets: Optional explicit targets forwarded to the magic pipeline.
-            Strain does not modify the check roll; it is converted to a
-            ``power_intensity_bonus`` that scales power instead.
 
     Returns:
         A frozen ``ClashContributionResult`` with the check outcome, progress
@@ -381,8 +364,6 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
 
     # 4. Route through the full magic pipeline (anima cost, Soulfray, mishap,
     #    reactive events, corruption, resonance environment).
-    #    power_intensity_bonus folds the strain intensity into power derivation only —
-    #    anima cost is unaffected by this parameter.
     #    ``lethal`` is threaded from the encounter's risk level (consistent with
     #    ``resolve_combat_technique``) so a non-lethal encounter caps soulfray the
     #    same way through the clash path as through the standard technique path (#1182).
@@ -390,14 +371,12 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         character=objectdb,
         technique=technique,
         resolve_fn=resolve_fn,
-        strain_commitment=strain_commitment,
         targets=targets,
         confirm_soulfray_risk=True,
         lethal=clash.encounter.is_lethal,
         # #5347: the Abyss burned past the safe amount costs only resonance in a fight
         # nobody can die in.
         surplus_waived=not clash.encounter.is_lethal,
-        strain_config=config_strain,
         cast_check=cast_check,
         # #4736: a burn declared with this clash contribution's pull strains it, once.
         combat_burn_for=PullBurnAction.CLASH,
@@ -455,7 +434,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         else 0
     )
 
-    # 9. Record the canonical strain audit on an ACTION-mode Interaction.
+    # 9. Record the contribution on an ACTION-mode Interaction.
     #    ``participant`` was already resolved in step 0b above (reused here so
     #    commit_to_clash callers still don't need to thread it explicitly). When
     #    the participant lookup fails (legacy fixtures, isolated unit tests that
@@ -484,9 +463,6 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
             participant=participant,
             round_number=clash.started_round,
             summary_label=clash_summary_label,
-            strain_committed=technique_use_result.declared_strain_commitment,
-            strain_effective=technique_use_result.effective_strain_commitment,
-            strain_power_bonus=technique_use_result.strain_power_bonus,
         )
         if clash_interaction is not None:
             from world.checks.services import record_consequence_outcome  # noqa: PLC0415
@@ -517,7 +493,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         technique=technique,
         check_outcome=check_outcome,
         progress_delta=progress_delta,
-        anima_committed=strain_commitment,
+        anima_committed=technique_use_result.anima_cost.effective_cost,
         was_overburn=technique_use_result.was_deficit,
         was_audere=technique_use_result.was_audere,
         soulfray_severity_accrued=soulfray_severity_accrued,
@@ -1757,7 +1733,6 @@ def run_clash_round(
     round_number: int,
     pc_contributions: list[PreparedClashContribution],
     config_clash: ClashConfig,
-    config_strain: StrainConfig,
 ) -> ClashRoundResult:
     """Drive one round of a clash: per-PC commit (with affinity tilt) → aggregate
     → per-round pool → threshold check (resolve if crossed).
@@ -1772,7 +1747,6 @@ def run_clash_round(
         pc_contributions: List of ``PreparedClashContribution`` objects, one per
             PC participating this round.  May be empty (NPC-only push or idle round).
         config_clash: Clash tuning knobs (thresholds, deltas, abandon window, etc.).
-        config_strain: Strain-to-modifier curve knobs for per-PC commit calls.
 
     Returns:
         A frozen ``ClashRoundResult`` with the persisted ``ClashRound`` row and
@@ -1792,10 +1766,8 @@ def run_clash_round(
             character_sheet=contrib.character_sheet,
             technique=contrib.technique,
             clash=clash,
-            strain_commitment=contrib.strain_commitment,
             action_slot=contrib.action_slot,
             config_clash=config_clash,
-            config_strain=config_strain,
         )
         contribution_results.append(result)
 

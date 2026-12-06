@@ -11,7 +11,7 @@ from world.combat.models import (
     CombatOpponent,
     CombatParticipant,
 )
-from world.combat.services.encounter.config import get_clash_config, get_strain_config
+from world.combat.services.encounter.config import get_clash_config
 from world.combat.types import ClashRoundResult, PreparedClashContribution
 
 
@@ -103,10 +103,7 @@ def _resolve_clashes(
         decls_by_clash[decl.clash_id].append(decl)
 
     # 4. Load configs once (singleton reads; SharedMemoryModel caches them).
-    # get_clash_config / get_strain_config are defined later in this module;
-    # Python resolves names at call time so the forward reference is fine.
     config_clash = get_clash_config()
-    config_strain = get_strain_config()
 
     # 5. Drive one round per active clash.
     outcomes: list[ClashRoundResult] = []
@@ -122,7 +119,6 @@ def _resolve_clashes(
                 character_sheet=decl.participant.character_sheet,
                 action_slot=decl.action_slot,
                 technique=decl.technique,
-                strain_commitment=decl.strain_commitment,
                 npc_attack_affinity=None,  # ThreatPoolEntry has no affinity field in v1
             )
             for decl in clash_decls
@@ -133,7 +129,6 @@ def _resolve_clashes(
             round_number=round_number,
             pc_contributions=pc_contributions,
             config_clash=config_clash,
-            config_strain=config_strain,
         )
         outcomes.append(result)
 

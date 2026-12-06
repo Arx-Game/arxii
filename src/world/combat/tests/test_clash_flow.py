@@ -286,7 +286,6 @@ class ClashFlavorFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.clash_capable_technique,
-                strain_commitment=0,
             )
 
             with force_check_outcome(self.outcomes[2]):  # critical → large delta
@@ -403,7 +402,6 @@ class SuppressFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.lock_applying_technique,
-                strain_commitment=0,
             )
 
             with force_check_outcome(self.outcomes[2]):  # decisive win
@@ -582,7 +580,6 @@ class BreakFreeFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.lock_applying_technique,
-                strain_commitment=0,
             )
 
             with force_check_outcome(self.outcomes[2]):  # critical success
@@ -697,7 +694,6 @@ class WardFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.clash_capable_technique,
-                strain_commitment=0,
             )
 
             with force_check_outcome(self.outcomes[2]):  # critical success
@@ -819,7 +815,6 @@ class BreakFlavorFlowTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.clash_capable_technique,
-                strain_commitment=0,
             )
 
             with force_check_outcome(self.outcomes[2]):  # critical success
@@ -1170,7 +1165,6 @@ class AudereDuringClashTests(TestCase):
                 clash=clash,
                 action_slot=ClashActionSlot.FOCUSED,
                 technique=self.content.clash_capable_technique,
-                strain_commitment=5,  # positive strain forces deficit > pool
             )
 
             with self._mock_check_return(self.soulfray_consequence_outcome):

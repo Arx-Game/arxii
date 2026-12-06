@@ -23,7 +23,6 @@ from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
     CombatEncounterFactory,
-    StrainConfigFactory,
     ThreatPoolEntryFactory,
     WardClashFactory,
 )
@@ -47,7 +46,6 @@ class RunClashRoundTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         # Seed the CheckOutcome rows used by threshold and meter-band logic.
@@ -81,7 +79,6 @@ class RunClashRoundTests(TestCase):
             character_sheet=character_sheet,
             action_slot="FOCUSED",
             technique=technique,
-            strain_commitment=0,
             npc_attack_affinity=npc_attack_affinity,
         )
 
@@ -103,7 +100,6 @@ class RunClashRoundTests(TestCase):
                 round_number=1,
                 pc_contributions=[contribution],
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result, ClashRoundResult)
@@ -137,7 +133,6 @@ class RunClashRoundTests(TestCase):
             round_number=1,
             pc_contributions=[],
             config_clash=self.config_clash,
-            config_strain=self.config_strain,
         )
 
         self.assertIsInstance(result, ClashRoundResult)
@@ -163,7 +158,6 @@ class RunClashRoundTests(TestCase):
             round_number=1,
             pc_contributions=[],
             config_clash=config_clash,
-            config_strain=self.config_strain,
         )
         clash.refresh_from_db()
         self.assertIsInstance(result1, ClashRoundResult)
@@ -175,7 +169,6 @@ class RunClashRoundTests(TestCase):
             round_number=2,
             pc_contributions=[],
             config_clash=config_clash,
-            config_strain=self.config_strain,
         )
         clash.refresh_from_db()
         self.assertIsInstance(result2, ClashRoundResult)
@@ -209,7 +202,6 @@ class RunClashRoundTests(TestCase):
                 round_number=1,
                 pc_contributions=[contribution],
                 config_clash=config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result, ClashRoundResult)
@@ -240,7 +232,6 @@ class RunClashRoundTests(TestCase):
                 round_number=1,
                 pc_contributions=[contribution],
                 config_clash=config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result.resolution, ClashResolutionResult)
@@ -262,7 +253,6 @@ class RunClashRoundTests(TestCase):
             round_number=1,
             pc_contributions=[],
             config_clash=self.config_clash,
-            config_strain=self.config_strain,
         )
 
         clash.refresh_from_db()
@@ -319,7 +309,6 @@ class RunClashRoundTests(TestCase):
                 round_number=1,
                 pc_contributions=[],
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         self.assertIsInstance(result, ClashRoundResult)
@@ -361,7 +350,6 @@ class RunClashRoundTests(TestCase):
                         round_number=1,
                         pc_contributions=[contribution],
                         config_clash=config_clash,
-                        config_strain=self.config_strain,
                     )
 
         # ClashRound must NOT have been written (transaction rolled back).
@@ -390,7 +378,6 @@ class RampartWardSyncTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         # resolve_clash needs a CheckOutcome at or below success_level=-2
         # (NPC_DECISIVE) to fire the resolution consequence pool.
@@ -422,7 +409,6 @@ class RampartWardSyncTests(TestCase):
             round_number=1,
             pc_contributions=[],
             config_clash=self.config_clash,
-            config_strain=self.config_strain,
         )
 
         self.assertEqual(result.progress_after, 9)  # 12 - 3
@@ -452,7 +438,6 @@ class RampartWardSyncTests(TestCase):
                 round_number=1,
                 pc_contributions=[contribution],
                 config_clash=self.config_clash,
-                config_strain=self.config_strain,
             )
 
         rampart.refresh_from_db()
@@ -482,7 +467,6 @@ class RampartWardSyncTests(TestCase):
             round_number=2,
             pc_contributions=[],
             config_clash=self.config_clash,
-            config_strain=self.config_strain,
         )
 
         self.assertIsNotNone(result.resolution)
@@ -514,6 +498,5 @@ class RampartWardSyncTests(TestCase):
             character_sheet=character_sheet,
             action_slot="FOCUSED",
             technique=technique,
-            strain_commitment=0,
             npc_attack_affinity=npc_attack_affinity,
         )

@@ -366,7 +366,7 @@ class CmdClashCommitPullParsingTests(TestCase):
 
         cmd = CmdClashCommit.__new__(CmdClashCommit)
         cmd.caller = MagicMock()
-        cmd.args = "Goblin with Fireball strain=3"
+        cmd.args = "Goblin with Fireball effort=3"
         cmd._parsed = False
 
         cmd._parse_args()

@@ -23,7 +23,6 @@ from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
-    StrainConfigFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
@@ -61,7 +60,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.config_strain = StrainConfigFactory()
         cls.config_clash = ClashConfigFactory()
         cls.check_type = ActionTemplateFactory().check_type
         # Seed CheckOutcome rows used by meter-band / threshold logic.
@@ -255,7 +253,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
             clash=clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
 
         # Give the PC a regular round action so resolve_round doesn't short-circuit.
@@ -313,7 +310,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
             clash=clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
 
         CombatRoundAction.objects.create(
@@ -364,7 +360,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
             clash=clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
 
         CombatRoundAction.objects.create(
@@ -441,7 +436,6 @@ class ResolveRoundClashIntegrationTests(TestCase):
             clash=clash,
             action_slot=ClashActionSlot.FOCUSED,
             technique=technique,
-            strain_commitment=0,
         )
         CombatRoundAction.objects.create(participant=participant, round_number=1)
 

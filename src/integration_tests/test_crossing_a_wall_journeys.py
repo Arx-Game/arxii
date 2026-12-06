@@ -56,7 +56,6 @@ from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
-    StrainConfigFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
     WardClashFactory,
@@ -404,7 +403,6 @@ class ARampartFalls(_TheYard):
             round_number=2,
             pc_contributions=[],
             config_clash=ClashConfigFactory(),
-            config_strain=StrainConfigFactory(),
         )
 
         self.assertFalse(Rampart.objects.filter(pk=rampart.pk).exists())
