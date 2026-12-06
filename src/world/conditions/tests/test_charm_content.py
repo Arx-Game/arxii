@@ -24,3 +24,21 @@ class EnsureCharmContentTest(TestCase):
         ensure_charm_content()
         ensure_charm_content()
         self.assertEqual(ConditionTemplate.objects.filter(name=CHARM_CONDITION_NAME).count(), 1)
+
+    def test_a_new_calm_row_reads_in_the_owners_words(self):
+        """Owner's wording of 2026-12-06 (it was "Calmed into holding", which no person says)."""
+        ensure_charm_content()
+        calm = ConditionTemplate.objects.get(name=CALM_CONDITION_NAME)
+        self.assertEqual(calm.description, "Calmed down and no longer aggressive.")
+        charmed = ConditionTemplate.objects.get(name=CHARM_CONDITION_NAME)
+        self.assertEqual(charmed.description, "Charmed into fighting for the caster.")
+
+    def test_an_existing_calm_rows_description_is_left_as_staff_wrote_it(self):
+        """The seed never rewrites a row that exists: on such a database staff edit it."""
+        ensure_charm_content()
+        calm = ConditionTemplate.objects.get(name=CALM_CONDITION_NAME)
+        calm.description = "Authored by staff."
+        calm.save(update_fields=["description"])
+        ensure_charm_content()
+        calm.refresh_from_db()
+        self.assertEqual(calm.description, "Authored by staff.")

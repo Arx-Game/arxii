@@ -60,6 +60,7 @@ vi.mock('sonner', () => ({
 
 vi.mock('../actionQueries', () => ({
   ANIMA_RITUAL_ACTION_KEY: 'anima_ritual',
+  TREAT_CONDITION_ACTION_KEY: 'treat_condition',
   createActionRequest: vi.fn(() => Promise.resolve({ status: 'resolved' })),
 }));
 

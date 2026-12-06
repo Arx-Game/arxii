@@ -20,3 +20,5 @@ canon-protection rules intact for `PLAYER_FLAVOR` while letting antagonism-by-co
 weight; the consent gate, not a content cap, is what stops abuse.
 
 > Status: accepted · Source: #1825, Apostate ratification 2026-07-11
+
+> **Extended by ADR-5381-D (#5381, 2026-12-05):** `SecretProvenance.PERSONAL_ENTRY`, the rumor of a like, a struggle or a goal its own player made public, is a second provenance exempt from the player-flavor level cap. It is about the player's own character and names no victim, so exposing it moves no reputation.

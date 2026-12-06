@@ -34,6 +34,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import Max, QuerySet
 
+from world.checks.outcome_tiers import nearest_tier_row, tiers_needing_a_row
 from world.checks.services import difficulty_points, perform_check_with_modifiers
 from world.checks.types import ExtraTraitTerm
 from world.items.services.materials import consume_materials
@@ -98,12 +99,14 @@ _ONE_HUNDRED = Decimal(100)
 
 
 def outcome_tiers_without_a_share() -> QuerySet[CheckOutcome]:
-    """Every ``CheckOutcome`` with no ``DriftCorrectionOutcomeShare`` row.
+    """Every tier that needs a ``DriftCorrectionOutcomeShare`` row and has none.
 
     The roll can land on any tier, so one missing here leaves the rite unready. The
     Required content probe lists these by name; ``rite_is_ready`` asks whether any exist.
+    A tier above Critical Success needs no row (#5381, ``tiers_needing_a_row``): with none
+    of its own it reads the nearest lower success tier's.
     """
-    return CheckOutcome.objects.exclude(
+    return tiers_needing_a_row().exclude(
         pk__in=DriftCorrectionOutcomeShare.objects.values("outcome_tier_id")
     )
 
@@ -718,7 +721,7 @@ def perform_settling_rite(
     # Safety net: rite_is_ready already refused a table with a missing tier.
     if outcome is None:
         raise DriftCorrectionNotConfiguredError
-    share_row = DriftCorrectionOutcomeShare.objects.filter(outcome_tier=outcome).first()
+    share_row = nearest_tier_row(DriftCorrectionOutcomeShare.objects.all(), outcome)
     if share_row is None:
         raise DriftCorrectionNotConfiguredError
     share = share_row.converted_share

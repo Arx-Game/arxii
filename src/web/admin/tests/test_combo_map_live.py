@@ -29,14 +29,23 @@ from world.covenants.factories import (
     VowSituationalPerkSituationFactory,
 )
 from world.covenants.perks.constants import Situation
+from world.distinctions.factories import DistinctionFactory
+from world.distinctions.models import DistinctionCrashoutCondition
 from world.magic.factories import (
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
     ThreadPerkAppliedConditionFactory,
     ThreadPerkFactory,
 )
-from world.mechanics.constants import EffectKind
+from world.mechanics.constants import (
+    CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
+    CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
+    CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
+    EffectKind,
+)
 from world.mechanics.factories import ModifierTargetFactory, PrerequisiteFactory, PropertyFactory
+from world.mechanics.test_helpers import condition_percent_target
+from world.quirks.models import SINGLETON_PK, QuirkConfig
 from world.standoffs.factories import StandoffApproachFactory
 
 
@@ -231,3 +240,66 @@ class MapsTest(ComboMapLiveCase):
     def test_unknown_pk_is_none(self) -> None:
         self.assertIsNone(live.property_map(0))
         self.assertIsNone(live.condition_map(0))
+
+
+class PersonalityCardSourcesTest(TestCase):
+    """The four fields #5381 added: a card that gives a condition, a card's crashout row
+    and the quirk config's Dismay link land their condition; a condition percent target
+    reads the condition it names."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.spotless = ConditionTemplateFactory(name="Spotless")
+        cls.dismay = ConditionTemplateFactory(name="Dismay")
+        cls.card = DistinctionFactory(
+            name="Somehow Always Spotless", granted_condition=cls.spotless
+        )
+        cls.hubris = DistinctionFactory(name="Hubris")
+        DistinctionCrashoutCondition.objects.create(
+            distinction=cls.hubris, condition=cls.dismay, amount=10, needs_goal_tag=True
+        )
+        cls.anger = DistinctionFactory(name="Anger Issues")
+        DistinctionCrashoutCondition.objects.create(
+            distinction=cls.anger, condition=cls.dismay, amount=1
+        )
+        QuirkConfig.objects.create(pk=SINGLETON_PK, dismay_condition=cls.dismay)
+
+    def test_a_card_and_a_crashout_land_their_conditions(self) -> None:
+        rows = live.setters_for_conditions([self.spotless, self.dismay])
+        self.assertEqual(
+            [(r.source.label, r.kind, r.lands) for r in rows],
+            [
+                ("Quirk config", "config", "Dismay on the roller, on any crashout"),
+                ("Anger Issues", "distinction crashout", "Dismay on the holder, on any crashout"),
+                (
+                    "Hubris",
+                    "distinction crashout",
+                    "Dismay on the holder, on a failed roll about a goal",
+                ),
+                (
+                    "Somehow Always Spotless",
+                    "distinction",
+                    "Spotless on its holder, once, when the distinction is gained",
+                ),
+            ],
+        )
+        # A crashout row links to the card that owns it.
+        urls = {r.source.label: r.source.url for r in rows}
+        self.assertEqual(
+            urls["Hubris"], reverse("admin:arxii_distinction_change", args=[self.hubris.pk])
+        )
+
+    def test_each_condition_percent_target_reads_its_condition(self) -> None:
+        for category in (
+            CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
+            CONDITION_PENALTY_PERCENT_CATEGORY_NAME,
+            CONDITION_CONTROL_PERCENT_CATEGORY_NAME,
+        ):
+            condition_percent_target(category, self.dismay)
+        does = sorted(
+            r.does for r in live.readers_for_condition(self.dismay) if r.kind == "modifier target"
+        )
+        self.assertEqual(len(does), 3)
+        self.assertTrue(does[0].startswith("build rate: scales every gain of it"))
+        self.assertTrue(does[1].startswith("control percent: totalled"))
+        self.assertTrue(does[2].startswith("penalty percent: scales each check penalty"))

@@ -519,6 +519,40 @@ screen showed "difficulty 8".
   `DIFFICULTY_VALUES` is removed.
 - **Docs:** `docs/systems/checks.md`, "One check display".
 
+### The Context of a roll: BUILT, the owner's review of the pages pending (#5381)
+
+Every roll a player sets up on the web can now say what it is about. Previously no set-up
+could name a goal or a quirk, and the feed had nothing to show for it.
+
+- **Built:** one shared Context menu (`frontend/src/quirks/components/CheckContext.tsx`)
+  holds the active character's goals, likes and struggles and one "Reverie" checkbox with
+  the count held and the limit. Six set-ups mount it: the scene action panel, the plain
+  roll panel, a GM's called check, the mission step, the combat action card and the cast.
+  Each sends the same three fields (`tag_goal_id`, `tag_quirk_id`, `spend_reverie`). The
+  composer's Context holds the resonance mark, a goal and a like or struggle, so a pose with
+  no roll can carry a tag. The server stores a scene action's and a combat action's
+  Context with the stored action and takes the reverie and the goal's bonus when the roll
+  happens (ADR-5381-F).
+- **The feed:** a row's `check_context` is drawn beside its result as chips (Goal, Like,
+  Struggle) and a Reverie mark. Only the readers the server sends it to see them. The roll's own
+  player reads the tags and the reverie, staff read both, the scene's GM reads only that a
+  reverie was spent, and nobody else reads anything. A record on a very private
+  interaction is its player's alone. The live frame carries no tag, so the roller's own
+  client reads the row again.
+- **The set-up of an action on someone.** A scene action's set-up opens once its target is
+  chosen, so it offers the thread pull, the effort and what the action is for, in the
+  action panel and in the composer. The composer's own "Attach action" list also offers
+  what the server lets the character do to the first persona the line is addressed to (the
+  persona menu's own list) and attaches it on them, so it reaches the same set-up as the
+  persona menu's "Attach to Pose". The pull picker leaves out its line about changing the
+  focused action on a scene action, which has none to change. On a phone the composer's
+  Context keeps its chevron and its reverie count clear of the floating actions button.
+- **Open for the owner's review of the pages.** The crashout's fatigue line arrives as its
+  own narrative line. The persona menu's direct actions send no Context. The pages were
+  checked against mocked API responses and not against a live server.
+- **Docs:** `docs/systems/quirks.md`, "The check context" and "Who reads it";
+  `docs/systems/scenes.md`.
+
 ### Relationship Integration
 - (superseded by #3957) `RelationshipUpdate` and its `linked_interaction` FK / `reference_mode` are gone; prose about a tie is a journal entry about the other character, and a scene both parties posed in credits tie depth via `credit_scene_depth`
 

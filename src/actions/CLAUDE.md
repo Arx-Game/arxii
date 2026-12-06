@@ -19,7 +19,16 @@ They do not use the command system, dispatchers, or handlers.
 - **`base.py`**: `Action` dataclass — base class with `run()`, `execute()`, `check_availability()`
 - **`types.py`**: `ActionResult`, `ActionAvailability`, `ActionContext`, `TargetType`, `ActionInterrupted`
 - **`models.py`**: `ActionEnhancement` — explicit FK model linking sources to base actions
-- **`models/action_templates.py`**: `ActionTemplate` — includes `consent_category` (nullable FK →
+- **`models/action_templates.py`**: `ActionTemplate` — `key` (#5381, ADR-5381-L; unique, nullable) holds
+  the registry key of the coded action that resolves through the row, and
+  `ActionTemplate.objects.for_action(key=, name=)` is the one lookup: by key, and by the seeded name
+  only for a row that holds no key. `Action.resolve_action_template()`,
+  `registry.social_action_for_template(template)`, the social action seeder and the consent seeder
+  use it, so the name a player reads is free to change ("Calm" is `restore_sense`). Never find a
+  template by its name in new code. `attempt_phrase` (#5381) is how the action reads while someone
+  is trying it on a target, with `{target}` in it ("calm {target} down"; `actions/attempt_phrases.py`
+  validates and renders it, `clean()` refuses an unknown placeholder), shown as "<Actor> is trying
+  to <phrase>." (`world/scenes/pending_actions.py`). Also includes `consent_category` (nullable FK →
   `SocialConsentCategory`). Social templates are tagged by staff (or the seed loader). A contested
   social template (category social, single target) with no category is refused against a player
   character, whoever acts (#5412); any other uncategorized template is gated only by the master
@@ -213,9 +222,52 @@ They do not use the command system, dispatchers, or handlers.
   a character whose compulsion has ended included, reverts freely. Shared by telnet and the web
   dispatcher;
   `fatigue.py` — `RestAction`, key `"rest"` (#1491/#1524), REGISTRY backend, `target_type=SELF`;
-  spend AP to gain `well_rested` for the next dawn reset. Gated by `CanRestPrerequisite`
-  (own home only, not in combat). Wraps `world.fatigue.services.rest`; shared by telnet `CmdRest`
+  spend `FatigueConfig.rest_ap_cost` action points (25) to wipe fatigue, with no daily limit
+  (#5381). Gated by `CanRestPrerequisite` (own home only, not in combat). Wraps `world.fatigue.services.rest`; shared by telnet `CmdRest`
   and the web `RestView`;
+  `dreams.py` — `SleepAction` (key `"sleep"`): since #5381 the first Sleep of an in-character
+  day also wipes fatigue (`world.fatigue.services.wipe_fatigue_on_sleep`), when the character
+  is not in a fight and the Sleeping condition landed; any other Sleep only sleeps. A sleeper
+  is on the dream side only while a condition opens it for her, so `descend`, `ascend` and
+  `dreamwalk` refuse a plain sleeper;
+  `goals.py` (#1350, reworked by #5381: goals have no domain and no weekly limit) — three
+  REGISTRY actions, all `target_type=SELF`, thin over `world.goals.services`, a `GoalError`
+  becoming a failure `ActionResult(exc.user_message)`: `SetCharacterGoalsAction` (key
+  `"set_character_goals"`, kwarg `goals`: every row `{id?, title, description, points}`
+  plus the four visibility keys; the service checks the points against the total
+  and the most one goal may hold), `LogGoalProgressAction` (`"log_goal_progress"`, kwargs
+  `goal`, `title`, `content`, `is_public`; the first entry of a week earns the goal source's
+  reverie; since the owner's ruling of 2026-12-06 it also takes `quirk`, a `Quirk`, and then
+  writes the entry about that like or struggle through
+  `world.quirks.services.log_quirk_entry`: one journal, the same weekly XP cap, no reverie;
+  a request that names a goal and a quirk is refused, ADR-5381-K) and `CompleteGoalAction` (`"complete_goal"`, kwarg `goal_id`, the actor's own
+  goal; the first completion of a real month pays `QuirkConfig.goal_completion_xp`). Shared
+  by telnet `CmdGoal` and the web `CharacterGoalViewSet` / `GoalJournalViewSet`;
+  `quirks.py` (#5381) — four REGISTRY actions, all `target_type=SELF`, `category="quirks"`,
+  a `QuirkError` becoming a failure `ActionResult(exc.user_message)`: `CreateQuirkAction`
+  (`"create_quirk"`, kwargs `kind`, `name`, `description` and the four visibility keys),
+  `UpdateQuirkAction` (`"update_quirk"`, kwargs `quirk_id` and any of `name`, `description`,
+  `status`, the visibility keys), `DeleteQuirkAction` (`"delete_quirk"`, kwarg `quirk_id`;
+  refused when the quirk has a record) and `AnnotateTaggedCheckAction`
+  (`"annotate_tagged_check"`, kwargs `tagged_check_id`, `note`: the player's note on one use
+  in their own record, over `world.quirks.check_context.set_tagged_check_note`). Each
+  resolves its id against the actor's own sheet, so another character's quirk or record is
+  "not found". Shared by telnet `CmdQuirk` (and `CmdGoal` for the note) and the web
+  `QuirkViewSet` / `TaggedCheckViewSet`. All seven goal and quirk keys are in
+  `OFFSCREEN_ACT_KEYS`;
+  **the check context on a roll (#5381):** an action that rolls for its player takes three
+  kwargs, named the same on every path: `tag_goal_id`, `tag_quirk_id` and `spend_reverie`.
+  `scene_checks.py`'s `check_context_from_kwargs(actor_sheet, kwargs)` turns them into a
+  `world.quirks.types.CheckContext`, None when the roll carries none, or a failed
+  `ActionResult` with the reason an entry was refused; `SceneSelfCheckAction` and
+  `AnswerCheckCallAction` pass it to `_perform_and_broadcast_self_check`, which opens it
+  just before the roll (`open_check_context`) and settles it once the roll is recorded
+  (`settle_check_context`) in one transaction. The scene action, the cast, the mission step
+  and the combat declaration read the same three fields in their own services (see
+  `docs/systems/quirks.md`); a combat declaration that names an entry not the roller's own
+  raises `ActionDispatchError.CHECK_CONTEXT_REFUSED`. `actions.services.start_action_resolution`
+  and `PendingActionResolution` carry `outcome_lift` (1 when a reverie was spent), so a
+  paused GATED resolution lifts the same roll when it resumes;
   `npc_services.py` — `StartNPCInteractionAction` / `ResolveNPCOfferAction` /
   `EndNPCInteractionAction`, keys `"npc_start"`, `"npc_resolve"`, `"npc_end"` (#1493), REGISTRY
   backend, `target_type=SELF`; thin wrappers around `world.npc_services.services.start_interaction`,

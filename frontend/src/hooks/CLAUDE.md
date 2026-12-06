@@ -91,7 +91,9 @@ kind}))`), whose dict becomes the frame's kwargs; a sibling keyword would leave 
 - **`handleInteractionChangedPayload.ts`** (#4508): the `interaction_changed` frame, ids only.
   It calls `refreshSceneFeedRow` (`scenes/sceneFeedCache.ts`) to refetch that pose for this
   viewer. A 403 or 404 is quiet (the viewer may not see the row); any other failure is reported.
-  The live `interaction` frame also refreshes an entrance that already has endorsers.
+  The live `interaction` frame also refreshes an entrance that already has endorsers, and a row
+  that carries a roll (`check_lines`) for the roller's own session and for a staff account (#5381):
+  the frame never carries `check_context`, which the server sends only to those readers.
 
 ### Utility Hooks
 

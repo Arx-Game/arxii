@@ -22,6 +22,7 @@ urlpatterns = [
     path("api/traits/", include("world.traits.urls")),
     path("api/magic/", include("world.magic.urls")),
     path("api/goals/", include("world.goals.urls")),
+    path("api/quirks/", include("world.quirks.urls")),
     path("api/help/", include("world.help.urls")),
     path("api/conditions/", include("world.conditions.urls")),
     path("api/distinctions/", include("world.distinctions.urls")),

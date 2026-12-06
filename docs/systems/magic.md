@@ -1557,7 +1557,8 @@ inventory join later.
   pages beside the power configs). `services/modifier_sizing.py`: `load_cast_level_table()` (two
   queries) returns a `CastLevelTable` whose `level_for(effective_power=, success_level=)` takes the
   highest power row at or below the cast, adds the outcome shift, and never goes below 1; a cast
-  weaker than every row resolves no level. `sized_modifier_level(row, ...)` returns the (level,
+  weaker than every row resolves no level. A success level with no shift row shifts nothing, except
+  that one above Critical Success reads the nearest lower success level's row (#5381). `sized_modifier_level(row, ...)` returns the (level,
   size) for one row, (None, None) unless it is a sized `TechniqueAppliedCondition`.
 - **Stamping** — `apply_technique_conditions` loads the table only when a row is sized and
   `_build_bulk_applications_for_row` puts `modifier_level` / `modifier_size` on each
@@ -2588,6 +2589,21 @@ resonance), and a burn's parts are `PullBurnPart` rows on `CombatPull.burn_parts
 `SceneActionPullDeclaration.burn_parts` for a pending scene pull). The same rule covers every pull: combat casts and
 clashes, a pull on its own, the automatic defensive pull, scene casts and social actions.
 
+**What a relationship thread costs with a card (#5381).** Two levers in the category
+`thread_cost` apply only to a thread anchored on a relationship (`RELATIONSHIP_TRACK`) or
+on a capstone of one (`RELATIONSHIP_CAPSTONE`): `is_relationship_thread` in
+`services/pull_modulation_relationship.py`. Growth: `imbue_step_cost(level, multiplier,
+percent)` in `services/threads.py` is the one place a level's cost is worked out (the
+curve, the kind's multiplier, then the owner's `relationship_imbue_percent` with any part
+of a point dropped), and `spend_resonance_for_imbuing` reads the percent once. Pull:
+`relationship_pull_extras(threads)` gives the resonance the owner's
+`relationship_pull_flat` adds to each such thread, from that thread's own payer;
+`pull_resonance_costs` adds it, `pull_cost_totals(tier, n, threads=)` adds it to the total
+a preview and a combat pull record, and the payer options show it per thread. A cost that
+was at least 1 never drops below 1. `holds_relationship_thread_toward(owner, other)` in the
+same module answers whether a character holds a live thread toward another (the card
+Trusting reads it for social checks, see `checks.md`).
+
 **Shared commit paths (`world/combat/pull_helpers.py`):**
 - `build_cast_pull_declaration(...)` — builds the pull declaration from kwargs.
 - `resolve_pull_from_kwargs(...)` — resolves thread ids + resonance + tier from kwargs.
@@ -3194,7 +3210,9 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
   laid, so a feeling that comes from their own harm does not count as shared; and, since #5327,
   `recorded_act_days` (default 90: how long an unmarked act stays pointable), read through
   `get_kindling_config()`, which creates the row when none exists),
-  `KindledDeedAward` (an `OutcomeTierAward`: `amount` earned per outcome),
+  `KindledDeedAward` (an `OutcomeTierAward`: `amount` earned per outcome; a tier above Critical
+  Success with no row reads the nearest lower success tier's when a deed is earned and when it is
+  marked, #5381),
   `AnimaRitualResonanceAward` (#5181, an `OutcomeTierAward`: `amount` an Anima ritual with a partner earns per
   outcome, split between its two picks by the aura's settled shares, #5280; a tier with no row earns nothing) and
   `RallyKindlingStrength` (an `OutcomeTierAward`: the strength a Rally kindles at per outcome; a
@@ -3317,7 +3335,11 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     transaction: lock the act, refuse a second mark of it or of the writing, take `mark_base_amount` (the
     act's `KindledDeedAward` for its result tier times the earn share of the strength a situation reached
     for that resonance, or of the lowest strength when none suggested it, rounded down, at least 1), apply
-    `weekly_percent_paid`, charge the gain's fatigue, then `grant_resonance(source=GainSource.MARKED_ACT,
+    `weekly_percent_paid`, add what a card gives for a roll about a like, a struggle or a goal
+    (`_tagged_check_bonus`, #5381: the levers `tagged_resonance` / `quirk` and `goal`, Voracious and
+    Rapacious, read through `world.quirks.rewards.tagged_resonance_bonus` when the roll's `TaggedCheck`
+    points at this act; once for the act, only for a mark that pays, 0 with no card or no tag; see
+    `quirks.md`, "Rewards from a tagged check"), charge the gain's fatigue, then `grant_resonance(source=GainSource.MARKED_ACT,
     act_stat=recorded_act_stat(act), deed_label=<the act's label>)` (the stat the act stored, else its
     check type's heaviest stat, #5394) and write the mark onto
     the act. A mark that would pay nothing (the weekly row pays 0 percent, the payer has no room, the tier
@@ -3550,8 +3572,11 @@ intensity that buys. Code: `world/magic/services/fury.py`, models in `world/magi
   `round_declaration`; the web combat dispatch raises `FURY_OVER_CAP` / `FURY_NOT_KINDLED`);
   nothing is recorded or charged. Resolution still clamps, for a kindling that lapsed after
   declaring.
-- **Required content.** `fury-degree-shares` lists every `CheckOutcome` (matched by FK) with no
-  `FuryDegreeShare`; `fury-intensity-per-control` is absent while the rate is 0.
+- **Required content.** `fury-degree-shares` lists every `CheckOutcome` at or below Critical
+  Success (matched by FK) with no `FuryDegreeShare`; `fury-intensity-per-control` is absent
+  while the rate is 0. A tier above Critical Success needs no row: with none of its own
+  `fury_intensity_for` reads the nearest lower success tier's (#5381, `docs/systems/checks.md`,
+  "Outcome tiers and the lift").
 - **Surfaces.** The cast picker (`FuryTierOption`) carries `control_surrendered`, `is_berserk`
   and `full_intensity` (`full_trade_intensities`: the trade at the highest authored
   `FuryDegreeShare.intensity_percent`, 0 when none exists, with no strength scaling); each
@@ -5854,7 +5879,7 @@ skill per affinity or a stat per source with no roll of its own is unset.
 | `Affinity.skill` | One-to-one to a Magic `Skill` (`related_name="affinity"`, `limit_choices_to=MAGIC_SKILL_CHOICES`). Added to the bonus check of every gain or spend in that affinity. `Affinity.clean` refuses a skill a casting style, technique, magical activity, ritual, combat style or the harvest roll already adds; `MAGIC_PICKER_SKILL_CHOICES` and `RitualCheckConfig.clean` refuse an affinity's skill from the other side, so no roll counts one skill twice. Named in no code (ADR-4450): reached only through this field. |
 | `Affinity.spend_worth_floor_percent` | The least a pull or kindled cast of that affinity is worth, whatever the check rolls (0 sets no floor). |
 | `ResonanceGainConfig.bonus_check_type`, `bonus_difficulty_level` | The check and its difficulty level. `clean()` requires a check type weighing exactly one stat, so the act's stat can stand in for it. Blank turns the whole mechanism off. |
-| `ResonanceCheckAward` (`models/resonance_check.py`) | Staff table, an `OutcomeTierAward`: `gain_bonus_percent` (default 0) grows a gain and `spend_worth_percent` (default 100) sets a pull's worth, per roll result. A result with no row adds 0 and is worth 100. |
+| `ResonanceCheckAward` (`models/resonance_check.py`) | Staff table, an `OutcomeTierAward`: `gain_bonus_percent` (default 0) grows a gain and `spend_worth_percent` (default 100) sets a pull's worth, per roll result. A result with no row adds 0 and is worth 100; a result above Critical Success with no row reads the nearest lower success tier's (#5381). |
 | `ResonanceGainSourceStat` | One row per `GainSource` (unique): the stat the bonus check rolls for a source whose act made no roll of its own. A source with no row rolls the check type's own stat. The row's name in the admin is the source's label, such as "Marked act", not its key. |
 | `ResonanceGrant.bonus_outcome`, `bonus_percent` | What the check was and what it added to this gain; the recorded `amount` already includes it. The ledger serializer serves `bonus_percent` and `bonus_outcome` (the tier's name), `resonance history` prints "+15 (Kindled deed, +50% from Villainy)" when `bonus_percent` is above 0, and the admin list shows `bonus_percent`. |
 | `TrickleAccrual` (`models/trickle.py`) | One day's waiting trickle (see "Trickles wait for the anima ritual" below). |
@@ -6108,6 +6133,9 @@ disowned deed a full roll converts). The check type is deliberately not a `Ritua
 sidecar, which needs a stat and a skill and looks up by ritual name. `DriftCorrectionOutcomeShare`
 (an `OutcomeTierAward`) maps each `CheckOutcome` to `converted_share`, the fraction of each
 reflection the rite carries out; `clean` keeps a better tier from carrying out less than a worse one.
+The rite is ready when every tier at or below Critical Success has a share
+(`outcome_tiers_without_a_share`); a tier above it with no share reads the nearest lower success
+tier's (#5381, `docs/systems/checks.md`, "Outcome tiers and the lift").
 
 A character writes **reflections** (`record_reflection`: a pose or a journal entry that names a kindled
 deed, or the resonance unsettling them, and Embrace or Disown). Nothing settles without one:
@@ -6255,8 +6283,8 @@ full design is `docs/architecture/soul-tether.md`; the corruption side is `docs/
   (`_get_sinner_tether_thread` and `_get_sinner_tether_threads_for_resonance` match on a row in `resonance_rows`, not on the leading resonance). A Sinner
   with nothing of her own to shed is not refused: it performs and both parties are told she carried none. No anima and
   no fatigue. Once per pair per scene, read from the `Sineating` audit rows. Until a check type is set and
-  every outcome tier has an award, it refuses ("Sineating has not been set up yet.") and the Required content
-  page lists it (`sineating-config`).
+  every outcome tier at or below Critical Success has an award, it refuses ("Sineating has not been set up yet.") and the Required content
+  page lists it (`sineating-config`). A tier above Critical Success with no award reads the nearest lower success tier's (#5381).
 - **The Mire** is the corruption a Sineater carries for their Sinners, and only that. `MireHolding` (per
   Sineater-side relationship and resonance: `amount`) partitions the Sineater's `corruption_current`; the
   holdings never exceed it. The jackpot and fall counters are per tether, on the Sineater's

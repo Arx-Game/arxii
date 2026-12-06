@@ -37,7 +37,6 @@ def _answer(beat, name: str, cost: int, sort_order: int = 0):
         chapter=OfferChapter.BACKGROUNDS,
         beat=beat,
         appearance_section=None,
-        prompt="",
         sort_order=sort_order,
         distinction=DistinctionFactory(name=name, cost_per_rank=cost, max_rank=1),
     )
@@ -74,9 +73,8 @@ class TheSuggestedLife(FinalizationTestMixin, JourneyCase):
         self.jailbird = DistinctionFactory(name="Jailbird", cost_per_rank=-5, max_rank=1)
         self.jailbird_offer = DistinctionOfferFactory(
             distinction=self.jailbird,
-            chapter=OfferChapter.ACTORS_SHEET,
+            chapter=OfferChapter.PERSONALITY,
             arrives_as=OfferArrival.CHOICE,
-            prompt="never_do",
         )
         # The suggested life: both childhood cards starred (the first by order stands),
         # one youth card starred and one merely pinned, the career starred.
@@ -180,7 +178,6 @@ class TheSuggestedLife(FinalizationTestMixin, JourneyCase):
             chapter=OfferChapter.BACKGROUNDS,
             beat=self.youth,
             appearance_section=None,
-            prompt="",
             distinction=self.jailbird,
         )
         pampered = _answer(self.youth, "Pampered", -10, sort_order=9)

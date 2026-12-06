@@ -392,7 +392,7 @@ def execute_action(session, *args, **kwargs):  # noqa: ARG001
     """
     from actions.errors import ActionDispatchError  # noqa: PLC0415
     from actions.player_interface import dispatch_player_action  # noqa: PLC0415
-    from actions.types import ActionInterrupted  # noqa: PLC0415
+    from actions.types import ActionInterrupted, ActionResult  # noqa: PLC0415
     from web.webclient.message_types import WebsocketMessageType  # noqa: PLC0415
 
     raw_kwargs: dict = kwargs.get("kwargs") or {}
@@ -440,4 +440,7 @@ def execute_action(session, *args, **kwargs):  # noqa: ARG001
         return
 
     message, data = _result_from_dispatch(dispatch_result)
-    _send(True, message, data)
+    # An action that ran to its end may still have refused ("You can only rest at home.").
+    # The frame carries the action's own verdict, as the REST dispatch does (#5381).
+    detail = dispatch_result.detail
+    _send(detail.success if isinstance(detail, ActionResult) else True, message, data)

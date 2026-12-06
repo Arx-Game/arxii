@@ -264,7 +264,9 @@ class Secret(SharedMemoryModel):
         Both rules are ``PLAYER_FLAVOR``-specific by design. ``ACCUSATION`` (#1825) is
         deliberately **exempt** — a player-authored false scandal is *meant* to carry weight and
         anchor to an alleged deed; its guard is the consent gate at the mint action, not the
-        model. Do not widen these checks to catch ``ACCUSATION``.
+        model. Do not widen these checks to catch ``ACCUSATION``. ``PERSONAL_ENTRY`` (#5381) is
+        exempt from the level rule too: its player picks the level of the rumor a like, a
+        struggle or a goal becomes (``world.secrets.entry_visibility``).
         """
         super().clean()
         if (

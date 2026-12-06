@@ -820,6 +820,7 @@ class TestPushInteraction(TestCase):
             "check_lines": [],
             "act_marks": [],
             "pending_picks": [],
+            "pending_actions": [],
         }
         mock_a.assert_called_once_with(interaction=((), expected_payload))
         mock_b.assert_called_once_with(interaction=((), expected_payload))

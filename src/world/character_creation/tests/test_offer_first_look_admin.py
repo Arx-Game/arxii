@@ -17,15 +17,13 @@ class OfferFirstLookChangelistTests(TestCase):
         cls.beginning = BeginningsFactory(name="Born to a Household")
         starred = DistinctionOfferFactory(
             distinction=DistinctionFactory(name="Spoiled"),
-            chapter=OfferChapter.ACTORS_SHEET,
+            chapter=OfferChapter.PERSONALITY,
             arrives_as=OfferArrival.CHOICE,
-            prompt="never_do",
         )
         plain = DistinctionOfferFactory(
             distinction=DistinctionFactory(name="Patient"),
-            chapter=OfferChapter.ACTORS_SHEET,
+            chapter=OfferChapter.PERSONALITY,
             arrives_as=OfferArrival.CHOICE,
-            prompt="protect",
         )
         OfferFirstLook.objects.create(offer=starred, beginning=cls.beginning, preselected=True)
         OfferFirstLook.objects.create(offer=plain, beginning=cls.beginning, preselected=False)

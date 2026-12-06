@@ -1065,7 +1065,10 @@ class PlayPosesQueryBudgetTests(APITestCase):
         """Baseline: 6 total poses, 1 of them a reply."""
         scene = SceneFactory()
         self._build_page(scene, reply_count=1)
-        with self.assertNumQueries(32):  # ... 29->30 #5327, 30->32 #5373 (two roll Prefetches)
+        # ... 29->30 #5327, 30->32 #5373 (two roll Prefetches), 32->33 #5381 (the tagged
+        # checks Prefetch).
+        # +1 by #5381: the pending action requests of the page's poses, one query a request.
+        with self.assertNumQueries(34):
             response = self.client.get(f"/api/play/poses/?conversation=scene:{scene.pk}")
         assert response.status_code == 200
         assert len(response.json()["results"]) == 6
@@ -1076,7 +1079,10 @@ class PlayPosesQueryBudgetTests(APITestCase):
         replies adds no query."""
         scene = SceneFactory()
         self._build_page(scene, reply_count=3)
-        with self.assertNumQueries(32):  # ... 29->30 #5327, 30->32 #5373 (two roll Prefetches)
+        # ... 29->30 #5327, 30->32 #5373 (two roll Prefetches), 32->33 #5381 (the tagged
+        # checks Prefetch).
+        # +1 by #5381: the pending action requests of the page's poses, one query a request.
+        with self.assertNumQueries(34):
             response = self.client.get(f"/api/play/poses/?conversation=scene:{scene.pk}")
         assert response.status_code == 200
         assert len(response.json()["results"]) == 6
@@ -1119,7 +1125,8 @@ class PlayPosesQueryBudgetTests(APITestCase):
         url = f"/api/play/poses/?conversation=scene:{scene.pk}"
         first = self.client.get(url)
         assert first.status_code == 200
-        with self.assertNumQueries(9):
+        # +1 by #5381: the pending action requests of the page's poses, one query a request.
+        with self.assertNumQueries(10):
             second = self.client.get(url)
         assert second.status_code == 200
         assert len(second.json()["results"]) == 6
@@ -1206,7 +1213,10 @@ class PlayPosesQueryBudgetTests(APITestCase):
 
         # 18->17 by #4101 (cold-only GM/owner fallback retired), 17->18 by #4413
         # (cached_selected_entry, paid once on a cold account).
-        with self.assertNumQueries(22):  # ... 19->20 #5327, 20->22 #5373 (two roll Prefetches)
+        # ... 19->20 #5327, 20->22 #5373 (two roll Prefetches), 22->23 #5381 (the tagged
+        # checks Prefetch).
+        # +1 by #5381: the pending action requests of the page's poses, one query a request.
+        with self.assertNumQueries(24):
             _, interactions = _rows(request, params={"conversation": f"scene:{scene.pk}"})
 
         pose_ids = {pose.pk for pose in poses}

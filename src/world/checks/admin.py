@@ -47,10 +47,11 @@ class CheckTypeInline(admin.TabularInline):
 
 @admin.register(CheckCategory)
 class CheckCategoryAdmin(admin.ModelAdmin):
-    list_display = ["name", "display_order"]
+    list_display = ["name", "display_order", "is_social"]
+    list_filter = ["is_social"]
     search_fields = ["name"]
     ordering = ["display_order", "name"]
-    list_editable = ["display_order"]
+    list_editable = ["display_order", "is_social"]
     inlines = [CheckTypeInline]
 
 

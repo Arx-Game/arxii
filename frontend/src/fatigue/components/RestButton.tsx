@@ -1,39 +1,26 @@
+/**
+ * The Rest control (#5381): spend action points to wipe fatigue.
+ *
+ * The cost printed on it is the server's (`rest_ap_cost` on the vitals payload, read from
+ * `FatigueConfig`), never a number of this file's. Rest has no daily limit, so the button
+ * is never "already rested"; where the character may not rest (not at home, in a fight,
+ * too few action points) the server refuses and its sentence is shown by the panel that
+ * mounts this.
+ */
+
 import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
-import { useRestMutation } from '../fatigueQueries';
 
 interface RestButtonProps {
-  restedToday: boolean;
+  /** Action points one Rest costs, as the server sends it. */
+  cost: number;
+  onRest: () => void;
   disabled?: boolean;
-  className?: string;
 }
 
-export function RestButton({ restedToday, disabled, className }: RestButtonProps) {
-  const restMutation = useRestMutation();
-
-  function handleRest() {
-    restMutation.mutate(undefined, {
-      onSuccess: (data) => {
-        toast.success(data.detail || 'You have rested successfully.');
-      },
-      onError: (error: Error) => {
-        toast.error(error.message || 'Failed to rest.');
-      },
-    });
-  }
-
-  const isDisabled = restedToday || disabled || restMutation.isPending;
-
+export function RestButton({ cost, onRest, disabled }: RestButtonProps) {
   return (
-    <Button
-      variant={restedToday ? 'secondary' : 'default'}
-      size="sm"
-      className={className}
-      disabled={isDisabled}
-      onClick={handleRest}
-    >
-      {restedToday ? 'Already Rested' : 'Rest'}
-      <span className="ml-1 text-xs opacity-70">10 AP</span>
+    <Button size="sm" variant="outline" disabled={disabled} onClick={onRest}>
+      Rest <span className="text-xs text-muted-foreground">{cost} AP</span>
     </Button>
   );
 }

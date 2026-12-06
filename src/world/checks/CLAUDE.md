@@ -11,7 +11,7 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 ## Key Files
 
 ### `models.py`
-- **`CheckCategory`**: Groups check types (Social, Combat, Exploration, Magic). SharedMemoryModel.
+- **`CheckCategory`**: Groups check types (Social, Combat, Exploration, Magic). SharedMemoryModel. `is_social` (#5381) is the one place that says a check is social: staff tick it, and a crashout on a check in such a category pays from the social fatigue pool (`world.quirks.check_context.crashout_pool`). Read the setting, never the category's name.
 - **`CheckType`**: Named check definition with trait weights and aspect weights. SharedMemoryModel.
 - **`CheckTypeTrait`**: Links CheckType to Trait with a weight multiplier. SharedMemoryModel.
 - **`CheckTypeAspect`**: Links CheckType to Aspect (from classes app) with a weight multiplier. SharedMemoryModel.
@@ -23,9 +23,13 @@ The checks app defines types of checks (Stealth, Diplomacy, Perception, etc.) an
 - **`perform_check_with_modifiers(character, check_type, ..., *, scene=None, extra_contributions=None, skip_fashion=False, extra_traits=())`** (#2750, #2758): Thin wrapper around `perform_check` that resolves `character.character_sheet`, guards `None` for sheet-less actors (GM puppets, companions — sums `extra_contributions` `.value` into `extra_modifiers` on this path so caller modifiers aren't lost), calls `collect_check_modifiers`, and forwards `breakdown.extra_modifiers_total` (the non-CAPABILITY part; the roll counts capability itself, #4453) additively to `perform_check`. Use this for any check that should honor conditions, equipment, fashion, capability, and distinction modifiers. Mirrors `perform_check`'s exact signature plus keyword-only `scene`, `extra_contributions` (caller-supplied labeled contributions forwarded to the aggregator), and `skip_fashion` (suppress the aggregator's location-derived FASHION block when the caller supplies fashion via `extra_contributions`).
 - **`get_rollmod(character)`**: Public function that sums character and account rollmod values. Used by both checks and attempts apps.
 
+### `outcome_tiers.py` (#5381)
+- **The two tiers above Critical Success and the lift.** `lifted_outcome(outcome, lift)` moves a result up `lift` tiers of the whole `CheckOutcome` table, stopping at Inhumanly Successful (level 4). `perform_check(..., outcome_lift=0)` applies it after the outcome guarantees on the rolled and the forced-outcome path; `perform_check_with_modifiers` and `start_action_resolution` pass it through. 0 lifts nothing and runs no query.
+- **One rule for a table keyed on a tier.** A tier above Critical Success with no row of its own reads the nearest lower success tier that has one; a tier at or below Critical Success reads its own row or nothing. `nearest_tier_row(rows, outcome)` reads a table, `tier_read_by` and `level_read_by` apply the rule in memory, and `tiers_needing_a_row()` is what a "this table covers every result" check asks about. Write a new tier-keyed lookup through these, never as a bare `.filter(outcome_tier=outcome)`, when its roll can be lifted. See `docs/systems/checks.md`, "Outcome tiers and the lift".
+
 ### `consequence_resolution.py`
 - **`select_consequence(character, check_type, target_difficulty, consequences, *, interaction=None)`**: Generic consequence selection. Performs the check, selects a weighted consequence from the pool with the roll's result, and delivers the wheel through `deliver_wheel` (to whoever `interaction` reaches, else to `character` alone). Returns `PendingResolution` (not yet applied). Any system can call this.
-- **`select_consequence_from_result(character, check_result, consequences)`**: The one function that groups consequence rows by outcome tier and draws among them by weight; every draw in the game goes through it. A plain `Consequence` is wrapped as a `WeightedConsequence`. It returns a `PendingResolution` holding the check result carrying the resolved success level (the selected row's tier), the selected row, `rows` (every row as passed in) and `hidden_ids` (the rows whose condition nobody has discovered yet). A level with no rows keeps a synthetic unsaved `Consequence`. When no row of the landed level is eligible it falls back to the nearest level with an eligible row, the better level on a tie.
+- **`select_consequence_from_result(character, check_result, consequences)`**: The one function that groups consequence rows by outcome tier and draws among them by weight; every draw in the game goes through it. A plain `Consequence` is wrapped as a `WeightedConsequence`. It returns a `PendingResolution` holding the check result carrying the resolved success level (the selected row's tier), the selected row, `rows` (every row as passed in) and `hidden_ids` (the rows whose condition nobody has discovered yet). A level with no rows keeps a synthetic unsaved `Consequence`. A tier above Critical Success with no rows of its own draws among the rows of the nearest lower success tier that has some (#5381), and the check result keeps the tier the roll landed on. When no row of the landed level is eligible it falls back to the nearest level with an eligible row, the better level on a tie.
 - **`apply_resolution(pending, context)`**: Apply effects from a selected consequence using `ResolutionContext` for target resolution. Returns list of `AppliedEffect`.
 
 ### `display.py`, `text.py` and `gm_words.py` (#5373)
@@ -105,6 +109,9 @@ A feature that needs to show a check calls `describe_check` before the roll and 
    fired here if engaged, announces `"your vow lies dormant — {perk.name} would have answered
    here"` to the checker alone (never the room) — see `world.covenants.perks.services
    .dormant_perk_firings`/`announce_dormant_perks`.
+7b. The lift (#5381): `outcome_lift` tiers up the whole tier table after the guarantees,
+   stopping at the top tier (`outcome_tiers.lifted_outcome`). 0 by default; 1 when the
+   roller spent a reverie. Development and the Legend contribution see the lifted outcome.
 8. Check-based development points (#3039): `perform_check`'s own `_award_check_development`
    forwards to `world.progression.services.skill_development.award_check_development`
    for every trait the check used — the ONE chokepoint for check-driven dp accrual.

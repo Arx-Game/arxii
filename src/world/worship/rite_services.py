@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from world.checks.outcome_tiers import nearest_tier_row
 from world.worship.constants import (
     BIRTH_FAVOR_REWARD_MULTIPLIER_PERCENT,
     FAVORED_RESONANCE_REWARD_MULTIPLIER_PERCENT,
@@ -134,24 +135,27 @@ def favor_capped_this_week(
 
 def award_for(rite: WorshipRite, outcome: CheckOutcome) -> WorshipRiteTierAward:
     """The (tier, outcome) award row, or ``RiteAwardMissing``: a content gap is
-    raised rather than paid as 0 (the AnimaRitualBudgetAward convention)."""
-    award = WorshipRiteTierAward.objects.filter(tier=rite.kind.tier, outcome_tier=outcome).first()
+    raised rather than paid as 0 (the AnimaRitualBudgetAward convention). An outcome
+    above Critical Success with no row reads the nearest lower success tier's (#5381)."""
+    award = nearest_tier_row(WorshipRiteTierAward.objects.filter(tier=rite.kind.tier), outcome)
     if award is None:
         raise RiteAwardMissing
     return award
 
 
 def require_complete_award_table(rite: WorshipRite) -> None:
-    """Raise ``RiteAwardMissing`` unless every CheckOutcome has a row for the rite's tier.
+    """Raise ``RiteAwardMissing`` unless every outcome that needs one has a row for the
+    rite's tier: Critical Success and below (#5381, ``tiers_needing_a_row``). An outcome
+    above Critical Success with no row reads a lower tier's in ``award_for``.
 
     Called BEFORE a rite charges anything: the cost spend and the fatigue mutate
     identity-mapped rows in place, and a rollback after them would restore the
     database while the cached instances kept the spent values (ADR-0008). So
     the only content-gap raise happens while nothing has been written yet.
     """
-    from world.traits.models import CheckOutcome  # noqa: PLC0415
+    from world.checks.outcome_tiers import tiers_needing_a_row  # noqa: PLC0415
 
-    expected = set(CheckOutcome.objects.values_list("pk", flat=True))
+    expected = set(tiers_needing_a_row().values_list("pk", flat=True))
     have = set(
         WorshipRiteTierAward.objects.filter(tier=rite.kind.tier).values_list(
             "outcome_tier_id", flat=True

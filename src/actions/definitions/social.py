@@ -331,9 +331,10 @@ def run_entrance_success_hooks(  # noqa: PLR0913 - cohesive entrance-hook params
     resolved-inline branch of ``_execute_technique_entrance`` has in hand — that
     caller applies it directly.
 
-    - Flourish offer: gated on the "Entrance" ``ActionTemplate.grants_entry_flourish``
-      (fetched by name, independent of *technique*'s own action_template — a technique
-      cast has no ActionTemplate of its own tied to "Entrance").
+    - Flourish offer: gated on the Entrance ``ActionTemplate.grants_entry_flourish``
+      (the Entrance action's own template, found by its key, independent of
+      *technique*'s own action_template — a technique cast has no ActionTemplate of its
+      own tied to Entrance).
     - Suggestion: only when ``success_level`` is not None — the hostile-seeded branch
       defers this to Task 5's combat-resolution hook, where the real success level
       becomes known once the declared cast resolves.
@@ -341,11 +342,10 @@ def run_entrance_success_hooks(  # noqa: PLR0913 - cohesive entrance-hook params
     Returns the flourish prompt string (or None if no offer was created) so the
     caller can fold it into its own result message.
     """
-    from actions.models import ActionTemplate  # noqa: PLC0415
     from actions.prerequisites import resolve_actor_sheet  # noqa: PLC0415
 
     prompt: str | None = None
-    template = ActionTemplate.objects.filter(name="Entrance").first()
+    template = entrance.resolve_action_template()
     if template is not None and template.grants_entry_flourish:
         from world.magic.entry_flourish import (  # noqa: PLC0415
             maybe_create_entry_flourish_offer,
@@ -819,10 +819,17 @@ class EntranceAction(_SocialTemplateAction):
 
 @dataclass
 class RestoreSenseAction(_SocialTemplateAction):
+    """Calm: talk a berserk ally down (#567).
+
+    Players read "Calm" (owner ruling 2026-12-06; it was "Restore to Sense"). The key
+    stays ``restore_sense``: the template is found by that key, and the removal effect is
+    keyed on it too, so the name on the row and here is free to change.
+    """
+
     key: str = "restore_sense"
-    name: str = "Restore to Sense"
+    name: str = "Calm"
     icon: str = "heart-pulse"
-    template_name: str = "Restore to Sense"
+    template_name: str = "Calm"
     description: str = "Talk a berserk ally down through force of personality and connection."
 
     def dispatch_effects(

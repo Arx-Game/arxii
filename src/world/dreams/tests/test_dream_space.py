@@ -10,6 +10,7 @@ from world.conditions.services import apply_condition
 from world.dreams.models import DreamReflection
 from world.dreams.services import get_dream_space
 from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import grant_dreamside_opening
 from world.vitals.seeds import (
     ensure_dream_room,
     ensure_foundational_capabilities,
@@ -53,7 +54,7 @@ class GetDreamSpaceTests(TestCase):
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
 class PerceivesDreamsideSleepingTests(TestCase):
-    """Tests that Sleeping characters perceive dreamside.
+    """Tests that a Sleeping character perceives dreamside while a condition opens it (#5381).
 
     Gates on SEED_SAMPLE_CONTENT (#2698) — drives the real Sleeping condition.
     """
@@ -72,13 +73,19 @@ class PerceivesDreamsideSleepingTests(TestCase):
 
     def test_sleeping_character_perceives_dreamside(self):
         apply_condition(target=self.char, condition=self.template)
+        grant_dreamside_opening(self.char)
         assert perceives_dreamside(self.sheet) is True
+
+    def test_plain_sleep_does_not_open_the_dream_side(self):
+        apply_condition(target=self.char, condition=self.template)
+        assert perceives_dreamside(self.sheet) is False
 
     def test_dead_character_is_never_dreamside(self):
         from world.vitals.constants import CharacterLifeState
         from world.vitals.models import CharacterVitals
 
         apply_condition(target=self.char, condition=self.template)
+        grant_dreamside_opening(self.char)
         CharacterVitals.objects.create(
             character_sheet=self.sheet,
             life_state=CharacterLifeState.DEAD,

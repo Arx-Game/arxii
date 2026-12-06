@@ -26,22 +26,15 @@ export const REQUEST_STATUSES = {
   COMPLETED: 'completed',
 } as const;
 
-export const PROFILE_TEXT_FIELDS = [
-  { value: 'background', label: 'Background' },
-  { value: 'never_do', label: 'What would you never do?' },
-  { value: 'protect', label: 'What would you protect at all costs?' },
-  { value: 'fear', label: 'What are you deathly afraid of?' },
-] as const;
+/** The prose a player may ask their GM to change: the background alone since #5381. */
+export const PROFILE_TEXT_FIELDS = [{ value: 'background', label: 'Background' }] as const;
 
 /**
  * Every versioned prose field's heading in the history timeline (#3988 widened the
- * versioned set past the four a player may request).
+ * versioned set past what a player may request).
  */
 export const PROSE_FIELD_LABELS: Record<StaffProseField, string> = {
   background: 'Background',
-  never_do: 'What would you never do?',
-  protect: 'What would you protect at all costs?',
-  fear: 'What are you deathly afraid of?',
   concept: 'Concept',
   quote: 'Quote',
   obituary: 'Obituary',

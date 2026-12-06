@@ -25,8 +25,8 @@ _LIST = "list"
 _CREATE = "create"
 _MASK = "mask"
 _PROFILE = "profile"
-_GUISE_FIELDS = ("concept", "quote", "never_do", "protect", "fear", "background")
-_GUISE_KEY_RE = re.compile(r"\b(concept|quote|never_do|protect|fear|background)=")
+_GUISE_FIELDS = ("concept", "quote", "background")
+_GUISE_KEY_RE = re.compile(r"\b(concept|quote|background)=")
 
 
 class CmdPersona(DispatchCommand):
@@ -37,7 +37,7 @@ class CmdPersona(DispatchCommand):
         persona list          - same as bare ``persona``
         persona create <name> - create a new established (durable) identity
         persona mask <name>   - create a temporary anonymous mask and wear it
-        persona profile <name> [concept=… quote=… never_do=… protect=… fear=… background=…]
+        persona profile <name> [concept=… quote=… background=…]
                               - view or author a cover identity's own (fabricated) bio
         persona <name>        - switch your active face to the named persona
         wear-face <name>      - alias for persona <name>
@@ -110,14 +110,10 @@ class CmdPersona(DispatchCommand):
 
         A cover identity carries its own fabricated bio so its *absence* doesn't out it as fake.
         With no fields, shows the named persona's current guise bio; with ``concept=`` /
-        ``quote=`` / ``never_do=`` / ``protect=`` / ``fear=`` / ``background=`` (free text to the
-        next key), authors them. The three answers are the guise's Actor's Sheet (#3621).
+        ``quote=`` / ``background=`` (free text to the next key), authors them.
         """
         if not rest:
-            self.msg(
-                "Usage: persona profile <name> "
-                "[concept=... quote=... never_do=... protect=... fear=... background=...]"
-            )
+            self.msg("Usage: persona profile <name> [concept=... quote=... background=...]")
             return
         match = _GUISE_KEY_RE.search(rest)
         if match is None:
@@ -141,9 +137,6 @@ class CmdPersona(DispatchCommand):
                 persona,
                 concept=fields.get("concept"),
                 quote=fields.get("quote"),
-                never_do=fields.get("never_do"),
-                protect=fields.get("protect"),
-                fear=fields.get("fear"),
                 background=fields.get("background"),
             )
         except GuiseProfileError as exc:

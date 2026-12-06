@@ -48,10 +48,13 @@ decision record, and the root `AGENT_GLOSSARY_MAP.md` / this app's
 ```python
 from world.progression.types import (
     UnlockType,          # LEVEL, SKILL_RATING, STAT_RATING, ABILITY, OTHER
-    DevelopmentSource,   # SCENE, TRAINING, PRACTICE, TEACHING, QUEST, EXPLORATION, CRAFTING, COMBAT, SOCIAL, OTHER
+    DevelopmentSource,   # SCENE, TRAINING, PRACTICE, TEACHING, QUEST, EXPLORATION, CRAFTING, COMBAT, SOCIAL,
+                         # RUST, TAGGED_CHECK (#5381: a card's development for a successful check
+                         # about a like or a struggle, see quirks.md), OTHER
     ProgressionReason,   # XP_PURCHASE, CG_CONVERSION, SCENE_AWARD, GM_AWARD, SYSTEM_AWARD, REFUND,
                          # CORRECTION, KUDOS_CLAIM, FIRST_IMPRESSION, NOMINATION, MOST_NOMINATED_PROSE,
-                         # BEST_IN_SCENE, MOST_NOMINATED_JOURNAL (#3738), RANDOM_SCENE,
+                         # BEST_IN_SCENE, MOST_NOMINATED_JOURNAL (#3738), TAGGED_NOMINATION (#5381),
+                         # RANDOM_SCENE,
                          # GM_STORY_REWARD (#2123 — GM Story Reward, see gm-system.md), OTHER
 )
 
@@ -225,7 +228,8 @@ nominate(account, NominationTargetType.INTERACTION, interaction.pk)   # Progress
 ```
 
 Settlement (`services.nomination_processing.process_weekly_nominations`, run by the weekly
-rollover) pays four paths on one stepped curve, `stepped_xp(count, first_xp)`, whose tiers
+rollover) pays five paths, each with a count of its own on one stepped curve,
+`stepped_xp(count, first_xp)`, whose tiers
 are the reviewer's exact floors to 133 (`NOMINATION_TIER_FLOORS`: 1 | 2-3 | 4-6 | 7-10 | 11-16
 | 17-25 | 26-38 | 39-58 | 59-88 | 89-133) and then widen by half:
 
@@ -235,9 +239,31 @@ are the reviewer's exact floors to 133 (`NOMINATION_TIER_FLOORS`: 1 | 2-3 | 4-6 
 | Most nominated prose | the character's own most-cited piece (one instance per week) | flat 1 |
 | Best in scene | scenes in which their pose was the most nominated (ties count for all) | curve from 1 |
 | Most nominated journal | the one journal entry game-wide with most nominators (ties pay all) | flat 1 |
+| Nominations for a goal or a quirk (#5381) | distinct people who nominated the character, among nominations of the character's poses whose roll its writer said was about a goal, a like or a struggle | curve from 3 (`QuirkConfig.tagged_check_first_xp`), once for the week, as its own award |
 
 Worked examples (ruled 2026-09-09): one scene, one friend nominates you, 3 + 1 + 1 = 5;
 twenty scenes, a hundred people, your pose best in every scene, 12 + 1 + 6 = 19.
+
+The fifth path (#5381 ruling 50) is a second nomination award beside the first path, with a
+count of its own. The owner's rule (2026-12-06): "What I meant was that a regular
+nomination (ie an old school vote) that for any interaction, vs one for a goal or a quirk,
+are separate xp awards, with different diminishing returns. Like if someone has had 50
+interactions nominated, that is on the far downward curve of xp. If then someone has
+another interaction with a struggle tagged, that's their 51st interaction nom, but first
+quirk/goal nom, so tiny + full". Fifty people and fifty-one both pay 10 on the first path,
+and the fifty-first, as the first person on the fifth, pays its whole first step of 3. The
+first path still counts every nomination, of a tagged pose or a plain one. The fifth is one
+curve for the character's week: a person who nominated several tagged poses is one person,
+and a pose about a goal and a struggle counts once.
+
+The award has its own reason, `ProgressionReason.TAGGED_NOMINATION`, and its own line
+("Nominated for good RP about a struggle"). `world.quirks.rewards.tagged_nomination_awards`
+works out the awards from the rows the settlement is paying, and the settlement pays them
+in the transaction that marks the nominations processed, so a second run pays nothing on
+any path. Only a tag with a rolled result counts, and no weekly limit is added. A nominator
+is paid nothing on any path and nothing a nominator reads changes, so a nominator cannot
+tell a tagged pose from a plain one. The rule is in `quirks.md`, "Rewards from a tagged
+check".
 
 API: `POST /api/progression/nominations/` (`target_type`, `target_id`), `DELETE
 /api/progression/nominations/<id>/`, `GET /api/progression/nominations/` (your own list only).

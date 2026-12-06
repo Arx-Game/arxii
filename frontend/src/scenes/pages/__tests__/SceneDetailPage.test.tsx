@@ -305,6 +305,13 @@ vi.mock('@/checks/queries', () => ({
   useCheckCard: vi.fn(() => ({ data: undefined })),
 }));
 
+// SelfCheckPanel's Context (#5381) reads the character's goals, quirks and reveries through
+// its own queries, which the same mocked useQuery would call unanswered.
+vi.mock('@/quirks/components/CheckContext', () => ({
+  CheckContext: () => null,
+  ContextField: () => null,
+}));
+
 // ---------------------------------------------------------------------------
 // Mock redux selectors (game.active character + auth.account)
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { CheckCallTargetEntry } from '@/checks/types';
 
@@ -14,8 +14,30 @@ vi.mock('@/store/hooks', () => ({
   ),
 }));
 
+const mutateAsync = vi.fn(() => Promise.resolve({ success: true, message: '' }));
+
 vi.mock('@/combat/queries', () => ({
-  useDispatchPlayerAction: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useDispatchPlayerAction: vi.fn(() => ({ mutateAsync, isPending: false })),
+}));
+
+// The Context is tested on its own; here a press stands for a player filling it in.
+vi.mock('@/quirks/components/CheckContext', () => ({
+  CheckContext: ({
+    characterId,
+    onChange,
+  }: {
+    characterId: number | null;
+    onChange: (value: { goalId: number; quirkId: number; spendReverie: boolean }) => void;
+  }) => (
+    <button
+      type="button"
+      data-testid="check-context"
+      data-character-id={characterId ?? ''}
+      onClick={() => onChange({ goalId: 11, quirkId: 22, spendReverie: true })}
+    >
+      Context
+    </button>
+  ),
 }));
 
 vi.mock('@tanstack/react-query', async () => {
@@ -72,4 +94,26 @@ test('the prompt lists no results when none of them leads to an outcome', () => 
   expect(screen.queryByText('Results')).toBeNull();
   expect(screen.queryByText('<Good>')).toBeNull();
   expect(screen.queryByText('<Bad>')).toBeNull();
+});
+
+test('answering sends the Context of the roll, and declining sends none of it (#5381)', async () => {
+  mutateAsync.mockClear();
+  render(<CheckCallPromptCard />);
+
+  const context = screen.getByTestId('check-context');
+  expect(context).toHaveAttribute('data-character-id', '42');
+  fireEvent.click(context);
+  fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+  await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+  expect(mutateAsync).toHaveBeenLastCalledWith({
+    ref: { backend: 'registry', registry_key: 'decline_check_call' },
+    kwargs: { call_id: 9 },
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Roll' }));
+  await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
+  expect(mutateAsync).toHaveBeenLastCalledWith({
+    ref: { backend: 'registry', registry_key: 'answer_check_call' },
+    kwargs: { call_id: 9, tag_goal_id: 11, tag_quirk_id: 22, spend_reverie: true },
+  });
 });

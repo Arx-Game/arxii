@@ -15,7 +15,7 @@ Phase 3 / Task 15 extended this to route through the unified
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
@@ -44,6 +44,19 @@ def _make_session(puppet: object = None) -> MagicMock:
     session = MagicMock()
     session.puppet = puppet
     return session
+
+
+def _unconcealed_target(actor: _StubActor) -> MagicMock:
+    """A stub object the actor can perceive: in the actor's room, with no concealment.
+
+    A bare ``MagicMock`` answers the concealment query's ``exists()`` with a truthy mock,
+    so the stub must say outright that nothing conceals it.
+    """
+    target = MagicMock(name="resolved_target")
+    target.location = actor.location  # co-located, so perceivable (#1226)
+    concealing = target.condition_instances.all.return_value.filter.return_value
+    concealing.exists.return_value = False
+    return target
 
 
 def _result_payload(session: MagicMock) -> dict:
@@ -129,6 +142,33 @@ class ExecuteActionInputfuncTests(TestCase):
         self.assertEqual(payload["kwargs"]["message"], "You equip it.")
         self.assertEqual(payload["kwargs"]["data"], {"slot": "torso"})
 
+    @tag("regression")
+    def test_an_action_that_refuses_is_reported_as_a_failure(self) -> None:
+        """Regression for #5381. A refused action reached the page as a success.
+
+        The frame said ``success: true`` for every action that ran to its end, whatever
+        the action's own result said, so "You can only rest at home." was shown as a
+        plain status line and a refused steal was handled as a steal.
+        """
+        session = _make_session(puppet=_StubActor())
+        dispatch_result = DispatchResult(
+            backend=ActionBackend.REGISTRY,
+            deferred=False,
+            detail=ActionResult(success=False, message="You can only rest at home."),
+        )
+        stub_action = MagicMock()
+        stub_action.objectdb_target_kwargs = frozenset()
+
+        with (
+            patch("actions.registry.get_action", return_value=stub_action),
+            patch("actions.player_interface.dispatch_player_action", return_value=dispatch_result),
+        ):
+            execute_action(session, action="rest", kwargs={})
+
+        payload = _result_payload(session)
+        self.assertEqual(payload["kwargs"]["success"], False)
+        self.assertEqual(payload["kwargs"]["message"], "You can only rest at home.")
+
     def test_object_id_kwarg_is_resolved(self) -> None:
         """Keys ending in ``_id`` whose stripped name is declared on the action are resolved.
 
@@ -139,8 +179,7 @@ class ExecuteActionInputfuncTests(TestCase):
         actor = _StubActor()
         actor.location = MagicMock(name="room")
         session = _make_session(puppet=actor)
-        target_obj = MagicMock(name="resolved_target")
-        target_obj.location = actor.location  # co-located → perceivable (#1226)
+        target_obj = _unconcealed_target(actor)
         stub_action = MagicMock()
         stub_action.objectdb_target_kwargs = frozenset({"target"})
         dispatch_result = DispatchResult(
@@ -647,8 +686,7 @@ class UnifiedDispatchPathTests(TestCase):
         """
         actor = MagicMock()
         session = _make_session(puppet=actor)
-        target_obj = MagicMock(name="resolved_target")
-        target_obj.location = actor.location  # co-located → perceivable (#1226)
+        target_obj = _unconcealed_target(actor)
         dispatch_result = self._stub_dispatch_result()
 
         stub_action = MagicMock()

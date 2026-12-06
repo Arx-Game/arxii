@@ -46,7 +46,9 @@ class RestoreSenseActionRegistryTest(TestCase):
         action = get_action("restore_sense")
         assert action is not None
         self.assertIsInstance(action, RestoreSenseAction)
-        self.assertEqual(action.template_name, "Restore to Sense")
+        # Players read "Calm" (owner ruling 2026-12-06); the registry key is unchanged.
+        self.assertEqual(action.name, "Calm")
+        self.assertEqual(action.template_name, "Calm")
 
 
 class RestoreToSenseFactoryTest(TestCase):
@@ -62,7 +64,8 @@ class RestoreToSenseFactoryTest(TestCase):
     def test_action_template_created(self) -> None:
         from actions.models import ActionTemplate
 
-        template = ActionTemplate.objects.get(name="Restore to Sense")
+        template = ActionTemplate.objects.get(key="restore_sense")
+        self.assertEqual(template.name, "Calm")
         self.assertEqual(template.category, "social")
 
     def test_action_enhancement_wired(self) -> None:

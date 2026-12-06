@@ -22,7 +22,7 @@ from django.db.models import F
 from world.character_sheets.models import CharacterSheet
 from world.classes.models import CharacterClassLevel
 from world.game_clock.models import GameWeek
-from world.game_clock.week_services import get_current_game_week
+from world.game_clock.week_services import get_current_game_week, get_previous_game_week
 from world.progression.constants import (
     DP_BASE_LEVEL,
     EFFORT_DEV_BASE,
@@ -435,13 +435,7 @@ def weekly_skill_development_task() -> None:
 
     Looks for the most recent non-current GameWeek (i.e. the one that just ended).
     """
-    current = get_current_game_week()
-    previous = (
-        GameWeek.objects.filter(ended_at__isnull=False)
-        .exclude(pk=current.pk)
-        .order_by("-started_at")
-        .first()
-    )
+    previous = get_previous_game_week()
     if previous is None:
         logger.info("No previous game week found; skipping skill development processing.")
         return

@@ -3,13 +3,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Swords, Zap, AlertTriangle, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -40,6 +33,8 @@ import { TechniqueEffectSummaryDisplay } from '@/magic/components/TechniqueEffec
 import { ThreadPullPicker } from '@/magic/components/threads/ThreadPullPicker';
 import { PullBurnInput } from '@/magic/components/threads/PullBurnInput';
 import { useCastPullSelection } from '../hooks/useCastPullSelection';
+import { DEFAULT_EFFORT, takesAim, takesThreadPull, useActionSetUp } from '../hooks/useActionSetUp';
+import { ActionSetUpFields, EffortField } from './ActionSetUpFields';
 import { isMapOnlyAction } from '@/combat/roundActionHelpers';
 import { extractErrorMessage } from '@/lib/errors';
 import { toast } from 'sonner';
@@ -48,6 +43,9 @@ import { CheckCard } from '@/checks/CheckCard';
 import { DifficultyWord } from '@/checks/DifficultyWord';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
+import { CheckContext, ContextField } from '@/quirks/components/CheckContext';
+import { NO_CHECK_CONTEXT, checkContextFields } from '@/quirks/checkContext';
+import type { CheckContextDraft, CheckContextFields } from '@/quirks/types';
 import {
   BOON_ACTION_KEYS,
   type PlayerAction,
@@ -71,21 +69,22 @@ interface Props {
   sceneId: string;
 }
 
+/**
+ * A targeted action whose target is chosen, waiting for its Context before it goes out
+ * (#5381): the owner's order is the action on the target, then the Context, then the roll.
+ */
+interface ActionSetUp {
+  action: PlayerAction;
+  targetIds: number[];
+  /** Structured-ask payload (#2540), for a boon whose ask form is already filled in. */
+  boon?: BoonAskPayload;
+}
+
 interface PendingWarning {
   enhancement: AvailableEnhancement;
   actionKey: string;
   techniqueId: number;
 }
-
-const EFFORT_OPTIONS = [
-  { label: 'Very Low', value: 'very_low' },
-  { label: 'Low', value: 'low' },
-  { label: 'Medium', value: 'medium' },
-  { label: 'High', value: 'high' },
-  { label: 'Extreme', value: 'extreme' },
-] as const;
-
-const DEFAULT_EFFORT = 'medium';
 
 /**
  * Bottom-right floating action panel.  Reads the unified availability endpoint
@@ -193,10 +192,14 @@ export function ActionPanel({ sceneId }: Props) {
   } | null>(null);
   // Per-action strain commitment — keyed by the action's stable display key.
   const [strainByAction, setStrainByAction] = useState<Record<string, number>>({});
-  // Initiator effort level for social actions (#1275).
-  const [effortLevel, setEffortLevel] = useState<string>(DEFAULT_EFFORT);
   // #4333: a Call on favor choice for the next action's check; rolls when it resolves.
   const [invocation, setInvocation] = useState<InvocationChoice | null>(null);
+  // The context of the next roll from this panel (#5381): a goal, a like or a struggle and a
+  // reverie. An action and a cast share it, and a roll that goes out clears it.
+  const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
+  // The targeted action being set up (#5381): its Context, with the thread pull, shows once
+  // the target is known, and the action goes out from that card.
+  const [actionSetUp, setActionSetUp] = useState<ActionSetUp | null>(null);
 
   // Cast section state
   const [castOpen, setCastOpen] = useState(false);
@@ -279,20 +282,35 @@ export function ActionPanel({ sceneId }: Props) {
     castOpen,
   });
 
+  // What the action being set up goes out with (#1275, #1919, #5381): the effort, the thread
+  // pull asked about its target, and what it is for. The composer's attached action uses the
+  // same hook, so both send the same fields. The effort also applies to an action with no
+  // target, which goes out from the list.
+  const setUp = useActionSetUp({
+    characterId,
+    sceneId,
+    targetPersonaId: actionSetUp?.targetIds[0] ?? null,
+    takesPull: actionSetUp !== null && takesThreadPull(actionSetUp.action),
+    active: open,
+  });
+
   const performCast = useMutation({
-    mutationFn: (params: {
-      technique_id: number;
-      target_persona?: number | null;
-      target_persona_ids?: number[];
-      strain_commitment?: number;
-      pull?: CastPullRequestBody;
-    }) =>
+    mutationFn: (
+      params: {
+        technique_id: number;
+        target_persona?: number | null;
+        target_persona_ids?: number[];
+        strain_commitment?: number;
+        pull?: CastPullRequestBody;
+      } & CheckContextFields
+    ) =>
       castTechnique(sceneId, {
         initiator_persona: initiatorPersonaId!,
         ...params,
       }),
     onSuccess: (data) => {
       invalidateActionOutcomeQueries();
+      setCheckContext(NO_CHECK_CONTEXT);
       // The option she cast in: her pick, else her usual one, read before the picks reset.
       const castIn =
         chosenResonanceId === null
@@ -329,20 +347,26 @@ export function ActionPanel({ sceneId }: Props) {
   });
 
   const performAction = useMutation({
-    mutationFn: (params: {
-      action_key: string;
-      target_persona_id?: number;
-      /** Multi-target dispatch (#572). */
-      target_persona_ids?: number[];
-      technique_id?: number;
-      strain_commitment?: number;
-      effort_level?: string;
-      /** Structured-ask payload (#2540) — boon dispatches only. */
-      boon?: BoonAskPayload;
-      /** Call on favor (#4333): the being and the optional line. */
-      invoke_being_id?: number;
-      invoke_line?: string;
-    }) =>
+    mutationFn: (
+      params: {
+        action_key: string;
+        target_persona_id?: number;
+        /** Multi-target dispatch (#572). */
+        target_persona_ids?: number[];
+        technique_id?: number;
+        strain_commitment?: number;
+        effort_level?: string;
+        /** Structured-ask payload (#2540) — boon dispatches only. */
+        boon?: BoonAskPayload;
+        /** Call on favor (#4333): the being and the optional line. */
+        invoke_being_id?: number;
+        invoke_line?: string;
+        /** The thread pull declared on the action (#1919), charged when the target accepts. */
+        pull?: CastPullRequestBody;
+        /** What the action is for (#5381), the tail of the sentence the scene reads. */
+        aim?: string;
+      } & CheckContextFields
+    ) =>
       createActionRequest(sceneId, {
         ...params,
         initiator_persona: initiatorPersonaId ?? undefined,
@@ -364,6 +388,8 @@ export function ActionPanel({ sceneId }: Props) {
         toast(data.detail ?? 'They cannot grant that.');
         setOpen(false);
         setTargetingAction(null);
+        setActionSetUp(null);
+        setUp.reset();
         setStrainByAction({});
         return;
       }
@@ -372,8 +398,11 @@ export function ActionPanel({ sceneId }: Props) {
       showActionResultNotes(data.result);
       setOpen(false);
       setTargetingAction(null);
+      setActionSetUp(null);
+      setUp.reset();
       setStrainByAction({});
       setInvocation(null);
+      setCheckContext(NO_CHECK_CONTEXT);
     },
   });
 
@@ -400,6 +429,11 @@ export function ActionPanel({ sceneId }: Props) {
   // Action invocation flow
   // ------------------------------------------------------------------------
 
+  // How hard the initiator pushes (#1275), as every action from this panel sends it.
+  const effortField = {
+    effort_level: setUp.effortLevel !== DEFAULT_EFFORT ? setUp.effortLevel : undefined,
+  };
+
   function commitAction(
     action: PlayerAction,
     extras: {
@@ -409,6 +443,10 @@ export function ActionPanel({ sceneId }: Props) {
       technique_id?: number;
       /** Structured-ask payload (#2540) — boon dispatches only. */
       boon?: BoonAskPayload;
+      /** The thread pull picked in the action's Context (#5381). */
+      pull?: CastPullRequestBody;
+      /** What the action is for (#5381). */
+      aim?: string;
     } = {}
   ) {
     const key = stableId(action);
@@ -423,9 +461,12 @@ export function ActionPanel({ sceneId }: Props) {
         ? { target_persona_ids: extras.target_persona_ids }
         : {}),
       ...(extras.boon !== undefined ? { boon: extras.boon } : {}),
+      ...(extras.pull !== undefined ? { pull: extras.pull } : {}),
+      ...(extras.aim !== undefined ? { aim: extras.aim } : {}),
       strain_commitment: strain && strain > 0 ? strain : undefined,
-      effort_level: effortLevel !== DEFAULT_EFFORT ? effortLevel : undefined,
+      effort_level: effortField.effort_level,
       ...(invocation ? { invoke_being_id: invocation.beingId, invoke_line: invocation.line } : {}),
+      ...checkContextFields(checkContext),
     });
   }
 
@@ -491,7 +532,8 @@ export function ActionPanel({ sceneId }: Props) {
     performAction.mutate({
       action_key: pendingWarning.actionKey,
       technique_id: pendingWarning.techniqueId,
-      effort_level: effortLevel !== DEFAULT_EFFORT ? effortLevel : undefined,
+      effort_level: effortField.effort_level,
+      ...checkContextFields(checkContext),
     });
     setPendingWarning(null);
   }
@@ -526,11 +568,38 @@ export function ActionPanel({ sceneId }: Props) {
       setTargetingAction(null);
       return;
     }
-    commitAction(
-      targetingAction,
-      ids.length === 1 ? { target_persona_id: ids[0] } : { target_persona_ids: ids }
-    );
+    beginActionSetUp({ action: targetingAction, targetIds: ids });
     setTargetingAction(null);
+  }
+
+  // The target is known, so the action's Context can offer what depends on it (#5381).
+  // The target picker is a popover of its own, and a press in it closes this one.
+  function beginActionSetUp(next: ActionSetUp) {
+    setUp.reset();
+    performAction.reset();
+    setActionSetUp(next);
+    setOpen(true);
+  }
+
+  function handleSetUpCommit() {
+    if (!actionSetUp) return;
+    const { action, targetIds, boon } = actionSetUp;
+    const fields = setUp.requestFields({ withAim: takesAim(action) });
+    if ('error' in fields) return;
+    commitAction(action, {
+      ...(targetIds.length === 1
+        ? { target_persona_id: targetIds[0] }
+        : { target_persona_ids: targetIds }),
+      ...(boon !== undefined ? { boon } : {}),
+      ...(fields.pull !== undefined ? { pull: fields.pull } : {}),
+      ...(fields.aim !== undefined ? { aim: fields.aim } : {}),
+    });
+  }
+
+  function handleSetUpCancel() {
+    setActionSetUp(null);
+    setUp.reset();
+    performAction.reset();
   }
 
   function handleTargetCancel() {
@@ -539,8 +608,9 @@ export function ActionPanel({ sceneId }: Props) {
 
   function handleBoonConfirm(payload: BoonAskPayload) {
     if (!boonAskState) return;
-    commitAction(boonAskState.action, {
-      target_persona_id: boonAskState.targetId,
+    beginActionSetUp({
+      action: boonAskState.action,
+      targetIds: [boonAskState.targetId],
       boon: payload,
     });
     setBoonAskState(null);
@@ -625,6 +695,7 @@ export function ActionPanel({ sceneId }: Props) {
         ...resonanceSelection(chosenResonanceId),
         ...payload,
         ...soulfrayKwarg,
+        ...checkContextFields(checkContext),
       });
     } else {
       // SELF, SINGLE, AREA — pass the single target persona (or null for self/area/no-target).
@@ -635,6 +706,7 @@ export function ActionPanel({ sceneId }: Props) {
         ...resonanceSelection(chosenResonanceId),
         ...payload,
         ...soulfrayKwarg,
+        ...checkContextFields(checkContext),
       });
     }
   }
@@ -667,6 +739,19 @@ export function ActionPanel({ sceneId }: Props) {
   // Render
   // ------------------------------------------------------------------------
 
+  // Call on favor (#4333): applies to the next action's own check.
+  const favorRow = (
+    <div className="flex flex-wrap items-center gap-2" data-testid="action-panel-favor">
+      <CallOnFavor
+        value={invocation}
+        onChange={setInvocation}
+        entryId={activeEntry?.id ?? null}
+        disabled={performAction.isPending}
+        inline
+      />
+    </div>
+  );
+
   return (
     <div className="play-action-fab z-50">
       <Popover
@@ -691,37 +776,78 @@ export function ActionPanel({ sceneId }: Props) {
           <div className="space-y-4">
             <h3 className="text-sm font-semibold">Actions</h3>
 
-            {/* Effort level picker — controls how hard the initiator pushes (#1275) */}
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 text-xs text-muted-foreground">Effort:</span>
-              <Select value={effortLevel} onValueChange={setEffortLevel}>
-                <SelectTrigger className="h-7 text-xs" aria-label="Effort level">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {EFFORT_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value} className="text-xs">
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {/* A targeted action being set up (#5381): the action and its target are chosen,
+                and its Context holds the thread pull (which needs the target) with the
+                effort, the goal, the like or struggle and the reverie. It rolls from here. */}
+            {actionSetUp && (
+              <div
+                className="space-y-2 rounded border border-muted p-2"
+                data-testid="action-set-up"
+              >
+                <p className="text-xs font-medium">{actionSetUp.action.display_name}</p>
+                <p className="text-xs text-muted-foreground" data-testid="action-set-up-target">
+                  {actionSetUp.targetIds.length === 1 ? 'Target:' : 'Targets:'}{' '}
+                  {actionSetUp.targetIds
+                    .map((id) => candidates.find((c) => c.id === id)?.name ?? 'Persona')
+                    .join(', ')}
+                </p>
+                <CheckContext
+                  characterId={characterId}
+                  value={checkContext}
+                  onChange={setCheckContext}
+                  disabled={performAction.isPending}
+                  defaultOpen
+                >
+                  <ActionSetUpFields
+                    setUp={setUp}
+                    characterId={characterId}
+                    showAim={takesAim(actionSetUp.action)}
+                    disabled={performAction.isPending}
+                  />
+                </CheckContext>
+                {favorRow}
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    className="flex-1"
+                    disabled={performAction.isPending}
+                    onClick={handleSetUpCommit}
+                  >
+                    {actionSetUp.action.display_name}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={handleSetUpCancel}>
+                    Cancel
+                  </Button>
+                </div>
+                {performAction.isError && (
+                  <p className="text-xs text-destructive" role="alert">
+                    {extractErrorMessage(performAction.error)}
+                  </p>
+                )}
+              </div>
+            )}
 
-            {/* Call on favor (#4333): applies to the next action's own check. */}
-            <div className="flex flex-wrap items-center gap-2" data-testid="action-panel-favor">
-              <CallOnFavor
-                value={invocation}
-                onChange={setInvocation}
-                entryId={activeEntry?.id ?? null}
+            {/* The Context of the next action's roll (#5381): how hard the initiator pushes
+                (#1275), a goal, a like or a struggle, and a reverie. A targeted action shows
+                it again in its own card once the target is chosen, with the thread pull. */}
+            {!actionSetUp && (
+              <CheckContext
+                characterId={characterId}
+                value={checkContext}
+                onChange={setCheckContext}
                 disabled={performAction.isPending}
-                inline
-              />
-            </div>
+              >
+                <EffortField value={setUp.effortLevel} onChange={setUp.setEffortLevel} />
+              </CheckContext>
+            )}
 
-            {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
+            {!actionSetUp && favorRow}
 
-            {data && panelActions.length > 0 && (
+            {!actionSetUp && isLoading && (
+              <p className="text-sm text-muted-foreground">Loading...</p>
+            )}
+
+            {!actionSetUp && data && panelActions.length > 0 && (
               <div className="space-y-1.5">
                 {panelActions.map((action) => {
                   const actionKey = actionKeyFor(action);
@@ -836,7 +962,7 @@ export function ActionPanel({ sceneId }: Props) {
               </div>
             )}
 
-            {data && panelActions.length === 0 && (
+            {!actionSetUp && data && panelActions.length === 0 && (
               <p className="text-sm text-muted-foreground">No actions available.</p>
             )}
 
@@ -1119,48 +1245,58 @@ export function ActionPanel({ sceneId }: Props) {
                         );
                       })()}
 
-                      {/* Thread pulls — optional resonance surge on this cast */}
-                      {pull.pullsContext && characterId !== null && (
-                        <div className="border-t border-border/50 pt-2">
-                          <ThreadPullPicker
-                            characterSheetId={characterId}
-                            actionContext={pull.pullsContext}
-                            selectedPulls={pull.selectedPulls}
-                            onPullsChange={pull.handlePullsChange}
-                            showInapplicable={pull.showInapplicable}
-                            onToggleInapplicable={pull.setShowInapplicable}
-                            onAutoRevertNotice={pull.setPullNotice}
-                            balanceByResonanceId={pull.balanceByResonanceId}
-                            payers={pull.payerPicks}
-                            onPayerChange={pull.setPayer}
-                            onPayerResolve={pull.resolvePayer}
-                          />
-                          {pull.pullNotice && (
-                            <p className="mt-1 text-xs text-amber-400">{pull.pullNotice}</p>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Strain (#4736): the scene cast has no anima strain control, so
-                          the pull's resonance burn is its whole Strain area. */}
-                      {pull.pullTier !== null &&
-                        (pull.burnPreview?.available || pull.castPower) && (
-                          <div
-                            className="space-y-1 border-t border-border/50 pt-2"
-                            data-testid="cast-strain"
-                          >
-                            <span className="text-xs font-medium">Strain</span>
-                            <PullBurnInput
-                              preview={pull.burnPreview}
-                              safe={pull.safeAmount}
-                              power={pull.castPower}
-                              held={pull.heldResonances}
-                              points={pull.burnPoints}
-                              onChange={pull.setBurnPoint}
-                              tier={pull.pullTier}
+                      {/* The Context of the cast's roll (#5381). The thread pull, an optional
+                          resonance surge on this cast, sits in it with the goal, the like or
+                          struggle and the reverie. */}
+                      <CheckContext
+                        characterId={characterId}
+                        value={checkContext}
+                        onChange={setCheckContext}
+                        disabled={performCast.isPending}
+                        defaultOpen
+                      >
+                        {pull.pullsContext && characterId !== null && (
+                          <ContextField label="Thread">
+                            <ThreadPullPicker
+                              characterSheetId={characterId}
+                              actionContext={pull.pullsContext}
+                              selectedPulls={pull.selectedPulls}
+                              onPullsChange={pull.handlePullsChange}
+                              showInapplicable={pull.showInapplicable}
+                              onToggleInapplicable={pull.setShowInapplicable}
+                              onAutoRevertNotice={pull.setPullNotice}
+                              balanceByResonanceId={pull.balanceByResonanceId}
+                              payers={pull.payerPicks}
+                              onPayerChange={pull.setPayer}
+                              onPayerResolve={pull.resolvePayer}
                             />
-                          </div>
+                            {pull.pullNotice && (
+                              <p className="mt-1 text-xs text-amber-400">{pull.pullNotice}</p>
+                            )}
+                          </ContextField>
                         )}
+
+                        {/* Strain (#4736): the scene cast has no anima strain control, so
+                            the pull's resonance burn is its whole Strain area. */}
+                        {pull.pullTier !== null &&
+                          (pull.burnPreview?.available || pull.castPower) && (
+                            <div
+                              className="space-y-1 border-t border-border/50 pt-2"
+                              data-testid="cast-strain"
+                            >
+                              <span className="text-xs font-medium">Strain</span>
+                              <PullBurnInput
+                                preview={pull.burnPreview}
+                                safe={pull.safeAmount}
+                                power={pull.castPower}
+                                held={pull.heldResonances}
+                                points={pull.burnPoints}
+                                onChange={pull.setBurnPoint}
+                                tier={pull.pullTier}
+                              />
+                            </div>
+                          )}
+                      </CheckContext>
 
                       {selectedTechnique.cast_preview?.soulfray_warning && (
                         <SoulfrayAcceptGate

@@ -55,6 +55,12 @@ interface ConsentCardProps {
   techniqueName?: string | null;
   /** What an Anima ritual will do to your fatigue; blank when it does nothing (#5181). */
   ritualPartnerEffect?: string;
+  /**
+   * The server's sentence saying what the initiator is trying and what for (#5381):
+   * "Sharlotte is trying to seduce Ser Aldric into leaving with her." Shown when the
+   * initiator wrote an aim, where the difficulty is decided.
+   */
+  attemptLine?: string;
   strainCommitment: number;
   combatRiskLevel?: string | null;
   combatStakes?: StakesSummary[] | null;
@@ -77,6 +83,7 @@ function ConsentCard({
   actionName,
   techniqueName,
   ritualPartnerEffect,
+  attemptLine,
   strainCommitment,
   combatRiskLevel,
   combatStakes,
@@ -156,6 +163,11 @@ function ConsentCard({
               {techniqueName ? ` (${techniqueName})` : ''}
             </span>{' '}
             on your character.
+          </p>
+        )}
+        {attemptLine && (
+          <p className="mt-1 text-sm" data-testid="consent-attempt-line">
+            {attemptLine}
           </p>
         )}
         {boon && (
@@ -350,6 +362,7 @@ export function ConsentPrompt({ sceneId }: Props) {
             actionName={req.action_name}
             techniqueName={req.technique_name}
             ritualPartnerEffect={req.ritual_partner_effect}
+            attemptLine={req.aim ? req.attempt_line : undefined}
             strainCommitment={req.strain_commitment}
             combatRiskLevel={req.combat_risk_level}
             combatStakes={req.combat_stakes}

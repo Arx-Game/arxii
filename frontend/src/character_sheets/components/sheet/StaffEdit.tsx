@@ -81,9 +81,6 @@ const PROSE_FIELDS = new Set<string>([
   'concept',
   'real_concept',
   'quote',
-  'never_do',
-  'protect',
-  'fear',
   'obituary',
   'glimpse',
 ]);
@@ -319,8 +316,8 @@ function ProseHistory({
 
 /**
  * In edit mode, the fields the sheet never draws (the real concept, the obituary, the
- * exact measures, the social rank) and the ones it draws only when filled (the actor's
- * sheet answers, heritage, build, pronouns), so an unfinished sheet has a slot for
+ * exact measures, the social rank) and the ones it draws only when filled (heritage,
+ * build, pronouns), so an unfinished sheet has a slot for
  * each. The fields the sheet already draws are edited where they stand.
  */
 export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
@@ -338,39 +335,6 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
           kind="prose"
           label="Real concept"
           display={stored.prose.real_concept}
-        />
-      ),
-    },
-    {
-      label: 'They would never',
-      node: (
-        <StaffEditable
-          field="never_do"
-          kind="prose"
-          label="They would never"
-          display={stored.prose.never_do}
-        />
-      ),
-    },
-    {
-      label: 'Protects at all costs',
-      node: (
-        <StaffEditable
-          field="protect"
-          kind="prose"
-          label="Protects at all costs"
-          display={stored.prose.protect}
-        />
-      ),
-    },
-    {
-      label: 'Deathly afraid of',
-      node: (
-        <StaffEditable
-          field="fear"
-          kind="prose"
-          label="Deathly afraid of"
-          display={stored.prose.fear}
         />
       ),
     },

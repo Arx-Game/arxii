@@ -22,7 +22,7 @@ make them non-idempotent, so the spine is seeded through ``get_or_create``.
 from __future__ import annotations
 
 from world.seeds.modifier_values import seed_check_level_baselines, seed_check_scale_config
-from world.traits.constants import CANONICAL_OUTCOME_LEVELS
+from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
 from world.traits.models import (
     CheckOutcome,
     CheckRank,
@@ -71,8 +71,12 @@ _CRITICAL_FAILURE = "Critical Failure"
 # Initial sane defaults aligned with the integration-test setup. "Critical
 # Failure" is included so the magic cluster's backfire consequence pools (which
 # fetch a CheckOutcome named "Critical Failure") resolve against the canonical
-# spine rather than seeding their own outcome rows.
-_OUTCOMES: tuple[tuple[str, int], ...] = tuple(CANONICAL_OUTCOME_LEVELS.items())
+# spine rather than seeding their own outcome rows. The two tiers above Critical Success
+# (#5381) are seeded as rows and sit on no chart below: a reverie's lift reaches them.
+_OUTCOMES: tuple[tuple[str, int], ...] = (
+    *CANONICAL_OUTCOME_LEVELS.items(),
+    *LIFTED_OUTCOME_LEVELS.items(),
+)
 
 # --- Result charts: rank_difference -> ordered (outcome_name, min_roll, max_roll) ---
 # rank_difference is roller_rank MINUS target_rank, so POSITIVE means the roller is

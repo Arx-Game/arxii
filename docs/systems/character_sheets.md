@@ -10,16 +10,20 @@ CharacterSheet is the single anchor for all character-related data.
 
 `CharacterSheet` is OneToOne to ObjectDB (`primary_key=True` — shares pk), holding demographics/appearance fields. Every playable character has one.
 
-The **narrative bio** (concept, real_concept, quote, the three Actor's Sheet answers `never_do`/`protect`/`fear` (#3621), background, obituary) *and* the **lineage FKs** (family, heritage, tarot_card, tarot_reversed, origin_realm) were sliced out into a separate **`Profile`** model (#1270, slices 1 + 3) so a cover identity can present its own fabricated bio *and* lineage. The sheet owns one `true_profile` (its real bio + lineage), and the PRIMARY persona points at it. `CharacterSheet` keeps read/write forwarding properties (`sheet.concept` → `true_profile.concept`, `sheet.family` → `true_profile.family`, with a `save()` cascade), so existing reads/writes — and all *mechanical* lineage reads — are unchanged; they always resolve to the real `true_profile`. **Cover display is wired** (slices 2 + 3): the profile serializer reads concept/quote/story **and lineage** from the *presented* persona's profile (`_presented_bio_profile`) — the real `true_profile` when revealed, a cover persona's own authored profile when presenting one, else blank/none (never the real bio or lineage for a non-revealed face). The real `fullname` and progression `path` stay reveal-gated (not part of the guise). The cover *authoring* form (letting a player fill in a cover persona's fabricated profile) is the remaining player-facing follow-up. `Profile.beginnings` is a further M2M, to `character_creation.Beginnings` through **`ProfileBeginnings`** (`source`, `note`, `gained_at`, #3775, ADR-0303): every origin the character holds, not just the one from character creation, so a Sleeper's recovered homeland or a reincarnation's remembered life adds a row instead of overwriting the first. `CharacterSheet.beginnings` forwards to `true_profile.beginnings.all()` and is read-only; rows are only ever added through `ProfileBeginnings` so each carries its own `source`.
+The **narrative bio** (concept, real_concept, quote, background, obituary) *and* the **lineage FKs** (family, heritage, tarot_card, tarot_reversed, origin_realm) were sliced out into a separate **`Profile`** model (#1270, slices 1 + 3) so a cover identity can present its own fabricated bio *and* lineage. The sheet owns one `true_profile` (its real bio + lineage), and the PRIMARY persona points at it. `CharacterSheet` keeps read/write forwarding properties (`sheet.concept` → `true_profile.concept`, `sheet.family` → `true_profile.family`, with a `save()` cascade), so existing reads/writes — and all *mechanical* lineage reads — are unchanged; they always resolve to the real `true_profile`. **Cover display is wired** (slices 2 + 3): the profile serializer reads concept/quote/story **and lineage** from the *presented* persona's profile (`_presented_bio_profile`) — the real `true_profile` when revealed, a cover persona's own authored profile when presenting one, else blank/none (never the real bio or lineage for a non-revealed face). The real `fullname` and progression `path` stay reveal-gated (not part of the guise). The cover *authoring* form (letting a player fill in a cover persona's fabricated profile) is the remaining player-facing follow-up. `Profile.beginnings` is a further M2M, to `character_creation.Beginnings` through **`ProfileBeginnings`** (`source`, `note`, `gained_at`, #3775, ADR-0303): every origin the character holds, not just the one from character creation, so a Sleeper's recovered homeland or a reincarnation's remembered life adds a row instead of overwriting the first. `CharacterSheet.beginnings` forwards to `true_profile.beginnings.all()` and is read-only; rows are only ever added through `ProfileBeginnings` so each carries its own `source`.
 
 ## Privacy Tiers (#1271)
 
 Each mechanical sheet section carries a player-controlled visibility tier
 (`SheetVisibility`: `SELF` / `FRIENDS` / `PUBLIC`) — `stats_visibility`, `skills_visibility`,
 `magic_visibility` on `CharacterSheet` (and `standing_visibility`, #3906), defaulting to
-`SELF` (the #1109 "private by default" behaviour). Goals carry no tier since #4106: they are
-the owner's and staff's, and showing a private part of a sheet to a chosen reader is a
-per-viewer grant still to be designed, not a tier. The resolver asks
+`SELF` (the #1109 "private by default" behaviour). Goals, likes and struggles carry no tier:
+each entry says who can see it (#5381, which replaced #4106's "never public"). The owner and
+staff read every one in `goals` and `quirks`; anyone else reads `known_for`, the active well
+known entries and the rumors the character they are on has learned
+(`world.secrets.entry_visibility.entries_shown_to_others`, see [quirks.md](quirks.md)), and
+never under a mask or a hidden alt. Showing a private entry to a chosen reader is a
+per-viewer grant still to be designed (#4113), not a tier. The resolver asks
 `CharacterSheet.visibility_field_names()` which tiers exist rather than listing them —
 #3923: #3906 added a fifth tier while `_viewer_access_level` kept its own hand-written
 four, so on a default sheet it short-circuited to the PUBLIC rank without reading the
@@ -74,10 +78,25 @@ caption says who may read it (ApostateCD, 2026-10-03). The origin rows are read 
 
 **Gating is render-or-vanish.** A block a viewer may not read is absent, and the page
 keeps its shape for a stranger, a friend and the owner alike — no empty-state cards. The
-goals band is the owner's and staff's (#4106) and the abilities band is gated by the
+abilities band is gated by the
 `stats_visibility` / `skills_visibility` tiers, which the serializer already enforces by
 emptying those sections; the frontend renders what it is handed and never re-implements a
-tier. A viewer who gets neither band is offered a rumor about the character in their
+tier.
+
+**Likes, struggles and goals (#5381)** follow the same rule, by entry and not by tier. The
+payload's `goals` and `quirks` are the owner's and staff's full lists and `known_for` is
+what anyone else may read. Another player's page draws `known_for` as one "Known for" list
+on the public sheet, under the three columns, with no control. The owner's and staff's
+entries are on the private sheet, above the beats: the character's own player has three
+working sections there (each entry's visibility, its record of uses with a note under
+each, its journal, and the changes the server allows), and staff and the waiting sheet
+read the same sections with no control. The components are
+`frontend/src/quirks/components/sheet/` (`OwnEntries`, `EntryDetail`, `KnownFor` with
+`ReadOnlyEntries`); `SheetPanel` only chooses which to mount, by whether the viewer plays
+the character and what the payload carried. The page decides nothing about who may read an
+entry. The guidelines band (`GuidelinesBand`, titled "Guidelines") no longer lists goals:
+it holds the enemy's public line and the Introductions, and shows when either is there.
+Detail: `docs/systems/quirks.md`, "The sheet". A viewer who gets neither band is offered a rumor about the character in their
 place. Condition on Physical reads as sentences for the owner and staff, and as one
 observational line for everyone else.
 
@@ -274,8 +293,7 @@ graph's unions (#4232), and staff record a marriage on the Kinsperson admin page
 section. An empty field keeps a slot. A save calls
 `PATCH /api/character-sheets/{id}/staff-edit/` and the answer replaces the sheet cache.
 
-- **Every prose field is versioned.** `ProfileTextField` covers background, the three
-  Actor's Sheet answers, concept, real concept, quote, obituary, the physical
+- **Every prose field is versioned.** `ProfileTextField` covers background, concept, real concept, quote, obituary, the physical
   description and the Glimpse (#4224, stored on the aura). The description lives on `CharacterSheet.additional_desc` but its versions
   hang off the true profile, so one timeline covers the character; `set_physical_description`
   writes through `update_profile_text`. Blanking a field saves an empty version.
@@ -562,7 +580,7 @@ Appearance traits are NOT here: the legacy `Characteristic`/`CharacteristicValue
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `CharacterSheet` | Primary character demographics, identity, and source-of-truth anchor | `character` (OneToOne to ObjectDB, primary_key), **age axes (#2756, ADR-0172)**: `matured_years` (the maturation meter), `withered_years` (curse overlay), `aging_paused`, `ic_birth_year` (nullable; chronological derives vs `get_ic_now()`), `birthday_month`/`birthday_day` (celebrated date; Sleeper waking day) + derived `biological_age`/`apparent_age`/`chronological_age` properties (the old `age`/`real_age`/`birthday` columns are retired), `gender`, `pronouns`, pronoun fields, `species`, `social_rank`, `additional_desc`, `true_profile` (OneToOne → Profile). (`marital_status` was dropped in #4232; the status derives from the kinship graph's unions.) Narrative bio (`concept`/`quote`/`background`/…) **and lineage** (`family`/`heritage`/`tarot_card`/`tarot_reversed`/`origin_realm`) are read/written through forwarding properties → `true_profile` (#1270). |
-| `Profile` | The narrative bio + lineage a persona presents (#1270) | `concept`, `real_concept`, `quote`, `never_do`, `protect`, `fear` (the Actor's Sheet, #3621), `background`, `obituary`, `family` (FK roster.Family), `heritage` (FK), `tarot_card` (FK), `tarot_reversed`, `origin_realm` (FK realms.Realm), `beginnings` (M2M to `character_creation.Beginnings` through `ProfileBeginnings`, #3775). Referenced by `CharacterSheet.true_profile` and `Persona.profile`. `owning_sheet_or_none` is the reverse of `CharacterSheet.true_profile`, None for a cover profile no sheet owns as its real bio. |
+| `Profile` | The narrative bio + lineage a persona presents (#1270) | `concept`, `real_concept`, `quote`, `background`, `obituary`, `family` (FK roster.Family), `heritage` (FK), `tarot_card` (FK), `tarot_reversed`, `origin_realm` (FK realms.Realm), `beginnings` (M2M to `character_creation.Beginnings` through `ProfileBeginnings`, #3775). Referenced by `CharacterSheet.true_profile` and `Persona.profile`. `owning_sheet_or_none` is the reverse of `CharacterSheet.true_profile`, None for a cover profile no sheet owns as its real bio. |
 | `ProfileBeginnings` | One origin a Profile holds, and why (#3775, ADR-0303) | `profile` (FK), `beginnings` (FK `character_creation.Beginnings`), `source` (`ProfileBeginningsSource`: `character_creation` / `recovered_memory` / `past_life`), `note`, `gained_at` (auto). Unique per `(profile, beginnings)`; a partial unique constraint allows only one `character_creation` row per profile. The set only grows - deleting a row revokes nothing. |
 
 ---

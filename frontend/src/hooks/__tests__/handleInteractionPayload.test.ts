@@ -191,6 +191,61 @@ describe('handleInteractionPayload', () => {
     expect(refreshRowMock).not.toHaveBeenCalled();
   });
 
+  // #5381: the live frame carries no tag and no reverie mark, so the row of a roll is read
+  // again for the people the server tells more than the room.
+  describe('a live row that carries a roll (#5381)', () => {
+    const rolledBy = (personaId: number) =>
+      [
+        { outcome_id: 1, roller_persona_id: personaId, roller_name: 'Someone' },
+      ] as unknown as InteractionWsPayload['check_lines'];
+
+    it("reads the row again for the roller's own session", () => {
+      // Bob's acting persona is 22; the result row was written by the Narrator.
+      getStateMock.mockReturnValue({ game: { active: 'Bob' }, auth: { account: null } });
+      handleInteractionPayload(
+        'Bob',
+        makeWhisperPayload({ id: 601, mode: 'outcome', check_lines: rolledBy(22) }),
+        dispatch,
+        navigate
+      );
+      expect(refreshRowMock).toHaveBeenCalledWith(expect.anything(), {
+        interactionId: 601,
+        sceneId: 9,
+      });
+    });
+
+    it("asks nothing more for another player's roll", () => {
+      getStateMock.mockReturnValue({
+        game: { active: 'Bob' },
+        auth: { account: { is_staff: false } },
+      });
+      handleInteractionPayload(
+        'Bob',
+        makeWhisperPayload({ id: 602, mode: 'outcome', check_lines: rolledBy(11) }),
+        dispatch,
+        navigate
+      );
+      expect(refreshRowMock).not.toHaveBeenCalled();
+    });
+
+    it('reads any roll again for a staff account', () => {
+      getStateMock.mockReturnValue({
+        game: { active: 'Bob' },
+        auth: { account: { is_staff: true } },
+      });
+      handleInteractionPayload(
+        'Bob',
+        makeWhisperPayload({ id: 603, mode: 'outcome', check_lines: rolledBy(11) }),
+        dispatch,
+        navigate
+      );
+      expect(refreshRowMock).toHaveBeenCalledWith(expect.anything(), {
+        interactionId: 603,
+        sceneId: 9,
+      });
+    });
+  });
+
   it('fires a toast for a whisper delivered to a background session', () => {
     const payload = makeWhisperPayload({ id: 491 });
     handleInteractionPayload('Bob', payload, dispatch, navigate);

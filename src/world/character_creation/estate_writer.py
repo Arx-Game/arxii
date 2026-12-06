@@ -222,7 +222,9 @@ def set_organization_reputation(
 
     Written as one delta through ``bump_organization_reputation``, so the clamp and the
     open-beat re-evaluation (#3570) are the ones every other reputation write runs.
-    Replaces, for staff, CG's questionnaire seed, which needs draft answers.
+    Replaces, for staff, CG's questionnaire seed, which needs draft answers. Staff name the
+    value itself, so no card's gain or loss lever scales the change (#5381), as with the
+    admin's own reputation edit.
     """
     from world.societies.constants import OrganizationReputationCause  # noqa: PLC0415
     from world.societies.models import (  # noqa: PLC0415
@@ -242,6 +244,10 @@ def set_organization_reputation(
         .first()
     ) or 0
     bump_organization_reputation(
-        persona, organization, value - current, cause=OrganizationReputationCause.STAFF_ADJUSTMENT
+        persona,
+        organization,
+        value - current,
+        cause=OrganizationReputationCause.STAFF_ADJUSTMENT,
+        scale_gain=False,
     )
     return value

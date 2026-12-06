@@ -24,6 +24,7 @@ from world.checks.modifier_values import (
     load_value_table,
 )
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
+from world.checks.outcome_tiers import lifted_outcome
 from world.checks.scale_config import CheckScaleConfig
 from world.checks.slide import CheckRoll, CheckStanding, resolve_standing
 from world.checks.types import (
@@ -86,6 +87,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
     breakdown: "ModifierBreakdown | None" = None,
+    outcome_lift: int = 0,
 ) -> CheckResult:
     """
     Main check resolution function.
@@ -101,6 +103,8 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     6. Roll 1-100, plus a fraction inside the face
     7. Apply rollmod: effective = max(1, min(100, roll + rollmod))
     8. Look up the outcome on the slid chart at the effective roll's position
+    8b. Apply outcome guarantees (``_apply_outcome_guarantees``), then the lift
+       (``outcome_lift``, #5381): the result moves up that many tiers
     9. Award check-based development points (#3039) via ``_award_check_development`` —
        the sole chokepoint for ``world.progression.services.skill_development
        .award_check_development``. Covers both the rolled path and the test-rig
@@ -154,6 +158,17 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             onto the returned ``CheckResult.breakdown`` on the rolled and the forced-outcome
             path and is read by nothing in the roll itself. ``None`` (the default) leaves
             ``CheckResult.breakdown`` ``None``.
+        outcome_lift: (#5381 ruling 36) how many tiers the result is lifted after it lands
+            and after the outcome guarantees: 1 when the roller spent a reverie on this
+            roll. The result moves to the next ``CheckOutcome`` above it by
+            ``success_level``, once per tier of lift, and stops at the top tier
+            (``world.checks.outcome_tiers.lifted_outcome``); it reads the whole tier table,
+            so a lift can leave the roll's chart. It applies on the rolled and the
+            forced-outcome path alike, and everything after it (development, the Legend
+            contribution, the returned ``CheckResult``) sees the lifted outcome. ``0`` (the
+            default) and anything below it lift nothing and run no query, byte-identical
+            to before. The caller decides whether a lift is owed and takes its cost; this
+            function only moves the result.
     """
     # Test-rig seam (NOT a production code path).
     from world.checks.test_helpers import _consume_forced_outcome, _record_capture  # noqa: PLC0415
@@ -181,6 +196,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             level_override=level_override,
             stat_override=stat_override,
             extra_traits=extra_traits,
+            outcome_lift=outcome_lift,
         )
         result.breakdown = breakdown
         _award_check_development(character, check_type, effort_level, extra_traits=extra_traits)
@@ -215,6 +231,7 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     outcome = _apply_outcome_guarantees(
         character, outcome, check_breakdown.chart, situation_ctx, check_type
     )
+    outcome = lifted_outcome(outcome, outcome_lift)
 
     result = _check_result(check_type, outcome, check_breakdown, effective_roll=effective_roll)
     result.breakdown = breakdown
@@ -336,6 +353,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
     skip_fashion: bool = False,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    outcome_lift: int = 0,
 ) -> CheckResult:
     """Run a check with all character modifiers gathered automatically.
 
@@ -373,6 +391,8 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
         extra_traits: (#4450) call-time skill terms; see :func:`perform_check`. Also
             forwarded to ``collect_check_modifiers`` so capability rows see the term
             traits as involved.
+        outcome_lift: (#5381) tiers the result is lifted after it lands; see
+            :func:`perform_check`. Passed straight through; 0 lifts nothing.
 
     Returns:
         CheckResult from perform_check.
@@ -393,6 +413,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
             stat_override=stat_override,
             extra_traits=extra_traits,
             breakdown=sheetless,
+            outcome_lift=outcome_lift,
         )
     breakdown = collect_check_modifiers(
         sheet,
@@ -415,6 +436,7 @@ def perform_check_with_modifiers(  # noqa: PLR0913 - mirrors perform_check signa
         stat_override=stat_override,
         extra_traits=extra_traits,
         breakdown=breakdown,
+        outcome_lift=outcome_lift,
     )
     # Lazy import: world.conditions.services imports this module at load time.
     from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
@@ -436,6 +458,7 @@ def _build_forced_check_result(  # noqa: PLR0913 - mirrors perform_check signatu
     level_override: int | None = None,
     stat_override: str | int | None = None,
     extra_traits: "Sequence[ExtraTraitTerm]" = (),
+    outcome_lift: int = 0,
 ) -> CheckResult:
     """Build a synthetic CheckResult for the test-rig forced-outcome path.
 
@@ -446,7 +469,9 @@ def _build_forced_check_result(  # noqa: PLR0913 - mirrors perform_check signatu
     Outcome guarantees (#2536 slice 2, ``_apply_outcome_guarantees``) apply to
     forced outcomes too — the deterministic way tests exercise TIER_FLOOR /
     BOTCH_IMMUNITY (e.g. a forced botch through a botch-immune character's
-    check comes out a plain failure), not just the real dice-roll path.
+    check comes out a plain failure), not just the real dice-roll path. The lift
+    (``outcome_lift``, #5381) applies after them here as it does on a rolled check, so a
+    test forces a tier and reads the tier a reverie lifts it to.
     """
     breakdown = _compute_check_breakdown(
         character,
@@ -464,6 +489,7 @@ def _build_forced_check_result(  # noqa: PLR0913 - mirrors perform_check signatu
     outcome = _apply_outcome_guarantees(
         character, forced_outcome, breakdown.chart, situation_ctx, check_type
     )
+    outcome = lifted_outcome(outcome, outcome_lift)
     return _check_result(check_type, outcome, breakdown)
 
 
@@ -481,6 +507,8 @@ class _CheckBreakdown(NamedTuple):
     rank_difference: int
     chart: "ResultChart | None"
     standing: CheckStanding
+    #: Whole ranks a card added to the roller's rank (#5381); ``standing`` already has them.
+    rank_shift: int = 0
 
 
 # A level's width is the step to the next row, so a lane needs two rows to have one.
@@ -704,7 +732,8 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
         + fatigue_penalty
     )
 
-    standing = resolve_standing(total_points, target_difficulty)
+    rank_shift = social_rank_shift(character, check_type)
+    standing = resolve_standing(total_points, target_difficulty, roller_rank_shift=rank_shift)
 
     return _CheckBreakdown(
         trait_points=trait_points,
@@ -718,7 +747,37 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
         rank_difference=standing.chart_difference,
         chart=standing.chart,
         standing=standing,
+        rank_shift=rank_shift,
     )
+
+
+def social_rank_shift(character: "ObjectDB", check_type: "CheckType") -> int:
+    """Whole ranks a card adds to the ROLLER's rank on a social check (#5381 call 102).
+
+    The one reader of the lever ``check_rank`` / ``social`` (Insufferably Smug is +1: the
+    character "makes every social check one rank higher", and "the rank is raised before
+    it is compared with the difficulty"). A check is social when its category says so
+    (``CheckCategory.is_social``), never by the category's name. 0, with no query, for
+    any other check, for a roller with no sheet, and for a mocked check type (combat
+    resolver tests pass a MagicMock, as ``_niche_botch_immune`` notes). On a social check
+    it costs one query to find the target, and nothing more while staff have not
+    authored it.
+    """
+    from django.db.models import Model as _DjangoModel  # noqa: PLC0415
+
+    if not isinstance(check_type, _DjangoModel) or not check_type.category.is_social:
+        return 0
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.mechanics.constants import (  # noqa: PLC0415
+        CHECK_RANK_CATEGORY_NAME,
+        CHECK_RANK_SOCIAL_TARGET_NAME,
+    )
+    from world.mechanics.levers import lever_total  # noqa: PLC0415
+
+    sheet = _sheet_or_none(character)
+    if not isinstance(sheet, CharacterSheet):
+        return 0
+    return lever_total(sheet, CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME)
 
 
 def _situational_perk_check_bonus(
@@ -2462,7 +2521,9 @@ def modifier_target_contributions(
       rewards, form profiles, unsized distinctions) keep their flat values. Rows
       immunity blocks are left out.
     * EQUIPMENT, crafted: one per worn piece (#1567, #4628), so several pieces taper
-      against each other.
+      against each other. On an allure or majesty target, what a card's gear percent
+      adds to their sum (#5381, ``gear_percent_bonus``) is one more, under its lever's
+      own words, so a roll counts the same gear the sheet shows.
     * EQUIPMENT, walk: facet, covenant-role, covenant-level, mantle and motif passive
       bonuses (Spec D section 5.5) as one contribution. The vow terms (covenant role,
       covenant level, vow stat scaling) ride as the untapered ``vow_part`` (#4628).
@@ -2475,8 +2536,11 @@ def modifier_target_contributions(
     """
     # Mechanics' get_modifier_breakdown / ModifierBreakdown are distinct from
     # this module's checks ModifierBreakdown, so the import is aliased.
+    from world.mechanics.constants import GEAR_PERCENT_CATEGORY_NAME  # noqa: PLC0415
+    from world.mechanics.levers import lever_words  # noqa: PLC0415
     from world.mechanics.services import (  # noqa: PLC0415
         equipment_walk_parts,
+        gear_percent_bonus,
         get_modifier_breakdown as get_character_modifier_breakdown,
     )
 
@@ -2509,6 +2573,17 @@ def modifier_target_contributions(
             )
             for piece, value in crafted_pieces
         )
+        gear_bonus = gear_percent_bonus(
+            character_sheet, target, sum(value for _piece, value in crafted_pieces)
+        )
+        if gear_bonus:
+            contributions.append(
+                ModifierContribution(
+                    source_kind=ModifierSourceKind.EQUIPMENT,
+                    source_label=lever_words(GEAR_PERCENT_CATEGORY_NAME, target.name.lower()),
+                    value=gear_bonus,
+                )
+            )
 
     walk = equipment_walk_parts(character_sheet, target)
     if walk.total:

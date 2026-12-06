@@ -32,6 +32,7 @@ from django.utils import timezone
 
 from actions.types import WeightedConsequence
 from world.checks.display import describe_check
+from world.checks.outcome_tiers import nearest_tier_row
 from world.checks.types import ModifierBreakdown
 from world.missions.constants import (
     GROUP_VOTE_TIMEOUT_SECONDS,
@@ -84,6 +85,7 @@ if TYPE_CHECKING:
         MissionParticipant,
         MissionRunTale,
     )
+    from world.quirks.types import CheckContext
     from world.traits.models import CheckOutcome
 
 
@@ -531,15 +533,19 @@ def _invocation_request(
         raise BeatActionError(exc.user_message) from exc
 
 
-def resolve_beat_option(
+def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what rides the roll
     instance: MissionInstance,
     character: ObjectDB,
     *,
     option_id: int,
     approach_id: int | None = None,
     invoke: InvocationChoice | None = None,
+    check_context: CheckContext | None = None,
 ) -> ResolvedBeat:
     """Resolve the chosen option for ``character``; deliver both narratives.
+
+    ``check_context`` (#5381): the goal and the like or struggle the character says the
+    option's roll is about, and a reverie to spend on it; passed to ``resolve_option``.
 
     ``invoke`` (#4333): call on that being's favor before the option's check.
     The invocation rolls first; its bonus is added to the option's roll and
@@ -585,6 +591,7 @@ def resolve_beat_option(
         chosen_approach=presented.approach,
         invocation=invocation,
         roll_report=report,
+        check_context=check_context,
     )
 
     # #2048: engagement-armed stakes — arm on the first player action, not
@@ -665,10 +672,11 @@ def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, templat
 
     outcome_name = deed.outcome.name if deed.outcome_id else None
     if outcome_name is not None:
-        route = MissionOptionRoute.objects.filter(
-            option=presented.option,
-            outcome_tier__name=outcome_name,
-        ).first()
+        # The route the deed took: its tier's own, or for a tier above Critical Success
+        # with none, the nearest lower success tier's (#5381), as the resolution read it.
+        route = nearest_tier_row(
+            MissionOptionRoute.objects.filter(option=presented.option), deed.outcome
+        )
         if route is not None and route.outcome_text:
             return route.outcome_text
     outcome_clause = f" The outcome: {outcome_name}." if outcome_name else ""

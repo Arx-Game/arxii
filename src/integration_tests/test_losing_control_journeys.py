@@ -146,7 +146,9 @@ def _berserk_of(character):
 
 # The read loads: the session; the encounter, the fighters' active conditions and their
 # personas; the two singleton config rows this database lacks (vitals, and Audere twice); the
-# awareness capability; the fatigue level-bonus baselines; the movement applications and the
+# awareness capability; the fatigue level-bonus baselines; the fatigue capacity lever targets
+# a card may change (#5381: one read, whatever the number of options); the movement
+# applications and the
 # step ward for the viewer's dodge plan (#5066); the compulsion, its forbidden rows, the
 # technique it would swing and the struggle bands (#5347); what the viewer brings to the
 # resist roll (the player's roll modifier, worn item modifiers, the fighting seat and the
@@ -155,7 +157,7 @@ def _berserk_of(character):
 # actions and protections; and the viewer's own declared set-off for the round (#4154). The
 # check ladder, the modifier tables and each check type's, chart's, condition's and sheet's
 # own rows are served from memory.
-COMPELLED_READ_QUERIES = 33
+COMPELLED_READ_QUERIES = 34
 
 
 def rolled(check: str, who: str, outcome: str) -> str:
@@ -1794,7 +1796,7 @@ class TomasTalksTheBeastDown(_ATalkedDownBeast):
         RestoreToSenseActionTemplateFactory(check_type=CheckTypeFactory(name="Willpower"))
 
     def talk_her_down(self) -> None:
-        self.telnet(self.tomas, "restore_sense Mira")
+        self.telnet(self.tomas, "calm Mira")
         with patch("world.checks.services.random.randint", return_value=95):
             self.telnet(self.mira, "accept")
         self.assertFalse(has_condition(self.mira, self.berserk))

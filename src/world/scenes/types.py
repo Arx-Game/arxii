@@ -97,6 +97,22 @@ class PendingPickPayload(TypedDict):
     can_answer: bool
 
 
+class PendingActionPayload(TypedDict):
+    """An action an interaction's writer is trying on someone, waiting for the target's
+    answer (#5381).
+
+    The action's name and the target as this viewer knows them, and ``line``, the sentence
+    a reader is shown ("<Actor> is trying to <act> <target>[ <aim>]."), which the server
+    composes and no client rebuilds. Nothing else of the request is here: no difficulty
+    and nothing of its check context. Built by
+    ``world.scenes.pending_actions.pending_actions_payload``.
+    """
+
+    action_name: str
+    target_name: str
+    line: str
+
+
 class FeedFieldsPayload(TypedDict):
     """The room-wide REST feed fields a live frame carries (#4508).
 
@@ -120,6 +136,9 @@ class FeedFieldsPayload(TypedDict):
     check_lines: list[dict[str, Any]]
     act_marks: list[ActMarkPayload]
     pending_picks: list[PendingPickPayload]
+    # Always empty on a frame: the target is named per viewer, so each page reads the
+    # pose again when a request is made or answered (#5381).
+    pending_actions: list[PendingActionPayload]
 
 
 class InteractionPayload(FeedFieldsPayload):

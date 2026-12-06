@@ -745,6 +745,18 @@
   border: 1px solid color-mix(in oklab, hsl(var(--border)) 60%, var(--plate-ground));
   background: color-mix(in oklab, hsl(var(--card)) 88%, var(--plate-ground));
 }
+/* In the light theme a quiet door's muted grey is about 3.6:1 on this ground, under the
+   4.5:1 a small word needs. Half way toward the body ink is about 6:1 to 8.6:1 on the
+   four inks in the default and the arx realm. The dark theme's muted grey already reads
+   there and keeps its own colour. The hover and focus colour is restated because these
+   rules outweigh the door's own. */
+:root:not(.dark) .refsheet-private .refsheet-quiet-door {
+  color: color-mix(in oklab, hsl(var(--muted-foreground)) 50%, hsl(var(--foreground)));
+}
+:root:not(.dark) .refsheet-private .refsheet-quiet-door:hover,
+:root:not(.dark) .refsheet-private .refsheet-quiet-door:focus-visible {
+  color: hsl(var(--accent));
+}
 
 /* ---------- folding bands ---------- */
 
@@ -1279,4 +1291,278 @@
 .refsheet-stream {
   width: 100%;
   max-width: 48rem;
+}
+
+/* ---------- likes, struggles and goals (#5381) ---------- */
+
+/* Three sections side by side where there is room, one under another where there is not.
+   Each is a column of entries, so a long record reads at a column's measure. */
+.refsheet-personal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+  align-items: start;
+}
+.refsheet-personal-section,
+.refsheet-known-for {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+/* History under the active goals: set off from the door above it. */
+.refsheet-personal-section > .refsheet-subheading {
+  margin-top: 0.9rem;
+}
+/* Another player's list is one column at a reading measure, not the width of the leaf. */
+.refsheet-known-for {
+  max-width: 44rem;
+}
+.refsheet-personal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--sheet-hair);
+}
+/* One entry: the name with what stands beside it, then the words. Hairline above, as
+   the sheet's index rows have. */
+.refsheet-personal-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--sheet-hair);
+}
+.refsheet-personal-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+}
+.refsheet-personal-name {
+  font-family: inherit;
+  font-size: 1.15rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: hsl(var(--foreground));
+  overflow-wrap: anywhere;
+}
+/* On the owner's sheet the name is the door that opens the entry. */
+button.refsheet-personal-name {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+button.refsheet-personal-name:hover {
+  color: hsl(var(--primary));
+}
+button.refsheet-personal-name[aria-expanded='true'] {
+  color: hsl(var(--primary));
+}
+.refsheet-personal-text {
+  color: hsl(var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+/* How an entry is known, beside its name on another player's list. */
+.refsheet-personal-sub {
+  font-family: var(--sheet-sans);
+  font-size: 0.8rem;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+.refsheet-personal-points {
+  font-size: 0.9375rem;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+/* A hidden entry, folded to its name: quieter, in the italic the sheet keeps for what is
+   not said. */
+.refsheet-personal-hidden .refsheet-personal-name,
+.refsheet-personal-hidden .refsheet-personal-text,
+.refsheet-unwritten {
+  color: hsl(var(--muted-foreground));
+  font-style: italic;
+}
+
+/* What an open entry holds: its record, what may be done with it, its journal. */
+.refsheet-entry-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.3rem;
+}
+.refsheet-entry-detail > .refsheet-subheading {
+  margin-top: 0.6rem;
+}
+/* The record of uses, and the journal: the day in the instrument voice, what it was
+   beside it, and the player's words under that. */
+.refsheet-uses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.refsheet-uses > li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.2rem 0.9rem;
+  padding: 0.55rem 0;
+  border-top: 1px dotted hsl(var(--border));
+}
+.refsheet-uses-when,
+.refsheet-uses-what {
+  font-family: var(--sheet-sans);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--muted-foreground));
+}
+.refsheet-uses-when {
+  font-variant-numeric: tabular-nums;
+}
+.refsheet-uses-what {
+  overflow-wrap: anywhere;
+}
+.refsheet-uses-note,
+.refsheet-uses-door {
+  grid-column: 2;
+  min-width: 0;
+}
+.refsheet-uses-note {
+  overflow-wrap: anywhere;
+}
+
+/* A form written in place: fields on the hairline, named by their placeholders. */
+.refsheet-entry-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.refsheet-entry-form textarea.refsheet-input {
+  resize: vertical;
+}
+.refsheet-entry-form .refsheet-input::placeholder {
+  font-style: italic;
+  color: hsl(var(--muted-foreground));
+  opacity: 1;
+}
+.refsheet-entry-points {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-family: var(--sheet-caps);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+}
+.refsheet-entry-points input {
+  width: 5rem;
+  font-size: 1rem;
+}
+/* "Delete?" with its two answers, where the door stood. */
+.refsheet-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-family: var(--sheet-caps);
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  color: hsl(var(--destructive));
+}
+.refsheet-quiet-door:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* Who can see an entry: the control Final Touches draws (`EntryVisibilityControls`), in
+   the sheet's own inks. cg.css styles it under `.interview`, which the sheet is not in,
+   so these rules are the ones that reach it here. Private and Public are one joined
+   control with the pressed word filled; then the one choice each opens. */
+.refsheet-entry-vis {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.refsheet .entry-vis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+}
+.refsheet .entry-vis .choice-row {
+  display: inline-flex;
+  border: 1px solid hsl(var(--border));
+  font-family: var(--sheet-sans);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.refsheet .entry-vis .choice-row button {
+  background: transparent;
+  border: 0;
+  padding: 0.3rem 0.7rem;
+  color: hsl(var(--muted-foreground));
+  font: inherit;
+  cursor: pointer;
+}
+.refsheet .entry-vis .choice-row button + button {
+  border-left: 1px solid hsl(var(--border));
+}
+.refsheet .entry-vis .choice-row button[aria-pressed='true'] {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.refsheet .entry-vis select {
+  max-width: 100%;
+  font-family: var(--sheet-sans);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: hsl(var(--foreground));
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  padding: 0.3rem 0.5rem;
+  cursor: pointer;
+}
+/* A tick: "Shareable" on a private entry, "Public" on a journal entry. */
+.refsheet .entry-mark {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.45rem;
+  background: transparent;
+  border: 0;
+  padding: 0.1rem 0.2rem;
+  font-family: var(--sheet-sans);
+  font-size: 0.8rem;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+  white-space: nowrap;
+}
+.refsheet .entry-mark .mark-box {
+  display: inline-grid;
+  place-items: center;
+  width: 1.05em;
+  height: 1.05em;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  font-size: 0.9em;
+  line-height: 1;
+}
+.refsheet .entry-mark[aria-pressed='true'] {
+  color: hsl(var(--primary));
+}
+.refsheet .entry-mark[aria-pressed='true'] .mark-box {
+  background: hsl(var(--primary));
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+.refsheet fieldset:disabled .entry-mark,
+.refsheet fieldset:disabled .choice-row button,
+.refsheet fieldset:disabled select {
+  cursor: default;
 }

@@ -20,6 +20,7 @@ import type {
   GameSession,
   TavernGame,
 } from './actionTypes';
+import type { CheckContextFields } from '@/quirks/types';
 
 /**
  * Fetch unified available actions for a character.
@@ -154,7 +155,24 @@ export async function createActionRequest(
     invoke_being_id?: number;
     /** The player's optional one line of how the invocation shows. */
     invoke_line?: string;
-  }
+    /**
+     * A thread pull declared on the action (#1919): kept with the request and charged when
+     * the target accepts. A scene action's pull burns nothing, so `burn` is never sent here.
+     */
+    pull?: CastPullRequestBody;
+    /**
+     * What the action is for (#5381): the tail of the sentence the scene and the target
+     * read ("into leaving with her"). One short line; the server writes the sentence.
+     */
+    aim?: string;
+    /**
+     * The `client_request_id` of the pose, say, whisper or table talk this action was sent
+     * with (#5381). The server stores that interaction on the request, and its readers
+     * read that the action is being tried until the target answers. Omit for an action
+     * sent with nothing: the scene then reads nothing until the result.
+     */
+    interaction_request_id?: string;
+  } & CheckContextFields
 ): Promise<ActionRequestResponse> {
   // Backend SceneActionRequestCreateSerializer expects:
   //   scene (int), target_persona (int) OR target_persona_ids (int[]),
@@ -180,6 +198,13 @@ export async function createActionRequest(
   copyDefinedField(requestBody, 'boon', body.boon);
   copyDefinedField(requestBody, 'invoke_being_id', body.invoke_being_id);
   copyDefinedField(requestBody, 'invoke_line', body.invoke_line);
+  copyDefinedField(requestBody, 'pull', body.pull);
+  copyDefinedField(requestBody, 'aim', body.aim);
+  copyDefinedField(requestBody, 'interaction_request_id', body.interaction_request_id);
+  // The context of the action's roll (#5381): kept with the request until the target answers.
+  copyDefinedField(requestBody, 'tag_goal_id', body.tag_goal_id);
+  copyDefinedField(requestBody, 'tag_quirk_id', body.tag_quirk_id);
+  copyDefinedField(requestBody, 'spend_reverie', body.spend_reverie);
   const res = await apiFetch('/api/action-requests/', {
     method: 'POST',
     body: JSON.stringify(requestBody),
@@ -437,7 +462,7 @@ export async function castTechnique(
      * when the cast technique's reactive_anima_cost is non-null.
      */
     soulfray_consented?: boolean;
-  }
+  } & CheckContextFields
 ): Promise<CastResponse> {
   const body: CastRequestBody = {
     scene: Number(sceneId),
@@ -465,6 +490,10 @@ export async function castTechnique(
   if (params.soulfray_consented) {
     body.soulfray_consented = true;
   }
+  // The context of the cast's roll (#5381).
+  if (params.tag_goal_id !== undefined) body.tag_goal_id = params.tag_goal_id;
+  if (params.tag_quirk_id !== undefined) body.tag_quirk_id = params.tag_quirk_id;
+  if (params.spend_reverie) body.spend_reverie = true;
   const res = await apiFetch('/api/action-requests/cast/', {
     method: 'POST',
     body: JSON.stringify(body),

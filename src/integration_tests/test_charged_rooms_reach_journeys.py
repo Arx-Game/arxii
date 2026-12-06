@@ -99,6 +99,7 @@ from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
 from world.scenes.constants import RoundStatus
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import grant_dreamside_opening
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_foundational_capabilities, ensure_sleeping_condition
 
@@ -119,7 +120,9 @@ class ArrivingByWakingOrDreaming(_AbyssalPlace):
         self.sleeping = ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
 
     def asleep(self, who) -> None:
+        """Asleep and dreaming: a sleeper needs a condition that opens the dream side (#5381)."""
         apply_condition(target=who, condition=self.sleeping)
+        grant_dreamside_opening(who)
 
     def reflect(self, *, waking, dream, deep) -> None:
         DreamReflection.objects.create(

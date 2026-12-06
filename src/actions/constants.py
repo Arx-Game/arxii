@@ -39,6 +39,13 @@ OFFSCREEN_ACT_KEYS: frozenset[str] = frozenset(
         "set_journal_disposition",
         "set_character_goals",
         "log_goal_progress",
+        "complete_goal",
+        # #5381: a like or a struggle is written and changed as a goal is.
+        "create_quirk",
+        "update_quirk",
+        "delete_quirk",
+        # #5381: the note on a record of a tagged roll is the player's writing.
+        "annotate_tagged_check",
         "set_active_persona",
         # #3412 slice 3 task 3 — IssueProclamationAction
         # (actions/definitions/organizations.py), shared by

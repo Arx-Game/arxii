@@ -43,7 +43,7 @@ Per-category social consent settings UI and enforcement, merged [branch: feature
 - **Default categories + seed:** Romantic, Hostile, Manipulative, General seeded via
   `world/seeds/consent.py` (`arx seed dev` cluster `"consent"`). ActionTemplate tagging:
   Flirt, Seduce→Romantic (Seduce joined in #5412); Intimidate→Hostile; Deceive,
-  Persuade→Manipulative; Perform, Entrance, Restore to Sense→General. The tree and each
+  Persuade→Manipulative; Perform, Entrance, Calm (it was Restore to Sense)→General. The tree and each
   group's seeded default are listed in `docs/systems/consent.md`.
 - **Admin:** `SocialConsentCategoryAdmin`, `SocialConsentPreferenceAdmin` (with category-rule
   inline), `SocialConsentWhitelistAdmin` (raw_id_fields for tenures + category).

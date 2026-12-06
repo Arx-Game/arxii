@@ -39,6 +39,57 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   Struck through with "Reward undone by the scene's GM" or "by staff" once undone; "Undo reward"
   (`useUndoResonanceGrant`, `POST /api/magic/resonance-grants/<id>/undo/`) shows only where `can_undo` is
   true and the line is not read-only. Mounted by `PoseUnit` after the prose.
+- **The Context of a roll** (#5381, `frontend/src/quirks/`): `components/CheckContext.tsx` is the one
+  menu every roll set-up mounts. It reads the active character's own active goals
+  (`GET /api/goals/my-goals/`), likes and struggles (`GET /api/quirks/my-quirks/`) and reveries
+  (`GET /api/quirks/reveries/`), and offers one goal, one quirk under Likes and Struggles, and one
+  "Reverie" checkbox with held/limit, disabled at 0 held. It shows no select it has no rows for, and
+  nothing at all for a character with no entries, no reverie held and no control from the set-up. A
+  set-up places its own controls for the same roll in it as children (`ContextField`: "Effort",
+  "Thread"). What goes out is `checkContextFields(draft)` (`tag_goal_id`, `tag_quirk_id`,
+  `spend_reverie`, each only when set), or `entryTagFields(draft)` for a pose with no roll. Mounted by
+  `ActionPanel` (at the top with the effort, closed, for an action with no target; in the card of a
+  targeted action once its target is chosen, open, with the effort and the thread pull; and in the cast
+  card with the thread pull, open),
+  `SelfCheckPanel`, `CheckCallPromptCard` (a check a GM called, sent with `answer_check_call`), the
+  mission `BeatCard`, the combat `ActionDeclarationCard` (focused slot, beside
+  the pull) and the composer (`CommandInput`, with the resonance mark, `rolls` only while an action is
+  attached). The persona menu's own actions dispatch at once and carry no Context. In `ActionPanel`
+  choosing a target sends nothing: the action's card (`action-set-up`) shows the Context, and its "Thread"
+  block is the cast's `ThreadPullPicker` driven by `useCastPullSelection({social: true})` (no technique,
+  `exclude_gift`, no burn), shown only for an action the server charges a pull for (it has an
+  `action_template` and is not a treatment). The card's button sends `pull {tier, thread_ids, payers}`
+  with the three Context fields. A boon reaches the card after its ask form.
+- **An action's set-up** (#5381): `hooks/useActionSetUp.ts` holds the effort, the thread pull and the
+  aim of an action on someone, and `components/ActionSetUpFields.tsx` draws them inside the Context
+  (`EffortField`, the "Thread" block, `AimField`). The action panel's card and the composer both use
+  them, so an action attached in the composer goes out with what the card sends, the pull included.
+  The composer mounts `components/AttachedActionSetUp.tsx` only while an action on someone is
+  attached, keyed by the action and its target; it owns the hook, so closing the Context keeps the
+  picks, and the composer asks it for the fields through a ref. The aim is one short text field
+  (`action-aim`, 120 characters, a placeholder and no label), shown for an action with a template
+  (`takesAim`): the tail of the sentence the server writes. `createActionRequest` takes `aim` and
+  `interaction_request_id`, the `client_request_id` of the pose, say, whisper or table talk the
+  action was sent with; the pages pass it from `onSubmitAction`'s second argument. The composer
+  sends an attached action once that send is acknowledged, for every kind of send. The consent
+  prompt shows the request's `attempt_line` when the initiator wrote an aim.
+- **A pending action on a row** (#5381): `PoseUnit` draws each entry of the row's `pending_actions`
+  under the text of the pose, say, whisper or table talk the action was sent with
+  (`pending-action-line`), the sentence the server wrote for this viewer ("<Actor> is trying to
+  <act> <target>[ <aim>]."). The page shows `line` as sent and builds none of it. A live frame
+  carries none; the `interaction_changed` frame the server sends when the request is made or
+  answered reads the row again, so the line appears and goes without a reload. The result is its
+  own row.
+- **`quirks/components/CheckContextChips.tsx`** (#5381): the chips of a tagged roll, "Goal: <name>",
+  "Like: <name>", "Struggle: <name>" and "Reverie", drawn by `PoseUnit` beside the check lines from the
+  row's `check_context`. The three kind names come from `quirks/labels.ts` (`ENTRY_LABELS`), the one
+  place the web spells them (ADR-5381-I); the Context menu's groups, the quirk rows of Final Touches
+  and the load error read them there too. A component never types a kind's name:
+  `quirks/labels.test.tsx` swaps the rows for other names and fails for one that does. It draws what the server sent this viewer and works nothing out: the server
+  sends the tags to the entry's own player and staff, the reverie to the roller, the scene's GM and
+  staff, and null to everyone else. A live frame never carries the field, so `handleInteractionPayload`
+  reads a live row with a roll again (`refreshSceneFeedRow`) for its roller's own session and for a
+  staff account, and the composer reads its own pose again once a tagged pose lands.
 - **`EndorsementControl.tsx`** (#5327): for `kind='pose'` the Endorse menu lists every resonance from the
   resonance catalog under its affinity name (never `endorsable_resonances`, which entry and style
   endorsements still use). A pick on a pose that named no resonance waits for the poser: the endorser

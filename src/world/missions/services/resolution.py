@@ -65,12 +65,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
 from world.areas.services import area_subtree_pks
 from world.checks.gm_words import gm_word_difficulty
 from world.checks.models import Consequence
+from world.checks.outcome_tiers import nearest_tier_row
 from world.checks.outcome_utils import select_weighted
 from world.checks.services import compute_obstacle_rating, difficulty_points, perform_check
 from world.checks.theater import deliver_wheel
@@ -95,6 +97,7 @@ from world.missions.types import PresentedOption
 from world.narrative.services import send_narrative_message
 from world.predicates.describe import describe_leaf
 from world.predicates.predicates import CharacterPredicateContext, matched_leaves
+from world.traits.constants import LIFTED_OUTCOME_LEVELS
 from world.traits.models import CheckOutcome
 
 if TYPE_CHECKING:
@@ -115,6 +118,7 @@ if TYPE_CHECKING:
         MissionTemplate,
     )
     from world.missions.types import OptionRollReport
+    from world.quirks.types import CheckContext, OpenedCheckContext
     from world.stories.constants import BeatOutcome
     from world.tasking.models import OrgTask
     from world.worship.types import InvocationOutcome, InvocationRequest
@@ -382,9 +386,13 @@ def _auto_success_result(check_type: CheckType) -> CheckResult:
     capability simply wins (findings doc Q3). The synthesized result carries
     the top ``CheckOutcome`` (highest ``success_level``) and neutral roll
     fields so the unchanged routing/consequence pipeline keys on it exactly
-    like a real roll.
+    like a real roll. The two tiers above Critical Success (#5381) are left
+    out: a reverie's lift reaches them, and no route is written for them.
     """
-    top = CheckOutcome.objects.order_by("-success_level").first()
+    lifted_names = Q()
+    for name in LIFTED_OUTCOME_LEVELS:
+        lifted_names |= Q(name__iexact=name)
+    top = CheckOutcome.objects.exclude(lifted_names).order_by("-success_level").first()
     if top is None:
         raise ValueError(_ERR_NO_OUTCOME_TIERS)
     return CheckResult(
@@ -400,13 +408,15 @@ def _auto_success_result(check_type: CheckType) -> CheckResult:
     )
 
 
-def _resolve_challenge_check(
+def _resolve_challenge_check(  # noqa: PLR0913 - the roll and what a check context adds
     option: MissionOption,
     character: ObjectDB,
     chosen_approach: ChallengeApproach | None,
     instance: MissionInstance,
     *,
     extra_modifiers: int = 0,
+    difficulty_shift: int = 0,
+    outcome_lift: int = 0,
 ) -> CheckResult:
     """Resolve a CHALLENGE option's check via the player's chosen approach.
 
@@ -428,9 +438,10 @@ def _resolve_challenge_check(
     return perform_check(
         character,
         chosen_approach.check_type,
-        target_difficulty=option_check_difficulty(option, instance),
+        target_difficulty=option_check_difficulty(option, instance) + difficulty_shift,
         extra_modifiers=extra_modifiers,
         situation_ctx=mission_situation_ctx(character, instance),
+        outcome_lift=outcome_lift,
     )
 
 
@@ -700,8 +711,15 @@ def resolve_option(  # noqa: PLR0913
     extra_modifiers: int = 0,
     invocation: InvocationRequest | None = None,
     roll_report: OptionRollReport | None = None,
+    check_context: CheckContext | None = None,
 ) -> MissionDeedRecord:
     """Resolve ``actor`` taking ``option`` at ``node``; return its deed.
+
+    ``check_context`` (#5381): the goal and the like or struggle the actor says this
+    step's roll is about, and a reverie to spend on it. It is opened immediately before
+    the roll and settled after the kindled deed award, in one transaction with the
+    routing. An option that rolls nothing (a branch, an encounter, an approach that
+    succeeds automatically) takes nothing and records nothing. None rolls as before.
 
     ``invocation`` (#4333): the actor calls on a being's favor before the check.
     For an option that rolls, the invocation check rolls first and its bonus
@@ -749,6 +767,79 @@ def resolve_option(  # noqa: PLR0913
         return _resolve_branch(instance, node, option, character, advance=advance)
 
     # OptionKind.CHECK
+    if check_context is None:
+        return _resolve_check_option(
+            instance,
+            node,
+            option,
+            actor,
+            chosen_approach=chosen_approach,
+            advance=advance,
+            extra_modifiers=extra_modifiers,
+            invocation=invocation,
+            roll_report=roll_report,
+        )
+    # One transaction from the reverie taken to the record written: a step that raises
+    # gives the reverie back.
+    with transaction.atomic():
+        return _resolve_check_option(
+            instance,
+            node,
+            option,
+            actor,
+            chosen_approach=chosen_approach,
+            advance=advance,
+            extra_modifiers=extra_modifiers,
+            invocation=invocation,
+            roll_report=roll_report,
+            check_context=check_context,
+        )
+
+
+def _open_option_check_context(
+    actor: MissionParticipant,
+    option: MissionOption,
+    chosen_approach: ChallengeApproach | None,
+    check_context: CheckContext | None,
+    *,
+    auto: bool,
+) -> OpenedCheckContext | None:
+    """Open the check context for the option's roll, or None when it rolls nothing or names none."""
+    if check_context is None or auto:
+        return None
+    from world.quirks.check_context import open_check_context  # noqa: PLC0415
+
+    return open_check_context(
+        actor.character,
+        check_context,
+        check_type=(
+            chosen_approach.check_type
+            if option.source_kind == OptionSource.CHALLENGE and chosen_approach is not None
+            else _resolve_check_type(option)
+        ),
+    )
+
+
+def _resolve_check_option(  # noqa: PLR0913 - resolve_option's own arguments, passed on
+    instance: MissionInstance,
+    node: MissionNode,
+    option: MissionOption,
+    actor: MissionParticipant,
+    *,
+    chosen_approach: ChallengeApproach | None,
+    advance: bool,
+    extra_modifiers: int,
+    invocation: InvocationRequest | None,
+    roll_report: OptionRollReport | None,
+    check_context: CheckContext | None = None,
+) -> MissionDeedRecord:
+    """The CHECK half of ``resolve_option``: the favor, the roll, the award and the route."""
+    character = actor.character.character
+    auto = (
+        option.source_kind == OptionSource.CHALLENGE
+        and chosen_approach is not None
+        and chosen_approach.auto_succeeds
+    )
     invoked = (
         _roll_option_invocation(instance, actor, option, chosen_approach, invocation)
         if invocation is not None
@@ -756,21 +847,35 @@ def resolve_option(  # noqa: PLR0913
     )
     if invoked is not None:
         extra_modifiers += invoked.bonus
+    # #5381: opened after the favor and immediately before the roll. An approach that
+    # succeeds automatically rolls nothing, so it opens nothing.
+    opened = _open_option_check_context(actor, option, chosen_approach, check_context, auto=auto)
+    if opened is not None:
+        extra_modifiers += opened.extra_modifiers
+    difficulty_shift = opened.difficulty_shift if opened is not None else 0
+    outcome_lift = opened.outcome_lift if opened is not None else 0
     if option.source_kind == OptionSource.CHALLENGE:
         # The chosen ChallengeApproach supplies the check; the challenge's
         # severity is the difficulty. Routing below is unchanged — it keys
         # on the resulting CheckOutcome exactly like an AUTHORED CHECK.
         result = _resolve_challenge_check(
-            option, character, chosen_approach, instance, extra_modifiers=extra_modifiers
+            option,
+            character,
+            chosen_approach,
+            instance,
+            extra_modifiers=extra_modifiers,
+            difficulty_shift=difficulty_shift,
+            outcome_lift=outcome_lift,
         )
     else:
         check_type = _resolve_check_type(option)
         result = perform_check(
             character,
             check_type,
-            target_difficulty=option_check_difficulty(option, instance),
+            target_difficulty=option_check_difficulty(option, instance) + difficulty_shift,
             extra_modifiers=extra_modifiers,
             situation_ctx=mission_situation_ctx(character, instance),
+            outcome_lift=outcome_lift,
         )
     if invoked is not None:
         from world.missions.services.invocation import (  # noqa: PLC0415
@@ -792,11 +897,6 @@ def resolve_option(  # noqa: PLR0913
     )
     from world.magic.types.kindling import KindlingAct  # noqa: PLC0415
 
-    auto = (
-        option.source_kind == OptionSource.CHALLENGE
-        and chosen_approach is not None
-        and chosen_approach.auto_succeeds
-    )
     with transaction.atomic():
         award_kindled_deeds(
             actor.character,
@@ -813,6 +913,12 @@ def resolve_option(  # noqa: PLR0913
             mission=instance,
             act_check_type=result.check_type,
         )
+        if opened is not None:
+            # A mission step writes no Interaction and stores no roll, so the record
+            # holds the result tier and the act the award just recorded.
+            from world.quirks.check_context import settle_check_context  # noqa: PLC0415
+
+            settle_check_context(opened, result)
         return _route_graded_outcome(
             instance,
             node,
@@ -905,10 +1011,14 @@ def _route_graded_outcome(  # noqa: PLR0913
     instead, once the deed exists (the deed carries the tier). No terminal
     reward lines are emitted for a counted deed (``is_terminal`` stays False).
     """
-    route = MissionOptionRoute.objects.filter(
-        option=option,
-        outcome_tier=outcome,
-    ).first()
+    routes = MissionOptionRoute.objects.filter(option=option)
+    # A tier above Critical Success with no route of its own takes the route of the
+    # nearest lower success tier (#5381); every other tier takes its own route or none.
+    route = (
+        nearest_tier_row(routes, outcome)
+        if outcome is not None
+        else routes.filter(outcome_tier=None).first()
+    )
     if route is None:
         msg = (
             f"CHECK option {option.pk} has no route for outcome "

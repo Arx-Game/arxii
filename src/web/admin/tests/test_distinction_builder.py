@@ -247,31 +247,34 @@ class BuilderSaveTest(BuilderTestCase):
         assert '"final_touches": ["unlocked_by"]' in opener_map
 
     def test_offer_row_renders_every_opener_widget_and_the_first_look_column(self):
-        """#3709: the prompt, reason, degree and section openers, and the pins column."""
+        """#3709: the reason, degree and section openers, and the pins column. The
+        personality chapter takes no opener (#5381)."""
         self.client.force_login(self.author)
         body = self.client.get(
             reverse("admin_distinction_builder", args=[self.distinction.pk])
         ).content.decode()
-        for opener in ("prompt", "enemy_reason", "enemy_degree", "appearance_section"):
+        for opener in ("enemy_reason", "enemy_degree", "appearance_section"):
             assert f'data-opener="{opener}"' in body, opener
+        assert 'data-opener="prompt"' not in body
         assert "First look for" in body
         assert 'name="offers-__prefix__-first_look"' in body
         opener_map = re.search(r'id="opener-field-map"[^>]*>(.*?)</script>', body, re.DOTALL).group(
             1
         )
         assert '"enemy": ["enemy_reason", "enemy_degree"]' in opener_map
-        assert '"actors_sheet": ["prompt"]' in opener_map
+        assert '"personality": []' in opener_map
+        assert "actors_sheet" not in opener_map
+        assert '"identity"' not in opener_map
 
-    def test_save_writes_an_actors_sheet_offer_with_its_prompt_and_first_look_pins(self):
+    def test_save_writes_a_personality_offer_with_no_opener_and_its_first_look_pins(self):
         from world.character_creation.factories import BeginningsFactory
 
         household = BeginningsFactory(name="Born to a Household")
         self.client.force_login(self.author)
         data = self._post_data(
             **{
-                "offers-0-chapter": OfferChapter.ACTORS_SHEET,
+                "offers-0-chapter": OfferChapter.PERSONALITY,
                 "offers-0-origin_choice": "",
-                "offers-0-prompt": "fear",
                 "offers-0-first_look": [str(household.pk)],
             }
         )
@@ -280,9 +283,9 @@ class BuilderSaveTest(BuilderTestCase):
         )
         assert resp.status_code == 302
         offer = DistinctionOffer.objects.get(
-            distinction=self.distinction, chapter=OfferChapter.ACTORS_SHEET
+            distinction=self.distinction, chapter=OfferChapter.PERSONALITY
         )
-        assert offer.prompt == "fear"
+        assert offer.set_openers == []
         assert list(offer.first_look.all()) == [household]
 
         # #4865: the pin's suggested-life flag survives a re-save of the page, since the
@@ -297,9 +300,8 @@ class BuilderSaveTest(BuilderTestCase):
             **{
                 "offers-INITIAL_FORMS": "1",
                 "offers-0-id": str(offer.pk),
-                "offers-0-chapter": OfferChapter.ACTORS_SHEET,
+                "offers-0-chapter": OfferChapter.PERSONALITY,
                 "offers-0-origin_choice": "",
-                "offers-0-prompt": "fear",
                 "offers-0-first_look": [str(household.pk), str(other.pk)],
             }
         )
@@ -310,10 +312,10 @@ class BuilderSaveTest(BuilderTestCase):
         flags = dict(offer.pins.values_list("beginning_id", "preselected"))
         assert flags == {household.pk: True, other.pk: False}
 
-    def test_save_rejects_an_actors_sheet_offer_with_no_prompt(self):
+    def test_save_rejects_an_offer_whose_chapter_needs_an_opener_and_has_none(self):
         self.client.force_login(self.author)
         data = self._post_data(
-            **{"offers-0-chapter": OfferChapter.ACTORS_SHEET, "offers-0-origin_choice": ""}
+            **{"offers-0-chapter": OfferChapter.APPEARANCE, "offers-0-origin_choice": ""}
         )
         resp = self.client.post(
             reverse("admin_distinction_builder", args=[self.distinction.pk]), data
@@ -328,7 +330,7 @@ class BuilderSaveTest(BuilderTestCase):
         stored_name = Distinction.objects.values_list("name", flat=True).get(pk=self.distinction.pk)
         data = self._post_data(
             name="Refused Rename",
-            **{"offers-0-chapter": OfferChapter.ACTORS_SHEET, "offers-0-origin_choice": ""},
+            **{"offers-0-chapter": OfferChapter.APPEARANCE, "offers-0-origin_choice": ""},
         )
         resp = self.client.post(
             reverse("admin_distinction_builder", args=[self.distinction.pk]), data
@@ -387,15 +389,15 @@ class BuilderSaveTest(BuilderTestCase):
         assert not DistinctionEffect.objects.filter(pk=extra_effect.pk).exists()
         assert DistinctionEffect.objects.filter(pk=self.effect.pk).exists()
 
-    def test_a_second_identity_row_is_refused_with_a_message_and_writes_nothing(self):
-        """#5255: a card has one line on the Identity stage. The database refuses a second;
-        the page has to say so in the form, never answer with a server error. Found on the
+    def test_a_second_personality_row_is_refused_with_a_message_and_writes_nothing(self):
+        """#5381 (#5255): a card has one line in the personality grid. The database refuses
+        a second; the page has to say so in the form, never answer with a server error. Found on the
         live pass, where the save raised ``IntegrityError``."""
         from world.character_creation.factories import DistinctionOfferFactory
 
         offer = DistinctionOfferFactory(
             distinction=self.distinction,
-            chapter=OfferChapter.IDENTITY,
+            chapter=OfferChapter.PERSONALITY,
             arrives_as=OfferArrival.CHOICE,
         )
         self.client.force_login(self.author)
@@ -407,7 +409,7 @@ class BuilderSaveTest(BuilderTestCase):
             "glimpse_tag": "",
             "origin_choice": "",
             "sort_order": "0",
-            "chapter": OfferChapter.IDENTITY,
+            "chapter": OfferChapter.PERSONALITY,
         }
         data = self._post_data(
             **{
@@ -424,9 +426,9 @@ class BuilderSaveTest(BuilderTestCase):
             reverse("admin_distinction_builder", args=[self.distinction.pk]), data
         )
         assert resp.status_code == 200
-        assert "already placed on the Identity stage" in resp.content.decode()
+        assert "already in the personality grid" in resp.content.decode()
         lines = DistinctionOffer.objects.filter(
-            distinction=self.distinction, chapter=OfferChapter.IDENTITY
+            distinction=self.distinction, chapter=OfferChapter.PERSONALITY
         )
         assert [line.pk for line in lines] == [offer.pk]
 
@@ -632,8 +634,8 @@ class BuilderLiveTest(BuilderTestCase):
 
         DistinctionOfferFactory(
             distinction=self.distinction,
-            chapter=OfferChapter.ACTORS_SHEET,
-            prompt="",
+            chapter=OfferChapter.APPEARANCE,
+            appearance_section=None,
         )
         result = live.checks(self.distinction)
         assert any(kind == "warn" and "not opened by anything" in text for kind, text in result)

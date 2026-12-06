@@ -536,26 +536,15 @@ export function NpcForm({
           title="Background and drives"
           copy={copyFor('background', 'Background and drives')}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(
-              [
-                ['concept', 'Concept'],
-                ['protect', 'Protects'],
-                ['fear', 'Fears'],
-                ['never_do', 'Would never'],
-              ] as const
-            ).map(([key, label]) => (
-              <Field key={key} label={label} htmlFor={`npc-${key}`}>
-                <Textarea
-                  id={`npc-${key}`}
-                  rows={8}
-                  className="resize-y"
-                  value={sheet[key] ?? ''}
-                  onChange={(e) => setSheetField(key, e.target.value)}
-                />
-              </Field>
-            ))}
-          </div>
+          <Field label="Concept" htmlFor="npc-concept">
+            <Textarea
+              id="npc-concept"
+              rows={8}
+              className="resize-y"
+              value={sheet.concept ?? ''}
+              onChange={(e) => setSheetField('concept', e.target.value)}
+            />
+          </Field>
           <Field label="Background" htmlFor="npc-background">
             <Textarea
               id="npc-background"

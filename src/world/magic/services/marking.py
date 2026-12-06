@@ -21,6 +21,7 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, QuerySet, Sum
 from django.utils import timezone
 
+from world.checks.outcome_tiers import nearest_tier_row
 from world.magic.constants import GainSource
 from world.magic.exceptions import MarkError
 from world.magic.models import (
@@ -238,9 +239,11 @@ def mark_base_amount(act: RecordedAct, resonance: Resonance) -> int | None:
 
     The act's ``KindledDeedAward`` for its result tier times the earn share of the strength a
     situation reached for this resonance, or of the lowest strength when none suggested it,
-    rounded down and at least 1. None when the tier has no award row any more.
+    rounded down and at least 1. None when the tier has no award row any more. A tier
+    above Critical Success with no row reads the nearest lower success tier's (#5381), as
+    ``award_kindled_deeds`` did when it recorded the act.
     """
-    award = KindledDeedAward.objects.filter(outcome_tier=act.outcome).first()
+    award = nearest_tier_row(KindledDeedAward.objects.all(), act.outcome)
     if award is None:
         return None
     suggestion = act.suggestions.filter(resonance=resonance).select_related("strength").first()
@@ -251,6 +254,19 @@ def mark_base_amount(act: RecordedAct, resonance: Resonance) -> int | None:
     )
     share = strength.earn_percent if strength is not None else 0
     return max(1, award.amount * share // 100)
+
+
+def _tagged_check_bonus(act: RecordedAct) -> int:
+    """Resonance a card adds when ``act``'s roll was about a like, a struggle or a goal
+    (#5381, Voracious and Rapacious): once for the act, 0 with no such card or no tag.
+
+    The rule and its levers live with the tagged check
+    (``world.quirks.rewards.tagged_resonance_bonus``); this is the one place marking
+    reads it.
+    """
+    from world.quirks.rewards import tagged_resonance_bonus  # noqa: PLC0415
+
+    return tagged_resonance_bonus(act)
 
 
 @transaction.atomic
@@ -265,7 +281,8 @@ def record_pending_mark(
 
     Exactly one of ``interaction`` and ``journal_entry`` is the writing; with neither (a pose
     in an ephemeral scene stores none) nothing pays, the act stays pointable and the line says
-    so. Otherwise: lock the act, take ``mark_base_amount``, apply the weekly table, charge the
+    so. Otherwise: lock the act, take ``mark_base_amount``, apply the weekly table, add what a
+    card gives for a roll about a like, a struggle or a goal (``_tagged_check_bonus``), charge the
     fatigue (the amount shrinks to what the payer can still pay), then ``grant_resonance`` as
     ``MARKED_ACT`` with the act's own stat and label, and write the grant and the writing onto
     the act, all in this transaction. The returned line is what the writer reads.
@@ -310,6 +327,8 @@ def record_pending_mark(
     amount = max(1, base * standing.percent_paid // 100) if standing.percent_paid > 0 else 0
     if amount <= 0:
         raise MarkError(_WEEK_SPENT)
+    # After the weekly table, and only for a mark that pays: a card's flat extra (#5381).
+    amount += _tagged_check_bonus(act)
     charge = charge_gain_fatigue(
         sheet,
         gain_fatigue_payer(sheet, resonance, act.target_sheet),

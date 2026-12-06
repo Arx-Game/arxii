@@ -1473,7 +1473,12 @@ rows, read through `world.character_creation.offers` (`offers_for`/
 [distinctions.md](distinctions.md)'s "CG Integration".
 
 - **Models:** `DistinctionCategory`, `Distinction`, `DistinctionEffect`,
-  `DistinctionEffectRankSize` (#4660: an effect's size from one rank up), `CharacterDistinction`
+  `DistinctionEffectRankSize` (#4660: an effect's size from one rank up),
+  `DistinctionCrashoutCondition` (#5381: a condition, an amount and `needs_goal_tag`, read by
+  `world.quirks.check_context.run_crashout` for every card the roller holds),
+  `SocialFatiguePresenceRule` (#5381: one row for a card, four signed percents on social fatigue
+  cost by how many other played characters are present, `percent_for(others)`; read by
+  `world.fatigue.services.social_presence_percent`), `CharacterDistinction`
   (`from_glimpse` nullable FK → `magic.CharacterAura`, SET_NULL, #2427 — FK presence is
   the Glimpse-provenance state, mirroring `.secret`; set via
   `world.magic.services.glimpse.link_distinction_to_glimpse`/`unlink_distinction_from_glimpse`)
@@ -1522,10 +1527,12 @@ rows, read through `world.character_creation.offers` (`offers_for`/
 ### Checks
 Check resolution engine — converts trait values to ranks and rolls against result charts.
 
+- **Outcome tiers and the lift (#5381):** two tiers above Critical Success, Spectacular Success (3) and Inhumanly Successful (4), in `LIFTED_OUTCOME_LEVELS` (`world/traits/constants.py`) beside the five of `CANONICAL_OUTCOME_LEVELS`; Required content row `lifted-outcome-tiers`. `perform_check(..., outcome_lift=0)` moves a result up that many tiers after the outcome guarantees and stops at the top tier (`perform_check_with_modifiers` and `start_action_resolution` pass it through; the check context passes 1 when the roller spent a reverie). `world/checks/outcome_tiers.py` holds `lifted_outcome` and the one rule for a table keyed on a tier: a tier above Critical Success with no row reads the nearest lower success tier that has one (`nearest_tier_row`, `tier_read_by`, `level_read_by`, `tiers_needing_a_row`). See [checks.md](checks.md), "Outcome tiers and the lift".
+
 - **Resisted rolls (#4418):** `ActionTemplate.resist_check_type` is the check a PC rolls when
   a story NPC uses the template on them; `mirrored_outcome(outcome)` reads that outcome from
   the NPC's side. Required content sentinel `npc-resist-checks`. See [checks.md](checks.md).
-- **Models:** `CheckCategory`, `CheckType`, `CheckTypeTrait`, `CheckTypeAspect`, `CheckTypeCapabilityModifier` (#2505 — curated authored `(check_type, capability)` weight, `related_name="capability_modifiers"`), `CheckCall`/`CheckCallTarget` (#3295 — a GM's room-visible request that named targets roll a catalog check; one `CheckCallTarget` row per target, `status` PENDING/ANSWERED/DECLINED)
+- **Models:** `CheckCategory` (`is_social`, #5381: staff tick it, and a crashout on a check in a social category pays from the social fatigue pool), `CheckType`, `CheckTypeTrait`, `CheckTypeAspect`, `CheckTypeCapabilityModifier` (#2505 — curated authored `(check_type, capability)` weight, `related_name="capability_modifiers"`), `CheckCall`/`CheckCallTarget` (#3295 — a GM's room-visible request that named targets roll a catalog check; one `CheckCallTarget` row per target, `status` PENDING/ANSWERED/DECLINED)
 - **Scene check invocation (#3295, ADR-restating #2118's firewall):** every check anyone rolls in a scene is an authored `CheckType` at a `DifficultyChoice` band — never a freeform stat/skill/difficulty invention. `world.checks.catalog_invocation` is the shared resolve/find/band-validation core, consumed by the SENIOR ad-hoc `InvokeCatalogCheckAction` (#2118) and three new REGISTRY actions in `actions/definitions/scene_checks.py`: `SceneSelfCheckAction` (key `scene_self_check`, any player, SELF-only, rolls through `perform_check_with_modifiers` with the room's active scene so worn items, buffs, conditions and distinctions count (#4629), broadcasts to the room via `record_interaction`/`render_challenge_outcome_narration`), `CallForCheckAction` (key `call_for_check`, JUNIOR+ GM, creates a `CheckCall` + `CheckCallTarget` rows), `AnswerCheckCallAction`/`DeclineCheckCallAction` (keys `answer_check_call`/`decline_check_call` — a target's one-tap response; answering dispatches the same self-check core bound to the call's own check/band). None of these select, compose, or fire a `ConsequenceOutcome`/consequence pool. Telnet: `check`/`callcheck` (`commands/scene_checks.py`). Web: `SelfCheckPanel`/`CheckCallPromptCard` (`frontend/src/scenes/components/`) + a `CallForCheckTab` on `GMAdjudicationPanel`. When the catalog lacks a fitting check, `ProposeCheckAction` (key `propose_check_type`) routes a structured `CheckProposal` (`world.player_submissions.models`, `SubmissionCategory.CHECK_PROPOSAL`) to the staff inbox via `submit_check_proposal` — it never creates a live `CheckType` row; adoption is a separate manual staff act.
 - **Seeded check types:** `Composure` (willpower-weighted; resistance-specific — seeded via `create_resistance_check_types()` in `checks/factories.py`; used by `compute_resist_increment`)
 - **Key Functions:** `perform_check(character, check_type, target_difficulty, extra_modifiers) -> CheckResult`, `get_rollmod(character) -> int`, `compute_check_rating(character, check_type, extra_modifiers=0) -> int` (pre-roll total points, no dice roll — the one answer for "what does this character bring to this check"), `compute_resist_increment(defender_character, resist_effort_level, *, level_override=None, award_development=False) -> int` (#2707, ADR-0166: routes through `compute_check_rating` on the Composure CheckType, so it now carries the defender's full rating — trait, specialization, aspect, and capability points, but NOT perk points, since `compute_check_rating` takes no `situation_ctx` and `_situational_perk_check_bonus` short-circuits to 0 without one — plus the effort modifier, plus every modifier the defender carries on a Composure roll (#4720, ADR-4720: `collect_check_modifiers` with no scene, `extra_modifiers_total`; a `poise` modifier raises it, a condition's Composure penalty lowers it), clamped ≥ 0; the ACTIVE half of an opposed check. `level_override` SUBSTITUTES for the defender's resolved level so a `CombatOpponent`'s authored `level` reaches the resist path. `award_development=True` (#3066, opt-in, scene call sites only) awards the defender check-based dp for a player-declared resist effort via the same chokepoint `perform_check` uses internally), `level_opposition(check_type, *, level, character=None) -> int` (#2707, ADR-0166, #5093: the PASSIVE half — an NPC's difficulty is its level's CHECK baseline plus, when `character` is given, the acting check's aspects scored against the defender's Path (each match a share of one level's width) and the defender's active condition modifiers at their derived value, so a debuff lowers it; a player character (`is_player_character`) who is the obstacle counts as her full check total instead, `compute_obstacle_rating(character, check_type, *, extra_modifiers=0, level_override=None, stat_override=None)`, which `compute_resist_increment` is on Composure plus effort, and every other obstacle, sheeted NPC or not, counts as its level's baseline; `level_points(level)` is the character's level term, `CheckScaleConfig.level_share` x the baseline; deliberately exclusive with `compute_resist_increment` — a call site uses one or the other, never both, since an active rating already contains level points; combat's clash roll is the deliberate exception that opposes neither, staying at `target_difficulty=0` since a clash grades two rolls against each other instead)
@@ -1672,7 +1679,7 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   conditions; `reactive_anima_cost` int — anima paid per reactive-defense fire; ADR-0060),
   `ConditionStage`, `ConditionInstance` (`absorb_remaining` int nullable — Aegis Field
   absorption buffer seeded by `init_absorb_buffer`), `ConditionCapabilityEffect`,
-  the struggle outcome rows (#5353, ADR-5347-E: `BreakFreeOutcomeAward`, `RallyOutcomeAward`,
+  the Break Free outcome rows (called "struggle" in code; `BREAK_FREE_WORDS` in `constants.py` is the word people read; #5353, ADR-5347-E: `BreakFreeOutcomeAward`, `RallyOutcomeAward`,
   `ApplicationResistAward`, with defaults and readers in `conditions/struggle_outcomes.py`;
   `ConditionTemplate.break_free_tenths_per_severity`, `ConditionStruggleBand` (a condition's own `break_free_result`
   / `break_free_severity` / `forced_burn_percent`, #5347), `struggle_situation`,
@@ -2775,23 +2782,48 @@ Noble/merchant/crime houses as first-class play — a house IS an `Organization`
 - **Details:** [houses.md](houses.md)
 
 ### Goals
-Goal domain allocation and journal-based XP progression.
+A character's goals with their goal points, written progress against one goal, a bonus on a check from one goal, and a monthly award for completing one. Goal domains were removed by #5381, and so were short term and long term: a character's goals are one numbered list.
 
-- **Models:** `CharacterGoal` (with `horizon` + `ordinal`, #3621: any number per domain, numbered within short and long term, bonus summed; read off the sheet through the `goal_rows` handler, ADR-0278; the owner's and staff's only, #4106 dropped the `goals_visibility` tier), `GoalJournal`, `GoalRevision`
-- **Goal Domains:** Stored as `ModifierTarget(category='goal')` in mechanics system
-- **Six Domains:** Standing, Wealth, Knowledge, Mastery, Bonds, Needs
-- **Write services:** `set_character_goals` (revision-gated replace) + `log_goal_progress` in `services.py`; `GoalError` user-safe exception in `types.py`
-- **Action-backed (#1350, ADR-0001):** `set_character_goals` / `log_goal_progress` Actions wrap the services; web `CharacterGoalViewSet`/`GoalJournalViewSet` + telnet `CmdGoal` converge on `action.run()`
-- **Web surface (#3045):** `GET /api/goals/my-goals/` and `POST /api/goals/journals/` had zero
-  frontend callers until now — `GoalsPanel` (`frontend/src/goals/components/`), mounted on
-  `XpKudosPage`, shows current goal allocations and a "Log Progress" dialog that awards the
-  weekly-capped XP. No "current goals" display existed to extend (only the one-time
-  character-creation allocator, `FinalTouchesStage`), so this is a small new component, not
-  an extension of pre-existing UI. Goal *allocation* (`CharacterGoalViewSet.update_all`) is
-  still telnet/CG-only — out of scope for #3045, which only closed the journal-log gap.
-- **Integrates with:** progression (XP rewards), mechanics (goal domains use ModifierTarget), actions (write paths Action-backed)
+- **Models:** `CharacterGoal` (`title`, `description`, `ordinal`, the goal's number, unique for its character, `points`, `status`; read off the sheet through the `goal_rows` handler, ADR-0278; who can see a goal is the goal's own since #5381, which replaced #4106's "the owner's and staff's only"), `GoalJournal` (points at one `goal`, or names none; an entry about a like or a struggle is one of these with a `QuirkJournalLink` in quirks, ADR-5381-K), `GoalBonusUsage` (shares the character sheet's key: `day`, `used`; what the day's budget of goal bonuses is counted from). A goal used on a stored check is recorded by `TaggedCheck` (Quirks below); `GoalApplication` was removed by #5381
+- **Goal points:** `get_total_goal_points` (30 plus the `goal_points/total_points` lever) and `get_goal_point_limit` (30 plus `goal_points/per_goal_limit`); `validate_goal_points` is the one check, run by play, the character creation draft's save and finalize. Only active goals count; an active goal holds at least 1 point
+- **Write services:** `set_character_goals` (no limit on how often; a row with an `id` changes that goal in place; completed goals are never touched), `log_goal_progress` (against one goal or none; the one journal and the one weekly XP cap for goal and quirk entries alike), `complete_goal` (the month's first completion pays 10 XP through `award_xp`) in `services.py`; `GoalError` user-safe exception in `types.py`
+- **Bonus:** `get_goal_bonus(goal)` is the one goal's points plus the `goal_points/flat_bonus` lever, times the `goal_percent/all` lever; a player gets it through the check context (`open_check_context`), one use a day for the character (`get_daily_application_budget`). The budget is counted from use, in a stored scene, an ephemeral one or none: `use_goal_bonus(sheet)` counts one under the sheet's row lock and answers False past the budget, `goal_bonuses_used_today(sheet)` reads the count, `return_goal_bonus_use(sheet)` gives one back for a roll that did not happen (ADR-5381-J)
+- **Action-backed (#1350, ADR-0001):** `set_character_goals` / `log_goal_progress` / `complete_goal` Actions wrap the services; web `CharacterGoalViewSet`/`GoalJournalViewSet` + telnet `CmdGoal` converge on `action.run()`. Telnet names a goal by its number (`goal set 2 points=5`), and `goal log like=<n>` or `struggle=<n>` writes the entry about a quirk; `GET /api/goals/journals/?goal=` gives one goal's entries. Telnet `goal record [<goal>]` lists each use of a goal and `goal note <record number>=<text>` writes the note on one (the `annotate_tagged_check` action, see Quirks below)
+- **Web surface (#3045, #5381):** `GoalsPanel` (`frontend/src/goals/components/`), mounted on
+  `XpKudosPage`, lists the goals with the points used out of the total, sets the active goals
+  ("Edit Goals"), completes one ("Complete"), takes an inactive one up again ("Reactivate")
+  and writes a progress entry against one goal ("Log Progress"). The character's own player
+  also works on goals from the sheet (`frontend/src/quirks/components/sheet/OwnEntries.tsx`,
+  #5381): one numbered list with the points used of the total, each goal opening to its
+  record of uses, its notes and its journal, with Edit, Complete, Retire and Reactivate.
+  Another player reads a goal only in the sheet's "Known for" list.
+- **Integrates with:** progression (XP rewards), mechanics (the goal levers, read through `lever_total`), character creation (draft goals run the same check), actions (write paths Action-backed)
+- **Who can see a goal (#5381):** each goal carries `visibility`, `is_shareable`, `public_reach` and `rumor_secret` from `world.secrets.entry_visibility.VisibleEntry`, set through `set_entry_visibility`; the goals update takes the four fields on each row. See Quirks below
 - **Source:** `src/world/goals/`
 - **Details:** [goals.md](goals.md)
+
+### Quirks (#5381)
+A character's likes and struggles, written by the player, the rule for who can see a like, a struggle or a goal, and the store of reveries. A roll its player says is about a goal or a quirk is a tagged check; a tagged check that fails is a crashout.
+
+- **Reveries:** `ReveriePool` (shares the character sheet's key: `held`), `ReverieEarning` (character, game week, `source` like / struggle / goal, `count`; unique on the three; no column holds a weekly total), `QuirkConfig` (one row at pk 1, `get_singleton()` falls back to unsaved field defaults: 7 held, 1 a week from each source, the crashout's numbers, the goal completion XP). `reveries_held(sheet)`, `reverie_limit(sheet)`, `reveries_per_week(sheet, source)`, `earn_reverie(sheet, source) -> bool` (pays only while the source has count left this week and the character holds fewer than the limit; a full pool writes nothing), `spend_reverie(sheet) -> bool`. Levers `reverie` / `held_limit`, `likes_per_week`, `struggles_per_week`, `goals_per_week`. `GET /api/quirks/reveries/` returns `{held, limit}`. Written progress on a goal earns the goal source's reverie (`log_goal_progress`). The lift a reverie buys is `perform_check(outcome_lift=)`, see Checks
+
+- **Names (ADR-5381-I):** what a like, a struggle and a goal are called is three rows of `EntryNames` in `world/secrets/constants.py` (`LIKE_ENTRY_NAMES`, `STRUGGLE_ENTRY_NAMES`, `GOAL_ENTRY_NAMES`; helpers `one_of_entries`, `either_entry_name`, `all_of_entries`). `QuirkKind` and `EntryKind` take their labels from them and expose `.names`; every refusal, lever reading, help text and telnet word that names a kind is put together from them. The web's rows are `ENTRY_LABELS` in `frontend/src/quirks/labels.ts`. The stored value (`struggle`) is separate. The negative quirk was named Hang-up before 2026-12-05
+- **Models:** `Quirk` (character sheet, `kind` like or struggle, `name`, `description`, `status` active / inactive / hidden, and the four visibility columns). No point value. Read off the sheet through `CharacterSheet.quirk_rows`
+- **Visibility (shared with goals):** `world/secrets/entry_visibility.py`: `VisibleEntry` (abstract base), `clean_visibility_choice`, `set_entry_visibility` (the one writer; makes, rewrites and lets go of a rumor's `Secret`), `sync_rumor_secret`, `entries_shown_to_others` (the one read rule), `rumor_levels`. A rumor is a `SecretProvenance.PERSONAL_ENTRY` secret at the level the player chose; level 1 is seeded with gossip (`gossip.seed_gossip`)
+- **Services:** `create_quirk`, `update_quirk`, `delete_quirk`, `entry_has_record` (blocks deleting an entry with a record: any `TaggedCheck` naming it, and for a goal its written progress) in `services.py`; `QuirkError` in `types.py`
+- **The check context (`check_context.py`):** `CheckContext` (a goal, a like or struggle, spend a reverie); `check_context_from_ids` reads the request fields `tag_goal_id`, `tag_quirk_id`, `spend_reverie`; `open_check_context(sheet, context, *, check_type) -> OpenedCheckContext` before a roll (the goal's bonus within the day's budget and counted against it, the `tagged_check_tier` difficulty step, the reverie taken) and `settle_check_context(opened, check_result, *, interaction=, consequence_outcome=, recorded_act=, ephemeral=)` after it (writes `TaggedCheck`, pays a reverie on Success or better, runs `run_crashout` on Failure or worse); `store_check_context` / `open_stored_check_context` / `release_check_context` for an action declared now and rolled later (`StoredCheckContext`); `tag_interaction` for a tag with no roll. Wired into the plain scene roll, the scene action, the scene cast, the mission step and the combat action (a focused declaration's dispatch kwargs, read in `CombatRoundContext` and rolled in `resolve_pc_technique`; `read_stored_check_context`, `move_stored_check_context` and `release_unrolled_combat_contexts` keep, carry and drop a context on a combat round row)
+- **The crashout (`check_context.py`):** `run_crashout(sheet, tagged_check, check_result)` on a tagged roll whose final result is Failure or worse: `crashout_fatigue_for(sheet)` (`QuirkConfig.crashout_fatigue`, 10, scaled by the lever `crashout` / `fatigue_percent`) into the pool `crashout_pool(check_type)` names (social when `CheckCategory.is_social`, else mental, never physical); `QuirkConfig.crashout_dismay` (2) points of `QuirkConfig.dismay_condition` (none while it is empty; Required content row `dismay-condition`); each `distinctions.DistinctionCrashoutCondition` row of a card the roller holds (`needs_goal_tag` rows only on a roll about a goal), through `apply_condition` / `advance_condition_severity` so the bearer's build rate applies, a first application then placed at the stage its points reach by `conditions.services.set_stage_from_severity(instance)` (2 Dismay is below Alas's 10, so no level); and `crashout_line(pool, zone)`, the owner's one line, sent to the roller alone through `tell_player`
+- **Records:** `TaggedCheck` (character, goal, quirk, `outcome`, `check_type`, `consequence_outcome`, `interaction` + `interaction_timestamp`, `recorded_act`, `goal_bonus`, `reverie_spent`, `note`, `game_week`, `development_settled`); nothing is written in an ephemeral scene. `GET /api/quirks/tagged-checks/` (`?goal=`, `?quirk=`; staff `?character=`), `PATCH /api/quirks/tagged-checks/{id}/` (the player's note). `TaggedCheck.rolled_check` names the check for a reader (the record's own `check_type`, else the stored roll's). Read-only admin list, limited to the records staff may read by `readers.records_staff_may_read()`, the filter the API applies to staff
+- **Rewards from a tagged check (`rewards.py`):** `tagged_nomination_awards(nominations)` (a character's second nomination award of the week, on a curve of its own from `QuirkConfig.tagged_check_first_xp` (3): the distinct people who nominated the character's interactions that carry a rolled tagged check, paid once for the week whatever and however many the entries and interactions were, reason `ProgressionReason.TAGGED_NOMINATION`, read by the weekly nomination settlement); `process_weekly_tagged_development(game_week)` and `weekly_tagged_development_task()` (the levers `tagged_development` / `struggle`, `like`: development for a successful roll, once for the roll and once more for each nomination, to the skills and held specializations of `TaggedCheck.check_type`, up to `tagged_development_weekly_cap(sheet)`, 100 times the level; registered in the weekly rollover; `TaggedCheck.development_settled` stops a second run); `tagged_resonance_bonus(act)` (the levers `tagged_resonance` / `quirk`, `goal`, added once in `record_pending_mark`)
+- **Who reads a tag (`readers.py`):** `check_context_payload(interaction, viewer)` feeds the scene feed's `check_context`: tags to their player and staff, "a reverie was spent" to the roller, the scene's GM and staff, a very private interaction to its player alone, nothing on the live frame
+- **API:** `GET/POST /api/quirks/my-quirks/`, `PATCH/DELETE /api/quirks/my-quirks/{id}/`, scoped to the active character by `X-Character-ID`
+- **Journal entries about a quirk (ADR-5381-K):** `log_quirk_entry(character=, quirk=, title=, content=, is_public=)` writes a `GoalJournal` entry through `log_goal_progress` (the shared weekly XP cap, no reverie) and a `QuirkJournalLink` (one-to-one to the entry, RESTRICT to the quirk) naming the quirk; an entry is about a goal, a quirk or nothing, never two; a quirk with an entry is never deleted (`entry_has_record`). `GET/POST /api/quirks/journals/` (`?quirk=`, `?kind=`, paginated, the writer's own); telnet `goal log like=<n>|struggle=<n> title=<text> content=<text> [public]`; web hooks `useQuirkJournalsQuery` / `useCreateQuirkJournalMutation` (no page yet)
+- **Actions and telnet:** `create_quirk` / `update_quirk` / `delete_quirk` and `annotate_tagged_check` (the player's note on one use of their own record; the web PATCH and telnet both run it) in `actions/definitions/quirks.py`; telnet `quirk`, typed as `like` or `struggle` (`commands/quirks.py`), with `record [<n>]` and `note <record number>=<text>`, which `goal` takes too
+- **Sheet:** `quirks` (owner and staff) and `known_for` (anyone else: well known entries and learned rumors of likes, struggles and goals; `character_sheets.serializers.known_for` is the one read, also behind telnet `sheet/known`; it takes a required `identity_revealed` and lists nothing while the character presents a mask the viewer has not seen through or a named alternate identity). On the web (`frontend/src/quirks/components/sheet/`): the character's own player works on Likes, Struggles and Goals on the private sheet (`OwnEntries`: visibility, each entry's record of uses with its notes, its journal, and the changes the server allows), another player reads the one "Known for" list (`KnownFor`), and staff and the waiting sheet read the entries with no control (`ReadOnlyEntries`); the page draws what the server sent and decides nothing about who may read an entry
+- **Character creation:** `draft_data.quirks` and four visibility keys on each draft goal; finalize writes them in `_write_entry_visibility`
+- **Integrates with:** secrets (a rumor is a Secret; gossip finds a level 1 rumor), goals (the shared visibility base), character sheets (the payload), character creation (draft and finalize), actions
+- **Source:** `src/world/quirks/`, `src/world/secrets/entry_visibility.py`
+- **Details:** [quirks.md](quirks.md)
 ### Journals
 Character journal entries (public/private), praises, retorts, condemnations, freeform tags,
 weekly XP — read at **World › Journals**, the Reading Room (#3941).
@@ -2869,6 +2901,17 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   `rewarded_posts_per_week`.
 - **Source:** `src/world/journals/` (no dedicated `docs/systems/journals.md`; see the app's
   `CLAUDE.md` and `AGENT_GLOSSARY.md`)
+### Fatigue
+Three pools of fatigue for each character (physical, social, mental), what an action costs them, and how it comes back (#5381). See [fatigue.md](fatigue.md).
+
+- **Models:** `FatiguePool` (shares the character sheet's key: `physical_current`, `social_current`, `mental_current`, `last_sleep_wipe_ic_date`), `FatigueConfig` (singleton: `stat_multiplier`, `willpower_multiplier`, `regain_percent` 30, `rest_ap_cost` 25; `get_singleton()`). `well_rested`, `rested_today`, `dawn_deferred` and `well_rested_percent` are removed.
+- **Capacity:** `get_fatigue_capacity(sheet, category)`, `get_fatigue_capacities(sheet, categories)`: stat terms, the level bonus lane, and a flat lever `fatigue_capacity` / `physical`, `social`, `mental`. Reads no pool. `get_fatigue_zone`, `get_fatigue_zone_readonly`, `get_fatigue_penalty`, `fatigue_room`, `get_full_status(sheet, *, pool)`.
+- **Cost:** `fatigue_cost_for(sheet, category, base_cost, effort_level)`, `apply_fatigue(sheet, category, base_cost, effort_level)`, `add_fatigue_points`; `fatigue_cost_percent(sheet, category)` adds the general lever `fatigue_cost` / `fatigue_cost`, the pool's lever `fatigue_cost` / `<pool>` and, for the social pool, `social_presence_percent(sheet)` (the `distinctions.SocialFatiguePresenceRule` of each card held, at `others_present(sheet)`: `roster.services.npc_lending.played_sheets_in_room(room)` less herself).
+- **Recovery:** `regain_fatigue(sheet)` (30 percent of capacity; task `fatigue.regain`, `FrequencyType.IC`, every 8 in-character hours, `tasks.fatigue_regain_task`), `wipe_fatigue(sheet)`, `wipe_fatigue_on_sleep(sheet) -> bool` (first Sleep of an in-character day, not in a fight; called by `SleepAction`), `rest(sheet) -> RestResult` (called by `RestAction`), `recover_fatigue(sheet, category, amount)`. `fatigue_regain_percent(sheet, category)` (lever `fatigue_regain` / `<pool>` plus conditions carrying a `ConditionModifierEffect` on it) and `recovered_fatigue(amount, percent, current)` scale all three. Required content row `dismay-slows-mental-regain`.
+- **Removed (#5381):** `reset_fatigue`, `fatigue_dawn_reset_task` (`fatigue.dawn_reset`), `process_deferred_fatigue_resets`, `REST_AP_COST`, the `well_rested` argument of the capacity readers.
+- **Web (#5381):** the vitals payload (`GET /api/vitals/<id>/`) carries `rest_ap_cost` from `FatigueConfig`. The game's Status panel (`frontend/src/status/components/StatusPanel.tsx`) has Rest (`RestButton`, printing that cost), Sleep and Wake under its fatigue line; each runs its registry action for the tab's character over the socket and the server's line for the outcome is shown. No web page calls `POST /api/fatigue/rest/`
+- **Source:** `src/world/fatigue/`
+
 ### Action Points
 Time/effort resource economy with regeneration via cron. The most complete gate pattern in the codebase.
 
@@ -3491,9 +3534,9 @@ Character identity, appearance, demographics, and guise system.
 - **Owner editing (#4418):** `can_edit_npc_sheet` (staff, or the GM who owns the story NPC)
   gates seven staff-edit actions (`staff-edit`, `-stats`, `-skills`, `-path`, `-magic`,
   `-magic-options`, `-options`); `can_staff_edit_sheet` stays staff-only.
-- **Models:** `CharacterSheet`, `Profile` (bio + lineage, #1270; the Actor's Sheet answers `never_do`/`protect`/`fear` replaced `personality`, #3621; `beginnings`, an M2M to `character_creation.Beginnings` through `ProfileBeginnings` (`source`, `note`, `gained_at`), every origin the character holds, #3775, ADR-0303), `ProfileBeginnings` (the through row; `source` is `character_creation`/`recovered_memory`/`past_life`, one `character_creation` row per profile), `CharacterEnemy` (the priced enemy, #3621, ADR-0279), `ProfileTextVersion`
+- **Models:** `CharacterSheet`, `Profile` (bio + lineage, #1270; the three Actor's Sheet answers that replaced `personality` in #3621 were removed by #5381; `beginnings`, an M2M to `character_creation.Beginnings` through `ProfileBeginnings` (`source`, `note`, `gained_at`), every origin the character holds, #3775, ADR-0303), `ProfileBeginnings` (the through row; `source` is `character_creation`/`recovered_memory`/`past_life`, one `character_creation` row per profile), `CharacterEnemy` (the priced enemy, #3621, ADR-0279), `ProfileTextVersion`
   (#2631 — snapshot-on-write history for `ProfileTextField` prose; since #3988 every
-  prose field: background, the Actor's Sheet answers, concept, real_concept, quote,
+  prose field: background, concept, real_concept, quote,
   obituary and the physical description (`CharacterSheet.additional_desc`, versioned on
   the true profile; `set_physical_description` writes through it): full text per version, stamped with IC datetime + active `stories.Era`;
   written ONLY through `services.update_profile_text`, which also captures the CG
@@ -3693,8 +3736,9 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   while the character's own is believed dead (`draft_data.officially_dead`, `_write_officially_dead`:
   `create_persona` + `set_persona_profile` + `set_active_persona`, `believed_deceased` on the
   PRIMARY and the kin node); see `character_creation.md` "The Actor's Sheet".
-- **Actor's Sheet (#3621, ADR-0279):** Final Touches replaced personality with three questions
-  (`Profile.never_do`/`protect`/`fear`), goals with a horizon and number, one priced enemy
+- **Actor's Sheet (#3621, ADR-0279):** Final Touches holds the personality cards in one grid
+  (#5381: `OfferChapter.PERSONALITY`; the three questions it once asked, `Profile.never_do`/
+  `protect`/`fear`, are removed), likes and struggles, goals in one numbered list, one priced enemy
   (asked only of a draft holding a card whose `final_touches_prompt` is `enemy`, #5255, ADR-5255:
   `enemy_is_open`, `enemy_answer`; `character_creation/enemies.py`: `enemy_price`, `enemy_offers`, `resolve_enemy`;
   `BeginningEnemyOffer` rows; `CharacterEnemy` written at finalize with reputation and heat
@@ -3702,7 +3746,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   on `OfferChapter.ENEMY`) and The Introductions (white journals by `JournalKind`; Whispers
   lines as Level-1 secrets with gossip heat). See character_creation.md's "The Actor's Sheet".
 - **Offers hang off the question and the reason (#3709, ADR-0282):** every chapter's offer line
-  names its opener (`ActorSheetPrompt` on the Actor's Sheet; an `EnemyReason` row or a marking
+  names its opener (an `EnemyReason` row or a marking
   degree on the enemy chapter; an `AppearanceSection` row on Appearance), the Beginning pins a
   first look (`OfferFirstLook`; its `preselected` flag is the beginning's suggested life, #4865:
   `offers.load_default_life` / `clear_life` behind the draft's `load-default-life` and
@@ -3719,10 +3763,10 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   no contributor is linked and credited on the spot. Details: `src/web/admin/CLAUDE.md`.
 - **Distinctions are offered by CG chapter, not gated by a stage (#3675, ADR-0280):** the
   Distinctions stage is retired; `character_creation.DistinctionOffer` (`distinction`,
-  `chapter` [`OfferChapter`: tradition_step/glimpse/lineage/appearance/actors_sheet/enemy/backgrounds/final_touches/identity;
-  an `identity` line, the Identity stage's Personality cards, takes no opener, #5255],
+  `chapter` [`OfferChapter`: tradition_step/glimpse/lineage/appearance/personality/enemy/backgrounds/final_touches;
+  a `personality` line, a card in the one grid on Final Touches, takes no opener, #5381],
   `arrives_as` [`OfferArrival`: choice/bundled/carried], `name`, `player_line`, exactly one opener
-  of its chapter's kind [`schooling_line`/`glimpse_tag`/`origin_choice`/`prompt`/`enemy_reason`/
+  of its chapter's kind [`schooling_line`/`glimpse_tag`/`origin_choice`/`enemy_reason`/
   `enemy_degree`/`appearance_section`/`beat`/`unlocked_by` (#4846: the Final Touches chapter, the card a draft must hold for the line to show; `Distinction.final_touches_prompt` is the optional question a held card asks there, `final_touches_prompts`), #3709], `first_look` [M2M `Beginnings` through
   `OfferFirstLook`, #3709]) is the one row that says where a distinction is shown, what opens
   it there and how it arrives, read by `world.character_creation
@@ -4763,6 +4807,19 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   harder; punching down or asking an equal never adds a tier. NPC-only: a piloted target's own
   `difficulty_choice` always rules (`action_services.py`'s piloted call site omits
   `extra_tier_modifier` by design, per the July piloted-consent ruling). See ADR-0235.
+- **The "is trying to" line (#5381, ADR-5381-L, ADR-5381-M):** while a scene action waits for its
+  target, the interaction it was sent with reads "<Actor> is trying to <attempt phrase>[ <aim>]."
+  `ActionTemplate.attempt_phrase` (staff-written, `{target}` required; `actions/attempt_phrases.py`:
+  `validate_attempt_phrase`, `render_attempt_phrase`, `TargetPronouns`) and `ActionTemplate.key` (the
+  coded action's registry key; `ActionTemplate.objects.for_action(key=, name=)`,
+  `actions.registry.social_action_for_template`). `SceneActionRequest.aim` (120 characters, one
+  line; `ACTION_AIM_MAX_LENGTH`) and `SceneActionRequest.source_interaction` (the pose, say,
+  whisper or table talk it was sent with). `world/scenes/pending_actions.py`: `clean_aim`,
+  `source_interaction_for`, `attempt_text`, `attempt_line`, `own_attempt_line`,
+  `pending_requests_by_interaction`, `pending_actions_payload`,
+  `notify_request_interaction_changed`. `create_action_request(..., aim="", source_interaction=None)`;
+  the create endpoint takes `aim` and `interaction_request_id` and the request serializer sends
+  `aim` and `attempt_line`. See `docs/systems/scenes.md`, "The scene reads that she is trying it".
 - **Abstract base:** `DefenderConsentFields` (`action_models.py`) — shared by `SceneActionRequest` and `SceneActionTarget`; carries `difficulty_choice` (DifficultyChoice plausibility band, authored by the defender), `resolved_difficulty`, `resist_effort_level` (EffortLevel, optional active resistance).
 - **Effort/difficulty split:** The initiator declares `effort_level` (EffortLevel) at dispatch; the defender authors per-target `difficulty_choice` at consent. The resolver adds `EFFORT_CHECK_MODIFIER[effort_level]` to the check pool and charges the initiator social fatigue. The defender's plausibility base + optional `compute_resist_increment()` produce the numeric `difficulty_override`; active resistance charges the defender `RESIST_FATIGUE_BASE` social fatigue.
 - **Social action consent:** `SceneActionRequest` owns the full lifecycle (dispatch → consent → resolution) for the primary target; `SceneActionTarget` rows carry additional targets, each with independent consent and result. Resolvers fire once per accepted target (primary via `respond_to_action_request`, additional via `respond_to_action_target`).
@@ -4852,7 +4909,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
     - `actor_can_administer_scene(actor, scene) -> bool` — permission gate; True for GM/Staff characters (`is_story_runner`), staff accounts, or scene co-owners (`is_owner=True`).
     - `resolve_actor_account(actor) -> AccountDB | None` — controlling account for a PC actor; None for GM/Staff/NPC.
     - `add_present_as_co_owners(scene, room)` — mark every present character with a controlling account as a co-owner at scene creation (anti-grab: latecomers are non-owners).
-    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → deferred fatigue resets → `broadcast_scene_message(END)`. Idempotent.
+    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → `broadcast_scene_message(END)`. Idempotent. (The deferred fatigue reset went with the dawn wipe, #5381.)
     - `set_scene_round_mode(scene_round, *, mode, advance_quorum_pct, max_actions_per_round, per_target_repeat_lock) -> SceneRound` (`round_services.py`) — apply mode/knob changes in-place; raises `RoundModeError` on STRICT-exit with pending declarations (#1466 removed the DANGER-immutable block — danger rounds are ordinary STRICT rounds). #1480: after applying, re-checks completion on a DECLARING STRICT round so a quorum change takes effect immediately.
     - `ensure_round_for_acute_condition(character_sheet) -> SceneRound | None` (`round_services.py`) — ensure an active scene round for the room (enrolling everyone present); creates a STRICT `SceneRound(start_reason=DANGER)` when none active, else the peril rides the existing round (#1466; renamed from `auto_start_or_extend_danger_round`).
 - **Read-visibility surface (canonical):**
@@ -7711,6 +7768,7 @@ Field+Granary/crop) are split to `needs-design` follow-up issues.
 ### Mechanics
 Unified modifier system — categories, types, sources, and per-character modifier values.
 
+- **Condition percent targets (#5381):** the `condition_intensity_percent` (build rate), `condition_penalty_percent` and `condition_control_percent` categories (`CONDITION_PERCENT_CATEGORY_NAMES`); `ModifierTarget.target_condition` (FK `ConditionTemplate`, SET_NULL) names the condition, required in those categories and refused elsewhere (`clean()`, one target per category and condition); `ModifierTarget.get_for_condition(category_name, condition_id)` (cached). Readers in `world.conditions.services`: `get_condition_build_rate_percent_modifier`, `get_condition_penalty_percent_modifier`, `get_condition_control_percent_modifier` (each `(character_sheet, condition)`), applied by `_built_severity` in `apply_condition`, `bulk_apply_conditions` and `advance_condition_severity` (opt out with `apply_build_rate=False`) and by `_check_modifier_for_target`. Required content row `condition-percent-targets-linked`. See `conditions.md` "A card's percent on a condition".
 - **Botch immunity targets (#4386, ADR-4386):** the `botch_immunity` category; `ModifierTarget.target_check_category` (FK `CheckCategory`) and `target_scope_check_type` (FK `CheckType`), exactly one set on such a target and neither elsewhere (`clean()`, a unique constraint per scope); `ModifierTarget.botch_immunity_targets_for(check_type)` (cached, the active targets for a check's type or category). The `ModifierTarget` admin shows the scope fields and lists every authored grantor. See `mechanics.md` "Levers" and `checks.md` "Niche botch immunity".
 - **Maneuver effects (#4783, ADR-4783-A):** `ManeuverEffect` (`key`, `base_value`, `notes`; twelve
   fixed rows, admin edit-only) holds each combat maneuver's numbers (Charge to hit, damage and
@@ -7781,7 +7839,18 @@ Unified modifier system — categories, types, sources, and per-character modifi
   same way on a card and on the sheet. See `mechanics.md` "The Bonuses band".
 - **Levers (#4394):** five `ModifierCategory` rows (`income`, `reputation_gain`,
   `relationship_gain`, `comfort`, `fatigue_cost`) read at one seam each through
-  `world/mechanics/levers.py`; see `mechanics.md` "Levers".
+  `world/mechanics/levers.py`; see `mechanics.md` "Levers". Fatigue by pool (#5381):
+  `fatigue_cost` / `physical`, `social`, `mental` beside the general target, `fatigue_regain` /
+  `<pool>` and `fatigue_capacity` / `<pool>` (`FATIGUE_POOL_TARGET_NAMES`), read in
+  `world.fatigue.services`; `lever_totals` and `lever_targets` read several targets of one
+  category in one query. The card levers #5381 added that never touch a tagged check: `gear_percent` / `allure`,
+  `majesty` (`gear_percent_bonus`), `social_defense` / `tier`, `subtle_tier`, `trusted_tier`
+  (`checks.social_target.social_defense_tiers`), `thread_cost` / `relationship_imbue_percent`,
+  `relationship_pull_flat` (`magic.services.threads`), `reputation_loss` / `general` and
+  `fame_gain` / `general` (`societies.renown`), `check_rank` / `social`
+  (`checks.services.social_rank_shift`); `lever_words(category, target)` gives a lever's
+  words by its two names. Beside them: `DistinctionPurseDrain.is_random` /
+  `takes_whole_purse` and `Distinction.granted_condition` (see `distinctions.md`).
 - **Models:** `ModifierCategory`, `ModifierTarget`, `ModifierSource`, `CharacterModifier`, `ConsequenceEffect`, `ObjectProperty`, `ChallengeTemplateProperty`, `PropertyDamageModifier` (#1793), `PropertyDetonation` (#2210; `amplify_percent`, #4154), `SituationTemplate`, `SituationChallengeLink`, `SituationTrapLink` (#1625), `SituationInstance`
 - **Key Functions:**
   - `instantiate_situation(template, location) -> SituationInstance` (#1625) — mints
@@ -7881,7 +7950,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
     / `free_reason`. Save rules: `world/checks/trial_rules.py`. `grant_codex_entry` now also
     announces the techniques a newly known entry opens (`codex.services.techniques_opened_by`).
 - **Integrates with:** distinctions (modifier sources), conditions (modifier sources), traits (stat modifiers),
-  action_points (AP modifiers), goals (goal domains), positioning (reshape handlers in effect_handlers.py)
+  action_points (AP modifiers), goals (the goal point levers; goal domains were removed by #5381), positioning (reshape handlers in effect_handlers.py)
 - **The effect layer is lore-authorable (#3071):** `checks.consequence`,
   `checks.consequenceeffect`, `actions.consequencepool`, `actions.consequencepoolentry` are
   registered in `CONTENT_MODELS` (`core_management/content_export.py`) — the load-bearing gap
@@ -11503,6 +11572,10 @@ combat, poison, spells, exhaustion, and any damage source.
     `WakeAction`/`wake`.
   - `perceives_dreamside(sheet)`, `get_dream_room()` — unconscious perception relocates to the
     liminal dream room (web room-state, look, `message_location` skip); dead ghosts stay waking-side.
+    A Sleeping character is dreamside only while an active condition carries the
+    `opens_dreamside` property (`OPENS_DREAMSIDE_PROPERTY_NAME`; #5381, read through
+    `world.conditions.services.has_condition_property(target, property_name)`); Required content
+    row `opens-dreamside-property`.
   - `_mark_dead` stamps `died_in_scene` + delivers `death_condolence_body` (character msg +
     `character_died` WS frame). Ghost interlude: `DEAD_ALLOWED_ACTION_KEYS` whitelist in
     `Action.check_availability`; `GhostWindowPrerequisite` bounds emit/pose (death scene / IC day).
@@ -11711,7 +11784,7 @@ Self-contained game actions that own prerequisites, execution, and events.
 - **Key Classes:** `Action` (base dataclass), `Prerequisite`, `ActionResult`, `ActionAvailability`
 - **Registry:** `get_action(key)`, `get_actions_for_target_type(target_type)`, `ACTIONS_BY_KEY`
 - **Target Types:** `SELF`, `SINGLE`, `AREA`, `FILTERED_GROUP`
-- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest — spend AP to gain `well_rested`; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the room's active scene GM/owner or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
+- **Concrete Actions:** `LookAction`, `InventoryAction`, `SayAction`, `PoseAction`, `WhisperAction`, `GetAction`, `DropAction`, `GiveAction`, `TraverseExitAction`, `HomeAction`, `EquipAction`, `UnequipAction`, `PutInAction`, `TakeOutAction`, `UseItemAction`, `ActivatePermitAction`, `GrantItemAction` (JUNIOR-tier GM narrative item grant, #707/#2117), `GMAwardDistinctionAction` (`registry_key="gm_award_distinction"`, JUNIOR-tier GM distinction award/rank-up, telnet `grant_distinction`, wraps `distinctions.grant_distinction`, #2037), `MoveToPositionAction`, `SetTheStageAction`, `PerformRitualAction` (ritual dispatch — SERVICE/FLOW runs immediately; CEREMONY creates `PendingRitualEffect`), `WeaveThreadAction` (CEREMONY finisher — consumes pending Rite of Weaving effect, calls `weave_thread`), `ImbueThreadAction` (CEREMONY finisher — consumes pending Rite of Imbuing effect, calls `spend_resonance_for_imbuing`), `RestAction` (fatigue rest: spend `FatigueConfig.rest_ap_cost` action points to wipe fatigue, no daily limit, #5381; gated by own home + outside combat, #1491/#1524), `DeclareLabelAction` / `ShiftLabelAction` / `EndLabelAction` / `AdvanceLabelAwarenessAction` / `SetTieAllocationAction` / `AdvanceRelationshipTierAction` / `SetTieSummaryAction` (the tie verbs — name what another character is to yours, change or end that label, move its awareness forward, set this week's AP, claim the next tier with a capstone journal entry and XP, write the summary; shared by telnet `CmdRelationship` and web `CharacterRelationshipViewSet`, #3957), `StagePropAction` / `StagePropertyAction` (`registry_key="stage_prop"`/`"stage_property"`, `actions/definitions/gm_props.py`, #2503) — GM improv: materialize a curated `ItemTemplate` as a physical prop in the room, or tag an existing object with a curated `Property`; gated on the room's active scene GM/owner or staff; shared by telnet `CmdStage` (`stage prop <template>` / `stage property <property> [=<target>]`, `commands/gm_props.py`)
 - **WORLD_INTERACTION backend (#2503):** a fifth `ActionBackend` (alongside CHALLENGE, COMBAT,
   REGISTRY, SCENE_ADAPTIVE) for bare-object affordances synthesized by `get_available_actions`'s
   second source (see the Mechanics section). `ActionRef` carries `application_id` +

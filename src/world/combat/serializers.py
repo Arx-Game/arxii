@@ -1078,8 +1078,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
         # Read the prefetched OneToOne (select_related on the viewset queryset)
         # exactly once — no per-category re-query. None when no row exists yet.
         fatigue_pool = character_sheet.fatigue_or_none
-        well_rested = fatigue_pool.well_rested if fatigue_pool else False
-        capacities = get_fatigue_capacities(character_sheet, well_rested=well_rested)
+        capacities = get_fatigue_capacities(character_sheet)
         pools: dict[str, dict[str, int]] = {}
         for category in ActionCategory:
             current = fatigue_pool.get_current(category.value) if fatigue_pool else 0

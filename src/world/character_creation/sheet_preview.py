@@ -50,7 +50,6 @@ from typing import TYPE_CHECKING, Any, cast
 from django.utils import timezone
 
 from world.character_creation.constants import (
-    ACTOR_SHEET_QUESTIONS,
     ALTER_EGO_KEY,
     BACKGROUND_KEY,
     ENEMY_REPUTATION_SEED,
@@ -111,6 +110,7 @@ from world.character_sheets.types import (
     PersonaEntry,
     PlateInk,
     PronounsData,
+    QuirkEntry,
     ResonanceBalanceEntry,
     SkillEntry,
     SkillRef,
@@ -122,6 +122,7 @@ from world.character_sheets.types import (
     ThemingSection,
     VacancyRef,
 )
+from world.secrets.entry_visibility import compose_rumor_content
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -139,6 +140,7 @@ if TYPE_CHECKING:
     from world.mechanics.services import DerivedAmountReader
     from world.mechanics.types import HeldEffect, HeldEffectsValuation
     from world.roster.models import Family
+    from world.secrets.entry_visibility import VisibilityChoice
     from world.societies.models import Organization, OrganizationRank
     from world.traits.models import Trait
 
@@ -232,6 +234,9 @@ def build_waiting_sheet(draft: CharacterDraft) -> WaitingSheetPayload:
         magic=magic,
         story=_story(plan),
         goals=_goals(plan),
+        quirks=_quirks(plan),
+        # The list another viewer reads; the owner reads the full lists above.
+        known_for=[],
         beats=_beats(plan),
         standing=_standing(plan),
         covenants=[],
@@ -288,7 +293,7 @@ def _plan(draft: CharacterDraft) -> _Plan:
         starting_room=_starting_room(draft),
         picks=_magic_picks(draft),
     )
-    plan.holdings = _holdings(plan)
+    plan.holdings = _holdings(draft)
     plan.memberships = _memberships(plan)
     return plan
 
@@ -345,13 +350,12 @@ class _CardLookups:
     glimpse_ids: set[int]
 
 
-def _holdings(plan: _Plan) -> list[_Holding]:
+def _holdings(draft: CharacterDraft) -> list[_Holding]:
     """The cards approval writes, in the order it writes them (``_create_distinctions``).
 
     One holding per distinction. Notes take the figure's name and the prestige story the way
     ``_name_figures`` and ``_write_prestige_stories`` set them. Covers follow the picks.
     """
-    draft = plan.draft
     entries_by_id = _draft_entries_by_id(draft)
     if not entries_by_id:
         return []
@@ -834,7 +838,7 @@ def _personas(plan: _Plan) -> list[PersonaEntry]:
 
 
 def _held_by_target(
-    plan: _Plan, *, category: str | None = None
+    holdings: list[_Holding], *, category: str | None = None
 ) -> tuple[dict[int, ModifierTarget], dict[int, list]]:
     """Each target the cards reach (resonance-category effects excepted, as finalize skips
     them), with the cards on it in the order finalize writes their modifier rows."""
@@ -843,7 +847,7 @@ def _held_by_target(
     from world.mechanics.constants import RESONANCE_CATEGORY_NAME  # noqa: PLC0415
     from world.mechanics.types import HeldCardBonus, HeldEffect  # noqa: PLC0415
 
-    real = [h for h in plan.holdings if not h.is_cover]
+    real = [h for h in holdings if not h.is_cover]
     if not real:
         return {}, {}
     effects = DistinctionEffect.objects.filter(
@@ -874,6 +878,22 @@ def _held_by_target(
     return targets, cards
 
 
+def draft_lever_totals(draft: CharacterDraft, category_name: str) -> dict[str, int]:
+    """What ``lever_total`` will read, by target name, on one lever category for the
+    character this draft becomes (#5381).
+
+    A draft has no sheet and no modifier rows yet, so the total is read from the cards
+    approval writes (``_holdings``), each valued as the sheet values it: flat, the way
+    ``get_modifier_total`` sums them. A target no card reaches is absent, which reads as
+    0, the same as a lever staff have not authored.
+    """
+    targets, cards = _held_by_target(_holdings(draft), category=category_name)
+    return {
+        target.name: _draft_valuation([card.held for card in cards[target_id]], None).total
+        for target_id, target in targets.items()
+    }
+
+
 def _draft_derived_reader() -> DerivedAmountReader:
     """A derived amount for a character with no sheet yet: the stored per-step value times
     nothing it can count, so 0. A new character has none of what a derived amount counts
@@ -893,7 +913,7 @@ def _bonuses(plan: _Plan) -> list[BonusGroupEntry]:
     from world.character_sheets.serializers import bonus_group_entries  # noqa: PLC0415
     from world.mechanics.bonuses import bonus_groups  # noqa: PLC0415
 
-    targets, cards = _held_by_target(plan)
+    targets, cards = _held_by_target(plan.holdings)
     flats: dict[int, list] = {}
     comfort = _comfort_flats(plan)
     for target, flat in comfort:
@@ -995,7 +1015,7 @@ def _comfort_flats(plan: _Plan) -> list[tuple[ModifierTarget, Any]]:
     if room is None:
         return []
     shift = 0
-    targets, cards = _held_by_target(plan, category=COMFORT_CATEGORY_NAME)
+    targets, cards = _held_by_target(plan.holdings, category=COMFORT_CATEGORY_NAME)
     for target_id, target in targets.items():
         if target.name == COMFORT_TARGET_NAME:
             # ``lever_total`` reads ``get_modifier_total``, which sums the cards flat.
@@ -1042,7 +1062,7 @@ def _trait_modifiers(plan: _Plan, traits: list[Trait]) -> dict[int, int]:
     from world.checks.types import ModifierBreakdown, ModifierContribution  # noqa: PLC0415
     from world.mechanics.models import ModifierTarget  # noqa: PLC0415
 
-    _targets, cards = _held_by_target(plan)
+    _targets, cards = _held_by_target(plan.holdings)
     out: dict[int, int] = {}
     for trait in traits:
         target = ModifierTarget.get_for_trait(trait)
@@ -1321,52 +1341,63 @@ def _beats(plan: _Plan) -> list[BeatEntry]:
 
 def _goals(plan: _Plan) -> list[GoalEntry]:
     """Mirrors ``_build_goals`` for the goals ``_build_and_create_goals`` writes."""
-    from world.goals.constants import GoalHorizon  # noqa: PLC0415
-    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+    from world.character_creation.services import draft_goal_rows  # noqa: PLC0415
+    from world.goals.constants import GoalStatus  # noqa: PLC0415
 
-    goals_data = plan.draft.draft_data.get("goals") or []
-    if not isinstance(goals_data, list):
-        return []
-    domains = ModifierTarget.objects.in_bulk(
-        [g.get("domain_id") for g in goals_data if isinstance(g, dict) and g.get("domain_id")]
-    )
-    next_ordinal: dict[str, int] = {}
-    goals: list[GoalEntry] = []
-    for g in goals_data:
-        if not isinstance(g, dict) or g.get("domain_id") not in domains:
-            continue
-        points = g.get("points", 0) or 0
-        notes = (g.get("notes") or "").strip()
-        if points <= 0 and not notes:
-            continue
-        horizon = g.get("horizon") or GoalHorizon.SHORT_TERM
-        if horizon not in GoalHorizon.values:
-            horizon = GoalHorizon.SHORT_TERM
-        next_ordinal[horizon] = next_ordinal.get(horizon, 0) + 1
-        goals.append(
+    return sorted(
+        (
             GoalEntry(
-                domain=domains[g["domain_id"]].name,
-                horizon=horizon,
-                ordinal=next_ordinal[horizon],
-                points=points,
-                notes=notes,
+                id=plan.next_id(),
+                title=row.title,
+                description=row.description,
+                ordinal=row.ordinal,
+                points=row.points,
+                status=GoalStatus.ACTIVE,
+                visibility=seen_by["visibility"],
+                is_shareable=seen_by["is_shareable"],
+                public_reach=seen_by["public_reach"],
+                secret_level=seen_by["secret_level"],
             )
+            for row in draft_goal_rows(plan.draft)
+            for seen_by in (row.visibility.as_draft_keys(),)
+        ),
+        key=lambda goal: goal["ordinal"],
+    )
+
+
+def _quirks(plan: _Plan) -> list[QuirkEntry]:
+    """Mirrors ``_build_quirks`` for the likes and struggles ``_write_entry_visibility``
+    writes (#5381): active, by kind and then in the order the player listed them."""
+    from world.character_creation.services import draft_quirk_rows  # noqa: PLC0415
+    from world.quirks.constants import QuirkStatus  # noqa: PLC0415
+
+    rows = [
+        QuirkEntry(
+            id=plan.next_id(),
+            kind=row.kind,
+            name=row.name,
+            description=row.description,
+            status=QuirkStatus.ACTIVE,
+            visibility=seen_by["visibility"],
+            is_shareable=seen_by["is_shareable"],
+            public_reach=seen_by["public_reach"],
+            secret_level=seen_by["secret_level"],
         )
-    goals.sort(key=lambda goal: (goal["horizon"], goal["ordinal"]))
-    return goals
+        for row in draft_quirk_rows(plan.draft)
+        for seen_by in (row.visibility.as_draft_keys(),)
+    ]
+    # A stable sort: the sheet reads quirks by kind and then by id, the order made.
+    return sorted(rows, key=lambda quirk: quirk["kind"])
 
 
 def _actor_sheet(plan: _Plan) -> ActorSheetSection:
-    """Mirrors ``_build_actor_sheet`` for the owner: the three answers, the enemy
-    ``resolve_enemy`` prices (``_create_enemy``) and the Introductions
-    (``planned_introductions``)."""
+    """Mirrors ``_build_actor_sheet`` for the owner: the enemy ``resolve_enemy`` prices
+    (``_create_enemy``) and the Introductions (``planned_introductions``)."""
     from world.character_creation.enemies import resolve_enemy  # noqa: PLC0415
     from world.character_creation.services import planned_introductions  # noqa: PLC0415
     from world.character_sheets.types import EnemyKind  # noqa: PLC0415
     from world.societies.models import Organization  # noqa: PLC0415
 
-    data = plan.draft.draft_data
-    answers = {key: str(data.get(key) or "") for key, _copy in ACTOR_SHEET_QUESTIONS}
     resolved = resolve_enemy(plan.draft)
     enemy = None
     if resolved is not None:
@@ -1392,9 +1423,6 @@ def _actor_sheet(plan: _Plan) -> ActorSheetSection:
         )
     now = timezone.now().isoformat()
     return ActorSheetSection(
-        never_do=answers.get("never_do", ""),
-        protect=answers.get("protect", ""),
-        fear=answers.get("fear", ""),
         enemy_public_line=enemy["public_line"] if enemy is not None else "",
         enemy=enemy,
         introductions=[
@@ -1761,8 +1789,38 @@ def _secrets(plan: _Plan) -> list[OwnSecretEntry]:
         )
         for line in whisper_lines(draft)
     )
+    # The rumors of likes, struggles and goals (#5381), in the order
+    # ``_write_entry_visibility`` makes them: the quirks as listed, then the goals by
+    # number.
+    made.extend(
+        row(
+            choice.secret_level,
+            compose_rumor_content(plan.full_name, name, description),
+            SecretProvenance.PERSONAL_ENTRY,
+            author=plan.full_name,
+        )
+        for name, description, choice in _rumor_entries(draft)
+    )
     made.extend(covert(m) for m in covert_seats if m.vacancy is None)
     return own_shelf_order(made)
+
+
+def _rumor_entries(draft: CharacterDraft) -> list[tuple[str, str, VisibilityChoice]]:
+    """The draft's entries made a rumor, as ``(name, description, choice)``, in the order
+    finalize makes their secrets."""
+    from world.character_creation.services import draft_goal_rows, draft_quirk_rows  # noqa: PLC0415
+
+    quirks = [
+        (row.name, row.description, row.visibility)
+        for row in draft_quirk_rows(draft)
+        if row.visibility.is_rumor
+    ]
+    goals = [
+        (row.title, row.description, row.visibility)
+        for row in sorted(draft_goal_rows(draft), key=lambda goal: goal.ordinal)
+        if row.visibility.is_rumor
+    ]
+    return [*quirks, *goals]
 
 
 # --- Magic, combat --------------------------------------------------------------------

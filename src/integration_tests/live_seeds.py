@@ -1537,7 +1537,6 @@ def seed_life_points_spec(*, username: str) -> LifePointsSeed:
                     chapter=OfferChapter.BACKGROUNDS,
                     beat=on_beat,
                     appearance_section=None,
-                    prompt="",
                     distinction=DistinctionFactory(
                         name=name,
                         slug=slugify(name),

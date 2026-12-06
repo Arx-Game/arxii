@@ -90,6 +90,7 @@ let mockRoomCharacters: Array<{
   thumbnail_url: string | null;
   dbref: string;
   place_id?: number | null;
+  persona_id?: number | null;
 }> = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
 // The room's live scene as the store holds it (#3867); tests set `viewer_entered`.
 let mockScene: { id: number; viewer_entered: boolean } | null = null;
@@ -131,12 +132,17 @@ vi.mock('@/scenes/components/ActionAttachment', () => ({
   ActionAttachment: ({
     attachment,
     onDetach,
+    target,
   }: {
     attachment: unknown;
     onAttach: unknown;
     onDetach: () => void;
+    target?: { name: string; personaId: number } | null;
   }) => (
-    <div data-testid="action-attachment">
+    <div
+      data-testid="action-attachment"
+      data-target={target ? `${target.name}:${target.personaId}` : ''}
+    >
       {attachment ? (
         <button data-testid="detach-action" onClick={onDetach}>
           detach
@@ -237,6 +243,26 @@ vi.mock('@/magic/api', () => ({
   getReflectionOptions: () => getReflectionOptionsMock(),
   getSineatingOptions: () => getSineatingOptionsMock(),
   getRecordedActs: () => getRecordedActsMock(),
+  // Read by the set-up of an attached action on someone, for its thread pull (#5381).
+  getCharacterResonances: () => Promise.resolve([]),
+}));
+
+// #5381 — the composer's Context reads the active character's goals, likes and struggles and,
+// with an action attached, their reveries. A character with none is the default.
+const fetchMyGoalsMock = vi.fn((): Promise<unknown> => Promise.resolve({ goals: [] }));
+const fetchMyQuirksMock = vi.fn((): Promise<unknown> => Promise.resolve({ quirks: [] }));
+const fetchReveriesMock = vi.fn((): Promise<unknown> => Promise.resolve({ held: 0, limit: 7 }));
+vi.mock('@/goals/api', () => ({
+  fetchMyGoals: (...args: unknown[]) => fetchMyGoalsMock(...(args as [])),
+}));
+vi.mock('@/quirks/api', () => ({
+  fetchMyQuirks: (...args: unknown[]) => fetchMyQuirksMock(...(args as [])),
+  fetchReveries: (...args: unknown[]) => fetchReveriesMock(...(args as [])),
+}));
+// The writer's own row is read again once a tagged pose lands.
+const refreshSceneFeedRowMock = vi.fn((..._args: unknown[]): Promise<void> => Promise.resolve());
+vi.mock('@/scenes/sceneFeedCache', () => ({
+  refreshSceneFeedRow: (...args: unknown[]) => refreshSceneFeedRowMock(...args),
 }));
 
 // A scene pose goes out over REST and the composer clears when it lands. Wait
@@ -698,6 +724,33 @@ describe('CommandInput', () => {
     expect(sendMock).not.toHaveBeenCalled();
   });
 
+  it("hands the attach list the line's first target, by the persona the room names (#5381)", () => {
+    mockRoomCharacters = [
+      { name: 'Bob', thumbnail_url: null, dbref: '#501', persona_id: 31 },
+      { name: 'Vayne', thumbnail_url: null, dbref: '#700' },
+    ];
+    const attach = (targets: string[]) => {
+      const { unmount } = render(
+        <CommandInput
+          character="Alice"
+          composerMode={{ command: 'pose', targets, label: 'Pose' }}
+          sceneId="1"
+          onActionAttach={vi.fn()}
+          onActionDetach={vi.fn()}
+          onSubmitAction={vi.fn()}
+        />
+      );
+      const handed = screen.getByTestId('action-attachment').getAttribute('data-target');
+      unmount();
+      return handed;
+    };
+
+    expect(attach(['Bob', 'Vayne'])).toBe('Bob:31');
+    // Nobody addressed, or someone whose persona the room's state does not name.
+    expect(attach([])).toBe('');
+    expect(attach(['Vayne'])).toBe('');
+  });
+
   it('calls onSubmitAction with attached action when submitting', () => {
     const onSubmitAction = vi.fn();
     const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose' };
@@ -725,7 +778,8 @@ describe('CommandInput', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
     expect(sendMock).toHaveBeenCalledWith('Alice', 'pose glares menacingly');
-    expect(onSubmitAction).toHaveBeenCalledWith(action);
+    // The third argument is the Context of the action's roll (#5381): nothing was chosen.
+    expect(onSubmitAction).toHaveBeenCalledWith(action, undefined, {});
   });
 
   it('does not call onSubmitAction when no action is attached', () => {
@@ -2743,7 +2797,13 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
     );
   }
 
+  // The mark sits in the composer's Context (#5381, call 95), which opens on a press.
+  async function openContext() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Context' }));
+  }
+
   async function reachFor31() {
+    await openContext();
     fireEvent.click(await screen.findByTestId('reach-toggle'));
     fireEvent.change(screen.getByTestId('reach-select'), { target: { value: '31' } });
   }
@@ -2887,7 +2947,322 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
 
   it('shows no claim row', async () => {
     renderComposer();
+    await openContext();
     await screen.findByTestId('reach-toggle');
     expect(screen.queryByTestId('claim-row')).toBeNull();
+  });
+});
+
+describe('the Context of a pose (#5381)', () => {
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const intimidate = {
+    actionKey: 'intimidate',
+    name: 'Intimidate',
+    requiresTarget: true,
+    target: 'Bob',
+    targetPersonaId: 501,
+  };
+
+  beforeEach(() => {
+    submitPoseMock.mockClear();
+    submitPoseMock.mockImplementation(() => Promise.resolve({ id: 77 }));
+    refreshSceneFeedRowMock.mockClear();
+    getSineatingOptionsMock.mockResolvedValue([]);
+    getRecordedActsMock.mockResolvedValue([]);
+    fetchMyGoalsMock.mockReset().mockResolvedValue({
+      goals: [
+        {
+          id: 3,
+          title: 'Win the summer tourney',
+          description: '',
+          ordinal: 1,
+          points: 10,
+          status: 'active',
+        },
+      ],
+    });
+    fetchMyQuirksMock.mockReset().mockResolvedValue({
+      quirks: [
+        { id: 11, kind: 'like', name: 'Risking herself', status: 'active' },
+        { id: 13, kind: 'struggle', name: 'Taking the bait', status: 'active' },
+      ],
+    });
+    fetchReveriesMock.mockReset().mockResolvedValue({ held: 2, limit: 7 });
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    queryClient.clear();
+    sessionStorage.clear();
+  });
+
+  async function openContext() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Context' }));
+  }
+
+  function write(text: string) {
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: text } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+  }
+
+  it('sends the goal and the quirk with a pose that has no roll, and offers no reverie', async () => {
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+      />
+    );
+    await openContext();
+    // The mark sits in the same Context (call 95).
+    expect(await screen.findByTestId('reach-toggle')).toBeInTheDocument();
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Goal' }), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Quirk' }), { target: { value: '13' } });
+    expect(screen.queryByRole('checkbox', { name: 'Reverie' })).not.toBeInTheDocument();
+    expect(fetchReveriesMock).not.toHaveBeenCalled();
+    // The active character's own entries, by the character's id.
+    expect(fetchMyGoalsMock).toHaveBeenCalledWith(7);
+    expect(fetchMyQuirksMock).toHaveBeenCalledWith(7);
+
+    write('Mara sets her cup down very carefully.');
+
+    expect(submitPoseMock).toHaveBeenCalledWith(
+      expect.objectContaining({ scene_id: 5, tag_goal_id: 3, tag_quirk_id: 13 })
+    );
+    expect(submitPoseMock).toHaveBeenCalledWith(
+      expect.not.objectContaining({ spend_reverie: expect.anything() })
+    );
+    await poseLands();
+    // The live frame carries no tag, so the writer's own row is read again.
+    await waitFor(() =>
+      expect(refreshSceneFeedRowMock).toHaveBeenCalledWith(expect.anything(), {
+        interactionId: 77,
+        sceneId: 5,
+      })
+    );
+    // The picks clear with the pose.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Goal' })).toHaveValue(''));
+  });
+
+  it('sends no tag field and reads no row again for a pose with nothing chosen', async () => {
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+      />
+    );
+    await openContext();
+    await screen.findByRole('combobox', { name: 'Goal' });
+    write('Mara waits.');
+
+    await poseLands();
+    const body = submitPoseMock.mock.calls[0] as unknown as [Record<string, unknown>];
+    expect(body[0]).not.toHaveProperty('tag_goal_id');
+    expect(body[0]).not.toHaveProperty('tag_quirk_id');
+    expect(refreshSceneFeedRowMock).not.toHaveBeenCalled();
+  });
+
+  it("gives an attached action's roll the whole Context, and the pose none of it", async () => {
+    const onSubmitAction = vi.fn();
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    // An attached action on someone opens the Context on its set-up.
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Goal' }), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Quirk' }), { target: { value: '13' } });
+    const reverie = await screen.findByRole('checkbox', { name: 'Reverie' });
+    expect(screen.getByTestId('check-context-reveries')).toHaveTextContent('2/7');
+    fireEvent.click(reverie);
+
+    write('Mara sets her cup down very carefully.');
+    await poseLands();
+
+    // One record of the roll: the entries ride the action, never the pose as well.
+    const body = submitPoseMock.mock.calls[0] as unknown as [Record<string, unknown>];
+    expect(body[0]).not.toHaveProperty('tag_goal_id');
+    expect(body[0]).not.toHaveProperty('tag_quirk_id');
+    expect(onSubmitAction).toHaveBeenCalledWith(intimidate, expect.any(String), {
+      tag_goal_id: 3,
+      tag_quirk_id: 13,
+      spend_reverie: true,
+    });
+    expect(refreshSceneFeedRowMock).not.toHaveBeenCalled();
+  });
+
+  it("sends an attached action's set-up with it: what it is for and the effort", async () => {
+    const onSubmitAction = vi.fn();
+    const seduce = { ...intimidate, actionKey: 'seduce', name: 'Seduce', takesAim: true };
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={seduce}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    // The same fields the action panel's set-up card shows: the effort and the aim.
+    const aim = await screen.findByTestId('action-aim');
+    expect(aim).toHaveAttribute('maxlength', '120');
+    fireEvent.change(aim, { target: { value: '  into leaving with her ' } });
+    expect(screen.getByLabelText('Effort level')).toBeInTheDocument();
+
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Mara leans closer.' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    await waitFor(() => expect(onSubmitAction).toHaveBeenCalled());
+
+    // The pose's own send id goes with the action, so the server stores the two together.
+    const sendId = (submitPoseMock.mock.calls[0] as unknown as [{ client_request_id: string }])[0]
+      .client_request_id;
+    expect(onSubmitAction).toHaveBeenCalledWith(seduce, sendId, {
+      aim: 'into leaving with her',
+    });
+  });
+
+  it('sends an action attached to a say once the say is acknowledged, named by that send', async () => {
+    const onSubmitAction = vi.fn();
+    const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={say}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    await screen.findByLabelText('Effort level');
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'You will open that gate.' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    // Nothing goes out for the action until the say itself has landed.
+    expect(executeActionMock).toHaveBeenCalled();
+    expect(onSubmitAction).not.toHaveBeenCalled();
+    const sendId = lastDispatchedRequestId();
+
+    act(() => {
+      emitActionResult({ success: true, message: null, data: null, client_request_id: sendId });
+    });
+
+    expect(onSubmitAction).toHaveBeenCalledWith(intimidate, sendId, {});
+  });
+
+  it('says an action written in a whisper is whispered, so its result stays there', async () => {
+    const onSubmitAction = vi.fn();
+    const whisper: ComposerMode = { command: 'whisper', targets: ['Bob'], label: 'Whisper Bob' };
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={whisper}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    await screen.findByLabelText('Effort level');
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Stay a little longer.' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(executeActionMock).toHaveBeenCalled();
+    const sendId = lastDispatchedRequestId();
+
+    act(() => {
+      emitActionResult({ success: true, message: null, data: null, client_request_id: sendId });
+    });
+
+    expect(onSubmitAction).toHaveBeenCalledWith(intimidate, sendId, { delivery: 'whisper' });
+  });
+
+  it('sends no attached action when its say is refused', async () => {
+    const onSubmitAction = vi.fn();
+    const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={say}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={onSubmitAction}
+      />
+    );
+    await screen.findByLabelText('Effort level');
+    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'You will open that gate.' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    act(() => {
+      emitActionResult({
+        success: false,
+        message: 'Say what?',
+        data: null,
+        client_request_id: lastDispatchedRequestId(),
+      });
+    });
+
+    expect(onSubmitAction).not.toHaveBeenCalled();
+  });
+
+  it('offers no aim for an attached action that takes none', async () => {
+    render(
+      <CommandInput
+        character="Alice"
+        characterSheetId={7}
+        composerMode={pose}
+        sceneId="5"
+        personaId={9}
+        actionAttachment={intimidate}
+        onActionAttach={vi.fn()}
+        onActionDetach={vi.fn()}
+        onSubmitAction={vi.fn()}
+      />
+    );
+    expect(await screen.findByLabelText('Effort level')).toBeInTheDocument();
+    expect(screen.queryByTestId('action-aim')).not.toBeInTheDocument();
+  });
+
+  it('offers no goal or quirk outside a scene, where the pose endpoint is not used', async () => {
+    render(<CommandInput character="Alice" characterSheetId={7} composerMode={pose} />);
+    await openContext();
+
+    expect(await screen.findByTestId('reach-toggle')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Goal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Quirk' })).not.toBeInTheDocument();
+    expect(fetchMyGoalsMock).not.toHaveBeenCalled();
+    expect(fetchMyQuirksMock).not.toHaveBeenCalled();
   });
 });

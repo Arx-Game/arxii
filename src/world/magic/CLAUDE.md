@@ -2584,7 +2584,8 @@ before accepting; it is what "You become more abyssal." names.
   deed settled away from a scene opens nothing). The chance no longer lapses with the scene: it
   stays open until the rite spends it, and later deeds in any scene extend its caps.
 - The rite: refuses, writing nothing, with no waiting reflection (`NoWaitingReflectionError`), with
-  the rite unready (`rite_is_ready`: a rite, a check type and a share for every `CheckOutcome`;
+  the rite unready (`rite_is_ready`: a rite, a check type and a share for every `CheckOutcome`
+  at or below Critical Success, #5381;
   `RITE_NOT_READY_MESSAGE`) and with an offering that satisfies the rite for none of the resonances it
   moves (`rite_resonances`: each reflection's resonance, a burden's holdings and then the
   Sineater's own thread's resonance, then the main-affinity resonances when anything is disowned or a

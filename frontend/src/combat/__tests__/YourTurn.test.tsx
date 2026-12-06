@@ -1015,6 +1015,69 @@ describe('YourTurn — Task 7.3 submit declarations', () => {
     mockActionDeclarationCard.mockImplementation(defaultCardImpl);
   });
 
+  it("sends the focused action's Context with its dispatch, and never with a passive (#5381)", async () => {
+    setupMocks();
+
+    const base = makePlayerAction(null, 'Flame Strike');
+    const focusedTech: PlayerAction = {
+      ...base,
+      ref: { ...base.ref, technique_id: 10 },
+      action_category: 'physical',
+    };
+    const techniqueIds: Record<string, number> = { focused: 10, 'passive-social': 20 };
+
+    // The card's Context writes its picks into the slot's action context; a passive card
+    // shows no Context, and a context it somehow carried must still not be sent.
+    mockActionDeclarationCard.mockImplementation(({ actionContext, onContextChange, readOnly }) => {
+      const slot = actionContext.slot as string;
+      return (
+        <div data-testid={`action-card-${slot}`} data-readonly={String(readOnly ?? false)}>
+          <button
+            type="button"
+            data-testid={`card-select-technique-${slot}`}
+            onClick={() =>
+              onContextChange({
+                slot,
+                effort: 'MEDIUM',
+                strainCommitment: 0,
+                techniqueId: techniqueIds[slot],
+                checkContext: { goalId: 3, quirkId: 13, spendReverie: true },
+              } as never)
+            }
+          >
+            select technique
+          </button>
+        </div>
+      );
+    });
+
+    render(<YourTurn {...defaultProps({ availableActions: [focusedTech] })} />, {
+      wrapper: createWrapper(),
+    });
+    await userEvent.click(screen.getByTestId('card-select-technique-focused'));
+    await userEvent.click(screen.getByTestId('card-select-technique-passive-social'));
+    await userEvent.click(screen.getByTestId('submit-declarations-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('ready-badge')).toBeInTheDocument();
+    });
+
+    const calls = mockMutateAsync.mock.calls as Array<
+      [{ ref: { action_slot?: string }; kwargs: Record<string, unknown> }]
+    >;
+    expect(calls[0][0].ref.action_slot).toBe('focused');
+    expect(calls[0][0].kwargs).toMatchObject({
+      tag_goal_id: 3,
+      tag_quirk_id: 13,
+      spend_reverie: true,
+    });
+    expect(calls[1][0].ref.action_slot).toBe('passive-social');
+    expect(calls[1][0].kwargs).not.toHaveProperty('tag_goal_id');
+    expect(calls[1][0].kwargs).not.toHaveProperty('tag_quirk_id');
+    expect(calls[1][0].kwargs).not.toHaveProperty('spend_reverie');
+
+    mockActionDeclarationCard.mockImplementation(defaultCardImpl);
+  });
+
   it('shows inline error alert when dispatch rejects', async () => {
     setupMocks();
 

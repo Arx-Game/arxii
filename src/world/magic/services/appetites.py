@@ -139,9 +139,11 @@ def reconcile_ravenous(sheet) -> None:
     if instance is None:
         from world.conditions.services import apply_condition  # noqa: PLC0415
 
-        apply_condition(character, template, severity=target_severity)
+        apply_condition(character, template, severity=target_severity, apply_build_rate=False)
     elif target_severity > instance.severity:
-        advance_condition_severity(instance, target_severity - instance.severity)
+        advance_condition_severity(
+            instance, target_severity - instance.severity, apply_build_rate=False
+        )
     elif target_severity < instance.severity:
         decay_condition_severity(instance, instance.severity - target_severity)
 

@@ -11,11 +11,18 @@ _NO_SHEET_MSG = "You have no character sheet."
 
 @dataclass
 class SleepAction(Action):
-    """Voluntarily sleep to enter the dream realm.
+    """Voluntarily sleep.
 
     Applies the Sleeping condition (capability-zeroing, same as Unconscious
-    but voluntary). The character's perception relocates to the dream space
-    via ``perceives_dreamside()``.
+    but voluntary). Sleep alone is rest: the character's perception relocates
+    to the dream space only while she also holds a condition marked as opening
+    the dream side (#5381, ``perceives_dreamside()``).
+
+    The first Sleep of an in-character day wipes fatigue, when the character
+    is not in a fight (#5381, ``world.fatigue.services.wipe_fatigue_on_sleep``).
+    Any other Sleep only sleeps. The wipe is for a character who is asleep: when
+    the Sleeping condition did not land (another condition prevents it), nothing
+    is wiped and the day's wipe is not used up.
     """
 
     key: str = "sleep"
@@ -33,7 +40,8 @@ class SleepAction(Action):
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
         from world.conditions.models import ConditionTemplate  # noqa: PLC0415
-        from world.conditions.services import apply_condition  # noqa: PLC0415
+        from world.conditions.services import apply_condition, has_condition  # noqa: PLC0415
+        from world.fatigue.services import wipe_fatigue_on_sleep  # noqa: PLC0415
         from world.vitals.constants import SLEEPING_CONDITION_NAME  # noqa: PLC0415
 
         try:
@@ -51,6 +59,8 @@ class SleepAction(Action):
             )
 
         apply_condition(target=actor, condition=template)
+        if has_condition(actor, template):
+            wipe_fatigue_on_sleep(sheet)
         return ActionResult(success=True, message="You drift into sleep...")
 
 
@@ -59,7 +69,8 @@ class DescendAction(Action):
     """Descend from a dream reflection into the deep dreaming (#2290).
 
     Moves the character's ObjectDB to the dream reflection's descent_target
-    room. Requires the character to be dreamside (Sleeping/Unconscious).
+    room. Requires the character to be dreamside (Unconscious, or Sleeping while
+    a condition opens the dream side for her, #5381).
     """
 
     key: str = "descend"

@@ -99,6 +99,7 @@ from world.realms.models import Realm
 from world.roster.constants import COMMONER_KIND_NAME
 from world.roster.models.families import Family
 from world.roster.seeds import ensure_family_kinds, ensure_rosters
+from world.secrets.constants import GOAL_ENTRY_NAMES, LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES
 from world.species.models import Species
 from world.tarot.constants import ArcanaType
 from world.tarot.models import TarotCard
@@ -453,35 +454,32 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     "identity_name_heading": "Name",
     "identity_concept_heading": "Concept",
     "identity_quote_heading": "Quote",
-    # The cards picked on Identity (#5255): the block's heading, between quote and worship.
-    "identity_personality_heading": "Personality",
     "identity_worship_heading": "Worship",
-    # The Actor's Sheet (#3621): the three questions and their example lines, the
-    # reviewer's own wording. The set is fixed in code (ACTOR_SHEET_QUESTIONS); the
-    # words are content.
-    # The Actor's Sheet's own offered distinctions (#3675 Task 15, #3709): one block
-    # under each question, headed by the plural noun for what it holds.
-    "finaltouches_rules_heading": "Rules",
-    "finaltouches_devotions_heading": "Devotions",
-    "finaltouches_fears_heading": "Fears",
-    "finaltouches_never_do_prompt": "What would you never do?",
-    "finaltouches_never_do_example": "Ex. Betray a secret. Break a vow. Make a pun.",
-    "finaltouches_protect_prompt": "What would you protect at all costs?",
-    "finaltouches_protect_example": (
-        "Ex. Family. Party members. My fortune. My stunning good looks."
-    ),
-    "finaltouches_fear_prompt": "What are you deathly afraid of?",
-    "finaltouches_fear_example": (
-        "Ex. Being trapped in an unending boring conversation. Drowning. Social ruin. Turtles."
-    ),
-    "finaltouches_goals_heading": "Goals",
-    "finaltouches_short_term_heading": "Short term goals",
-    "finaltouches_long_term_heading": "Long term goals",
+    # The personality cards (#5381): the heading of the one grid on Final Touches. The
+    # word is the one the Identity stage's block carried (#5255) before the cards moved;
+    # the three questions the stage asked, and their copy, were removed by #5381.
+    "finaltouches_personality_heading": "Personality",
+    # The grid's three groups and the line under it that says what the two price
+    # colours mean (#5381). The owner has not written these yet: each is the plain
+    # word or sentence the page falls back to when it has no row.
+    "finaltouches_personality_advantages": "Advantages",  # PLACEHOLDER: Apostate rewrite
+    "finaltouches_personality_neutral": "Neutral",  # PLACEHOLDER: Apostate rewrite
+    "finaltouches_personality_disadvantages": "Disadvantages",  # PLACEHOLDER: Apostate rewrite
+    "finaltouches_personality_legend_advantage": (
+        "Green is an advantage and costs its points."
+    ),  # PLACEHOLDER: Apostate rewrite
+    "finaltouches_personality_legend_disadvantage": (
+        "Red is a disadvantage and gives them back."
+    ),  # PLACEHOLDER: Apostate rewrite
+    # The two kinds of quirk (#5381 rulings 9 and 10): the owner's names for them.
+    "finaltouches_likes_heading": LIKE_ENTRY_NAMES.plural,
+    "finaltouches_struggles_heading": STRUGGLE_ENTRY_NAMES.plural,
+    "finaltouches_goals_heading": GOAL_ENTRY_NAMES.plural,
     # Continues the margin note's lead "Goals", so it starts mid-sentence.
     "finaltouches_how_note": (
-        "take points from a pool of thirty. During play a goal can be invoked to add its "
-        "point value as a bonus to a roll, up to twice your total goal points per day. "
-        "A goal with no points is a note to yourself. Goals are numbered as you add them, "
+        "take points. During play a goal can be invoked to add its "
+        "point value as a bonus to a roll. "
+        "Goals are numbered as you add them, "
         "so a goal can be named in play. Add more, and change these, from your sheet as "
         "the character goes on."
     ),  # PLACEHOLDER: Apostate rewrite

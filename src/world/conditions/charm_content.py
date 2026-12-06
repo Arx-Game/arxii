@@ -50,7 +50,10 @@ def ensure_charm_content() -> None:
         ConditionTemplate,
         {
             "category": category,
-            "description": "Calmed into holding — will not attack.",
+            # The owner's wording (2026-12-06). An existing row is never rewritten here
+            # (``authored_or_sample`` returns it as it is), so on a database that already
+            # holds Calm, staff change the description in the admin.
+            "description": "Calmed down and no longer aggressive.",
             "default_duration_type": DurationType.ROUNDS,
             "default_duration_value": 3,
             "is_stackable": False,

@@ -70,7 +70,8 @@ SOCIAL_CHECK_NAMES = (
     "Presence",
     "Con",
 )
-GENERAL_ACTIONS = {"Perform", "Entrance", "Restore to Sense"}
+# "Calm" was "Restore to Sense" until #5381.
+GENERAL_ACTIONS = {"Perform", "Entrance", "Calm"}
 BOON_ASKS = {"Boon", "Con a Boon", "Charm a Boon", "Menace a Boon"}
 
 
@@ -154,7 +155,7 @@ class ConsentBindsSocialActions(JourneyCase):
         told = self.telnet(self.hobb, "seduce Ysmay")
 
         self.assertIn(NOT_RECEPTIVE_YSMAY, told)
-        self.assertNotIn("You move to seduce Ysmay.", told)
+        self.assertNotIn("You try to seduce Ysmay.", told)
         self.assertEqual(self.requests(), 0)
         self.assertEqual(self.said(self.ysmay), told_before)
 
@@ -166,7 +167,7 @@ class ConsentBindsSocialActions(JourneyCase):
             with self.subTest(line=line):
                 told = self.telnet(self.hobb, line)
                 self.assertIn(NOT_RECEPTIVE_YSMAY, told)
-                self.assertNotIn("You move to", told)
+                self.assertNotIn("You try to", told)
         self.assertEqual(self.requests(), 0)
 
     # -- behaviour 2: the blacklist and the master switch give the same line --------------
@@ -177,7 +178,7 @@ class ConsentBindsSocialActions(JourneyCase):
         # Wat is on her whitelist, so his Seduce reaches her and waits for her answer.
         told = self.telnet(self.wat, "seduce Ysmay")
         self.assertRegex(
-            told, r"You move to seduce Ysmay\. Awaiting their response \(request #\d+\)\."
+            told, r"You try to seduce Ysmay\. Awaiting their response \(request #\d+\)\."
         )
         told = self.telnet(self.ysmay, "deny/blacklist")
         self.assertIn(
@@ -192,7 +193,7 @@ class ConsentBindsSocialActions(JourneyCase):
         refusals.append(self.telnet(self.wat, "seduce Ysmay"))
         self.assertRegex(
             self.telnet(self.hobb, "seduce Ysmay"),
-            r"You move to seduce Ysmay\. Awaiting their response \(request #\d+\)\.",
+            r"You try to seduce Ysmay\. Awaiting their response \(request #\d+\)\.",
         )
 
         # The master switch closes every social action for everyone, Hobb included.
@@ -280,7 +281,7 @@ class ConsentBindsSocialActions(JourneyCase):
         """Regression for #5412. On the new seed Wat has set nothing; then he closes it."""
         told = self.telnet(self.hobb, "intimidate Wat")
         self.assertRegex(
-            told, r"You move to intimidate Wat\. Awaiting their response \(request #\d+\)\."
+            told, r"You try to intimidate Wat\. Awaiting their response \(request #\d+\)\."
         )
         self.assertEqual(self.requests(), 1)
 
@@ -358,7 +359,7 @@ class ConsentBindsSocialActions(JourneyCase):
         """Regression for #5412. Tam has no settings to read; Hobb's Intimidate is not held."""
         told = self.telnet(self.hobb, "intimidate Tam")
 
-        self.assertIn("You move to intimidate Tam.", told)
+        self.assertIn("You try to intimidate Tam.", told)
         self.assertNotIn("not receptive", told)
         request = SceneActionRequest.objects.get()
         self.assertNotEqual(request.status, ActionRequestStatus.PENDING)
@@ -370,7 +371,7 @@ class ConsentBindsSocialActions(JourneyCase):
 
         told = self.telnet(self.tam, "intimidate Ysmay")
 
-        self.assertIn("You move to intimidate Ysmay.", told)
+        self.assertIn("You try to intimidate Ysmay.", told)
         self.assertNotIn(NOT_RECEPTIVE_YSMAY, told)
         self.assertEqual(self.requests(), 1)
 
@@ -531,7 +532,7 @@ class ConsentBindsSocialActions(JourneyCase):
         told = self.telnet(self.wat, "flirt Ysmay")
 
         self.assertRegex(
-            told, r"You move to flirt Ysmay\. Awaiting their response \(request #\d+\)\."
+            told, r"You try to flirt with Ysmay\. Awaiting their response \(request #\d+\)\."
         )
         request = SceneActionRequest.objects.get()
         self.assertEqual(request.status, ActionRequestStatus.PENDING)
@@ -552,7 +553,7 @@ class ConsentBindsSocialActions(JourneyCase):
         self._wears(self.wat, "Wat")
         self.assertRegex(
             self.telnet(self.wat, "flirt Ysmay"),
-            r"You move to flirt Ysmay\. Awaiting their response \(request #\d+\)\.",
+            r"You try to flirt with Ysmay\. Awaiting their response \(request #\d+\)\.",
         )
 
     def test_a_friends_named_alter_ego_is_refused_like_a_stranger(self) -> None:
@@ -576,7 +577,7 @@ class ConsentBindsSocialActions(JourneyCase):
         self._wears(self.hobb, "Hobb")
         self.assertRegex(
             self.telnet(self.hobb, "flirt Ysmay"),
-            r"You move to flirt Ysmay\. Awaiting their response \(request #\d+\)\.",
+            r"You try to flirt with Ysmay\. Awaiting their response \(request #\d+\)\.",
         )
 
     def test_a_whitelisted_friend_is_a_stranger_to_her_named_alter_ego(self) -> None:

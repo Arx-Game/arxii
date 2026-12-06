@@ -207,7 +207,6 @@ class FinishSceneFullTests(TestCase):
 
         with (
             patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             finish_scene_full(scene)
@@ -222,7 +221,6 @@ class FinishSceneFullTests(TestCase):
 
         with (
             patch(f"{self._PATCH_BASE}.on_scene_finished") as mock_on_finished,
-            patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             finish_scene_full(scene)
@@ -235,7 +233,6 @@ class FinishSceneFullTests(TestCase):
         # First finish
         with (
             patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             finish_scene_full(scene)
@@ -246,13 +243,11 @@ class FinishSceneFullTests(TestCase):
         # Second call should be a no-op
         with (
             patch(f"{self._PATCH_BASE}.on_scene_finished") as mock_on_finished,
-            patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets") as mock_fatigue,
             patch(f"{self._PATCH_BASE}.broadcast_scene_message") as mock_broadcast,
         ):
             finish_scene_full(scene)
 
         mock_on_finished.assert_not_called()
-        mock_fatigue.assert_not_called()
         mock_broadcast.assert_not_called()
         scene.refresh_from_db()
         assert scene.date_finished == first_date_finished
@@ -273,7 +268,6 @@ class FinishSceneFullTests(TestCase):
 
         with (
             patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             finish_scene_full(scene)
@@ -287,7 +281,6 @@ class FinishSceneFullTests(TestCase):
 
         with (
             patch(f"{self._PATCH_BASE}.on_scene_finished"),
-            patch(f"{self._PATCH_BASE}.process_deferred_fatigue_resets"),
             patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             finish_scene_full(scene)

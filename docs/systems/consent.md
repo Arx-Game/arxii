@@ -140,7 +140,7 @@ is what a player who set no rule on the group or above it gets (#5412):
 | `espionage` | Espionage | `antagonism` | Friends and my whitelist | Tasking and its counterplay |
 | `embezzlement` | Embezzlement | `antagonism` | Friends and my whitelist | Skimming a house vault |
 | `secret-investigation` | Secret Investigation | `antagonism` | Friends and my whitelist | Investigating an officiant's secrets |
-| `general` | General | none (root) | Everyone | Perform, Entrance, Restore to Sense |
+| `general` | General | none (root) | Everyone | Perform, Entrance, Calm |
 | `makeover` | Makeovers & Styling | none (root) | Ask me | None: the item-use gate, `asks_before_acting=True` (#4187) |
 
 Previously a group under All Antagonism took the root's default, so every antagonism group

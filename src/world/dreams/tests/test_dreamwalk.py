@@ -8,6 +8,7 @@ from world.conditions.models import ConditionTemplate
 from world.conditions.services import apply_condition
 from world.relationships.models import CharacterRelationship
 from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import grant_dreamside_opening
 from world.vitals.seeds import (
     ensure_dream_room,
     ensure_foundational_capabilities,
@@ -47,6 +48,9 @@ class DreamwalkActionTests(TestCase):
         self.template = ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
         apply_condition(target=self.char, condition=self.template)
         apply_condition(target=self.target_char, condition=self.template)
+        # Both are dreaming: a sleeper needs a condition that opens the dream side (#5381).
+        grant_dreamside_opening(self.char)
+        grant_dreamside_opening(self.target_char)
 
     def test_dreamwalk_rejects_no_thread(self):
         from actions.definitions.dreams import DreamwalkAction
@@ -63,6 +67,19 @@ class DreamwalkActionTests(TestCase):
         result = DreamwalkAction().run(self.char, target=self.target_char)
         assert not result.success
         assert "dream" in result.message.lower()
+
+    def test_dreamwalk_rejects_a_sleeper_whose_opening_has_ended(self):
+        """Asleep, but no longer holding a condition that opens the dream side (#5381)."""
+        from actions.definitions.dreams import DreamwalkAction
+        from world.conditions.models import ConditionTemplate
+        from world.conditions.services import remove_condition
+        from world.vitals.factories import DREAMSIDE_OPENING_TEST_CONDITION_NAME
+
+        opening = ConditionTemplate.objects.get(name=DREAMSIDE_OPENING_TEST_CONDITION_NAME)
+        remove_condition(self.target_char, opening)
+        result = DreamwalkAction().run(self.char, target=self.target_char)
+        assert not result.success
+        assert "not dreaming" in result.message.lower()
 
     def test_dreamwalk_rejects_target_not_dreaming(self):
         from actions.definitions.dreams import DreamwalkAction

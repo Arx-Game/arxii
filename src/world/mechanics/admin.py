@@ -90,6 +90,7 @@ class ModifierTargetAdmin(admin.ModelAdmin):
         "scope_opponent_condition",
         "target_check_category",
         "target_scope_check_type",
+        "target_condition",
         "display_order",
         "is_active",
         "spent_at_creation",
@@ -99,6 +100,7 @@ class ModifierTargetAdmin(admin.ModelAdmin):
         "target_trait",
         "target_check_category",
         "target_scope_check_type",
+        "target_condition",
         "scope_technique",
         "scope_gift",
         "scope_damage_type",
@@ -125,6 +127,7 @@ class ModifierTargetAdmin(admin.ModelAdmin):
         "scope_opponent_condition",
         "target_check_category",
         "target_scope_check_type",
+        "target_condition",
     ]
     # #4386: staff see what hands out a target (e.g. what grants "cannot botch at
     # Riding") without leaving the page: every authored row that grants a modifier on it.

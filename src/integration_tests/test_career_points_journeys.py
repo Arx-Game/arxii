@@ -56,7 +56,6 @@ class CareerPointsComeWithAge(FinalizationTestMixin, JourneyCase):
             chapter=OfferChapter.BACKGROUNDS,
             beat=self.careers,
             appearance_section=None,
-            prompt="",
             distinction=DistinctionFactory(
                 name=name, slug=name.lower(), cost_per_rank=0, max_rank=6
             ),

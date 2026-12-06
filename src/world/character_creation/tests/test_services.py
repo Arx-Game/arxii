@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from evennia.accounts.models import AccountDB
 
-from world.character_creation.constants import FamilyPath
+from world.character_creation.constants import FamilyPath, Stage
 from world.character_creation.factories import single_resonance_weights
 from world.character_creation.models import CharacterDraft, StartingArea
 from world.character_creation.services import (
@@ -781,13 +781,6 @@ class FinalizeCharacterGoalsTests(FinalizationTestMixin, TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        from world.mechanics.models import ModifierCategory, ModifierTarget
-
-        cls.goal_cat, _ = ModifierCategory.objects.get_or_create(name="goal")
-        cls.standing, _ = ModifierTarget.objects.get_or_create(
-            name="Standing", category=cls.goal_cat
-        )
-        cls.drives, _ = ModifierTarget.objects.get_or_create(name="Drives", category=cls.goal_cat)
         cls._setup_finalization_base(cls, prefix="Goals Test", height_min=1300, height_max=1400)
 
     def setUp(self):
@@ -798,30 +791,26 @@ class FinalizeCharacterGoalsTests(FinalizationTestMixin, TestCase):
         return self._create_base_draft(first_name="GoalsTest", skills={}, specializations={})
 
     def test_creates_goals_from_draft_data(self):
-        """Goals in draft_data are created as CharacterGoal records."""
+        """Goals in draft_data are created as active CharacterGoal records."""
+        from world.goals.constants import GoalStatus
         from world.goals.models import CharacterGoal
 
         draft = self._create_complete_draft()
 
-        # Add goals to draft_data (using domain_id and notes as stored by serializer)
+        # The shape the draft serializer stores (#5381).
         draft.draft_data["goals"] = [
-            {"domain_id": self.standing.id, "notes": "Become a knight", "points": 15},
-            {"domain_id": self.drives.id, "notes": "Avenge my mentor", "points": 10},
+            {"title": "Become a knight", "description": "Of the realm.", "points": 15},
+            {"title": "Avenge my mentor", "description": "", "points": 10},
         ]
         draft.save()
 
         character = finalize_character(draft, add_to_roster=True)
 
-        goals = CharacterGoal.objects.filter(character_id=character.pk)
-        assert goals.count() == 2
-
-        standing_goal = goals.get(domain=self.standing)
-        assert standing_goal.points == 15
-        assert standing_goal.notes == "Become a knight"
-
-        drives_goal = goals.get(domain=self.drives)
-        assert drives_goal.points == 10
-        assert drives_goal.notes == "Avenge my mentor"
+        goals = CharacterGoal.objects.filter(character_id=character.pk).order_by("ordinal")
+        assert [(g.title, g.description, g.points, g.ordinal, g.status) for g in goals] == [
+            ("Become a knight", "Of the realm.", 15, 1, GoalStatus.ACTIVE),
+            ("Avenge my mentor", "", 10, 2, GoalStatus.ACTIVE),
+        ]
 
     def test_no_goals_created_when_draft_has_none(self):
         """No goals created if draft_data has no goals."""
@@ -836,47 +825,36 @@ class FinalizeCharacterGoalsTests(FinalizationTestMixin, TestCase):
         goals = CharacterGoal.objects.filter(character_id=character.pk)
         assert goals.count() == 0
 
-    def test_skips_invalid_goal_domain_ids(self):
-        """Invalid goal domain_ids are silently skipped (already validated by serializer)."""
+    def test_goals_over_the_total_stop_the_finalize(self):
+        """Finalize runs the same check the draft's save ran (#5381): a draft whose goals
+        hold more than the total is not complete, and no character is made."""
         from world.goals.models import CharacterGoal
 
         draft = self._create_complete_draft()
-
-        # Add a goal with an invalid domain_id (nonexistent PK)
         draft.draft_data["goals"] = [
-            {"domain_id": self.standing.id, "notes": "Valid goal", "points": 15},
-            {"domain_id": 99999, "notes": "Invalid goal", "points": 10},
+            {"title": "One", "description": "", "points": 20},
+            {"title": "Two", "description": "", "points": 11},
         ]
         draft.save()
 
-        character = finalize_character(draft, add_to_roster=True)
+        assert draft.get_stage_validation_errors()[Stage.FINAL_TOUCHES] == [
+            "Total goal points exceed the maximum of 30."
+        ]
+        with self.assertRaises(DraftIncompleteError):
+            finalize_character(draft, add_to_roster=True)
+        assert not CharacterGoal.objects.exists()
 
-        goals = CharacterGoal.objects.filter(character_id=character.pk)
-        # Only the valid goal should be created
-        assert goals.count() == 1
-        assert goals.first().domain == self.standing
-
-    def test_skips_empty_goals_but_keeps_a_note_to_yourself(self):
-        """A goal with no points but words is kept (a note to yourself, #3621); an empty
-        row is dropped."""
-        from world.goals.models import CharacterGoal
-
+    def test_a_goal_with_no_points_stops_the_finalize(self):
+        """An active goal holds at least 1 point, so a draft goal with 0 is refused."""
         draft = self._create_complete_draft()
-
-        draft.draft_data["goals"] = [
-            {"domain_id": self.standing.id, "notes": "Valid goal", "points": 15},
-            {"domain_id": self.drives.id, "notes": "Zero point goal", "points": 0},
-            {"domain_id": self.drives.id, "notes": "", "points": 0},
-        ]
+        draft.draft_data["goals"] = [{"title": "Idle", "description": "", "points": 0}]
         draft.save()
 
-        character = finalize_character(draft, add_to_roster=True)
-
-        goals = list(CharacterGoal.objects.filter(character_id=character.pk).order_by("ordinal"))
-        assert [(g.domain, g.points, g.ordinal) for g in goals] == [
-            (self.standing, 15, 1),
-            (self.drives, 0, 2),
+        assert draft.get_stage_validation_errors()[Stage.FINAL_TOUCHES] == [
+            "Points on an active goal must be at least 1."
         ]
+        with self.assertRaises(DraftIncompleteError):
+            finalize_character(draft, add_to_roster=True)
 
 
 class FinalizeCharacterDistinctionsTests(FinalizationTestMixin, TestCase):

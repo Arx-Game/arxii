@@ -10,6 +10,7 @@ from django.utils.text import slugify
 
 from world.character_creation.constants import (
     ENEMY_MARKING_DEGREES,
+    PERSONALITY_LINE_TAKEN,
     OfferArrival,
     OfferChapter,
 )
@@ -148,7 +149,6 @@ class OfferForm(forms.ModelForm):
             # The Glimpse chapter's other opener (#5292): the memory state a card marks.
             "glimpse_memory",
             "origin_choice",
-            "prompt",
             "enemy_reason",
             "enemy_degree",
             "appearance_section",
@@ -220,26 +220,26 @@ DistinctionEffectFormSet = inlineformset_factory(
 class BaseDistinctionOfferFormSet(BaseInlineFormSet):
     """The offers of one distinction, checked together.
 
-    A card has one line on the Identity stage (#5255). The model holds that with a
-    partial unique constraint over ``distinction``, and an inline formset leaves its
-    parent's key out of each row's own validation, so a second Identity row passed every
-    row check and the save then raised ``IntegrityError`` (a server error page, seen on
-    the live pass). The rows are all on this page, so the page counts them itself.
+    A card has one line in the personality grid (#5381; the Identity stage's rule of
+    #5255). The model holds that with a partial unique constraint over ``distinction``,
+    and an inline formset leaves its parent's key out of each row's own validation, so a
+    second such row passed every row check and the save then raised ``IntegrityError``
+    (a server error page, seen on the live pass). The rows are all on this page, so the
+    page counts them itself.
     """
 
     def clean(self) -> None:
         super().clean()
-        identity_rows = [
+        personality_rows = [
             form
             for form in self.forms
             if form.cleaned_data
             and not form.cleaned_data.get("DELETE")
-            and form.cleaned_data.get("chapter") == OfferChapter.IDENTITY
+            and form.cleaned_data.get("chapter") == OfferChapter.PERSONALITY
         ]
-        if len(identity_rows) > 1:
+        if len(personality_rows) > 1:
             # The same words the model's constraint uses, so every surface says one thing.
-            already_placed = "This card is already placed on the Identity stage."
-            raise forms.ValidationError(already_placed)
+            raise forms.ValidationError(PERSONALITY_LINE_TAKEN)
         self._clean_glimpse_rows()
 
     def _clean_glimpse_rows(self) -> None:

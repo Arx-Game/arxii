@@ -108,6 +108,25 @@ CANONICAL_OUTCOME_LEVELS: dict[str, int] = {
     "Critical Success": 2,
 }
 
+# The two tiers above Critical Success (#5381 ruling 37; the names are the owner's). No
+# seeded chart rolls them: a result reaches one when a reverie lifts it a tier
+# (``perform_check``'s ``outcome_lift``), or on a chart staff write rows for. They reach a
+# database the way the five do, through ``ensure_canonical_check_outcome`` and the checks
+# seed, and on production staff add the two rows (the Required content row
+# ``lifted-outcome-tiers`` reports them missing).
+#
+# They are kept out of ``CANONICAL_OUTCOME_LEVELS`` on purpose. That dict is what a table
+# keyed on a tier iterates to hold "a row for every result", and such a table needs no row
+# here: a tier above Critical Success with no row of its own reads the nearest lower
+# success tier that has one (``world.checks.outcome_tiers.nearest_tier_row``).
+LIFTED_OUTCOME_LEVELS: dict[str, int] = {
+    "Spectacular Success": 3,
+    "Inhumanly Successful": 4,
+}
+
+#: The highest tier there is. A lift stops here.
+TOP_OUTCOME_LEVEL = max(LIFTED_OUTCOME_LEVELS.values())
+
 # Code defaults for the STAT Traits multiple config-prerequisite paths roll checks on
 # (fatigue's willpower/endurance checks, dreams' Dream Peril Resolve — see
 # world.seeds.config_prerequisites) before the content load populates the `traits.trait`

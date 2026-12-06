@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useViewerPersonaId } from '@/roster/persona';
 import { CheckLine } from '@/checks/CheckLine';
+import { CheckContextChips } from '@/quirks/components/CheckContextChips';
 import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { useResultHeld } from '@/checks/wheelHold';
 import { excerptOf } from '@/lib/formatParser';
@@ -149,6 +150,36 @@ function CompanionTell({ interaction }: { interaction: Interaction }) {
 }
 
 // ---------------------------------------------------------------------------
+// Pending action lines (#5381)
+// ---------------------------------------------------------------------------
+
+/**
+ * One line for each action the row's writer is trying on someone and whose target has
+ * not answered yet: "Sharlotte is trying to seduce Ser Aldric into leaving with her."
+ * The sentence is the server's, written for this viewer, aim and all, and nothing here
+ * builds or alters it. It rides the pose, say, whisper or table talk the action was sent
+ * with, so whoever is sent the row reads the line. It goes when the row is read again
+ * after the answer, and the result arrives as its own row.
+ */
+function PendingActionLines({ interaction }: { interaction: Interaction }) {
+  const pending = interaction.pending_actions ?? [];
+  if (pending.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-col items-start gap-0.5" data-testid="pending-action-lines">
+      {pending.map((action, index) => (
+        <p
+          key={`${action.action_name}-${action.target_name}-${index}`}
+          className="text-sm italic text-muted-foreground"
+          data-testid="pending-action-line"
+        >
+          {action.line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Check lines (#5373)
 // ---------------------------------------------------------------------------
 
@@ -164,18 +195,26 @@ function CheckLines({
   interaction: Interaction;
   viewerPersonaIds: ReadonlySet<number>;
 }) {
-  if (interaction.check_lines.length === 0) return null;
+  // The chips of what the roll, or a pose with no roll, was about (#5381): only what the
+  // server sent this viewer, beside the result.
+  const context = interaction.check_context ?? null;
+  if (interaction.check_lines.length === 0 && context === null) return null;
   return (
-    <div className="mt-1 flex flex-col items-start gap-1" data-testid="check-lines">
-      {interaction.check_lines.map((line) => (
-        <CheckLine
-          key={line.outcome_id}
-          line={line}
-          who={line.roller_name}
-          isMine={isOwnRoll(line.roller_persona_id, viewerPersonaIds)}
-          interactionId={interaction.id}
-        />
-      ))}
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+      {interaction.check_lines.length > 0 && (
+        <div className="flex flex-col items-start gap-1" data-testid="check-lines">
+          {interaction.check_lines.map((line) => (
+            <CheckLine
+              key={line.outcome_id}
+              line={line}
+              who={line.roller_name}
+              isMine={isOwnRoll(line.roller_persona_id, viewerPersonaIds)}
+              interactionId={interaction.id}
+            />
+          ))}
+        </div>
+      )}
+      <CheckContextChips context={context} />
     </div>
   );
 }
@@ -622,6 +661,8 @@ export function PoseUnit({
       </div>
 
       <CompanionTell interaction={interaction} />
+
+      <PendingActionLines interaction={interaction} />
 
       <CheckLines interaction={interaction} viewerPersonaIds={viewerPersonaIds} />
 

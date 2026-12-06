@@ -371,7 +371,7 @@ class DavenIntimidatesHaleAndMarksTheAct(_Attested):
 
     def test_a_real_intimidation_leaves_an_act_that_a_mark_pays(self) -> None:
         asked = self.telnet(self.daven, "intimidate Hale")
-        self.assertIn("You move to intimidate Hale. Awaiting their response", asked)
+        self.assertIn("You try to intimidate Hale. Awaiting their response", asked)
         with force_every_check_outcome(self.success):
             self.telnet(self.hale, "accept")
 

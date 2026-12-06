@@ -50,7 +50,6 @@ class SheetCommandTests(TestCase):
         self.sheet.birthday_month = 3
         self.sheet.birthday_day = 15
         self.sheet.quote = "Honor above all!"
-        self.sheet.never_do = "Brave and noble, always stands up for the weak."
         self.sheet.background = "Born into nobility, trained as a knight from childhood."
         self.sheet.save()
 
@@ -184,19 +183,17 @@ class SheetCommandTests(TestCase):
         assert "Full Name: Dame TestHero of Stormwind" in output
         assert "Colored Name: |cTestHero|n" in output
 
-    def test_sheet_command_quote_and_actor_sheet(self):
-        """Test that quote and the Actor's Sheet answers are displayed (#3621)."""
+    def test_sheet_command_quote(self):
+        """The quote is displayed; the three Actor's Sheet answers are gone (#5381)."""
         cmd, mock_caller = self._create_command_with_caller()
 
         cmd.func()
 
         output = mock_caller.msg.call_args[0][0]
 
-        # Check quote and the answers
         assert "Quote" in output
         assert '"Honor above all!"' in output
-        assert "Actor's Sheet" in output
-        assert "Would never: Brave and noble" in output
+        assert "Actor's Sheet" not in output
 
     def test_sheet_command_background_displayed(self):
         """Test that background is displayed."""
@@ -270,9 +267,9 @@ class SheetCommandTests(TestCase):
 
     def test_sheet_command_text_wrapping(self):
         """Test that long text is properly wrapped."""
-        # Create very long answer text
+        # A very long quote
         long_answer = "This is a very long personality description that should be wrapped " * 10
-        self.sheet.never_do = long_answer
+        self.sheet.quote = long_answer
         self.sheet.save()
 
         cmd, mock_caller = self._create_command_with_caller()

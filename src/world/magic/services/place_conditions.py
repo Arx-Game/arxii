@@ -432,7 +432,7 @@ def _move_to_stage(instance: ConditionInstance, stage: PlaceStage) -> None:
         PLACE_SECOND_STAGE_SEVERITY if stage == PlaceStage.SECOND else PLACE_FIRST_STAGE_SEVERITY
     )
     if instance.severity < wanted:
-        advance_condition_severity(instance, wanted - instance.severity)
+        advance_condition_severity(instance, wanted - instance.severity, apply_build_rate=False)
     elif instance.severity > wanted:
         decay_condition_severity(instance, instance.severity - wanted)
 
@@ -455,7 +455,9 @@ def _lay(
         instance = None
     newly_carried = instance is None
     if instance is None:
-        applied = apply_condition(character, template, severity=PLACE_FIRST_STAGE_SEVERITY)
+        applied = apply_condition(
+            character, template, severity=PLACE_FIRST_STAGE_SEVERITY, apply_build_rate=False
+        )
         if not applied.success or applied.instance is None:
             return
         instance = applied.instance
@@ -583,7 +585,9 @@ def _deepen(
     if instance.resolved_at is not None:
         return None
     if instance.severity < PLACE_SECOND_STAGE_SEVERITY:
-        advance_condition_severity(instance, PLACE_SECOND_STAGE_SEVERITY - instance.severity)
+        advance_condition_severity(
+            instance, PLACE_SECOND_STAGE_SEVERITY - instance.severity, apply_build_rate=False
+        )
     stage = _stage_of(instance)
     _remember(sheet, pairing, scene, stage)
     return stage

@@ -98,7 +98,7 @@ import { ActionPanel } from '@/scenes/components/ActionPanel';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
 import { createActionRequest, fetchPlaces } from '@/scenes/actionQueries';
 import { fetchScene } from '@/scenes/queries';
-import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
+import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/actionTypes';
 import { AttachedActionSubmissionGuard } from '@/scenes/actionSubmissionGuard';
 import { useDetachedActionIds } from '@/scenes/useDetachedActionIds';
 import type { Interaction, SceneDetail } from '@/scenes/types';
@@ -1165,13 +1165,29 @@ export function GamePage() {
   }, [queryClient, sceneData?.id, railEncounterId]);
 
   const submitAction = useMutation({
-    mutationFn: ({ action }: { action: ActionAttachmentInfo; clientRequestId: string }) =>
+    mutationFn: ({
+      action,
+      context,
+      interactionRequestId,
+    }: {
+      action: ActionAttachmentInfo;
+      clientRequestId: string;
+      context?: AttachedActionFields;
+      /** The send the action goes with (#5381); absent for a line that went as raw text. */
+      interactionRequestId?: string;
+    }) =>
       createActionRequest(sceneId ?? '', {
         action_key: action.actionKey,
         target_persona_id: action.targetPersonaId,
         technique_id: action.techniqueId,
         // The view refuses a social action with no initiator persona (#4353).
         initiator_persona: personaId ?? undefined,
+        // What the roll is about, the reverie spent on it, and the action's set-up:
+        // effort, thread pull and aim (#5381).
+        ...context,
+        // The server stores the action with this send, so its readers read that the
+        // action is being tried until the target answers.
+        interaction_request_id: interactionRequestId,
       }),
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
@@ -1186,11 +1202,16 @@ export function GamePage() {
   });
 
   const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string) => {
+    (action: ActionAttachmentInfo, clientRequestId?: string, context?: AttachedActionFields) => {
       const correlationId =
         clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
       if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({ action, clientRequestId: correlationId });
+      submitAction.mutate({
+        action,
+        clientRequestId: correlationId,
+        context,
+        interactionRequestId: clientRequestId,
+      });
     },
     [submitAction]
   );

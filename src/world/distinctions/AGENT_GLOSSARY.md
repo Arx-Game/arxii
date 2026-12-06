@@ -27,6 +27,14 @@ the nearest lower one. On checks a distinction's rank steps the size of each eff
 never multiplies its value. Say "steps up a size", never "scales" or "multiplies".
 _Avoid_: rank multiplier, size per rank flag, tier.
 
+**Presence rule** (`SocialFatiguePresenceRule`, #5381):
+One row on a card: how much more or less social fatigue the card's holder pays by how many
+other played characters are in the room, as four signed percents on the cost (alone, for
+each other, least, most). Extrovert and Introvert each have one. It is added to the fatigue
+cost levers and read only for the social pool.
+_Avoid_: crowd modifier, headcount bonus, presence lever (a lever is one number on a modifier
+target; this row moves with a count).
+
 **Cover story** (`CharacterDistinction.is_cover`, #4872):
 A held card that grants nothing, written at creation in a secret answer's place so a
 stranger's sheet lists it where the secret is absent. Never a Secret itself.

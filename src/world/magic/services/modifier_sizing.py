@@ -23,6 +23,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 
 from world.checks.constants import ModifierSize
+from world.checks.outcome_tiers import level_read_by
 from world.checks.types import round_half_up
 from world.conditions.models import ConditionCheckModifier, ConditionModifierEffect
 from world.magic.models.modifier_level import CastOutcomeLevelShift, CastPowerLevel
@@ -47,14 +48,17 @@ class CastLevelTable:
 
         None when the cast is weaker than every power row (or there are none): its
         modifiers then keep their flat values. The outcome shift never takes the level
-        below 1.
+        below 1. A success level with no shift row shifts nothing, except that one above
+        Critical Success reads the nearest lower success level's row (#5381), so a cast
+        lifted past Critical Success is never shifted less than a Critical Success.
         """
         thresholds = [min_power for min_power, _ in self.power_levels]
         index = bisect_right(thresholds, effective_power)
         if index == 0:
             return None
-        level = self.power_levels[index - 1][1] + self.outcome_shifts.get(success_level, 0)
-        return max(1, level)
+        shift_level = level_read_by(success_level, self.outcome_shifts)
+        shift = self.outcome_shifts[shift_level] if shift_level is not None else 0
+        return max(1, self.power_levels[index - 1][1] + shift)
 
 
 def load_cast_level_table() -> CastLevelTable:

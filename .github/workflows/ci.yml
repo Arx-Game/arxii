@@ -174,7 +174,7 @@ jobs:
               world.instances world.realms
           # shard-2: world.magic half 2 + world.mechanics + world.room_features + world.travel
           #   + world.classes (8) + world.weather (6) + world.projects (5)
-          #   + world.boundaries (3)
+          #   + world.boundaries (3) + world.quirks (#5381)
           - name: shard-2
             split_app: world.magic
             split_part: 2
@@ -182,6 +182,7 @@ jobs:
             apps: >-
               world.mechanics world.room_features world.travel
               world.classes world.weather world.projects world.boundaries
+              world.quirks
           # shard-3: world.combat half 1 + world.items + world.gm
           #   + world.fatigue (10) + world.assets (7) + world.action_points (5)
           #   + core (3) + world.tests (2026-08-04, #2906 single-app-collapse

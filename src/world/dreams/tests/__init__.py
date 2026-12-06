@@ -9,6 +9,7 @@ from world.character_sheets.services import create_character_with_sheet
 from world.conditions.services import apply_condition, remove_condition
 from world.dreams.models import DreamReflection
 from world.dreams.services import get_dream_space
+from world.vitals.factories import grant_dreamside_opening
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -27,7 +28,11 @@ class DreamSleeperTestMixin:
     template: object
 
     def _sleeping_sheet(self, key: str = "Sleeper") -> CharacterSheet:
-        """A sleeping character in their own room, with a real dream reflection."""
+        """A sleeping, dreaming character in their own room, with a real dream reflection.
+
+        A sleeper perceives the dream side only while holding a condition marked as
+        opening it (#5381), so the sheet is given one beside Sleeping.
+        """
         char, sheet, _ = create_character_with_sheet(
             character_key=key,
             primary_persona_name=key,
@@ -37,6 +42,7 @@ class DreamSleeperTestMixin:
         char.save()
         self._give_reflection(room)
         apply_condition(target=char, condition=self.template)
+        grant_dreamside_opening(char)
         return sheet
 
     def _give_reflection(self, waking_room: ObjectDB) -> None:

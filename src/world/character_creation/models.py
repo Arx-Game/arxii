@@ -38,6 +38,7 @@ from world.character_creation.constants import (
     HEIGHT_BAND_CATEGORY,
     MAGIC_SKILL_POINTS_REFUSAL,
     MAGIC_TRAINING_POINTS_TARGET,
+    PERSONALITY_LINE_TAKEN,
     REPUTATION_SEED_MAX,
     REPUTATION_SEED_MIN,
     REQUIRED_STATS,
@@ -48,7 +49,6 @@ from world.character_creation.constants import (
     STRIKING_FEATURE_COST,
     STRIKING_FEATURES_FREE,
     TECHNIQUE_PERSONALIZATIONS_KEY,
-    ActorSheetPrompt,
     AnchorSource,
     ApplicationStatus,
     BeatAudience,
@@ -66,6 +66,7 @@ from world.character_creation.constants import (
     Stage,
     StartingAreaAccessLevel,
     TraditionState,
+    offer_chapter_or_none,
 )
 from world.character_creation.types import (
     CGPointBreakdownEntry,
@@ -3042,7 +3043,7 @@ class DistinctionOffer(
         max_length=60,
         blank=True,
         default="",
-        help_text="Backgrounds and Identity: the heading this card is listed under.",
+        help_text="Backgrounds: the heading this card is listed under.",
     )
     sort_order = models.PositiveSmallIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -3087,12 +3088,6 @@ class DistinctionOffer(
         blank=True,
         related_name="distinction_offers",
         help_text="Tradition step only: the schooling line that opens this offer.",
-    )
-    prompt = models.CharField(
-        max_length=10,
-        choices=ActorSheetPrompt.choices,
-        blank=True,
-        help_text="The actor's sheet only: the question this offer sits under (#3709).",
     )
     enemy_reason = models.ForeignKey(
         EnemyReason,
@@ -3156,7 +3151,6 @@ class DistinctionOffer(
         "glimpse_tag",
         "glimpse_memory",
         "origin_choice",
-        "prompt",
         "enemy_reason",
         "enemy_degree",
         "appearance_section",
@@ -3180,21 +3174,21 @@ class DistinctionOffer(
                         "appearance_section": None,
                         "beat": None,
                         "unlocked_by": None,
-                        "prompt": "",
                         "enemy_degree": "",
                         "glimpse_memory": "",
                     }
                 ),
                 name="distinctionoffer_at_most_one_opener",
             ),
-            # Identity takes no opener (#5255), so nothing else tells two of a card's
-            # lines there apart: the card would be drawn twice, and the two rows would
-            # share one natural key. A partial unique index, PostgreSQL and SQLite both.
+            # The personality grid takes no opener (#5381, as Identity did, #5255), so
+            # nothing else tells two of a card's lines there apart: the card would be
+            # drawn twice, and the two rows would share one natural key. A partial unique
+            # index, PostgreSQL and SQLite both.
             models.UniqueConstraint(
                 fields=["distinction"],
-                condition=models.Q(chapter=OfferChapter.IDENTITY),
-                name="distinctionoffer_one_identity_line",
-                violation_error_message="This card is already placed on the Identity stage.",
+                condition=models.Q(chapter=OfferChapter.PERSONALITY),
+                name="distinctionoffer_one_personality_line",
+                violation_error_message=PERSONALITY_LINE_TAKEN,
             ),
         ]
 
@@ -3206,7 +3200,6 @@ class DistinctionOffer(
             "glimpse_memory",
             "origin_choice",
             "schooling_line",
-            "prompt",
             "enemy_reason",
             "enemy_degree",
             "appearance_section",
@@ -3220,12 +3213,11 @@ class DistinctionOffer(
         OfferChapter.GLIMPSE: ("glimpse_tag", "glimpse_memory"),
         OfferChapter.LINEAGE: ("origin_choice",),
         OfferChapter.APPEARANCE: ("appearance_section",),
-        OfferChapter.ACTORS_SHEET: ("prompt",),
         OfferChapter.ENEMY: ("enemy_reason", "enemy_degree"),
         OfferChapter.BACKGROUNDS: ("beat",),
         OfferChapter.FINAL_TOUCHES: ("unlocked_by",),
-        # Identity (#5255) is its own opener: a line there names no row.
-        OfferChapter.IDENTITY: (),
+        # The personality grid (#5381) is its own opener: a line there names no row.
+        OfferChapter.PERSONALITY: (),
     }
 
     def __str__(self) -> str:
@@ -3243,11 +3235,12 @@ class DistinctionOffer(
     @property
     def chapter_opener_fields(self) -> tuple[str, ...]:
         """The opener fields this offer's chapter accepts: exactly one must be set, or
-        none where the tuple is empty (Identity, #5255)."""
-        return self._OPENERS_FOR_CHAPTER[OfferChapter(self.chapter)]
+        none where the tuple is empty (the personality grid, #5381)."""
+        chapter = offer_chapter_or_none(self.chapter)
+        return self._OPENERS_FOR_CHAPTER[chapter] if chapter is not None else ()
 
     def _opener_is_set(self, field: str) -> bool:
-        if field in ("prompt", "enemy_degree", "glimpse_memory"):
+        if field in ("enemy_degree", "glimpse_memory"):
             return bool(getattr(self, field))
         if getattr(self, f"{field}_id") is not None:
             return True
@@ -3265,12 +3258,10 @@ class DistinctionOffer(
     def opener_key(self) -> str:
         """A stable string naming what opens this offer, for grouping on the leaf (#3709).
 
-        ``prompt:never_do``, ``reason:<id>``, ``degree:ruined``, ``section:<id>``,
-        ``memory:no_memory``; the opener's own id for the older chapters; ``""`` when
-        nothing is set.
+        ``reason:<id>``, ``degree:ruined``, ``section:<id>``, ``memory:no_memory``; the
+        opener's own id for the older chapters; ``""`` when nothing is set (a
+        personality line).
         """
-        if self.prompt:
-            return f"prompt:{self.prompt}"
         if self.glimpse_memory:
             return f"memory:{self.glimpse_memory}"
         if self.enemy_reason_id is not None:
@@ -3311,11 +3302,11 @@ class DistinctionOffer(
             raise ValidationError({"enemy_degree": "Only ruined and destroy mark the character."})
         if self.unlocked_by_id is not None and self.unlocked_by_id == self.distinction_id:
             raise ValidationError({"unlocked_by": "A card does not unlock itself."})
-        if self.chapter == OfferChapter.IDENTITY and self.arrives_as != OfferArrival.CHOICE:
-            # Every Identity line is open to every draft (#5255), so a bundled or carried
-            # one would hand the card to every character there is.
+        if self.chapter == OfferChapter.PERSONALITY and self.arrives_as != OfferArrival.CHOICE:
+            # Every personality line is open to every draft (#5381), so a bundled or
+            # carried one would hand the card to every character there is.
             raise ValidationError(
-                {"arrives_as": "A card on the Identity stage is always a choice."}
+                {"arrives_as": "A card in the personality grid is always a choice."}
             )
         if self.is_active:
             self._clean_glimpse_card()

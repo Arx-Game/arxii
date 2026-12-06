@@ -271,6 +271,18 @@ class BlocksAnimaRegenPropertyFactory(PropertyFactory):
     description = "Blocks daily anima regeneration while this stage is active."
 
 
+class OpensDreamsidePropertyFactory(PropertyFactory):
+    """Named factory for the 'opens_dreamside' property tag (#5381).
+
+    Put on a condition template (or one of its stages) that lets a sleeper into the dream
+    side; ``world.vitals.services.perceives_dreamside`` reads it for a Sleeping character.
+    ``django_get_or_create = ("name",)`` is inherited; repeated calls return the same row.
+    """
+
+    name = "opens_dreamside"
+    description = "Lets a sleeping character perceive the dream side while this is active."
+
+
 class FatigueCollapseImmunePropertyFactory(PropertyFactory):
     """Named factory for the 'fatigue_collapse_immune' property tag.
 

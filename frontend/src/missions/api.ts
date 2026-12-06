@@ -10,6 +10,7 @@
 import type { EntitySearchResult } from '@/components/EntitySearchField';
 import { apiFetch } from '@/evennia_replacements/api';
 import { fetchAllPages } from '@/lib/pagination';
+import type { CheckContextFields } from '@/quirks/types';
 
 import type {
   BeatView,
@@ -603,7 +604,7 @@ export async function resolveBeat(
     approach_id?: number | null;
     invoke_being_id?: number | null;
     invoke_line?: string;
-  },
+  } & CheckContextFields,
   entryId?: number | null
 ): Promise<ResolvedBeat> {
   const res = await apiFetch(`${BASE_URL}/journal/${instanceId}/resolve/${entryIdQuery(entryId)}`, {

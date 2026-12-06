@@ -2,7 +2,7 @@
 
 Character advantages and disadvantages that mechanically modify stats, rolls, and abilities.
 No CG stage of its own -- since #3675 each CG chapter (the Gift tradition step, the
-Glimpse, Lineage answers, Appearance, the Actor's Sheet, since #3709 the enemy, and
+Glimpse, Lineage answers, Appearance, the personality grid on Final Touches (#5381), since #3709 the enemy, and
 since #4124 the beats of a life) offers the distinctions that belong to it, each line
 hanging off the thing the player is answering (a tag, an answer, a schooling line, a
 question, an enemy reason or degree, an Appearance section, a beat) with a first look
@@ -46,6 +46,8 @@ from world.distinctions.types import (
 | `Distinction` | The advantage/disadvantage definition | `name`, `category`, `cost_per_rank`, `max_rank`, `is_variant_parent`, `allow_other`, `secret_by_default`, `default_secret_level`, `final_touches_prompt` (#4846: the optional question the card asks at Final Touches, `FinalTouchesPrompt`), `asks_figure_name` (#4872: a person card; the player names the figure when picking it, the name lands in the pick's `notes`) |
 | `DistinctionEffect` | Mechanical effects | `distinction`, `target` (FK `mechanics.ModifierTarget`), `value_per_rank`, `scaling_values`, `amplifies_sources_by`, `grants_immunity_to_negative`, `modifier_size` (#4638, check lane: on a check-scoped target the effect counts as the check value table's number at the holder's level and the size its held rank names; this field is the rank-1 size; blank keeps the flat per-rank value; Paramount refused; a size on a maneuver-effect target is refused unless its kind is damage, to-hit or partial protection, which are valued from their own lane, #4783, #4876; `amount_input`, `amount_per`, `amount_cap` and their anchors (`DerivedAmountMixin`, #4878): the amount per step of an input read at evaluation time (character level, a thread on a named trait or facet, a named check's rank, or, on technique and Strike damage only, the soak of the opponent hit, #4892), never with a size; see `docs/systems/checks.md`, ADR-4638-A and ADR-4660-A), `description` |
 | `DistinctionEffectRankSize` | The size a sized effect has from one rank up (#4660, ADR-4660-A) | `effect` (FK `DistinctionEffect`, CASCADE, related_name `rank_sizes`), `rank` (2 or more, at most the distinction's `max_rank`), `size` (`ModifierSize`, Paramount refused). Unique (effect, rank). `DistinctionEffect.size_at_rank(rank)` takes the highest row at or below the rank, else `modifier_size`; a sized effect with no rows is the same size at every rank. Rank never multiplies a sized effect on checks. Edited as an inline on the standalone `DistinctionEffect` admin page (Django cannot nest it under the distinction page's effect inline). |
+| `DistinctionCrashoutCondition` | A condition a card builds on its holder on a crashout (#5381): a failed roll its player said is about a goal, a like or a struggle | `distinction` (FK, CASCADE, related_name `crashout_conditions`), `condition` (FK `conditions.ConditionTemplate`, PROTECT, related_name `distinction_crashout_rows`), `amount` (severity added on each crashout, 1 or more, before the holder's build rate for the condition; rank does not multiply it), `needs_goal_tag` (apply only when the failed roll was about a goal). Unique (distinction, condition, needs_goal_tag). Read by `world.quirks.check_context.run_crashout` for every card the character holds except a cover story; see `docs/systems/quirks.md`, "The crashout". Anger Issues and Vainglorious use it on any crashout; Hubris names Dismay itself with `needs_goal_tag`. Edited as an inline on the distinction's admin page. Staff author the rows; none is created by code. |
+| `SocialFatiguePresenceRule` | How much more or less social fatigue a card's holder pays, by who else is present (#5381). One row for a card (Extrovert, Introvert) | `distinction` (OneToOne, CASCADE, related_name `social_fatigue_presence_rule`), `percent_alone`, `percent_per_other`, `least_percent`, `most_percent`: signed percents on the cost, as a fatigue cost lever is written (-10 pays 9 of 10). Check constraint `least_percent <= most_percent`. `percent_for(others)` is `percent_alone + percent_per_other x others`, held between least and most. Extrovert is 0, -10, -90, 0; Introvert is -60, 10, -50, 0. Read by `world.fatigue.services.social_presence_percent` for the social pool only, summed over the cards the character holds (a cover story's card is not read), and added to the fatigue cost levers, so Shy's +50 and a 50 percent cut cancel. Rank does not multiply it. See `fatigue.md` |
 
 **Mutual exclusion is not a separate model.** `Distinction.mutually_exclusive_with` is a
 symmetrical self-referential `ManyToManyField` — adding `a.mutually_exclusive_with.add(b)`
@@ -288,6 +290,19 @@ distinction wrote a modifier nothing read) was removed from both grant paths as 
 
 ---
 
+## A condition a card gives — `Distinction.granted_condition` (#5381)
+
+A card may name a condition its holder has from the moment they gain it
+(`granted_condition`, a nullable link to `conditions.ConditionTemplate`, PROTECT). Somehow
+Always Spotless gives Spotless. `apply_granted_condition(sheet, distinction)`
+(`world/distinctions/services.py`) applies it once through
+`world.conditions.services.apply_condition_once`, the helper species gifts use, and is
+called by `grant_distinction` for a new holder (a rank-up gives nothing more) and by
+character creation's finalize for each card of the draft. How long the condition lasts is
+the condition's own setting: staff author a lasting one as permanent with no decay.
+Removing the card (`remove_distinction`, `delete_character_distinction`, the staff sheet
+page) leaves the condition on the character. The waiting sheet does not show it yet.
+
 ## Economic axis — `DistinctionPurseDrain` (#2613)
 
 A distinction can empty its holder's purse every week. **"Somehow Always Broke"** is the
@@ -308,6 +323,12 @@ snapshot. Net effect: the holder keeps exactly that week's fresh income and noth
 over. `PurseDrainWeek` persists the per-holder baseline between the two bands and is the audit
 trail. Every drain is an audited `currency.services.transfer` sink, never a silent write.
 Services: `snapshot_purse_drains` / `run_purse_drains` (`world/currency/services.py`).
+
+Two settings change the week's share (#5381). `is_random` makes it a random whole percent
+from 1 to `drain_percent` (`draw_drain_percent`), drawn once for each holder and week and
+kept on `PurseDrainWeek.percent_drawn` before anything is taken, so a week run again takes
+the share it first drew. `takes_whole_purse` takes the share from the whole balance, that
+week's income included; the floor still holds. Somehow Always Broke ticks both at 100.
 
 Deliberately untouched: physical minted coin (`CurrencyInstrumentDetails`, an `ItemInstance`
 possession), org treasuries, and coin held by anyone else — the laundering routes are the
@@ -624,6 +645,8 @@ removeDistinction.mutate(distinctionId);
 
 All models are registered in Django admin with appropriate filters, search, and inline editing:
 
-- `DistinctionAdmin` - Full editing with effects inline
+- `DistinctionAdmin` - Full editing with effects inline, an inline for the conditions
+  the card builds on a crashout (`DistinctionCrashoutConditionInline`, #5381), and an inline
+  for the card's presence rule (`SocialFatiguePresenceRuleInline`, #5381; at most one row)
 - `CharacterDistinctionAdmin` - With `list_select_related` for performance
 - `CharacterDistinctionOtherAdmin` - Bulk approve action for freeform entries

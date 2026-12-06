@@ -763,7 +763,7 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     await expect(admin.getByText('Bundled free with its opener').first()).toBeVisible();
     await shot(admin, info, 'admin-answer-gives-one-card.png');
 
-    // The card is now the Glimpse's: the Identity stage cannot offer it.
+    // The card is now the Glimpse's: the personality grid cannot offer it.
     const lines = (await (
       await admin.request.get('/api/character-creation/glimpse-tags/')
     ).json()) as { id: number; offers: { name: string }[] }[];
@@ -807,14 +807,14 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     seen('the line the paste made under Grief', pastedLine);
     await shot(admin, info, 'admin-pasted-card-arrives-bundled.png');
 
-    // A card the Glimpse gives is not placed on the Identity stage.
+    // A card the Glimpse gives is not placed in the personality grid (#5381 renamed the action).
     await admin.goto('/admin/arxii/distinction/?q=Wonderstruck');
     await admin.locator('input[name="_selected_action"]').first().check();
-    await admin.locator('select[name="action"]').selectOption('offer_on_identity');
+    await admin.locator('select[name="action"]').selectOption('offer_in_personality_grid');
     await admin.locator('button[name="index"]').first().click();
     const told = admin.locator('ul.messagelist li');
     await expect(told).toContainText('Given by the Glimpse, so not placed: Wonderstruck');
-    seen('Offer on the Identity stage, for Wonderstruck', await told.allInnerTexts());
+    seen('Offer in the personality grid, for Wonderstruck', await told.allInnerTexts());
     await shot(admin, info, 'admin-identity-action-leaves-a-glimpse-card.png');
 
     // Take the pasted line off again.

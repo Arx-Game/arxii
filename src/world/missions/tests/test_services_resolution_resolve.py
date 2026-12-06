@@ -132,6 +132,22 @@ class ResolveCheckOptionTests(TestCase):
             deed = resolve_option(self.instance, self.entry, self.check_option, self.actor)
         self.assertTrue(MissionDeedRecord.objects.filter(pk=deed.pk).exists())
 
+    def test_a_tier_above_critical_success_takes_the_route_of_the_tier_below(self) -> None:
+        """#5381: a tier with no row reads the nearest lower success tier that has one."""
+        lifted = CheckOutcomeFactory(name="Inhumanly Successful", success_level=4)
+        with force_check_outcome(lifted), patch(_APPLY) as mocked:
+            deed = resolve_option(self.instance, self.entry, self.check_option, self.actor)
+        self.instance.refresh_from_db()
+        self.assertEqual(self.instance.current_node, self.node_a)
+        # The deed keeps the tier the roll landed on; the route is the lower tier's.
+        self.assertEqual(deed.outcome, lifted)
+        self.assertEqual(mocked.call_args_list[0].args[0], self.success_conseq)
+
+    def test_a_tier_at_or_below_critical_success_with_no_route_is_still_an_error(self) -> None:
+        unrouted = CheckOutcomeFactory(name="Critical Success", success_level=2)
+        with force_check_outcome(unrouted), self.assertRaises(ValueError):
+            resolve_option(self.instance, self.entry, self.check_option, self.actor)
+
     def test_random_set_route_picks_a_candidate(self) -> None:
         rand_outcome = CheckOutcomeFactory(name="Partial", success_level=1)
         rand_route = MissionOptionRouteFactory(
@@ -358,6 +374,15 @@ class ResolveChallengeOptionTests(TestCase):
         pc.assert_not_called()
         self.instance.refresh_from_db()
         self.assertEqual(self.instance.current_node, self.node_a)
+        self.assertEqual(deed.outcome, self.top)
+
+    def test_auto_success_never_lands_on_a_tier_only_a_lift_reaches(self) -> None:
+        """#5381: the two tiers above Critical Success are no route's tier."""
+        CheckOutcomeFactory(name="Spectacular Success", success_level=8)
+        CheckOutcomeFactory(name="Inhumanly Successful", success_level=9)
+        deed = resolve_option(
+            self.instance, self.entry, self.option, self.actor, chosen_approach=self.auto_approach
+        )
         self.assertEqual(deed.outcome, self.top)
 
     def test_challenge_option_without_chosen_approach_raises(self) -> None:

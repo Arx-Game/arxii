@@ -64,6 +64,15 @@ class TreatmentTargetKind(models.TextChoices):
     PENDING_ALTERATION = "pending_alteration", "Pending alteration tier"
 
 
+# What a player or a staff member reads for a character fighting off a condition that
+# has a hold on them: the roll, its meter and a condition's own rows for it. Until
+# 2026-12-06 the word was "struggle", which now names a kind of personality quirk
+# (``world.quirks``); the owner and TehomCD agreed on "Break Free", the name the player's
+# action already had. The code names keep the old word (``ConditionStruggleBand``,
+# ``struggle_outcomes``, ``struggle_situation``). Every string a person reads is built
+# from this line, as the words read inside a sentence, so another rename changes only it.
+BREAK_FREE_WORDS = "break free"
+
 # Discriminator recorded on each candidate dict's ``target_effect_type`` key by
 # get_treatment_candidates, distinguishing a ConditionInstance target from a
 # PendingAlteration target. Plain strings (not TextChoices) — an internal

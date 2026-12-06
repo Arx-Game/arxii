@@ -32,6 +32,7 @@ from world.contributors.models import CreditedContent
 from world.magic.constants import TechniqueFunction
 from world.mechanics.constants import (
     BOTCH_IMMUNITY_CATEGORY_NAME,
+    CONDITION_PERCENT_CATEGORY_NAMES,
     EFFECT_KIND_LANE,
     FAVOR_CATEGORY_NAMES,
     MANEUVER_EFFECT_CATEGORY_NAME,
@@ -76,7 +77,7 @@ class ModifierCategory(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """
     Categories for organizing modifier targets.
 
-    Examples: stat, magic, affinity, resonance, goal, roll
+    Examples: stat, magic, affinity, resonance, goal_points, roll
     These are broad groupings that help organize the unified modifier target registry.
     """
 
@@ -377,9 +378,25 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "this type or category. Set exactly one."
         ),
     )
-    # Future target FKs — added when their systems are built:
-    # target_condition: FK to conditions.ConditionTemplate — condition modifier system
-    # See TECH_DEBT.md §"Future Target FKs" for full tracking list.
+    # #5381: a target in one of the three condition percent categories (build rate,
+    # control, penalty) names the condition its percent is for. A link, not a match on
+    # the target's name, so a renamed condition keeps its lever (#3676's lesson). A plain
+    # FK, not one-to-one: a condition has one target in each of the three categories (the
+    # partial unique constraint below). SET_NULL, like the typed links above: a target
+    # that names no condition reaches no condition, so clearing the link switches the
+    # lever off and never widens it, and deleting a condition never deletes a card's row.
+    target_condition = models.ForeignKey(
+        "arxii.ConditionTemplate",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="percent_modifier_targets",
+        help_text=(
+            "The condition this percent applies to (the condition build rate, control "
+            "and penalty categories only)."
+        ),
+    )
+    # See TECH_DEBT.md §"Future Target FKs" for the categories still without a typed link.
     objects = ModifierTargetManager()
 
     # Class-level cache mapping target_trait_id -> ModifierTarget, the same
@@ -401,6 +418,11 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     # none authored pays no query per roll.
     _botch_immunity_by_check_type: dict[int, list["ModifierTarget"]] = {}
     _botch_immunity_by_check_category: dict[int, list["ModifierTarget"]] = {}
+    # The condition percent map (#5381), keyed by (category name, condition id), comes
+    # from the same query: every application of a condition and every check a condition
+    # penalises asks for the condition's target, so a game with none authored pays no
+    # query for either.
+    _condition_percent_map: dict[tuple[str, int], "ModifierTarget"] = {}
 
     class Meta:
         unique_together = ["category", "name"]
@@ -475,6 +497,14 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 condition=models.Q(target_scope_check_type__isnull=False),
                 name="unique_modifier_target_category_scope_check_type",
             ),
+            # One target per (condition percent category, condition) (#5381). "Only in
+            # the three condition percent categories" is held by clean(): a constraint
+            # cannot read the category's name.
+            models.UniqueConstraint(
+                fields=["category", "target_condition"],
+                condition=models.Q(target_condition__isnull=False),
+                name="unique_modifier_target_category_condition",
+            ),
         ]
 
     class NaturalKeyConfig:
@@ -504,6 +534,7 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             return
         self._clean_maneuver_effect_scope()
         self._clean_botch_immunity_scope()
+        self._clean_condition_percent_target()
         is_favor = self.category.name in FAVOR_CATEGORY_NAMES
         if self.target_being_id and not is_favor:
             msg = "Only a favor invocation or favor earning target names a being."
@@ -666,6 +697,19 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             msg = "A botch immunity target names only its check category or check type."
             raise ValidationError(dict.fromkeys(stray, msg))
 
+    def _clean_condition_percent_target(self) -> None:
+        """A condition percent target (#5381) names the condition it is for; no other
+        category names one. The readers find a target by this link alone, so a target
+        without it changes nothing for anyone."""
+        if self.category.name not in CONDITION_PERCENT_CATEGORY_NAMES:
+            if self.target_condition_id is not None:
+                msg = "Only a condition build rate, control or penalty target names a condition."
+                raise ValidationError({"target_condition": msg})
+            return
+        if self.target_condition_id is None:
+            msg = "A condition percent target needs the condition it applies to."
+            raise ValidationError({"target_condition": msg})
+
     def _set_fields_outside_botch_scope(self) -> list[str]:
         """Every set ``target_*``/``scope_*`` field other than the two botch-immunity scopes
         (#4386), in field order."""
@@ -711,22 +755,30 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     @classmethod
     def _build_trait_cache(cls) -> None:
-        """Build the target_trait_id and target_aspect_id -> ModifierTarget maps and the
-        botch-immunity maps (#4386), one query."""
+        """Build the target_trait_id and target_aspect_id -> ModifierTarget maps, the
+        botch-immunity maps (#4386) and the condition percent map (#5381), one query."""
         trait_map: dict[int, ModifierTarget] = {}
         aspect_map: dict[int, ModifierTarget] = {}
         botch_by_type: dict[int, list[ModifierTarget]] = {}
         botch_by_category: dict[int, list[ModifierTarget]] = {}
+        condition_percent_map: dict[tuple[str, int], ModifierTarget] = {}
         for target in cls.objects.filter(
             models.Q(target_trait__isnull=False)
             | models.Q(target_aspect__isnull=False)
             | models.Q(target_check_category__isnull=False)
             | models.Q(target_scope_check_type__isnull=False)
+            | models.Q(target_condition__isnull=False)
         ).select_related("category"):
             if target.target_trait_id is not None:
                 trait_map[target.target_trait_id] = target
             if target.target_aspect_id is not None:
                 aspect_map[target.target_aspect_id] = target
+            if (
+                target.target_condition_id is not None
+                and target.category.name in CONDITION_PERCENT_CATEGORY_NAMES
+            ):
+                key = (target.category.name, target.target_condition_id)
+                condition_percent_map[key] = target
             if not target.is_active or target.category.name != BOTCH_IMMUNITY_CATEGORY_NAME:
                 continue
             if target.target_scope_check_type_id is not None:
@@ -737,17 +789,19 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         cls._aspect_to_target_map = aspect_map
         cls._botch_immunity_by_check_type = botch_by_type
         cls._botch_immunity_by_check_category = botch_by_category
+        cls._condition_percent_map = condition_percent_map
         cls._trait_cache_built = True
 
     @classmethod
     def clear_trait_cache(cls) -> None:
-        """Clear the target_trait, target_aspect and botch-immunity caches (call when
-        targets change)."""
+        """Clear the target_trait, target_aspect, botch-immunity and condition percent
+        caches (call when targets change)."""
         cls._trait_cache_built = False
         cls._trait_to_target_map = {}
         cls._aspect_to_target_map = {}
         cls._botch_immunity_by_check_type = {}
         cls._botch_immunity_by_check_category = {}
+        cls._condition_percent_map = {}
 
     @classmethod
     def botch_immunity_targets_for(cls, check_type: "CheckType") -> list["ModifierTarget"]:
@@ -783,22 +837,37 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             cls._build_trait_cache()
         return bool(cls._aspect_to_target_map)
 
+    @classmethod
+    def get_for_condition(cls, category_name: str, condition_id: int) -> "ModifierTarget | None":
+        """The target in the condition percent category ``category_name`` whose
+        ``target_condition`` is the condition with ``condition_id`` (#5381).
+
+        Served from the same map build as ``get_for_trait``, so applying a condition, or
+        rolling under one, on a game with no such target authored runs no query here.
+        ``None`` when no target in that category names the condition.
+        """
+        if not cls._trait_cache_built:
+            cls._build_trait_cache()
+        return cls._condition_percent_map.get((category_name, condition_id))
+
     def _points_at_cached_field(self) -> bool:
         """Whether this row sets a field one of the cached maps is keyed by: a trait, an
-        Aspect, or a botch-immunity check category or check type (#4386)."""
+        Aspect, a botch-immunity check category or check type (#4386), or a condition
+        (#5381)."""
         return (
             self.target_trait_id is not None
             or self.target_aspect_id is not None
             or self.target_check_category_id is not None
             or self.target_scope_check_type_id is not None
+            or self.target_condition_id is not None
         )
 
     def _touches_target_caches(self) -> bool:
-        """Whether saving or deleting this row can change the trait, aspect or
-        botch-immunity maps: it points at a trait, an Aspect, a check category or a check
-        type now, or the built maps still hold it from before. A resonance, affinity or
-        favor target saved mid-roll (#4827: the check seam reads the aspect map on every
-        roll) must not throw the maps away for nothing.
+        """Whether saving or deleting this row can change the trait, aspect,
+        botch-immunity or condition percent maps: it points at a trait, an Aspect, a check
+        category, a check type or a condition now, or the built maps still hold it from
+        before. A resonance, affinity or favor target saved mid-roll (#4827: the check seam
+        reads the aspect map on every roll) must not throw the maps away for nothing.
         """
         if self._points_at_cached_field():
             return True
@@ -818,6 +887,7 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             for held in (
                 *cls._trait_to_target_map.values(),
                 *cls._aspect_to_target_map.values(),
+                *cls._condition_percent_map.values(),
                 *held_botch,
             )
         )

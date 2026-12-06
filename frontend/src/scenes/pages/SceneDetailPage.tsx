@@ -31,7 +31,7 @@ import type { ComposerMode } from '@/game/components/CommandInput';
 import { CharacterCardDrawer } from '@/game/components/CharacterCardDrawer';
 import { PersonaCardContext } from '@/game/persona-menu/PersonaCardContext';
 import type { PoseUnitAvatarClickPersona } from '../components/PoseUnit';
-import type { ActionAttachmentInfo } from '../actionTypes';
+import type { ActionAttachmentInfo, AttachedActionFields } from '../actionTypes';
 import { useAccount, useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -291,11 +291,27 @@ export function SceneDetailPage() {
   const queryClient = useQueryClient();
 
   const submitAction = useMutation({
-    mutationFn: ({ action }: { action: ActionAttachmentInfo; clientRequestId: string }) =>
+    mutationFn: ({
+      action,
+      context,
+      interactionRequestId,
+    }: {
+      action: ActionAttachmentInfo;
+      clientRequestId: string;
+      context?: AttachedActionFields;
+      /** The send the action goes with (#5381); absent for a line that went as raw text. */
+      interactionRequestId?: string;
+    }) =>
       createActionRequest(id, {
         action_key: action.actionKey,
         target_persona_id: action.targetPersonaId,
         technique_id: action.techniqueId,
+        // What the roll is about, the reverie spent on it, and the action's set-up:
+        // effort, thread pull and aim (#5381).
+        ...context,
+        // The server stores the action with this send, so its readers read that the
+        // action is being tried until the target answers.
+        interaction_request_id: interactionRequestId,
       }),
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
@@ -312,11 +328,16 @@ export function SceneDetailPage() {
   const attachedActionGuard = useRef(new AttachedActionSubmissionGuard());
 
   const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string) => {
+    (action: ActionAttachmentInfo, clientRequestId?: string, context?: AttachedActionFields) => {
       const correlationId =
         clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
       if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({ action, clientRequestId: correlationId });
+      submitAction.mutate({
+        action,
+        clientRequestId: correlationId,
+        context,
+        interactionRequestId: clientRequestId,
+      });
     },
     [submitAction]
   );

@@ -287,6 +287,16 @@ cost of one function and one ABC.
   (`physical_passive` / `social_passive` / `mental_passive`) remain combat's
   concurrency detail, surfaced as-is, never extended into the unbuilt
   multi-priority system.
+- A focused COMBAT declaration's kwargs may name a check context (#5381):
+  `tag_goal_id`, `tag_quirk_id` and `spend_reverie`, the same three fields every
+  roll path takes. `_record_combat_declaration` reads them before the pull is
+  committed and refuses an entry that is not the character's own or is not active
+  (`ActionDispatchError.CHECK_CONTEXT_REFUSED`, carrying the quirks refusal line).
+  The context is kept beside the row in `world.quirks`'s `StoredCheckContext`,
+  never as columns on `CombatRoundAction`, and is used when the round rolls the
+  action. Every redeclare drops it (`upsert_round_action`); a passive call keeps
+  the focused action's. Detail: `docs/systems/quirks.md`, "A combat action".
+  [BUILT & WIRED]
 - `resolve_round` is extended **only** to resolve declared challenges as a
   **post-pass after combat-action resolution within the same round** (clean
   separation: a challenge resolved this round does not retroactively alter that

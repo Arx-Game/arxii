@@ -192,10 +192,7 @@ function conditionRows(
       value: `${healthWord(vitals)}. ${vitals.health} of ${vitals.max_health}.`,
     },
     { label: 'Wounds', value: vitals.wound_description || 'None that show.' },
-    {
-      label: 'Fatigue',
-      value: `${fatigue.well_rested ? 'Rested' : 'Not rested'}. ${pools}.`,
-    },
+    { label: 'Fatigue', value: `${pools}.` },
     { label: 'Mood', value: identity.current_mood?.name },
     { label: 'Age', value: ageParts.length > 0 ? `${ageParts.join(', ')}.` : null },
   ];

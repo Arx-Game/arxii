@@ -36,6 +36,7 @@ from django.db.models import F, FloatField
 from django.db.models.expressions import ExpressionWrapper
 
 from actions.constants import ActionCategory
+from world.checks.outcome_tiers import nearest_tier_row
 from world.covenants.perks.constants import Situation
 from world.covenants.perks.context import SituationContext, SituationParams
 from world.covenants.perks.services import SituationCheck
@@ -1494,8 +1495,9 @@ def award_kindled_deeds(  # noqa: PLR0913 - keyword-only: the act, its roll and 
 
     if outcome is None:
         return []
-    # The one-row award lookup comes first: an NPC attack calls this for every strike.
-    award = KindledDeedAward.objects.filter(outcome_tier=outcome).first()
+    # The one-row award lookup comes first: an NPC attack calls this for every strike. A
+    # tier above Critical Success with no row reads the nearest lower success tier's (#5381).
+    award = nearest_tier_row(KindledDeedAward.objects.all(), outcome)
     if award is None or not is_player_character(sheet):
         return []
     if context is None and resolution is None and mission is None:

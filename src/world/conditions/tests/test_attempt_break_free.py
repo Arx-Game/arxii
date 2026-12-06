@@ -6,7 +6,7 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.conditions.constants import BreakFreeMode, BreakFreeOutcome
+from world.conditions.constants import BREAK_FREE_WORDS, BreakFreeMode, BreakFreeOutcome
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.services import attempt_break_free
@@ -76,6 +76,14 @@ class AttemptBreakFreeTest(TestCase):
         self.assertEqual(result.outcome, BreakFreeOutcome.STRENGTHENED)
         self.instance.refresh_from_db()
         self.assertEqual(self.instance.severity, 6)  # 5 + 1
+        # What she reads is built from the one line that holds the word for people (#5381).
+        self.assertTrue(
+            result.message.startswith(
+                f"Your attempt to {BREAK_FREE_WORDS} only tightens the effect's grip!"
+            ),
+            result.message,
+        )
+        self.assertNotIn("struggle", result.message.lower())
 
     @patch("world.checks.services.perform_check")
     def test_rate_limited_out_of_combat(self, mock_check):

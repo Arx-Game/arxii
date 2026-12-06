@@ -19,6 +19,7 @@ from django.db import transaction
 
 from world.checks.display import chance_percents, whole_percents
 from world.checks.models import Consequence, ConsequenceEffect
+from world.checks.outcome_tiers import tier_read_by
 from world.checks.text import result_head_parts
 
 logger = logging.getLogger(__name__)
@@ -114,10 +115,14 @@ def should_spin(
 
     if any(row.character_loss for row in rows):
         return True
-    if landed_outcome is not None and any(
-        row.consequence.theater for row in rows if row.outcome_tier == landed_outcome
-    ):
-        return True
+    if landed_outcome is not None:
+        # A tier above Critical Success with no row of its own draws among a lower tier's
+        # rows (#5381), so those are the rows whose tick counts.
+        read_tier = tier_read_by(landed_outcome, [row.outcome_tier for row in rows])
+        if read_tier is not None and any(
+            row.consequence.theater for row in rows if row.outcome_tier == read_tier
+        ):
+            return True
     if not is_social_action or roller_sheet is None:
         return False
     seat = fighting_seat(roller_sheet)

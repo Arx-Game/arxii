@@ -36,7 +36,7 @@ term is chosen and the rest are listed under `_Avoid_`.
   (_Avoid_: motive, reaction, regard rule, spark, ask, hook, aura, sway, persona opponent,
   aggro, re-aggro, timer)
 - [battles](src/world/battles/AGENT_GLOSSARY.md)
-- [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and the struggle terms (#5353, #5354): Struggle meter, Struggle roll, Struggle band (a condition's own row per outcome, #5347), Rally (one action in a scene or a fight)
+- [conditions](src/world/conditions/AGENT_GLOSSARY.md), also holds the #4091 settle terms, and vulnerability, control-loss trigger, compulsion and band (#4802) (the corruption Compulsion of #5177 is a different thing, in the magic glossary), and the Break Free terms (#5353, #5354; the word for people since 2026-12-06, where the code names still say `struggle`): Break Free meter, Break Free roll, Break Free band (a condition's own row per outcome, #5347), Rally (one action in a scene or a fight)
   (ADR-4091): Settle, Settle pool, Hold strength; and (ADR-4120) Settled round / Settle round
   effects
 - [vitals](src/world/vitals/AGENT_GLOSSARY.md) - also holds Certain death (deferred) (#4098) and Mend fraction (#4600)
@@ -102,7 +102,9 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [currency](src/world/currency/AGENT_GLOSSARY.md)
 - [beta_reset](src/world/beta_reset/AGENT_GLOSSARY.md)
 - [achievements](src/world/achievements/AGENT_GLOSSARY.md)
-- [goals](src/world/goals/AGENT_GLOSSARY.md)
+- [goals](src/world/goals/AGENT_GLOSSARY.md) - Goal, Goal Points, Goal number (goals are one numbered list; Goal Horizon, short term and long term, was removed 2026-12-06), Journal entry (about a goal, a like or a struggle, or nothing), Goal bonus use (#5381)
+- [quirks](src/world/quirks/AGENT_GLOSSARY.md) - Quirk, Like, Struggle (the negative quirk, named Hang-up before 2026-12-05; the conditions system's word for a character fighting off a condition is Break Free since 2026-12-06, and only its code names still say `struggle`), and Entry, the word for a like, a struggle or a goal where the three share a rule (#5381); also Reverie and Reverie source, and Check context, Tagged check, Tag, Record, Journal entry about a quirk, Crashout, Dismay, Crashout condition and Social check; Entry names, the one row per kind that holds what people read for it; the visibility terms are in the secrets glossary
+- [fatigue](src/world/fatigue/AGENT_GLOSSARY.md) - Fatigue pool, Capacity, Endurance, Regain, Wipe, Sleep wipe, Regain percent, Others present (#5381)
 - [game_clock](src/world/game_clock/AGENT_GLOSSARY.md) - Clock jump, Age handling, Birth-year shift (#5248, ADR-5248)
 - [items](src/world/items/AGENT_GLOSSARY.md) - also holds Keepsake and Trophy (#4530), and natural weapon (#4898), and also protects against and can be thrown (#5026), and item template family (#5041), and Primum item and Carried substance (#5125), and Worn condition (#5074)
 - [traits](src/world/traits/AGENT_GLOSSARY.md)
@@ -116,7 +118,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [forms](src/world/forms/AGENT_GLOSSARY.md) - also holds Audere alternate self (#4731); and feature, striking feature and quality (#5283, replacing distinctive, feature quality tier and feature points)
 - [ships](src/world/ships/AGENT_GLOSSARY.md)
 - [assets](src/world/assets/AGENT_GLOSSARY.md)
-- [distinctions](src/world/distinctions/AGENT_GLOSSARY.md) - also holds rank size, the size a sized effect steps to at a rank (#4660)
+- [distinctions](src/world/distinctions/AGENT_GLOSSARY.md) - also holds rank size, the size a sized effect steps to at a rank (#4660), and Presence rule (#5381)
 - [narrative](src/world/narrative/AGENT_GLOSSARY.md)
 - [boards](src/world/boards/AGENT_GLOSSARY.md)
 - [messengers](src/world/messengers/AGENT_GLOSSARY.md) - IC missives (#3289): Missive, Transmission method, Messenger, Undeliverable, Attachment resolution (_Avoid_: letter, mail for an IC missive)
