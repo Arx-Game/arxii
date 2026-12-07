@@ -67,9 +67,11 @@ callers show it as-is and never `str(exc)`.
 
 - Methods: `available_methods_for(sheet)` (universal ones, plus capability-gated ones whose
   effective capability value is above zero), `default_method_for`.
-- Addressing: `addressable_personas()` (the one queryset: `PRIMARY` or `ESTABLISHED`,
-  not system), `find_addressable_persona(name)` (case-insensitive exact name; one match
-  only), `addressable_persona(pk)`. Refusal wording never depends on who owns the persona.
+- Addressing: `addressable_personas()` (the one queryset, `scenes.known_faces.contact_faces()`:
+  `PRIMARY` or `ESTABLISHED`, or any other face while it is worn, never a system one),
+  `find_addressable_persona(name)` (case-insensitive exact name; one match only),
+  `addressable_persona(pk)`. A temporary mask that has been taken off cannot be written to (#5403).
+  Refusal wording never depends on who owns the persona.
 - `send_missive(*, sender_persona, recipient_persona, body, method=None, coin_amount=0,
   items=(), in_reply_to=None)` (atomic, every argument keyword-only; `coin_amount` in
   coppers): de-duplicates `items` by pk (an item named twice rides once), checks the method can carry what rides along, locks the items
@@ -215,9 +217,9 @@ change; the owner can override any of them.
 
 1. **Addressing by exact name, no discovery gate.** Any `PRIMARY` or `ESTABLISHED`
    non-system persona can be addressed by its exact name (case-insensitive), whether or not
-   the sender has met or discovered it (`PersonaDiscovery` is not consulted). Temporary and
-   system personas are not addressable. To gate it, narrow `addressable_personas()` in
-   `services.py` (the To picker follows).
+   the sender has met or discovered it (`PersonaDiscovery` is not consulted). A temporary
+   persona is addressable only while it is worn, and a system persona never is. To gate it,
+   narrow `addressable_personas()` in `services.py` (the To picker follows).
 2. **Attachments on an undeliverable missive stay held.** When a block makes a missive
    undeliverable, its coin and items stay `PENDING` in custody and are never auto-returned,
    because a return would tell the sender about the block. There is no staff surface for

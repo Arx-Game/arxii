@@ -8314,13 +8314,15 @@
 - `accept_missive(*, sheet: 'CharacterSheet', missive: 'Missive') -> 'list[MissiveAttachment]' - The recipient takes the coin and items that came with the missive.`
 - `account_block_active(*, player_a: 'PlayerData', player_b: 'PlayerData') -> 'bool' - True if an active account-level Block sits between these two players, either way (#2996).`
 - `addressable_persona(persona_id: 'int') -> 'Persona' - The addressable persona with this pk, under the same rules as by name.`
-- `addressable_personas() -> 'QuerySet[Persona]' - Every face a missive can be addressed to: primary or established, never a system one.`
+- `addressable_personas() -> 'QuerySet[Persona]' - Every face a missive can be addressed to now: ``known_faces.contact_faces``.`
 - `available_methods_for(sheet: 'CharacterSheet') -> 'list[TransmissionMethod]' - The transmission methods this character may send with, ordered by name.`
 - `coded_block_active(*, player_a: 'PlayerData', persona_a: 'Persona | None', player_b: 'PlayerData', persona_b: 'Persona | None') -> 'bool' - True if an active coded block sits between these two (player, persona) sides (#1278).`
+- `contact_faces() -> 'QuerySet[Persona]' - Every face that can be contacted now: primary, established, or worn; never a system one.`
+- `contact_faces_named(typed: 'str') -> 'list[Persona]' - The faces called ``typed`` (any case) that can be contacted now.`
 - `default_method_for(sheet: 'CharacterSheet') -> 'TransmissionMethod' - The first available method by name; refuses when there is none.`
 - `deliver_due_missives(*, now: 'datetime | None' = None) -> 'int' - Announce every missive that has come due; returns how many were announced.`
 - `dematerialize_item_instance(item_instance: 'ItemInstance') -> 'None' - Drop an item's game object and keep the item: custody is the row, not the prop (#4474).`
-- `find_addressable_persona(name: 'str') -> 'Persona' - The one primary or established persona going by ``name`` (any case).`
+- `find_addressable_persona(name: 'str') -> 'Persona' - The one contactable persona going by ``name`` (any case).`
 - `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value = innate baseline + CharacterModifier contributions`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_or_create_purse(character_sheet: 'CharacterSheet') -> 'CharacterPurse'`

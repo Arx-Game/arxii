@@ -6202,7 +6202,7 @@ invitation/guest-list primitive (see the #2989 spec's Decision 4).
   prerequisite bypass on the target, regardless of character power — a
   consent/disruption valve, not a combat surface. `lift_expulsion_bar(actor,
   room, name)` clears an active bar by the name of the face it was made against
-  (`scenes.name_search.matches_face_name`), worn now or not, and the reply names
+  (`scenes.known_faces.matches_face_name`), worn now or not, and the reply names
   that face (#5403). The real name reaches it only for a viewer who may know who
   is behind that face. A bar with no stored face is matched by the face worn now.
 - **Model:** `ExpulsionBar` (`world.npc_services.models`) — `room` FK
