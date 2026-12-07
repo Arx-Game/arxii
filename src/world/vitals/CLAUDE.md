@@ -4,7 +4,7 @@ Character mortality, health tracking, and the acute-peril dying state. System-ag
 combat, poison, spells, exhaustion, and any other damage source.
 
 **Source:** `src/world/vitals/`
-**Models:** `CharacterVitals`, `VitalsConsequenceConfig`
+**Models:** `CharacterVitals`, `VitalsConsequenceConfig`, `Wound`
 
 ---
 
@@ -26,6 +26,17 @@ combat, poison, spells, exhaustion, and any other damage source.
   (`wake_base_difficulty_level`, `wake_scaling_per_percent_tenths`, `wake_ease_per_round_tenths`,
   `wake_guaranteed_rounds`), `auto_retire_days`, and the admin-editable `death_condolence_body`
   (PLACEHOLDER text seeded; final wording is ApostateCD's).
+
+- **`Wound`** (#5436, ADR-5436; the table keeps the old `WoundDetails` name `arxii_wounddetails`): one
+  injury a heal can mend, its own record and not a condition's detail row. `character_sheet` (FK, CASCADE,
+  `related_name="wounds"`), `kind` (`WoundKind`: `MAJOR` is one blow at or past the major-wound
+  threshold, `MINOR` is one character's damage below it in one round of one fight, one per sheet, fight
+  and round), `condition_instance` (nullable FK, SET_NULL: blank for a minor wound, for a major wound whose
+  check passed, and once the condition is cured), `damage_taken` (the wound's size), `health_mended_total`
+  (the running sum every mend restored, across healers), `created_encounter` / `created_round` (the fight
+  and round it landed in; damage before round 1 counts as round 1), `source_affinity`. A heal names a
+  wound: `TreatmentAttempt.target_wound`, `CombatRoundAction.focused_wound` and
+  `SceneActionRequest.target_wound` point at it.
 
 ### `constants.py`
 - **`CharacterLifeState`** (`TextChoices`): `ALIVE` / `DEAD` — the binary mortality axis.
@@ -51,11 +62,13 @@ Core survivability pipeline:
   corresponding pool (knockout/death/wound) via `resolve_vitals_consequence`.
 - `apply_damage_to_participant(...)`, `apply_exhaustion_damage(...)` — caller entry points.
 - `mend_wound(healer, target, wound, amount, cap_fraction=None)` — the double-bounded mend
-  (ADR-0156). A wound that lands while its bearer is an ACTIVE participant of an unfinished
-  fight is stamped with `WoundDetails.created_encounter`/`created_round` (#4810); a mend in
-  that same fight loses `MovementConfig.wound_cap_shrink_per_round` percent of its fraction per round since. Another
-  fight, or a null round, never shrinks. A wound also remembers the affinity that caused it (#5347,
-  `WoundDetails.source_affinity`, stamped by `_record_wound_details` through `_wound_source_affinity`: the damage
+  (ADR-0156). Takes a `Wound` (see `wounds.py` below). A wound that lands while its bearer is an
+  ACTIVE participant of an unfinished fight is stamped with `Wound.created_encounter`/`created_round`
+  (#4810); its healable share loses `MovementConfig.wound_cap_shrink_per_round` percent per round since
+  the end of the round after it landed, read from the wound's own fight and held at that fight's last
+  round once it ends (#5436), so a mend in another fight reads the first fight's clock. A wound that did
+  not land in a fight never shrinks. A major wound also remembers the affinity that caused it (#5347,
+  `Wound.source_affinity`, stamped by `_record_major_wound` through `_wound_source_affinity`: the damage
   type's resonance's affinity, else the attacker's through `entity_affinity`; steel from an unaffined attacker has
   none). A healing technique's affinity edge and the `WOUND_SOURCE_AFFINITY` situation read it.
 - `advance_bleed_out(sheet) -> bool` — called once per round for each participant carrying
@@ -77,6 +90,44 @@ Core survivability pipeline:
 - `resolve_abandonment(sheet) -> bool` — resolves an abandoned victim's fate through the
   source-appropriate pool (`select_abandonment_pool`); no-op when no resolvable acute-peril
   instance (rescue beats the check); seeding gap holds rather than kills.
+
+### `wounds.py` (#5436, ADR-5436)
+Every point of fight damage lands in a wound a heal can partly mend; a heal names the wound it mends.
+- `record_minor_damage(sheet, amount) -> Wound | None` adds the damage of a hit below the major-wound
+  threshold to the character's minor wound for the fight's current round (made on first damage). It does
+  nothing outside a fight, for `amount <= 0` and for a body with no sheet. Callers: the below-threshold
+  branch of `_process_wound_tier` (`process_damage_consequences`: NPC blows, traps, falls, battles,
+  technique damage), the condition damage tick (one call per target with the tick's total) and reflected
+  damage (`_bounce_to_attacker`, which never runs the wound tier). A hit at or past the threshold is a
+  major `Wound` of its own (`_record_major_wound` in `services.py`), made whether or not its check applied
+  a condition.
+- **The healable share** (`wound_share`, `healable_left`): `NEVER_TO_FULL_FRACTION` (0.75) less
+  `MovementConfig.wound_cap_shrink_per_round` (5) percentage points for each round that has passed since
+  the end of the round after the wound landed (one round of grace: a wound is at its full share through
+  the round after it landed). The clock is read from the wound's own fight, live or finished, and stays at
+  that fight's last round afterwards, so the share never grows back and a mend in another fight reads
+  the first fight's clock. `healable_left` is the share of the wound's size less `health_mended_total`.
+- **Minor wounds fill**: a minor wound of the fight's current round is still collecting damage
+  (`is_filling`) and cannot be healed until the next round; the picker lists it as "Heals next round".
+  `is_open` is not filling and `healable_left > 0`; no wound ever heals to full in a fight.
+- `listed_wounds(wounds)` / `listed_wounds_of(sheet)` are what a healer is shown (open and filling),
+  major wounds first, then by round, then oldest. The web endpoint and the telnet `wounds` listing both
+  read it, so a number in `wounds <name>` is the place of the wound in the web list.
+  `open_wounds(sheet)` is the open ones.
+- `choose_mend_wound(target_sheet, chosen) -> Wound | None`: the named wound when it is the target's and
+  open, else the open wound with the most `healable_left` (the newest breaks a tie), else none. A
+  declaration that named a wound that closed before the round resolved falls back this way.
+- `wound_label` is "Major wound" or "Round N injuries", never a condition's name; `wound_summary` is the
+  telnet line, "Round 1 injuries (round 1, size 21, can still heal 14)" or "... heals next round)".
+- `shares_scene_or_fight(requester, patient_sheet_id)`: who may read a patient's wounds (the patient, an
+  active participant of the same unfinished fight, a character with the patient in a room with an active
+  scene). The same rule gates `GET /api/vitals/wounds/?character_sheet=<id>` (`WoundViewSet`) and telnet
+  `wounds <name>` (`commands/conditions.py`).
+- **Telnet and web**: `wounds <name>` lists the wounds; `cast <technique> at <name> wound=<n>` names one
+  by its number, in a fight declaration (`focused_wound_id` on the cast, validated by
+  `_validate_focused_wound`) and in a scene cast (`CastTechniqueAction` `focused_wound_id` into
+  `request_technique_cast(chosen_wound=...)`); a cast with no wound named mends the wound with the most
+  left. The web picker sends `focused_wound_id` and the scene treat panel `target_wound_id`.
 
 ### `peril_designations.py` (#4739)
 Bleeding Out, Plummeting and Surrounded are whichever templates

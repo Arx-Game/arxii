@@ -610,7 +610,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
 - **Healing rework: wound conditions wired + double-bounded HP mends (#2644, ADR-0161).**
   Closed the wound-tier's central audit gap: the permanent-wound pool now actually applies
   mechanical conditions (Lingering Ache / Crippling Wound / Bleeding Wound) instead of
-  effect-free narrative labels. `WoundDetails` stamps mend-cap provenance
+  effect-free narrative labels. `WoundDetails` (renamed `Wound` by #5436) stamps mend-cap provenance
   (`damage_taken`/`health_mended_total`) on every applied wound; `mend_wound()` bounds any HP
   restoration to `NEVER_TO_FULL_FRACTION` (0.75) of the causing damage, and
   `TreatmentAttempt`'s partial UniqueConstraint caps each wound to one tending per healer,
@@ -628,6 +628,24 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   the highest fraction any healer used on it. Vow added-effect treatments carry the same field.
   Journeys: `test_mending_a_wound_journeys.py` (two healers' casts, and the admin inline) and
   `FirstAidOnAWound` (first aid and a magical tending through `treat`).
+- **Fight healing: every point of fight damage lands in a wound a heal can mend (#5436,
+  ADR-5436).** Previously a hit below the major-wound size left no wound, so most of a fight's
+  damage could not be healed, a second blow of the same kind added to the first wound, and a
+  heal mended the first matching one. Now a wound is its own record (`Wound`, was
+  `WoundDetails`): each blow at or past the threshold is a major wound of its own, the rest of a
+  character's damage in a fight round collects in that round's minor wound
+  (`record_minor_damage`), and a heal names the wound it mends. The healable share of a wound is
+  75 percent of its size, falling 5 points for each round since the end of the round after it
+  landed, read from the wound's own fight and held at that fight's last round after it ends (the
+  share never grows back, so the rest of a wound is healed in a scene afterwards). A minor wound
+  of the current round heals next round. A cast with no wound named mends the open wound with
+  the most left. The web fight screen lists the ally's wounds under the heal's target and sends
+  `focused_wound_id`; the scene treat panel lists one row per wound and sends `target_wound_id`;
+  `GET /api/vitals/wounds/?character_sheet=<id>` reads the list; telnet has `wounds <name>`
+  and `cast <technique> at <name> wound=<n>`, in a fight and in a scene cast. Journeys:
+  `test_fight_wounds_journeys.py`. Still later work: natural healing of a wound outside a fight
+  and a healer making it faster ("about a week might be right for most with help"), and a
+  really serious wound keeping its record after it heals.
 - **Aftermath digest (#3551).** `complete_encounter`'s last step delivers a private,
   per-participant summary of what the fight changed: a Narrator OUTCOME interaction
   (PERCEIVED_ONLY, pushed only to that character) plus a telnet `character.msg`, built
