@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { woundAmount, woundDetail, woundName, type WoundSummary } from '../woundLabels';
+import {
+  woundAmount,
+  woundDetail,
+  woundHealablePercent,
+  woundName,
+  type WoundSummary,
+} from '../woundLabels';
 
 function wound(overrides: Partial<WoundSummary> & { id: number }): WoundSummary {
   return {
@@ -38,7 +44,22 @@ describe('wound row text', () => {
 
   it('gives the round and size, and what a heal can still do', () => {
     expect(woundDetail(MINOR_OLD)).toBe('Round 1 · Size 21');
-    expect(woundAmount(MINOR_OLD)).toBe('Can still heal 14');
+    expect(woundAmount(MINOR_OLD)).toBe('14');
     expect(woundAmount(MINOR_NOW)).toBe('Heals next round');
+  });
+});
+
+describe('wound bar', () => {
+  it('Regression for #5436: a wound still filling draws an empty bar, whatever share the server reports', () => {
+    const filling = wound({
+      id: 5,
+      kind: 'minor',
+      created_round: 3,
+      damage_taken: 8,
+      healable_left: 6,
+      heals_next_round: true,
+    });
+    expect(woundHealablePercent(filling)).toBe(0);
+    expect(woundHealablePercent(MINOR_OLD)).toBe(67);
   });
 });

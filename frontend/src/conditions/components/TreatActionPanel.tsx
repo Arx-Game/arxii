@@ -8,12 +8,15 @@ import { extractErrorMessage } from '@/lib/errors';
 import { useTreatmentCandidates } from '../queries';
 import { createActionRequest, TREAT_CONDITION_ACTION_KEY } from '@/scenes/actionQueries';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
-import { WoundFigures } from '@/vitals/components/WoundFigures';
+import { WoundOption } from '@/vitals/components/WoundPicker';
+import { selectedWoundId } from '@/vitals/woundLabels';
 import type { TreatmentCandidate } from '../api';
 
 interface Props {
   sceneId: string;
   targetPersonaId: number | null;
+  /** The target's name, for the "Treat [target] with [treatment]" header of a wound list. */
+  targetName: string;
 }
 
 /**
@@ -31,11 +34,89 @@ function targetIdField(candidate: TreatmentCandidate) {
     : { target_pending_alteration_id: effectId };
 }
 
-/** The key of one candidate row: a mending treatment appears once per wound. */
+/** The key of one candidate row that is not a wound. */
 function candidateKey(candidate: TreatmentCandidate): string {
-  const targetId =
-    candidate.target_effect_type === 'wound' ? candidate.wound?.id : candidate.target_effect?.id;
-  return `${candidate.treatment.id}-${candidate.target_effect_type}-${targetId}`;
+  return `${candidate.treatment.id}-${candidate.target_effect_type}-${candidate.target_effect?.id}`;
+}
+
+/** One entry of the panel: a mending treatment with every wound it reaches, or one other row. */
+type PanelItem =
+  | { kind: 'wounds'; treatmentId: number; candidates: TreatmentCandidate[] }
+  | { kind: 'single'; candidate: TreatmentCandidate };
+
+/** Groups the wound candidates of each treatment into one entry, in the order first met. */
+function panelItems(candidates: readonly TreatmentCandidate[]): PanelItem[] {
+  const items: PanelItem[] = [];
+  const groups = new Map<number, TreatmentCandidate[]>();
+  for (const candidate of candidates) {
+    if (candidate.target_effect_type !== 'wound' || candidate.wound === null) {
+      items.push({ kind: 'single', candidate });
+      continue;
+    }
+    const group = groups.get(candidate.treatment.id);
+    if (group !== undefined) {
+      group.push(candidate);
+      continue;
+    }
+    const created = [candidate];
+    groups.set(candidate.treatment.id, created);
+    items.push({ kind: 'wounds', treatmentId: candidate.treatment.id, candidates: created });
+  }
+  return items;
+}
+
+interface WoundGroupProps {
+  targetName: string;
+  candidates: readonly TreatmentCandidate[];
+  pendingTreatmentId: number | null;
+  onOffer: (candidate: TreatmentCandidate) => void;
+}
+
+/**
+ * The wounds one mending treatment reaches (#5436), as the approved demo draws it: a header
+ * naming the patient and the treatment, one pickable row per wound with the most healable
+ * picked, and one button that offers the treatment on the picked wound.
+ */
+function WoundTreatmentGroup({
+  targetName,
+  candidates,
+  pendingTreatmentId,
+  onOffer,
+}: WoundGroupProps) {
+  const [pickedId, setPickedId] = useState<number | null>(null);
+  const wounds = candidates.flatMap((candidate) => (candidate.wound ? [candidate.wound] : []));
+  const selectedId = selectedWoundId(wounds, pickedId, null);
+  const chosen = candidates.find((candidate) => candidate.wound?.id === selectedId) ?? null;
+  const treatment = candidates[0].treatment;
+  return (
+    <div className="space-y-2" data-testid={`treat-group-${treatment.id}`}>
+      <p className="text-xs font-medium">
+        <HeartPulse className="mr-1 inline h-3 w-3" />
+        Treat {targetName} with {treatment.name}
+      </p>
+      <div className="space-y-1.5">
+        {wounds.map((wound) => (
+          <WoundOption
+            key={wound.id}
+            wound={wound}
+            selected={wound.id === selectedId}
+            onSelect={setPickedId}
+            testId={`treat-wound-${wound.id}`}
+          />
+        ))}
+      </div>
+      {chosen !== null && chosen.bond_thread !== null && (
+        <p className="text-xs italic text-muted-foreground">(requires bond thread)</p>
+      )}
+      <Button
+        size="sm"
+        disabled={chosen === null || pendingTreatmentId !== null}
+        onClick={() => chosen !== null && onOffer(chosen)}
+      >
+        {pendingTreatmentId === treatment.id ? 'Offering…' : 'Offer treatment'}
+      </Button>
+    </div>
+  );
 }
 
 /**
@@ -53,7 +134,7 @@ function candidateKey(candidate: TreatmentCandidate): string {
  * PersonaContextMenu resolve these, so the parent only supplies the scene id
  * and target persona id.
  */
-export function TreatActionPanel({ sceneId, targetPersonaId }: Props) {
+export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props) {
   const queryClient = useQueryClient();
   const [offeredRequestId, setOfferedRequestId] = useState<number | null>(null);
 
@@ -100,11 +181,25 @@ export function TreatActionPanel({ sceneId, targetPersonaId }: Props) {
     return <p className="text-sm text-muted-foreground">No treatable conditions.</p>;
   }
 
+  const pendingTreatmentId = offerTreatment.isPending
+    ? (offerTreatment.variables?.treatment.id ?? null)
+    : null;
+
   return (
     <div className="space-y-2">
-      {candidates.map((candidate) => {
-        const treatmentName = candidate.treatment.name;
-        const wound = candidate.target_effect_type === 'wound' ? candidate.wound : null;
+      {panelItems(candidates).map((item) => {
+        if (item.kind === 'wounds') {
+          return (
+            <WoundTreatmentGroup
+              key={`wounds-${item.treatmentId}`}
+              targetName={targetName}
+              candidates={item.candidates}
+              pendingTreatmentId={pendingTreatmentId}
+              onOffer={offerTreatment.mutate}
+            />
+          );
+        }
+        const { candidate } = item;
         const effectName = candidate.target_effect?.name ?? candidate.target_effect?.character_name;
         return (
           <div
@@ -114,17 +209,9 @@ export function TreatActionPanel({ sceneId, targetPersonaId }: Props) {
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium">
                 <HeartPulse className="mr-1 inline h-3 w-3" />
-                {treatmentName}
+                {candidate.treatment.name}
               </p>
-              {wound !== null ? (
-                <div className="mt-1" data-testid={`treat-wound-${wound.id}`}>
-                  <WoundFigures wound={wound} />
-                </div>
-              ) : (
-                <p className="truncate text-xs text-muted-foreground">
-                  on {effectName ?? 'target'}
-                </p>
-              )}
+              <p className="truncate text-xs text-muted-foreground">on {effectName ?? 'target'}</p>
               {candidate.bond_thread !== null && (
                 <p className="text-xs italic text-muted-foreground">(requires bond thread)</p>
               )}
@@ -135,10 +222,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId }: Props) {
               disabled={offerTreatment.isPending}
               onClick={() => offerTreatment.mutate(candidate)}
             >
-              {offerTreatment.isPending &&
-              offerTreatment.variables?.treatment.id === candidate.treatment.id
-                ? 'Offering…'
-                : 'Offer'}
+              {pendingTreatmentId === candidate.treatment.id ? 'Offering…' : 'Offer'}
             </Button>
           </div>
         );

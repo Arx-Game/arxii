@@ -20,14 +20,20 @@ export function woundDetail(wound: WoundSummary): string {
   return wound.created_round === null ? size : `Round ${wound.created_round} · ${size}`;
 }
 
-/** What a heal can still do for the wound. */
+/** The small label under a wound's amount while a heal can still mend it. */
+export const WOUND_AMOUNT_CAPTION = 'can still heal';
+
+/** The figure a wound row leads with: what a heal can still mend, or when it can start. */
 export function woundAmount(wound: WoundSummary): string {
-  return wound.heals_next_round ? 'Heals next round' : `Can still heal ${wound.healable_left}`;
+  return wound.heals_next_round ? 'Heals next round' : String(wound.healable_left);
 }
 
-/** The share of the wound still healable, for the bar: 0 to 100. */
+/**
+ * The share of the wound still healable, for the bar: 0 to 100. A wound still filling shows an
+ * empty bar, whatever share the server reports for it.
+ */
 export function woundHealablePercent(wound: WoundSummary): number {
-  if (wound.damage_taken <= 0) return 0;
+  if (wound.heals_next_round || wound.damage_taken <= 0) return 0;
   const percent = Math.round((wound.healable_left / wound.damage_taken) * 100);
   return Math.min(100, Math.max(0, percent));
 }

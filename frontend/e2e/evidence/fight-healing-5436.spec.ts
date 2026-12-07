@@ -8,20 +8,24 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
  * Expected, written from the spec and the demo before running:
  *  - Your turn, round 3 of the fight: picking the healing technique "Field Mend" and then the
  *    ally "Brannoch Vale" opens a wound list under the target, headed "Wound to mend", with
- *    four rows, major wounds first:
- *      "Major wound",       "Round 2 · Size 45",  "Can still heal 33"
- *      "Major wound",       "Round 2 · Size 41",  "Can still heal 30"
- *      "Round 1 injuries",  "Round 1 · Size 21",  "Can still heal 14"
- *      "Round 3 injuries",  "Round 3 · Size 8",   "Heals next round"  (disabled, cannot be picked)
- *    The first row is shown as picked before anything is clicked, because a heal with no wound
- *    named mends the wound with the most left to heal (the 33). No condition name shows
+ *    four rows, major wounds first, each with a radio dot at the left, the name over
+ *    "Round N · Size N", and at the right a bold number over "can still heal":
+ *      "Major wound",       "Round 2 · Size 45",  33
+ *      "Major wound",       "Round 2 · Size 41",  30
+ *      "Round 1 injuries",  "Round 1 · Size 21",  14
+ *      "Round 3 injuries",  "Round 3 · Size 8",   "Heals next round"  (disabled, empty bar)
+ *    The first row is shown as picked (dot filled) before anything is clicked, because a heal
+ *    with no wound named mends the wound with the most left to heal (the 33). The rail is
+ *    scrolled so the whole list and the Submit declarations button are in frame. No condition name shows
  *    anywhere in the list. Picking the "Round 1 injuries" row marks it picked, and declaring
  *    sends it. After a full reload the declaration is still held; picking the technique and the
  *    ally again shows the "Round 1 injuries" row still picked, not the 33.
  *  - Scene Treat panel, signed in as Brin Ashdale (not in the fight, so a scene Treat is not
  *    refused): the persona menu on Brannoch Vale offers "Treat", and its dialog lists one row
- *    per open wound with the same figures as the picker (33, 30 and 14; the round 3 wound is
- *    still filling and is not offered), the same wound names, and no condition name.
+ *    headed "Treat Brannoch Vale with <treatment>", then one pickable row per open wound with
+ *    the same figures as the picker (33, 30 and 14; the round 3 wound is still filling and is
+ *    not offered), the same wound names, and no condition name. The 33 row is picked, picking
+ *    another row moves the pick, and one "Offer treatment" button sits under the list.
  * The screenshots are the evidence. Nothing here resolves a round, so each test can run again on
  * the same database (the seed puts the fight back at round 3 with nothing declared).
  */
@@ -38,9 +42,9 @@ const CONDITION_NAME = 'Field wound';
 
 /** The four wounds as the demo lists them, in the order the list shows them. */
 const WOUNDS = [
-  { name: 'Major wound', detail: 'Round 2 · Size 45', amount: 'Can still heal 33' },
-  { name: 'Major wound', detail: 'Round 2 · Size 41', amount: 'Can still heal 30' },
-  { name: 'Round 1 injuries', detail: 'Round 1 · Size 21', amount: 'Can still heal 14' },
+  { name: 'Major wound', detail: 'Round 2 · Size 45', amount: '33' },
+  { name: 'Major wound', detail: 'Round 2 · Size 41', amount: '30' },
+  { name: 'Round 1 injuries', detail: 'Round 1 · Size 21', amount: '14' },
   { name: 'Round 3 injuries', detail: 'Round 3 · Size 8', amount: 'Heals next round' },
 ];
 
@@ -102,6 +106,18 @@ function rowWith(list: Locator, detail: string): Locator {
   return list.getByRole('button').filter({ hasText: detail });
 }
 
+/**
+ * Scrolls the combat rail so the whole wound list and the Submit declarations button are in
+ * frame, then checks both are inside the viewport so the screenshot shows them.
+ */
+async function frameListAndSubmit(page: Page, picker: Locator) {
+  const submit = page.getByTestId('submit-declarations-btn');
+  await submit.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await expect(picker.getByRole('button').first()).toBeInViewport();
+  await expect(picker.getByRole('button').last()).toBeInViewport();
+  await expect(submit).toBeInViewport();
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test.describe('fight healing (#5436)', () => {
@@ -121,8 +137,10 @@ test.describe('fight healing (#5436)', () => {
       const row = rows.nth(index);
       await expect(row).toContainText(wound.name);
       await expect(row).toContainText(wound.detail);
-      await expect(row).toContainText(wound.amount);
+      await expect(row.getByText(wound.amount, { exact: true })).toBeVisible();
     }
+    // Each open row says what a heal can still do; the waiting row says it heals next round.
+    for (const index of [0, 1, 2]) await expect(rows.nth(index)).toContainText('can still heal');
     // The round 3 wound is still filling: listed, and cannot be picked.
     await expect(rowWith(picker, 'Size 8')).toBeDisabled();
     for (const index of [0, 1, 2]) await expect(rows.nth(index)).toBeEnabled();
@@ -131,6 +149,7 @@ test.describe('fight healing (#5436)', () => {
     // No condition name anywhere in the list or the turn.
     await expect(picker).not.toContainText(CONDITION_NAME);
     await expect(page.getByTestId('your-turn-section')).not.toContainText(CONDITION_NAME);
+    await frameListAndSubmit(page, picker);
     await page.screenshot({ path: testInfo.outputPath('wound-list-opened.png'), fullPage: true });
 
     // Pick the round 1 injuries row and declare the heal.
@@ -138,6 +157,7 @@ test.describe('fight healing (#5436)', () => {
     await roundOne.click();
     await expect(roundOne).toHaveAttribute('aria-pressed', 'true');
     await expect(rows.nth(0)).toHaveAttribute('aria-pressed', 'false');
+    await frameListAndSubmit(page, picker);
     await page.screenshot({
       path: testInfo.outputPath('wound-round-1-picked.png'),
       fullPage: true,
@@ -145,6 +165,7 @@ test.describe('fight healing (#5436)', () => {
 
     await page.getByTestId('submit-declarations-btn').click();
     await expect(page.getByTestId('ready-badge')).toBeVisible({ timeout: 30000 });
+    await page.getByTestId('ready-badge').scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath('heal-declared.png'), fullPage: true });
 
     // After a reload the declaration is held, and picking the heal and the ally again shows the
@@ -154,6 +175,7 @@ test.describe('fight healing (#5436)', () => {
     const again = await pickHealAndAlly(page);
     await expect(rowWith(again, 'Size 21')).toHaveAttribute('aria-pressed', 'true');
     await expect(rowWith(again, 'Size 45')).toHaveAttribute('aria-pressed', 'false');
+    await frameListAndSubmit(page, again);
     await page.screenshot({
       path: testInfo.outputPath('wound-round-1-kept-after-reload.png'),
       fullPage: true,
@@ -182,15 +204,24 @@ test.describe('fight healing (#5436)', () => {
     const dialog = page.getByRole('dialog', { name: `Offer treatment to ${ALLY}` });
     await expect(dialog).toBeVisible();
     const open = WOUNDS.slice(0, 3);
-    await expect(dialog.locator('[data-testid^="treat-wound-"]')).toHaveCount(open.length, {
-      timeout: 15000,
-    });
+    const rows = dialog.locator('[data-testid^="treat-wound-"]');
+    await expect(rows).toHaveCount(open.length, { timeout: 15000 });
+    await expect(dialog.getByText(new RegExp(`^Treat ${ALLY} with `))).toBeVisible();
     for (const [index, wound] of open.entries()) {
-      const row = dialog.locator('[data-testid^="treat-wound-"]').nth(index);
+      const row = rows.nth(index);
       await expect(row).toContainText(wound.name);
       await expect(row).toContainText(wound.detail);
-      await expect(row).toContainText(wound.amount);
+      await expect(row.getByText(wound.amount, { exact: true })).toBeVisible();
+      await expect(row).toContainText('can still heal');
     }
+    // The wound with the most left is picked; picking another row moves the pick.
+    await expect(rows.nth(0)).toHaveAttribute('aria-pressed', 'true');
+    await rows.nth(2).click();
+    await expect(rows.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows.nth(0)).toHaveAttribute('aria-pressed', 'false');
+    await expect(dialog.getByRole('button', { name: 'Offer treatment', exact: true })).toHaveCount(
+      1
+    );
     // The round 3 wound is still filling, so no heal is offered for it.
     await expect(dialog).not.toContainText('Size 8');
     await expect(dialog).not.toContainText(CONDITION_NAME);
