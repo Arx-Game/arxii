@@ -48,6 +48,8 @@ import { DigDeep } from '@/combat/components/DigDeep';
 import { RallyDeclaration } from '@/combat/components/RallyDeclaration';
 import { ConditionRow } from '@/conditions/components/ConditionRow';
 import { refreshPlaceState } from '@/conditions/queries';
+import { WoundPicker } from '@/vitals/components/WoundPicker';
+import { useWoundChoice } from '@/vitals/useWoundChoice';
 import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
 import { MovementActions } from '../components/MovementActions';
 import { availableActionsKeys } from '@/scenes/actionQueries';
@@ -452,10 +454,16 @@ function pullKwargsFor(
  */
 /** The dispatch kwarg that names the focused target, by what kind of target it is. */
 function focusedTargetKwargs(focusedContext: ActionContext): Record<string, number> {
-  const { targetId, targetKind } = focusedContext;
+  const { targetId, targetKind, woundId } = focusedContext;
   if (targetId === undefined) return {};
   if (targetKind === 'opponent') return { focused_opponent_target_id: targetId };
-  if (targetKind === 'ally') return { focused_ally_target_id: targetId };
+  if (targetKind === 'ally') {
+    // A heal names the ally's wound it mends (#5436).
+    return {
+      focused_ally_target_id: targetId,
+      ...(woundId !== undefined ? { focused_wound_id: woundId } : {}),
+    };
+  }
   // #4154: a cast at a volatile object names the object, never an opponent.
   if (targetKind === 'volatile') return { volatile_object_target_id: targetId };
   return {};
@@ -2428,6 +2436,25 @@ export function YourTurn({
   // shape (#2206), and the soulfray/fury descriptor (#1543) below.
   const focusedCastDescriptor = focusedActionFor(focusedContext, availableActions);
 
+  // A heal aimed at an ally names one of the ally's wounds (#5436). The wound shown as picked
+  // is the healer's pick, else the one the declaration already holds, else the one a bare
+  // heal mends; the same one is sent on submit.
+  const woundPatient =
+    focusedContext.targetKind === 'ally' && focusedCastDescriptor?.mends === true
+      ? (participants.find((p) => p.id === focusedContext.targetId) ?? null)
+      : null;
+  const declaredWoundId =
+    woundPatient !== null && ownRoundAction?.focused_ally_target === woundPatient.id
+      ? (ownRoundAction.focused_wound ?? null)
+      : null;
+  const woundChoice = useWoundChoice({
+    patientSheetId: woundPatient?.character_sheet_id ?? null,
+    viewerCharacterId: characterId,
+    round: encounter?.round_number ?? null,
+    picked: focusedContext.woundId ?? null,
+    declared: declaredWoundId,
+  });
+
   // Focused-target options (#1001a): active opponents + allies. Opponents carry
   // their ObjectDB id for the applicable-pulls API; the dispatch uses the
   // CombatOpponent / CombatParticipant PK (`id`). Each option also carries
@@ -2701,7 +2728,10 @@ export function YourTurn({
     const pull = pullToSend(selectedPull, pullCommitted, burnToSend);
     const pullRidesClash = selectedClashRef !== null && selectedClashRef.clash_id != null;
     // An object picked for one technique is dropped when another technique cannot set it off.
-    const castContext = castContextWithOfferedObject(focusedContext, focusedTargets);
+    const castContext: ActionContext = {
+      ...castContextWithOfferedObject(focusedContext, focusedTargets),
+      woundId: woundPatient !== null ? (woundChoice.selectedId ?? undefined) : undefined,
+    };
     const focusedJob = buildFocusedJob(
       castContext,
       effortLevel,
@@ -3137,6 +3167,16 @@ export function YourTurn({
               },
             })}
             rowPicks={setOffRowPicks}
+            targetExtra={
+              woundPatient !== null && (
+                <WoundPicker
+                  wounds={woundChoice.wounds}
+                  selectedId={woundChoice.selectedId}
+                  onSelect={(woundId) => setFocusedContext({ ...focusedContext, woundId })}
+                  disabled={isLocked}
+                />
+              )
+            }
             readOnly={isLocked}
             targets={focusedTargets}
             reach={focusedTechniqueReach}

@@ -75,6 +75,7 @@ function makeConditionCandidate(
     },
     target_effect_type: 'condition',
     target_effect: { id: 88, name: 'Bleeding' },
+    wound: null,
     bond_thread: null,
     scene_id: 42,
     ...overrides,
@@ -220,6 +221,49 @@ describe('TreatActionPanel', () => {
     // Condition id must NOT be set for an alteration candidate.
     const call = vi.mocked(createActionRequest).mock.calls[0][1];
     expect(call).not.toHaveProperty('target_condition_instance_id');
+  });
+
+  it('offers a mending treatment once per wound and sends the wound, never a condition', async () => {
+    const mendRow = (id: number, healableLeft: number) =>
+      makeConditionCandidate({
+        target_effect_type: 'wound',
+        // The wound's own condition rides along, and is never shown.
+        target_effect: { id: 88, name: 'Hidden Condition' },
+        wound: {
+          id,
+          kind: 'major',
+          created_round: 2,
+          damage_taken: 45,
+          healable_left: healableLeft,
+          heals_next_round: false,
+        },
+      });
+    vi.mocked(fetchTreatmentCandidates).mockResolvedValue({
+      candidates: [mendRow(7, 33), mendRow(8, 30)],
+      scene_id: 42,
+    });
+    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending' });
+    const user = userEvent.setup();
+
+    render(<TreatActionPanel sceneId="42" targetPersonaId={100} />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(await screen.findByText('Can still heal 33')).toBeInTheDocument();
+    expect(screen.getByText('Can still heal 30')).toBeInTheDocument();
+    expect(screen.queryByText(/Hidden Condition/)).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: /offer/i })[1]);
+
+    await waitFor(() => {
+      expect(createActionRequest).toHaveBeenCalledWith(
+        '42',
+        expect.objectContaining({ treatment_id: 10, target_wound_id: 8 })
+      );
+    });
+    const call = vi.mocked(createActionRequest).mock.calls[0][1];
+    expect(call).not.toHaveProperty('target_condition_instance_id');
+    expect(call).not.toHaveProperty('target_pending_alteration_id');
   });
 
   it('renders "No treatable conditions." when the candidate list is empty', async () => {

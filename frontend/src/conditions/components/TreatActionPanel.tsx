@@ -8,11 +8,34 @@ import { extractErrorMessage } from '@/lib/errors';
 import { useTreatmentCandidates } from '../queries';
 import { createActionRequest, TREAT_CONDITION_ACTION_KEY } from '@/scenes/actionQueries';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
+import { WoundFigures } from '@/vitals/components/WoundFigures';
 import type { TreatmentCandidate } from '../api';
 
 interface Props {
   sceneId: string;
   targetPersonaId: number | null;
+}
+
+/**
+ * The request field that names a candidate's target. Mutually exclusive: only the id matching
+ * the target effect type is set, so the other keys are genuinely absent (mirrors ActionPanel's
+ * commitAction conditional-spread pattern; tests assert not.toHaveProperty).
+ */
+function targetIdField(candidate: TreatmentCandidate) {
+  if (candidate.target_effect_type === 'wound' && candidate.wound !== null) {
+    return { target_wound_id: candidate.wound.id };
+  }
+  const effectId = candidate.target_effect?.id;
+  return candidate.target_effect_type === 'condition'
+    ? { target_condition_instance_id: effectId }
+    : { target_pending_alteration_id: effectId };
+}
+
+/** The key of one candidate row: a mending treatment appears once per wound. */
+function candidateKey(candidate: TreatmentCandidate): string {
+  const targetId =
+    candidate.target_effect_type === 'wound' ? candidate.wound?.id : candidate.target_effect?.id;
+  return `${candidate.treatment.id}-${candidate.target_effect_type}-${targetId}`;
 }
 
 /**
@@ -47,19 +70,12 @@ export function TreatActionPanel({ sceneId, targetPersonaId }: Props) {
 
   const offerTreatment = useMutation({
     mutationFn: (candidate: TreatmentCandidate) => {
-      // Mutually exclusive: only the id matching the target effect type is set,
-      // so the other key is genuinely absent (mirrors ActionPanel's commitAction
-      // conditional-spread pattern — tests assert not.toHaveProperty).
-      const targetEffectIdField =
-        candidate.target_effect_type === 'condition'
-          ? { target_condition_instance_id: candidate.target_effect.id }
-          : { target_pending_alteration_id: candidate.target_effect.id };
       return createActionRequest(sceneId, {
         action_key: TREAT_CONDITION_ACTION_KEY,
         initiator_persona: initiatorPersonaId ?? undefined,
         target_persona_id: targetPersonaId ?? undefined,
         treatment_id: candidate.treatment.id,
-        ...targetEffectIdField,
+        ...targetIdField(candidate),
         // The backend ignores the client-supplied thread id and uses the matched
         // candidate's thread, but we send it to mirror the candidate. Harmless.
         ...(candidate.bond_thread !== null ? { bond_thread_id: candidate.bond_thread } : {}),
@@ -88,23 +104,30 @@ export function TreatActionPanel({ sceneId, targetPersonaId }: Props) {
     <div className="space-y-2">
       {candidates.map((candidate) => {
         const treatmentName = candidate.treatment.name;
-        const effectName = candidate.target_effect.name ?? candidate.target_effect.character_name;
+        const wound = candidate.target_effect_type === 'wound' ? candidate.wound : null;
+        const effectName = candidate.target_effect?.name ?? candidate.target_effect?.character_name;
         return (
           <div
-            key={`${candidate.treatment.id}-${candidate.target_effect_type}-${candidate.target_effect.id}`}
+            key={candidateKey(candidate)}
             className="flex items-center justify-between gap-2 rounded border border-muted px-2 py-1.5"
           >
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-medium">
                 <HeartPulse className="mr-1 inline h-3 w-3" />
                 {treatmentName}
               </p>
-              <p className="truncate text-xs text-muted-foreground">
-                on {effectName ?? 'target'}
-                {candidate.bond_thread !== null && (
-                  <span className="ml-1 italic">(requires bond thread)</span>
-                )}
-              </p>
+              {wound !== null ? (
+                <div className="mt-1" data-testid={`treat-wound-${wound.id}`}>
+                  <WoundFigures wound={wound} />
+                </div>
+              ) : (
+                <p className="truncate text-xs text-muted-foreground">
+                  on {effectName ?? 'target'}
+                </p>
+              )}
+              {candidate.bond_thread !== null && (
+                <p className="text-xs italic text-muted-foreground">(requires bond thread)</p>
+              )}
             </div>
             <Button
               size="sm"
