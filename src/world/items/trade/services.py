@@ -35,6 +35,7 @@ from world.items.trade.exceptions import (
     TradeSessionOpenAlready,
 )
 from world.items.trade.models import TradeItemStake, TradeSession
+from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
     from flows.object_states.base_state import BaseState
@@ -91,14 +92,17 @@ def propose_trade(
     if initiator_sheet.character.location != counterparty_sheet.character.location:
         raise RecipientNotAdjacent
 
+    mine = worn_persona_of_sheet(initiator_sheet)
+    theirs = worn_persona_of_sheet(counterparty_sheet)
     with transaction.atomic():
+        # Between these two faces (#5403): refusing across faces would say they are one person.
         open_exists = (
             TradeSession.objects.filter(
                 status__in=[TradeSession.Status.PROPOSED, TradeSession.Status.ACTIVE],
             )
             .filter(
-                models.Q(initiator_sheet=initiator_sheet, counterparty_sheet=counterparty_sheet)
-                | models.Q(initiator_sheet=counterparty_sheet, counterparty_sheet=initiator_sheet),
+                models.Q(initiator_persona=mine, counterparty_persona=theirs)
+                | models.Q(initiator_persona=theirs, counterparty_persona=mine),
             )
             .exists()
         )
@@ -106,7 +110,9 @@ def propose_trade(
             raise TradeSessionOpenAlready
         return TradeSession.objects.create(
             initiator_sheet=initiator_sheet,
+            initiator_persona=mine,
             counterparty_sheet=counterparty_sheet,
+            counterparty_persona=theirs,
         )
 
 
@@ -290,8 +296,9 @@ def _relocate_staked_item(
     if item.game_object is None or not item.game_object.move_to(to_sheet.character, quiet=True):
         raise TradeItemUnavailable
 
+    # The faces the two traded as (#5403), so the item's history names who each side saw.
     giver_persona = (
-        previous_holder_sheet.primary_persona if previous_holder_sheet is not None else None
+        session.face_of(previous_holder_sheet.pk) if previous_holder_sheet is not None else None
     )
     event = OwnershipEvent.objects.create(
         item_instance=item,
@@ -299,7 +306,7 @@ def _relocate_staked_item(
         from_character_sheet=previous_holder_sheet,
         to_character_sheet=to_sheet,
         from_persona_display=giver_persona,
-        to_persona_display=to_sheet.primary_persona,
+        to_persona_display=session.face_of(to_sheet.pk),
         notes=f"trade #{session.pk}",
     )
     set_item_holder(item, to_sheet, event=event)

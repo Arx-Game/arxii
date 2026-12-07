@@ -63,9 +63,8 @@ class TradeSessionViewSet(viewsets.ReadOnlyModelViewSet):
             TradeSession.objects.filter(
                 Q(initiator_sheet=sheet) | Q(counterparty_sheet=sheet),
             )
-            .select_related("initiator_sheet__character", "counterparty_sheet__character")
+            .select_related("initiator_persona", "counterparty_persona")
             .prefetch_related(
                 "item_stakes__item_instance",  # noqa: PREFETCH_STRING — no to_attr (leak)
-                "item_stakes__offered_by_sheet__character",  # noqa: PREFETCH_STRING
             )
         )

@@ -31,7 +31,12 @@ class TradeSessionAdmin(admin.ModelAdmin):
         "created_at",
     ]
     list_filter = ["status"]
-    raw_id_fields = ["initiator_sheet", "counterparty_sheet"]
+    raw_id_fields = [
+        "initiator_sheet",
+        "initiator_persona",
+        "counterparty_sheet",
+        "counterparty_persona",
+    ]
     readonly_fields = [
         "status",
         "initiator_confirmed",

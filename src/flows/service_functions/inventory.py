@@ -40,6 +40,7 @@ from world.items.exceptions import (
 from world.items.models import EquippedItem, OwnershipEvent
 from world.items.services import equip_item, unequip_item
 from world.items.services.holding import set_item_holder
+from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -435,10 +436,9 @@ def give(
     if not item.instance.game_object.move_to(recipient.obj, quiet=True):
         raise NotReachable
     recipient_sheet = recipient.obj.sheet_data
-    # Snapshot the IC face each side is wearing at the transfer moment.
-    # Null falls back to the sheet's primary_persona at render time.
+    # Snapshot the IC face each side is wearing at the transfer moment (#5403).
     giver_persona = (
-        previous_holder_sheet.primary_persona if previous_holder_sheet is not None else None
+        worn_persona_of_sheet(previous_holder_sheet) if previous_holder_sheet is not None else None
     )
     event = OwnershipEvent.objects.create(
         item_instance=item.instance,
@@ -446,7 +446,7 @@ def give(
         from_character_sheet=previous_holder_sheet,
         to_character_sheet=recipient_sheet,
         from_persona_display=giver_persona,
-        to_persona_display=recipient_sheet.primary_persona,
+        to_persona_display=worn_persona_of_sheet(recipient_sheet),
     )
     set_item_holder(item.instance, recipient_sheet, event=event)
     giver.obj.carried_items.invalidate()
@@ -841,10 +841,11 @@ def steal(character: CharacterState, item: ItemState) -> None:
         event_type=OwnershipEventType.STOLEN,
         from_character_sheet=previous_holder_sheet,
         to_character_sheet=taker_sheet,
+        # The faces worn (#5403): a trace of the theft names the face that took it.
         from_persona_display=(
-            previous_holder_sheet.primary_persona if previous_holder_sheet else None
+            worn_persona_of_sheet(previous_holder_sheet) if previous_holder_sheet else None
         ),
-        to_persona_display=taker_sheet.primary_persona,
+        to_persona_display=worn_persona_of_sheet(taker_sheet),
     )
     set_item_holder(item.instance, taker_sheet, event=event)
     character.obj.carried_items.invalidate()

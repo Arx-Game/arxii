@@ -5,6 +5,8 @@ submodule of an existing app) but solves a different problem — negotiation,
 not posted-price buy-now. A ``TradeSession`` is CharacterSheet-keyed (the
 body owns items, #684 — see ``ItemInstance.holder_character_sheet``), not
 Persona-keyed, and moves through PROPOSED -> ACTIVE -> COMPLETED/CANCELLED.
+Each side also keeps the face it was trading as, which is the only name the
+session shows (#5403).
 ``TradeItemStake`` rows declare which items are on the table per side; plain
 coin columns on the session cover coin (no list needed — one scalar per
 side). See ``world.items.trade.services`` for the full state machine and the
@@ -13,12 +15,18 @@ atomic ``execute_trade`` swap (a two-phase ``select_for_update`` pattern).
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
+
 _CHARACTER_SHEET_FK = "arxii.CharacterSheet"
 _INSTANCE_FK = "arxii.ItemInstance"
+_PERSONA_FK = "arxii.Persona"
 
 
 class TradeSession(SharedMemoryModel):
@@ -48,6 +56,28 @@ class TradeSession(SharedMemoryModel):
         related_name="trade_sessions_received",
         help_text="The character invited to the trade.",
     )
+    initiator_persona = models.ForeignKey(
+        _PERSONA_FK,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="trade_sessions_initiated_as",
+        help_text="The face the proposer wore.",
+    )
+    initiator_face_name = models.CharField(
+        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+    )
+    counterparty_persona = models.ForeignKey(
+        _PERSONA_FK,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="trade_sessions_received_as",
+        help_text="The face the invited character showed.",
+    )
+    counterparty_face_name = models.CharField(
+        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+    )
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -76,6 +106,33 @@ class TradeSession(SharedMemoryModel):
             models.Index(fields=["initiator_sheet", "status"]),
             models.Index(fields=["counterparty_sheet", "status"]),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """A side with no face given trades as that character's primary one."""
+        if not self.initiator_face_name:
+            if self.initiator_persona_id is None:
+                self.initiator_persona = self.initiator_sheet.primary_persona
+            self.initiator_face_name = self.initiator_persona.name
+        if not self.counterparty_face_name:
+            if self.counterparty_persona_id is None:
+                self.counterparty_persona = self.counterparty_sheet.primary_persona
+            self.counterparty_face_name = self.counterparty_persona.name
+        super().save(*args, **kwargs)
+
+    def face_of(self, sheet_id: int) -> Persona | None:
+        """The face the party ``sheet_id`` trades as."""
+        if sheet_id == self.initiator_sheet_id:
+            return self.initiator_persona
+        return self.counterparty_persona
+
+    def name_of(self, sheet_id: int) -> str:
+        """The name the party ``sheet_id`` is shown under."""
+        face = self.face_of(sheet_id)
+        if face is not None:
+            return face.name
+        if sheet_id == self.initiator_sheet_id:
+            return self.initiator_face_name
+        return self.counterparty_face_name
 
     def __str__(self) -> str:
         return (

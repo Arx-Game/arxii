@@ -561,7 +561,7 @@ class TypedGiveTests(TestCase):
         )
         assert event.from_character_sheet == self.sheet
         assert event.to_character_sheet == alternate_sheet
-        assert event.to_persona_display == alternate_sheet.primary_persona
+        assert event.to_persona_display == public
         assert self.receiver != self.item.game_object.location
 
     def test_ac5_authored_recipient_redirect_invalid_faces_neutral_no_transfer(self):
