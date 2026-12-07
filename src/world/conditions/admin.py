@@ -376,6 +376,13 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
             },
         ),
         (
+            "Barrier",
+            {
+                "fields": ["barrier_refill_percent"],
+                "classes": ["collapse"],
+            },
+        ),
+        (
             "Reactive narration",
             {
                 "fields": [
