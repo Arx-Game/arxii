@@ -50,7 +50,7 @@ export function WoundFigures({ wound, picked }: Props) {
             <span className="block whitespace-nowrap text-sm font-semibold text-teal-700 dark:text-teal-300">
               {woundAmount(wound)}
             </span>
-            <span className="block whitespace-nowrap text-[10px] text-muted-foreground">
+            <span className="ml-auto block max-w-14 text-[10px] leading-tight text-muted-foreground">
               {WOUND_AMOUNT_CAPTION}
             </span>
           </>
