@@ -1,0 +1,130 @@
+"""Wounds a heal can mend: recording fight damage, the healable share, choosing one (#5436).
+
+A wound is its own record (ADR-5436). Every point of damage a character takes in a fight
+lands in one: a hit at or past the major-wound threshold is a major wound of its own, and
+the rest of a round's damage below that threshold collects in one minor wound per
+character per round. A heal names the wound it mends.
+
+The healable share of a wound is ``NEVER_TO_FULL_FRACTION`` (75 percent) of its size,
+less ``MovementConfig.wound_cap_shrink_per_round`` percentage points for each round that
+has passed since the end of the round after it landed. The clock is read from the wound's
+own fight and stays at that fight's last round once the fight is over, so the share never
+grows back (ADR-5436). ``mend_wound`` in ``world.vitals.services`` is the only writer that
+raises health; this module decides which wounds are open and how much of each is left.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from world.scenes.constants import RoundStatus
+from world.vitals.constants import NEVER_TO_FULL_FRACTION, WoundKind
+from world.vitals.models import Wound
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
+
+
+def record_minor_damage(sheet: CharacterSheet | None, amount: int) -> Wound | None:
+    """Add ``amount`` to the character's minor wound for the current fight round.
+
+    The caller has already judged the hit: this is called only for damage that did not
+    reach the major-wound threshold (and for reflected damage, which never runs the wound
+    tier). Does nothing, and returns None, for a body with no character sheet, for
+    ``amount`` of zero or less, and outside a fight. The round is the fight's current
+    round, with damage taken before round 1 counted as round 1.
+    """
+    if sheet is None or amount <= 0:
+        return None
+    from world.combat.services.damage.damage import combat_wound_origin  # noqa: PLC0415
+
+    origin = combat_wound_origin(sheet)
+    if origin is None:
+        return None
+    wound, created = Wound.objects.get_or_create(
+        character_sheet=sheet,
+        kind=WoundKind.MINOR,
+        created_encounter=origin.encounter,
+        created_round=max(1, origin.round_number),
+        defaults={"damage_taken": amount},
+    )
+    if not created:
+        wound.damage_taken += amount
+        wound.save(update_fields=["damage_taken"])
+    return wound
+
+
+def _rounds_shrunk(wound: Wound) -> int:
+    """Rounds the wound's healable share has been falling.
+
+    The share starts falling at the end of the round after the wound landed, so a wound
+    is at its full share in the round after it landed and one round further on loses one
+    step. Read from the wound's own fight, live or finished, so the share never grows back
+    after the fight. Zero for a wound that did not land in a fight.
+    """
+    if wound.created_round is None or wound.created_encounter_id is None:
+        return 0
+    return max(0, wound.created_encounter.round_number - wound.created_round - 1)
+
+
+def wound_share(wound: Wound) -> Decimal:
+    """The fraction of the wound's size a heal can still reach, before any mend (never below 0)."""
+    from world.combat.services.reactions import reaction_tuning  # noqa: PLC0415
+
+    step = Decimal(reaction_tuning().wound_cap_shrink_per_round) / 100
+    return max(Decimal(0), NEVER_TO_FULL_FRACTION - step * _rounds_shrunk(wound))
+
+
+def healable_left(wound: Wound) -> int:
+    """Health still mendable on the wound: its current share of its size, less what healed."""
+    share_total = int(wound_share(wound) * wound.damage_taken)
+    return max(0, share_total - wound.health_mended_total)
+
+
+def is_filling(wound: Wound) -> bool:
+    """Whether this is a minor wound of a fight round that is still going on.
+
+    A round's minor wound is still collecting damage during its own round, so a heal cannot
+    reach it until the next round.
+    """
+    if wound.kind != WoundKind.MINOR or wound.created_encounter_id is None:
+        return False
+    encounter = wound.created_encounter
+    return (
+        encounter.status != RoundStatus.COMPLETED and wound.created_round == encounter.round_number
+    )
+
+
+def is_open(wound: Wound) -> bool:
+    """Whether a heal can mend the wound now: health is still healable and it is not filling."""
+    return not is_filling(wound) and healable_left(wound) > 0
+
+
+def open_wounds(sheet: CharacterSheet) -> list[Wound]:
+    """The sheet's open wounds, major first, then by round, then oldest first."""
+    wounds = Wound.objects.filter(character_sheet=sheet).select_related("created_encounter")
+    return sorted(
+        (wound for wound in wounds if is_open(wound)),
+        key=lambda wound: (
+            wound.kind != WoundKind.MAJOR,
+            wound.created_round if wound.created_round is not None else 0,
+            wound.pk,
+        ),
+    )
+
+
+def choose_mend_wound(target_sheet: CharacterSheet, chosen: Wound | None) -> Wound | None:
+    """The wound a heal mends: the one named when it is the target's and open, else the best.
+
+    The best wound is the open one with the most health left to heal (the newest breaks a
+    tie). None when the target has no open wound.
+    """
+    open_ones = open_wounds(target_sheet)
+    if chosen is not None:
+        for wound in open_ones:
+            if wound.pk == chosen.pk:
+                return wound
+    if not open_ones:
+        return None
+    return max(open_ones, key=lambda wound: (healable_left(wound), wound.pk))

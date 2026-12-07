@@ -6260,11 +6260,18 @@ def _mend_treatment_target(  # noqa: PLR0913
             mend_amount += int(treatment.mend_intensity_multiplier * power_intensity)
     if mend_amount > 0:
         from world.vitals.services import mend_wound  # noqa: PLC0415
+        from world.vitals.wounds import choose_mend_wound  # noqa: PLC0415
 
+        # The treated condition's newest wound, else the target's most healable one.
+        wound = target_effect.wounds.order_by("-created_at").first() or choose_mend_wound(
+            target_sheet, None
+        )
+        if wound is None:
+            return 0
         return mend_wound(
             healer_sheet=helper_sheet,
             target_sheet=target_sheet,
-            wound_instance=target_effect,
+            wound=wound,
             amount=mend_amount,
             cap_fraction=mend_cap_fraction,
         )

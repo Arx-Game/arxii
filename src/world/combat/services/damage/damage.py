@@ -78,15 +78,16 @@ def combat_wound_origin(character_sheet: CharacterSheet) -> CombatWoundOrigin | 
 def stamp_combat_wound_origin(details: Wound, character_sheet: CharacterSheet) -> None:
     """Stamp a new wound with the fight and round it landed in (#4810).
 
-    Called by ``world.vitals.services._record_wound_details`` when it mints a
+    Called by ``world.vitals.services._record_major_wound`` when it mints a
     ``Wound`` row. Out of combat nothing is stamped, so that wound's healable
-    limit never shrinks. ``mend_wound`` reads these to shrink the limit per round.
+    limit never shrinks. ``mend_wound`` reads these to shrink the limit per round. A wound
+    that lands before round 1 is stamped round 1 (#5436).
     """
     origin = combat_wound_origin(character_sheet)
     if origin is None:
         return
     details.created_encounter = origin.encounter
-    details.created_round = origin.round_number
+    details.created_round = max(1, origin.round_number)
     details.save(update_fields=["created_encounter", "created_round"])
 
 
