@@ -250,6 +250,37 @@ viewer gets one roll against a face per scene, or per day where there is no scen
 `identify` keeps one result per face per scene or day in the same table
 (`LookResultKind.IDENTIFY`).
 
+### A repeat look reads nothing (#5403)
+
+Owner's rule: "Looking at the same person twice should never do queries in the second look."
+The first look, and the first look after a write, may read the database. Every read on the
+look and glance path is a cached list, and each list's writers clear it:
+
+- A child row whose parent keeps a list of it is a `PopsParentRowsMixin` model
+  (`evennia_extensions/cached_property.py`): its `save()` and `delete()` pop the parent's list,
+  and `core.managers` pops it on `bulk_create`, `update_with_reason` and
+  `bulk_update_with_reason`. A queryset or cascade delete nulls the row's pk, and
+  `PrunedCachedProperty` drops it on read. The lists: the sheet's `cached_forms`,
+  `cached_temporary_form_changes` (a real-time change past `expires_at` is skipped on each read),
+  `cached_scar_looks`, `cached_techniques`, `cached_look_results` (today's rolls and those of a
+  running scene), `cached_persona_discoveries` and its combat, battle and scene-round
+  participations; the form's `cached_values` and `cached_markings`; the value's
+  `cached_components`; the persona's `cached_trait_descriptors`, `cached_details_box` and
+  `cached_shown_perks`; the box's `cached_hidden_features`; the thread's `cached_perk_holdings`;
+  an object's `cached_behavior_packages` and `cached_mission_givers`. `EquippedItem` pops the
+  wearer's `equipped_items` handler, which also drops a row a queryset delete removed.
+- Authored catalogs are read whole through `cached_all()`: `HeightBand`, `FormTrait`,
+  `FormTraitOption`, `SpeciesFormTrait`, `MagicalAlterationTemplate`,
+  `TechniqueAppliedCondition`, `LookOutcomeAward` and `ActionEnhancement`. A species link's
+  `cached_allowed_options` is dropped by `SpeciesFormTraitAdmin.save_related`, its one writer.
+- A look that stores a roll reads the viewer's rolls again at once and after the commit, so the
+  next look reads none. A `Scene` save or delete clears its room's cached active scene.
+
+`integration_tests/pipeline/test_look_queries_e2e.py` pins every scene at zero queries for the
+second look and glance, and makes each write above once to prove the next look shows it. The
+one read left is a concealment's `detected_by`: a many-to-many with no write hook, read once per
+concealment check, and only when the person or a worn item carries a concealing condition.
+
 ### The details editor (#5403)
 
 `world/forms/services/details_editor.py` is the one read and write of what a non-primary

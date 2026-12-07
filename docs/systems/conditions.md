@@ -285,6 +285,11 @@ from world.conditions.services import (
     priced_percent_severity,       # Apply-time percent severity priced vs the landing target's level (#2643)
     scaled_condition_effect_value, # One ConditionModifierEffect's contribution on one active instance (#4090); a derived amount (#4878) on its bearer; `inputs` carries the soak of the opponent hit (#4892)
     active_condition_instances_by_sheet, # Pure-read get_active_conditions sibling, many sheets at once (#4090)
+    # obj.conditions.current() (#5403): the same pure read from the object's handler, which
+    # keeps every row and filters by suppression and expiry in Python on each read, so a
+    # repeat read costs nothing and time alone moves a row out. A ConditionInstance save or
+    # delete pops the target's handler; passes_concealment_check and concealed_from read it
+    # too, and read detected_by once per check, uncached, because a bare M2M write has no hook.
     condition_modifier_totals_by_sheet, # Batched get_condition_modifier_total across many sheets (#4090)
 
     # Round processing
