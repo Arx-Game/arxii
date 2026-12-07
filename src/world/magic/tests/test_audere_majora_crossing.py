@@ -41,6 +41,7 @@ from world.progression.models import CharacterPathHistory
 from world.scenes.constants import InteractionMode, ScenePrivacyMode
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Interaction
+from world.scenes.services import create_mask
 
 # ---------------------------------------------------------------------------
 # Shared fixture helpers
@@ -163,6 +164,14 @@ class CrossingWithSceneTests(TestCase):
         ).first()
         assert interaction is not None
         assert interaction.content == declaration_text
+
+    @tag("regression")
+    def test_a_masked_declaration_is_posed_by_the_mask(self) -> None:
+        """Regression for #5403. The declaration posed under the character's real name."""
+        mask = create_mask(self.sheet, name="Stag")
+        _accept(self.offer, self.puissant_path, "I stand here.")
+        row = Interaction.objects.get(scene=self.scene, mode=InteractionMode.POSE)
+        self.assertEqual(row.persona, mask)
 
     def test_result_declaration_id_matches_interaction(self) -> None:
         result = _accept(self.offer, self.puissant_path)

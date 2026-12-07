@@ -4728,7 +4728,7 @@ the rider is logged without undoing what already committed.
 (TextField, blank default) is broadcast as a system EMIT to the active scene when a
 character accepts a plain Audere surge — `_broadcast_surge` in `world/magic/audere.py`,
 fired from `offer_audere`'s accepted path after the bonus transaction commits. `{name}`
-substitutes the character's primary-persona name. Blank text keeps the accept
+substitutes the name of the persona worn (#5403). Blank text keeps the accept
 room-silent, so the line is staff-authored content, never code-authored prose. The
 scene-EMIT mechanics live in the shared `broadcast_scene_emit`
 (`world/scenes/interaction_services.py`), which the Audere Majora

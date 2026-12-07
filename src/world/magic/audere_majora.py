@@ -735,7 +735,7 @@ def _primary_class_level(character: ObjectDB):
 
 
 def _post_declaration(character: ObjectDB, text: str):
-    """Create a POSE interaction for the crossing declaration.
+    """Create a POSE interaction for the crossing declaration, posed by the face worn.
 
     Returns (scene, interaction) on success.
     Returns (None, None) when there is no active scene at the character's location.
@@ -754,8 +754,10 @@ def _post_declaration(character: ObjectDB, text: str):
     if scene is None:
         return None, None
 
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     try:
-        persona = character.sheet_data.primary_persona
+        persona = active_persona_for_sheet(character.sheet_data)
     except (AttributeError, Persona.DoesNotExist):
         return scene, None
 

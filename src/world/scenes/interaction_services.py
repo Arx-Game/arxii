@@ -168,8 +168,9 @@ def broadcast_scene_emit(
 
     The shared system-announcement seam for character-anchored magic beats (the
     Audere Majora manifestation, the Audere surge line, #3451). No-ops silently
-    when: no scene is resolved, or the character has no primary persona (a plain
-    ObjectDB, or a sheet with no PRIMARY row).
+    when: no scene is resolved, or the character has no persona (a plain
+    ObjectDB, or a sheet with no PRIMARY row). The row is attributed to the face
+    worn now, so a masked character stays masked (#5403).
 
     Pass ``scene`` explicitly to announce into a specific scene regardless of
     where ``character`` currently stands (#4101 fix round 1) — a GM prompt's
@@ -222,9 +223,11 @@ def broadcast_scene_emit(
     if scene is None:
         return
 
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     try:
         # sheet_data is CharacterSheet's OneToOne reverse accessor.
-        persona = character.sheet_data.primary_persona
+        persona = active_persona_for_sheet(character.sheet_data)
     except (AttributeError, Persona.DoesNotExist):
         return
 
