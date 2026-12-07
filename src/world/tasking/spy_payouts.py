@@ -563,6 +563,8 @@ def _incriminate(task: OrgTask, fulfillment: TaskFulfillment, level: int) -> lis
     handler = fulfillment.handler
     secret = author_secret(
         subject_sheet=handler.character_sheet,
+        # About the face that ran the job, never the person behind it (#5403).
+        subject_persona=handler,
         provenance=SecretProvenance.GM_AUTHORED,
         level=min(4, max(1, level)),
         content=(

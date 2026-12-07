@@ -336,6 +336,8 @@ def _mint_contained_secret(
     try:
         secret = author_secret(
             subject_sheet=sheet,
+            # About the face the deed was done under, never the person behind it (#5403).
+            subject_persona=actor_persona,
             provenance=SecretProvenance.ACTION_ANCHORED,
             level=_scandal_secret_level(worst_dot),
             content=f"The truth of what happened during '{entry.title}'.",

@@ -4,7 +4,7 @@ Threshold/difficulty magnitudes mirror the PLACEHOLDER constants — data, not a
 design promise. Containment outcomes are forced via the checks test helper.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.areas.constants import AreaLevel
@@ -278,6 +278,17 @@ class ActTimeConcealmentTests(ScandalForkTestCase):
                 archetypes=[self.vile],
                 concealed=True,
             )
+
+    @tag("regression")
+    def test_a_contained_secret_is_about_the_face_the_deed_was_done_under(self):
+        """Regression for #5403. A deed done as the Grey Fox hides a truth about the Grey Fox."""
+        from world.scenes.services import create_mask
+
+        fox = create_mask(self._persona().character_sheet, name="Grey Fox")
+        entry = self._mint(self._scene(public=False), [self.vile], persona=fox)
+        secret = Secret.objects.get(legend_deed=entry)
+        self.assertEqual(secret.subject_persona, fox)
+        self.assertEqual(secret.subject_name, "Grey Fox")
 
     def test_full_success_leaves_no_outside_knowledge_and_auto_contains(self):
         from world.societies.models import PersonaDeedKnowledge
