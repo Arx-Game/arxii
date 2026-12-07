@@ -43,11 +43,21 @@ from world.combat.models import (
 )
 from world.combat.services import _resolve_npc_action, begin_declaration_phase, resolve_round
 from world.combat.services.encounter.config import get_strain_config
+from world.conditions.factories import (
+    ConditionResistanceModifierFactory,
+    ConditionTemplateFactory,
+    DamageTypeFactory,
+)
+from world.conditions.services import apply_condition
 from world.covenants.models import CharacterCovenantRole, CovenantRoleBonus
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import PULL_TIER_SIZES, EffectKind, TargetKind
-from world.magic.factories import ThreadPullCostFactory, ThreadPullEffectFactory
+from world.magic.factories import (
+    TechniqueDamageProfileFactory,
+    ThreadPullCostFactory,
+    ThreadPullEffectFactory,
+)
 from world.magic.models import CharacterAnima, CharacterTechnique, Technique, ThreadPullEffect
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
@@ -70,6 +80,7 @@ TECHNIQUE_LEVELS = Decimal("0.5")
 #: The damage level of a cast's hit before its impact roll adds a share.
 HIT_LEVEL = ATTACK_LEVEL + TECHNIQUE_LEVELS
 BOSS_TOUGHNESS = Decimal(3)
+MOOK_TOUGHNESS = Decimal(3)
 IMPACT_SHARE = {"Partial Success": Decimal(0), "Success": Decimal("0.3"), "Critical Success": 1}
 HEALTH = 100_000
 #: A placeholder health for the two characters the blow lands on (the scenario's 100 would
@@ -550,3 +561,77 @@ class DamageVariations(BossFightScenarioCase):
         self.assertEqual(len(own), 2, "an attack roll and an impact roll")
         for call in own:
             self.assertIn(skill_id, [term.trait.pk for term in call.extra_traits])
+
+    # -- parts of a hit share one level ---------------------------------------------------
+
+    def cast_at_open_mook(self, outcome: str, *, resistance_points: int = 0, resisted=None) -> int:
+        """The caster casts at a level 3 mook whose vulnerability window is open, every roll an
+        ``outcome``; the window takes a level off its toughness, so a Critical Success meets no
+        mitigation at all. A ``resisted`` damage type carries ``resistance_points`` on the mook.
+        Returns the health it lost."""
+        mook = CombatOpponentFactory(encounter=self.encounter(), name="Scenario Mook", level=3)
+        mook.vulnerability_rounds_remaining = 2
+        mook.save()
+        if resisted is not None:
+            resistance = ConditionTemplateFactory(name=f"<placeholder> Resistance {mook.pk}")
+            ConditionResistanceModifierFactory(
+                condition=resistance, damage_type=resisted, modifier_value=resistance_points
+            )
+            apply_condition(mook.objectdb, resistance)
+            flush_cache()
+        return self.cast_at(CombatOpponent.objects.get(pk=mook.pk), outcome)
+
+    def test_parts_share_one_level(self) -> None:
+        """Parts of one hit share one damage level (maintainer ruling 2026-12-07). A technique
+        with two damage parts of equal size deals as much in all as one part of their combined
+        size: the hit has one damage level and each part
+        takes the slice its size earns, so splitting never adds damage. Each part still meets
+        the toughness and resistance of its own type.
+
+        The numbers come from the seeded tables. A Large size is half a level, so two Large
+        parts and one Full part both lift the attack's level 4 and 5/8 to 5 and 5/8, and a
+        Critical Success adds a level: 6 and 5/8, whose range is 100 to 150, 125 at its middle.
+        The open window leaves the mook's toughness at 2, a gap of over 4: nothing mitigated.
+        Two parts split 125 into 63 and 62. Resisting fire by two levels (16 points at a
+        width of 8) lifts the fire part's toughness to 4, a gap of 2 and 5/8, where the seeded
+        table mitigates 8.75 percent, and the frost part is untouched."""
+        technique = (
+            CharacterTechnique.objects.filter(character=self.caster().sheet_data).first().technique
+        )
+        fire, frost = DamageTypeFactory(name="Fire"), DamageTypeFactory(name="Frost")
+        profile = technique.damage_profiles.get()
+        profile.damage_type = fire
+        profile.damage_size = ModifierSize.FULL
+        profile.save()
+        level = ATTACK_LEVEL + 1 + 1
+        whole = range_midpoint(level)
+        self.assertEqual(whole, 125)
+
+        one_part = self.cast_at_open_mook("Critical Success")
+        one_part_resisted = self.cast_at_open_mook(
+            "Critical Success", resistance_points=2 * LEVEL_WIDTH, resisted=fire
+        )
+
+        profile.damage_size = ModifierSize.LARGE
+        profile.save()
+        second = TechniqueDamageProfileFactory(
+            technique=technique, damage_type=frost, damage_size=ModifierSize.LARGE
+        )
+        del technique.cached_damage_profiles
+        flush_cache()
+        two_parts = self.cast_at_open_mook("Critical Success")
+        two_parts_resisted = self.cast_at_open_mook(
+            "Critical Success", resistance_points=2 * LEVEL_WIDTH, resisted=fire
+        )
+
+        # A level 3 mook is 3 tough, the open window takes one level off, and resisting fire
+        # by two levels puts two back on the fire part.
+        percent = mitigated_percent(level - (MOOK_TOUGHNESS - 1 + 2))
+        self.assertEqual(second.damage_type, frost)
+        self.assertEqual(one_part, whole)
+        self.assertEqual(two_parts, one_part, "two equal parts deal what their combined size does")
+        self.assertEqual(one_part_resisted, half_up(whole * (100 - percent) / 100))
+        fire_part, frost_part = half_up(Decimal(whole) / 2), whole - half_up(Decimal(whole) / 2)
+        self.assertEqual(
+            two_parts_resisted, half_up(fire_part * (100 - percent) / 100) + frost_part
+        )

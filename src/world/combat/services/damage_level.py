@@ -23,6 +23,7 @@ vulnerability window.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import pairwise
@@ -56,7 +57,7 @@ from world.mechanics.level_terms import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from evennia.objects.models import ObjectDB
 
@@ -90,15 +91,44 @@ MIDDLE_OF_RANGE = Decimal("0.5")
 
 @dataclass(frozen=True)
 class DamageLevel:
-    """A damage level built from sources: each part, and their sum as one level."""
+    """The one level of a hit, and the slice of its damage range one part of the hit takes.
+
+    ``terms`` are every source of the hit and ``total`` their sum. ``span`` is where this part
+    sits inside the hit's damage, from 0 to 1: a hit of one part spans the whole range, and a
+    hit of several gives each part the slice its own size earns (``DamageGatherer.levels``).
+    """
 
     terms: tuple[LevelTerm, ...]
     total: Decimal
+    span: tuple[Decimal, Decimal] = (Decimal(0), Decimal(1))
 
     @classmethod
     def of(cls, terms: list[LevelTerm]) -> DamageLevel:
-        """The damage level the ``terms`` add up to."""
+        """The damage level the ``terms`` add up to, with the whole range."""
         return cls(terms=tuple(terms), total=sum((t.levels for t in terms), Decimal(0)))
+
+    @property
+    def share(self) -> Decimal:
+        """The share of the hit's damage this part takes."""
+        return self.span[1] - self.span[0]
+
+
+@dataclass(frozen=True)
+class DamagePart:
+    """What one damage part adds to a hit on its own (#5424).
+
+    ``terms`` are its own size: a technique profile's ``damage_size`` and a weapon's level.
+    ``modifier_points`` are the points the damage modifiers that reach this part add (a vow's
+    stat scaling, a perk's damage rows, a Charge, the target's property bonus).
+    """
+
+    terms: tuple[LevelTerm, ...] = ()
+    modifier_points: int = 0
+
+    @property
+    def size(self) -> Decimal:
+        """Its own size, in levels."""
+        return sum((t.levels for t in self.terms), Decimal(0))
 
 
 @dataclass(frozen=True)
@@ -242,8 +272,24 @@ class DamageGatherer:
 
     ``base`` is the attacker's own level on the attack's check, and ``boosts`` are the boost
     terms (pulls, kindling, burned resonance, the vow's bonuses, a Charge). Each part of the
-    attack (a weapon's, a technique's typed one) then adds its own sources in ``level``, so a
-    cast at several targets with several parts reads the database once, not once per part.
+    attack (a weapon's, a technique's typed one) is a ``DamagePart``: what it adds on its own.
+    ``levels`` joins the parts of one hit, so a cast at several targets with several parts reads
+    the database once, not once per part.
+
+    **Parts share one level** (maintainer ruling 2026-12-07). A hit has one damage level, and
+    splitting a technique into parts never adds damage:
+
+    - The hit's level is the base, every boost, the size of every part (a technique's
+      ``damage_size``, a weapon's level) and the damage modifiers.
+    - The hit's damage is read from the range of that level once. Each part takes the slice
+      of it that its size earns: its own size over the sizes of all the parts. A part keeps
+      its own damage type, so its slice meets that type's toughness and resistance alone.
+    - A modifier that reaches a part counts in proportion to the part's slice, so a modifier
+      every part carries (a Charge) counts once, and one that reaches a single part (a
+      fire-only bonus) counts as that part's share.
+    - A hit of one part gets exactly its own level and the whole range. Where no part has a
+      size, the parts split the range evenly. A part with no size beside a part with one takes
+      no slice.
     """
 
     sheet: CharacterSheet
@@ -282,7 +328,7 @@ class DamageGatherer:
             boosts=tuple(collect_level_terms(sheet, target=LevelTarget.DAMAGE, context=context)),
         )
 
-    def level(
+    def part(
         self,
         *,
         technique: Technique | None = None,
@@ -290,34 +336,75 @@ class DamageGatherer:
         weapon: ItemInstance | None = None,
         weapon_percent: int = 100,
         modifier_points: int = 0,
-    ) -> DamageLevel:
-        """The damage level of one part: the shared base and boosts, plus its own sources.
+    ) -> DamagePart:
+        """One part's own sources:
 
         - ``technique``'s size at its level, when ``profile`` names a ``damage_size``;
         - ``weapon``'s level shifted by its quality, scaled by ``weapon_percent`` (a thrown
           weapon deals a share of it). A weapon adds to damage only; what it does to hit is
           an authored accuracy modifier on the attack roll;
-        - ``modifier_points``: the points the character's damage modifiers add (a vow's stat
-          scaling, a perk's damage rows, the target's property bonus), turned into a level
-          once at her level's width.
+        - ``modifier_points``: the points the character's damage modifiers add to this part,
+          turned into a level at her level's width when the parts are joined.
         """
-        terms = [*self.base]
+        terms = []
         technique_term = technique_level_term(technique, profile, self.holder_level)
         if technique_term is not None:
             terms.append(technique_term)
         weapon_term = weapon_level_term(weapon, self.holder_level, percent=weapon_percent)
         if weapon_term is not None:
             terms.append(weapon_term)
-        if modifier_points:
+        return DamagePart(terms=tuple(terms), modifier_points=modifier_points)
+
+    def levels(self, parts: Sequence[DamagePart]) -> list[DamageLevel]:
+        """The damage level of each of a hit's ``parts``, in order: the one seam where parts join.
+
+        Every part carries the hit's one level. Each also carries the slice of the hit's damage
+        its size earns (``DamageLevel.span``), so the slices of all the parts fill the range
+        exactly once.
+        """
+        if not parts:
+            return []
+        sizes = [part.size for part in parts]
+        if not sum(sizes, Decimal(0)):
+            sizes = [Decimal(1)] * len(parts)  # no part has a size: they split the range evenly
+        spans = _spans(sizes)
+        shares = [end - start for start, end in spans]
+        terms = [*self.base]
+        terms.extend(term for part in parts for term in part.terms)
+        modifiers = sum(
+            (
+                share * points_to_level_share(part.modifier_points, holder_level=self.holder_level)
+                for share, part in zip(shares, parts, strict=True)
+                if part.modifier_points
+            ),
+            Decimal(0),
+        )
+        if modifiers:
             terms.append(
                 LevelTerm(
                     label="Damage modifiers",
-                    levels=points_to_level_share(modifier_points, holder_level=self.holder_level),
+                    levels=modifiers,
                     source_kind=ModifierSourceKind.CHARACTER,
                 )
             )
         terms.extend(self.boosts)
-        return DamageLevel.of(terms)
+        hit = DamageLevel.of(terms)
+        return [dataclasses.replace(hit, span=span) for span in spans]
+
+
+def _spans(sizes: Sequence[Decimal]) -> list[tuple[Decimal, Decimal]]:
+    """The slices of a range from 0 to 1, one for each size in order, in proportion to the sizes.
+
+    Each end is the sizes so far over all of them, so the last slice ends at exactly 1.
+    """
+    total = sum(sizes, Decimal(0))
+    spans = []
+    taken = Decimal(0)
+    for size in sizes:
+        start = taken / total
+        taken += size
+        spans.append((start, taken / total))
+    return spans
 
 
 def attacker_base_level(
@@ -810,17 +897,37 @@ def resolve_impact(
     that lands never does less than 1.
     """
     level = damage_level.total + impact_share(impact.success_level)
-    return _read_damage(level, impact.fraction, toughness, ignores_toughness=ignores_toughness)
+    return _read_damage(
+        level,
+        impact.fraction,
+        toughness,
+        span=damage_level.span,
+        ignores_toughness=ignores_toughness,
+    )
 
 
 def _read_damage(
-    level: Decimal, fraction: Decimal, toughness: Decimal, *, ignores_toughness: bool = False
+    level: Decimal,
+    fraction: Decimal,
+    toughness: Decimal,
+    *,
+    span: tuple[Decimal, Decimal] = (Decimal(0), Decimal(1)),
+    ignores_toughness: bool = False,
 ) -> ImpactResult:
-    """The damage at ``level``, ``fraction`` of the way through its range, less mitigation."""
+    """The damage at ``level``, ``fraction`` of the way through its range, less mitigation.
+
+    The hit's damage is read from the range once and the parts of the hit divide it between
+    them: a part's raw damage is the slice of it that lies inside its ``span``, each cut
+    rounded where it falls, so the parts' raw damage always adds up to the one read. A part
+    with no slice deals nothing.
+    """
     low, high = damage_range(level)
-    raw = round_half_up(Decimal(low) + (Decimal(high) - Decimal(low)) * fraction)
+    whole = round_half_up(Decimal(low) + (Decimal(high) - Decimal(low)) * fraction)
+    raw = round_half_up(whole * span[1]) - round_half_up(whole * span[0])
     percent = Decimal(0) if ignores_toughness else mitigation_percent(level - toughness)
-    damage = max(1, round_half_up(Decimal(raw) * (Decimal(100) - percent) / Decimal(100)))
+    damage = round_half_up(Decimal(raw) * (Decimal(100) - percent) / Decimal(100))
+    if span[1] > span[0]:
+        damage = max(1, damage)
     return ImpactResult(
         damage_level=level, raw_damage=raw, mitigation_percent=percent, damage=damage
     )

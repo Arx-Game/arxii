@@ -257,15 +257,23 @@ class OutgoingDamageDealtTests(TestCase):
         )
 
     def _damage(self, profile):
-        return self.resolver._profile_damage(
+        gatherer = self.resolver.damage_gatherer(inputs=None)
+        plan = self.resolver.plan_profile(
             profile,
             None,
             self.opponent,
-            impact=ImpactRoll(success_level=1, fraction=Decimal("0.5")),
-            gatherer=self.resolver.damage_gatherer(inputs=None),
+            gatherer=gatherer,
             weapon_item=None,
             technique_bonus=TechniqueDamageBonus.none(),
         )
+        (level,) = gatherer.levels([plan.part])
+        part = self.resolver.part_damage(
+            plan,
+            level,
+            self.opponent,
+            impact=ImpactRoll(success_level=1, fraction=Decimal("0.5")),
+        )
+        return part.amount, part.damage_type
 
     def test_physical_cut_to_a_quarter_fire_untouched(self):
         plain_before, plain_type = self._damage(self.untyped_profile)

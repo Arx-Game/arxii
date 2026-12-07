@@ -60,7 +60,7 @@ if TYPE_CHECKING:
         RollLine,
         RollSnapshot,
     )
-    from world.combat.services.damage_level import DamageLevel, ImpactRoll
+    from world.combat.services.damage_level import DamageGatherer, DamageLevel, ImpactRoll
     from world.combat.services.declarations.enchanted_strike import (
         StrikeEnchantment,
         WeaponPierce,
@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from world.combat.services.techniques.technique_resolver import (
         CombatTechniqueResolver,
         OffenseInputs,
+        PartPlan,
     )
     from world.combat.types import OpponentDamageResult
     from world.conditions.models import DamageType
@@ -681,14 +682,14 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
 
     ``enchantment`` is a technique cast into the Strike, already rolled: its roll's row
     comes first, its to-hit line joins the hit roll as one labelled contribution, and on a
-    hit its typed parts land after the weapon's part, each read from its own damage level at
-    the same impact roll and mitigated by the toughness to its own type. A part is not applied
-    once the weapon's part has defeated the target. The Strike's impact roll never scales a
-    typed part's level; the technique roll never scales the weapon's.
+    hit its typed parts land after the weapon's part. The weapon's part and the typed parts share
+    one damage level and each takes the slice its own size earns, read at the same impact roll
+    and mitigated by the toughness to its own type. A part is not applied once the weapon's
+    part has defeated the target. The Strike's impact roll never scales a typed part's level;
+    the technique roll never scales the weapon's.
     """
     from world.checks.types import ModifierBreakdown as _Breakdown  # noqa: PLC0415
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-    from world.combat.services.damage.soak import target_soak_of  # noqa: PLC0415
     from world.combat.services.damage_level import (  # noqa: PLC0415
         DamageGatherer,
         ImpactRoll,
@@ -749,18 +750,18 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         stat_override=inputs.stat_override,
         extra_traits=inputs.offense_traits,
     )
-    level = gatherer.level(
-        weapon=weapon.item_instance,
-        weapon_percent=thrown_share(sheet) if weapon.thrown else 100,
-        modifier_points=_strike_modifier_points(
-            participant, weapon, target_soak_of(target, weapon_type)
-        ),
-    )
     # An enchantment's weapon-using profiles carry their controls to the weapon's part, as a
     # cast's weapon part carries its profile's (#5424).
     pierce = enchantment.weapon_pierce() if enchantment is not None else WeaponPierce()
-    dealt, weapon_ratio = _weapon_blow(participant, level, impact, target, weapon_type, pierce)
-    typed_parts = enchantment.typed_parts(target, weapon_type, impact) if enchantment else []
+    weapon_level, plans, typed_levels = _strike_levels(
+        participant, weapon, target, weapon_type, gatherer, enchantment
+    )
+    dealt, weapon_ratio = _weapon_blow(
+        participant, weapon_level, impact, target, weapon_type, pierce
+    )
+    typed_parts = (
+        enchantment.typed_parts(plans, typed_levels, target, impact) if enchantment else []
+    )
     # An untyped weapon profile's damage joins the weapon's (#5026 Decision 14).
     dealt += sum(part.amount for part in typed_parts if part.damage_type is None)
     weapon_result = _svc.apply_damage_to_opponent(
@@ -812,6 +813,31 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
         )
     )
     return landing
+
+
+def _strike_levels(  # noqa: PLR0913 - the Strike's parts and what shapes them
+    participant: CombatParticipant,
+    weapon: StrikeWeapon,
+    target: CombatOpponent,
+    weapon_type: DamageType | None,
+    gatherer: DamageGatherer,
+    enchantment: StrikeEnchantment | None,
+) -> tuple[DamageLevel, list[PartPlan], list[DamageLevel]]:
+    """The damage level of the Strike's weapon part, and the enchantment's typed parts (their
+    plans and their levels). The parts share one damage level: the base, the boosts and the
+    size of every part count once, and each part takes the slice its own size earns (#5424)."""
+    from world.combat.services.damage.soak import target_soak_of  # noqa: PLC0415
+
+    weapon_part = gatherer.part(
+        weapon=weapon.item_instance,
+        weapon_percent=thrown_share(participant.character_sheet) if weapon.thrown else 100,
+        modifier_points=_strike_modifier_points(
+            participant, weapon, target_soak_of(target, weapon_type)
+        ),
+    )
+    plans = enchantment.typed_plans(target, weapon_type, gatherer) if enchantment else []
+    weapon_level, *typed_levels = gatherer.levels([weapon_part, *(plan.part for plan in plans)])
+    return weapon_level, plans, typed_levels
 
 
 def _weapon_blow(  # noqa: PLR0913 - the weapon's level, the roll, the target and what pierces

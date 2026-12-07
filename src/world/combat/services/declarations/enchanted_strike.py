@@ -16,10 +16,10 @@ unopposed, and nothing else: no intensity, bond, wind, effort, fatigue, style or
 compulsion term, which all belong to the hit roll. Its power and success level set every
 addition through the formulas techniques already use: the to-hit line
 (``Technique.strike_to_hit_size`` valued from the to-hit lane at the cast's level) and each
-typed damage part (a damage level of the caster's own level, the profile's size and the
-technique-scoped damage modifiers, read at the Strike's impact roll and mitigated by the
-target's toughness, #5424). The **hit roll** is the Strike's own, unchanged, plus that one
-labelled line.
+typed damage part (its slice of the Strike's one damage level, which its profile's size
+and the technique-scoped damage modifiers raise, read at the Strike's impact roll and
+mitigated by the target's toughness, #5424). The **hit roll** is the Strike's own, unchanged,
+plus that one labelled line.
 
 A failed technique roll still pays; the additions that need a success do not appear, and
 the Strike goes on as a plain Strike.
@@ -27,7 +27,6 @@ the Strike goes on as a plain Strike.
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -42,10 +41,11 @@ if TYPE_CHECKING:
     from world.checks.models import CheckType
     from world.checks.types import CheckResult, RollSnapshot
     from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
-    from world.combat.services.damage_level import ImpactRoll
+    from world.combat.services.damage_level import DamageGatherer, DamageLevel, ImpactRoll
     from world.combat.services.declarations.strike import StrikeLanding, StrikeRoll
     from world.combat.services.techniques.technique_resolver import (
         CombatTechniqueResolver,
+        PartPlan,
         TechniqueDamageBonus,
     )
     from world.combat.types import ActionOutcome, StrikeWeapon
@@ -142,43 +142,54 @@ class StrikeEnchantment:
             bypasses_wards=any(profile.bypasses_wards for profile in weapon_profiles),
         )
 
-    def typed_parts(
-        self, target: CombatOpponent, weapon_type: DamageType | None, impact: ImpactRoll
-    ) -> list[TypedPart]:
-        """Each damage part the enchantment adds to a landed Strike on ``target``.
+    def typed_plans(
+        self, target: CombatOpponent, weapon_type: DamageType | None, gatherer: DamageGatherer
+    ) -> list[PartPlan]:
+        """Each damage part the enchantment adds to a landed Strike on ``target``, before its
+        level is read.
 
-        One ``(amount, damage type)`` per profile that reaches its minimum success level
-        on the technique roll. Its damage level is its own size and the technique-scoped damage
-        modifiers, added once as a technique's own damage adds them: the hit's base level and
-        boosts count once per hit and are already in the weapon's part. It is read inside its
-        range at the Strike's impact roll (``impact``) and mitigated by the target's toughness
-        to its type.
-        A profile with no damage type of its own that uses the weapon joins the weapon's part,
-        so its type comes back as None.
+        One plan per profile that reaches its minimum success level on the technique roll. A
+        plan carries what the part adds on its own, its technique's size and the
+        technique-scoped damage modifiers. The Strike joins them with its weapon's part under
+        the Strike's ``gatherer``, so the base level and the boosts count once and every part
+        takes its share of one damage level (#5424).
         """
         success_level = self.roll.success_level
         self.technique_bonus.read_opponent(target.objectdb)
-        # The hit's base level and boosts count once, in the weapon's part (#5424): a typed part
-        # adds only its own sources (the technique's size and its damage modifiers).
-        gatherer = dataclasses.replace(
-            self.resolver.damage_gatherer(inputs=None), base=(), boosts=()
-        )
-        parts: list[TypedPart] = []
-        for profile, budget_bonus in self.profiles:
-            if success_level < profile.minimum_success_level or not profile.deals_damage:
-                continue
-            joins_weapon = profile.damage_type is None and profile.uses_equipped_weapon
-            result = self.resolver.profile_part(
+        return [
+            self.resolver.plan_profile(
                 profile,
                 None,
                 target,
-                impact=impact,
                 gatherer=gatherer,
                 weapon_item=None,
                 budget_bonus=budget_bonus,
                 technique_bonus=self.technique_bonus,
                 joined_type=weapon_type,
             )
+            for profile, budget_bonus in self.profiles
+            if success_level >= profile.minimum_success_level and profile.deals_damage
+        ]
+
+    def typed_parts(
+        self,
+        plans: list[PartPlan],
+        levels: list[DamageLevel],
+        target: CombatOpponent,
+        impact: ImpactRoll,
+    ) -> list[TypedPart]:
+        """Each of the ``plans`` as the damage it deals: its slice of the hit's level read at
+        the Strike's impact roll (``impact``) and mitigated by the target's toughness to its
+        type.
+
+        A profile with no damage type of its own that uses the weapon joins the weapon's part,
+        so its type comes back as None.
+        """
+        parts: list[TypedPart] = []
+        for plan, level in zip(plans, levels, strict=True):
+            profile = plan.profile
+            joins_weapon = profile.damage_type is None and profile.uses_equipped_weapon
+            result = self.resolver.part_damage(plan, level, target, impact=impact)
             amount, part_type = result.amount, result.damage_type
             if amount <= 0:
                 continue

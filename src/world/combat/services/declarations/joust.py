@@ -365,9 +365,13 @@ def _joust_damage(
         check_type=cast.cast_check.check_type,
         extra_traits=cast.terms,
     )
-    level = gatherer.level(
-        weapon=_select_equipped_weapon(sheet.character),
-        modifier_points=weapon_damage_bonus_points(sheet),
+    (level,) = gatherer.levels(
+        [
+            gatherer.part(
+                weapon=_select_equipped_weapon(sheet.character),
+                modifier_points=weapon_damage_bonus_points(sheet),
+            )
+        ]
     )
     damage_type = resolved_damage_type(weapon_type)
     result = resolve_impact(

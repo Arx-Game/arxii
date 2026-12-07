@@ -1074,15 +1074,23 @@ class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
     def _profile_damage(self, resolver, opponent, profile):
         from world.combat.services.damage_level import ImpactRoll
 
-        return resolver._profile_damage(
+        gatherer = resolver.damage_gatherer(inputs=None)
+        plan = resolver.plan_profile(
             profile,
             None,
             opponent,
-            impact=ImpactRoll(success_level=1, fraction=Decimal("0.5")),
-            gatherer=resolver.damage_gatherer(inputs=None),
+            gatherer=gatherer,
             weapon_item=None,
             technique_bonus=TechniqueDamageBonus.none(),
         )
+        (level,) = gatherer.levels([plan.part])
+        part = resolver.part_damage(
+            plan,
+            level,
+            opponent,
+            impact=ImpactRoll(success_level=1, fraction=Decimal("0.5")),
+        )
+        return part.amount, part.damage_type
 
     def _fire_profile(self, resolver, name):
         fire = DamageTypeFactory(name=name)

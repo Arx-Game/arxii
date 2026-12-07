@@ -34,6 +34,7 @@ from world.combat.services.damage.soak import target_soak_of
 from world.combat.services.damage_level import (
     DamageGatherer,
     DamageLevel,
+    DamagePart,
     ImpactResult,
     ImpactRoll,
     fire_crit_pool,
@@ -269,6 +270,17 @@ class ProfilePart:
     amount: int
     damage_type: DamageType | None
     mitigation_ratio: Decimal = Decimal(1)
+
+
+@dataclass(frozen=True)
+class PartPlan:
+    """One damage part of a hit before its level is read (#5424): the profile whose controls
+    it carries, the damage type it meets the toughness of, and what it adds on its own.
+    ``DamageGatherer.levels`` joins the plans of a hit, so the parts share one level."""
+
+    profile: AbstractDamageProfile
+    damage_type: DamageType | None
+    part: DamagePart
 
 
 @dataclass(frozen=True)
@@ -799,33 +811,48 @@ class CombatTechniqueResolver:
         weapon_part_due = not any(
             profile.uses_equipped_weapon and profile.damage_type is None for profile, _ in hits
         )
+        # Every part of the hit is planned before any lands, so the parts share one damage
+        # level (#5424): the weapon's typed part comes before the profile that splits it off.
+        plans: list[tuple[PartPlan, bool]] = []
         for profile, budget_bonus in hits:
             if weapon is not None and weapon_part_due and splits_weapon_part(profile, weapon):
                 weapon_part_due = False
+                plans.append(
+                    (
+                        self.plan_weapon_part(
+                            profile, weapon, gatherer=gatherer, weapon_item=weapon_item
+                        ),
+                        True,
+                    )
+                )
+            plans.append(
+                (
+                    self.plan_profile(
+                        profile,
+                        weapon,
+                        target,
+                        gatherer=gatherer,
+                        weapon_item=weapon_item,
+                        budget_bonus=budget_bonus,
+                        technique_bonus=technique_bonus,
+                    ),
+                    False,
+                )
+            )
+        levels = gatherer.levels([plan.part for plan, _ in plans])
+        for (plan, is_weapon_part), level in zip(plans, levels, strict=True):
+            if is_weapon_part:
                 # A typed weapon profile deals the weapon's damage as the weapon's own type,
                 # its own part apart (#5026): each meets the toughness for its type.
                 weapon_result = self._apply_weapon_part(
-                    target,
-                    profile,
-                    weapon,
-                    impact=impact,
-                    gatherer=gatherer,
-                    weapon_item=weapon_item,
-                    amplify_percent=amplify_percent,
+                    target, plan, level, impact=impact, amplify_percent=amplify_percent
                 )
                 if weapon_result is not None:
                     results.append(weapon_result)
                     weapon_landed = True
-            part = self.profile_part(
-                profile,
-                weapon,
-                target,
-                impact=impact,
-                gatherer=gatherer,
-                weapon_item=weapon_item,
-                budget_bonus=budget_bonus,
-                technique_bonus=technique_bonus,
-            )
+                continue
+            profile = plan.profile
+            part = self.part_damage(plan, level, target, impact=impact)
             profile_damage_type = part.damage_type
             scaled = _amplified(part.amount, amplify_percent)
             if scaled <= 0:
@@ -864,34 +891,45 @@ class CombatTechniqueResolver:
         if technique is not None:
             fire_crit_pool(sheet, technique.crit_pool, target)
 
-    def _apply_weapon_part(  # noqa: PLR0913
+    def plan_weapon_part(
         self,
-        target: CombatOpponent,
         profile: AbstractDamageProfile,
         weapon: WeaponContribution,
         *,
-        impact: ImpactRoll,
         gatherer: DamageGatherer,
         weapon_item: ItemInstance | None,
-        amplify_percent: int = 100,
-    ) -> OpponentDamageResult | None:
-        """Deal the equipped weapon's part of a typed weapon profile (#5026): the weapon's
-        level and the weapon-damage bonus on the attacker's own level, as the weapon's own
-        type. None when it comes to nothing or the target is already down."""
-        from world.conditions.services import (  # noqa: PLC0415
-            resolved_damage_type,
-            scaled_outgoing_damage,
+    ) -> PartPlan:
+        """The equipped weapon's part of a typed weapon profile (#5026): the weapon's level and
+        the weapon-damage bonus, as the weapon's own type."""
+        from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+
+        return PartPlan(
+            profile=profile,
+            damage_type=resolved_damage_type(weapon.damage_type),
+            part=gatherer.part(
+                weapon=weapon_item,
+                modifier_points=weapon_damage_bonus_points(self.participant.character_sheet),
+            ),
         )
 
-        weapon_type = resolved_damage_type(weapon.damage_type)
-        level = gatherer.level(
-            weapon=weapon_item,
-            modifier_points=weapon_damage_bonus_points(self.participant.character_sheet),
-        )
-        result = self._impact_result(level, impact, target, weapon_type, profile)
+    def _apply_weapon_part(
+        self,
+        target: CombatOpponent,
+        plan: PartPlan,
+        level: DamageLevel,
+        *,
+        impact: ImpactRoll,
+        amplify_percent: int = 100,
+    ) -> OpponentDamageResult | None:
+        """Deal the equipped weapon's part of a typed weapon profile (#5026), planned by
+        ``plan_weapon_part`` and read from its slice of the hit's ``level``, as the weapon's
+        own type. None when it comes to nothing or the target is already down."""
+        from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
+
+        result = self._impact_result(level, impact, target, plan.damage_type, plan.profile)
         amount = _amplified(
             scaled_outgoing_damage(
-                self.participant.character_sheet.character, result.damage, weapon_type
+                self.participant.character_sheet.character, result.damage, plan.damage_type
             ),
             amplify_percent,
         )
@@ -903,10 +941,10 @@ class CombatTechniqueResolver:
         return _svc.apply_damage_to_opponent(
             target,
             amount,
-            damage_type=weapon_type,
+            damage_type=plan.damage_type,
             source_sheet=self.participant.character_sheet,
-            execute_missing_health_multiplier=profile.execute_missing_health_multiplier,
-            bypass_wards=profile.bypasses_wards,
+            execute_missing_health_multiplier=plan.profile.execute_missing_health_multiplier,
+            bypass_wards=plan.profile.bypasses_wards,
             mitigation_ratio=result.unmitigated_ratio,
         )
 
@@ -1134,71 +1172,37 @@ class CombatTechniqueResolver:
         )
         return detonation.damage_results
 
-    def _profile_damage(  # noqa: PLR0913
+    def plan_profile(  # noqa: PLR0913
         self,
         profile: AbstractDamageProfile,
         weapon: WeaponContribution | None,
         target: CombatOpponent,
         *,
-        impact: ImpactRoll,
         gatherer: DamageGatherer,
         weapon_item: ItemInstance | None,
         budget_bonus: int = 0,
         technique_bonus: TechniqueDamageBonus,
         joined_type: DamageType | None = None,
-    ) -> tuple[int, DamageType | None]:
-        """Damage + effective damage_type for one profile (0 if it deals nothing)."""
-        part = self.profile_part(
-            profile,
-            weapon,
-            target,
-            impact=impact,
-            gatherer=gatherer,
-            weapon_item=weapon_item,
-            budget_bonus=budget_bonus,
-            technique_bonus=technique_bonus,
-            joined_type=joined_type,
-        )
-        return part.amount, part.damage_type
+    ) -> PartPlan:
+        """One profile's part of a hit before its level is read: its effective damage type and
+        what it adds on its own (#5424).
 
-    def profile_part(  # noqa: PLR0913
-        self,
-        profile: AbstractDamageProfile,
-        weapon: WeaponContribution | None,
-        target: CombatOpponent,
-        *,
-        impact: ImpactRoll,
-        gatherer: DamageGatherer,
-        weapon_item: ItemInstance | None,
-        budget_bonus: int = 0,
-        technique_bonus: TechniqueDamageBonus,
-        joined_type: DamageType | None = None,
-    ) -> ProfilePart:
-        """One profile's damage, its effective damage type and what mitigation took off it.
-
-        The profile's damage level is the attacker's own level, its technique's size
-        (``damage_size``), the equipped weapon's level when the profile uses it with no type
-        of its own, and every boost (#5424). The points its modifiers add join as one level:
-        a CHARGE maneuver's Charge damage (#1843, #4783; the base doubled for a LANCE), the
+        Its own size is its technique's ``damage_size`` and, when it uses the equipped weapon
+        with no type of its own, the weapon's level. The points its modifiers add are a
+        CHARGE maneuver's Charge damage (#1843, #4783; the base doubled for a LANCE), the
         caster's modifiers on this technique's damage (#4822), the target's Property-driven
-        damage bonus (#1793) and the fired vow effect's ``budget_bonus`` (#4581).
-
-        The damage is read from the level's range at the impact roll's grade, less the
-        target's toughness mitigation, then scaled by the attacker's condition damage-dealt
-        percent for the profile's type (#4742).
+        damage bonus (#1793) and the fired vow effect's ``budget_bonus`` (#4581). The parts of a
+        hit are then joined by ``DamageGatherer.levels``, which gives them one level.
 
         ``technique_bonus`` is the cast's modifiers on this technique's damage (#4822), built
         once per cast. A modifier counts when every scope it sets matches the cast and this
-        profile's resolved damage type, once per profile.
+        profile's resolved damage type.
 
         ``joined_type`` is the weapon's damage type for an enchanted Strike's untyped weapon
         profile (#5026): the weapon's part is dealt by the Strike itself, so no weapon is
         passed, but this part still meets the toughness to the weapon's type.
         """
-        from world.conditions.services import (  # noqa: PLC0415
-            resolved_damage_type,
-            scaled_outgoing_damage,
-        )
+        from world.conditions.services import resolved_damage_type  # noqa: PLC0415
         from world.mechanics.services import property_damage_bonus  # noqa: PLC0415
 
         joins_weapon = (
@@ -1235,17 +1239,35 @@ class CombatTechniqueResolver:
         points += technique_bonus.for_type(
             damage_type.pk if damage_type is not None else None, target.objectdb, target_soak
         ) + property_damage_bonus(target.objectdb, damage_type)
-        level = gatherer.level(
-            technique=self.action.focused_action,
+        return PartPlan(
             profile=profile,
-            weapon=weapon_item if joins_weapon else None,
-            modifier_points=points,
+            damage_type=damage_type,
+            part=gatherer.part(
+                technique=self.action.focused_action,
+                profile=profile,
+                weapon=weapon_item if joins_weapon else None,
+                modifier_points=points,
+            ),
         )
-        result = self._impact_result(level, impact, target, damage_type, profile)
+
+    def part_damage(
+        self,
+        plan: PartPlan,
+        level: DamageLevel,
+        target: CombatOpponent,
+        *,
+        impact: ImpactRoll,
+    ) -> ProfilePart:
+        """One part's damage: its slice of the hit's ``level`` read at the impact roll's grade,
+        less the target's toughness mitigation to its type, then scaled by the attacker's
+        condition damage-dealt percent for that type (#4742)."""
+        from world.conditions.services import scaled_outgoing_damage  # noqa: PLC0415
+
+        result = self._impact_result(level, impact, target, plan.damage_type, plan.profile)
         scaled = scaled_outgoing_damage(
-            self.participant.character_sheet.character, result.damage, damage_type
+            self.participant.character_sheet.character, result.damage, plan.damage_type
         )
-        return ProfilePart(scaled, damage_type, result.unmitigated_ratio)
+        return ProfilePart(scaled, plan.damage_type, result.unmitigated_ratio)
 
     def condition_targets(self) -> dict[str, list]:
         """The cast's condition targets by kind: SELF and ALLY single, ENEMY every opponent an

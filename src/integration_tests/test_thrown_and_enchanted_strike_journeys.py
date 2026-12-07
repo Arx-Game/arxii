@@ -347,9 +347,13 @@ class EnchantingTheStrike(_ThrowingField):
 
         after = self.damage_parts_of_a_throw(technique)
 
-        # The modifier reaches the steel through "Strike: base damage" and never the fire part.
-        self.assertGreater(after["physical"], before["physical"])
-        self.assertEqual(after["fire"], before["fire"])
+        # The modifier reaches the steel through "Strike: base damage". The steel and the fire
+        # share one damage level (#5424), so it lifts the level once and each part reads its
+        # slice of the higher range: the fire part is no longer left as it was, and the whole
+        # blow rises by one count of the modifier, not one for each part.
+        self.assertGreater(sum(after.values()), sum(before.values()))
+        self.assertGreaterEqual(after["physical"], before["physical"])
+        self.assertGreaterEqual(after["fire"], before["fire"])
 
     def damage_parts_of_a_throw(self, technique) -> dict[str, int]:
         """An enchanted throw at the archer through a round; the damage by type it dealt."""
