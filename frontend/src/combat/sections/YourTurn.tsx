@@ -1903,6 +1903,31 @@ function participantForId(
   return participants.find((participant) => participant.id === participantId) ?? null;
 }
 
+/** The ally whose wounds a heal names (#5436): the focused ally of a mending cast, else none. */
+function woundPatientFor(
+  context: ActionContext,
+  descriptor: PlayerAction | null,
+  participants: Participant[]
+): Participant | null {
+  if (context.targetKind !== 'ally' || descriptor?.mends !== true) return null;
+  return participants.find((p) => p.id === context.targetId) ?? null;
+}
+
+/** The wound the saved declaration already names for this patient, if any (#5436). */
+function declaredWoundFor(
+  roundAction: RoundActionTyped | null,
+  patient: Participant | null
+): number | null {
+  if (patient === null || roundAction?.focused_ally_target !== patient.id) return null;
+  return roundAction.focused_wound ?? null;
+}
+
+/** The wound id a declaration sends: the shown pick for a heal at an ally, else none. */
+function woundToSend(patient: Participant | null, selectedId: number | null): number | undefined {
+  if (patient === null) return undefined;
+  return selectedId ?? undefined;
+}
+
 function focusedActionFor(
   context: ActionContext,
   availableActions: PlayerAction[]
@@ -2439,14 +2464,8 @@ export function YourTurn({
   // A heal aimed at an ally names one of the ally's wounds (#5436). The wound shown as picked
   // is the healer's pick, else the one the declaration already holds, else the one a bare
   // heal mends; the same one is sent on submit.
-  const woundPatient =
-    focusedContext.targetKind === 'ally' && focusedCastDescriptor?.mends === true
-      ? (participants.find((p) => p.id === focusedContext.targetId) ?? null)
-      : null;
-  const declaredWoundId =
-    woundPatient !== null && ownRoundAction?.focused_ally_target === woundPatient.id
-      ? (ownRoundAction.focused_wound ?? null)
-      : null;
+  const woundPatient = woundPatientFor(focusedContext, focusedCastDescriptor, participants);
+  const declaredWoundId = declaredWoundFor(ownRoundAction, woundPatient);
   const woundChoice = useWoundChoice({
     patientParticipantId: woundPatient?.id ?? null,
     viewerCharacterId: characterId,
@@ -2730,7 +2749,7 @@ export function YourTurn({
     // An object picked for one technique is dropped when another technique cannot set it off.
     const castContext: ActionContext = {
       ...castContextWithOfferedObject(focusedContext, focusedTargets),
-      woundId: woundPatient !== null ? (woundChoice.selectedId ?? undefined) : undefined,
+      woundId: woundToSend(woundPatient, woundChoice.selectedId),
     };
     const focusedJob = buildFocusedJob(
       castContext,
