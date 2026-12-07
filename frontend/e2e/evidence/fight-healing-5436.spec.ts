@@ -81,10 +81,15 @@ async function openCombat(page: Page) {
 /** Picks the healing technique, then the ally, and returns the wound list that opens. */
 async function pickHealAndAlly(page: Page): Promise<Locator> {
   const turn = page.getByTestId('your-turn-section');
-  await turn.getByRole('button', { name: TECHNIQUE, exact: true }).click({ timeout: 30000 });
+  // The focused action card is the first place the technique is offered.
+  await turn
+    .getByRole('button', { name: TECHNIQUE, exact: true })
+    .first()
+    .click({ timeout: 30000 });
   await page
     .getByTestId('combatant-target-picker')
     .getByRole('button', { name: ALLY })
+    .first()
     .click({ timeout: 30000 });
   const picker = page.getByTestId('wound-picker');
   await expect(picker).toBeVisible({ timeout: 30000 });
