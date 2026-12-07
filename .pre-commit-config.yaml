@@ -305,6 +305,17 @@ repos:
         # instead. #3835 is the filed home for auditing the ~84 genuine sites
         # and deciding the false-positive fix; an app joins this regex once
         # that audit lands, not before.
+      # #5403 / ADR-5403-C: a command that finds another person for itself decides alone
+      # which face of a masked character a name reaches. Suppress with
+      # `# noqa: PERSON_LOOKUP - <reason>`; the reason is required.
+      - id: person-lookup
+        name: Reject finding a person by name outside the person services
+        entry: uv run python tools/lint_person_lookup.py
+        language: system
+        pass_filenames: true
+        types: [python]
+        files: ^src/.*\.py$
+        exclude: (/tests/|/test_[^/]*\.py$|factories|/migrations/|^src/integration_tests/)
       - id: view-memo
         name: Reject per-request memos on views and serializers
         entry: uv run python tools/lint_view_memo.py

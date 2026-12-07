@@ -119,7 +119,7 @@ class StoryParticipationFilter(django_filters.FilterSet):
         self, queryset: QuerySet[StoryParticipation], name: str, value: str
     ) -> QuerySet[StoryParticipation]:
         """Filter by character name"""
-        return queryset.filter(character__db_key__icontains=value)
+        return queryset.filter(character__db_key__icontains=value)  # noqa: PERSON_LOOKUP - list filter
 
 
 class ChapterFilter(django_filters.FilterSet):

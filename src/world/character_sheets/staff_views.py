@@ -965,7 +965,9 @@ def _group_options(sheet: CharacterSheet, character_query: str) -> dict[str, Any
 
     query = character_query.strip()
     characters = (
-        Persona.objects.filter(persona_type=PersonaType.PRIMARY, name__icontains=query)
+        Persona.objects.filter(  # noqa: PERSON_LOOKUP - staff picker listing partial names
+            persona_type=PersonaType.PRIMARY, name__icontains=query
+        )
         .exclude(character_sheet=sheet)
         .order_by("name")[:CHARACTER_SEARCH_LIMIT]
         if query

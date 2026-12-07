@@ -24,7 +24,9 @@ class OnlineCharacterSearchAPIView(APIView):
             tenures__player_data__account__in=connected, tenures__end_date__isnull=True
         )
         if term:
-            qs = qs.filter(character_sheet__character__db_key__icontains=term)
+            qs = qs.filter(
+                character_sheet__character__db_key__icontains=term  # noqa: PERSON_LOOKUP - picker
+            )
         names = (
             qs.values_list("character_sheet__character__db_key", flat=True)
             .distinct()
