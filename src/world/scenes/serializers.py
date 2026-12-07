@@ -41,28 +41,26 @@ from world.scenes.models import (
     SceneRound,
     SceneSummaryRevision,
 )
-from world.scenes.persona_display import mask_description
+from world.scenes.persona_display import identity_revealed_to_viewer, mask_description
 from world.scenes.types import SceneLog
 from world.societies.constants import RenownRisk
 from world.societies.houses.constants import NameDegree, TitleSuffixMode
 
 
 def _sheet_linked_persona_ids(personas: list[Persona], context: dict[str, Any]) -> frozenset[int]:
-    """The personas whose character this viewer may see linked to them (#4888).
+    """The personas whose character this viewer may see linked to them (#4888, #5403).
 
-    A face that hides its owner (``is_fake_name``) is tied to its character sheet only for
-    the account that plays that character, staff, the GM of the scene being listed
-    (``context["scene"]``; the same viewers combat gives a fighter's sheet id, #4802) and a
-    viewer the shared reveal rule lets through: a ``PersonaDiscovery`` of the viewing
-    character's, or a sight that pierces that kind of disguise
-    (``build_persona_display_map``'s ``reveal_allowed``). Every other face is linked for
-    everyone. One discovery query for the whole list.
+    Whether a viewer may tie a face to its character is ``identity_revealed_to_viewer``:
+    a PRIMARY face for everyone, a named alter ego or a mask for staff, its own character
+    and, for a mask, a viewer holding a ``PersonaDiscovery``. The account that plays the
+    character and the GM of the scene being listed (``context["scene"]``; the same viewers
+    combat gives a fighter's sheet id, #4802) see it too. The viewer's discoveries are
+    read once, from their sheet's cache.
     """
     from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-    from world.scenes.persona_display import build_persona_display_map  # noqa: PLC0415
 
     everyone = frozenset(persona.pk for persona in personas)
-    hiding = [persona for persona in personas if persona.is_fake_name]
+    hiding = [p for p in personas if not identity_revealed_to_viewer(p, viewer_sheet=None)]
     if not hiding:
         return everyone
     request = context.get("request")
@@ -76,11 +74,12 @@ def _sheet_linked_persona_ids(personas: list[Persona], context: dict[str, Any]) 
         played = user.played_character_sheet_ids
     except AttributeError:
         played = frozenset()
-    display_map = build_persona_display_map(hiding, viewer_sheet=resolve_viewer_sheet(request))
+    viewer_sheet = resolve_viewer_sheet(request)
     hidden = {
         persona.pk
         for persona in hiding
-        if persona.character_sheet_id not in played and not display_map[persona.pk][2]
+        if persona.character_sheet_id not in played
+        and not identity_revealed_to_viewer(persona, viewer_sheet=viewer_sheet)
     }
     return everyone - hidden
 
@@ -279,6 +278,8 @@ class SceneParticipantSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "roster_entry", "dramatic_moment_count"]
 
     def get_roster_entry(self, obj):
+        if obj.pk not in self.context["linked_ids"]:
+            return None
         try:
             entry = obj.character_sheet.roster_entry
         except AttributeError:
@@ -290,6 +291,10 @@ class SceneParticipantSerializer(serializers.ModelSerializer):
     def get_dramatic_moment_count(self, obj) -> int:
         sheet = obj.character_sheet
         if sheet is None:
+            return 0
+        # The tally belongs to the character. Two faces of one character listed side by
+        # side must not show the same tally to a viewer who may not link them (#5403).
+        if obj.pk not in self.context["linked_ids"] and sheet.pk in self.context["two_faced"]:
             return 0
         count_map: dict[int, int] = self.context.get("dramatic_moment_counts", {})
         return count_map.get(sheet.pk, 0)
@@ -326,12 +331,22 @@ def _load_scene_logs(scenes: list[Scene]) -> dict[int, SceneLog]:
     return logs
 
 
+def _read_scene_logs(context: dict[str, Any], scenes: list[Scene]) -> None:
+    """Load the scenes' logs and which of their writers this viewer may link, once each."""
+    logs = _load_scene_logs(scenes)
+    context["scene_logs"] = logs
+    writers = {persona.pk: persona for log in logs.values() for persona in log.personas}
+    context["linked_writer_ids"] = _sheet_linked_persona_ids(
+        list(writers.values()), {"request": context.get("request")}
+    )
+
+
 class _SceneListListSerializer(serializers.ListSerializer):
     """Loads the scene logs once for the whole list."""
 
     def to_representation(self, data: Any) -> list[Any]:
         scenes = list(data.all() if isinstance(data, BaseManager) else data)
-        self.context["scene_logs"] = _load_scene_logs(scenes)
+        _read_scene_logs(self.context, scenes)
         return super().to_representation(scenes)
 
 
@@ -371,7 +386,7 @@ class SceneListSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance: Scene) -> dict[str, Any]:
         if not isinstance(self.parent, _SceneListListSerializer):
-            self.context["scene_logs"] = _load_scene_logs([instance])
+            _read_scene_logs(self.context, [instance])
         return super().to_representation(instance)
 
     def get_location(self, obj):
@@ -381,14 +396,26 @@ class SceneListSerializer(serializers.ModelSerializer):
         return None
 
     def get_participants(self, obj: Scene) -> list[dict]:
+        personas = self._personas(obj, only_real_names=True)
+        sheet_ids = [persona.character_sheet_id for persona in personas]
         return SceneParticipantSerializer(
-            self._personas(obj, only_real_names=True),
+            personas,
             many=True,
             context={
                 "scene": obj,
                 "dramatic_moment_counts": self.context["scene_logs"][obj.pk].dramatic_moment_counts,
+                "linked_ids": self._linked_ids(obj, personas),
+                "two_faced": {pk for pk in sheet_ids if sheet_ids.count(pk) > 1},
             },
         ).data
+
+    def _linked_ids(self, scene: Scene, personas: list[Persona]) -> frozenset[int]:
+        """The scene's writers this viewer may link; its GM may link them all."""
+        request = self.context.get("request")
+        user = request.user if request is not None else None
+        if user is not None and user.is_authenticated and scene.is_gm(user):
+            return frozenset(persona.pk for persona in personas)
+        return self.context["linked_writer_ids"]
 
     def _personas(self, obj: Scene, *, only_real_names: bool) -> list[Persona]:
         """The faces that have written in the scene, from the loaded scene log."""

@@ -95,17 +95,22 @@ artist changes persona with an *identical* body; a curse changes the body and
   the accessibility guarantee.
 - **Anonymous personas** (`is_fake_name`, typically TEMPORARY — the mask) render as a
   composed **sdesc** ("a man in a stag mask") until discovered.
-- **The persona list never ties a mask to its character for a stranger** (#4888).
-  `PersonaSerializer` (the scene detail's `personas` and `/api/personas/`) sends
-  `character_sheet` and `roster_entry` for an `is_fake_name` face only to the account that
-  plays it, staff, and a viewer the batched `build_persona_display_map` `reveal_allowed`
-  predicate lets through (their `PersonaDiscovery`; since #5337 a sight reveals nothing here);
-  everyone else gets null. The persona rows carry no consent setting of the character
+- **No list ties a mask or a named alter ego to its character for a stranger** (#4888,
+  #5403). One function decides it, `identity_revealed_to_viewer`: a PRIMARY face is linked
+  for everyone; any other face only for its own character and staff, and a mask also for a
+  viewer holding a `PersonaDiscovery` of it (since #5337 a sight reveals nothing here).
+  `PersonaSerializer` (the scene detail's `personas` and `/api/personas/`) also sends the
+  link to the account that plays the character, and sends null `character_sheet` and
+  `roster_entry` to everyone else. The scene list's `participants` send a null
+  `roster_entry` the same way, and the scene feed a null `endorsee_sheet_id` and null
+  dramatic moment tag sheet ids, so the entry and style endorsement buttons are absent on
+  such a face's pose. A named alter ego's `PersonaDiscovery` does not yet link it here:
+  `identity_revealed_to_viewer` reads discoveries for masks only. The persona rows carry no consent setting of the character
   (#5412). The scene's GM also gets the link, but only in the scene detail
   (`GET /api/scenes/<id>/`, which passes the scene in context and is what the GM panels
   read); on `/api/personas/?scene=` a GM is treated like any other viewer.
-  `/api/personas/?character_sheet=` / `?character=` return a character's masks only to its
-  player and staff. The scene's `persona_positions` place only the face a character presents
+  `/api/personas/?character_sheet=` / `?character=` return anything but the PRIMARY face
+  only to the character's player and staff. The scene's `persona_positions` place only the face a character presents
   now, so a mask never shares a square with the face behind it. Combat's roster applies the
   same rule to `character_sheet_id` (#4802), and the combat map matches bystanders by
   `persona_id`.

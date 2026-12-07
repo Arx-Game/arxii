@@ -2,7 +2,7 @@ from django.db.models import QuerySet
 from django.utils import timezone
 import django_filters
 
-from world.scenes.constants import SceneStatus
+from world.scenes.constants import PersonaType, SceneStatus
 from world.scenes.known_faces import browsable_by
 from world.scenes.models import Persona, Scene, SceneSummaryRevision
 
@@ -93,10 +93,11 @@ class PersonaFilter(django_filters.FilterSet):
     def filter_character_sheet(
         self, queryset: QuerySet[Persona], name: str, value: int
     ) -> QuerySet[Persona]:
-        """One character's faces; its disguises only to the player and staff (#4888).
+        """One character's faces; its other faces only to the player and staff (#4888).
 
-        Listing a character's personas is itself a link between a disguise and the
-        character behind it, so anyone else gets the faces that hide nothing.
+        Listing a character's personas is itself a link between a face and the character
+        behind it, so anyone else gets only the face that hides nothing: the PRIMARY one
+        (``identity_revealed_to_viewer``, #5403).
         """
         queryset = queryset.filter(character_sheet_id=value)
         user = self.request.user if self.request is not None else None
@@ -108,7 +109,7 @@ class PersonaFilter(django_filters.FilterSet):
                     return queryset
             except AttributeError:
                 pass
-        return queryset.filter(is_fake_name=False)
+        return queryset.filter(persona_type=PersonaType.PRIMARY, is_fake_name=False)
 
 
 class SceneSummaryRevisionFilter(django_filters.FilterSet):

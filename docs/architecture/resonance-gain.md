@@ -731,7 +731,7 @@ need a separate endorsement fetch. Fields added to `InteractionListSerializer`:
 | Field | Type | Description |
 |---|---|---|
 | `pose_kind` | `string` | STANDARD / ENTRY / DEPARTURE — identifies endorsable entry poses |
-| `endorsee_sheet_id` | `int \| null` | The pose author's CharacterSheet id — used to filter own poses |
+| `endorsee_sheet_id` | `int \| null` | The pose author's CharacterSheet id, used to filter own poses; null unless `identity_revealed_to_viewer` allows the link |
 | `endorsable_resonances` | `[{id, name}]` | The author's claimed resonances — the endorsement picker source |
 | `pose_endorsers` | `[{persona_id, persona_name, thumbnail_url, resonance_id}]` | Who endorsed this pose and for which resonance |
 | `my_pose_endorsement` | `{id, resonance_id, settled: bool} \| null` | Viewer's own endorsement on this pose (null if none) |

@@ -12,7 +12,7 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from evennia_extensions.models import RoomProfile
 from integration_tests.test_look_and_glance_journeys import _LookCase
 from world.assets.factories import NPCAssetFactory
@@ -46,8 +46,14 @@ from world.relationships.models import CharacterRelationship
 from world.room_features.constants import RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import VaultDetails
+from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
-from world.scenes.services import active_persona_for_sheet, create_mask
+from world.scenes.services import (
+    active_persona_for_sheet,
+    create_mask,
+    create_persona,
+    set_active_persona,
+)
 from world.scenes.speaker_queue_models import SpeakerQueueEntry
 
 
@@ -411,6 +417,43 @@ class StaffTypedNameJourneyTests(_StagCase):
     def test_both_names_find_him(self) -> None:
         for line in ("look Stag", "look Rook"):
             self.assertNotIn("Could not find", self.told(line), line)
+
+
+@tag("regression")
+class NamedAlterEgoPayloadJourneyTests(_StagCase):
+    """Regression for #5403. A second named face is not tied to its character by any list."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.vess = create_persona(
+            self.rook_sheet, name="Vess", persona_type=PersonaType.ESTABLISHED
+        )
+        set_active_persona(self.rook_sheet, self.vess)
+        self.scene = SceneFactory(room=self.room)
+        self.telnet(self.rook, "pose waves.")
+
+    def read(self, character: ObjectDB, url: str) -> dict:
+        return self.api(self.account_of(character)).get(url).json()
+
+    def assertHidden(self, viewer: ObjectDB) -> None:  # noqa: N802
+        [row] = self.read(viewer, "/api/scenes/")["results"][0]["participants"]
+        self.assertEqual((row["name"], row["roster_entry"]), ("Vess", None))
+        [face] = self.read(viewer, f"/api/scenes/{self.scene.pk}/")["personas"]
+        self.assertEqual((face["character_sheet"], face["roster_entry"]), (None, None))
+        listed = self.read(viewer, f"/api/personas/?character_sheet={self.rook_sheet.pk}")
+        self.assertEqual([face["name"] for face in listed["results"]], ["Rook"])
+        [pose] = self.read(viewer, f"/api/interactions/?scene={self.scene.pk}")["results"]
+        self.assertIsNone(pose["endorsee_sheet_id"])
+
+    def test_nobody_else_is_told_whose_face_it_is(self) -> None:
+        self.assertHidden(self.wren)
+
+    def test_its_own_player_and_staff_are_told(self) -> None:
+        [mine] = self.read(self.rook, "/api/scenes/")["results"][0]["participants"]
+        self.assertEqual(mine["roster_entry"]["name"], "Rook")
+        staff = AccountFactory(is_staff=True)
+        face = self.api(staff).get(f"/api/personas/{self.vess.pk}/").json()
+        self.assertEqual(face["character_sheet"], self.rook_sheet.pk)
 
 
 def _give(holder, name: str) -> None:

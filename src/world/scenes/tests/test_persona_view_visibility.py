@@ -63,8 +63,9 @@ class PersonaFilterByCharacterSheetTestCase(APITestCase):
         Persona.objects.all().delete()
         mine = CharacterSheetFactory()
         theirs = CharacterSheetFactory()
-        wanted = PersonaFactory(character_sheet=mine, name="Wanted")
-        unwanted = PersonaFactory(character_sheet=theirs, name="Unwanted")
+        # Another player's list holds only the face that hides nothing (#5403).
+        wanted = mine.primary_persona
+        unwanted = theirs.primary_persona
 
         response = self.client.get(reverse("persona-list"), {"character_sheet": mine.pk})
 

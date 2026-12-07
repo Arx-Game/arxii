@@ -174,16 +174,18 @@ def _resolve_single_display(
     """Return ``(display_name, is_discovered, reveal_allowed)`` for one persona.
 
     ``reveal_allowed`` is the identity-reveal predicate (#2378): True whenever the viewer may
-    know who is really behind this persona — their own face, a barefaced (non-anonymous)
-    persona, staff, or a discovered mask — and False only for the composed-sdesc fallback
-    (an undiscovered mask to a non-staff, non-owning viewer). Consumers that need to gate a
-    *different* piece of identity-linked data (e.g. the shared character-sheet id behind an
-    endorsement target) key off this flag rather than ``is_discovered``, since a barefaced
-    persona is revealed (``reveal_allowed=True``) without ever going through discovery
-    (``is_discovered=False``).
+    know who is really behind this persona, by ``identity_revealed_to_viewer`` (#5403): their
+    own face, a PRIMARY face, staff or a discovered mask. A named alter ego renders its own
+    name and is not revealed. Consumers that need to gate a *different* piece of
+    identity-linked data (e.g. the shared character-sheet id behind an endorsement target) key
+    off this flag rather than ``is_discovered``, since a PRIMARY face is revealed without
+    ever going through discovery.
     """
     if _is_own_face(persona, viewer_sheet) or not persona.is_fake_name:
-        return persona.name, False, True
+        revealed_here = identity_revealed_to_viewer(
+            persona, viewer_sheet=viewer_sheet, is_staff=is_staff
+        )
+        return persona.name, False, revealed_here
     if is_staff:
         name, is_discovered = _staff_reveal(persona)
         return name, is_discovered, True
