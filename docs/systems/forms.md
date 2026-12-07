@@ -277,9 +277,12 @@ look and glance path is a cached list, and each list's writers clear it:
   next look reads none. A `Scene` save or delete clears its room's cached active scene.
 
 `integration_tests/pipeline/test_look_queries_e2e.py` pins every scene at zero queries for the
-second look and glance, and makes each write above once to prove the next look shows it. The
-one read left is a concealment's `detected_by`: a many-to-many with no write hook, read once per
-concealment check, and only when the person or a worn item carries a concealing condition.
+second look and glance, and makes each write above once to prove the next look shows it.
+- Who has detected a concealment is read from the instance's `cached_detections`.
+  `ConditionInstance.detected_by` runs through the explicit model `ConditionInstanceDetection`,
+  which keeps the table Django made for the many-to-many (migration 0146 changes only Django's
+  state). Its rows pop the list on `add`, `remove`, `set`, `clear`, an admin inline save and a
+  cascade, so a concealed person or worn item costs nothing on a repeat look either.
 
 ### The details editor (#5403)
 

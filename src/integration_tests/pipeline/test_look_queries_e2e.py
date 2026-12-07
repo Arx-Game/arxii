@@ -38,9 +38,9 @@ from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.conditions.constants import DurationType as ConditionDurationType
-from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.models import ConditionInstance
-from world.conditions.services import apply_condition, remove_condition
+from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.models import ConditionInstance, ConditionInstanceDetection
+from world.conditions.services import apply_condition, register_detection, remove_condition
 from world.forms.constants import MarkingKind
 from world.forms.factories import (
     CharacterFormFactory,
@@ -253,6 +253,30 @@ class _TheLantern(TestCase):
             self.fail(f"{what}: {len(recorder.queries)} queries\n{recorder.report()}")
         return result
 
+    def conceal(self, thing) -> ConditionInstance:
+        """Hide ``thing`` (Rook, or a garment's object) behind a concealing condition."""
+        template = ConditionTemplateFactory(
+            category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        apply_condition(thing, template)
+        return ConditionInstance.objects.get(target=thing, condition=template)
+
+    def worn_on_web(self, viewer=None) -> list[str]:
+        """The worn rows a web look sends Wren (or ``viewer``): the item menu's rows, which
+        leave out a concealed item she has not detected."""
+        ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="look")
+        with force_every_check_outcome(self.success):
+            result = dispatch_player_action(
+                viewer or self.wren, ref, {"target_persona_id": self.worn.pk}
+            ).detail
+        self.assertTrue(result.success, result.message)
+        return [row["display_name"] for row in result.data["visible_worn_items"]]
+
+    def look_result(self, viewer=None) -> Any:
+        """Wren's (or ``viewer``'s) look at Rook, as the action returns it, refused or not."""
+        with force_every_check_outcome(self.success):
+            return get_action("look").run(viewer or self.wren, target=self.rook)
+
     def assert_repeats_are_free(self, viewer, label: str) -> None:
         """A look and a glance, each twice, through both seams: every repeat reads nothing."""
         for key in ("look", "glance"):
@@ -362,6 +386,21 @@ class LookingTwiceScene(_TheLantern):
         self.assertEqual(len(machinery), len(REQUEST_MACHINERY), recorder.report())
         for ran, expected in zip(machinery, REQUEST_MACHINERY, strict=True):
             self.assertTrue(ran.startswith(expected), recorder.report())
+
+    def test_a_concealed_person(self) -> None:
+        hiding = self.conceal(self.rook)
+        self.assertFalse(self.look_result().success)
+        refused = self.assertFree(self.look_result, "concealed: second look")
+        self.assertFalse(refused.success)
+        hiding.detected_by.add(self.wren.sheet_data)
+        with force_every_check_outcome(self.success):
+            self.assert_repeats_are_free(self.wren, "concealed, detected")
+
+    def test_a_concealed_worn_item(self) -> None:
+        self.conceal(self.garments[0].item_instance.game_object)
+        with force_every_check_outcome(self.success):
+            self.assert_repeats_are_free(self.wren, "concealed item")
+        self.assertNotIn(f"{GARMENT}0", self.worn_on_web())
 
     def test_a_second_viewer(self) -> None:
         hobb = _make_player("Hobb", self.room)
@@ -539,3 +578,47 @@ class WritesShowOnTheNextLook(_TheLantern):
         encounter.completed_at = timezone.now()
         encounter.save(update_fields=["completed_at"])
         self.assertIsNone(scene_for_character(self.wren))
+
+    def test_detecting_a_concealed_person(self) -> None:
+        wren_sheet = self.wren.sheet_data
+        hiding = self.conceal(self.rook)
+        self.assertFalse(self.look_result().success)
+        hiding.detected_by.add(wren_sheet)
+        self.assertTrue(self.look_result().success)
+        hiding.detected_by.remove(wren_sheet)
+        self.assertFalse(self.look_result().success)
+        # The detection check's own writer, then a bare delete of the row as a shell makes.
+        register_detection(wren_sheet, self.rook)
+        self.assertTrue(self.look_result().success)
+        ConditionInstanceDetection.objects.filter(conditioninstance=hiding).delete()
+        self.assertFalse(self.look_result().success)
+        # An admin inline's save of a new row, then ``set`` and ``clear``.
+        ConditionInstanceDetection.objects.create(
+            conditioninstance=hiding, charactersheet=wren_sheet
+        )
+        self.assertTrue(self.look_result().success)
+        hiding.detected_by.clear()
+        self.assertFalse(self.look_result().success)
+        hiding.detected_by.set([wren_sheet])
+        self.assertTrue(self.look_result().success)
+        # The identity map may drop the detection rows (a cache flush) while the instance
+        # keeps its list: the remove loads new copies, and the list must still be popped.
+        ConditionInstanceDetection.flush_instance_cache()
+        hiding.detected_by.remove(wren_sheet)
+        self.assertFalse(self.look_result().success)
+
+    def test_detecting_a_concealed_worn_item(self) -> None:
+        wren_sheet = self.wren.sheet_data
+        cloak = f"{GARMENT}0"
+        hiding = self.conceal(self.garments[0].item_instance.game_object)
+        self.assertIn(f"{GARMENT}1", self.worn_on_web())
+        self.assertNotIn(cloak, self.worn_on_web())
+        hiding.detected_by.add(wren_sheet)
+        self.assertIn(cloak, self.worn_on_web())
+        hiding.detected_by.remove(wren_sheet)
+        self.assertNotIn(cloak, self.worn_on_web())
+        register_detection(wren_sheet, self.garments[0].item_instance.game_object)
+        self.assertIn(cloak, self.worn_on_web())
+        # Deleting the concealing condition cascades its detections away with it.
+        hiding.delete()
+        self.assertIn(cloak, self.worn_on_web())

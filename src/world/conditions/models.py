@@ -23,7 +23,11 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+    pop_cached_rows,
+)
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
@@ -2195,6 +2199,7 @@ class ConditionInstance(SharedMemoryModel):
 
     detected_by = models.ManyToManyField(
         CHARACTER_SHEET_MODEL,
+        through="ConditionInstanceDetection",
         related_name="detected_concealments",
         blank=True,
         help_text=(
@@ -2288,6 +2293,15 @@ class ConditionInstance(SharedMemoryModel):
     def _drop_target_rows(self) -> None:
         _drop_condition_rows(self.target_id)
 
+    @PrunedCachedProperty
+    def cached_detections(self) -> list[ConditionInstanceDetection]:
+        """Who has pierced this concealment, read once per change (#5403).
+
+        Every write to ``detected_by`` (``add``, ``remove``, ``set``, ``clear``, the admin, a
+        cascade) goes through ``ConditionInstanceDetection``, whose writers pop this list.
+        """
+        return list(self.detections.all())
+
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -2318,6 +2332,37 @@ class ConditionInstance(SharedMemoryModel):
         if self.current_stage:
             return int(self.severity * self.current_stage.severity_multiplier)
         return self.severity
+
+
+class ConditionInstanceDetection(PopsParentRowsMixin, SharedMemoryModel):
+    """One character who has pierced one concealing condition instance.
+
+    The ``detected_by`` many-to-many's own table, made explicit so that its writers pop
+    the instance's ``cached_detections`` (#5403). The table, columns and constraint are
+    the ones Django created for the implicit table, unchanged.
+    """
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [
+        ("conditioninstance", "cached_detections"),
+    ]
+
+    conditioninstance = models.ForeignKey(
+        ConditionInstance,
+        on_delete=models.CASCADE,
+        related_name="detections",
+    )
+    charactersheet = models.ForeignKey(
+        CHARACTER_SHEET_MODEL,
+        on_delete=models.CASCADE,
+        related_name="concealment_detections",
+    )
+
+    class Meta:
+        db_table = "arxii_conditioninstance_detected_by"
+        unique_together = [("conditioninstance", "charactersheet")]
+
+    def __str__(self) -> str:
+        return f"{self.charactersheet_id} detected {self.conditioninstance_id}"
 
 
 # =============================================================================

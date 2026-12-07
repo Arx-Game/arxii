@@ -1788,6 +1788,7 @@
   - owned_check_types <- checks.CheckType
   - check_call_targets <- checks.CheckCallTarget
   - detected_concealments <- conditions.ConditionInstance
+  - concealment_detections <- conditions.ConditionInstanceDetection
   - treatment_attempts_as_helper <- conditions.TreatmentAttempt
   - treatment_attempts_as_target <- conditions.TreatmentAttempt
   - modifiers <- mechanics.CharacterModifier
@@ -3347,6 +3348,7 @@
   - detected_by -> character_sheets.CharacterSheet [M2M]
 **Pointed to by:**
   - triggers <- flows.Trigger
+  - detections <- conditions.ConditionInstanceDetection
   - treatment_attempts_targeting_instance <- conditions.TreatmentAttempt
   - hazard_response <- conditions.HazardResponseState
   - granted_properties <- mechanics.ObjectProperty
@@ -3354,6 +3356,11 @@
   - pacts <- pacts.CharacterPact
   - treatment_action_requests <- scenes.SceneActionRequest
   - wound_details <- vitals.WoundDetails
+
+### ConditionInstanceDetection
+**Foreign Keys:**
+  - conditioninstance -> conditions.ConditionInstance [FK]
+  - charactersheet -> character_sheets.CharacterSheet [FK]
 
 ### ConditionModifierEffect
 **Foreign Keys:**
@@ -3603,7 +3610,7 @@
 - `caster_opposition(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - What the caster adds to the difficulty of reading, rallying against or breaking a hold.`
 - `clear_all_conditions(target: 'ObjectDB', *, only_negative: bool = False, only_category: 'ConditionCategory | None' = None) -> int - Remove all conditions from a target.`
 - `compute_obstacle_rating(character: 'ObjectDB', check_type: 'CheckType', *, extra_modifiers: int = 0, level_override: int | None = None, stat_override: str | int | None = None) -> int - What a character who is the obstacle counts for on *check_type*, her full total (#5093).`
-- `concealed_from(actor_sheet: 'CharacterSheet', target_ids: collections.abc.Iterable[int]) -> frozenset[int] - The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, in one query.`
+- `concealed_from(actor_sheet: 'CharacterSheet | None', target_ids: collections.abc.Iterable[int]) -> frozenset[int] - The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, in one query.`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
 - `condition_contributions(character_sheet: 'CharacterSheet', check_type: world.checks.models.CheckType, active_instances: 'Sequence[ConditionInstance] | None' = None) -> list[world.checks.types.ModifierContribution] - Adapt get_check_modifier's breakdown into a list of ModifierContribution.`
 - `condition_modifier_totals_by_sheet(sheet_ids: collections.abc.Iterable[int], modifier_target: 'ModifierTarget') -> dict[int, int] - Batched ``get_condition_modifier_total`` across many sheets (#4090).`

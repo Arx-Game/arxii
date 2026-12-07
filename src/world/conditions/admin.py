@@ -30,6 +30,7 @@ from world.conditions.models import (
     ConditionDamageInteraction,
     ConditionDamageOverTime,
     ConditionInstance,
+    ConditionInstanceDetection,
     ConditionModifierEffect,
     ConditionResistanceModifier,
     ConditionResonanceEffect,
@@ -624,8 +625,20 @@ class ConditionConditionInteractionAdmin(admin.ModelAdmin):
 # =============================================================================
 
 
+class ConditionInstanceDetectionInline(admin.TabularInline):
+    """Who has pierced this concealment; each row's save or delete pops the instance's
+    cached list (#5403)."""
+
+    model = ConditionInstanceDetection
+    extra = 0
+    autocomplete_fields = ["charactersheet"]
+    verbose_name = "detected by"
+    verbose_name_plural = "detected by"
+
+
 @admin.register(ConditionInstance)
 class ConditionInstanceAdmin(admin.ModelAdmin):
+    inlines = [ConditionInstanceDetectionInline]
     list_display = [
         "target",
         "condition",
@@ -649,7 +662,6 @@ class ConditionInstanceAdmin(admin.ModelAdmin):
     autocomplete_fields = [
         "condition",
         "current_stage",
-        "detected_by",
         "source_character",
         "source_technique",
         "target",
@@ -658,8 +670,9 @@ class ConditionInstanceAdmin(admin.ModelAdmin):
     # make a gear condition unowned or take someone else's. place_room and place_scene are set
     # only by the place service (#3771), which removes a condition a place laid.
     readonly_fields = ["applied_at", "source_item", "place_room", "place_scene"]
-    # read-only: no widget is rendered
-    large_table_widget_exempt = ["source_item", "place_room", "place_scene"]
+    # read-only: no widget is rendered. detected_by has its own through model, so Django
+    # renders no widget for it; ConditionInstanceDetectionInline edits it with an autocomplete.
+    large_table_widget_exempt = ["source_item", "place_room", "place_scene", "detected_by"]
 
     fieldsets = [
         (None, {"fields": ["target", "condition"]}),

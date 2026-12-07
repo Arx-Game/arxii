@@ -289,7 +289,9 @@ from world.conditions.services import (
     # keeps every row and filters by suppression and expiry in Python on each read, so a
     # repeat read costs nothing and time alone moves a row out. A ConditionInstance save or
     # delete pops the target's handler; passes_concealment_check and concealed_from read it
-    # too, and read detected_by once per check, uncached, because a bare M2M write has no hook.
+    # too, and read who detected each row from its cached_detections. detected_by's table is
+    # the explicit through model ConditionInstanceDetection (state-only migration 0146), so
+    # add/remove/set/clear, the admin inline and cascades all pop that list.
     condition_modifier_totals_by_sheet, # Batched get_condition_modifier_total across many sheets (#4090)
 
     # Round processing

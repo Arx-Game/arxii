@@ -79,6 +79,7 @@ from world.conditions.models import (
     ConditionDamageInteraction,
     ConditionDamageOverTime,
     ConditionInstance,
+    ConditionInstanceDetection,
     ConditionModifierEffect,
     ConditionResistanceModifier,
     ConditionResonanceEffect,
@@ -515,18 +516,24 @@ def passes_concealment_check(
 
 
 def _detected_by(actor_sheet: "CharacterSheet", rows: list[ConditionInstance]) -> set[int]:
-    """The pks among ``rows`` that ``actor_sheet`` has pierced: one query, and only when a
-    concealing row is on the thing looked at.
+    """The pks among ``rows`` that ``actor_sheet`` has pierced.
 
-    Not cached: ``detected_by`` is a plain many-to-many, and a write to it (the admin, a
-    shell, a test) runs through no hook that could drop a cached copy (#5403).
+    Each row's ``cached_detections`` holds who pierced it, popped by every write to
+    ``detected_by`` (#5403). Rows not read since their last change are filled together in
+    one query, so a repeat look reads nothing.
     """
-    through = ConditionInstance.detected_by.through
-    return set(
-        through.objects.filter(
-            conditioninstance_id__in=[row.pk for row in rows], charactersheet_id=actor_sheet.pk
-        ).values_list("conditioninstance_id", flat=True)
-    )
+    cold = [row for row in rows if "cached_detections" not in row.__dict__]  # noqa: STRING_LITERAL - the cached property's own name
+    if cold:
+        found: dict[int, list[ConditionInstanceDetection]] = {row.pk: [] for row in cold}
+        for detection in ConditionInstanceDetection.objects.filter(conditioninstance__in=cold):
+            found[detection.conditioninstance_id].append(detection)
+        for row in cold:
+            row.cached_detections = found[row.pk]
+    return {
+        row.pk
+        for row in rows
+        if any(d.charactersheet_id == actor_sheet.pk for d in row.cached_detections)
+    }
 
 
 def _conditions_handler(target: "ObjectDB") -> "ConditionHandler | None":  # noqa: OBJECTDB_PARAM
@@ -623,7 +630,7 @@ def active_concealments(target: "ObjectDB") -> QuerySet[ConditionInstance]:  # n
 def concealed_from(
     actor_sheet: "CharacterSheet | None", target_ids: Iterable[int]
 ) -> frozenset[int]:
-    """The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, in one query.
+    """The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, free on a repeat.
 
     The batched form of ``passes_concealment_check``: a target is unseen while it carries an
     active concealing condition (the ``active_concealments`` filter) that the observer has
