@@ -199,11 +199,13 @@ class PendingActionLineTests(_SceneWithAnAction):
         self._request(target=mask)
 
         entry = self._row(self.bystander)["pending_actions"][0]
-        assert entry["target_name"] == "a man wearing a stag mask"
+        # The noun is the gender the mask presents, never the true character's (#5403); this
+        # mask claims none.
+        assert entry["target_name"] == "a person wearing a stag mask"
         assert self.target.name not in entry["line"]
         # Behind a mask the pronouns are the neutral ones, never the true character's.
         assert entry["line"] == (
-            f"{self.actor.name} is trying to talk a man wearing a stag mask out of their rage."
+            f"{self.actor.name} is trying to talk a person wearing a stag mask out of their rage."
         )
 
         staff = AccountFactory(is_staff=True)
