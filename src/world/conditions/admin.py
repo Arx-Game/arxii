@@ -636,6 +636,7 @@ class ConditionInstanceDetectionInline(admin.TabularInline):
     cached list (#5403)."""
 
     model = ConditionInstanceDetection
+    formset = OneRowPerFormSet
     extra = 0
     autocomplete_fields = ["charactersheet"]
     verbose_name = "detected by"
