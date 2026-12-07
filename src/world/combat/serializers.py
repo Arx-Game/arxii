@@ -74,6 +74,7 @@ from world.magic.services.sight_reading import (
     scars_the_eye_reads,
 )
 from world.scenes.constants import RoundStatus
+from world.scenes.name_search import worn_name
 from world.standoffs.serializers import (
     GMStandoffViewSerializer,
     StandoffSummarySerializer,
@@ -1323,10 +1324,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
 class RoundActionSerializer(serializers.ModelSerializer):
     """Read serializer for declared actions."""
 
-    participant_name = serializers.CharField(
-        source="participant.character_sheet.character.db_key",
-        read_only=True,
-    )
+    participant_name = serializers.SerializerMethodField()
 
     class Meta:
         model = CombatRoundAction
@@ -1357,10 +1355,13 @@ class RoundActionSerializer(serializers.ModelSerializer):
             "volatile_object_target",
         ]
 
+    # ---------------------------------------------------------------------------
+    # Clash state serializer (for EncounterDetailSerializer.clashes)
+    # ---------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# Clash state serializer (for EncounterDetailSerializer.clashes)
-# ---------------------------------------------------------------------------
+    def get_participant_name(self, obj: CombatRoundAction) -> str:
+        """The name of the face the declaring fighter wears (#5403)."""
+        return worn_name(obj.participant.character_sheet)
 
 
 class ClashContributorSerializer(serializers.Serializer):
@@ -1552,7 +1553,7 @@ class DuelWinnerSerializer(serializers.Serializer):
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
         if isinstance(obj, CharacterSheet):
-            return obj.character.db_key
+            return worn_name(obj)
         return ""
 
 
@@ -1572,11 +1573,11 @@ class _DuelParticipantIdentitySerializer(serializers.Serializer):
     name = serializers.SerializerMethodField()
 
     def get_name(self, obj: object) -> str:
-        """Return the character's display name from CharacterSheet.character.db_key."""
+        """The name of the face the duellist wears (#5403)."""
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
 
         if isinstance(obj, CharacterSheet):
-            return obj.character.db_key
+            return worn_name(obj)
         return ""
 
 

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from world.scenes.name_search import worn_name
+
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatOpponent, CombatParticipant, PendingSelection
@@ -171,8 +173,7 @@ def _announce_reading(
 
 
 def _character_name(sheet: CharacterSheet) -> str:
-    character = sheet.character
-    return character.key if character is not None else str(sheet)
+    return worn_name(sheet) if sheet.character is not None else str(sheet)
 
 
 def resolve_weakness_selection(

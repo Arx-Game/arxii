@@ -53,6 +53,7 @@ from world.covenants.models import (
 from world.covenants.types import CovenantFounder
 from world.magic.constants import ParticipantState, ReferenceKind
 from world.magic.exceptions import RequiredReferenceMissingError, SessionTargetMissingError
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -662,6 +663,24 @@ def kick_member(*, target: CharacterCovenantRole, actor: CharacterCovenantRole) 
     _emit_departure_message(covenant, departed_sheet, kicked=True)
 
 
+def sworn_name(covenant: Covenant, sheet: CharacterSheet) -> str:
+    """The name a covenant knows a member by: the face they swore as (#5403).
+
+    A character with no vow in this covenant is called by the face they wear.
+    """
+    from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
+
+    vow = (
+        CharacterCovenantRole.objects.filter(covenant=covenant, character_sheet=sheet)
+        .select_related("sworn_as")
+        .order_by("-pk")
+        .first()
+    )
+    if vow is not None and vow.sworn_as is not None:
+        return vow.sworn_as.name
+    return worn_name(sheet)
+
+
 def _emit_departure_message(covenant: Covenant, departed: CharacterSheet, *, kicked: bool) -> None:
     from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
     from world.narrative.services import send_narrative_message  # noqa: PLC0415
@@ -672,7 +691,7 @@ def _emit_departure_message(covenant: Covenant, departed: CharacterSheet, *, kic
     verb = "has been cast out of" if kicked else "has left"
     send_narrative_message(
         recipients=sheets,
-        body=f"{departed.character.db_key} {verb} the covenant '{covenant.name}'.",
+        body=f"{sworn_name(covenant, departed)} {verb} the covenant '{covenant.name}'.",
         category=NarrativeCategory.COVENANT,
     )
 
@@ -1788,7 +1807,10 @@ def _fold_arrival_into_covenant_rite(
     all_sheets = list(instance.participants.all())
     send_narrative_message(
         recipients=all_sheets,
-        body=(f"{character_sheet.character.db_key} arrives — the covenant's oath blazes brighter."),
+        body=(
+            f"{sworn_name(covenant_obj, character_sheet)} arrives — "
+            "the covenant's oath blazes brighter."
+        ),
         category=NarrativeCategory.COVENANT,
     )
 
@@ -2032,7 +2054,7 @@ def _emit_court_fealty_message(covenant: Covenant, servant_sheet: CharacterSheet
     recipients = covenant.member_roster.active_character_sheets
     if not recipients:
         return
-    servant_name = servant_sheet.character.db_key
+    servant_name = sworn_name(covenant, servant_sheet)
     send_narrative_message(
         recipients=recipients,
         body=f"{servant_name} kneels and swears fealty to the Court of {covenant.name}.",

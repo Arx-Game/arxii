@@ -34,6 +34,7 @@ from world.missions.models import (
     MissionOptionRouteReward,
     MissionTemplate,
 )
+from world.missions.services.renown_emission import run_face
 from world.standoffs.serializers import (
     PlacementFieldsMixin,
     pop_placement_rows,
@@ -320,7 +321,8 @@ class MissionTemplateDetailSerializer(MissionTemplateSerializer):
             contract_holder = None
             for participant in instance.cached_participants:
                 if participant.is_contract_holder:
-                    contract_holder = participant.character.character.db_key
+                    face = run_face(instance, participant.character)
+                    contract_holder = face.name if face is not None else None
                     break
             rows.append(
                 {

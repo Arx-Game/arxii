@@ -33,6 +33,7 @@ from world.battles.models import (
 )
 from world.conditions.thumbnail_services import persona_face_url
 from world.mechanics.models import Property
+from world.scenes.name_search import worn_name
 from world.societies.models import LegendEntry
 
 
@@ -128,7 +129,7 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
             "outcome": encounter.get_outcome_display() if encounter.outcome else None,
             "participants": [
                 {
-                    "character_name": p.character_sheet.character.db_key,
+                    "character_name": worn_name(p.character_sheet),
                     "status": p.get_status_display(),
                 }
                 for p in encounter.participants.select_related("character_sheet__character")

@@ -20,6 +20,7 @@ import random
 from typing import TYPE_CHECKING
 
 from world.covenants.constants import InsightTargetKind
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -132,8 +133,7 @@ def _resolve_targets(
 
 
 def _character_name(sheet: CharacterSheet) -> str:
-    character = sheet.character
-    return character.key if character is not None else str(sheet)
+    return worn_name(sheet) if sheet.character is not None else str(sheet)
 
 
 def _apply_insight(

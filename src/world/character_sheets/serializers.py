@@ -111,6 +111,7 @@ from world.classes.models import Path, PathStage
 from world.conditions.models import ConditionInstance
 from world.conditions.thumbnail_services import persona_face_url, placeholder_portrait_url
 from world.covenants.models import CharacterCovenantRole, MentorBond
+from world.covenants.services import sworn_name
 from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import held_distinction_sort_key
 from world.forms.models import Build
@@ -2202,8 +2203,8 @@ def _build_mentors(sheet: CharacterSheet, *, privileged: bool) -> list[MentorBon
     roles under Standing), so publishing the bond to every visitor would say more about
     the covenant than about the character.
 
-    The other party is named the way relationships name a target — by the character's own
-    key. Both directions are returned in one list, each row saying which the other party is.
+    The other party is named by the face they swore their vow in that covenant as (#5403).
+    Both directions are returned in one list, each row saying which the other party is.
     """
     if not privileged:
         return []
@@ -2211,7 +2212,7 @@ def _build_mentors(sheet: CharacterSheet, *, privileged: bool) -> list[MentorBon
     entries: list[MentorBondEntry] = [
         MentorBondEntry(
             id=bond.pk,
-            name=bond.mentor_sheet.character.db_key,
+            name=sworn_name(bond.covenant, bond.mentor_sheet),
             role="Mentor",
             covenant=bond.covenant.name,
         )
@@ -2220,7 +2221,7 @@ def _build_mentors(sheet: CharacterSheet, *, privileged: bool) -> list[MentorBon
     entries.extend(
         MentorBondEntry(
             id=bond.pk,
-            name=bond.sidekick_sheet.character.db_key,
+            name=sworn_name(bond.covenant, bond.sidekick_sheet),
             role="Student",
             covenant=bond.covenant.name,
         )

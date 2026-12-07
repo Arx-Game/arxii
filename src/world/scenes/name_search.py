@@ -46,6 +46,12 @@ def worn_persona_of_sheet(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
+def worn_name(sheet: CharacterSheet) -> str:
+    """The name of the face this character wears: what others see them called (#5403)."""
+    face = worn_persona_of_sheet(sheet)
+    return face.name if face is not None else sheet.character.db_key
+
+
 def worn_persona(character: ObjectDB) -> Persona | None:
     """The face this object wears now, or None for anything with no sheet or no persona."""
     sheet = character.character_sheet

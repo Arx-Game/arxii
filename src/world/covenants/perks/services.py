@@ -113,6 +113,7 @@ from django.utils import timezone
 from world.covenants.perks.constants import PerkBeneficiary
 from world.covenants.perks.context import SituationContext, SituationParams
 from world.covenants.perks.evaluators import SITUATION_ALLY_FINDERS, SITUATION_EVALUATORS
+from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -1020,7 +1021,7 @@ def _target_name(target: CharacterSheet | None, resolution: object | None) -> st
         if opponent is not None:
             return opponent.name
     if target is not None and target.character is not None:
-        return target.character.key
+        return worn_name(target)
     return None
 
 
@@ -1191,7 +1192,7 @@ def announce_fired_perks(
     from world.scenes.narrator import get_or_create_narrator_persona  # noqa: PLC0415
 
     subject_character = subject.character
-    subject_name = subject_character.key if subject_character is not None else str(subject)
+    subject_name = worn_name(subject) if subject_character is not None else str(subject)
 
     narrator = get_or_create_narrator_persona()
     # Scene link (Minor review fix, mirrors broadcast_action_outcome's
@@ -1202,7 +1203,9 @@ def announce_fired_perks(
 
     for firing in fired:
         holder_character = firing.holder.character
-        holder_name = holder_character.key if holder_character is not None else str(firing.holder)
+        holder_name = (
+            worn_name(firing.holder) if holder_character is not None else str(firing.holder)
+        )
         rendered = render_announce(firing, holder_name=holder_name, subject_name=subject_name)
         # perk.name is the "announced label" (its help_text's own words, e.g.
         # "Scout's Instinct") — spec §5's presentation example prefixes it

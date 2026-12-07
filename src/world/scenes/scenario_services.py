@@ -19,6 +19,7 @@ from world.missions.constants import MissionStatus
 from world.missions.models import MissionGroupBallot, MissionInstance, MissionParticipant
 from world.missions.services.play import PHASE_PICK, PHASE_VOTE, group_beat as group_beat_service
 from world.missions.types import GroupBallotState
+from world.scenes.name_search import worn_name
 from world.scenes.rail_services import viewer_has_story_standing
 
 if TYPE_CHECKING:
@@ -92,7 +93,7 @@ def _gm_ballots(instance: MissionInstance) -> tuple[GroupBallotState, ...]:
     return tuple(
         GroupBallotState(
             character_id=ballot.participant.character_id,
-            character_name=ballot.participant.character.character.db_key,
+            character_name=worn_name(ballot.participant.character),
             picked_option_id=ballot.picked_option_id,
             voted_option_id=ballot.voted_option_id,
         )

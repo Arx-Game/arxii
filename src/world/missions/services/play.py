@@ -51,6 +51,7 @@ from world.missions.models import (
 from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.invocation import beat_invocation, option_rolls_check
 from world.missions.services.multiplayer import build_group_option_list, resolve_group_node
+from world.missions.services.renown_emission import run_face
 from world.missions.services.resolution import (
     build_option_list,
     option_check_difficulty,
@@ -142,6 +143,12 @@ _PLACEHOLDER_STORY_TEXT = (
     "PLACEHOLDER — {template}: you commit to '{label}'."
     "{outcome_clause} The thread of the story moves on."
 )
+
+
+def _party_name(instance: MissionInstance, sheet: CharacterSheet) -> str:
+    """What the party sees a member called: the face they go by on this run (#5403)."""
+    face = run_face(instance, sheet)
+    return face.name if face is not None else sheet.character.db_key
 
 
 def participant_for(instance: MissionInstance, character: ObjectDB) -> MissionParticipant:
@@ -818,7 +825,7 @@ def _group_beat_view(
     ballot_states = tuple(
         GroupBallotState(
             character_id=ballot.participant.character_id,
-            character_name=ballot.participant.character.character.db_key,
+            character_name=_party_name(instance, ballot.participant.character),
             picked_option_id=ballot.picked_option_id,
             voted_option_id=ballot.voted_option_id,
         )
@@ -1012,7 +1019,7 @@ def _declared_supports_for(
     return tuple(
         SupportDeclarationView(
             character_id=decl.participant.character_id,
-            character_name=decl.participant.character.character.db_key,
+            character_name=_party_name(instance, decl.participant.character),
             label=(
                 decl.pattern.name
                 if decl.pattern_id
