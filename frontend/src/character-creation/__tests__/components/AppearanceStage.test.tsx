@@ -540,13 +540,31 @@ describe('AppearanceStage (folio)', () => {
     );
   });
 
-  it('asks a marking’s name, kind and region on one line, the last two as dropdowns', () => {
+  it('asks a marking’s name, kind and region on one line, the last two as dropdowns', async () => {
+    const user = userEvent.setup();
     const { container } = renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    // Closed until asked for: most characters have no marking.
+    expect(container.querySelector('.marking-row')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add marking' }));
     const row = container.querySelector('.marking-row') as HTMLElement;
     expect(within(row).getByLabelText('Name')).toHaveAttribute('type', 'text');
     expect(within(row).getByRole('combobox', { name: 'Kind' })).toHaveValue('tattoo');
     expect(within(row).getByRole('combobox', { name: 'Region' })).toHaveValue('torso');
     expect(screen.queryByRole('button', { name: 'Left Arm' })).toBeNull();
+    // The close mark takes the form away unsaved, and it opens again empty.
+    await user.type(within(row).getByLabelText('Name'), 'Seam');
+    await user.click(screen.getByRole('button', { name: 'Close the new marking' }));
+    expect(container.querySelector('.marking-row')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add marking' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('');
+  });
+
+  it('puts the markings and the striking features before the physical description', () => {
+    renderWithCharacterCreationProviders(<AppearanceStage {...props} />);
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    const at = (name: string) => headings.findIndex((text) => text?.includes(name));
+    expect(at('Markings')).toBeLessThan(at('Striking features'));
+    expect(at('Striking features')).toBeLessThan(at('Physical description'));
   });
 
   it('emits no class hook that cg.css has no rule for (#3667 shape)', () => {

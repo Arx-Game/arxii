@@ -487,16 +487,16 @@ export function AppearanceStage({
             are drawn from the palette your species offers, plus anything a parent line passes down.
           </Note>
         )}
-        {/* PLACEHOLDER: Apostate rewrite */}
-        <Note lead="Physical description">
-          is optional, and is appended to the automatic description.
-        </Note>
         {/* Moved from MarkingsEditor.tsx, which has no margin of its own. */}
         {/* PLACEHOLDER: Apostate rewrite */}
         <Note lead="Markings">
           are tattoos, scars, brands and birthmarks: what your character’s skin remembers. Clothing
           conceals a marking at the regions it covers; revealing garments and the in-game reveal
           bare it. Optional.
+        </Note>
+        {/* PLACEHOLDER: Apostate rewrite */}
+        <Note lead="Physical description">
+          is optional, and is appended to the automatic description.
         </Note>
       </Marginalia>
     </>
@@ -722,15 +722,9 @@ export function AppearanceStage({
         </>
       )}
 
-      <h2 className="section-h">
-        <HelpWord copyKey="appearance_description_heading">
-          {copy?.appearance_description_heading ?? 'Physical description'}
-        </HelpWord>
-      </h2>
-      <Field id="description" label="Physical description">
-        <textarea id="description" rows={6} {...register('description')} />
-      </Field>
-
+      {/* Markings, then the striking features that sit on a feature or a marking,
+          then the description last: it sums up everything above it (owner ruling
+          2026-12-07). */}
       <h2 className="section-h">
         <HelpWord copyKey="appearance_markings_heading">
           {copy?.appearance_markings_heading ?? 'Markings'}
@@ -745,6 +739,15 @@ export function AppearanceStage({
         onTraitLeft={handleTraitLeft}
         syncErrorHint={copy?.offers_sync_error}
       />
+
+      <h2 className="section-h">
+        <HelpWord copyKey="appearance_description_heading">
+          {copy?.appearance_description_heading ?? 'Physical description'}
+        </HelpWord>
+      </h2>
+      <Field id="description" label="Physical description">
+        <textarea id="description" rows={6} {...register('description')} />
+      </Field>
     </ChapterLeaf>
   );
 }

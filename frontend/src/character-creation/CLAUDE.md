@@ -199,8 +199,11 @@ character-creation/
     │                        #   own offered distinctions (ChapterOffers chapter="appearance",
     │                        #   #3675 Task 15), one block per authored section. Then the
     │                        #   features, two across (`.feature-grid`), each an
-    │                        #   `appearance/TraitBlock`. Under the markings,
-    │                        #   `appearance/StrikingFeatures` (#5283). The side panel's
+    │                        #   `appearance/TraitBlock`, in the traits' `sort_order`
+    │                        #   then name (the form-options view sorts them). Then the
+    │                        #   markings, then `appearance/StrikingFeatures` (#5283), and
+    │                        #   the physical description last, since it sums up the rest
+    │                        #   (owner ruling 2026-12-07). The side panel's
     │                        #   "Striking features" row names each row ("Alluring eye
     │                        #   color") or reads "None"
     ├── appearance/
@@ -210,8 +213,11 @@ character-creation/
     │   │                    #   list (offered while the trait holds a striking feature)
     │   │                    #   are a dashed swatch or a "Striking" group
     │   └── StrikingFeatures.tsx # The Striking features block (#5283); see its section below
-    ├── MarkingsEditor.tsx   # Markings (#2985): the form asks name, kind and region on one
-    │                        #   line, kind and region as dropdowns (#5241). Removing a
+    ├── MarkingsEditor.tsx   # Markings (#2985): the form is closed until "Add marking"
+    │                        #   opens it, and its ✕ closes it unsaved; "Save marking" adds
+    │                        #   the marking (owner ruling 2026-12-07). It asks name, kind
+    │                        #   and region on one line, kind and region as dropdowns
+    │                        #   (#5241). Removing a
     │                        #   marking also refetches the draft and its CG points: the
     │                        #   server removes the marking's striking features in the
     │                        #   same request, and their point with them

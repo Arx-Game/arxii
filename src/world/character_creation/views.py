@@ -1635,7 +1635,13 @@ class FormOptionsView(APIView):
 
         all_options = self._all_options_payload(form_options)
         result = []
-        for trait, options in form_options.items():
+        # The traits come out of an unordered query; the page lists them in the
+        # traits' own order, then by name (Hair Color before Hair Style when both
+        # share a place).
+        ordered = sorted(
+            form_options.items(), key=lambda item: (item[0].sort_order, item[0].display_name)
+        )
+        for trait, options in ordered:
             result.append(
                 {
                     "trait": self._trait_payload(trait),

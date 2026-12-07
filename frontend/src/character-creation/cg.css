@@ -2599,6 +2599,17 @@
 .interview .marking-row > .field:first-child {
   flex: 2 1 12rem;
 }
+/* The new marking's form opens from "Add marking"; its close mark sits at the top
+   right and takes the form away unsaved. */
+.interview .marking-form {
+  position: relative;
+  padding-right: 1.8rem;
+}
+.interview .marking-close {
+  position: absolute;
+  top: 0.2rem;
+  right: 0;
+}
 /* Striking features (#5283): one row per feature that is alluring, menacing or
    majestic. A row is a feature, a quality, the description and a remove mark on one
    line, ruled above and below like a ledger. */
@@ -2662,7 +2673,8 @@
   border-bottom-style: dotted;
   cursor: default;
 }
-.interview .striking-remove {
+.interview .striking-remove,
+.interview .marking-close {
   background: none;
   border: none;
   color: color-mix(in oklab, var(--cg-text) 55%, var(--cg-bg));
@@ -2671,7 +2683,8 @@
   padding: 0 0.2rem;
   cursor: pointer;
 }
-.interview .striking-remove:hover:not(:disabled) {
+.interview .striking-remove:hover:not(:disabled),
+.interview .marking-close:hover {
   color: var(--cg-accent);
 }
 .interview .striking-remove:disabled {
@@ -2679,7 +2692,8 @@
 }
 .interview .striking-row select:focus-visible,
 .interview .striking-row input:focus-visible,
-.interview .striking-remove:focus-visible {
+.interview .striking-remove:focus-visible,
+.interview .marking-close:focus-visible {
   outline: 2px solid var(--cg-accent);
   outline-offset: 2px;
 }
