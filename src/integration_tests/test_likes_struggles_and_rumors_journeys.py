@@ -454,7 +454,12 @@ class LikesStrugglesAndRumors(JourneyCase):
         )
 
         self.telnet(self.kathryn, "persona mask Stag Mask")
+        # Her own name no longer finds her while she wears the mask (#5403), and the mask's
+        # name finds a stranger known for nothing.
         known = strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn"))
+        self.assertNotIn("Being admired", known)
+        self.assertIn("Could not find 'Kathryn'.", known)
+        known = strip_ansi(self.telnet(self.hobb, "sheet/known Stag Mask"))
         self.assertNotIn("Being admired", known)
         self.assertIn("Nothing you know of.", known)
         self.assertEqual(self._known_for(self.hobb), [])
@@ -465,6 +470,9 @@ class LikesStrugglesAndRumors(JourneyCase):
         self.telnet(self.kathryn, "persona create The Grey Lady")
         self.telnet(self.kathryn, "persona The Grey Lady")
         self.assertNotIn("Being admired", strip_ansi(self.telnet(self.hobb, "sheet/known Kathryn")))
+        known = strip_ansi(self.telnet(self.hobb, "sheet/known The Grey Lady"))
+        self.assertNotIn("Being admired", known)
+        self.assertIn("Nothing you know of.", known)
         self.assertEqual(self._known_for(self.hobb), [])
 
         self.telnet(self.kathryn, f"persona {self.name}")
