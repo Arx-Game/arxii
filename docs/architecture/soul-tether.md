@@ -617,6 +617,7 @@ The capstone row is the *narrative event* (writeup, scene linkage, both PCs comm
 - Both characters have an active `CharacterRelationship`.
 - Both characters consent to the capstone via the existing capstone consent flow.
 - Affinity gates met (§3.1, §3.2).
+- Each knows who the other's worn face is (#5403, ADR-5403-D). A tether binds the people, so its sides are between primary personas and hold whatever either wears; none is written for a face whose character the other does not know, and the refusal is the general "Soul Tether formation failed." Checked first.
 - The Sinner has purchased their `ThreadWeavingUnlock` for `RELATIONSHIP_CAPSTONE` and has Resonance available to weave their first Thread on the bond. (No requirement on Sineater: formation grants their thread.)
 
 **No relationship-strength prerequisite.** Anyone with an active relationship can attempt formation. The relationship-cap on Thread level (§4.3) keeps early tethers mechanically weak until the relationship deepens.

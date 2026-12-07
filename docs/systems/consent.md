@@ -71,7 +71,8 @@ them; the reverse direction does not.
 `world.relationships.services.mutual_hostile(owner_sheet, actor_sheet)` — a **mutual** hostile
 relationship label: each side must hold its own unended, HOSTILE-valence `RelationshipLabel`
 toward the other, at Clandestine or Public awareness, declared under a still-open tenure (both
-sides' `CharacterRelationship` row must also be active). Double opt-in in effect (unlike
+sides' `CharacterRelationship` row must also be active). The two sides are between the faces
+the two show, or faces each has discovered are the same person (#5403). Double opt-in in effect (unlike
 one-directional friendship): the mode lets a character open an antagonism category to the
 people they hold a live mutual rivalry with, and no one is dragged into that category
 one-sidedly by a single label. There is no dedicated rivalry-declaration surface — a

@@ -11682,6 +11682,14 @@ combat, poison, spells, exhaustion, and any damage source.
 Ties between characters (#3957, ADR-0308): two directed sides, labels with awareness and
 history, one pooled depth, a tier claimed per side by capstone journal entry and XP.
 
+- **A tie is between faces (#5403, ADR-5403-D):** `source_persona` is the face the holder
+  wore and `target_persona` the face the other person showed; the sheets are kept beside
+  them. A second face starts from nothing. A mechanic counts a side only for the faces it
+  names, until the holder has discovered that two of the other's faces are one person:
+  every one of them asks `world/relationships/faces.py` (`counting_side`, `sides_that_count`,
+  `side_holds_for`, `own_side_toward`, `knows_who_wears`, `face_is_known`). Soul Tether sides
+  hold whatever either wears. A removed face keeps its ties under its stored name
+  (`release_face`).
 - **Models:** `RelationshipType` (the catalogue: `family`, `valence` WARM/HOSTILE/NEUTRAL,
   `counterpart` self-FK null = symmetric, `fuels_escalation_spikes`; `CreditedContent` +
   `NaturalKeyMixin`), `RelationshipTier` (ONE ladder for every tie: `tier_number`,
@@ -11711,8 +11719,9 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   and the summary line and **no number**, and a side with no open Public label is absent from
   lists and **404s** on retrieve (never 403); STAFF sees everything. Companion sides are
   owner/staff-only. ADR-0117 amended, not repealed.
-- **Services (`services.py`):** `get_or_create_side(*, source, target=None,
-  target_companion=None)`, `declare_label(*, side, type, awareness=PRIVATE, tenure=None,
+- **Services (`services.py`; `source` and `target` are `Persona`s here and in
+  `register_grievance`, the bump, the shift and the condition):** `get_or_create_side(*,
+  source, target=None, target_companion=None)`, `declare_label(*, side, type, awareness=PRIVATE, tenure=None,
   staff_seeded=False)`, `bind_staff_seeded_labels(tenure)` (#4229, run at application
   approval: a waiting staff label binds to the tenure that picks the character up,
   ADR-4229), `staff_set_tier(*, side, tier_number)` (staff fiat, no XP or capstone),
@@ -11732,12 +11741,14 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   journal_entry)` (cost `xp_per_tier × new tier`), `move_gauges(*, side, amount)`,
   `register_grievance`, `apply_relationship_bump`, `apply_affection_shift`,
   `mirror_npc_regard_event`, `is_mutual(side, type, *, public_only=False)`,
-  `mutual_hostile(a, b)` + `mutual_hostile_expression(...)`, `known_label_q(...)`,
+  `mutual_hostile(a_sheet, b_sheet, *, a_face=None, b_face=None)` +
+  `mutual_hostile_expression(viewer_sheet, other_ref)`, `known_label_q(...)`,
   `bond_combat_bonus` / `bond_bonus`, `companion_target_error`;
-  `bond_depths(helpers, helped, *, fuels_escalation_only=False)` / `bond_depth(helper, helped)`
+  `bond_depths(helpers, helped, *, fuels_escalation_only=False, helped_face=None)` /
+  `bond_depth(helper, helped)`
   = the one bond measure every kind of help reads (#5354, ADR-5347-F: escalation, treatment,
   Rally and its steadying, the kindling anchor read), `tier_reached_at_depth(depth)`;
-  `helpers.get_relationship_tier(a, b)` = the lower claimed tier of a mutual TEACHING-family
+  `helpers.get_relationship_tier(a, b, *, face_b=None)` = the lower claimed tier of a mutual TEACHING-family
   tie, read only by training's mentor multiplier (kindled resonances read the tier the tie's
   depth reaches, `thread_anchor_evidence` in `world/magic/services/kindling.py`, #5124, #5354)
 - **Reads (`reads.py`):** `build_tie_page(sides, *, viewer_sheet, is_staff,
@@ -11809,7 +11820,8 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   `social_actions`/`social_relationships`.
 - **Conditions & modifier gating (#1696/#1697):** `RelationshipCondition.gates_modifiers`
   (M2M to `ModifierTarget`) — "Attracted To" gates the Allure modifier, "Fears" gates
-  intimidation. `relationship_gated_contributions(*, perceiver, perceived)` folds the
+  intimidation. `relationship_gated_contributions(*, perceiver, perceived, perceiver_face=None,
+  perceived_face=None)` folds the
   perceived's modifier total in once per gating condition; permanent conditions live on the
   `conditions` M2M, temporary ones on `TemporaryRelationshipCondition` with an `expires_at`,
   pruned hourly by the `relationships.temp_condition_cleanup` game_clock task.
@@ -12436,7 +12448,7 @@ These are the existing patterns for querying character capabilities across all s
 | What's char's anima pool? | magic | `character.anima.current`, `.maximum` |
 | Is char in an organization? | societies | `OrganizationMembership.objects.filter(guise=guise, organization=org)` |
 | What's char's reputation tier? | societies | `SocietyReputation.objects.get(guise=guise, society=society).get_tier()` |
-| What relationship to target? | relationships | `CharacterRelationship.objects.filter(source=sheet_a, target=sheet_b)` |
+| What tie counts toward this person? | relationships | `world.relationships.faces.counting_side(sheet_a, sheet_b)` |
 | Does relationship have condition? | relationships | `.filter(conditions__name="Trusts").exists()` |
 | What modifier from distinctions? | mechanics | `get_modifier_total(sheet, modifier_target)` |
 | Full modifier breakdown? | mechanics | `get_modifier_breakdown(sheet, modifier_target)` |

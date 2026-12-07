@@ -9686,6 +9686,8 @@
   - source -> character_sheets.CharacterSheet [FK]
   - target -> character_sheets.CharacterSheet [FK] (nullable)
   - target_companion -> companions.Companion [FK] (nullable)
+  - source_persona -> scenes.Persona [FK] (nullable)
+  - target_persona -> scenes.Persona [FK] (nullable)
   - conditions -> relationships.RelationshipCondition [M2M]
 **Pointed to by:**
   - burden_reflections <- magic.Reflection
@@ -9772,16 +9774,16 @@
   - condition -> relationships.RelationshipCondition [FK]
 
 ### Service Functions
-- `add_relationship_condition(*, source: 'CharacterSheet', target: 'CharacterSheet', condition: 'RelationshipCondition', duration: 'timedelta | None' = None) -> 'None' - Add a ``RelationshipCondition`` to the directed ``source -> target`` relationship (#1697).`
+- `add_relationship_condition(*, source: 'Persona', target: 'Persona', condition: 'RelationshipCondition', duration: 'timedelta | None' = None) -> 'None' - Add a ``RelationshipCondition`` to the directed ``source -> target`` relationship (#1697).`
 - `advance_awareness(*, label: 'RelationshipLabel', to: 'str') -> 'RelationshipLabel' - Private -> Clandestine -> Public, or Private -> Public. Never backward.`
 - `advance_tier(*, side: 'CharacterRelationship', journal_entry: 'JournalEntry') -> 'RelationshipCapstone' - Claim the next tier with a capstone entry and XP (#3957). Cost = xp_per_tier x new tier.`
-- `apply_affection_shift(*, source: 'CharacterSheet', target: 'CharacterSheet', scene: 'Scene', effect: 'ConsequenceEffect | None', amount: 'int', boon: 'Boon | None' = None) -> 'AffectionShift | None' - A social action's automatic shift on the target's gauges (#1697, #2540, #3957).`
-- `apply_relationship_bump(*, source: 'CharacterSheet', target: 'CharacterSheet', interaction: 'Interaction', valence: 'int', source_emoji: 'ReactionEmoji | None' = None) -> 'RelationshipBump' - Ambient +/-1 on source's Affection or Conflict toward target (#1699, #3957).`
+- `apply_affection_shift(*, source: 'Persona', target: 'Persona', scene: 'Scene', effect: 'ConsequenceEffect | None', amount: 'int', boon: 'Boon | None' = None) -> 'AffectionShift | None' - A social action's automatic shift on the target's gauges (#1697, #2540, #3957).`
+- `apply_relationship_bump(*, source: 'Persona', target: 'Persona', interaction: 'Interaction', valence: 'int', source_emoji: 'ReactionEmoji | None' = None) -> 'RelationshipBump' - Ambient +/-1 on source's Affection or Conflict toward target (#1699, #3957).`
 - `bind_staff_seeded_labels(tenure: 'RosterTenure') -> 'int' - Bind the character's waiting staff-seeded labels to a tenure that just started.`
 - `bond_bonus(actor: 'ObjectDB', protected: 'ObjectDB') -> 'int'`
 - `bond_combat_bonus(sheet: 'CharacterSheet', encounter: 'CombatEncounter') -> 'list[ModifierContribution]' - One contribution per bonded ACTIVE co-combatant, valued by this side's tier (#2021).`
-- `bond_depth(helper: 'CharacterSheet | int', helped: 'CharacterSheet | int') -> 'int' - ``helper``'s relationship depth toward ``helped``; 0 with no active side (#5354).`
-- `bond_depths(helpers: 'Iterable[CharacterSheet | int]', helped: 'CharacterSheet | int', *, fuels_escalation_only: 'bool' = False) -> 'dict[int, int]' - Each helper's relationship depth toward ``helped``, by helper sheet pk (#5354).`
+- `bond_depth(helper: 'CharacterSheet | int', helped: 'CharacterSheet | int', *, helped_face: 'Persona | None' = None) -> 'int' - ``helper``'s relationship depth toward ``helped``; 0 with no active side (#5354).`
+- `bond_depths(helpers: 'Iterable[CharacterSheet | int]', helped: 'CharacterSheet | int', *, fuels_escalation_only: 'bool' = False, helped_face: 'Persona | None' = None) -> 'dict[int, int]' - Each helper's relationship depth toward ``helped``, by helper sheet pk (#5354).`
 - `clear_very_attracted(sheets) -> 'None' - Drop Very Attracted for the given characters -- the scene-end early clear (#1697).`
 - `companion_target_error(source: 'CharacterSheet', companion: 'Companion') -> 'str' - Why ``source`` may not hold a relationship toward ``companion``, else "" (#3575).`
 - `credit_scene_depth(scene: 'Scene') -> 'int' - First scene together in a game week credits each side ``scene_base_gain`` (#3957).`
@@ -9789,17 +9791,18 @@
 - `end_label(*, label: 'RelationshipLabel') -> 'RelationshipLabel'`
 - `get_bond_combat_config() -> 'BondCombatConfig' - Get-or-create the BondCombatConfig singleton (pk=1).`
 - `get_growth_config() -> 'RelationshipGrowthConfig'`
-- `get_or_create_side(*, source: 'CharacterSheet', target: 'CharacterSheet | None' = None, target_companion: 'Companion | None' = None) -> 'CharacterRelationship' - One character's side of a tie, created on first touch (#3957).`
+- `get_or_create_side(*, source: 'Persona', target: 'Persona | None' = None, target_companion: 'Companion | None' = None) -> 'CharacterRelationship' - The side the face ``source`` holds toward ``target``, created on first touch (#3957).`
 - `is_mutual(side: 'CharacterRelationship', type: 'RelationshipType', *, public_only: 'bool' = False) -> 'bool' - Both sides hold counterpart labels at Clandestine or Public (#3957).`
-- `known_label_q(source_id: 'int | OuterRef', target_ref: 'int | OuterRef | F | None' = None, type_ref=None, *, awareness=(LabelAwareness.CLANDESTINE, LabelAwareness.PUBLIC)) -> 'Q' - Labels the OTHER side may see, declared under a still-open tenure.`
+- `known_label_q(type_ref=None, *, awareness=(LabelAwareness.CLANDESTINE, LabelAwareness.PUBLIC)) -> 'Q' - Labels the OTHER side may see, declared under a still-open tenure, on an active side.`
 - `mirror_npc_regard_event(event: 'NpcRegardEvent') -> 'CharacterRelationship | None' - Mirror one NpcRegardEvent onto the PC's gauges toward the NPC (#2039, #3957).`
 - `move_gauges(*, side: 'CharacterRelationship', amount: 'int') -> 'None' - Positive adds Affection, negative adds Conflict; both floors are zero.`
-- `mutual_hostile(a_sheet: 'CharacterSheet', b_sheet: 'CharacterSheet') -> 'bool' - The one predicate consent's RIVALS mode and the journals' Retort gate read.`
-- `mutual_hostile_expression(viewer_sheet_id: 'int', other_ref: 'str' = 'author_id') - ``mutual_hostile`` as an annotatable expression against ``OuterRef(other_ref)``.`
+- `mutual_hostile(a_sheet: 'CharacterSheet', b_sheet: 'CharacterSheet', *, a_face: 'Persona | None' = None, b_face: 'Persona | None' = None) -> 'bool' - The one predicate consent's RIVALS mode and the journals' Retort gate read.`
+- `mutual_hostile_expression(viewer_sheet: 'CharacterSheet', other_ref: 'str' = 'author_id') - ``mutual_hostile`` between two characters' own faces, annotatable on ``other_ref``.`
 - `process_weekly_relationship_allocations() -> 'int' - The weekly turn: every allocation the pool can pay becomes depth (#3957).`
-- `register_grievance(*, source: 'CharacterSheet', target: 'CharacterSheet', option: 'GrievanceOption | None' = None, custom_points: 'int | None' = None) -> 'CharacterRelationship' - A wronged character's one-sided grievance: Conflict added on their side (#1429, #3957).`
+- `register_grievance(*, source: 'Persona', target: 'Persona', option: 'GrievanceOption | None' = None, custom_points: 'int | None' = None) -> 'CharacterRelationship' - A wronged character's one-sided grievance: Conflict added on their side (#1429, #3957).`
 - `relationship_gain_for(sheet: 'CharacterSheet', amount: 'int') -> 'int' - A positive affection ``amount`` after ``sheet``'s relationship-gain lever (#4394).`
-- `relationship_gated_contributions(*, perceiver: 'CharacterSheet', perceived: 'CharacterSheet') -> 'list[ModifierContribution]' - Modifier contributions the perceiver's regard for the perceived injects into a check (#1696).`
+- `relationship_gated_contributions(*, perceiver: 'CharacterSheet', perceived: 'CharacterSheet', perceiver_face: 'Persona | None' = None, perceived_face: 'Persona | None' = None) -> 'list[ModifierContribution]' - Modifier contributions the perceiver's regard for the perceived injects into a check (#1696).`
+- `release_face(persona: 'Persona') -> 'None' - Take ``persona`` off every tie that names it, keeping the name it had (#5403).`
 - `set_allocation(*, side: 'CharacterRelationship', ap_amount: 'int') -> 'RelationshipAllocation' - Set this week's standing AP on one side, against the whole weekly budget (#3957).`
 - `set_summary(*, side: 'CharacterRelationship', summary: 'str') -> 'CharacterRelationship'`
 - `shift_label(*, label: 'RelationshipLabel', new_type: 'RelationshipType', note: 'str' = '') -> 'RelationshipLabel' - Change one label into another: the old row ends, the new one remembers it.`
@@ -10456,6 +10459,8 @@
   - check_proposals <- player_submissions.CheckProposal
   - projects_owned <- projects.Project
   - project_contributions <- projects.Contribution
+  - relationships_held <- relationships.CharacterRelationship
+  - relationships_about <- relationships.CharacterRelationship
   - discoveries_as_subject <- scenes.PersonaDiscovery
   - discoveries_as_linked <- scenes.PersonaDiscovery
   - blocks_from <- scenes.Block
@@ -10743,6 +10748,7 @@
 - `clear_unseen_observer(scene: 'Scene', observer: 'CharacterSheet') -> 'None' - Clear observer's unseen-observation grant on scene; broadcast if it changed`
 - `create_mask(sheet: 'CharacterSheet', *, name: 'str', disguise_form: 'CharacterForm | None' = None, disguise_kind: 'str | None' = None) -> 'Persona' - Create a TEMPORARY anonymous **mask** — the "put on a mask" path (#1127).`
 - `create_persona(sheet: 'CharacterSheet', *, name: 'str', persona_type: 'str', is_fake_name: 'bool' = False, bypass_cap: 'bool' = False) -> 'Persona' - Create a new ESTABLISHED or TEMPORARY persona for a character (#1127).`
+- `faces_known_as(viewer_sheet: 'CharacterSheet | None', persona: 'Persona') -> 'set[int]' - ``persona``'s id and the id of every face the viewer has linked to it (#5403).`
 - `has_unseen_observers(scene: 'Scene') -> 'bool' - Whether any unseen-observation grant is currently active on scene (#1225).`
 - `invalidate_active_scene_cache(location: 'ObjectDB') -> 'None' - Clear the cached active scene for a location.`
 - `is_scene_gm_or_staff(account: 'AccountDB | None', scene: 'Scene | None') -> 'bool' - Whether ``account`` is staff or the GM of ``scene`` (#5327).`
@@ -10992,7 +10998,7 @@
 - `cumulative_dp_for_level(value: 'int') -> 'int' - Total development points needed to reach ``value`` from the base level of 10.`
 - `develop_specialization(sheet: 'CharacterSheet', specialization: 'Specialization', dev_points: 'int', *, description: 'str', source: 'str' = DevelopmentSource.TRAINING) -> 'str | None' - Develop a specialization and record the audit transaction: the public door (#5381).`
 - `dp_cost_for_step(value: 'int') -> 'int' - Development points the step from ``value`` to ``value + 1`` costs (minimum 1).`
-- `get_relationship_tier(character_a: 'CharacterSheet | ObjectDB', character_b: 'CharacterSheet | ObjectDB') -> 'int' - The lower claimed tier of a mutual Mentor/Student tie, else 0 (#3957).`
+- `get_relationship_tier(character_a: 'CharacterSheet | ObjectDB', character_b: 'CharacterSheet | ObjectDB', *, face_b: 'Persona | None' = None) -> 'int' - The lower claimed tier of a mutual Mentor/Student tie, else 0 (#3957).`
 - `get_specialization_value(character: 'ObjectDB', specialization: 'Specialization') -> 'int' - A character's raw value for a specialization, 0 if unowned (#1688).`
 - `has_specialization(character: 'ObjectDB', specialization: 'Specialization', *, minimum_value: 'int' = 10) -> 'bool' - Whether a character owns a specialization at ``minimum_value`` or better (#1688).`
 - `is_skill_at_xp_boundary(value: 'int') -> 'bool' - Public wrapper for :func:`_is_at_xp_boundary` (#2115).`

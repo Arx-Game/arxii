@@ -977,8 +977,9 @@ admin all converge on the same service layer.
   VITAL_BONUS(DEATH_SAVE). Tier 2: RESISTANCE (all damage types). Tier 3:
   VITAL_BONUS(KNOCKOUT_RESIST). `apply_target_modulation` now handles
   `RELATIONSHIP_CAPSTONE` in addition to `RELATIONSHIP_TRACK` —
-  `relationship_bond_modulation` generalized via `_thread_relationship_target`
-  to resolve the threaded person from either FK.
+  `relationship_bond_modulation` generalized via `_thread_relationship_side`
+  to resolve the tie from either FK. A relationship thread applies only toward the face its
+  tie names (`world.relationships.faces.side_holds_for`, #5403, ADR-5403-D).
 - `RelationshipBondPullTuning` - Singleton (pk=1, `get_relationship_bond_pull_tuning()`)
   tuning surface for `relationship_bond_modulation` (`world/magic/services/
   pull_modulation_relationship.py`, #1849, ADR-0092), the RELATIONSHIP_TRACK sibling of
@@ -1811,7 +1812,9 @@ either is absent.
   resonance, #5347), unlock gate (Sinner must have a RELATIONSHIP_TRACK
   ThreadWeavingUnlock), idempotency check, the Sinner's Thread (RELATIONSHIP_CAPSTONE), the Sineater's
   thread, and the `SoulTetherActive` ConditionInstance and trigger rows on the Sinner. Returns the
-  Sinner's-side capstone.
+  Sinner's-side capstone. Refused first, with the general formation message, unless each knows
+  who the other's worn face is; the bond's sides are between primary personas and hold whatever
+  either wears (#5403).
 - `dissolve_soul_tether(relationship, initiator_sheet)` - Tears the bond: retires tether Threads, removes
   the ConditionInstance and triggers when it was the Sinner's last tether, emits `SOUL_TETHER_DISSOLVED`.
 - `ensure_sineater_thread`, `default_sineater_resonance`, `sineater_thread_resonance`,

@@ -352,7 +352,7 @@ never reads a price, a fee or a material cost**, so a bought item with no histor
 | Signal | Points | Source |
 |---|---|---|
 | Carried | 1 at `sacrifice_min_carried_days`, +1 per `sacrifice_carried_days_per_point` after, at most `sacrifice_carried_max_points`; counts only with another signal | `held_since` |
-| Gift | 1 + the holder's claimed tier toward the giver | `holding_event` of type GIVEN |
+| Gift | 1 + the holder's claimed tier toward the face that gave it (#5403) | `holding_event` of type GIVEN |
 | Heirloom | 1 per INHERITED event, at most 3 | ownership history |
 | Own work | 1 | holder is `crafter_character_sheet` |
 | Made by a tie | `pair_tier` (holder, maker), at most `maker_tie_max_points`; the best maker, never the sum, never the holder | crafter, or the seller of a SERVICE `MarketSale` on the item |

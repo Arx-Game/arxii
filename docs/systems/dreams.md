@@ -46,6 +46,10 @@ Peril is an attack, so a causer's level sets it. The fatigue collapse passes no 
 `DreamwalkAction` (key `"dreamwalk"`) requires the character to be dreamside: Unconscious, or Sleeping while a condition opens the dream side for her (#5381). Gated by:
 - RELATIONSHIP_TRACK or RELATIONSHIP_CAPSTONE thread to the target
 - Soul Tether bond (`CharacterRelationship.is_soul_tether=True`)
+
+A thread reaches only the face its tie names (`world.relationships.faces.side_holds_for`), and
+the list of sleepers the walker can reach leaves out one showing a face whose character the
+walker does not know, unless the two are tethered (#5403).
 - Dreamers in the same room share a dreamspace automatically (no dreamwalk needed)
 
 `DreamwalkAction` anchors the walker via `start_dreamwalk(dreamer=sheet, host=target_sheet)` — a persisted `DreamwalkPresence` row (#3003; see ADR-0198), replacing the earlier process-local `actor.ndb.dreamwalk_destination` stash. That row does more than back the escape lever: for as long as it exists, every viewer-facing perception call (`look`, the web room-state push, the wake-danger gate) routes through `dreamspace_for()` and resolves to the host's dreamspace instead of the walker's own room, so the walker actually experiences the host's dream — shares the same co-dreamer list (`co_dreamers_for`), sees the same peril, and follows the host if the host's physical body moves while the walk is active.

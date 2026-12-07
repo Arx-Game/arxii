@@ -560,7 +560,8 @@ empowers a relationship-thread pull by the owner's own bond strength
 (`CharacterRelationship.pair_depth()`) to the thread's threaded person
 (`Thread.target_relationship.target`), when the live target IS
 that person or holds a hostile (`conflict > affection`) relationship toward them
-(they're "threatening" them). Deliberately **no** `Regard Polarity` gate — unlike
+(they're "threatening" them). The tie is with a face, so it triggers only while that face (or
+one the owner has discovered is the same person) is the one shown (#5403). Deliberately **no** `Regard Polarity` gate — unlike
 Court's NPC-preference sign-matching, this rewards any PC-to-PC relationship
 investment unconditionally (rival or lover alike). Magnitude is a staff-tunable
 saturating curve (`RelationshipBondPullTuning`), not a fixed ratio, since
@@ -570,14 +571,14 @@ _Avoid_: regard bonus, court modulation (different mechanic, different narrative
 purpose — see Court Regard Modulation above).
 
 **Relationship Trigger Check**:
-`_relationship_pull_would_trigger(x_sheet, y_sheet)`
+`_relationship_pull_would_trigger(x_sheet, side)`
 (`world/magic/services/pull_modulation_relationship.py`) — shared between
 `relationship_bond_modulation` and the picker's
 `_relationship_pull_would_have_effect`, so the trigger rule can't diverge between
 the two call sites (mirrors `_regard_polarity_matches`'s role for Court
-modulation). True when `x_sheet == y_sheet` (direct) or `x_sheet` holds an active,
-mutually-consented, net-negative `CharacterRelationship` toward `y_sheet`
-(indirect — "threatening"). (#1849.)
+modulation). True when `x_sheet` is the side's target and the side holds for the face it
+shows (direct), or `x_sheet` holds an active, net-negative side toward the face the owner's
+tie is about (indirect, "threatening"). (#1849, #5403.)
 
 **Bounded Percent Lane** (#2643, ADR-0158):
 A percent-buff/debuff mechanic whose SUMMED contribution is clamped to a flat cap

@@ -460,8 +460,9 @@ difficulty may fall below 0; a magical one is floored there. Failing both, `Iden
 identify.
 
 **Familiarity staging.** Two eases apply against the baseline: an active
-`CharacterRelationship` the viewer holds toward the sheet under the mask ("I know this
-person," a large flat ease), and the `fame_tier` of the target's TRUE persona (a
+`CharacterRelationship` any of the viewer's faces holds toward the wearer's TRUE face, or a
+face the viewer has linked to it ("I know this person," a large flat ease; a tie with the mask
+itself eases nothing, #5403), and the `fame_tier` of the target's TRUE persona (a
 famous face is recognized regardless of which persona is currently worn). **Both
 eases stack additively.** This combine rule is a **PLACEHOLDER**, not a spec mandate —
 an implementer choice pending playtest tuning. It is called out because it cuts

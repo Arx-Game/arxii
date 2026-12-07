@@ -339,8 +339,9 @@ They do not use the command system, dispatchers, or handlers.
   (`"advance_relationship_tier"`, a capstone journal entry + XP), `SetTieSummaryAction`
   (`"set_tie_summary"`). The three label-row actions (`Shift`/`End`/`AdvanceLabelAwareness`) take
   a `label` kwarg the caller already owns (`_LabelRowAction._own_label` refuses one that isn't
-  theirs); every other action takes `target_sheet` or `target_companion` (exactly one) and resolves
-  the side via `get_or_create_side`. Shared `BaseRelationshipAction` reuses
+  theirs); every other action takes `side` (one of the actor's own ties), `target_persona` (the
+  face meant, held from the face the actor wears, resolved via `get_or_create_side`) or
+  `target_companion`, because a tie is between faces (#5403). Shared `BaseRelationshipAction` reuses
   `HasCharacterSheetPrerequisite` from `actions.prerequisites`. Shared by telnet `CmdRelationship`
   (`relationship <subverb>`) and the web tie panel; no consent gate (ADR-0024). Plus
   `RelationshipBumpAction` (`"relationship_bump"`, #1699, unchanged) — the ambient +/-1 nudge;
