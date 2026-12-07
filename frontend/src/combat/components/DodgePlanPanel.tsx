@@ -167,8 +167,7 @@ function DodgeSection({
           <AlertDialogHeader>
             <AlertDialogTitle>Defend without magic in a deadly fight</AlertDialogTitle>
             <AlertDialogDescription>
-              Attacks that land on you can kill. Your magic won't help you defend until you turn it
-              on again.
+              Your magic won't help you defend until you turn it on again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -3266,7 +3266,7 @@ export function YourTurn({
         <div className="space-y-2" data-testid="clash-contributions-section">
           <p
             className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-            title="Add to an ongoing team Clash instead of acting alone this round." // TODO(5424-copy)
+            title="Add to an ongoing team Clash instead of acting alone this round."
           >
             Clash Contributions
           </p>

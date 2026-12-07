@@ -428,8 +428,7 @@ class DodgingAutomatically(_TheCellar):
         self.assertEqual({o["name"] for o in own["options"]}, {"Stage", "Floor", "Gallery"})
         self.assertEqual(
             own["cost_line"],
-            "Each defense casts Blink Step: 2 anima and a roll whose strength is the bonus. "
-            "Each defense after the first this round is harder and costs more anima.",
+            "Each defense casts Blink Step: 2 anima.",
         )
         self.assertEqual(
             own["techniques"],

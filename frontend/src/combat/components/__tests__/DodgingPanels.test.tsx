@@ -75,7 +75,7 @@ const PLAN: DodgePlan = {
     { id: 13, name: 'Stage' },
     { id: 14, name: 'Gallery' },
   ],
-  cost_line: 'Each defense costs 2 anima. Each defense after the first this round is harder.',
+  cost_line: 'Each defense costs 2 anima.',
   techniques: [],
   technique_id: null,
   into_soulfray: false,

@@ -969,7 +969,7 @@ def wire_covenant_level_bonus_catalog() -> CovenantLevelBonus:
 
     config, _ = CovenantLevelBonus.objects.get_or_create(
         modifier_target=target,
-        # TODO(5424-copy): placeholder size, staff tune the real one.
+        # A placeholder size; staff tune the real one.
         defaults={"bonus_per_level": 1, "size": ModifierSize.MODERATE},
     )
     return config
