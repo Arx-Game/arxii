@@ -5935,39 +5935,62 @@ def get_treatment_candidates(
 
     candidates: list[dict[str, Any]] = []
     for treatment in TreatmentTemplate.objects.all():
-        bond_thread = context.bond_thread if treatment.requires_bond else None
         if treatment_mends_wounds(treatment) and wounds:
-            for wound in wounds:
-                effect = treatment_effect_for_wound(treatment, wound)
-                if _treatment_pair_refusal(context, treatment, effect, wound):
-                    continue
-                candidates.append(
-                    {
-                        "treatment": treatment,
-                        "target_effect": effect,
-                        "target_effect_type": TARGET_EFFECT_WOUND,
-                        "wound": wound,
-                        "bond_thread": bond_thread,
-                    }
-                )
-            continue
-        for effect in effects:
-            if _treatment_pair_refusal(context, treatment, effect):
-                continue
-            candidates.append(
-                {
-                    "treatment": treatment,
-                    "target_effect": effect,
-                    "target_effect_type": (
-                        TARGET_EFFECT_CONDITION
-                        if isinstance(effect, ConditionInstance)
-                        else TARGET_EFFECT_ALTERATION
-                    ),
-                    "wound": None,
-                    "bond_thread": bond_thread,
-                }
-            )
+            candidates.extend(_wound_treatment_offers(context, treatment, wounds))
+        else:
+            candidates.extend(_effect_treatment_offers(context, treatment, effects))
     return candidates
+
+
+def _wound_treatment_offers(
+    context: TreatmentContext,
+    treatment: TreatmentTemplate,
+    wounds: "list[Wound]",
+) -> list[dict[str, Any]]:
+    """One offer of a mending treatment per open wound the gates allow (#5436)."""
+    bond_thread = context.bond_thread if treatment.requires_bond else None
+    offers: list[dict[str, Any]] = []
+    for wound in wounds:
+        effect = treatment_effect_for_wound(treatment, wound)
+        if _treatment_pair_refusal(context, treatment, effect, wound):
+            continue
+        offers.append(
+            {
+                "treatment": treatment,
+                "target_effect": effect,
+                "target_effect_type": TARGET_EFFECT_WOUND,
+                "wound": wound,
+                "bond_thread": bond_thread,
+            }
+        )
+    return offers
+
+
+def _effect_treatment_offers(
+    context: TreatmentContext,
+    treatment: TreatmentTemplate,
+    effects: "list[ConditionInstance | PendingAlteration]",
+) -> list[dict[str, Any]]:
+    """One offer of a treatment per open condition or pending alteration the gates allow."""
+    bond_thread = context.bond_thread if treatment.requires_bond else None
+    offers: list[dict[str, Any]] = []
+    for effect in effects:
+        if _treatment_pair_refusal(context, treatment, effect):
+            continue
+        offers.append(
+            {
+                "treatment": treatment,
+                "target_effect": effect,
+                "target_effect_type": (
+                    TARGET_EFFECT_CONDITION
+                    if isinstance(effect, ConditionInstance)
+                    else TARGET_EFFECT_ALTERATION
+                ),
+                "wound": None,
+                "bond_thread": bond_thread,
+            }
+        )
+    return offers
 
 
 def _treatment_gate_type_match(
