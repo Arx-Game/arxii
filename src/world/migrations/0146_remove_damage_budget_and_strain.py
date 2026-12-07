@@ -4,7 +4,7 @@
 strain tuning columns (#5424, ADR-5424-B), and constrain ``ItemTemplate.item_level`` to weapon
 and armor archetypes. Schema only; the default sizes are set in the data migration before it
 and the placeholder level rows in the data migration after it. The constraint is added here
-and not beside the column in 0114 because a constraint on a column added in the same migration
+and not beside the column in 0141 because a constraint on a column added in the same migration
 is refused by ``lint_migration_constraint_on_new_column``; no row holds an ``item_level`` yet,
 so the check passes on every existing row.
 
