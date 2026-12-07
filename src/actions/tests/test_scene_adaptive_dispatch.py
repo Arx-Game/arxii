@@ -20,6 +20,7 @@ from actions.types import ActionRef, DispatchResult
 from world.character_sheets.factories import CharacterSheetFactory
 from world.scenes.constants import RoundStatus, SceneRoundMode, SceneRoundParticipantStatus
 from world.scenes.factories import SceneRoundFactory, SceneRoundParticipantFactory
+from world.scenes.services import create_mask, set_active_persona
 
 
 def _make_character_with_sheet():
@@ -181,6 +182,43 @@ class SceneAdaptiveDispatchStrictDeferTest(django.test.TestCase):
         self.assertEqual(result.backend, ActionBackend.SCENE_ADAPTIVE)
         ctx.record_declaration.assert_called_once_with(sheet, player_action, decl_kwargs)
         action_mock.run.assert_not_called()
+
+
+class SceneAdaptiveOldFaceTest(django.test.TestCase):
+    """A round declaration skips ``run()``, so the dispatch itself refuses a face not worn."""
+
+    def setUp(self):
+        import commands.pending_actions as pa
+
+        pa._LAST_ACTED.clear()
+
+    @django.test.tag("regression")
+    def test_a_declaration_aimed_at_a_face_not_worn_is_refused(self):
+        """Regression for #5403."""
+        from actions.base import Action
+        from actions.constants import CANNOT_SEE_THEM_MESSAGE
+        from actions.player_interface import dispatch_player_action
+
+        actor = CharacterSheetFactory().character
+        mask = create_mask(CharacterSheetFactory(), name="Grey Fox")
+        set_active_persona(mask.character_sheet, mask.character_sheet.primary_persona)
+        ctx = MagicMock()
+        ctx.is_declaration_open = True
+        action_mock = MagicMock()
+        action_mock.persona_target_kwargs = Action.persona_target_kwargs
+        action_mock.round_declaration.return_value = (MagicMock(), {})
+
+        with (
+            patch("actions.player_interface.get_action", return_value=action_mock),
+            patch("actions.player_interface.get_active_round_context", return_value=ctx),
+        ):
+            result = dispatch_player_action(
+                actor, _make_scene_adaptive_ref(), {"target_persona_id": mask.pk}
+            )
+
+        self.assertFalse(result.deferred)
+        self.assertEqual(result.detail.message, CANNOT_SEE_THEM_MESSAGE)
+        ctx.record_declaration.assert_not_called()
 
 
 class SceneAdaptiveAntiSpamDispatchTest(django.test.TestCase):
