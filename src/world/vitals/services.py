@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.models.consequence_pools import ConsequencePool
+    from actions.round_context import RoundContext
     from world.battles.models import Battle
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType as CheckTypeHint, ConsequenceEffect
@@ -2371,7 +2372,6 @@ def _apply_round_tick_damage(
         return
     from world.combat.constants import OpponentStatus  # noqa: PLC0415
     from world.combat.models import CombatOpponent  # noqa: PLC0415
-    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
 
     opponent = CombatOpponent.objects.filter(
         objectdb_id=target.pk, status=OpponentStatus.ACTIVE
@@ -2385,54 +2385,73 @@ def _apply_round_tick_damage(
     except (AttributeError, ObjectDoesNotExist):
         return
     from actions.round_context import get_active_round_context  # noqa: PLC0415
-    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
-    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
-    from world.magic.services import (  # noqa: PLC0415
-        apply_damage_reduction_from_threads,
-        coherence_cache_scope,
-    )
 
     round_ctx = get_active_round_context(sheet)
 
     for damage_type, amount in result.damage_dealt:
         if amount <= 0:
             continue
-        # Succor cover (#1744) — an ally's active shelter this round. Applied first,
-        # mirroring how INTERPOSE mitigates pre_payload.amount before any further
-        # reduction in the combat-attack path.
-        covered_amount = amount
-        if round_ctx is not None:
-            multiplier = round_ctx.get_cover_for(sheet, damage_type, amount)
-            covered_amount = int(amount * multiplier)
-            if covered_amount <= 0:
-                continue
-        # coherence_cache_scope memoizes motif_coherence_bonus per (sheet, resonance)
-        # so DR + the three save baselines share one wardrobe walk (#1267).
-        with coherence_cache_scope():
-            effective = (
-                apply_damage_reduction_from_threads(target, covered_amount)
-                if hasattr(target, "threads")
-                else covered_amount
-            )
-            if effective <= 0:
-                continue
-            # The tick is a flat amount (#5424): its level is read back from the damage ranges
-            # and the target's toughness mitigates it, as it does any hit. The target's
-            # damage-type resistance (condition and gift-thread) counts in that toughness.
-            fight = round_ctx.participant if isinstance(round_ctx, CombatRoundContext) else None
-            effective = mitigate_flat_damage(
-                effective,
-                sheet,
-                damage_type=resolved_damage_type(damage_type),
-                encounter=fight.encounter if fight is not None else None,
-            )
-            vitals.health -= effective
-            vitals.save(update_fields=["health"])
-            process_damage_consequences(
-                character_sheet=target.sheet_data,
-                damage_dealt=effective,
-                damage_type=damage_type,
-            )
+        _apply_tick_entry_to_sheet(target, sheet, vitals, round_ctx, damage_type, amount)
+
+
+def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it reads
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM
+    sheet: CharacterSheet,
+    vitals: CharacterVitals,
+    round_ctx: RoundContext | None,
+    damage_type: DamageType,
+    amount: int,
+) -> None:
+    """Apply one (damage type, amount) entry of a round tick to a character with vitals.
+
+    The entry is cut by the target's Succor cover (#1744), then by thread damage reduction
+    and toughness, before it lowers health and runs the survivability pipeline. An entry
+    reduced to nothing by cover or reduction does nothing.
+    """
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+    from world.magic.services import (  # noqa: PLC0415
+        apply_damage_reduction_from_threads,
+        coherence_cache_scope,
+    )
+
+    # Succor cover (#1744) — an ally's active shelter this round. Applied first,
+    # mirroring how INTERPOSE mitigates pre_payload.amount before any further
+    # reduction in the combat-attack path.
+    covered_amount = amount
+    if round_ctx is not None:
+        multiplier = round_ctx.get_cover_for(sheet, damage_type, amount)
+        covered_amount = int(amount * multiplier)
+        if covered_amount <= 0:
+            return
+    # coherence_cache_scope memoizes motif_coherence_bonus per (sheet, resonance)
+    # so DR + the three save baselines share one wardrobe walk (#1267).
+    with coherence_cache_scope():
+        effective = (
+            apply_damage_reduction_from_threads(target, covered_amount)
+            if hasattr(target, "threads")
+            else covered_amount
+        )
+        if effective <= 0:
+            return
+        # The tick is a flat amount (#5424): its level is read back from the damage ranges
+        # and the target's toughness mitigates it, as it does any hit. The target's
+        # damage-type resistance (condition and gift-thread) counts in that toughness.
+        fight = round_ctx.participant if isinstance(round_ctx, CombatRoundContext) else None
+        effective = mitigate_flat_damage(
+            effective,
+            sheet,
+            damage_type=resolved_damage_type(damage_type),
+            encounter=fight.encounter if fight is not None else None,
+        )
+        vitals.health -= effective
+        vitals.save(update_fields=["health"])
+        process_damage_consequences(
+            character_sheet=target.sheet_data,
+            damage_dealt=effective,
+            damage_type=damage_type,
+        )
 
 
 def _apply_round_tick_damage_to_opponent(
