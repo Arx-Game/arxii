@@ -7,6 +7,7 @@ resolved once with a perk held on the technique's thread and once without must d
 strictly more opponent damage when the perk is held.
 """
 
+import random
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
@@ -70,6 +71,12 @@ class PerkCombatDamageE2ETests(TestCase):
             ThreadPerkHoldingFactory(thread=thread, perk=perk)
             sheet.character.threads.invalidate()
 
+        # The impact and damage reads are random under the level model (#5424), so both
+        # casts start from the same draws: the technique's own part then lands the same
+        # both times, and the perk's part adds at least 1 on top.
+        saved_state = random.getstate()
+        random.seed(1728)
+        self.addCleanup(random.setstate, saved_state)
         with patch("world.combat.services.perform_check") as mock_perform:
             mock_perform.return_value = MagicMock(success_level=2, outcome=None)
             result = resolve_combat_technique(
