@@ -98,7 +98,7 @@ def fact_visible(fact: object, viewer: object) -> bool:
     """
     if viewer is OMNISCIENT:
         return True
-    if isinstance(fact, Union) and not union_faces_known(
+    if isinstance(fact, Union) and not _union_read_by(
         fact, None if viewer is None else viewer.character_sheet
     ):
         return False
@@ -107,25 +107,60 @@ def fact_visible(fact: object, viewer: object) -> bool:
     return _viewer_knows(fact.secret, viewer)
 
 
+def _face_linked(face: Persona, viewer_sheet: CharacterSheet) -> bool:
+    """Whether the viewer knows who wears ``face``: their own, or one they have found out."""
+    from world.scenes.services import same_face_for  # noqa: PLC0415
+
+    if face.character_sheet_id == viewer_sheet.pk:
+        return True
+    return same_face_for(viewer_sheet, face, face.character_sheet.primary_persona)
+
+
 def union_faces_known(union: Union, viewer_sheet: CharacterSheet | None) -> bool:
-    """Whether ``viewer_sheet`` may read a union made under faces (#5403).
+    """Whether ``viewer_sheet`` knows who is behind every face of a union (#5403).
 
-    One of the two may, and so may someone who knows every face that married. Anyone else
-    reads no marriage on either character: the rite's own record names the faces.
+    What a surface that names the two characters or their houses asks. A spouse who has
+    not found out who wears the other face is answered no, the same as a stranger.
     """
-    from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
-
     if not union.made_under_faces:
         return True
     if viewer_sheet is None:
         return False
     faces = [row.persona for row in union.cached_faces]
-    if any(face is not None and face.character_sheet_id == viewer_sheet.pk for face in faces):
-        return True
     return bool(faces) and all(
-        face is not None and identity_revealed_to_viewer(face, viewer_sheet=viewer_sheet)
-        for face in faces
+        face is not None and _face_linked(face, viewer_sheet) for face in faces
     )
+
+
+def _union_read_by(union: Union, viewer_sheet: CharacterSheet | None) -> bool:
+    """Whether the union is read at all: by the two, or by someone who knows every face.
+
+    A removed face leaves it unread, since nothing says which spouse it stood for.
+    """
+    if union_faces_known(union, viewer_sheet):
+        return True
+    if viewer_sheet is None:
+        return False
+    faces = [row.persona for row in union.cached_faces]
+    if any(face is None for face in faces):
+        return False
+    return any(face.character_sheet_id == viewer_sheet.pk for face in faces)
+
+
+def faces_standing_in(union: Union, viewer: object) -> dict[int, UnionFace]:
+    """``{sheet pk: face row}`` for each spouse ``viewer`` reads only as the face (#5403).
+
+    Nothing about the character behind such a face is read through this union: not their
+    name, node, sheet or marital status. Empty for staff and for a union under no face.
+    """
+    if viewer is OMNISCIENT or viewer is None or not union.made_under_faces:
+        return {}
+    viewer_sheet = viewer.character_sheet
+    return {
+        row.persona.character_sheet_id: row
+        for row in union.cached_faces
+        if row.persona is not None and not _face_linked(row.persona, viewer_sheet)
+    }
 
 
 @transaction.atomic
@@ -732,7 +767,11 @@ def _record_spouses(record: KinRecord, frontier: set[int]) -> set[int]:
     open_unions = Union.objects.filter(pk__in=union_ids, ended_at__isnull=True).select_related(
         "kind", "secret"
     )
-    visible = {union.pk for union in open_unions if fact_visible(union, record.viewer)}
+    visible = {
+        union.pk: faces_standing_in(union, record.viewer)
+        for union in open_unions
+        if fact_visible(union, record.viewer)
+    }
     members: dict[int, list[int]] = defaultdict(list)
     for union_id, kinsperson_id in membership.filter(union_id__in=visible).values_list(
         "union_id", "kinsperson_id"
@@ -743,10 +782,10 @@ def _record_spouses(record: KinRecord, frontier: set[int]) -> set[int]:
     for pk in frontier:
         record.spouses[pk] = [
             record.people[partner]
-            for ids in members.values()
-            if pk in ids
+            for union_id, ids in members.items()
+            if pk in ids and record.people[pk].sheet_id not in visible[union_id]
             for partner in ids
-            if partner != pk
+            if partner != pk and record.people[partner].sheet_id not in visible[union_id]
         ]
     return partner_ids
 
@@ -813,9 +852,16 @@ def viewer_sees_deceased(person: Kinsperson, viewer: object) -> bool:
 
 
 def unions_of(person: Kinsperson, viewer: object) -> list[Union]:
-    """Visible unions ``person`` belongs to."""
+    """Visible unions ``person`` belongs to.
+
+    A union ``viewer`` knows ``person`` in only as a face is not one of theirs (#5403).
+    """
     unions = person.unions.select_related("kind", "secret")
-    return [u for u in unions if fact_visible(u, viewer)]
+    return [
+        u
+        for u in unions
+        if fact_visible(u, viewer) and person.sheet_id not in faces_standing_in(u, viewer)
+    ]
 
 
 def spouses_of(
@@ -827,8 +873,25 @@ def spouses_of(
     partners: list[Kinsperson] = []
     for union in unions_of(person, viewer):
         if union.ended_at is None:
-            partners.extend(m for m in union.members.all() if m.pk != person.pk)
+            standing = faces_standing_in(union, viewer)
+            partners.extend(
+                m for m in union.members.all() if m.pk != person.pk and m.sheet_id not in standing
+            )
     return partners
+
+
+def spouse_faces_of(person: Kinsperson, viewer: object) -> list[str]:
+    """The face names of partners ``viewer`` reads only as a face (active unions, #5403).
+
+    ``spouses_of`` leaves these out; a surface that lists spouses prints both.
+    """
+    return [
+        row.face_name
+        for union in unions_of(person, viewer)
+        if union.ended_at is None
+        for sheet_id, row in faces_standing_in(union, viewer).items()
+        if sheet_id != person.sheet_id
+    ]
 
 
 def marital_status_of(person: Kinsperson | None, viewer: object) -> MaritalStatus:
@@ -850,7 +913,11 @@ def marital_status_of(person: Kinsperson | None, viewer: object) -> MaritalStatu
             status = max(status, MaritalStatus.DIVORCED, key=_MARITAL_PRECEDENCE.index)
             continue
         partners = [m for m in union.members.all() if m.pk != person.pk]
-        if partners and all(viewer_sees_deceased(p, viewer) for p in partners):
+        # A partner known only as a face reads as living: a death is the character's (#5403).
+        standing = faces_standing_in(union, viewer)
+        if partners and all(
+            p.sheet_id not in standing and viewer_sees_deceased(p, viewer) for p in partners
+        ):
             status = max(status, MaritalStatus.WIDOWED, key=_MARITAL_PRECEDENCE.index)
         else:
             return MaritalStatus.MARRIED
@@ -1254,6 +1321,35 @@ def _node_dict(
     return node
 
 
+def _face_node_id(face: UnionFace) -> int:
+    """A node id for a face: negative, so it is no Kinsperson pk and points at nobody."""
+    return -face.pk
+
+
+def _face_node_dict(face: UnionFace) -> dict:
+    """A spouse known only as the face that married (#5403): the name and nothing else.
+
+    Same keys as ``_node_dict``. Everything that belongs to the character is blank.
+    """
+    return {
+        "id": _face_node_id(face),
+        "name": face.face_name,
+        "tier": DefinitionTier.NAME_ONLY,
+        "family_id": None,
+        "is_deceased": False,
+        "is_missing": False,
+        "obituary": "",
+        "is_appable": False,
+        "sheet_id": None,
+        "roster_entry_id": None,
+        "full_name": face.face_name,
+        "short_name": face.face_name,
+        "gender": "",
+        "age": None,
+        "description": "",
+    }
+
+
 def _edge_dict(edge: ParentageEdge) -> dict:
     """One parentage edge as a payload dict — the single edge-shape definition.
 
@@ -1299,18 +1395,24 @@ def _populate_edges_and_unions(
             continue
         payload.parentage.append(_edge_dict(edge))
 
-    for union, members in _visible_unions_among(people, viewer):
+    for union, members, faces in _visible_unions_among(people, viewer):
         member_pks = [m.pk for m in members if m.pk in people]
+        member_pks.extend(_face_node_id(face) for face in faces)
         min_rendered = 2
         if len(member_pks) < min_rendered:
             continue
+        payload.nodes.extend(_face_node_dict(face) for face in faces)
         payload.unions.append(_union_dict(union, member_pks))
 
 
 def _visible_unions_among(
     ids: Iterable[int], viewer: object
-) -> list[tuple[Union, list[Kinsperson]]]:
+) -> list[tuple[Union, list[Kinsperson], list[UnionFace]]]:
     """Visible unions with at least one member in ``ids``, each with its members.
+
+    The members are those shown as themselves; the faces are the spouses ``viewer`` reads
+    only as a face (#5403). Such a union is listed only where a member shown as themself
+    is in ``ids``, so it never hangs from the character behind the face.
 
     The per-person ``unions_of`` is right for a relationship walk; a tree
     builder asking it once per node paid two queries per node (#4209). Three
@@ -1334,7 +1436,17 @@ def _visible_unions_among(
     for union_id, kin_id in rows:
         kin_ids_by_union[union_id].append(kin_id)
     people = _people_by_id({k for ks in kin_ids_by_union.values() for k in ks})
-    return [(u, [people[k] for k in kin_ids_by_union.get(u.pk, [])]) for u in unions]
+    wanted = set(ids)
+    listed = []
+    for union in unions:
+        standing = faces_standing_in(union, viewer)
+        members = [people[k] for k in kin_ids_by_union.get(union.pk, [])]
+        shown = [m for m in members if m.sheet_id not in standing]
+        if standing and not any(m.pk in wanted for m in shown):
+            continue
+        faces = [standing[m.sheet_id] for m in members if m.sheet_id in standing]
+        listed.append((union, shown, faces))
+    return listed
 
 
 def _fill_payload(
@@ -1382,7 +1494,7 @@ def family_tree_for(family: Family, viewer: object) -> FamilyTreePayload:
     people = {p.pk: p for p in Kinsperson.objects.filter(pk__in=member_ids)}
     # Union partners of members (``spouses_of`` for the whole set in one
     # query): active unions only, every member of each.
-    for union, members in _visible_unions_among(member_ids, viewer):
+    for union, members, _faces in _visible_unions_among(member_ids, viewer):
         if union.ended_at is None:
             for partner in members:
                 people.setdefault(partner.pk, partner)

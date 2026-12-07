@@ -632,6 +632,7 @@ def _render_family_section(command: object) -> list[str]:
         incarnation_chain_of,
         parents_of,
         siblings_of,
+        spouse_faces_of,
         spouses_of,
         step_parents_of,
     )
@@ -659,7 +660,9 @@ def _render_family_section(command: object) -> list[str]:
             lines.append(f"  {label.replace('-', ' ').title()}: {people[pk].display_name}")
     from world.roster.constants import ParentageKind  # noqa: PLC0415
 
-    lines.extend(f"  Spouse: {s.display_name}" for s in spouses_of(node, viewer))
+    spouses = [s.display_name for s in spouses_of(node, viewer)]
+    spouses.extend(spouse_faces_of(node, viewer))
+    lines.extend(f"  Spouse: {name}" for name in spouses)
     lines.extend(f"  Step-parent: {s.display_name}" for s in step_parents_of(node, viewer))
     foster_kind = ParentageKind.FOSTER
     lines.extend(

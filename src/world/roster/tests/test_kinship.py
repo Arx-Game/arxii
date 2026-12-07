@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -24,6 +24,9 @@ from world.roster.factories import (
 from world.roster.models import Kinsperson, RosterEntry
 from world.roster.services import kinship
 from world.roster.services.kinship import OMNISCIENT
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
+from world.scenes.services import record_persona_discovery
 
 
 def _person(name: str, **kwargs) -> Kinsperson:
@@ -803,3 +806,65 @@ class UnionEdgeWedlockTests(TestCase):
         # the per-person walk sees both partners too
         assert {p.pk for p in kinship.spouses_of(member, OMNISCIENT)} == {spouse.pk, lover.pk}
         assert kinship.binding_marriage_of(member).kind.name == "Marriage"
+
+
+@tag("regression")
+class UnionUnderAFaceTests(TestCase):
+    """A spouse who married a mask reads the mask until they find out who wears it."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.wearer, cls.wearer_entry, cls.wearer_sheet = _pc_with_entry("Birch")
+        cls.partner, cls.partner_entry, cls.partner_sheet = _pc_with_entry("Cade")
+        cls.mask = PersonaFactory(
+            character_sheet=cls.wearer_sheet,
+            name="Stag Mask",
+            is_fake_name=True,
+            persona_type=PersonaType.TEMPORARY,
+        )
+        union = kinship.record_union(kind=UnionKindFactory(), members=[cls.wearer, cls.partner])
+        kinship.record_union_faces(
+            union, [cls.mask, cls.partner_sheet.primary_persona], new_union=True
+        )
+
+    def _names(self, subject_sheet, viewer) -> tuple[set[str], set[int | None], list[dict]]:
+        payload = kinship.kin_tree_for_sheet(subject_sheet, viewer)
+        names = {node[key] for node in payload.nodes for key in ("name", "full_name")}
+        return names, {node["sheet_id"] for node in payload.nodes}, payload.unions
+
+    def test_the_partners_tree_names_the_face(self) -> None:
+        """Regression for #5403."""
+        names, sheet_ids, unions = self._names(self.partner_sheet, self.partner_entry)
+        assert "Stag Mask" in names
+        assert "Birch" not in names
+        assert self.wearer_sheet.pk not in sheet_ids
+        assert len(unions) == 1
+        assert self.wearer.pk not in unions[0]["member_ids"]
+        assert kinship.spouses_of(self.partner, self.partner_entry) == []
+        assert kinship.spouse_faces_of(self.partner, self.partner_entry) == ["Stag Mask"]
+        assert kinship.marital_status_of(self.partner, self.partner_entry) == MaritalStatus.MARRIED
+
+    def test_the_wearers_own_pages_show_the_partner_nothing(self) -> None:
+        """Regression for #5403."""
+        names, _sheet_ids, unions = self._names(self.wearer_sheet, self.partner_entry)
+        assert unions == []
+        assert "Cade" not in names
+        assert kinship.derive_relationship(self.partner, self.wearer, self.partner_entry) is None
+        assert kinship.marital_status_of(self.wearer, self.partner_entry) == MaritalStatus.SINGLE
+
+    def test_the_wearer_reads_the_marriage_as_it_is(self) -> None:
+        """Regression for #5403."""
+        names, _sheet_ids, unions = self._names(self.wearer_sheet, self.wearer_entry)
+        assert {"Birch", "Cade"} <= names
+        assert sorted(unions[0]["member_ids"]) == sorted([self.wearer.pk, self.partner.pk])
+
+    def test_a_partner_who_found_out_reads_the_person(self) -> None:
+        """Regression for #5403."""
+        record_persona_discovery(self.mask, self.wearer_sheet.primary_persona, self.partner_sheet)
+        names, sheet_ids, _unions = self._names(self.partner_sheet, self.partner_entry)
+        assert "Birch" in names
+        assert self.wearer_sheet.pk in sheet_ids
+        assert (
+            kinship.derive_relationship(self.partner, self.wearer, self.partner_entry)
+            == RelationshipType.SPOUSE
+        )
