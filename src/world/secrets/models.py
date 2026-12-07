@@ -72,13 +72,14 @@ class Secret(SharedMemoryModel):
     #: #5403: the face the secret is about, when it is not the subject's own. An accusation is
     #: aimed at a persona, so Bob's accusation of the Grey Fox names the Grey Fox everywhere a
     #: player reads it. Null means the subject's PRIMARY face (every secret not aimed at a face).
-    #: PROTECT: play never deletes a persona, and staff removal (``remove_persona``) refuses one
-    #: with history; falling back to the primary face would name the real person.
+    #: RESTRICT: play never deletes a persona, and staff removal (``remove_persona``) refuses one
+    #: with history; falling back to the primary face would name the real person. RESTRICT, not
+    #: PROTECT, so deleting the whole character still takes its secrets with it.
     subject_persona = models.ForeignKey(
         "arxii.Persona",
         null=True,
         blank=True,
-        on_delete=models.PROTECT,
+        on_delete=models.RESTRICT,
         related_name="secrets_as_subject",
         help_text="The face this secret is about (#5403); blank means the subject's own face.",
     )

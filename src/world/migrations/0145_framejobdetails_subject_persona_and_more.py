@@ -29,7 +29,7 @@ class Migration(migrations.Migration):
                 blank=True,
                 help_text="The face this secret is about (#5403); blank means the subject's own face.",
                 null=True,
-                on_delete=django.db.models.deletion.PROTECT,
+                on_delete=django.db.models.deletion.RESTRICT,
                 related_name="secrets_as_subject",
                 to="arxii.persona",
             ),
