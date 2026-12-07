@@ -3,7 +3,7 @@
 # State only (#5403): ConditionInstance.detected_by gets an explicit through model on the
 # table Django already made for it. The table name, the two columns, the unique pair and the
 # foreign-key indexes are the implicit table's own, so the database is not touched and
-# `sqlmigrate arxii 0146` emits no SQL. Django cannot add `through=` to an existing
+# `sqlmigrate arxii 0153` emits no SQL. Django cannot add `through=` to an existing
 # many-to-many with an AlterField, hence SeparateDatabaseAndState.
 
 from django.db import migrations, models
