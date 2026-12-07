@@ -891,6 +891,10 @@ decision record: `world/scenes/CLAUDE.md` and ADR-0235.
 **Filters:** `is_active`, `is_public`, `location`, `participant`, `status` (active/completed/upcoming), `gm`, `player`
 
 ### Personas (`/api/personas/`)
+A list that is not narrowed to one `scene` is the type-ahead behind the web's person pickers: it
+holds primary and established faces, the account's own faces, and every face for staff
+(`known_faces.browsable_by`, #5403). A temporary mask is not in it, worn or not. `?scene=` shows
+who spoke in that scene, masks included.
 - `GET /api/personas/` - List personas (`PersonaSerializer` carries `believed_deceased`,
   read-only, #4396: the world believes this face dead)
 - `POST /api/personas/` - Create persona in a scene (participant/staff only)

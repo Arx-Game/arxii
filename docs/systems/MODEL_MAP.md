@@ -4592,9 +4592,11 @@
 - `derive_ic_time_from_real(real_time: datetime.datetime) -> datetime.datetime | None - Derive an IC datetime from a real datetime using the game clock.`
 - `designate_catering_container(event: world.events.models.Event, contributor: 'ObjectDB', container_instance: 'ItemInstance') -> world.events.models.EventCatering - Flag a container as catering for *event* (#2869).`
 - `get_visible_events(persona: world.scenes.models.Persona | None = None, *, include_public: bool = True) -> django.db.models.query.QuerySet - Return events visible to a persona.`
+- `invitations_shown_to(invitations: 'Iterable[EventInvitation]', hosts: 'Iterable[EventHost]', *, sheet_ids: 'Collection[int]', is_staff: bool) -> list[world.events.models.EventInvitation] - The invitations a viewer playing ``sheet_ids`` reads off an event's guest list (#5403).`
 - `invite_organization(event: world.events.models.Event, organization: world.societies.models.Organization, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite an organization to an event.`
 - `invite_persona(event: world.events.models.Event, target_persona: world.scenes.models.Persona, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a persona to an event.`
 - `invite_society(event: world.events.models.Event, society: world.societies.models.Society, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a society to an event.`
+- `is_listed_face(persona: 'Persona') -> 'bool' - Whether ``persona`` is one of ``listed_faces``, read off the row in hand.`
 - `on_scene_finished(scene: world.scenes.models.Scene) -> None - Settle a finished scene's reaction windows.`
 - `respond_to_invitation(invitation: world.events.models.EventInvitation, persona: world.scenes.models.Persona, *, response: str) -> world.events.models.EventInvitation - Record an invitee's RSVP (ACCEPTED / DECLINED) on a PERSONA invitation.`
 - `schedule_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from DRAFT to SCHEDULED.`
@@ -8314,21 +8316,21 @@
 - `accept_missive(*, sheet: 'CharacterSheet', missive: 'Missive') -> 'list[MissiveAttachment]' - The recipient takes the coin and items that came with the missive.`
 - `account_block_active(*, player_a: 'PlayerData', player_b: 'PlayerData') -> 'bool' - True if an active account-level Block sits between these two players, either way (#2996).`
 - `addressable_persona(persona_id: 'int') -> 'Persona' - The addressable persona with this pk, under the same rules as by name.`
-- `addressable_personas() -> 'QuerySet[Persona]' - Every face a missive can be addressed to now: ``known_faces.contact_faces``.`
+- `addressable_personas() -> 'QuerySet[Persona]' - Every face a missive can be addressed to: primary or established, never a system one.`
 - `available_methods_for(sheet: 'CharacterSheet') -> 'list[TransmissionMethod]' - The transmission methods this character may send with, ordered by name.`
 - `coded_block_active(*, player_a: 'PlayerData', persona_a: 'Persona | None', player_b: 'PlayerData', persona_b: 'Persona | None') -> 'bool' - True if an active coded block sits between these two (player, persona) sides (#1278).`
-- `contact_faces() -> 'QuerySet[Persona]' - Every face that can be contacted now: primary, established, or worn; never a system one.`
-- `contact_faces_named(typed: 'str') -> 'list[Persona]' - The faces called ``typed`` (any case) that can be contacted now.`
 - `default_method_for(sheet: 'CharacterSheet') -> 'TransmissionMethod' - The first available method by name; refuses when there is none.`
 - `deliver_due_missives(*, now: 'datetime | None' = None) -> 'int' - Announce every missive that has come due; returns how many were announced.`
 - `dematerialize_item_instance(item_instance: 'ItemInstance') -> 'None' - Drop an item's game object and keep the item: custody is the row, not the prop (#4474).`
-- `find_addressable_persona(name: 'str') -> 'Persona' - The one contactable persona going by ``name`` (any case).`
+- `find_addressable_persona(name: 'str') -> 'Persona' - The one primary or established persona going by ``name`` (any case).`
 - `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value = innate baseline + CharacterModifier contributions`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_or_create_purse(character_sheet: 'CharacterSheet') -> 'CharacterPurse'`
 - `get_real_time_for_ic_date(ic_dt: datetime.datetime) -> datetime.datetime | None - Convert an IC datetime to real datetime, or None if no clock exists.`
 - `get_visible_missive(sheet: 'CharacterSheet', missive_id: 'int') -> 'Missive' - One missive this character may see, else the same refusal whatever the reason.`
 - `is_natural_weapon(item: 'ItemInstance') -> 'bool' - Whether ``item`` is a natural weapon, and so can never be removed. No query.`
+- `listed_faces() -> 'QuerySet[Persona]' - The faces a list, a picker or a letter may reach: primary or established, no system one.`
+- `listed_faces_named(typed: 'str') -> 'list[Persona]' - The listed faces called ``typed`` (any case), whether worn or not.`
 - `materialize_item_game_object(instance: 'ItemInstance', holder_sheet: 'CharacterSheet') -> 'ObjectDB | None' - Create + link the physical ``ObjectDB`` for ``instance`` in the holder's inventory.`
 - `persona_player(persona: 'Persona') -> 'PlayerData | None' - The PlayerData currently playing this persona's character, or None (#1278).`
 - `read_missive(*, sheet: 'CharacterSheet', missive: 'Missive') -> 'Missive' - Mark the missive read the first time its recipient reads it; a sender's read is a no-op.`

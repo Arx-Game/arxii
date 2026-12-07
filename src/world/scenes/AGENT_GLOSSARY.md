@@ -197,8 +197,8 @@ A person named or clicked by someone in front of them (`name_search`). The answe
 _Avoid_: target resolution, name resolution (neither says which face answers).
 
 **A face I know** (#5403, ADR-5403-C):
-One persona named by name or id (`known_faces`), answered as exactly that persona, worn or not. A **contact face** is one that can be written to or invited now: primary, established, or worn.
-_Avoid_: addressable persona (missives only), the current face of a name.
+One persona named by name or id (`known_faces`), answered as exactly that persona, worn or not. A **listed face** (primary or established) is the only kind a list, a picker or a letter reaches. A **contact face** can be invited, hired or given access by its whole name: a listed face, or any face while it is worn.
+_Avoid_: addressable persona (missives only, and the same set as listed faces), the current face of a name.
 
 **Real Person Service** (#5403, ADR-5403-C):
 Who is behind a face (`real_person`): which character, in character, or which player, out of character only.

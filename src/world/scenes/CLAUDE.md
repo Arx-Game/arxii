@@ -13,15 +13,21 @@ filter on `Persona`, through a persona relation or on a character's real name an
 | Service | Use it for | Functions |
 | --- | --- | --- |
 | `name_search.py`: someone I can see | a typed name or clicked id of someone in front of me; answers with the face worn here | `caller.search` (through `narrow_to_worn_names`), `rows_named`, `matches_typed_name`, `face_reaches`, `worn_persona` |
-| `known_faces.py`: a face I know | a name or persona id for exactly that face | records: `known_persona`, `faces_named`, `matches_face_name`, `rows_with_face_named`, `filter_by_face_name`; contact: `contact_faces`, `contact_face`, `contact_faces_named` |
+| `known_faces.py`: a face I know | a name or persona id for exactly that face | records: `known_persona`, `faces_named`, `matches_face_name`, `rows_with_face_named`, `filter_by_face_name`; lists and letters: `listed_faces`, `listed_faces_named`, `is_listed_face`, `browsable_by`; typed or clicked contact: `contact_faces`, `contact_face`, `contact_faces_named` |
 | `real_person.py`: who is behind a face | which character (in character), or which player (out of character only) | character: `character_behind`, `find_for_gm_tool`, `sheet_in_room_for_gm_tool`, `sheets_by_real_name`, `rows_by_real_name`, `sheet_by_any_name`; player: `objects_for_page`, `player_tenure_behind` |
 
 - A face not worn now reaches nobody who can only see. A masked character's real name reaches
   them only for the character, staff, a GM acting as a GM and a viewer who has seen through.
 - A face I know is never swapped for the face worn now and never reduced to the character. A
-  record (an accusation, a keepsake, a dedication, an honour) may name any face. Contact (a
-  letter, vault access, an invitation, a hire) reaches a primary or established face, and any
-  other face only while it is worn, so a temporary mask taken off cannot be contacted.
+  record (an accusation, a keepsake, a dedication, an honour) may name any face.
+- A temporary mask appears in no list or picker a player can browse, worn or not, because the
+  list would show which masks are out in the world. A letter never addresses one. A new picker
+  reads `listed_faces`, or `browsable_by` to keep the account's own faces. A list of what was
+  recorded (an event's guest list, `events.services.invitations_shown_to`) shows an entry for
+  one only to the people who run the record and the character named.
+- Contact where the player types a face's whole name or clicks it (vault access, an invitation,
+  a hire) also reaches any other face while it is worn, so a temporary mask taken off cannot be
+  contacted. One scene's own persona list shows who spoke there, masks included.
 - Neither question of `real_person` causes a real name to be shown to a viewer who does not
   know it: word the reply with `get_display_name(viewer)`.
 

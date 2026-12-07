@@ -1891,9 +1891,9 @@ through the mask. Never filter on `character_sheet__character__db_key` for a nam
 
 A command that names a face across the whole game uses `world/scenes/known_faces.py`, never
 `Persona.objects.filter(name__iexact=...)`: `faces_named` for a record about a person (`keepsake
-... person`, a commission, `craft ... for=`, `frame`), `contact_faces_named` for contact
-(`hire ... as`, `vault access add`, `event invite`, a missive). Each answers with exactly the face
-named. A reply or room line names a found character with `target.get_display_name(viewer)`, or
+... person`, a commission, `craft ... for=`, `frame`), `contact_faces_named` for typed contact
+(`hire ... as`, `vault access add`, `event invite`), and `listed_faces_named` for a missive, which
+never addresses a temporary mask. Each answers with exactly the face named. A reply or room line names a found character with `target.get_display_name(viewer)`, or
 `msg_contents` with `mapping=` for a room, never `target.key`. The three person services are
 described in `world/scenes/CLAUDE.md` (ADR-5403-C).
 
