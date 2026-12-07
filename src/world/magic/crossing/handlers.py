@@ -314,9 +314,9 @@ THREAD_LABEL_RELATED = (
     "target_gift",
     "target_technique",
     "target_mantle",
-    "target_relationship__target__character",
+    "target_relationship__target_persona",
     "target_relationship__target_companion",
-    "target_capstone__relationship__target__character",
+    "target_capstone__relationship__target_persona",
     "target_capstone__relationship__target_companion",
     "target_sanctum_details__feature_instance__room_profile__objectdb",
 )

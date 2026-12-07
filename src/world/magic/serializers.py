@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from world.magic.audere import AudereThreshold
     from world.magic.types.drift import DriftReading
     from world.magic.types.threads import ThreadResonanceOption
-    from world.scenes.models import Interaction, Scene
+    from world.scenes.models import Interaction, Persona, Scene
 from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     CapabilityType,
@@ -1231,9 +1231,8 @@ class ThreadSerializer(serializers.ModelSerializer):
     # RELATIONSHIP_TRACK only (#2159, #3957): names the partner persona. target_id for
     # that kind is the RelationshipType CATALOG id — resolved against the caller's OWN
     # side (CharacterRelationship) toward that persona, which must hold an open label
-    # of that type. Same identifier convention as the relationship write serializers
-    # (CharacterRelationshipViewSet._resolve_target_sheet): a Persona pk resolved
-    # server-side to its CharacterSheet.
+    # of that type. Same identifier convention as the relationship write serializers:
+    # a Persona pk, and the side is the one about exactly that face (#5403).
     target_persona_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     character_sheet_id = serializers.IntegerField(write_only=True, required=True)
     name = serializers.CharField(required=False, allow_blank=True, default="")
@@ -1351,44 +1350,41 @@ class ThreadSerializer(serializers.ModelSerializer):
         # object-level validate()). Required to scope the RELATIONSHIP_TRACK/
         # RELATIONSHIP_CAPSTONE lookup below to the requester's own rows (#2033).
         character_sheet = attrs.get("character_sheet_id")
-        partner_sheet = None
+        partner_face = None
         if target_kind == TargetKind.RELATIONSHIP_TRACK:
-            partner_sheet = self._resolve_partner_sheet(attrs.get("target_persona_id"))
+            partner_face = self._resolve_partner_face(attrs.get("target_persona_id"))
         attrs["_target"] = self._resolve_target(
-            target_kind, target_id, character_sheet, partner_sheet
+            target_kind, target_id, character_sheet, partner_face
         )
         return attrs
 
     @staticmethod
-    def _resolve_partner_sheet(target_persona_id: int | None) -> CharacterSheet:
-        """Resolve ``target_persona_id`` → the partner's CharacterSheet.
+    def _resolve_partner_face(target_persona_id: int | None) -> "Persona":
+        """Resolve ``target_persona_id`` to exactly that face (#5403).
 
-        Same identifier convention as the relationship write serializers
-        (``CharacterRelationshipViewSet._resolve_target_sheet``): the request names a
-        Persona pk, resolved server-side. Required for RELATIONSHIP_TRACK — a thread
-        anchors to the caller's own side of a tie toward one specific partner, and
-        ``target_id`` names a ``RelationshipType``, not a relationship row, so the
-        partner must be named directly (#2159, #3957).
+        Same identifier convention as the relationship write serializers: the request
+        names a Persona pk. Required for RELATIONSHIP_TRACK: a thread anchors to the
+        caller's own side of a tie with one face, and ``target_id`` names a
+        ``RelationshipType``, not a relationship row, so the face must be named directly
+        (#2159, #3957).
         """
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         if target_persona_id is None:
             msg = "target_persona_id is required to weave a RELATIONSHIP_TRACK thread."
             raise serializers.ValidationError(msg)
-        persona = (
-            Persona.objects.filter(pk=target_persona_id).select_related("character_sheet").first()
-        )
+        persona = known_persona(target_persona_id)
         if persona is None:
             msg = "Target persona not found."
             raise serializers.ValidationError(msg)
-        return persona.character_sheet
+        return persona
 
     @staticmethod
     def _resolve_target(
         target_kind: str,
         target_id: int,
         character_sheet: CharacterSheet | None,
-        partner_sheet: CharacterSheet | None = None,
+        partner_face: "Persona | None" = None,
     ) -> object:
         """Look up the target model instance for a given (target_kind, target_id).
 
@@ -1416,7 +1412,7 @@ class ThreadSerializer(serializers.ModelSerializer):
 
         if target_kind == TargetKind.RELATIONSHIP_TRACK:
             return ThreadSerializer._resolve_relationship_track_target(
-                target_id, character_sheet, partner_sheet
+                target_id, character_sheet, partner_face
             )
 
         model_map: dict[str, type] = {
@@ -1445,27 +1441,23 @@ class ThreadSerializer(serializers.ModelSerializer):
     def _resolve_relationship_track_target(
         target_id: int,
         character_sheet: CharacterSheet | None,
-        partner_sheet: CharacterSheet | None,
+        partner_face: "Persona | None",
     ) -> object:
-        """Resolve the caller's OWN side (``CharacterRelationship``) toward ``partner_sheet``.
+        """Resolve the caller's OWN side (``CharacterRelationship``) toward ``partner_face``.
 
         ``target_id`` is a ``RelationshipType`` **catalog** id (#3957). Mirrors telnet's
         ``CmdWeaveThread._resolve_track_anchor``: the caller's own side must hold an open
         label of that type toward the named partner, else a friendly, alt-safe refusal.
         """
-        from world.relationships.models import (  # noqa: PLC0415
-            CharacterRelationship,
-            RelationshipType,
-        )
+        from world.relationships.faces import own_side_toward  # noqa: PLC0415
+        from world.relationships.models import RelationshipType  # noqa: PLC0415
 
-        if partner_sheet is None:
+        if partner_face is None:
             msg = "target_persona_id is required to weave a RELATIONSHIP_TRACK thread."
             raise serializers.ValidationError(msg)
 
         rel_type = RelationshipType.objects.filter(pk=target_id).first()
-        side = CharacterRelationship.objects.filter(
-            source=character_sheet, target=partner_sheet, is_active=True
-        ).first()
+        side = own_side_toward(character_sheet, partner_face)
         if (
             rel_type is None
             or side is None

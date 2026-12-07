@@ -5,18 +5,37 @@ watches. What Wren records about the Stag stays about the Stag, and what Wren ho
 Rook does not count for the Stag, until Wren learns the two are one person.
 """
 
-from django.test import tag
+from types import SimpleNamespace
+
+from django.test import override_settings, tag
 
 from integration_tests.test_masked_naming_journeys import _StagCase
 from world.character_sheets.group_writer import remove_persona
+from world.dreams.services import has_dream_bond
+from world.forms.services.identification import identification_difficulty
+from world.magic.constants import TargetKind
+from world.magic.factories import (
+    AffinityFactory,
+    CharacterAuraFactory,
+    CharacterThreadWeavingUnlockFactory,
+    ResonanceFactory,
+    ThreadFactory,
+    ThreadWeavingUnlockFactory,
+    set_aura_split,
+    wire_soul_tether_content,
+)
+from world.magic.services.pull_modulation_relationship import holds_relationship_thread_toward
+from world.progression.services.random_scene import _get_relationship_persona_ids
 from world.relationships.factories import (
     CharacterRelationshipFactory,
     RelationshipTypeFactory,
     deepen_side_to_tier,
 )
 from world.relationships.services import bond_bonus, bond_depth
+from world.scenes.action_constants import DifficultyChoice
 from world.scenes.factories import SceneFactory
 from world.scenes.services import record_persona_discovery
+from world.scenes.social_difficulty import resolved_difficulty_word
 
 TIES_URL = "/api/relationships/relationships/"
 
@@ -116,3 +135,78 @@ class MaskedTieJourneyTests(_StagCase):
         [row] = self.web_ties()
         self.assertStagAlone(row)
         self.assertEqual(row["summary"], "Antlers at the door.")
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_a_tether_does_not_form_with_a_face_whose_owner_is_unknown(self) -> None:
+        wire_soul_tether_content()
+        ResonanceFactory(name="Ruin", affinity=AffinityFactory(name="Abyssal"))
+        set_aura_split(
+            CharacterAuraFactory(character=self.rook_sheet),
+            celestial="0",
+            primal="20",
+            abyssal="80",
+        )
+        unlock = ThreadWeavingUnlockFactory(
+            target_kind=TargetKind.RELATIONSHIP_TRACK,
+            unlock_type=RelationshipTypeFactory(),
+            unlock_trait=None,
+        )
+        CharacterThreadWeavingUnlockFactory(character=self.rook_sheet, unlock=unlock)
+
+        told = self.told("tether bear Stag resonance=Ruin")
+        self.assertIn("Soul Tether formation failed.", told)
+        self.assertNotIn("Rook", told)
+        self.assertEqual(self.web_ties(), [])
+        # Once Wren knows the Stag is Rook, the same line binds them.
+        record_persona_discovery(self.stag, self.own_face, self.wren_sheet)
+        self.assertIn("A Soul Tether forms", self.told("tether bear Stag resonance=Ruin"))
+
+    def test_the_weekly_scene_list_does_not_learn_rook_from_a_tie_with_the_stag(self) -> None:
+        self.told("relationship declare Stag=Friend")
+        own = [self.wren_sheet.primary_persona.pk]
+        self.assertNotIn(self.own_face.pk, _get_relationship_persona_ids(own))
+
+    def test_a_thread_on_a_tie_with_rook_is_quiet_before_the_stag(self) -> None:
+        side = CharacterRelationshipFactory(source=self.wren_sheet, target=self.rook_sheet)
+        ThreadFactory(
+            owner=self.wren_sheet,
+            target_kind=TargetKind.RELATIONSHIP_TRACK,
+            target_relationship=side,
+            target_trait=None,
+        )
+        self.assertFalse(holds_relationship_thread_toward(self.wren_sheet, self.rook_sheet))
+        self.assertFalse(has_dream_bond(self.wren_sheet, self.rook_sheet))
+        record_persona_discovery(self.stag, self.own_face, self.wren_sheet)
+        self.assertTrue(holds_relationship_thread_toward(self.wren_sheet, self.rook_sheet))
+        self.assertTrue(has_dream_bond(self.wren_sheet, self.rook_sheet))
+
+    def test_what_wren_feels_for_rook_does_not_soften_the_stags_asking(self) -> None:
+        CharacterRelationshipFactory(source=self.wren_sheet, target=self.rook_sheet, affection=5000)
+        asking = SimpleNamespace(
+            action_template=SimpleNamespace(category="social", difficulty_tier_modifier=0),
+            initiator_persona=self.stag,
+        )
+
+        def word() -> DifficultyChoice:
+            return resolved_difficulty_word(
+                action_request=asking,
+                difficulty_choice=DifficultyChoice.NORMAL,
+                target_sheet=self.wren_sheet,
+            )
+
+        self.assertEqual(word(), DifficultyChoice.NORMAL)
+        record_persona_discovery(self.stag, self.own_face, self.wren_sheet)
+        self.assertEqual(word(), DifficultyChoice.TRIVIAL)
+
+    def test_a_tie_with_the_stag_does_not_help_to_see_through_it(self) -> None:
+        before = identification_difficulty(self.wren_sheet, self.rook)
+        self.told("relationship declare Stag=Friend")
+        self.assertEqual(identification_difficulty(self.wren_sheet, self.rook), before)
+
+    def test_a_thread_is_not_woven_on_rooks_tie_by_naming_the_stag(self) -> None:
+        ResonanceFactory(name="Ruin")
+        self.unmask()
+        self.told("relationship declare Rook=Friend")
+        self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
+        told = self.told("weave resonance=Ruin track=Stag/Friend")
+        self.assertIn("You have no 'Friend' relationship with Stag.", told)

@@ -6011,22 +6011,20 @@ def _thread_anchors_to_character(thread: "Thread", target_sheet: "CharacterSheet
 
     Anchor access path (Correction #3 from Phase 6 plan; #3957):
     - RELATIONSHIP_TRACK anchor: thread.target_relationship IS the weaver's own
-      CharacterRelationship side, with .source and .target FKs to CharacterSheet.
-      The thread owner (helper) holds a relationship *toward* the target, so we
-      check target_relationship.target directly.
+      CharacterRelationship side. The thread owner (helper) holds a relationship *toward*
+      the target.
     - RELATIONSHIP_CAPSTONE anchor: thread.target_capstone is a RelationshipCapstone,
-      whose .relationship FK similarly has .target pointing at the other party.
+      whose .relationship FK is such a side.
+    The side must reach the face the target shows (``side_holds_for``, #5403).
     Returns False if neither anchor kind is set.
     """
+    from world.relationships.faces import side_holds_for  # noqa: PLC0415
+
     side = thread.target_relationship
-    if side is not None:
-        # CharacterRelationship → target CharacterSheet
-        return int(side.target_id) == int(target_sheet.pk)
-    capstone = thread.target_capstone
-    if capstone is not None:
-        # RelationshipCapstone → CharacterRelationship → target CharacterSheet
-        return int(capstone.relationship.target_id) == int(target_sheet.pk)
-    return False
+    if side is None:
+        capstone = thread.target_capstone
+        side = capstone.relationship if capstone is not None else None
+    return side is not None and side_holds_for(side, target_sheet)
 
 
 def _scene_participant(scene: "Scene", character_sheet: "CharacterSheet") -> bool:

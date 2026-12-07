@@ -221,7 +221,7 @@ class CmdWeaveThread(ArxCommand):
         command uses (e.g. ``CmdRelationship._resolve_target``).
         """
         from world.magic.constants import TargetKind  # noqa: PLC0415
-        from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+        from world.relationships.faces import own_side_toward, presented_face  # noqa: PLC0415
 
         partner_token, sep, type_name = value.partition("/")
         partner_token = partner_token.strip()
@@ -242,14 +242,13 @@ class CmdWeaveThread(ArxCommand):
         except (AttributeError, ObjectDoesNotExist) as exc:
             msg = f"'{partner_token}' has no character sheet."
             raise CommandError(msg) from exc
-        if partner_sheet is None:
+        partner_face = None if partner_sheet is None else presented_face(partner_sheet)
+        if partner_face is None:
             msg = f"'{partner_token}' has no character sheet."
             raise CommandError(msg)
 
-        sheet = self.caller.sheet_data
-        side = CharacterRelationship.objects.filter(
-            source=sheet, target=partner_sheet, is_active=True
-        ).first()
+        # The tie with the face in front of the caller (#5403).
+        side = own_side_toward(self.caller.sheet_data, partner_face)
         if side is None or not side.open_labels().filter(type__name__iexact=type_name).exists():
             msg = f"You have no '{type_name}' relationship with {partner_token}."
             raise CommandError(msg)

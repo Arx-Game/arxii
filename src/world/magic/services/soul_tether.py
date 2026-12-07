@@ -54,6 +54,7 @@ from world.magic.types.soul_tether import (
     StageAdvanceBonusOffer,
     StageAdvanceBonusResult,
 )
+from world.relationships.faces import knows_who_wears
 from world.relationships.models import CharacterRelationship, RelationshipCapstone
 from world.roster.services.npc_lending import played_by_one_account
 
@@ -221,13 +222,23 @@ def accept_soul_tether(  # noqa: PLR0913 - the pair, the role, two resonances an
     Raises:
         AffinityGateError: Sineater is Abyssal-primary or Sinner is Celestial-primary.
         NoSoulTetherUnlockError: Sinner lacks a RELATIONSHIP_TRACK ThreadWeavingUnlock.
-        SoulTetherFormationError: A Soul Tether already exists between these characters.
+        SoulTetherFormationError: A Soul Tether already exists between these characters, or
+            one of them wears a face whose character the other does not know.
     """
     # 1. Determine Sinner/Sineater from sinner_role.
     if sinner_role == SoulTetherRoleEnum.SINNER:
         sinner_sheet, sineater_sheet = initiator_sheet, partner_sheet
     else:
         sinner_sheet, sineater_sheet = partner_sheet, initiator_sheet
+
+    # 1a. A tether binds two who know each other (#5403, ADR-5403-D): its records name the
+    #     people, so none are written for a face whose character the other does not know.
+    #     Checked first, so no later refusal says anything about who is under it.
+    if not (
+        knows_who_wears(sinner_sheet, sineater_sheet)
+        and knows_who_wears(sineater_sheet, sinner_sheet)
+    ):
+        raise SoulTetherFormationError
 
     # 1b. One person on both sides could ask as one and perform as the other.
     if played_by_one_account(sinner_sheet, sineater_sheet):

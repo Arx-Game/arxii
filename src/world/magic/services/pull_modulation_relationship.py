@@ -31,6 +31,8 @@ if TYPE_CHECKING:
     from evennia_extensions.models import ObjectDB
     from world.character_sheets.models import CharacterSheet
     from world.magic.models import RelationshipBondPullTuning, Thread, ThreadPullEffect
+    from world.relationships.models import CharacterRelationship
+    from world.scenes.models import Persona
 
 
 def get_relationship_bond_pull_tuning() -> RelationshipBondPullTuning:
@@ -43,9 +45,14 @@ def get_relationship_bond_pull_tuning() -> RelationshipBondPullTuning:
     return cfg
 
 
-def _relationship_pull_would_trigger(x_sheet: CharacterSheet, y_sheet: CharacterSheet) -> bool:
+def _relationship_pull_would_trigger(
+    x_sheet: CharacterSheet, side: CharacterRelationship, *, x_face: Persona | None = None
+) -> bool:
     """Whether a relationship-bond pull directed at ``x_sheet`` should be
-    empowered, given the thread's threaded person is ``y_sheet``.
+    empowered, given the thread is woven on ``side``.
+
+    ``x_face`` is the face the target was picked by, else the one worn now. A face the
+    tie does not reach never triggers, or the pull would say who is under it (#5403).
 
     Shared by ``relationship_bond_modulation`` and the picker's
     ``_relationship_pull_would_have_effect`` (#1849) so the trigger rule can't
@@ -53,35 +60,36 @@ def _relationship_pull_would_trigger(x_sheet: CharacterSheet, y_sheet: Character
     role for Court modulation.
 
     True when:
-    - ``x_sheet == y_sheet`` (direct: the live target IS the threaded person), or
-    - ``x_sheet`` holds an active, net-negative ``CharacterRelationship`` side toward
-      ``y_sheet`` (indirect: X is hostile to Y). Each side is independent (#3957) —
+    - the live target IS the person the tie is with (direct), or
+    - the target holds an active, net-negative side toward the face the tie is about
+      (indirect: X is hostile to Y). Each side is independent (#3957) —
       no reciprocity is required from Y's own side.
     """
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    from world.relationships.faces import counting_side, side_holds_for  # noqa: PLC0415
 
-    if x_sheet.pk == y_sheet.pk:
-        return True
-    hostile = CharacterRelationship.objects.filter(
-        source=x_sheet, target=y_sheet, is_active=True
-    ).first()
+    if x_sheet.pk == side.target_id:
+        return side_holds_for(side, x_sheet, other_face=x_face)
+    if side.target_persona is None:
+        return False
+    hostile = counting_side(
+        x_sheet, side.target, holder_face=x_face, other_face=side.target_persona
+    )
     return hostile is not None and hostile.conflict > hostile.affection
 
 
-def _thread_relationship_target(thread: Thread) -> CharacterSheet | None:
-    """Resolve the threaded person from either RELATIONSHIP_TRACK or CAPSTONE FK.
+def _thread_relationship_side(thread: Thread) -> CharacterRelationship:
+    """The weaver's own side from either RELATIONSHIP_TRACK or CAPSTONE FK.
 
     RELATIONSHIP_TRACK threads store the relationship directly via
     ``target_relationship`` (the weaver's own side, #3957); RELATIONSHIP_CAPSTONE
     threads store it via ``target_capstone.relationship``. Both point at the same
-    ``CharacterRelationship`` — only the FK access path differs (#2021).
-
-    None when the bond targets a Companion (#3575): a companion is not a
+    ``CharacterRelationship``; only the FK access path differs (#2021). The side's
+    ``target`` is None when the bond is with a Companion (#3575): a companion is not a
     threadable person, so the bond terms below do not apply.
     """
     if thread.target_kind == TargetKind.RELATIONSHIP_CAPSTONE:
-        return thread.target_capstone.relationship.target
-    return thread.target_relationship.target
+        return thread.target_capstone.relationship
+    return thread.target_relationship
 
 
 #: The two kinds of thread anchored on a relationship: the tie itself and a capstone of it.
@@ -100,6 +108,7 @@ def holds_relationship_thread_toward(
 ) -> bool:
     """Whether ``owner_sheet`` holds a live thread anchored on their own relationship toward
     ``other_sheet`` (#5381): the tie itself or a capstone of it, not retired. One query.
+    The tie must reach the face ``other_sheet`` shows (``side_holds_for``, #5403).
 
     The thread is one the owner wove; a thread ``other_sheet`` wove toward the owner does
     not count. Read by ``world.checks.social_target.social_defense_tiers`` for the card
@@ -108,8 +117,9 @@ def holds_relationship_thread_toward(
     from django.db.models import Q  # noqa: PLC0415
 
     from world.magic.models import Thread  # noqa: PLC0415
+    from world.relationships.faces import side_holds_for  # noqa: PLC0415
 
-    return (
+    threads = (
         Thread.objects.filter(owner=owner_sheet, retired_at__isnull=True)
         .filter(
             Q(
@@ -121,8 +131,9 @@ def holds_relationship_thread_toward(
                 target_capstone__relationship__target=other_sheet,
             )
         )
-        .exists()
+        .select_related("target_relationship", "target_capstone__relationship")
     )
+    return any(side_holds_for(_thread_relationship_side(t), other_sheet) for t in threads)
 
 
 def relationship_bond_modulation(
@@ -159,24 +170,20 @@ def relationship_bond_modulation(
     path (`court_regard_modulation`) confirms this is the established precedent.
     """
     from world.magic.services.threads import _soft_cap  # noqa: PLC0415
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
 
     x_sheet = target.character_sheet
     if x_sheet is None:
         return base_scaled
 
-    y_sheet = _thread_relationship_target(thread)
+    bond = _thread_relationship_side(thread)
 
-    if y_sheet is None:
+    if bond.target_id is None:
         return base_scaled
 
-    if not _relationship_pull_would_trigger(x_sheet, y_sheet):
+    if not _relationship_pull_would_trigger(x_sheet, bond):
         return base_scaled
 
-    bond = CharacterRelationship.objects.filter(
-        source=thread.owner, target=y_sheet, is_active=True
-    ).first()
-    if bond is None:
+    if not bond.is_active:
         return base_scaled
 
     tuning = get_relationship_bond_pull_tuning()

@@ -243,8 +243,8 @@ def _relationship_pull_would_have_effect(thread: Thread, target_persona_id: int)
     from world.conditions.services import can_perceive  # noqa: PLC0415
     from world.magic.services.pull_modulation_relationship import (  # noqa: PLC0415
         _relationship_pull_would_trigger,
+        _thread_relationship_side,
     )
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
 
     target_persona = Persona.objects.filter(pk=target_persona_id).first()
@@ -253,20 +253,17 @@ def _relationship_pull_would_have_effect(thread: Thread, target_persona_id: int)
     target_character = target_persona.character_sheet.character
     x_sheet = target_persona.character_sheet
 
-    y_sheet = thread.target_relationship.target
+    bond = _thread_relationship_side(thread)
 
-    if y_sheet is None:
+    if bond.target_id is None:
         return False  # a companion bond has no threaded person to have a stake in (#3575)
 
-    if x_sheet.pk != y_sheet.pk:
+    if x_sheet.pk != bond.target_id:
         requester_character = thread.owner.character
         if not can_perceive(requester_character, target_character):
             return True
 
-    if not _relationship_pull_would_trigger(x_sheet, y_sheet):
+    if not _relationship_pull_would_trigger(x_sheet, bond, x_face=target_persona):
         return False
 
-    bond = CharacterRelationship.objects.filter(
-        source=thread.owner, target=y_sheet, is_active=True
-    ).first()
-    return bond is not None
+    return bond.is_active

@@ -29,6 +29,12 @@ def presented_face(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
+def knows_who_wears(viewer: CharacterSheet, other: CharacterSheet) -> bool:
+    """Whether ``viewer`` knows which character is behind the face ``other`` wears now."""
+    worn = presented_face(other)
+    return worn is None or other.primary_persona.pk in faces_known_as(viewer, worn)
+
+
 def sides_that_count(
     holder: CharacterSheet,
     other: CharacterSheet,
@@ -65,6 +71,43 @@ def counting_side(
     if active_only:
         sides = sides.filter(is_active=True)
     return sides.order_by("-tier", "pk").first()
+
+
+def side_holds_for(
+    side: CharacterRelationship, other: CharacterSheet, *, other_face: Persona | None = None
+) -> bool:
+    """Whether this one side (a thread's anchor, say) applies to ``other`` as they appear.
+
+    A Soul Tether binds the people, so it holds whatever either wears. Any other side holds
+    while its holder wears the face that holds it and ``other`` shows the face it names, or
+    one the holder has discovered is the same person. No query once the rows are cached.
+    """
+    if side.target_id != other.pk:
+        return False
+    if side.is_soul_tether:
+        return True
+    holder = side.source
+    holder_face = presented_face(holder)
+    if holder_face is None or side.source_persona_id != holder_face.pk:
+        return False
+    other_face = other_face or presented_face(other)
+    return other_face is not None and side.target_persona_id in faces_known_as(holder, other_face)
+
+
+def own_side_toward(holder: CharacterSheet, face: Persona) -> CharacterRelationship | None:
+    """The holder's active side about exactly ``face``, preferring the face worn now.
+
+    For a choice the holder makes about a tie of their own (weaving a thread on it): they
+    may pick one held by a face they are not wearing.
+    """
+    worn = presented_face(holder)
+    sides = list(
+        CharacterRelationship.objects.filter(
+            source=holder, target_persona=face, is_active=True
+        ).order_by("pk")
+    )
+    held_by_worn = [s for s in sides if worn is not None and s.source_persona_id == worn.pk]
+    return next(iter(held_by_worn or sides), None)
 
 
 def face_is_known(

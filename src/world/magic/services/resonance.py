@@ -1033,14 +1033,19 @@ def _relationship_target_present(
     ``owner_row`` is a CharacterRelationship (the weaver's own side, RELATIONSHIP_TRACK,
     #3957) or a RelationshipCapstone (RELATIONSHIP_CAPSTONE, exposes ``.relationship``);
     both resolve to a CharacterSheet ``target``. CharacterSheet shares ObjectDB's pk, so
-    the presence check is a pk comparison — no extra fetch.
+    the presence check is a pk comparison. The other party counts only while they show a
+    face the tie reaches (``side_holds_for``, #5403).
     """
+    from world.relationships.faces import side_holds_for  # noqa: PLC0415
+
     location = character.location
     if owner_row is None or location is None:
         return False
     side = relationship_side_from_row(owner_row)
     target_pk = side.target_id
-    return any(obj.pk == target_pk for obj in location.contents)
+    return any(
+        obj.pk == target_pk and side_holds_for(side, side.target) for obj in location.contents
+    )
 
 
 def _mantle_worn(

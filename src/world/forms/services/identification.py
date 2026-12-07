@@ -132,11 +132,24 @@ def _word_at_target(word: str, target_character) -> int:
 
 
 def _relationship_ease(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> int:
-    """Ease from an active CharacterRelationship the viewer holds toward the true sheet."""
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    """Ease from an active tie the viewer holds toward the person under the face.
 
+    A tie counts when it is about the target's own face, or a face the viewer has linked to
+    it; a tie with the mask itself says nothing about who wears it (#5403). Any of the
+    viewer's faces may hold it, because knowing someone does not depend on what is worn.
+    """
+    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import faces_known_as  # noqa: PLC0415
+
+    try:
+        true_persona = target_sheet.primary_persona
+    except Persona.DoesNotExist:
+        return 0
     holds_relationship = CharacterRelationship.objects.filter(
-        source=viewer_sheet, target=target_sheet, is_active=True
+        source=viewer_sheet,
+        target_persona_id__in=faces_known_as(viewer_sheet, true_persona),
+        is_active=True,
     ).exists()
     return _ACTIVE_RELATIONSHIP_EASE if holds_relationship else 0
 

@@ -1667,6 +1667,8 @@ def _social_check_contributions(
     gated = relationship_gated_contributions(
         perceiver=target_persona.character_sheet,
         perceived=action_request.initiator_persona.character_sheet,
+        perceiver_face=target_persona,
+        perceived_face=action_request.initiator_persona,
     )
     if settles_allegiance:
         from world.npc_services.allegiance_outcomes import (  # noqa: PLC0415
