@@ -7,7 +7,6 @@ or any damage source.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from decimal import Decimal
 import logging
 from typing import TYPE_CHECKING, Literal, cast
@@ -313,7 +312,7 @@ def roll_death_check(
         extra_modifiers + breakdown.extra_modifiers_total,
     )
     spend_contributing_conditions(breakdown)
-    return replace(result, breakdown=breakdown)
+    return result.with_breakdown(breakdown)
 
 
 def resolve_loss_check(

@@ -312,9 +312,8 @@ def restep_pull_for_burn(pull: CombatPull, burn: BurnResult) -> None:
         if not steps or effect.authored_value is None or not effect.scaled_value:
             continue
         row = next(
-            (
-                candidate
-                for candidate in get_pull_effects_for_thread(
+            iter(
+                get_pull_effects_for_thread(
                     thread,
                     thread.resonance,
                     tier=effect.source_tier,

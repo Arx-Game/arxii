@@ -903,8 +903,6 @@ def floor_check_outcome(result: CheckResult, floor_success_level: int) -> CheckR
     reaches, come back unchanged. An Ultimate's cast roll floors at the lowest success, and the
     impact roll of a landed attack floors under the attack's grade.
     """
-    import dataclasses  # noqa: PLC0415
-
     if result.outcome is not None and result.outcome.success_level >= floor_success_level:
         return result
     floor = (
@@ -914,7 +912,7 @@ def floor_check_outcome(result: CheckResult, floor_success_level: int) -> CheckR
     )
     if floor is None:
         return result
-    return dataclasses.replace(result, outcome=floor)
+    return result.with_outcome(floor)
 
 
 def cap_check_outcome(result: CheckResult, ceiling_success_level: int) -> CheckResult:
@@ -924,8 +922,6 @@ def cap_check_outcome(result: CheckResult, ceiling_success_level: int) -> CheckR
     result already at or below the ceiling, and a ceiling no outcome sits at or under, come back
     unchanged. A defender's toughness roll is capped by the grade of the blow it answers.
     """
-    import dataclasses  # noqa: PLC0415
-
     if result.outcome is None or result.outcome.success_level <= ceiling_success_level:
         return result
     ceiling = (
@@ -935,7 +931,7 @@ def cap_check_outcome(result: CheckResult, ceiling_success_level: int) -> CheckR
     )
     if ceiling is None:
         return result
-    return dataclasses.replace(result, outcome=ceiling)
+    return result.with_outcome(ceiling)
 
 
 def _guarantee_floor(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, cast
@@ -85,6 +86,12 @@ class CheckResult:
     def with_outcome(self, outcome: CheckOutcome | None) -> CheckResult:
         """Copy the result while replacing only its outcome tier."""
         return cast(CheckResult, replace(self, outcome=outcome))
+
+    def with_breakdown(self, breakdown: ModifierBreakdown | None) -> CheckResult:
+        """Copy the result while attaching only the modifier breakdown the caller gathered."""
+        copied = copy.copy(self)
+        copied.breakdown = breakdown
+        return copied
 
     @property
     def rank_text(self) -> str:

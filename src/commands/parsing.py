@@ -19,8 +19,8 @@ _TARGET_PREFIX_RE = re.compile(
     re.DOTALL,
 )
 
-_WHOLE_NUMBER_RE = re.compile(r"[0-9]+")
-_SIGNED_WHOLE_NUMBER_RE = re.compile(r"[+-]?[0-9]+")
+_WHOLE_NUMBER_RE = re.compile(r"\d+", re.ASCII)
+_SIGNED_WHOLE_NUMBER_RE = re.compile(r"[+-]?\d+", re.ASCII)
 
 
 def parse_whole_number(
