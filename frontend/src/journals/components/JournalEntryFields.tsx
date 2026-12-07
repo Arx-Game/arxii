@@ -13,9 +13,10 @@
  *
  * About is a name, not an id: the writer types a character and it resolves
  * through the persona type-ahead (`usePersonaSearch`, the same debounced,
- * race-safe search the scene and event forms use) to the CharacterSheet the
- * backend wants. An entry can be about anyone, so this is a search and not a
- * list of the writer's own roster.
+ * race-safe search the scene and event forms use) to the face the backend
+ * wants. An entry can be about anyone, so this is a search and not a list of
+ * the writer's own roster. A face handed in from a character card (#5403) stays
+ * the subject while the typed name is its name: no search lists a mask.
  *
  * The resolution is derived from the term and the results together, and re-derived
  * whenever either moves. Resolving once, as the writer typed, meant the answer was
@@ -55,7 +56,7 @@ export function JournalEntryFields({ value, onChange, showAfterDeath }: JournalE
     if (!wanted) return null;
     return results.find((result) => result.name.toLowerCase() === wanted) ?? null;
   }, [value.aboutTerm, results]);
-  const matchSheetId = match?.character_sheet ?? null;
+  const matchPersonaId = match?.id ?? null;
   const matchName = match?.name ?? '';
 
   // The effect fires on the resolution changing, never on the rest of the form
@@ -67,12 +68,14 @@ export function JournalEntryFields({ value, onChange, showAfterDeath }: JournalE
   });
   useEffect(() => {
     const { value: current, onChange: emit } = latest.current;
-    if ((current.about?.id ?? null) === matchSheetId) return;
+    const typed = current.aboutTerm.trim().toLowerCase();
+    if (current.about && current.about.name.toLowerCase() === typed) return;
+    if ((current.about?.id ?? null) === matchPersonaId) return;
     emit({
       ...current,
-      about: matchSheetId === null ? null : { id: matchSheetId, name: matchName },
+      about: matchPersonaId === null ? null : { id: matchPersonaId, name: matchName },
     });
-  }, [matchSheetId, matchName]);
+  }, [value.aboutTerm, matchPersonaId, matchName]);
 
   function addTagFromDraft() {
     const tag = tagDraft.trim();

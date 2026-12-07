@@ -29,6 +29,7 @@ const rows = [
     revealed_at: null,
     is_posthumous: false,
     about: 20,
+    about_persona: 20,
     about_name: 'Ilsavet du Verane',
     author_persona_id: 1,
     ic_timestamp: null,
@@ -86,7 +87,7 @@ describe('SearchPanel (#3941)', () => {
     const { rerender } = render(
       <SearchPanel
         open
-        filters={{ about: 20 }}
+        filters={{ about_persona: 20 }}
         onFiltersChange={onFilters}
         rows={rows}
         onOpenEntry={vi.fn()}
@@ -100,7 +101,7 @@ describe('SearchPanel (#3941)', () => {
     const subject = screen.getByRole('button', { name: 'Ilsavet du Verane · 1' });
     expect(subject).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(subject);
-    expect(onFilters).toHaveBeenCalledWith(expect.objectContaining({ about: undefined }));
+    expect(onFilters).toHaveBeenCalledWith(expect.objectContaining({ about_persona: undefined }));
 
     onFilters.mockClear();
     rerender(
@@ -122,7 +123,7 @@ describe('SearchPanel (#3941)', () => {
     rerender(
       <SearchPanel
         open
-        filters={{ about: 20, tag: 'council', writer: 'Corvin', post_mortem: 1, page: 3 }}
+        filters={{ about_persona: 20, tag: 'council', writer: 'Corvin', post_mortem: 1, page: 3 }}
         onFiltersChange={onFilters}
         rows={rows}
         onOpenEntry={vi.fn()}

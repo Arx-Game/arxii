@@ -38,13 +38,13 @@ export function AdvanceTier({ tie }: AdvanceTierProps) {
   // author is the viewer and the feed's visibility rule already says so.
   const { data } = useJournalEntries({
     author: tie.source ?? undefined,
-    about: tie.other_sheet_id ?? undefined,
+    about_persona: tie.target_persona ?? undefined,
     page_size: 50,
   });
 
   if (tie.next_tier_threshold == null || tie.depth == null) return null;
-  // A journal names a character, so a face whose character is unknown takes no capstone.
-  if (tie.other_sheet_id == null && tie.target_companion == null) return null;
+  // A capstone entry is about the tie's face; a removed face takes none.
+  if (tie.target_persona == null && tie.target_companion == null) return null;
 
   const target = tieTargetRef(tie);
   const entries = (data?.results ?? []).filter((entry) =>

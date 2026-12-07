@@ -61,7 +61,7 @@ function currentScope(filters: JournalEntryListFilters): Scope | null {
   if (filters.kind === 'introductions') return 'introductions';
   if (filters.post_mortem) return 'post_mortem';
   if (filters.black_only) return 'black_only';
-  if (filters.writer || filters.about !== undefined || filters.tag) return null;
+  if (filters.writer || filters.about_persona !== undefined || filters.tag) return null;
   return 'newest';
 }
 
@@ -135,7 +135,10 @@ export function SearchPanel({
 
   /** Pressing the live subject or tag again clears it — the only way back out. */
   function toggleAbout(id: number) {
-    onFiltersChange({ ...filters, about: filters.about === id ? undefined : id });
+    onFiltersChange({
+      ...filters,
+      about_persona: filters.about_persona === id ? undefined : id,
+    });
   }
 
   function toggleTag(name: string) {
@@ -208,9 +211,9 @@ export function SearchPanel({
                 type="button"
                 className={cn(
                   OPTION_CLASS,
-                  filters.about === subject.id && 'font-semibold text-primary'
+                  filters.about_persona === subject.id && 'font-semibold text-primary'
                 )}
-                aria-pressed={filters.about === subject.id}
+                aria-pressed={filters.about_persona === subject.id}
                 onClick={() => toggleAbout(subject.id)}
               >
                 {subject.name}

@@ -2,7 +2,7 @@
  * JournalComposerDialog tests (#2160, rebuilt for #3941).
  *
  * Covers the create flow: the composer posts the exact payload the backend
- * expects (title/body/is_public/tags/about) — including tags pre-seeded via
+ * expects (title/body/is_public/tags/about_persona) — including tags pre-seeded via
  * `initialTags`, which the card action relies on — via a mocked
  * `useCreateJournalEntry` mutation. No real network/api module involved.
  *
@@ -136,7 +136,7 @@ describe('JournalComposerDialog', () => {
         body: 'The rain fell softly on the manor roof.',
         is_public: true,
         tags: ['grief', 'a, b', 'rain'],
-        about: null,
+        about_persona: null,
       },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) })
     );
@@ -292,7 +292,7 @@ describe('JournalComposerDialog', () => {
 
     await user.click(screen.getByRole('button', { name: /post entry/i }));
     expect(mutateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ about: 20 }),
+      expect.objectContaining({ about_persona: 9 }),
       expect.any(Object)
     );
   });

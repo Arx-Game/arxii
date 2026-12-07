@@ -183,14 +183,17 @@ function StreamBody({
 }
 
 /**
- * Which `about` the writer's three pills ask for: the subject itself while
- * reading what they wrote about someone, the writer while reading what was
- * written about them, and nothing at all for their whole journal.
+ * What the writer's three pills ask for: one face while reading what they wrote
+ * about it, the writer while reading what was written about them, and nothing at
+ * all for their whole journal.
  */
-function aboutFilter(filter: WriterFilter, writerId: number): number | undefined {
-  if (filter.kind === 'about') return filter.aboutId;
-  if (filter.kind === 'reverse') return writerId;
-  return undefined;
+function aboutFilter(
+  filter: WriterFilter,
+  writerId: number
+): Pick<JournalEntryListFilters, 'about' | 'about_persona'> {
+  if (filter.kind === 'about') return { about_persona: filter.aboutId };
+  if (filter.kind === 'reverse') return { about: writerId };
+  return {};
 }
 
 /** Screen 2 — one writer, under their plate, cut three ways. */
@@ -202,7 +205,7 @@ function WriterBody({ writerId, viewer, openId, onOpenRow }: BodyProps & { write
   const reverse = filter.kind === 'reverse';
   const query = useJournalEntries({
     author: reverse ? undefined : writerId,
-    about: aboutFilter(filter, writerId),
+    ...aboutFilter(filter, writerId),
     page,
   });
 
