@@ -4872,7 +4872,7 @@ def _striking_spec_traits(species: object) -> dict[str, object]:
             trait=trait,
             defaults={"is_available_in_cg": True, "is_required": False},
         )
-        link.allowed_options.set([rows[f"{trait_name}:{name}"] for name in allowed])
+        link.set_allowed_options([rows[f"{trait_name}:{name}"] for name in allowed])
     return rows
 
 

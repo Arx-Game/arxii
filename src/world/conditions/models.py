@@ -26,7 +26,6 @@ from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import (
     PopsParentRowsMixin,
     PrunedCachedProperty,
-    pop_cached_rows,
 )
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
@@ -1905,19 +1904,18 @@ class SettleConfig(SharedMemoryModel):
         return "Settle config"
 
 
-def _drop_condition_rows(target_id: int | None) -> None:
-    """Drop the condition rows the identity-mapped target's handler keeps, if loaded."""
-    from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
-    pop_cached_rows(ObjectDB, target_id, "conditions")
-
-
-class ConditionInstance(SharedMemoryModel):
+class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
     """
     An active condition on a character, object, or room.
 
     All targets in Evennia are ObjectDB, so we use a single model.
+
+    Every write drops the target's condition handler (``obj.conditions``), so its next read
+    loads the rows again (#5403): ``save()`` and ``delete()``, and a queryset or cascade
+    delete through the identity-map collector, which also covers a delete that rolls back.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("target", "conditions")]
 
     # noqa: OBJECTDB_FIELD
     # ObjectDB by design (#2608): a condition lands on a character, a room, an
@@ -2275,11 +2273,6 @@ class ConditionInstance(SharedMemoryModel):
         ),
     )
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        """Save, then drop the rows the target's condition handler keeps (#5403)."""
-        super().save(*args, **kwargs)
-        self._drop_target_rows()
-
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Settle the treat requests that point here, then delete (#4475).
 
@@ -2292,15 +2285,9 @@ class ConditionInstance(SharedMemoryModel):
             settle_treatment_requests_for_condition,
         )
 
-        target_id = self.target_id
         with transaction.atomic():
             settle_treatment_requests_for_condition(self)
-            result = super().delete(*args, **kwargs)
-            _drop_condition_rows(target_id)
-            return result
-
-    def _drop_target_rows(self) -> None:
-        _drop_condition_rows(self.target_id)
+            return super().delete(*args, **kwargs)
 
     @PrunedCachedProperty
     def cached_detections(self) -> list[ConditionInstanceDetection]:

@@ -16,12 +16,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import timedelta
+import json
 import re
 import traceback
 from typing import Any
 from unittest.mock import patch
 
-from django.db import connection
+from django.core import serializers
+from django.db import connection, transaction
 from django.test import TestCase, tag
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
@@ -33,6 +35,8 @@ from actions.registry import get_action
 from actions.target_resolution import resolve_worn_menu_items
 from actions.types import ActionRef
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from web.admin.constants import ImportAction
+from web.admin.services import execute_import
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
@@ -53,15 +57,18 @@ from world.forms.factories import (
 from world.forms.models import (
     DetailsBox,
     DurationType as FormDurationType,
+    FormTraitOption,
     FormType,
     HiddenFeature,
     LookOutcomeAward,
     PersonaTraitDescriptor,
     SourceType,
+    SpeciesFormTrait,
     TemporaryFormChange,
     TraitType,
 )
 from world.forms.services import apply_disguise, remove_disguise
+from world.forms.services.looks import chance_for_success_level
 from world.forms.services.markings import ensure_true_form, grant_marking
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
@@ -656,3 +663,87 @@ class WritesShowOnTheNextLook(_TheLantern):
         hiding.detected_by.add(self.wren.sheet_data)
         self.assertIn(cloak, self.look())
         self.assertIn(cloak, self.worn_on_web())
+
+
+class _Rollback(Exception):
+    """Raised to roll a block back."""
+
+
+@tag("regression")
+class CachedRowsSurviveEveryWriter(_TheLantern):
+    """Writes that skip a row's own ``save()``/``delete()``, and blocks that roll back: the
+    next look or read still shows what the database holds (#5403 cache review)."""
+
+    def look(self) -> str:
+        with force_every_check_outcome(self.success):
+            return self.run_action(self.wren, "look")
+
+    def scar_rows(self):
+        return ConditionInstance.objects.filter(target=self.rook, condition=self.scar_condition)
+
+    def test_a_condition_deleted_after_the_identity_map_dropped_it(self) -> None:
+        """Regression for #5403. Rook's handler kept a condition that a queryset delete
+        removed after the identity map had let go of the row."""
+        self.assertIn(SCAR_EYE, self.look())
+        ConditionInstance.flush_instance_cache(force=True)
+        self.scar_rows().delete()
+        self.assertNotIn(SCAR_EYE, self.look())
+
+    def test_a_condition_delete_that_rolls_back(self) -> None:
+        """Regression for #5403. A rolled-back delete left Rook's handler without a
+        condition the database still holds."""
+        self.assertIn(SCAR_EYE, self.look())
+        with self.assertRaises(_Rollback), transaction.atomic():
+            self.scar_rows().delete()
+            raise _Rollback
+        self.assertTrue(self.scar_rows().exists())
+        self.assertIn(SCAR_EYE, self.look())
+
+    def test_an_import_that_puts_a_garment_back_on(self) -> None:
+        """Regression for #5403. A merge import saves rows without their ``save()``, so
+        Rook's worn list missed the row it created."""
+        cloak = f"{GARMENT}0"
+        fixture = serializers.serialize("json", [self.garments[0]])
+        unequip_item(equipped_item=self.garments[0])
+        self.assertNotIn(cloak, self.look())
+        result = execute_import(fixture, {"arxii.equippeditem": ImportAction.MERGE})
+        self.assertTrue(result.success, result.error_message)
+        self.assertIn(cloak, self.look())
+
+    def test_an_import_that_rolls_back_keeps_the_look_table(self) -> None:
+        """Regression for #5403. A rolled-back replace of the look-chance table left
+        ``cached_all`` serving the rows it saved and missing the row it deleted."""
+        self.look()
+        self.assertEqual(chance_for_success_level(self.success.success_level), 100)
+        award_pk = LookOutcomeAward.objects.get().pk
+        # A replace with a lower chance whose second save fails, so the import rolls back.
+        record = {
+            "model": "arxii.lookoutcomeaward",
+            "pk": 9001,
+            "fields": {"outcome_tier": self.success.pk, "detail_chance_percent": 5},
+        }
+        broken = {**record, "pk": 9002, "fields": {"outcome_tier": self.success.pk}}
+        result = execute_import(
+            json.dumps([record, broken]), {"arxii.lookoutcomeaward": ImportAction.REPLACE}
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(list(LookOutcomeAward.objects.values_list("pk", flat=True)), [award_pk])
+        self.assertEqual(chance_for_success_level(self.success.success_level), 100)
+
+    def test_allowed_options_written_by_an_import_or_a_seed(self) -> None:
+        """Regression for #5403. ``cached_allowed_options`` kept an empty list after an
+        import or a seed set the link's options."""
+        link = SpeciesFormTrait.objects.get(species=self.sheet.species, trait=self.tail)
+        barbed = FormTraitOption.objects.get(trait=self.tail, name="q_barbed")
+        plain = FormTraitOption.objects.get(trait=self.tail, name="q_plain")
+        self.assertEqual(link.cached_allowed_options, [])
+        fixture = serializers.serialize(
+            "json", [link], use_natural_foreign_keys=True, use_natural_primary_keys=True
+        )
+        records = json.loads(fixture)
+        records[0]["fields"]["allowed_options"] = [plain.pk]
+        result = execute_import(json.dumps(records), {"arxii.speciesformtrait": ImportAction.MERGE})
+        self.assertTrue(result.success, result.error_message)
+        self.assertEqual(link.cached_allowed_options, [plain])
+        link.set_allowed_options([barbed])
+        self.assertEqual(link.cached_allowed_options, [barbed])

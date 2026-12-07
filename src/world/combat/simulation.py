@@ -24,12 +24,12 @@ Isolation contract (the entire point of this module):
    triggers (``flows/emit.py:60-72``), and encounter completion skips its
    ``ENCOUNTER_COMPLETED`` emit when ``room is None`` (``services.py:4735``)
    — so no reactive flow/trigger side effects fire while combat resolves.
-3. ``flush_cache()`` runs in a ``finally`` — the SharedMemoryModel identity
-   map otherwise keeps stale rolled-back rows cached for the rest of the
-   process (mirrors the precedent at ``actions/tests/test_cast_action.py:34``).
-   The same ``finally`` drops the cached table reads (``core.table_cache``) and the
-   result chart cache, which the identity map flush does not reach: both may hold
-   rows the seeder added inside the batch.
+3. ``forget_rows_after_rollback()`` (``core.row_caches``) runs in a ``finally``: it
+   drops the row lists a surviving object keeps (a character's condition handler),
+   flushes the SharedMemoryModel identity map, which otherwise keeps stale
+   rolled-back rows cached for the rest of the process, and drops the cached table
+   reads (``core.table_cache``). The same ``finally`` clears the result chart cache,
+   which none of those reach: it may hold rows the seeder added inside the batch.
 4. Only real dice are used through the normal combat pipeline; this module
    never calls ``force_check_outcome`` and never reinvents check/damage math
    — every round is resolved by ``world.combat.services.resolve_round``.
@@ -58,10 +58,9 @@ import random
 from typing import cast
 
 from django.db import transaction
-from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ActionTemplateFactory
-from core.table_cache import forget_all_table_reads
+from core.row_caches import forget_rows_after_rollback
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.classes.factories import CharacterClassLevelFactory
@@ -218,8 +217,7 @@ def run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport:
     except _BatchRollback:
         pass
     finally:
-        flush_cache()
-        forget_all_table_reads()
+        forget_rows_after_rollback()
         ResultChart.clear_cache()
 
     iterations_run = victories + defeats + stalemates

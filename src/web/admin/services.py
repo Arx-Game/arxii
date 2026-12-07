@@ -22,7 +22,8 @@ from django.db.models.fields.related import ForeignKey
 
 from core.app_domains import resolve_model_by_name
 from core.natural_keys import count_natural_key_args
-from core.table_cache import forget_all_table_reads, forget_table_reads
+from core.row_caches import forget_row_lists, forget_rows_after_rollback, pop_parent_lists_of
+from core.table_cache import forget_table_reads
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from web.admin.constants import ImportAction
 from world.character_sheets.models import CharacterSheet
@@ -651,6 +652,7 @@ def save_deserialized(obj: Any) -> None:
     obj.save()
     instance = obj.object
     forget_table_reads(type(instance))
+    pop_parent_lists_of([instance])
     if isinstance(instance, RelatedCacheClearingMixin):
         instance.clear_related_caches()
     if isinstance(instance, ResultChart | ResultChartOutcome):
@@ -759,6 +761,8 @@ def _merge_m2m(
         try:
             m2m_manager = getattr(existing, m2m_field_name)
             m2m_manager.set(m2m_pks)
+            # The row's own lists may be read from what it links to (#5403).
+            forget_row_lists(existing)
         except Exception as exc:  # noqa: BLE001
             mr.errors.append(f"Error setting M2M {m2m_field_name} on {nk}: {exc}")
 
@@ -831,7 +835,7 @@ def _forget_rolled_back_rows() -> None:
             for name in names:
                 instance.__dict__.pop(name, None)
     ResultChart.clear_cache()
-    forget_all_table_reads()
+    forget_rows_after_rollback()
 
 
 def execute_import(

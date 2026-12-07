@@ -2239,7 +2239,7 @@ def _seed_sample_infernal() -> None:
         )
         if allowed and not link.allowed_options.exists():
             options = FormTraitOption.objects.filter(trait=trait, name__in=allowed)
-            link.allowed_options.set(options)
+            link.set_allowed_options(options)
 
     _link("horn_type", required=True, allowed=("small_curved", "spiral"))
     _link("tail_type", required=True, allowed=("short", "long"))

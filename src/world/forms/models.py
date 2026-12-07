@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import datetime
 from typing import ClassVar
 
@@ -280,10 +281,17 @@ class SpeciesFormTrait(NaturalKeyMixin, SharedMemoryModel):
         Get allowed options for this species-trait combination.
 
         The target for Prefetch(..., to_attr=); without a prefetch it loads itself, once
-        (#5403). The admin is the only writer of the options and pops this after it saves
-        them (``SpeciesFormTraitAdmin.save_related``); a deleted option drops out on read.
+        (#5403). Every writer of the options drops it: ``set_allowed_options`` (the seeds),
+        ``SpeciesFormTraitAdmin.save_related`` and an admin data import's merge
+        (``core.row_caches.forget_row_lists``). A deleted option drops out on read.
         """
         return list(self.allowed_options.all())
+
+    def set_allowed_options(self, options: Iterable[FormTraitOption]) -> None:
+        """Replace the options this species may pick for the trait, and drop the cached
+        list of them so the next read has the new ones (#5403)."""
+        self.allowed_options.set(options)
+        self.__dict__.pop("cached_allowed_options", None)  # noqa: STRING_LITERAL - the cached property's own name
 
     def get_available_options(self):
         """

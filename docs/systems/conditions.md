@@ -287,8 +287,9 @@ from world.conditions.services import (
     active_condition_instances_by_sheet, # Pure-read get_active_conditions sibling, many sheets at once (#4090)
     # obj.conditions.current() (#5403): the same pure read from the object's handler, which
     # keeps every row and filters by suppression and expiry in Python on each read, so a
-    # repeat read costs nothing and time alone moves a row out. A ConditionInstance save or
-    # delete pops the target's handler; passes_concealment_check and concealed_from read it
+    # repeat read costs nothing and time alone moves a row out. Every ConditionInstance write
+    # (save, delete, a queryset or cascade delete, a rolled-back delete, an admin import) pops
+    # the target's handler (parent_cached_rows); passes_concealment_check and concealed_from read it
     # too, and read who detected each row from its cached_detections. detected_by's table is
     # the explicit through model ConditionInstanceDetection (state-only migration 0146), so
     # add/remove/set/clear, the admin inline and cascades all pop that list.

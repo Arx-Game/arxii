@@ -83,10 +83,10 @@ class ConditionHandler:
     ``current()`` also leaves out an in-game-time condition whose ``expires_at`` has
     passed, as ``active_condition_instances_by_sheet`` does, and never tears it down.
 
-    Writers: ``ConditionInstance.save()`` and ``delete()`` drop the rows of the target's
-    handler (``ConditionInstance._drop_target_rows``), so a service, the admin, a factory
-    and a cascade all reach it. A queryset or cascade delete nulls each deleted row's pk,
-    and a row with no pk is skipped on read.
+    Writers: every ``ConditionInstance`` write drops the target's handler
+    (``parent_cached_rows``, #5403): its ``save()`` and ``delete()``, a queryset or cascade
+    delete (``core.deletion``), a raw update or bulk write (``core.managers``) and an admin
+    data import (``core.row_caches``). A row with no pk is also skipped on read.
 
     Usage::
 
