@@ -23,10 +23,12 @@ New work gets a journey for each thing a player does and a Hypothesis property
 for each rule. A unit test is written in one case only: as the evidence of a
 bug fix, failing before the fix and passing after it. That test is marked
 `@tag("regression")`, its docstring begins `Regression for #<issue>.`, and it
-stays. An existing unit test is removed only when a mutation run shows the kept
-tests catch every change it catches. Where they do not, a property or a journey
-is written first, from the spec, the docstring or a ruling, and then the unit
-test goes (#4248, ADR-4248).
+stays. An existing unit test is removed when the PR names the file and line of
+a journey or property test that asserts the same rule with the same expected
+value. Where none does, a property or a journey is written first, from the
+spec, the docstring or a ruling, and then the unit test goes (#5471, ADR-5471).
+A stale unit test that a journey or property already covers is deleted, not
+repaired.
 
 ## The files here
 
@@ -73,22 +75,23 @@ just mutate src/world/magic/services/primum.py --functions points_to_power \
 
 ## The ledger rubric
 
-`tools/test_ledger.py` proposes one of these per module. The layers are how the
-kept group and the unit group of a mutation run are chosen; a grade alone no
-longer removes a test.
+`tools/test_ledger.py` proposes one of these per module. A grade alone does not
+remove a test: the named replacement does.
 
 | Layer | Means | Kept |
 |---|---|---|
 | `J` | drives the real seam (`JourneyCase`, `execute_cmd`, `dispatch_player_action`) and asserts what the player saw; a pre-harness journey that calls `Cmd.func()` by hand is `J` too, with a note to move it | yes |
 | `F` | Hypothesis at a seam | yes |
 | `X` | reaches two or more other `world.*` packages' services | yes |
-| `U-keep` | a unit test no journey is known to cover; the default when the signals are quiet | until a mutation run shows the kept tests catch what it catches |
-| `R` | `builtin` (Django or DRF behaviour), `shape` (dict, queryset or instance shape), `dup` (a named journey already asserts the outcome), `mock-pinned` (the assertion is that a mock was called), `smoke` (factory builds, `__str__`, `Meta`) | no, once a mutation run confirms it |
+| `U-keep` | a unit test no journey is known to cover; the default when the signals are quiet | until a journey or property that asserts the same rule and value is named |
+| `R` | `builtin` (Django or DRF behaviour), `shape` (dict, queryset or instance shape), `dup` (a named journey already asserts the outcome), `mock-pinned` (the assertion is that a mock was called), `smoke` (factory builds, `__str__`, `Meta`) | no, once the replacing test is named (`dup`) or the test is shown to check only Django, a shape, a mock or a factory |
 
-A removal PR carries the mutation run that shows it: for each removed test, the
-row of the run's `unit_tests.csv` whose `kept_missed` is 0. "Nothing calls it"
-is never the reason. A test that caught no change in a run is not shown
-redundant by that run, because it may not exercise the changed code.
+A removal PR lists, for each removed test, the file and line of the journey or
+property test that asserts the same rule with the same expected value, and the
+`test-layer-reviewer` agent checks each one. A replacement that asserts a
+different value, or only that a row exists, does not count. "A journey covers
+it" with no file and line is a finding, and "nothing calls it" is never the
+reason.
 
 ## Mutation run
 
@@ -110,11 +113,12 @@ The report (`.mutation/<file>/report.md`, with `changes.csv` and
 
 How to use it:
 
-- **To retire unit tests**, write properties or journeys until the tests' rows
-  in `unit_tests.csv` read `kept_missed` 0, then remove them in the same PR. The
-  Primum curve is the worked example: 11 of 69 changes were caught only by four
-  unit tests, three properties written from the docstrings brought that to 0,
-  and the four tests went (#4248).
+- **To check a removal when the named replacement is in doubt** (optional since
+  ADR-5471; a removal needs only the named replacement), see whether the tests'
+  rows in `unit_tests.csv` read `kept_missed` 0. The Primum curve is the worked
+  example: 11 of 69 changes were caught only by four unit tests, three
+  properties written from the docstrings brought that to 0, and the four tests
+  went (#4248).
 - **To strengthen a property**, read the unguarded list. Each line is either a
   change that cannot alter behaviour, which a person marks by reading it, or a
   missing rule. State a missing rule from the spec, the docstring or a ruling,
