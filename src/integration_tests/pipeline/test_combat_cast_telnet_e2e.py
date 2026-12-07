@@ -32,7 +32,7 @@ from commands.combat import CmdDeclareTechnique
 from commands.combat_maneuvers import CmdCombat
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import make_check_result, recordable_check_double
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
@@ -524,7 +524,7 @@ class CombatCastTelnetE2ETests(TestCase):
         ):
             mock_offense.return_value = make_check_result(2)
             # A strong control roll: Berserk is chosen, not rolled into.
-            mock_control.return_value = recordable_check_double(success_level=3, outcome=None)
+            mock_control.return_value = make_check_result(3)
             resolve_round(self.encounter)
 
         self.assertTrue(
@@ -634,7 +634,7 @@ class CombatCastTelnetE2ETests(TestCase):
             patch("world.checks.services.perform_check") as mock_control,
         ):
             mock_offense.return_value = make_check_result(2)
-            mock_control.return_value = recordable_check_double(success_level=1, outcome=None)
+            mock_control.return_value = make_check_result(1)
             resolve_round(self.encounter)
 
         # The encounter left DECLARING after resolve_round. Open a fresh
