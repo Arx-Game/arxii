@@ -673,29 +673,33 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     # #5403: one record for the whole cast, so a perk or vow row never counts as a later
     # cast of a sight the technique's own row just applied.
     cast_applied: CastApplied = set()
-    applied += apply_technique_conditions(
-        technique=technique,
-        success_level=success_level,
-        effective_power=effective_power,
-        targets_by_kind=targets_by_kind,
-        source_character=character,
-        position_params=position_params,
-        soulfray_consented=soulfray_consented,
-        target_bonus=condition_bonus.for_target,
-        cast_applied=cast_applied,
+    applied.extend(
+        apply_technique_conditions(
+            technique=technique,
+            success_level=success_level,
+            effective_power=effective_power,
+            targets_by_kind=targets_by_kind,
+            source_character=character,
+            position_params=position_params,
+            soulfray_consented=soulfray_consented,
+            target_bonus=condition_bonus.for_target,
+            cast_applied=cast_applied,
+        )
     )
     # Thread perks (#4458): apply every active perk's cast conditions through the SAME
     # shared seam, over the same resolved targets. No-op when the thread holds no active perk
     # or none carries a condition row.
-    applied += apply_perk_conditions(
-        character=character,
-        technique=technique,
-        success_level=success_level,
-        effective_power=effective_power,
-        targets_by_kind=targets_by_kind,
-        source_character=character,
-        soulfray_consented=soulfray_consented,
-        cast_applied=cast_applied,
+    applied.extend(
+        apply_perk_conditions(
+            character=character,
+            technique=technique,
+            success_level=success_level,
+            effective_power=effective_power,
+            targets_by_kind=targets_by_kind,
+            source_character=character,
+            soulfray_consented=soulfray_consented,
+            cast_applied=cast_applied,
+        )
     )
     # Technique treatment (#2668): perform bounded-mend treatments on resolved
     # targets. Fires BEFORE remove_technique_conditions so the wound condition
@@ -735,7 +739,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
             cast_applied=cast_applied,
             cast_roll=cast_roll,
         )
-        applied += vow_applied
+        applied.extend(vow_applied)
     # Dispel/cleanse sibling (#1585): strip technique-authored conditions from the
     # same resolved targets. Independent of the apply call — a technique may apply
     # some conditions and remove others. No-op when the technique has no

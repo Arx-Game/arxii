@@ -90,20 +90,22 @@ def get_or_create_side(
     Both ends are faces (#5403): a second face of either character gets its own row. A side
     toward a companion is one per character, whichever face first made it.
     """
-    if (target is None) == (target_companion is None):
-        msg = "Provide exactly one of target or target_companion."
-        raise ValueError(msg)
-    if target is not None and source.character_sheet_id == target.character_sheet_id:
-        msg = "You cannot record a relationship with yourself."
-        raise ValidationError(msg)
+    exactly_one = "Provide exactly one of target or target_companion."
     defaults = {"source_face_name": source.name}
-    if target_companion is not None:
+    if target is None:
+        if target_companion is None:
+            raise ValueError(exactly_one)
         side, _ = CharacterRelationship.objects.get_or_create(
             source_id=source.character_sheet_id,
             target_companion=target_companion,
             defaults={"source_persona": source, **defaults},
         )
         return side
+    if target_companion is not None:
+        raise ValueError(exactly_one)
+    if source.character_sheet_id == target.character_sheet_id:
+        msg = "You cannot record a relationship with yourself."
+        raise ValidationError(msg)
     side, _ = CharacterRelationship.objects.get_or_create(
         source_persona=source,
         target_persona=target,

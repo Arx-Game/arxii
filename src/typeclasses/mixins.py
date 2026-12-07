@@ -230,7 +230,9 @@ class ObjectParent:
             tags=tags,
             **kwargs,
         )
-        if attribute_name is not None or (isinstance(searchdata, str) and searchdata[:1] == "#"):
+        if attribute_name is not None or (
+            isinstance(searchdata, str) and searchdata.startswith("#")
+        ):
             return results
         from world.scenes.name_search import narrow_to_worn_names
 
