@@ -299,6 +299,21 @@ def author_certain_charts() -> None:
     ResultChart.clear_cache()
 
 
+def seed_damage_tables_only() -> None:
+    """The damage, toughness, impact and mitigation tables, without the check ladder.
+
+    ``seed_damage_levels`` also writes the check lane's level baselines, which moves every
+    difficulty these journeys force to a chosen result (``force``), so a fight here seeds
+    only what a landed blow reads (#5424).
+    """
+    from evennia.utils.idmapper.models import flush_cache
+
+    from world.seeds.modifier_values import seed_level_seam_tables
+
+    seed_level_seam_tables()
+    flush_cache()
+
+
 @dataclass(frozen=True)
 class Roll:
     """What the check engine was handed for one roll."""
@@ -1579,6 +1594,11 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
     """Verification 5: a declared enchanted strike rolls the resist, and its technique roll
     takes the place penalty (assumption 16)."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_tables_only()  # the landed strike is read off the level tables (#5424)
+
     def setUp(self) -> None:
         super().setUp()
         self.author_place_world()
@@ -1909,6 +1929,11 @@ class RallyingOutOfAFight(_GettingClearCase):
 
 class _PlaceFightCase(_GettingClearCase):
     """A fight in the Reliquary: Hollis, who knows Grave Lash, and Gristle to hit."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_tables_only()  # Gristle's blow is read off the level tables (#5424)
 
     def setUp(self) -> None:
         super().setUp()
