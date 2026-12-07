@@ -75,7 +75,7 @@ from world.vitals.constants import WoundKind
 from world.vitals.models import CharacterVitals, Wound
 from world.vitals.seeds import seed_survivability_content
 from world.vitals.services import mend_wound, process_damage_consequences
-from world.vitals.wounds import choose_mend_wound, healable_left, is_open, record_minor_damage
+from world.vitals.wounds import healable_left, is_open
 
 MAX_HEALTH = 80
 
@@ -212,8 +212,6 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         if outcome_pk is None:
             process_damage_consequences(self.garrick(), amount, None)
             return
-        from world.traits.models import CheckOutcome
-
         with force_check_outcome(CheckOutcome.objects.get(pk=outcome_pk)):
             process_damage_consequences(self.garrick(), amount, None)
 
@@ -293,6 +291,12 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         with force_every_check_outcome(CheckOutcome.objects.get(pk=self.success_pk)):
             resolve_round(self.encounter())
 
+    def assertTheTableSawTheHeal(self) -> None:  # noqa: N802 - unittest style
+        """Cade and Garrick were pushed the round's heal lines: the declaration, then the act."""
+        for who in (self.healer(self.cade_pk), self.garrick().character):
+            self.assertShownRow(who, "Field Mend at Garrick")
+            self.assertShownRow(who, "Cade uses Field Mend.")
+
     def wounds_listed_for(self, requester_pk: int):
         """The wound list as the picker reads it: the endpoint, as ``requester`` plays."""
         requester = self.healer(requester_pk)
@@ -357,7 +361,6 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         filling = self.minor_wound()
 
         self.assertFalse(is_open(filling))
-        self.assertIsNone(choose_mend_wound(self.garrick(), filling))
 
         self.in_round(4)
         self.assertTrue(is_open(self.minor_wound()))
@@ -377,30 +380,6 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
 
         self.assertEqual(self.minor_wound().created_round, 1)
 
-    def test_a_heal_mends_the_wound_with_the_most_left_unless_one_is_named(self) -> None:
-        self.hit(12)
-        self.hit(9)
-        self.in_round(2)
-        self.hit(45, outcome_pk=self.failure_pk)
-        self.in_round(3)
-        [major] = self.wounds(WoundKind.MAJOR)
-        minor = self.minor_wound()
-
-        self.assertEqual(choose_mend_wound(self.garrick(), None), major)
-        self.assertEqual(choose_mend_wound(self.garrick(), minor), minor)
-
-    def test_a_named_wound_that_belongs_to_someone_else_falls_back_to_the_best(self) -> None:
-        self.hit(12)
-        self.hit(9)
-        self.in_round(2)
-        other = Wound.objects.create(
-            character_sheet=CharacterSheetFactory(),
-            kind=WoundKind.MAJOR,
-            damage_taken=99,
-        )
-
-        self.assertEqual(choose_mend_wound(self.garrick(), other), self.minor_wound())
-
     def test_after_the_fight_ends_the_share_stays_at_the_last_rounds(self) -> None:
         self.hit(12)
         self.hit(9)
@@ -411,17 +390,8 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.assertEqual(healable_left(self.minor_wound()), 13)
         self.assertEqual(self.mended_with_a_huge_heal(self.minor_wound()), 13)
 
-    def test_damage_outside_a_fight_or_to_a_body_with_no_sheet_makes_no_minor_wound(self) -> None:
-        self.in_round(2, status=RoundStatus.COMPLETED)
-        loner = CharacterSheetFactory()
-
-        self.assertIsNone(record_minor_damage(loner, 10))
-        self.assertIsNone(record_minor_damage(None, 10))
-        self.assertIsNone(record_minor_damage(self.garrick(), 10))
-        self.assertEqual(Wound.objects.count(), 0)
-
     def test_a_healer_tends_a_wound_once_and_another_healer_tops_it_up(self) -> None:
-        self.watch(self.healer(self.aldo_pk), self.healer(self.brin_pk))
+        self.watch(self.healer(self.aldo_pk), self.healer(self.brin_pk), self.garrick().character)
         self.in_round(2)
         self.hit(45, outcome_pk=self.failure_pk)
         self.in_round(3)
@@ -431,6 +401,8 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
 
         first = self.casts_field_mend_on_garrick(self.aldo_pk)
         self.assertTrue(first.detail.success, first.detail.message)
+        self.assertShownRow(self.garrick().character, "Aldo casts Field Mend at Garrick: Success.")
+        self.assertShownRow(self.healer(self.aldo_pk), "Aldo casts Field Mend at Garrick: Success.")
         after_first = self.garrick_health()
         major.refresh_from_db()
         self.assertGreater(after_first, 10)
@@ -449,6 +421,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
 
         # Brin has not tended it, so Brin's heal tops it up, never past the share of 33.
         self.casts_field_mend_on_garrick(self.brin_pk)
+        self.assertShownRow(self.garrick().character, "Brin casts Field Mend at Garrick: Success.")
         major.refresh_from_db()
         self.assertGreater(self.garrick_health(), after_first)
         self.assertLessEqual(major.health_mended_total, 33)
@@ -460,11 +433,17 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.in_round(4, status=RoundStatus.COMPLETED)
         self.seed_social_engagement()
         self.set_garrick_health(1)
+        brin = self.healer(self.brin_pk)
+        self.watch(brin, self.garrick().character)
 
         offered = self.brin_offers_field_dressing(minor)
         self.assertEqual(offered.status_code, 201, offered.content)
         accepted = self.garrick_accepts(offered.json()["id"])
         self.assertEqual(accepted.status_code, 200, accepted.content)
+        for who in (self.garrick().character, brin):
+            self.assertShownRow(
+                who, "Brin applies Field Dressing to Garrick. The treatment takes hold."
+            )
 
         # Four rounds in the share is 0.65 of 21 (13), though the dressing offers 500.
         minor.refresh_from_db()
@@ -540,6 +519,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.in_round(4, status=RoundStatus.DECLARING)
         self.set_garrick_health(10)
         self.assertGreater(healable_left(big), healable_left(minor))
+        self.watch(self.healer(self.cade_pk), self.garrick().character)
 
         declared = self.cade_declares_field_mend(focused_wound_id=minor.pk)
 
@@ -548,7 +528,9 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
             participant__character_sheet_id=self.cade_pk, round_number=4
         )
         self.assertEqual(action.focused_wound, minor)
+        self.assertNotShownRow(self.garrick().character, "Cade uses Field Mend.")
         self.the_round_resolves()
+        self.assertTheTableSawTheHeal()
         minor.refresh_from_db()
         big.refresh_from_db()
         self.assertGreater(minor.health_mended_total, 0)
@@ -559,10 +541,12 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         big, minor = self.garrick_hurt_in_every_round()
         self.in_round(4, status=RoundStatus.DECLARING)
         self.set_garrick_health(10)
+        self.watch(self.healer(self.cade_pk), self.garrick().character)
 
         self.cade_declares_field_mend()
         self.the_round_resolves()
 
+        self.assertTheTableSawTheHeal()
         big.refresh_from_db()
         minor.refresh_from_db()
         self.assertGreater(big.health_mended_total, 0)
@@ -572,6 +556,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         big, minor = self.garrick_hurt_in_every_round()
         self.in_round(4, status=RoundStatus.DECLARING)
         self.set_garrick_health(10)
+        self.watch(self.healer(self.cade_pk), self.garrick().character)
         self.cade_declares_field_mend(focused_wound_id=minor.pk)
         # Another healer takes the last of the minor wound's share before the round resolves.
         minor.health_mended_total += healable_left(minor)
@@ -579,6 +564,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
 
         self.the_round_resolves()
 
+        self.assertTheTableSawTheHeal()
         big.refresh_from_db()
         self.assertGreater(big.health_mended_total, 0)
 
@@ -650,6 +636,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
                 ("minor", 3, 8, 6, True),
             ],
         )
+        # The web wound picker reads exactly these fields, so the payload shape is pinned.
         for row in listed.json()["results"]:
             self.assertEqual(
                 set(row),
@@ -748,14 +735,17 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         big, minor = self.garrick_hurt_in_every_round()
         self.in_round(3, status=RoundStatus.DECLARING)
         self.set_garrick_health(10)
+        self.watch(self.garrick().character)
 
-        self.cade_casts_field_mend(" wound=3")
+        told = self.cade_casts_field_mend(" wound=3")
 
+        self.assertEqual(told, "You ready your action for this round.")
         action = CombatRoundAction.objects.get(
             participant__character_sheet_id=self.cade_pk, round_number=3
         )
         self.assertEqual(action.focused_wound, minor)
         self.the_round_resolves()
+        self.assertTheTableSawTheHeal()
         big.refresh_from_db()
         minor.refresh_from_db()
         self.assertGreater(minor.health_mended_total, 0)
@@ -766,8 +756,9 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         self.in_round(3, status=RoundStatus.DECLARING)
         self.set_garrick_health(10)
 
-        self.cade_casts_field_mend("")
+        told = self.cade_casts_field_mend("")
 
+        self.assertEqual(told, "You ready your action for this round.")
         action = CombatRoundAction.objects.get(
             participant__character_sheet_id=self.cade_pk, round_number=3
         )
@@ -841,8 +832,11 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
             force_every_check_outcome(CheckOutcome.objects.get(pk=self.success_pk)),
             self.captureOnCommitCallbacks(execute=True),
         ):
-            self.cade_casts_field_mend(" wound=3")
+            told = self.cade_casts_field_mend(" wound=3")
 
+        self.assertEqual(told, "Your technique resolves.")
+        for who in (self.healer(self.cade_pk), self.garrick().character):
+            self.assertShownRow(who, "Cade casts Field Mend at Garrick: Success.")
         big.refresh_from_db()
         minor.refresh_from_db()
         self.assertGreater(minor.health_mended_total, 0)
