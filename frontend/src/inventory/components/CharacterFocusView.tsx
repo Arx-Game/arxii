@@ -23,7 +23,13 @@ import { useVisibleWornItems } from '../hooks/useVisibleWornItems';
 import { TargetMenu } from '@/game/target-menu/TargetMenu';
 
 interface CharacterFocusViewProps {
-  character: { id: number; name: string; personaId?: number | null };
+  character: {
+    id: number;
+    name: string;
+    personaId?: number | null;
+    /** The sheet page's id; no link without it (a face the viewer cannot place). */
+    rosterEntryId?: number | null;
+  };
   /**
    * The id of the requester's currently active character — passed to the
    * backend as the ``observer`` query parameter so visibility rules
@@ -107,15 +113,17 @@ export function CharacterFocusView({
       <header>
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-xl font-bold">{character.name}</h2>
-          <Link
-            to={`/characters/${character.id}`}
-            target="_blank"
-            rel="noopener"
-            className="min-h-11 rounded px-2 py-2 text-xs font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={`Open ${character.name} character sheet`}
-          >
-            Character sheet
-          </Link>
+          {character.rosterEntryId != null && (
+            <Link
+              to={`/characters/${character.rosterEntryId}`}
+              target="_blank"
+              rel="noopener"
+              className="min-h-11 rounded px-2 py-2 text-xs font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={`Open ${character.name} character sheet`}
+            >
+              Character sheet
+            </Link>
+          )}
         </div>
       </header>
 

@@ -30,6 +30,9 @@ class SerializedObjectState(TypedDict):
     # #4030 — the presented persona (a mask's own pk when masked), so a room-list
     # row can open the persona menu. None for non-characters.
     persona_id: NotRequired[int | None]
+    # #5403 — the roster entry the sheet page route takes; None for a face the viewer
+    # may not link to its character.
+    roster_entry_id: NotRequired[int | None]
 
 
 class SceneInfo(TypedDict):

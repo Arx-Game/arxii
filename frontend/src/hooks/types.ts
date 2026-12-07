@@ -220,6 +220,11 @@ export interface RoomStateObject {
   description?: string;
   /** The occupant's persona pk, for the persona menu (#4030). Only ever set on `characters` entries. */
   persona_id?: number | null;
+  /**
+   * The roster entry the sheet page `/characters/:id` takes (#5403). Null for a face the
+   * viewer may not link to its character.
+   */
+  roster_entry_id?: number | null;
   /** Whether the viewing character's active persona owns this room (#1470). */
   is_owner?: boolean;
   /** Whether the room is publicly listed (the editor's privacy toggle state). */

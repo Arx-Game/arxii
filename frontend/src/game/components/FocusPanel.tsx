@@ -134,6 +134,7 @@ export function FocusPanel({
         id: dbrefToId(character.dbref),
         name: character.name,
         personaId: character.persona_id ?? null,
+        rosterEntryId: character.roster_entry_id ?? null,
       },
     });
   };

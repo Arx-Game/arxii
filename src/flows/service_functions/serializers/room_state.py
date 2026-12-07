@@ -6,9 +6,12 @@ from typing import TYPE_CHECKING
 
 from rest_framework import serializers
 
+from core_management.permissions import is_staff_observer
 from flows.object_states.base_state import BaseState
 from flows.object_states.exit_state import ExitState
 from flows.types import RealmInfo, SerializedObjectState
+from world.scenes.persona_display import identity_revealed_to_viewer
+from world.scenes.services import same_face_for
 
 _CHARACTERS_KIND = "characters"
 _EXITS_KIND = "exits"
@@ -18,6 +21,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.instances.models import InstancedRoom
+    from world.scenes.models import Persona
 
 
 def exit_hidden_from_viewer(
@@ -66,6 +70,7 @@ class ObjectStateSerializer(serializers.Serializer):
     name = serializers.CharField()
     thumbnail_url = serializers.URLField(allow_null=True)
     persona_id = serializers.IntegerField(allow_null=True)
+    roster_entry_id = serializers.IntegerField(allow_null=True)
     is_mission_board = serializers.BooleanField()
     place_id = serializers.IntegerField(allow_null=True)
     in_scene = serializers.BooleanField(allow_null=True)
@@ -82,13 +87,17 @@ class ObjectStateSerializer(serializers.Serializer):
 
         board_target_ids = (self.context or {}).get("board_target_ids") or frozenset()
 
+        presented = instance.presented_persona()
+
         return {
             "dbref": instance.obj.dbref,
             "name": instance.get_display_name(looker=looker),
             "thumbnail_url": self._resolve_thumbnail_for_viewer(instance, looker),
             # #4030 — the presented persona (a mask's own pk when masked), so a room-list
             # row can open the persona menu. Never the primary persona behind a mask.
-            "persona_id": self._presented_persona_id(instance),
+            "persona_id": presented.pk if presented is not None else None,
+            # #5403 — the id the sheet page route takes; neither the dbref nor a sheet pk.
+            "roster_entry_id": self._sheet_page_entry_id(presented, looker),
             # #3044 — lets the web room-objects panel offer a "View Board"
             # affordance without string-matching object names. A board is a
             # plain examinable Object with an active BOARD-kind MissionGiver
@@ -107,10 +116,26 @@ class ObjectStateSerializer(serializers.Serializer):
         }
 
     @staticmethod
-    def _presented_persona_id(instance: BaseState) -> int | None:
-        """The face worn now, never the one this state was built with (#4889)."""
-        persona = instance.presented_persona()
-        return persona.pk if persona is not None else None
+    def _sheet_page_entry_id(persona: Persona | None, looker: BaseState | None) -> int | None:
+        """The roster entry a viewer's "Character sheet" link opens (#5403).
+
+        None unless the viewer may link the face worn to its character, so a mask's row
+        never carries who is under it.
+        """
+        if persona is None:
+            return None
+        viewer = looker.obj if looker is not None else None
+        viewer_sheet = viewer.character_sheet if viewer is not None else None
+        sheet = persona.character_sheet
+        known = identity_revealed_to_viewer(
+            persona,
+            viewer_sheet=viewer_sheet,
+            is_staff=viewer is not None and is_staff_observer(viewer),
+        ) or same_face_for(viewer_sheet, persona, sheet.primary_persona)
+        if not known:
+            return None
+        entry = sheet.roster_entry_or_none
+        return entry.pk if entry is not None else None
 
     def _in_scene(self, instance: BaseState) -> bool | None:
         entered = (self.context or {}).get("entered_sheet_ids")
