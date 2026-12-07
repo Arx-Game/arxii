@@ -12,6 +12,7 @@ from core.text import with_indefinite_article
 from world.checks.constants import SUCCESS_TIER_MIN_LEVEL, EffectTarget, EffectType
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.models import CharacterCodexKnowledge
+from world.conditions.reactive_narration import presented_names
 from world.conditions.services import apply_condition, remove_condition
 from world.magic.constants import AlterationTier
 from world.mechanics.models import ObjectProperty
@@ -81,6 +82,15 @@ def apply_all_effects(
     return [apply_effect(e, context) for e in effects if e.effect_type not in skip_effect_types]
 
 
+def _shown(obj: "ObjectDB") -> str:  # noqa: OBJECTDB_PARAM - an effect may land on any object
+    """What an effect's line calls ``obj``: a character's worn face, else the key (#5403).
+
+    A player can read these lines (what a prayer landed, a drawn answer), so they never name
+    the character under a mask.
+    """
+    return presented_names([obj])[obj.pk]
+
+
 def _resolve_target(
     effect: "ConsequenceEffect",
     context: "ResolutionContext",
@@ -115,7 +125,7 @@ def _apply_condition(
     condition_name = effect.condition_template.name
     return AppliedEffect(
         effect_type=EffectType.APPLY_CONDITION,
-        description=f"Applied {condition_name} (severity {severity}) to {target.db_key}",
+        description=f"Applied {condition_name} (severity {severity}) to {_shown(target)}",
         applied=True,
     )
 
@@ -129,9 +139,9 @@ def _remove_condition(
     removed = remove_condition(target, effect.condition_template)
     condition_name = effect.condition_template.name
     if removed:
-        description = f"Removed {condition_name} from {target.db_key}"
+        description = f"Removed {condition_name} from {_shown(target)}"
     else:
-        description = f"{condition_name} was not present on {target.db_key}"
+        description = f"{condition_name} was not present on {_shown(target)}"
     return AppliedEffect(
         effect_type=EffectType.REMOVE_CONDITION,
         description=description,
@@ -180,7 +190,7 @@ def _set_relationship_condition(
     condition_name = effect.relationship_condition.name
     return AppliedEffect(
         effect_type=EffectType.SET_RELATIONSHIP_CONDITION,
-        description=f"{recipient.db_key} is now '{condition_name}' toward {actor.db_key}",
+        description=f"{_shown(recipient)} is now '{condition_name}' toward {_shown(actor)}",
         applied=True,
     )
 
@@ -235,7 +245,7 @@ def _shift_affection(
     if amount > 0 and relationship_gain_for(recipient_sheet, amount) == 0:
         return AppliedEffect(
             effect_type=EffectType.SHIFT_AFFECTION,
-            description=f"{recipient.db_key}'s regard for {actor.db_key} does not move.",
+            description=f"{_shown(recipient)}'s regard for {_shown(actor)} does not move.",
             applied=False,
             skip_reason="no_gain",
         )
@@ -255,7 +265,7 @@ def _shift_affection(
         )
     return AppliedEffect(
         effect_type=EffectType.SHIFT_AFFECTION,
-        description=f"{recipient.db_key}'s regard for {actor.db_key} shifts {shift.amount:+d}",
+        description=f"{_shown(recipient)}'s regard for {_shown(actor)} shifts {shift.amount:+d}",
         applied=True,
     )
 
@@ -329,7 +339,7 @@ def _shift_npc_regard(
     )
     return AppliedEffect(
         effect_type=EffectType.SHIFT_NPC_REGARD,
-        description=f"{recipient.db_key}'s regard for {actor.db_key} shifts {amount:+d}",
+        description=f"{_shown(recipient)}'s regard for {_shown(actor)} shifts {amount:+d}",
         applied=True,
     )
 
@@ -349,7 +359,7 @@ def _add_property(
     prop_name = effect.property.name
     return AppliedEffect(
         effect_type=EffectType.ADD_PROPERTY,
-        description=f"Added property {prop_name} ({value}) to {target.db_key}",
+        description=f"Added property {prop_name} ({value}) to {_shown(target)}",
         applied=True,
         created_instance=obj_prop,
     )
@@ -367,9 +377,9 @@ def _remove_property(
     ).delete()
     prop_name = effect.property.name
     if deleted_count:
-        description = f"Removed property {prop_name} from {target.db_key}"
+        description = f"Removed property {prop_name} from {_shown(target)}"
     else:
-        description = f"Property {prop_name} was not present on {target.db_key}"
+        description = f"Property {prop_name} was not present on {_shown(target)}"
     return AppliedEffect(
         effect_type=EffectType.REMOVE_PROPERTY,
         description=description,
@@ -419,14 +429,14 @@ def _grant_distinction(
         )
         return AppliedEffect(
             effect_type=EffectType.GRANT_DISTINCTION,
-            description=f"{distinction_name} grant skipped for {target.db_key}",
+            description=f"{distinction_name} grant skipped for {_shown(target)}",
             applied=False,
             skip_reason=exc.user_message,
         )
 
     return AppliedEffect(
         effect_type=EffectType.GRANT_DISTINCTION,
-        description=f"Granted distinction {distinction_name} to {target.db_key}",
+        description=f"Granted distinction {distinction_name} to {_shown(target)}",
         applied=True,
     )
 
@@ -865,7 +875,7 @@ def _apply_magical_scars(
     kind = "cosmetic alteration" if effect.scar_is_cosmetic else "alteration"
     return AppliedEffect(
         effect_type=EffectType.MAGICAL_SCARS,
-        description=f"Magical {kind} {verb}: tier {tier} pending for {target.db_key}",
+        description=f"Magical {kind} {verb}: tier {tier} pending for {_shown(target)}",
         applied=True,
     )
 
@@ -977,7 +987,7 @@ def _apply_capture(
             if not _brig_has_capacity(brig_room):
                 return AppliedEffect(
                     effect_type=EffectType.CAPTURE,
-                    description=f"{target.db_key} could not be captured — Brig at capacity",
+                    description=f"{_shown(target)} could not be captured — Brig at capacity",
                     applied=False,
                     skip_reason="Brig at capacity",
                 )
@@ -1008,7 +1018,7 @@ def _apply_capture(
     except AlreadyCapturedError:
         return AppliedEffect(
             effect_type=EffectType.CAPTURE,
-            description=f"{target.db_key} is already a captive",
+            description=f"{_shown(target)} is already a captive",
             applied=False,
             skip_reason="Target already held",
         )
@@ -1027,7 +1037,7 @@ def _apply_capture(
 
     return AppliedEffect(
         effect_type=EffectType.CAPTURE,
-        description=f"Captured {target.db_key}",
+        description=f"Captured {_shown(target)}",
         applied=True,
     )
 
@@ -1281,7 +1291,7 @@ def _move_to_position(
     _apply_grasping_if_covered(target, destination)
     return AppliedEffect(
         effect_type=EffectType.MOVE_TO_POSITION,
-        description=f"Moved {target.db_key} to {destination.name}",
+        description=f"Moved {_shown(target)} to {destination.name}",
         applied=True,
     )
 
@@ -1347,14 +1357,14 @@ def _apply_escape_captivity(
     if not escape_captivity(sheet):
         return AppliedEffect(
             effect_type=EffectType.ESCAPE_CAPTIVITY,
-            description=f"{target.db_key} is not currently held",
+            description=f"{_shown(target)} is not currently held",
             applied=False,
             skip_reason="Target not held",
         )
 
     return AppliedEffect(
         effect_type=EffectType.ESCAPE_CAPTIVITY,
-        description=f"{target.db_key} escaped captivity",
+        description=f"{_shown(target)} escaped captivity",
         applied=True,
     )
 
@@ -1370,7 +1380,7 @@ def _grant_flight(
     enter_aerial(target)
     return AppliedEffect(
         effect_type=EffectType.GRANT_FLIGHT,
-        description=f"{target.db_key} took to the air",
+        description=f"{_shown(target)} took to the air",
         applied=True,
     )
 
@@ -1402,7 +1412,7 @@ def _remove_flight(
     if position is None or position.kind != PositionKind.AERIAL:
         return AppliedEffect(
             effect_type=EffectType.REMOVE_FLIGHT,
-            description=f"{target.db_key} is not in the air",
+            description=f"{_shown(target)} is not in the air",
             applied=False,
             skip_reason="Target is not in the air",
         )
@@ -1427,7 +1437,7 @@ def _remove_flight(
         )
     return AppliedEffect(
         effect_type=EffectType.REMOVE_FLIGHT,
-        description=f"{target.db_key} falls out of the air",
+        description=f"{_shown(target)} falls out of the air",
         applied=True,
     )
 

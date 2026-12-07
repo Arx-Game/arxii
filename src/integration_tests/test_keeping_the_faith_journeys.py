@@ -6,12 +6,19 @@ what the rows now hold."""
 
 from __future__ import annotations
 
+from django.test import tag
+
+from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.ceremonies.constants import CeremonyStatus, CeremonyTypeKey, ConversionOfferStatus
 from world.ceremonies.factories import CeremonyTypeFactory
 from world.ceremonies.models import Ceremony, WorshipConversionOffer
-from world.checks.factories import CheckTypeFactory
+from world.checks.factories import (
+    CheckTypeFactory,
+    ConsequenceEffectFactory,
+    ConsequenceFactory,
+)
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import ConditionTemplateFactory
 from world.covenants.factories import CovenantRoleFactory, CovenantRoleTechniqueSpecialtyFactory
@@ -24,6 +31,8 @@ from world.magic.factories import (
     TechniqueFactory,
     TechniqueFunctionTagFactory,
 )
+from world.scenes.factories import SceneFactory
+from world.scenes.services import create_mask
 from world.societies.models import LegendEntry
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.constants import CharacterLifeState
@@ -677,6 +686,40 @@ class CallingOnTheGodsInDanger(JourneyCase):
         self.assertNotIn(
             "answered", self.telnet(self.ysmay, "pray/for Hobb The Shepherd=Again, please.")
         )
+
+    @tag("regression")
+    def test_a_lesser_answer_on_a_masked_ally_names_only_the_mask(self) -> None:
+        """Regression for #5403. The line saying what landed named the one under the mask."""
+        row = ConsequenceFactory(outcome_tier=self.outcomes["Partial Success"], label="Warmth")
+        ConsequenceEffectFactory(
+            consequence=row,
+            condition_template=ConditionTemplateFactory(name="Warmed"),
+            target="self",
+        )
+        self.shepherd.intervention_pool = ConsequencePoolFactory(name="The Answers")
+        self.shepherd.save(update_fields=["intervention_pool"])
+        ConsequencePoolEntryFactory(pool=self.shepherd.intervention_pool, consequence=row)
+        create_mask(self.hobb.sheet_data, name="Stag")
+
+        with force_check_outcome(self.outcomes["Partial Success"]):
+            told = self.telnet(self.ysmay, "pray/for Stag The Shepherd=Spare them.")
+
+        self.assertIn("Warmed", told)
+        self.assertIn("Stag", told)
+        self.assertNotIn("Hobb", told)
+
+    @tag("regression")
+    def test_a_miracle_on_a_masked_ally_is_posted_under_the_mask(self) -> None:
+        """Regression for #5403. The miracle's line was posted under the real face."""
+        scene = SceneFactory(room=self.field.room_profile)
+        create_mask(self.hobb.sheet_data, name="Stag")
+
+        with force_check_outcome(self.outcomes["Success"]):
+            self.telnet(self.ysmay, "pray/for Stag The Shepherd=Spare them.")
+
+        feed = self.api(self.account_of(self.ysmay)).get(f"/api/interactions/?scene={scene.pk}")
+        self.assertIn("A hand closes the wound.", str(feed.json()))
+        self.assertNotIn("Hobb", str(feed.json()))
 
     def test_a_stranger_far_from_the_god_is_told_nothing_on_a_failure(self) -> None:
         with force_check_outcome(self.outcomes["Failure"]):

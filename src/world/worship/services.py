@@ -270,7 +270,8 @@ def _broadcast_miracle_narrative(
 ) -> None:
     """Broadcast miracle narrative as an EMIT to the active scene.
 
-    With no scene (or no primary persona) the room hears it directly and, when
+    The row is posted under the face worn now (#5403).
+    With no scene (or no persona) the room hears it directly and, when
     ``notify_character``, the character it concerns is sent it too (#4349). Mirrors
     ``_broadcast_manifestation`` in ``world/magic/audere_majora.py``.
     """
@@ -280,6 +281,7 @@ def _broadcast_miracle_narrative(
         push_interaction,
     )
     from world.scenes.models import Persona, Scene  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     if scene is None:
         scene = Scene.objects.active_for_room(character.location).first()
@@ -288,7 +290,7 @@ def _broadcast_miracle_narrative(
         return
 
     try:
-        persona = character.sheet_data.primary_persona
+        persona = active_persona_for_sheet(character.sheet_data)
     except (AttributeError, Persona.DoesNotExist):
         _tell_room_without_a_scene(character, text, notify_character=notify_character)
         return
