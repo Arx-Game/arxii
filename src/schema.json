@@ -77383,6 +77383,10 @@ components:
 
         ``counterparty_sheet`` is SET_NULL on delete, so the display field falls back
         to None rather than raising - a deleted sheet still leaves a legible audit row.
+
+        The recipient is named by the face that holds their membership of this house,
+        never by their character (#5403): ``context["member_faces"]`` maps sheet id to
+        that name.
       properties:
         id:
           type: integer

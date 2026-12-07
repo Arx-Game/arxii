@@ -204,10 +204,30 @@ class OrgBooksViewSet(viewsets.ViewSet):
         from world.items.materials_models import OrgMaterialLedgerEntry  # noqa: PLC0415
 
         organization = _require_member_org(request, pk)
-        entries = OrgMaterialLedgerEntry.objects.filter(organization=organization).select_related(
-            "material_category", "counterparty_sheet__character"
-        )[:_RECENT_ROWS]
-        return Response(OrgMaterialLedgerEntrySerializer(entries, many=True).data)
+        entries = list(
+            OrgMaterialLedgerEntry.objects.filter(organization=organization).select_related(
+                "material_category"
+            )[:_RECENT_ROWS]
+        )
+        recipients = {entry.counterparty_sheet_id for entry in entries}
+        context = {"member_faces": _member_face_names(organization, recipients)}
+        return Response(OrgMaterialLedgerEntrySerializer(entries, many=True, context=context).data)
+
+
+def _member_face_names(organization, sheet_ids: set[int | None]) -> dict[int, str]:
+    """Each sheet's name in this house: the face of its membership, a current one first."""
+    from world.societies.models import OrganizationMembership  # noqa: PLC0415
+
+    rows = (
+        OrganizationMembership.objects.filter(
+            organization=organization, persona__character_sheet_id__in=sheet_ids - {None}
+        )
+        .select_related("persona")
+        .order_by("pk")
+    )
+    # Later rows win, so past memberships go first.
+    ordered = sorted(rows, key=lambda row: row.left_at is None and row.exiled_at is None)
+    return {row.persona.character_sheet_id: row.persona.name for row in ordered}
 
 
 def _require_member_org(request: Request, pk: str | None):

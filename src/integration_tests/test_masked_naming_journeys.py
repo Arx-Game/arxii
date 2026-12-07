@@ -21,11 +21,14 @@ from world.events.constants import EventStatus
 from world.events.services import create_event
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
+from world.items.constants import OrgMaterialLedgerKind
 from world.items.factories import (
     FashionPresentationFactory,
     ItemInstanceFactory,
     ItemTemplateFactory,
+    MaterialCategoryFactory,
 )
+from world.items.materials_models import OrgMaterialLedgerEntry
 from world.items.models import Keepsake
 from world.justice.constants import EvidenceState
 from world.justice.factories import CrimeEvidenceFactory
@@ -60,6 +63,7 @@ from world.scenes.services import (
     set_active_persona,
 )
 from world.scenes.speaker_queue_models import SpeakerQueueEntry
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 
 class _StagCase(_LookCase):
@@ -464,6 +468,23 @@ class NamedAlterEgoPayloadJourneyTests(_StagCase):
         self.assertEqual(sheets, {"Vess": None, "Wren": self.wren.sheet_data.pk})
         gm_rows = self.api(table.gm.account).get(url).json()["results"]
         self.assertNotIn(None, [row["character_sheet"] for row in gm_rows])
+
+    def test_the_house_ledger_names_the_face_that_is_a_member(self) -> None:
+        house = OrganizationFactory()
+        OrganizationMembershipFactory(organization=house, persona=self.vess)
+        OrganizationMembershipFactory(
+            organization=house, persona=self.wren.sheet_data.primary_persona
+        )
+        OrgMaterialLedgerEntry.objects.create(
+            organization=house,
+            material_category=MaterialCategoryFactory(),
+            kind=OrgMaterialLedgerKind.GRANT,
+            value=5,
+            counterparty_sheet=self.rook_sheet,
+        )
+
+        [row] = self.read(self.wren, f"/api/currency/org-books/{house.pk}/material-ledger/")
+        self.assertEqual(row["counterparty_name"], "Vess")
 
     def test_its_own_player_and_staff_are_told(self) -> None:
         [mine] = self.read(self.rook, "/api/scenes/")["results"][0]["participants"]
