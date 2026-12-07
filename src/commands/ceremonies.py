@@ -156,8 +156,7 @@ class CmdCeremony(ArxCommand):
         # Names, never ``str()``: a sheet reads "Sheet for Hobb" and a persona
         # "Ysmay (Primary)" (#3657 tranche 16).
         honorees = ", ".join(
-            h.honoree_sheet.character.key
-            for h in ceremony.honorees.select_related("honoree_sheet__character")
+            h.shown_name for h in ceremony.honorees.select_related("honoree_persona")
         )
         lines = [
             f"{ceremony.ceremony_type.name} — in the name of {ceremony.presented_being.name}",

@@ -17,7 +17,7 @@ from world.ceremonies.models import (
 
 
 class CeremonyHonoreeSerializer(serializers.ModelSerializer):
-    honoree_name = serializers.CharField(source="honoree_sheet.character.db_key", read_only=True)
+    honoree_name = serializers.CharField(source="shown_name", read_only=True)
 
     class Meta:
         model = CeremonyHonoree
@@ -67,9 +67,7 @@ class CeremonySerializer(serializers.ModelSerializer):
 
 
 class SeanceManifestationOfferSerializer(serializers.ModelSerializer):
-    honoree_name = serializers.CharField(
-        source="ceremony_honoree.honoree_sheet.character.db_key", read_only=True
-    )
+    honoree_name = serializers.CharField(source="ceremony_honoree.shown_name", read_only=True)
     ceremony_location_name = serializers.CharField(
         source="ceremony_honoree.ceremony.location.objectdb.db_key", read_only=True
     )
@@ -94,9 +92,7 @@ class WorshipConversionOfferSerializer(serializers.ModelSerializer):
     RULE above applies here too: only ``presented_being`` is ever exposed.
     """
 
-    honoree_name = serializers.CharField(
-        source="ceremony_honoree.honoree_sheet.character.db_key", read_only=True
-    )
+    honoree_name = serializers.CharField(source="ceremony_honoree.shown_name", read_only=True)
     ceremony_location_name = serializers.CharField(
         source="ceremony_honoree.ceremony.location.objectdb.db_key", read_only=True
     )

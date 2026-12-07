@@ -29,8 +29,11 @@ from world.ceremonies.models import (
     get_ceremony_config,
 )
 from world.items.constants import MeaningSignalKind
+from world.scenes.persona_display import identity_revealed_to_viewer
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
@@ -129,8 +132,9 @@ def _resolve_beings(
 
 def _validate_honorees_for_type(
     ceremony_type: CeremonyType,
-    honoree_sheets: "list",
+    faces: "list[Persona]",
     *,
+    officiant_sheet: "CharacterSheet",
     title=None,
     is_staff_fiat: bool = False,
 ) -> None:
@@ -138,21 +142,23 @@ def _validate_honorees_for_type(
     if ceremony_type.key in (CeremonyTypeKey.FUNERAL, CeremonyTypeKey.SEANCE):
         from world.vitals.services import is_dead  # noqa: PLC0415
 
-        if not honoree_sheets:
+        if not faces:
             msg = "A funeral needs at least one deceased to honor."
             if ceremony_type.key == CeremonyTypeKey.SEANCE:
                 msg = "A seance needs at least one dead soul to call."
             raise CeremonyError(msg)
-        for sheet in honoree_sheets:
-            if not is_dead(sheet):
-                # The character's name: ``str(sheet)`` reads "Sheet for Hobb" (#3657).
-                msg = f"{sheet.character.key} still lives; the rite of passing is not theirs."
+        for face in faces:
+            if not is_dead(face.character_sheet):
+                # The face's name (#5403): ``str(sheet)`` reads "Sheet for Hobb" (#3657).
+                msg = f"{face.name} still lives; the rite of passing is not theirs."
                 raise CeremonyError(msg)
-    if ceremony_type.key == CeremonyTypeKey.CONVERSION and len(honoree_sheets) != 1:
+    if ceremony_type.key == CeremonyTypeKey.CONVERSION and len(faces) != 1:
         msg = "A conversion rite has exactly one convert."
         raise CeremonyError(msg)
     if ceremony_type.key == CeremonyTypeKey.CORONATION:
-        _validate_coronation_open(honoree_sheets, title, is_staff_fiat=is_staff_fiat)
+        _validate_coronation_open(
+            faces, title, officiant_sheet=officiant_sheet, is_staff_fiat=is_staff_fiat
+        )
 
 
 def _validate_rite_for_type(ceremony_type: CeremonyType, worship_rite, true_being) -> None:
@@ -183,7 +189,11 @@ def _validate_rite_for_type(ceremony_type: CeremonyType, worship_rite, true_bein
 
 
 def _validate_coronation_open(
-    honoree_sheets: "list[CharacterSheet]", title, *, is_staff_fiat: bool
+    faces: "list[Persona]",
+    title,
+    *,
+    officiant_sheet: "CharacterSheet",
+    is_staff_fiat: bool,
 ) -> None:
     """CORONATION precondition (#2358 overnight ruling): solemnize-only.
 
@@ -196,6 +206,9 @@ def _validate_coronation_open(
     this honoree already holds a completed ``Coronation`` record for — a
     DIFFERENT title (a later imperial coronation after a ducal one) still
     works, since uniqueness is per (honoree, title).
+
+    The title is the character's, so a face the officiant does not know to be that
+    character does not hold it (#5403): answering otherwise would say who wears it.
     """
     from world.ceremonies.models import Coronation  # noqa: PLC0415
     from world.roster.models import Kinsperson  # noqa: PLC0415
@@ -204,11 +217,15 @@ def _validate_coronation_open(
         msg = "A coronation must name the title being solemnized."
         raise CeremonyError(msg)
     expected_honorees = 1
-    if len(honoree_sheets) != expected_honorees:
+    if len(faces) != expected_honorees:
         msg = "A coronation honors exactly one sovereign."
         raise CeremonyError(msg)
-    honoree_sheet = honoree_sheets[0]
-    honoree_name = honoree_sheet.character.key  # ``str(sheet)`` reads "Sheet for Hobb"
+    honoree_sheet = faces[0].character_sheet
+    honoree_name = faces[0].name
+    known = identity_revealed_to_viewer(faces[0], viewer_sheet=officiant_sheet)
+    if not known and not is_staff_fiat:
+        msg = f"{honoree_name} does not hold {title} — there is nothing to solemnize."
+        raise CeremonyError(msg)
     if Coronation.objects.filter(honoree_sheet=honoree_sheet, title=title).exists():
         msg = f"{honoree_name} has already been crowned for {title}."
         raise CeremonyError(msg)
@@ -224,7 +241,8 @@ def open_ceremony(  # noqa: PLR0913
     *,
     officiant_persona: "Persona",
     type_key: str,
-    honoree_sheets: "list[CharacterSheet]",
+    honoree_sheets: "list[CharacterSheet]" = (),
+    honoree_faces: "list[Persona] | None" = None,
     location_profile,
     being: "WorshippedBeing | None" = None,
     scene=None,
@@ -235,6 +253,9 @@ def open_ceremony(  # noqa: PLR0913
 ) -> Ceremony:
     """Open a ceremony at a location, recognizing zero or more honorees.
 
+    ``honoree_faces`` names the face of each honoree (#5403). Without it each of
+    ``honoree_sheets`` is named by their primary face.
+
     Funerals and Seances require every honoree dead (retired stays valid, Decision 13).
     A Conversion requires exactly one honoree — the convert (#2361). CORONATION requires
     the single honoree already hold ``title`` (or staff fiat). Only one OPEN ceremony
@@ -244,8 +265,15 @@ def open_ceremony(  # noqa: PLR0913
     if ceremony_type is None:
         msg = "That kind of ceremony is not recognized."
         raise CeremonyError(msg)
+    if honoree_faces is None:
+        honoree_faces = [sheet.primary_persona for sheet in honoree_sheets]
+    honoree_sheets = [face.character_sheet for face in honoree_faces]
     _validate_honorees_for_type(
-        ceremony_type, honoree_sheets, title=title, is_staff_fiat=is_staff_fiat
+        ceremony_type,
+        honoree_faces,
+        officiant_sheet=officiant_persona.character_sheet,
+        title=title,
+        is_staff_fiat=is_staff_fiat,
     )
 
     officiant_sheet = officiant_persona.character_sheet
@@ -266,7 +294,13 @@ def open_ceremony(  # noqa: PLR0913
                 worship_rite=worship_rite,
             )
             CeremonyHonoree.objects.bulk_create(
-                CeremonyHonoree(ceremony=ceremony, honoree_sheet=sheet) for sheet in honoree_sheets
+                CeremonyHonoree(
+                    ceremony=ceremony,
+                    honoree_sheet=face.character_sheet,
+                    honoree_persona=face,
+                    honoree_face_name=face.name,
+                )
+                for face in honoree_faces
             )
             _create_open_side_offers(ceremony, officiant_sheet)
     except IntegrityError as exc:
@@ -280,6 +314,14 @@ def open_ceremony(  # noqa: PLR0913
     return ceremony
 
 
+def _once_per_character(honorees: "Iterable[CeremonyHonoree]") -> "list[CeremonyHonoree]":
+    """One row for each character, however many of their faces the rite names (#5403)."""
+    found: dict[int, CeremonyHonoree] = {}
+    for honoree in honorees:
+        found.setdefault(honoree.honoree_sheet_id, honoree)
+    return list(found.values())
+
+
 def _create_open_side_offers(ceremony: Ceremony, officiant_sheet: "CharacterSheet") -> None:
     """Type-specific pending-offer rows minted at OPEN — SEANCE, CONVERSION, WEDDING."""
     if ceremony.ceremony_type.key == CeremonyTypeKey.SEANCE:
@@ -287,7 +329,7 @@ def _create_open_side_offers(ceremony: Ceremony, officiant_sheet: "CharacterShee
 
         SeanceManifestationOffer.objects.bulk_create(
             SeanceManifestationOffer(ceremony_honoree=honoree)
-            for honoree in ceremony.honorees.all()
+            for honoree in _once_per_character(ceremony.honorees.all())
         )
     if ceremony.ceremony_type.key == CeremonyTypeKey.CONVERSION:
         from world.ceremonies.models import WorshipConversionOffer  # noqa: PLC0415
@@ -645,7 +687,7 @@ def finish_ceremony(*, ceremony: Ceremony, sincere: bool | None = None) -> Cerem
     )  # percent; floor keeps a botched rite from zeroing the honors (PLACEHOLDER)
 
     offering_legend_total = sum(o.item_legend_value for o in ceremony.offerings.all())
-    honorees = list(ceremony.honorees.select_related("honoree_sheet"))
+    honorees = _once_per_character(ceremony.honorees.select_related("honoree_sheet"))
     speeches = list(ceremony.speeches.all())
     honoree_base = config.base_honoree_prestige + offering_legend_total
     total_awarded = 0
@@ -874,10 +916,12 @@ def _record_coronation(ceremony: Ceremony, honoree: CeremonyHonoree) -> None:
         Coronation.objects.create(
             ceremony=ceremony,
             honoree_sheet=honoree.honoree_sheet,
+            honoree_persona=honoree.honoree_persona,
+            honoree_face_name=honoree.shown_name,
             title=ceremony.title,
         )
     except IntegrityError as exc:
-        msg = f"{honoree.honoree_sheet} has already been crowned for {ceremony.title}."
+        msg = f"{honoree.shown_name} has already been crowned for {ceremony.title}."
         raise CeremonyError(msg) from exc
 
 
@@ -1136,7 +1180,13 @@ def _award_honoree(  # noqa: PLR0913 — keyword-only; each arg is a distinct ta
         if s.target_honoree_id is None or s.target_honoree_id == honoree.pk
     )
     amount = (base + speech_levels * speech_prestige_base) * multiplier // 100
-    _mint_ceremony_deed(honoree.honoree_sheet, title, archetypes=archetypes, scene=deed_scene)
+    _mint_ceremony_deed(
+        honoree.honoree_sheet,
+        title,
+        archetypes=archetypes,
+        scene=deed_scene,
+        persona=honoree.honoree_persona,
+    )
     honoree.prestige_awarded = amount
     honoree.save(update_fields=["prestige_awarded"])
     return amount
@@ -1205,8 +1255,8 @@ def _mint_ceremony_deed(
 ) -> None:
     """Mint a solo deed through the legend engine (renown flows from there).
 
-    ``persona`` is the face that did it (#5403): the officiant's own. An honoree is named
-    by sheet, so their deed goes to the primary persona.
+    ``persona`` is the face the deed is credited to (#5403): the officiant's own, or the
+    face the rite names for an honoree. A removed face falls back to the primary one.
 
     ``archetypes``/``scene`` (#2361) pass straight through to
     ``create_solo_deed`` — untouched (None) for every ceremony type except

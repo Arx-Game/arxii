@@ -7,6 +7,8 @@ worship primitive (#2355) and point into events/scenes — never the reverse
 mapping, the devotion economy, bounded abandonment, and retired honorees.
 """
 
+from typing import Any
+
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
@@ -133,18 +135,48 @@ class CeremonyHonoree(SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="ceremony_honors",
     )
+    # The face that was named (#5403). The effects are the sheet's; every reader names
+    # this face.
+    honoree_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ceremony_honors_named",
+        help_text="The face the rite names.",
+    )
+    honoree_face_name = models.CharField(
+        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+    )
     prestige_awarded = models.BigIntegerField(default=0)
 
     class Meta:
         ordering = ["id"]
         constraints = [
+            # Per face (#5403): refusing a second face of one character would say the two
+            # are one person. ``finish_ceremony`` pays each character once.
             models.UniqueConstraint(
-                fields=["ceremony", "honoree_sheet"], name="unique_ceremony_honoree"
+                fields=["ceremony", "honoree_persona"], name="unique_ceremony_honoree_face"
             ),
         ]
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """A row with no face given names the honoree's primary one."""
+        if not self.honoree_face_name:
+            if self.honoree_persona_id is None:
+                self.honoree_persona = self.honoree_sheet.primary_persona
+            self.honoree_face_name = self.honoree_persona.name
+        super().save(*args, **kwargs)
+
+    @property
+    def shown_name(self) -> str:
+        """The name of the face the rite names."""
+        if self.honoree_persona is not None:
+            return self.honoree_persona.name
+        return self.honoree_face_name
+
     def __str__(self) -> str:
-        return f"{self.honoree_sheet} honored at {self.ceremony}"
+        return f"{self.shown_name} honored at {self.ceremony}"
 
 
 class CeremonyOffering(SharedMemoryModel):
@@ -503,6 +535,19 @@ class Coronation(SharedMemoryModel):
     honoree_sheet = models.ForeignKey(
         "arxii.CharacterSheet", on_delete=models.PROTECT, related_name="coronations"
     )
+    # The face that was named (#5403). The effects are the sheet's; every reader names
+    # this face.
+    honoree_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="coronations_named",
+        help_text="The face the rite names.",
+    )
+    honoree_face_name = models.CharField(
+        max_length=255, blank=True, help_text="That face's name, kept if it is removed."
+    )
     title = models.ForeignKey("arxii.Title", on_delete=models.PROTECT, related_name="coronations")
     crowned_at = models.DateTimeField(auto_now_add=True)
 
@@ -514,5 +559,20 @@ class Coronation(SharedMemoryModel):
             ),
         ]
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """A row with no face given names the honoree's primary one."""
+        if not self.honoree_face_name:
+            if self.honoree_persona_id is None:
+                self.honoree_persona = self.honoree_sheet.primary_persona
+            self.honoree_face_name = self.honoree_persona.name
+        super().save(*args, **kwargs)
+
+    @property
+    def shown_name(self) -> str:
+        """The name of the face the rite names."""
+        if self.honoree_persona is not None:
+            return self.honoree_persona.name
+        return self.honoree_face_name
+
     def __str__(self) -> str:
-        return f"{self.honoree_sheet} crowned for {self.title}"
+        return f"{self.shown_name} crowned for {self.title}"
