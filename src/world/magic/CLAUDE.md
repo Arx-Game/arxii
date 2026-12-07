@@ -65,9 +65,10 @@ The magic system for Arx II. Power flows from identity and connection.
   (`anima_cost_multiplier(gap)`, rows read through `core.table_cache`) is the highest row at or below the gap,
   else the lowest row, else 1 for an empty table; 0 is allowed, so very high control makes a cast free.
   `cost_multiplier` (default 1) is a caller's own factor (a clash's effort). The same gap feeds the containment
-  roll, the surplus's spare control and the mishap pool. The player's strain commitment and `strain_to_intensity`
-  no longer exist: a burn's strain units are the cast's burn power as they stand (`_burn_power`) and reach damage
-  once as level terms. Anima is never refused for lack of it; the shortfall goes to Soulfray.
+  roll, the surplus's spare control and the mishap pool. A burn's strain units are the cast's burn power
+  as they stand (`_burn_power`), and they reach damage once, as level terms (`burn_level_terms`); no
+  player-set strain commitment adds intensity to a cast. Anima is never refused for lack of it; the
+  shortfall goes to Soulfray.
 - **Affinity edges, one affinity read and the held nudge (#5347)**: `services/entity_affinity.py`
   (`entity_affinity`, `beaten_affinity`) is the one read of an entity's affinity; `services/edges.py` carries
   the additive affinity edge on a cast and the defence edge (`AuraPowerConfig.affinity_edge_percent`,

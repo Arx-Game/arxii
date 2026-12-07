@@ -21,11 +21,16 @@ from decimal import Decimal
 from typing import Self
 from unittest.mock import patch
 
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 
+from actions.constants import ActionBackend
+from actions.errors import ActionDispatchError
 from actions.factories import ActionTemplateFactory
 from actions.models import ActionEnhancement
+from actions.player_interface import dispatch_player_action
+from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from integration_tests.test_acting_aura_journeys import _AShifter
 from world.checks import services as check_services
@@ -36,7 +41,13 @@ from world.checks.factories import (
 )
 from world.checks.test_helpers import force_check_outcome
 from world.combat import services as combat_services
-from world.combat.constants import ActionCategory, ClashStatus, PaceMode, ParticipantStatus
+from world.combat.constants import (
+    ActionCategory,
+    ClashActionSlot,
+    ClashStatus,
+    PaceMode,
+    ParticipantStatus,
+)
 from world.combat.factories import (
     ClashConfigFactory,
     ClashFactory,
@@ -474,6 +485,38 @@ class AClashContributionRollsFocus(_DriftingInCombat):
         told = self.telnet(self.ysmay, "clash Gristle with Ember Lash effort=lots")
         self.assertIn("'effort' must be a whole number of 0 or more.", told)
         self.assertFalse(ClashContributionDeclaration.objects.exists())
+
+    @tag("regression")
+    def test_an_effort_past_the_column_is_refused_on_telnet(self) -> None:
+        """Regression for #5424. ``effort=99999`` overflowed the declaration's small-integer
+        column and raised a raw database error; the standard refusal names the range."""
+        told = self.telnet(self.ysmay, "clash Gristle with Ember Lash effort=99999")
+        self.assertIn("'effort' must be a whole number from 0 to 32767.", told)
+        self.assertFalse(ClashContributionDeclaration.objects.exists())
+
+    @tag("regression")
+    def test_an_effort_past_the_column_is_refused_on_the_web(self) -> None:
+        """Regression for #5424. The web dispatch refuses the same number in the same words,
+        before a declaration is written."""
+        ref = ActionRef(
+            backend=ActionBackend.COMBAT,
+            clash_id=self.clash.pk,
+            clash_action_slot=ClashActionSlot.FOCUSED,
+        )
+        kwargs = {"technique_id": self.technique.pk, "effort_level": 99999}
+
+        with self.assertRaises(ActionDispatchError) as refused:
+            dispatch_player_action(self.ysmay, ref, kwargs)
+
+        self.assertEqual(
+            refused.exception.user_message, "'effort' must be a whole number from 0 to 32767."
+        )
+        self.assertFalse(ClashContributionDeclaration.objects.exists())
+
+    def test_the_highest_effort_the_column_holds_is_declared(self) -> None:
+        told = self.telnet(self.ysmay, "clash Gristle with Ember Lash effort=32767")
+        self.assertNotIn("must be a whole number", told)
+        self.assertEqual(ClashContributionDeclaration.objects.get().effort_level, 32767)
 
 
 class AnEnchantedFlirtRollsFocusToo(ResonanceCacheIsolationMixin, JourneyCase):

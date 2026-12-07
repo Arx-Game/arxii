@@ -45,6 +45,7 @@ class ActionDispatchError(Exception):
     RESONANCE_NOT_FOUND = "resonance_not_found"
     VOLATILE_TARGET_INVALID = "volatile_target_invalid"
     VOLATILE_TARGET_CONFLICT = "volatile_target_conflict"
+    CLASH_EFFORT_OUT_OF_RANGE = "clash_effort_out_of_range"
 
     _SAFE_MESSAGES = {
         TECHNIQUE_NOT_COMBAT_READY: "That technique cannot be used in combat.",

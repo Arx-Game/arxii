@@ -20,6 +20,7 @@ from world.areas.positioning.serializers import (
     SquareSerializer,
 )
 from world.checks.serializers import ConsequenceOutcomeSerializer
+from world.combat.clash import MAX_CLASH_EFFORT
 from world.combat.constants import (
     ENTITY_TYPE_PC,
     SIGNIFICANT_NPC_TIERS,
@@ -2995,7 +2996,9 @@ class DeclareClashContributionSerializer(serializers.Serializer):
     clash = serializers.IntegerField()
     action_slot = serializers.ChoiceField(choices=ClashActionSlot.choices)
     technique = serializers.IntegerField()
-    effort_level = serializers.IntegerField(min_value=0, required=False, default=0)
+    effort_level = serializers.IntegerField(
+        min_value=0, max_value=MAX_CLASH_EFFORT, required=False, default=0
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Resolve FKs and enforce clash-state and ownership rules."""

@@ -1336,6 +1336,8 @@ def _dispatch_clash_contribution(
         resolve_pull_from_kwargs,
     )
 
+    # Refused before a pull is committed, so no currency is charged for a declaration refused.
+    effort_level = _clash_effort(kwargs.get("effort_level"))
     sheet = ctx.participant.character_sheet
     cast_pull = resolve_pull_from_kwargs(sheet, kwargs)
     if cast_pull is not None:
@@ -1357,7 +1359,7 @@ def _dispatch_clash_contribution(
         clash=clash,
         action_slot=ref.clash_action_slot,
         technique=technique,
-        effort_level=_clash_effort(kwargs.get("effort_level")),
+        effort_level=effort_level,
     )
     if cast_pull is not None:
         # #3771: only an accepted declaration is tested by the place.
@@ -1369,8 +1371,20 @@ def _clash_effort(value: object) -> int:
     """The effort a clash contribution declares: a whole number of effort steps, else none.
 
     A cast's named effort ("medium") means nothing to a clash, which counts steps of a level.
+    A number past ``MAX_CLASH_EFFORT`` is refused with the line the telnet command gives.
+
+    Raises:
+        ActionDispatchError: With ``CLASH_EFFORT_OUT_OF_RANGE`` past the ceiling.
     """
+    from commands.parsing import whole_number_range_refusal  # noqa: PLC0415
+    from world.combat.clash import MAX_CLASH_EFFORT  # noqa: PLC0415
+
     if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        if value > MAX_CLASH_EFFORT:
+            raise ActionDispatchError(
+                ActionDispatchError.CLASH_EFFORT_OUT_OF_RANGE,
+                user_message=whole_number_range_refusal("effort", 0, MAX_CLASH_EFFORT),
+            )
         return value
     return 0
 

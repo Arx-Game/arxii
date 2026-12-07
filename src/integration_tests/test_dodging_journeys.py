@@ -44,7 +44,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 
 from actions.factories import ActionTemplateFactory
 from flows.constants import EventName
@@ -78,6 +78,7 @@ from world.combat.factories import (
 from world.combat.models import CombatParticipant, PendingOpponentAttack
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
+from world.combat.services.dodge_check_in import announce_soulfray_check_ins
 from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import BLINK_CONDITION_NAME
 from world.conditions.factories import (
@@ -781,6 +782,37 @@ class DodgingIntoSoulfray(_TheCellar):
 
         self.assertEqual(roll.extras(), [0])  # no dodge
         self.assertEqual(self.participant(self.ondrelle).reactions_used, 0)
+
+    @tag("regression")
+    def test_with_magic_off_in_defense_her_turn_asks_nothing(self) -> None:
+        """Regression for #5424. "No magic in defense" drops her technique from every dodge,
+        yet her turn still asked whether to keep dodging into Soulfray, on the web payload and
+        on telnet. With magic back on, the same turn asks."""
+        ConditionInstanceFactory(
+            target=self.ondrelle, condition=self.soulfray, current_stage=self.fraying, severity=1
+        )
+        seat = self.participant(self.ondrelle).pk
+        url = f"/api/combat/{self.encounter.pk}/"
+
+        def check_in() -> dict | None:
+            payload = self.api(self.account_of(self.ondrelle)).get(url).json()
+            plan = next(p for p in payload["participants"] if p["id"] == seat)["dodge_plan"]
+            return plan["soulfray_check_in"]
+
+        self.watch(self.ondrelle)
+        self.web(self.ondrelle, "combat_dodge", dodge=False)
+
+        self.assertIsNone(check_in())
+        with self.captureOnCommitCallbacks(execute=True):
+            announce_soulfray_check_ins(self.encounter)
+        self.assertNotIn("You are in Soulfray", self.said(self.ondrelle))
+
+        self.web(self.ondrelle, "combat_dodge", dodge=True)
+
+        self.assertEqual(check_in()["stage_name"], "Fraying")
+        with self.captureOnCommitCallbacks(execute=True):
+            announce_soulfray_check_ins(self.encounter)
+        self.assertIn("You are in Soulfray (Fraying)", self.said(self.ondrelle))
 
     def test_she_can_choose_to_keep_dodging_into_it(self) -> None:
         ConditionInstanceFactory(

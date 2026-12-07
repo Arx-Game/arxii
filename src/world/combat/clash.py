@@ -214,6 +214,11 @@ EXTRA_HOLD_SIZE: int = ModifierSize.MODERATE
 #: the same fraction of the cast's price, to its anima cost (a placeholder size, #5424).
 EFFORT_STEP_SIZE: int = ModifierSize.MODERATE
 
+#: The most steps of effort one clash contribution can declare: the ceiling of the declaration's
+#: ``effort_level`` column (a ``PositiveSmallIntegerField``), so a larger number is refused where
+#: it is typed and never reaches the database. It is a storage limit, not a gameplay cap.
+MAX_CLASH_EFFORT: int = 32767
+
 
 def _opponent_level(opponent: CombatOpponent) -> int:
     return max(1, opponent.level)

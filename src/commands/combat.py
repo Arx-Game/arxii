@@ -1193,11 +1193,15 @@ class CmdClashCommit(_CombatCommandMixin, DispatchCommand):
 
         Returns ``(remainder, steps)``; 0 when the keyword is absent.
         """
+        from world.combat.clash import MAX_CLASH_EFFORT  # noqa: PLC0415
+
         kept: list[str] = []
         steps = 0
         for token in raw.split():
             if token.lower().startswith(_EFFORT_PREFIX):
-                steps = parse_whole_number("effort", token[len(_EFFORT_PREFIX) :])
+                steps = parse_whole_number(
+                    "effort", token[len(_EFFORT_PREFIX) :], maximum=MAX_CLASH_EFFORT
+                )
             else:
                 kept.append(token)
         return " ".join(kept), steps
