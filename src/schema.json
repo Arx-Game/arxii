@@ -30315,8 +30315,9 @@ paths:
       description: |-
         Faces a missive can be addressed to whose name contains ``search``.
 
-        Primary and established, non-system personas, by name, at most ten; id and name
-        only, never who plays them. A search shorter than two characters finds nobody.
+        Primary and established faces, and any other face while it is worn, never a system
+        one; by name, at most ten; id and name only, never who plays them.
+        A search shorter than two characters finds nobody.
       parameters:
       - in: query
         name: direction
@@ -87094,8 +87095,8 @@ components:
           description: The character this sheet belongs to
         surge_text:
           type: string
-          description: Room line when this character surges. {name} = primary-persona
-            name.
+          description: Room line when this character surges. {name} = the name of
+            the persona worn.
     PatchedQuirkUpdateRequest:
       type: object
       description: |-
@@ -91705,8 +91706,8 @@ components:
           readOnly: true
         surge_text:
           type: string
-          description: Room line when this character surges. {name} = primary-persona
-            name.
+          description: Room line when this character surges. {name} = the name of
+            the persona worn.
         prepared_by_role:
           type: string
           readOnly: true
@@ -91730,8 +91731,8 @@ components:
           description: The character this sheet belongs to
         surge_text:
           type: string
-          description: Room line when this character surges. {name} = primary-persona
-            name.
+          description: Room line when this character surges. {name} = the name of
+            the persona worn.
       required:
       - character_sheet
     PrivacyEnum:
@@ -95273,6 +95274,8 @@ components:
           readOnly: true
         description:
           type: string
+          description: The current description; withheld from others under a kit disguise
+            (#5403).
           readOnly: true
         creation_provenance:
           allOf:

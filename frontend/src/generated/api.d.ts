@@ -19395,8 +19395,9 @@ export interface paths {
     /**
      * @description Faces a missive can be addressed to whose name contains ``search``.
      *
-     *     Primary and established, non-system personas, by name, at most ten; id and name
-     *     only, never who plays them. A search shorter than two characters finds nobody.
+     *     Primary and established faces, and any other face while it is worn, never a system
+     *     one; by name, at most ten; id and name only, never who plays them.
+     *     A search shorter than two characters finds nobody.
      */
     get: operations['missives_addressees_list'];
     put?: never;
@@ -49113,7 +49114,7 @@ export interface components {
     PatchedPreparedSurgeTextRequest: {
       /** @description The character this sheet belongs to */
       character_sheet?: number;
-      /** @description Room line when this character surges. {name} = primary-persona name. */
+      /** @description Room line when this character surges. {name} = the name of the persona worn. */
       surge_text?: string;
     };
     /**
@@ -51421,7 +51422,7 @@ export interface components {
       /** @description The character this sheet belongs to */
       character_sheet: number;
       readonly character_name: string;
-      /** @description Room line when this character surges. {name} = primary-persona name. */
+      /** @description Room line when this character surges. {name} = the name of the persona worn. */
       surge_text?: string;
       readonly prepared_by_role: string;
       /** Format: date-time */
@@ -51431,7 +51432,7 @@ export interface components {
     PreparedSurgeTextRequest: {
       /** @description The character this sheet belongs to */
       character_sheet: number;
-      /** @description Room line when this character surges. {name} = primary-persona name. */
+      /** @description Room line when this character surges. {name} = the name of the persona worn. */
       surge_text?: string;
     };
     /**
@@ -53141,6 +53142,7 @@ export interface components {
       readonly can_apply: string;
       readonly fullname: string;
       readonly quote: string;
+      /** @description The current description; withheld from others under a kit disguise (#5403). */
       readonly description: string;
       /**
        * @description Who authored this character — a display-only quality/trust signal.
