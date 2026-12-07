@@ -253,7 +253,9 @@ class CarryBodyAction(Action):
             pick_up_body(actor, target)
         except CarryError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(success=True, message=f"You are now carrying {target.key}.")
+        return ActionResult(
+            success=True, message=f"You are now carrying {target.get_display_name(actor)}."
+        )
 
 
 @dataclass

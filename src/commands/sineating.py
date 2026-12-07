@@ -41,7 +41,7 @@ def sineating_kwargs_and_rest(
     partner = command.search_or_raise(name.strip())
     sheet = partner.character_sheet
     if sheet is None:
-        msg = f"{partner.key} cannot take part in Sineating."
+        msg = f"{partner.get_display_name(command.caller)} cannot take part in Sineating."
         raise CommandError(msg)
     return (
         {

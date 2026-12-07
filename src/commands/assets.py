@@ -65,7 +65,7 @@ class CmdIntroduce(ArxCommand):
         try:
             ally_persona = persona_for_character(ally)
         except (AttributeError, MissingPrimaryPersonaError):
-            self.msg(f"{ally.name} has no active character sheet.")
+            self.msg(f"{ally.get_display_name(self.caller)} has no active character sheet.")
             return
 
         action = get_action("introduce_asset")

@@ -186,10 +186,19 @@ class ObjectParent:
         looker=None,
         **kwargs,
     ) -> str:
-        """Return the display name using state data when available."""
+        """Return the display name using state data when available.
+
+        A character with no location (offline, offstage) is still named by the face they wear
+        (#5403): without a state here the stock name, the real one, would be printed.
+        """
         state = self.scene_state
+        if state is None and self.character_sheet is not None:
+            from flows.scene_data_manager import SceneDataManager
+
+            state = SceneDataManager().initialize_state_for_object(self)
         if state:
-            looker_state = looker.scene_state if looker else None
+            # A looker with no location has no state of their own; the object stands in.
+            looker_state = (looker.scene_state or looker) if looker else None
             return state.get_display_name(looker_state, **kwargs)
         return super().get_display_name(looker, **kwargs)
 

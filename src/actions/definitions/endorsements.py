@@ -5,8 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from django.core.exceptions import ObjectDoesNotExist
-
 from actions.base import Action
 from actions.types import ActionContext, ActionResult, TargetType
 
@@ -347,10 +345,7 @@ class SceneEntryEndorseAction(Action):
         except EndorsementValidationError as exc:
             return ActionResult(success=False, message=exc.user_message)
 
-        try:
-            persona_name = endorsee_sheet.primary_persona.name
-        except ObjectDoesNotExist:
-            persona_name = str(endorsee_sheet)
+        persona_name = endorsee_sheet.character.get_display_name(actor)
 
         return ActionResult(
             success=True,
@@ -408,10 +403,7 @@ class StylePresentationEndorseAction(Action):
         except EndorsementValidationError as exc:
             return ActionResult(success=False, message=exc.user_message)
 
-        try:
-            persona_name = endorsee_sheet.primary_persona.name
-        except ObjectDoesNotExist:
-            persona_name = str(endorsee_sheet)
+        persona_name = endorsee_sheet.character.get_display_name(actor)
 
         return ActionResult(
             success=True,

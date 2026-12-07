@@ -53,7 +53,8 @@ def pick_up_body(carrier: ObjectDB, target: ObjectDB) -> CarriedBody:
         msg = "They are not here."
         raise CarryError(msg)
     if can_act(target_sheet):
-        msg = f"{target.key} is in no state to be slung over a shoulder — ask them."
+        name = target.get_display_name(carrier)
+        msg = f"{name} is in no state to be slung over a shoulder — ask them."
         raise CarryError(msg)
     if not can_act(carrier_sheet):
         msg = "You are in no state to carry anyone."
@@ -62,14 +63,16 @@ def pick_up_body(carrier: ObjectDB, target: ObjectDB) -> CarriedBody:
         msg = "Your arms are already full."
         raise CarryError(msg)
     if CarriedBody.objects.filter(carried=target_sheet).exists():
-        msg = f"Someone is already carrying {target.key}."
+        msg = f"Someone is already carrying {target.get_display_name(carrier)}."
         raise CarryError(msg)
     if _consent_blocks_body_handling(carrier_sheet, target_sheet):
-        msg = f"{target.key}'s player has not consented to body handling."
+        msg = f"{target.get_display_name(carrier)}'s player has not consented to body handling."
         raise CarryError(msg)
     link = CarriedBody.objects.create(carrier=carrier_sheet, carried=target_sheet)
-    carrier.msg(f"You gather up {target.key} and lift them across your shoulders.")
-    _broadcast_waking(carrier, f"{carrier.key} lifts {target.key}'s limp form.")
+    carrier.msg(
+        f"You gather up {target.get_display_name(carrier)} and lift them across your shoulders."
+    )
+    _broadcast_waking(carrier, "{carrier} lifts {carried}'s limp form.", carried=target)
     return link
 
 
@@ -86,13 +89,15 @@ def set_down_body(carrier: ObjectDB) -> None:
     if link is None:
         msg = "You are not carrying anyone."
         raise CarryError(msg)
-    carried_name = _carried_key(link)
+    carried_obj = link.carried.character
+    carried = carried_obj if carried_obj is not None else "the body"
     link.delete()
+    carried_name = carried if carried_obj is None else carried_obj.get_display_name(carrier)
     carrier.msg(f"You ease {carried_name} down.")
-    _broadcast_waking(carrier, f"{carrier.key} eases {carried_name} down gently.")
+    _broadcast_waking(carrier, "{carrier} eases {carried} down gently.", carried=carried)
 
 
-def _broadcast_waking(carrier: ObjectDB, text: str) -> None:
+def _broadcast_waking(carrier: ObjectDB, text: str, *, carried: ObjectDB | str) -> None:
     """Room emit routed through the broadcast-exclusion registry (#2997) — the
     carried body may be unconscious and dreaming (#2287) and must not hear the
     waking room handle them, the same exclusion every routed room broadcast
@@ -107,7 +112,8 @@ def _broadcast_waking(carrier: ObjectDB, text: str) -> None:
         return
     excluded = resolve_broadcast_exclusions(location)
     excluded.add(carrier)
-    location.msg_contents(text, exclude=excluded)
+    # Each listener reads the names of the faces they see (#5403).
+    location.msg_contents(text, mapping={"carrier": carrier, "carried": carried}, exclude=excluded)
 
 
 def carried_body_follow(carrier: ObjectDB) -> None:
@@ -132,11 +138,6 @@ def carried_body_follow(carrier: ObjectDB) -> None:
     if carried_obj is None or carrier.location is None:
         return
     carried_obj.move_to(carrier.location, quiet=True)
-
-
-def _carried_key(link: CarriedBody) -> str:
-    carried_obj = link.carried.character
-    return carried_obj.key if carried_obj is not None else "the body"
 
 
 def _consent_blocks_body_handling(

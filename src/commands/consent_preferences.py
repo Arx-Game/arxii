@@ -217,14 +217,16 @@ class CmdConsent(DispatchCommand):
         target = self.search_or_raise(name)
         sheet = target.character_sheet
         if sheet is None:
-            _no_identity_msg = f"{target} has no character identity."
+            _no_identity_msg = f"{target.get_display_name(self.caller)} has no character identity."
             raise CommandError(_no_identity_msg)
         tenure = RosterTenure.objects.filter(
             roster_entry__character_sheet=sheet,
             end_date__isnull=True,
         ).first()
         if tenure is None:
-            _no_tenure_msg = f"{target} has no active character tenure."
+            _no_tenure_msg = (
+                f"{target.get_display_name(self.caller)} has no active character tenure."
+            )
             raise CommandError(_no_tenure_msg)
         return tenure
 

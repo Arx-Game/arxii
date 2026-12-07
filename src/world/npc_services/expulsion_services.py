@@ -38,8 +38,8 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona
 
 
-def _escort_name(room: ObjectDB, *, fallback: str) -> str:
-    """The active SERVANT's display name in ``room``, else ``fallback``.
+def _escort(room: ObjectDB, *, fallback: ObjectDB) -> ObjectDB | str:
+    """The active SERVANT's name in ``room``, else ``fallback`` (the owner themself).
 
     Narrates the escort as the household's servant when one is posted
     (pampering-precedent naming, mirrors ``guard_services``/``doorman_services``),
@@ -90,13 +90,16 @@ def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -
     if destination is None:
         return False, "There's no way to show them out."
 
-    escort_name = _escort_name(room, fallback=actor.key)
-    target_name = target.key
+    escort = _escort(room, fallback=actor)
+    # Each listener reads the names of the faces they see (#5403).
+    target_name = target.get_display_name(actor)
 
     room.msg_contents(
-        f"{escort_name} escorts {target_name} out, firmly and without a word of argument.",
+        "{escort} escorts {target} out, firmly and without a word of argument.",
+        mapping={"escort": escort, "target": target},
         exclude=target,
     )
+    escort_name = escort if isinstance(escort, str) else escort.get_display_name(target)
     target.msg(f"{escort_name} shows you out of {room.key}, no argument brooked.")
 
     target.move_to(destination, quiet=True, move_type="expel")
@@ -111,13 +114,15 @@ def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -
     return True, f"{target_name} has been shown out and barred from returning."
 
 
-def lift_expulsion_bar(*, room: ObjectDB, name: str) -> tuple[bool, str]:
+def lift_expulsion_bar(*, actor: ObjectDB, room: ObjectDB, name: str) -> tuple[bool, str]:
     """Lift the active ``ExpulsionBar`` in ``room`` matching a character named ``name``.
 
-    Matches case-insensitively against the barred sheet's character key.
+    ``name`` is matched as any typed name is (``matches_typed_name``): the face the barred
+    character wears now, and their real name only where ``actor`` may know it.
     Returns ``(success, message)``.
     """
     from world.areas.services import get_room_profile  # noqa: PLC0415
+    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
 
     profile = get_room_profile(room)
     if profile is None:
@@ -129,10 +134,10 @@ def lift_expulsion_bar(*, room: ObjectDB, name: str) -> tuple[bool, str]:
 
     for bar in active_bars:
         character = bar.barred_sheet.character
-        if character is not None and character.key.lower() == name.lower():
+        if character is not None and matches_typed_name(actor, character, name):
             bar.lifted_at = timezone.now()
             bar.save(update_fields=["lifted_at"])
-            return True, f"The bar on {character.key} has been lifted."
+            return True, f"The bar on {character.get_display_name(actor)} has been lifted."
 
     return False, f"No active bar on '{name}' here."
 

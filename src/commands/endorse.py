@@ -16,8 +16,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.core.exceptions import ObjectDoesNotExist
-
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 
@@ -79,10 +77,7 @@ class CmdPoses(ArxCommand):
             self.msg(f"No endorseable poses from {char_name} visible to you in this scene.")
             return
 
-        try:
-            persona_name = endorsee_sheet.primary_persona.name
-        except ObjectDoesNotExist:
-            persona_name = char_name
+        persona_name = endorsee_sheet.character.get_display_name(self.caller)
 
         _PREVIEW_LEN = 80
         lines = [f"Endorseable poses from {persona_name} in this scene:"]

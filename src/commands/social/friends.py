@@ -38,11 +38,11 @@ def _target_tenure(command: ArxCommand, name: str) -> tuple[object, RosterTenure
     try:
         entry = target.sheet_data.roster_entry
     except (AttributeError, ObjectDoesNotExist) as exc:
-        msg = f"You can't friend {target}."
+        msg = f"You can't friend {target.get_display_name(command.caller)}."
         raise CommandError(msg) from exc
     tenure = entry.current_tenure if entry is not None else None
     if tenure is None:
-        msg = f"You can't friend {target} right now."
+        msg = f"You can't friend {target.get_display_name(command.caller)} right now."
         raise CommandError(msg)
     return target, tenure
 
@@ -81,10 +81,12 @@ class CmdFriend(ArxCommand):
 
                 player_data, _ = PlayerData.objects.get_or_create(account=self.account)
                 add_friend_all_characters(player_data=player_data, friend_tenure=target_tenure)
-                self.msg(f"All your characters now count {target} as a friend.")
+                name = target.get_display_name(self.caller)
+                self.msg(f"All your characters now count {name} as a friend.")
             else:
                 add_friend(friender_tenure=_caller_tenure(self), friend_tenure=target_tenure)
-                self.msg(f"You added {target} as a friend (from this character).")
+                name = target.get_display_name(self.caller)
+                self.msg(f"You added {name} as a friend (from this character).")
         except CommandError as err:
             self.msg(str(err))
         except ValidationError as err:
@@ -112,7 +114,8 @@ class CmdUnfriend(ArxCommand):
         try:
             target, target_tenure = _target_tenure(self, name)
             remove_friend(friender_tenure=_caller_tenure(self), friend_tenure=target_tenure)
-            self.msg(f"You removed {target} as a friend (from this character).")
+            name = target.get_display_name(self.caller)
+            self.msg(f"You removed {name} as a friend (from this character).")
         except CommandError as err:
             self.msg(str(err))
 

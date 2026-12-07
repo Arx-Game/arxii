@@ -40,11 +40,14 @@ class BaseRelationshipAction(Action):
 
         return get_or_create_side(source=source, target=target, target_companion=target_companion)
 
-    def _target_name(self, target_sheet: Any, target_companion: Any = None) -> str | None:
+    def _target_name(
+        self, actor: ObjectDB, target_sheet: Any, target_companion: Any = None
+    ) -> str | None:
+        """The tie's target as the actor knows them: the face worn now (#5403)."""
         if target_companion is not None:
             return target_companion.name
         try:
-            return target_sheet.character.db_key
+            return target_sheet.character.get_display_name(actor)
         except (AttributeError, ObjectDoesNotExist):
             return None
 
@@ -138,7 +141,10 @@ class DeclareLabelAction(BaseRelationshipAction):
             return _tie_error(exc)
         return ActionResult(
             success=True,
-            message=f"{label_type.name} declared toward {side.target_name}.",
+            message=(
+                f"{label_type.name} declared toward "
+                f"{self._target_name(actor, side.target, side.target_companion)}."
+            ),
             data={"relationship_id": side.pk, "label_id": label.pk},
         )
 
@@ -307,7 +313,10 @@ class SetTieAllocationAction(BaseRelationshipAction):
             return _tie_error(exc)
         return ActionResult(
             success=True,
-            message=f"{ap_amount} AP this week toward {side.target_name}.",
+            message=(
+                f"{ap_amount} AP this week toward "
+                f"{self._target_name(actor, side.target, side.target_companion)}."
+            ),
             data={"relationship_id": side.pk},
         )
 
@@ -351,7 +360,7 @@ class AdvanceRelationshipTierAction(BaseRelationshipAction):
             )
         return ActionResult(
             success=True,
-            message=f"Tier {receipt.tier_claimed} with {side.target_name}.",
+            message=(f"Tier {receipt.tier_claimed} with {self._target_name(actor, side.target)}."),
             data={
                 "relationship_id": side.pk,
                 "capstone_id": receipt.pk,
@@ -455,7 +464,7 @@ class RelationshipBumpAction(BaseRelationshipAction):
         except ValidationError as exc:
             return ActionResult(success=False, message=str(exc))
 
-        target_name = self._target_name(target_sheet)
+        target_name = self._target_name(actor, target_sheet)
         direction = "warms" if valence > 0 else "cools"
         return ActionResult(
             success=True,

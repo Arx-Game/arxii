@@ -179,5 +179,5 @@ class LiftExpulsionBarAction(Action):
 
         from world.npc_services.expulsion_services import lift_expulsion_bar  # noqa: PLC0415
 
-        success, message = lift_expulsion_bar(room=actor.location, name=name)
+        success, message = lift_expulsion_bar(actor=actor, room=actor.location, name=name)
         return ActionResult(success=success, message=message)

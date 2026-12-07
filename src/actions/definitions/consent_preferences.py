@@ -44,6 +44,26 @@ def _display_mode(mode: str | None) -> str | None:
     return _MODE_DISPLAY.get(mode, mode)
 
 
+def _listed_as(actor: ObjectDB, tenure: Any) -> str:
+    """The listed character as the actor knows them (#5403).
+
+    The roster label ("1st player of <name>") carries the real name, so it is written only for
+    an actor who may know who is under the face that character wears.
+    """
+    from core_management.permissions import is_staff_observer  # noqa: PLC0415
+    from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    sheet = tenure.roster_entry.character_sheet
+    if identity_revealed_to_viewer(
+        active_persona_for_sheet(sheet),
+        viewer_sheet=actor.character_sheet,
+        is_staff=is_staff_observer(actor),
+    ):
+        return str(tenure)
+    return sheet.character.get_display_name(actor)
+
+
 def _resolve_owner_tenure(actor: ObjectDB, tenure_id: int | None):
     sheet = actor.character_sheet
     if sheet is None:
@@ -230,7 +250,9 @@ class AddSocialConsentWhitelistAction(Action):
         add_social_consent_whitelist(tenure, allowed_tenure, category)
         return ActionResult(
             success=True,
-            message=f"{allowed_tenure} may target you with {category.name} actions.",
+            message=(
+                f"{_listed_as(actor, allowed_tenure)} may target you with {category.name} actions."
+            ),
         )
 
 
@@ -266,7 +288,7 @@ class RemoveSocialConsentWhitelistAction(Action):
             return ActionResult(success=False, message=_MSG_REMOVE_NOT_FOUND)
         return ActionResult(
             success=True,
-            message=f"{allowed_tenure} removed from {category.name} whitelist.",
+            message=f"{_listed_as(actor, allowed_tenure)} removed from {category.name} whitelist.",
         )
 
 
@@ -306,7 +328,10 @@ class AddSocialConsentBlacklistAction(Action):
         add_social_consent_blacklist(tenure, blocked_tenure, category)
         return ActionResult(
             success=True,
-            message=f"{blocked_tenure} may no longer target you with {category.name} actions.",
+            message=(
+                f"{_listed_as(actor, blocked_tenure)} may no longer target you with "
+                f"{category.name} actions."
+            ),
         )
 
 
@@ -342,5 +367,5 @@ class RemoveSocialConsentBlacklistAction(Action):
             return ActionResult(success=False, message=_MSG_BLACKLIST_REMOVE_NOT_FOUND)
         return ActionResult(
             success=True,
-            message=f"{blocked_tenure} removed from {category.name} blacklist.",
+            message=f"{_listed_as(actor, blocked_tenure)} removed from {category.name} blacklist.",
         )

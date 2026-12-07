@@ -92,12 +92,12 @@ class ExpelCharacterServiceTests(TestCase):
         expel_character(actor=self.actor, target=self.target, imposed_by=self.persona)
         self.assertIsNotNone(active_bar_for(self.room, self.target.character_sheet))
 
-        success, _message = lift_expulsion_bar(room=self.room, name="Disruptor")
+        success, _message = lift_expulsion_bar(actor=self.actor, room=self.room, name="Disruptor")
         self.assertTrue(success)
         self.assertIsNone(active_bar_for(self.room, self.target.character_sheet))
 
     def test_lift_expulsion_bar_no_match(self):
-        success, _message = lift_expulsion_bar(room=self.room, name="Nobody")
+        success, _message = lift_expulsion_bar(actor=self.actor, room=self.room, name="Nobody")
         self.assertFalse(success)
 
     def test_active_bar_for_returns_none_when_no_bar_exists(self):

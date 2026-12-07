@@ -76,7 +76,10 @@ class IntroduceAssetAction(Action):
 
         return ActionResult(
             success=True,
-            message=f"You introduce {asset.asset_persona.name} to {ally_persona.name}.",
+            message=(
+                f"You introduce {asset.asset_persona.name} to "
+                f"{ally_persona.character_sheet.character.get_display_name(actor)}."
+            ),
             data={"new_asset_pk": new_asset.pk},
         )
 

@@ -251,7 +251,8 @@ class CmdTether(ArxCommand):
                 ).first()
             )
             if rel is None:
-                msg = f"No active Soul Tether with {partner_char}."
+                partner_name = partner_char.get_display_name(self.caller)
+                msg = f"No active Soul Tether with {partner_name}."
                 raise CommandError(msg)
         else:
             rels = list(
@@ -373,7 +374,8 @@ class CmdSineater(ArxCommand):
                 sineater_sheet=caller_sheet,
             ).first()
             if pending is None:
-                msg = f"No pending stage-advance offer from {sinner_char}."
+                sinner_name = sinner_char.get_display_name(self.caller)
+                msg = f"No pending stage-advance offer from {sinner_name}."
                 raise CommandError(msg)
             units_committed = pending.commit_units_max
 

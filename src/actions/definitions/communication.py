@@ -369,7 +369,7 @@ def _deliver_say_to_object(  # noqa: PLR0913 - cohesive per-recipient say-delive
     else:
         send_message(
             obj_state,
-            f'{actor.key} says in {language.name}, "{rendered}"',
+            f'{actor.get_display_name(obj)} says in {language.name}, "{rendered}"',
             echo_of=InteractionMode.SAY,
         )
 
@@ -533,10 +533,10 @@ def _deliver_mutter(
         receiver_state = sdm.initialize_state_for_object(receiver)
         send_message(
             receiver_state,
-            render_line(actor.key, InteractionMode.MUTTER, text),
+            render_line(actor.get_display_name(receiver), InteractionMode.MUTTER, text),
             echo_of=InteractionMode.MUTTER,
         )
-    listeners = ", ".join(receiver.key for receiver in receivers)
+    listeners = ", ".join(receiver.get_display_name(actor) for receiver in receivers)
     send_message(
         sdm.initialize_state_for_object(actor),
         f'You mutter to {listeners}, "{text}"',
@@ -553,7 +553,7 @@ def _deliver_mutter(
         bystander_state = sdm.initialize_state_for_object(obj)
         send_message(
             bystander_state,
-            render_line(actor.key, InteractionMode.MUTTER, fragment),
+            render_line(actor.get_display_name(obj), InteractionMode.MUTTER, fragment),
             echo_of=InteractionMode.MUTTER,
         )
 
