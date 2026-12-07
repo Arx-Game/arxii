@@ -144,8 +144,10 @@ def _berserk_of(character):
     return next((i for i in get_active_conditions(character) if i.condition_id == berserk.pk), None)
 
 
-# The read loads: the session; the encounter, the fighters' active conditions and their
-# personas; the two singleton config rows this database lacks (vitals, and Audere twice); the
+# The read loads: the session; the encounter, the fighters' active conditions, which of them
+# are Mage Scars (#5403: one read for the whole encounter, so a viewer who may not see hidden
+# conditions reads a scar only as the eye does) and their personas; the two singleton config
+# rows this database lacks (vitals, and Audere twice); the
 # awareness capability; the fatigue level-bonus baselines; the fatigue capacity lever targets
 # a card may change (#5381: one read, whatever the number of options); the movement
 # applications and the
@@ -157,7 +159,7 @@ def _berserk_of(character):
 # actions and protections; and the viewer's own declared set-off for the round (#4154). The
 # check ladder, the modifier tables and each check type's, chart's, condition's and sheet's
 # own rows are served from memory.
-COMPELLED_READ_QUERIES = 34
+COMPELLED_READ_QUERIES = 35
 
 
 def rolled(check: str, who: str, outcome: str) -> str:
@@ -1151,7 +1153,8 @@ class AMaskedFighterWhoseRageAttacks(_CompelledMira):
             status=ParticipantStatus.ACTIVE,
         )
         told = self.telnet(wynn, "persona mask hooded man")
-        cast = self.telnet(self.mira, "cast Mend at Wynn")
+        # Wynn wears the mask, so the mask's name finds him; his own name does not (#5403).
+        cast = self.telnet(self.mira, "cast Mend at hooded man")
         self.assertEqual(self.declared().focused_ally_target, wynn_seat, cast)
 
         with force_check_outcome(self.success):
@@ -1796,7 +1799,9 @@ class TomasTalksTheBeastDown(_ATalkedDownBeast):
         RestoreToSenseActionTemplateFactory(check_type=CheckTypeFactory(name="Willpower"))
 
     def talk_her_down(self) -> None:
-        self.telnet(self.tomas, "calm Mira")
+        # Mira wears the Beast, so Tomas finds her by that name; her own name does not
+        # (#5403).
+        self.telnet(self.tomas, "calm the Beast")
         with patch("world.checks.services.random.randint", return_value=95):
             self.telnet(self.mira, "accept")
         self.assertFalse(has_condition(self.mira, self.berserk))
