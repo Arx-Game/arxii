@@ -120,6 +120,12 @@ test.describe('combat levels (#5424)', () => {
     const dialog = page.getByTestId('dodge-drop-confirm');
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Defend without magic in a deadly fight');
+    await expect(dialog).toContainText(
+      "Your magic won't help you defend until you turn it on again."
+    );
+    await expect(dialog).not.toContainText('Attacks that land');
+    // Shot once the dialog has finished fading in, so its resting colours are what is seen.
+    await expect(dialog).toHaveCSS('opacity', '1');
     await page.screenshot({ path: testInfo.outputPath('dodge-stop-dialog.png') });
     await dialog.getByRole('button', { name: 'Keep using magic' }).click();
     await expect(dialog).toHaveCount(0);
