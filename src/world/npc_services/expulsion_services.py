@@ -35,6 +35,7 @@ from world.npc_services.models import AssignmentRole, ExpulsionBar, NPCAssignmen
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
 
 
@@ -60,6 +61,17 @@ def _escort(room: ObjectDB, *, fallback: ObjectDB) -> ObjectDB | str:
         .first()
     )
     return servant.get_active_target_name() if servant else fallback
+
+
+def _worn_face(sheet: CharacterSheet) -> Persona | None:
+    """The face ``sheet`` wears now, or None for a sheet with no persona."""
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    try:
+        return active_persona_for_sheet(sheet)
+    except Persona.DoesNotExist:
+        return None
 
 
 @transaction.atomic
@@ -108,38 +120,60 @@ def expel_character(*, actor: ObjectDB, target: ObjectDB, imposed_by: Persona) -
         room=profile,
         barred_sheet=barred_sheet,
         lifted_at=None,
-        defaults={"imposed_by": imposed_by, "imposed_at": timezone.now()},
+        defaults={
+            "barred_persona": _worn_face(barred_sheet),
+            "imposed_by": imposed_by,
+            "imposed_at": timezone.now(),
+        },
     )
 
     return True, f"{target_name} has been shown out and barred from returning."
 
 
 def lift_expulsion_bar(*, actor: ObjectDB, room: ObjectDB, name: str) -> tuple[bool, str]:
-    """Lift the active ``ExpulsionBar`` in ``room`` matching a character named ``name``.
+    """Lift the active ``ExpulsionBar`` in ``room`` that ``name`` names (#5403).
 
-    ``name`` is matched as any typed name is (``matches_typed_name``): the face the barred
-    character wears now, and their real name only where ``actor`` may know it.
+    A bar is matched by the face it was made against (``matches_face_name``), whatever the
+    character wears now, and the reply names that face. A bar with no stored face is matched
+    as any typed name is (``matches_typed_name``).
     Returns ``(success, message)``.
     """
     from world.areas.services import get_room_profile  # noqa: PLC0415
-    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
 
     profile = get_room_profile(room)
     if profile is None:
         return False, "This room has no profile."
 
-    active_bars = ExpulsionBar.objects.filter(room=profile, lifted_at__isnull=True).select_related(
-        "barred_sheet"
-    )
+    active_bars = ExpulsionBar.objects.filter(room=profile, lifted_at__isnull=True)
+    # Read from the table: a deleted persona leaves its id on a cached bar (Persona is not
+    # on ``ArxSharedMemoryModel``, so SET_NULL does not reach the identity map).
+    face_ids = dict(active_bars.values_list("pk", "barred_persona_id"))
 
-    for bar in active_bars:
-        character = bar.barred_sheet.character
-        if character is not None and matches_typed_name(actor, character, name):
+    for bar in active_bars.select_related("barred_sheet"):
+        label = _barred_name(actor, bar, face_ids[bar.pk], name)
+        if label is not None:
             bar.lifted_at = timezone.now()
             bar.save(update_fields=["lifted_at"])
-            return True, f"The bar on {character.get_display_name(actor)} has been lifted."
+            return True, f"The bar on {label} has been lifted."
 
     return False, f"No active bar on '{name}' here."
+
+
+def _barred_name(actor: ObjectDB, bar: ExpulsionBar, face_id: int | None, typed: str) -> str | None:
+    """What to call the barred one in the reply, or None when ``typed`` does not name them."""
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.name_search import (  # noqa: PLC0415
+        matches_face_name,
+        matches_typed_name,
+    )
+
+    if face_id is not None:
+        face = Persona.objects.get(pk=face_id)
+        return face.name if matches_face_name(actor, face, typed) else None
+    character = bar.barred_sheet.character
+    if character is not None and matches_typed_name(actor, character, typed):
+        return character.get_display_name(actor)
+    return None
 
 
 def active_bar_for(room: ObjectDB, sheet) -> ExpulsionBar | None:

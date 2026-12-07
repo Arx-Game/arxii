@@ -141,6 +141,23 @@ def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> boo
     return _knows_real_name(viewer, character) and character.key.lower() == wanted
 
 
+def matches_face_name(viewer: ObjectDB, face: Persona, typed: str) -> bool:
+    """Whether ``typed`` names ``face``, a face a row was made against, worn now or not (#5403).
+
+    The face's own name always matches. The character's real name matches only where the
+    viewer may know who is behind that face.
+    """
+    wanted = typed.strip().lower()
+    if not wanted:
+        return False
+    if face.name.lower() == wanted:
+        return True
+    knows = _finds_by_real_name(viewer) or identity_revealed_to_viewer(
+        face, viewer_sheet=viewer.character_sheet
+    )
+    return knows and face.character_sheet.character.key.lower() == wanted
+
+
 def rows_named(
     viewer: ObjectDB,
     rows: Iterable[Any],

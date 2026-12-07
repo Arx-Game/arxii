@@ -6200,10 +6200,14 @@ invitation/guest-list primitive (see the #2989 spec's Decision 4).
   target through the room's first exit (deterministic, ordered by `db_key`)
   and writes/reactivates an `ExpulsionBar`. No check, no roll, no
   prerequisite bypass on the target, regardless of character power — a
-  consent/disruption valve, not a combat surface. `lift_expulsion_bar(room,
-  name)` clears an active bar by the barred character's name.
+  consent/disruption valve, not a combat surface. `lift_expulsion_bar(actor,
+  room, name)` clears an active bar by the name of the face it was made against
+  (`scenes.name_search.matches_face_name`), worn now or not, and the reply names
+  that face (#5403). The real name reaches it only for a viewer who may know who
+  is behind that face. A bar with no stored face is matched by the face worn now.
 - **Model:** `ExpulsionBar` (`world.npc_services.models`) — `room` FK
-  (RoomProfile), `barred_sheet` FK (CharacterSheet), `imposed_by` persona FK,
+  (RoomProfile), `barred_sheet` FK (CharacterSheet), `barred_persona` FK
+  (Persona, nullable, SET_NULL: the face shown out), `imposed_by` persona FK,
   `imposed_at`/`lifted_at` (null while active). Partial-unique per
   `(room, barred_sheet)` while `lifted_at IS NULL`, mirroring
   `NPCAssignment`'s active-row pattern.

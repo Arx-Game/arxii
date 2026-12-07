@@ -197,6 +197,20 @@ class ShowingTheMaskOutJourneyTests(_StagCase):
         self.assertNamesOnlyTheMask(told, "expel/lift")
         self.assertIn("lifted", told)
 
+    def test_the_bar_keeps_the_face_it_was_made_against_once_the_mask_is_off(self) -> None:
+        self.told("expel Stag")
+        self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
+        # Wren has not seen through the Stag: the real name must not reach that bar.
+        self.assertEqual(self.told("expel/lift Rook"), "No active bar on 'Rook' here.")
+        self.assertEqual(self.told("expel/lift Stag"), "The bar on Stag has been lifted.")
+
+    def test_a_bar_with_no_stored_face_reads_the_face_worn_now(self) -> None:
+        self.told("expel Stag")
+        self.web(self.rook, "set_active_persona", persona_id=self.rook_sheet.primary_persona.pk)
+        # The barred face is deleted: the delete goes through and the bar can still be lifted.
+        self.stag.delete()
+        self.assertEqual(self.told("expel/lift Rook"), "The bar on Rook has been lifted.")
+
 
 @tag("regression")
 class TypedRealNameJourneyTests(_StagCase):

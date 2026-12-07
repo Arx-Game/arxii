@@ -1736,7 +1736,7 @@
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
-- `pop_cached_rows(model: 'type', pk: 'int | None', name: 'str') -> 'None' - Drop the row list cached as *name* on *model*'s identity-mapped *pk*, if loaded.`
+- `pop_cached_rows(model: 'type', pk: 'int | None', name: 'str') -> 'None' - Drop the row list cached as *name* on *model*'s row *pk*, on every copy of it.`
 - `reconcile_offer_picks(draft: 'CharacterDraft') -> 'list[str]' - Apply carried and bundled offers, drop picks whose offer has gone, reprice.`
 - `refresh_origin_story_state(sheet: 'CharacterSheet') -> 'OriginStoryState' - Recompute and persist ``origin_story_state`` from slot rows + prose.`
 - `request_revisions(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Request revisions on an application.`
@@ -8757,6 +8757,7 @@
 **Foreign Keys:**
   - room -> evennia_extensions.RoomProfile [FK]
   - barred_sheet -> character_sheets.CharacterSheet [FK]
+  - barred_persona -> scenes.Persona [FK] (nullable)
   - imposed_by -> scenes.Persona [FK]
 
 ### Functionary
@@ -10415,6 +10416,7 @@
   - summonses_received <- npc_services.OfferSummons
   - regard_seeds_from_distinctions <- npc_services.DistinctionRegardSeed
   - npc_assignments_made <- npc_services.NPCAssignment
+  - expulsion_bars_against <- npc_services.ExpulsionBar
   - expulsion_bars_imposed <- npc_services.ExpulsionBar
   - recorded_profiles <- npc_services.RecordedProfile
   - market_stalls <- items.MarketStall
