@@ -29,6 +29,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from world.scenes.name_search import worn_persona_of_sheet
 from world.stories.services.stakes import staked_unsatisfied_beats_for_scene
 from world.traits.models import CheckOutcome
 
@@ -110,17 +111,13 @@ def classify_battle_outcome(encounter: CombatEncounter) -> CheckOutcome:
 
 
 def _participant_personas(encounter: CombatEncounter) -> list[Persona]:
-    """Primary personas of this encounter's ACTIVE participants (#3559).
-
-    Sheet -> primary_persona is the same mapping activate_stakes_for_scene's
-    own callers already derive for stake activation.
-    """
+    """The faces this encounter's ACTIVE participants wear (#3559, #5403)."""
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
 
     sheets = [
         p.character_sheet for p in encounter.participants.filter(status=ParticipantStatus.ACTIVE)
     ]
-    return [sheet.primary_persona for sheet in sheets]
+    return [face for sheet in sheets if (face := worn_persona_of_sheet(sheet)) is not None]
 
 
 def encounter_completed_beat_handler(*, payload: object) -> None:

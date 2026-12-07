@@ -494,6 +494,7 @@ class GlobalStoryProgressAdmin(admin.ModelAdmin):
 @admin.register(AggregateBeatContribution)
 class AggregateBeatContributionAdmin(admin.ModelAdmin):
     autocomplete_fields = ["character_sheet", "roster_entry"]
+    raw_id_fields = ["persona"]
     list_display = ("beat", "character_sheet", "points", "era", "recorded_at")
     list_filter = ("era",)
     search_fields = ("beat__internal_description", "source_note")

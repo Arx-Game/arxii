@@ -27,9 +27,11 @@ from typing import TYPE_CHECKING
 from world.missions.constants import RewardGroupRule
 from world.missions.models import MissionRenownAward
 from world.missions.services.legend_pricing import mission_settlement_context
+from world.scenes.name_search import worn_persona_of_sheet
 from world.societies.named_organizations import mission_reactions, named_organization_bases
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
     from world.missions.models import (
         MissionDeedRecord,
         MissionInstance,
@@ -251,3 +253,15 @@ def _resolve_participant_persona(participant: object) -> Persona:
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     return active_persona_for_sheet(participant.character)
+
+
+def run_face(instance: MissionInstance, sheet: CharacterSheet) -> Persona | None:
+    """The face ``sheet`` goes by on this run (#5403).
+
+    The one who accepted the run keeps the face they accepted it as; everyone else goes by
+    the face they wear.
+    """
+    accepted = instance.accepted_as_persona
+    if accepted is not None and accepted.character_sheet_id == sheet.pk:
+        return accepted
+    return worn_persona_of_sheet(sheet)

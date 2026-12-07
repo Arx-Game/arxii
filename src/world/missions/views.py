@@ -108,6 +108,7 @@ from world.missions.serializers import (
     TaleRequestSerializer,
 )
 from world.predicates.catalog import leaf_catalog
+from world.scenes.name_search import worn_persona_of_sheet
 from world.traits.models import CheckOutcome, ResultChartOutcome
 
 
@@ -1105,13 +1106,14 @@ class MissionJournalViewSet(viewsets.ViewSet):
         body = MissionInviteRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         instance, character = self._instance_for(request, pk)
-        holder_persona = character.sheet_data.primary_persona
+        # The faces the two show each other (#5403, #981), never either primary.
+        holder_persona = worn_persona_of_sheet(character.sheet_data)
 
         invitee_sheet = _resolve_character_sheet(body.validated_data["invitee_character_id"])
         if invitee_sheet is None:
             msg = "No such character."
             raise NotFound(msg)
-        invitee_persona = invitee_sheet.primary_persona
+        invitee_persona = worn_persona_of_sheet(invitee_sheet)
 
         try:
             invite = invite_to_mission(instance, holder_persona, invitee_persona)
@@ -1155,10 +1157,9 @@ class MissionJournalViewSet(viewsets.ViewSet):
         body.is_valid(raise_exception=True)
 
         character = _acting_character(request)
-        persona = character.sheet_data.primary_persona
-
         invite = MissionInvite.objects.filter(
-            pk=body.validated_data["invite_id"], target_persona=persona
+            pk=body.validated_data["invite_id"],
+            target_persona__character_sheet=character.sheet_data,
         ).first()
         if invite is None:
             msg = "No such invitation for your persona."

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.types import ActionOutcome
+from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
     pass
@@ -36,12 +37,9 @@ def _maybe_record_npc_regard_on_defeat(
         get_regard_event_config,
         record_npc_regard_event,
     )
-    from world.scenes.models import Persona  # noqa: PLC0415
 
-    try:
-        pc_persona = participant.character_sheet.primary_persona
-    except Persona.DoesNotExist:
-        pc_persona = None
+    # The face the NPC met (#5403), never the character behind a mask.
+    pc_persona = worn_persona_of_sheet(participant.character_sheet)
     if pc_persona is not None:
         cfg = get_regard_event_config()
         record_npc_regard_event(

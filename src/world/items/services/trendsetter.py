@@ -102,7 +102,7 @@ def run_trendsetter_ceremony(society: Society) -> Trendsetter | None:
     """Crown a season's trendsetter and rewrite a society's living vogue (#514).
 
     Reads the society's accumulated ``FacetVogueMomentum`` to choose the new
-    in-vogue facets, crowns the highest-acclaim presenter's primary persona,
+    in-vogue facets, crowns the face that presented with the most acclaim (#5403),
     and points the society at a living ``FashionStyle`` whose in-vogue facets
     are the top-N momentum facets. Returns the ``Trendsetter`` row, or ``None``
     when nothing is trending / nobody presented.
@@ -116,8 +116,10 @@ def run_trendsetter_ceremony(society: Society) -> Trendsetter | None:
         return None
 
     top_presenter = (
-        FashionPresentation.objects.filter(perceiving_society=society)
-        .values("presenter")
+        FashionPresentation.objects.filter(
+            perceiving_society=society, presenter_persona__isnull=False
+        )
+        .values("presenter_persona")
         .annotate(total=Sum("acclaim"))
         .order_by("-total")
         .first()
@@ -125,10 +127,9 @@ def run_trendsetter_ceremony(society: Society) -> Trendsetter | None:
     if top_presenter is None:
         return None
 
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
-    presenter_sheet = CharacterSheet.objects.get(pk=top_presenter["presenter"])
-    crowned_persona = presenter_sheet.primary_persona
+    crowned_persona = known_persona(top_presenter["presenter_persona"])
 
     style, _created = FashionStyle.objects.get_or_create(
         name=FASHION_LIVING_STYLE_NAME_TEMPLATE.format(society=society.name),

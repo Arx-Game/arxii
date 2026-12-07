@@ -5,11 +5,11 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
 from world.items.exceptions import ItemPlacedNotEquippable, SlotConflict, SlotIncompatible
 from world.items.models import EquippedItem, ItemInstance
+from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -151,23 +151,16 @@ def _reconcile_sun_exposure(char_obj: object) -> None:
 
 
 def _recompute_body_persona_items_prestige(character_sheet: object) -> None:
-    """Re-credit ``prestige_from_items`` on the body's PRIMARY persona.
+    """Re-credit ``prestige_from_items`` on the face being worn (#676, #5403).
 
-    #676 Phase F: fashion polish is body-keyed and the currently-presented
-    persona is credited. We don't have a "presented persona" service yet,
-    so we recompute for PRIMARY (the most common presented identity).
-    When the persona-switch flow lands, that service will call
-    ``recompute_persona_prestige_from_items`` for the newly-presented
-    persona using the same helper.
+    Equipment is body-keyed and the presented face is the one credited, so what a masked
+    character puts on never shows in their primary persona's prestige.
     """
     from world.items.polish_services import recompute_persona_prestige_from_items  # noqa: PLC0415
 
-    try:
-        persona = character_sheet.primary_persona
-    except ObjectDoesNotExist:
-        # Sheet invariant violated (no PRIMARY persona): no prestige credit,
-        # but log it — this is a broken invariant, not an expected state.
-        logger.exception("primary_persona missing for sheet %s", character_sheet.pk)
+    persona = worn_persona_of_sheet(character_sheet)
+    if persona is None:
+        # Sheet invariant violated (no persona at all): no prestige credit, but log it.
+        logger.error("no persona for sheet %s", character_sheet.pk)
         return
-    if persona is not None:
-        recompute_persona_prestige_from_items(persona)
+    recompute_persona_prestige_from_items(persona)

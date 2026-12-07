@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING
 
 from django.utils import timezone
 
+from world.missions.services.renown_emission import run_face
 from world.missions.types import MissionBeatTriggerRecord
 
 if TYPE_CHECKING:
@@ -114,11 +115,12 @@ def on_mission_complete_for_beat(
 
 
 def _run_personas(instance: MissionInstance) -> list[Persona]:
-    """Primary personas of the run's participants, for GROUP-scope legend pools."""
-    return [
-        participant.character.primary_persona
+    """The faces of the run's participants, for GROUP-scope legend pools (#5403)."""
+    faces = (
+        run_face(instance, participant.character)
         for participant in instance.participants.select_related("character")
-    ]
+    )
+    return [face for face in faces if face is not None]
 
 
 def _complete_linked_beat(

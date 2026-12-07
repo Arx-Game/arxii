@@ -2411,6 +2411,14 @@ class FashionPresentation(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="fashion_presentations",
     )
+    presenter_persona = models.ForeignKey(
+        _PERSONA_FK,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="fashion_presentations",
+        help_text="The face that presented (#5403): acclaim and a crowning are its own.",
+    )
     outfit = models.ForeignKey(
         OUTFIT_MODEL,
         on_delete=models.SET_NULL,
@@ -2437,6 +2445,12 @@ class FashionPresentation(SharedMemoryModel):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["presenter", "created_at"])]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """A new row with no face given was presented as the primary one."""
+        if self._state.adding and self.presenter_persona_id is None:
+            self.presenter_persona = self.presenter.primary_persona
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"FashionPresentation({self.presenter_id}@{self.event_id})"

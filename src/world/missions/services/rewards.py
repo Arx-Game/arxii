@@ -527,27 +527,10 @@ def _route_project_line(
 def _resolve_contributor_persona(
     deed: MissionDeedRecord, line: MissionDeedRewardLine
 ) -> Persona | None:
-    """Resolve the persona to credit for a PROJECT contribution (#2045).
+    """The face to credit for a PROJECT contribution (#2045, #5403): ``run_face``."""
+    from world.missions.services.renown_emission import run_face  # noqa: PLC0415
 
-    contract_holder_only → the holder's persona via the established resolver
-    (accepted_as_persona / primary_persona pattern from renown_emission.py).
-    Broadcast → the recipient character's primary persona.
-    """
-    from world.scenes.constants import PersonaType  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
-
-    instance = deed.instance
-    if instance.accepted_as_persona_id is not None:
-        return instance.accepted_as_persona
-    # `recipient` IS the CharacterSheet (#2608 tranche 2 retargeted it off
-    # ObjectDB), so match the FK directly rather than traversing
-    # `character_sheet__character`. That traversal is correct — PK-sharing means
-    # Django resolves the sheet to the same id — but it reads as a type error and
-    # joins objects_objectdb to reach a value the FK already holds.
-    return Persona.objects.filter(
-        character_sheet=line.recipient,
-        persona_type=PersonaType.PRIMARY,
-    ).first()
+    return run_face(deed.instance, line.recipient)
 
 
 def _route_follow_on_summons(line: MissionDeedRewardLine) -> None:

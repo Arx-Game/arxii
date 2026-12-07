@@ -341,7 +341,8 @@ def invite_to_mission(
     if instance.status != MissionStatus.ACTIVE:
         raise InviteError(_ERR_NOT_ACTIVE)
     holder = contract_holder(instance)
-    if holder.character.primary_persona.pk != holder_persona.pk:
+    # Any face of the holder's (#5403): the invite is sent as the face they show.
+    if holder.character_id != holder_persona.character_sheet_id:
         raise InviteError(_ERR_NOT_HOLDER)
     if MissionParticipant.objects.filter(
         instance=instance, character_id=invitee_persona.character_sheet.character_id
