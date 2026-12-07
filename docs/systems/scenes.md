@@ -197,6 +197,17 @@ to its own writer, a dramatic-moment tag on one's own sheet.
 reads it through `forms.services.appearance.face_kinds`, so a mask or kit that claims no
 gender reads "a person wearing ...", whatever the character's own gender is.
 
+### Watching a transformation (#5403, ADR-5403-D)
+
+When an alternate self is assumed or reverted and the face changes
+(`world.forms.services.assume_alternate_self`, `_revert`, and the Audere swap, which counts as
+one change), each conscious character in the room who can perceive the character before and
+after (`can_act`, `conditions.services.can_perceive`) gets a `PersonaDiscovery` linking the
+face before to the face after, through `record_persona_discovery`. A watcher who already had a
+face linked to the one before is linked to the new face too. Ties, Rally and every other
+reader of `faces_known_as` then count toward the new face for that watcher. Someone who
+arrives later learns nothing. A mask or a disguise kit writes no discovery.
+
 ### Looking at a character, and what a cast tells a sight (#5403)
 
 `look` and `glance` (`actions/definitions/perception.py`) answer a persona id only for the

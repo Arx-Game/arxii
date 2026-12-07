@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 import logging
 import math
 from typing import TYPE_CHECKING, Any
@@ -242,6 +245,68 @@ def _create_assumption_grants(
     return source
 
 
+#: The character whose change of face is already being watched, so a change made in two
+#: steps (Audere leaves one self and takes another) counts as one change (#5403).
+_WATCHED_SHEET: ContextVar[int | None] = ContextVar("watched_sheet", default=None)
+
+
+def _watchers_of(sheet: CharacterSheet) -> list[Any]:
+    """The conscious characters in the room who can perceive this character now."""
+    from world.conditions.services import can_perceive  # noqa: PLC0415
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    character = sheet.character
+    room = character.location
+    if room is None:
+        return []
+    return [
+        other
+        for other in room.contents
+        if other != character
+        and other.character_sheet is not None
+        and can_act(other.character_sheet)
+        and can_perceive(other, character)
+    ]
+
+
+@contextmanager
+def _watched_change(sheet: CharacterSheet) -> Iterator[None]:
+    """Whoever watches a transformation learns that the two faces are one person (#5403).
+
+    Wraps a change of alternate self. Each watcher who could perceive the character before
+    and after gets a ``PersonaDiscovery`` linking the face shown before to the face shown
+    after, so watching a mask become another face never gives away the name behind it. A
+    watcher who already knew who the face before was is linked to that face too. Someone who
+    arrives later learns nothing. A mask or a disguise kit does not do this.
+    """
+    from world.conditions.services import can_perceive  # noqa: PLC0415
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import (  # noqa: PLC0415
+        active_persona_for_sheet,
+        faces_known_as,
+        record_persona_discovery,
+    )
+
+    if _WATCHED_SHEET.get() == sheet.pk:
+        yield
+        return
+    before = active_persona_for_sheet(sheet)
+    watchers = _watchers_of(sheet)
+    token = _WATCHED_SHEET.set(sheet.pk)
+    try:
+        yield
+    finally:
+        _WATCHED_SHEET.reset(token)
+    after = active_persona_for_sheet(sheet)
+    if after.pk == before.pk:
+        return
+    for watcher in watchers:
+        if can_perceive(watcher, sheet.character):
+            viewer = watcher.character_sheet
+            for face_id in faces_known_as(viewer, before):
+                record_persona_discovery(Persona.objects.get(pk=face_id), after, viewer)
+
+
 @transaction.atomic
 def assume_alternate_self(
     sheet: CharacterSheet, alt: AlternateSelf, instance_value: float = 1.0
@@ -313,7 +378,8 @@ def assume_alternate_self(
 
     # Persona facet.
     if alt.persona is not None:
-        set_active_persona(sheet, alt.persona)
+        with _watched_change(sheet):
+            set_active_persona(sheet, alt.persona)
 
     source = _create_assumption_grants(sheet, alt, instance_value=instance_value)
     # ``_create_assumption_grants`` may have written/updated ``CharacterTechnique``
@@ -476,10 +542,11 @@ def _revert(sheet: CharacterSheet, active: ActiveAlternateSelf) -> None:
     # within the character's own faces. (Previously this branch was skipped when
     # ``return_persona`` was NULL, so reverting an alt-self assumed from the
     # implicit-primary state left ``active_persona`` stuck on the alt persona.)
-    if active.return_persona is not None:
-        set_active_persona(sheet, active.return_persona)
-    else:
-        set_active_persona(sheet, sheet.primary_persona)
+    with _watched_change(sheet):
+        if active.return_persona is not None:
+            set_active_persona(sheet, active.return_persona)
+        else:
+            set_active_persona(sheet, sheet.primary_persona)
 
     # Delete the assumption source(s). Because CharacterTechnique.source is
     # SET_NULL, deleting the source alone would NULL out granted techniques and
@@ -1066,7 +1133,7 @@ def assume_alternate_self_for_audere(sheet: CharacterSheet, alt: AlternateSelf) 
             sheet.character,
         )
         return False
-    with single_room_list(sheet):
+    with single_room_list(sheet), _watched_change(sheet):
         if worn is not None:
             try:
                 with transaction.atomic():

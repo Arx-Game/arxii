@@ -37,7 +37,7 @@ from world.combat.factories import (
     SurgeDegreeBandFactory,
     SurgeTuningFactory,
 )
-from world.combat.models import CombatEncounter
+from world.combat.models import CombatEncounter, MovementConfig
 from world.combat.services import cleanup_completed_encounter, resolve_round
 from world.conditions.constants import BreakFreeMode
 from world.conditions.factories import (
@@ -71,8 +71,14 @@ from world.magic.tests._cache_isolation import ResonanceCacheIsolationMixin
 from world.magic.tests.audere_test_helpers import build_audere_gate_fixture
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
+from world.relationships.factories import CharacterRelationshipFactory, deepen_side_to_tier
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import PersonaFactory
+from world.scenes.services import (
+    faces_known_as,
+    record_persona_discovery,
+    set_active_persona,
+)
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.vitals.models import CharacterVitals
 
@@ -460,6 +466,75 @@ class AFriendRalliesHerOutOfTheFury(_ATalkedDownSelf):
         refused = self.telnet(self.character, "form revert")
         self.assertIn("You can't revert while not in control of yourself.", refused)
         self.assertEqual(self._worn(), self.alt)
+
+
+class WatchingHerChangeKeepsTheBond(_ATalkedDownSelf):
+    """Whoever watches her become the Beast knows it is the same person (#5403).
+
+    Hobb is there when it happens; Wat comes in afterwards. Both hold the same bond with
+    her, and staff have set a bond to ease the fury on a Rally.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        CheckSystemSetupFactory.create()
+        config = MovementConfig.objects.cached_singleton() or MovementConfig.objects.create(pk=1)
+        config.rally_ease_per_depth = 1
+        config.save()
+        self.beast = PersonaFactory(character_sheet=self.sheet, name="Beast", is_fake_name=True)
+        self.alt.persona = self.beast
+        self.alt.save()
+        self.hobb = self._friend("Hobb", self.room)
+        self.wat = self._friend("Wat", self.make_room("The Yard"))
+
+    def _friend(self, name: str, room) -> ObjectDB:
+        friend = self.make_player(name, room=room)
+        side = CharacterRelationshipFactory(source=friend.sheet_data, target=self.sheet)
+        deepen_side_to_tier(side, 1)
+        self.watch(friend)
+        return friend
+
+    def _rally(self, friend: ObjectDB) -> str:
+        with patch("world.checks.services.random.randint", return_value=95):
+            return self.telnet(friend, "rally Beast")
+
+    def test_the_friend_who_watched_talks_her_down_with_the_bond(self) -> None:
+        self._surge()
+        self._choose(1)
+        self._end_the_fight()
+
+        self.assertIn("Beast (Ysmay) shakes Ashen Fury off!", self._rally(self.hobb))
+        self.assertFalse(self._fury_held())
+
+    def test_a_late_arrival_gets_neither_the_bond_nor_the_name(self) -> None:
+        self._surge()
+        self._choose(1)
+        self._end_the_fight()
+        self.wat.move_to(self.room, quiet=True)
+
+        self.assertNotIn("Ysmay", self.telnet(self.wat, "look Beast"))
+        self.assertIn("Beast is readier to break free.", self._rally(self.wat))
+        self.assertTrue(self._fury_held())
+
+    def test_watching_a_mask_change_gives_the_mask_and_not_the_name(self) -> None:
+        mask = PersonaFactory(character_sheet=self.sheet, name="Stag", is_fake_name=True)
+        set_active_persona(self.sheet, mask)
+        self._surge()
+        self._choose(1)
+
+        known = faces_known_as(self.hobb.sheet_data, self.beast)
+        self.assertEqual(known, {self.beast.pk, mask.pk})
+        self.assertNotIn("Ysmay", self.telnet(self.hobb, "look Beast"))
+
+    def test_a_watcher_who_knew_the_mask_knows_the_beast_is_her(self) -> None:
+        mask = PersonaFactory(character_sheet=self.sheet, name="Stag", is_fake_name=True)
+        set_active_persona(self.sheet, mask)
+        record_persona_discovery(mask, self.sheet.primary_persona, self.hobb.sheet_data)
+        self._surge()
+        self._choose(1)
+        self._end_the_fight()
+
+        self.assertIn("shakes Ashen Fury off!", self._rally(self.hobb))
 
 
 class HobbRalliesHerMidFight(_ATalkedDownSelf):
