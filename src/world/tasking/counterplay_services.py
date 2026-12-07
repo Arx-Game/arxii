@@ -243,7 +243,8 @@ def plant_red_herring(
         raise CounterplayError
     secret = mint_accusation(
         accuser_persona=controller,
-        subject_sheet=subject_sheet,
+        # A red herring names a character, so it is about that character's own face (#5403).
+        subject_persona=subject_sheet.primary_persona,
         content=content,
     )
     clue, _ = Clue.objects.get_or_create(

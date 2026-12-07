@@ -19,7 +19,9 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.areas.models import Area
+    from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Scene
+    from world.secrets.models import Secret
 
 
 def resolve_actor_sheet(actor: ObjectDB) -> Any:
@@ -841,11 +843,29 @@ class BlackmailAmmoPrerequisite(Prerequisite):
         if actor_sheet is None or target_sheet is None:
             return False, "Blackmail needs two characters."
         secret = Secret.objects.filter(pk=secret_id).first()
-        if secret is None or secret.subject_sheet_id != target_sheet.pk:
+        # About the face they wear now (#5403): a secret about another of their faces is not
+        # about them, unless the blackmailer already knows the two faces are one person.
+        if secret is None or not _about_worn_face(actor_sheet, secret, target_sheet):
             return False, "That secret isn't about them."
         if not character_knows_secret(knower_sheet=actor_sheet, secret=secret):
             return False, "You don't know that secret."
         return True, ""
+
+
+def _about_worn_face(
+    viewer_sheet: CharacterSheet, secret: Secret, target_sheet: CharacterSheet
+) -> bool:
+    """Whether ``secret`` is about the face ``target_sheet`` wears now, as the viewer knows it."""
+    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet, same_face_for  # noqa: PLC0415
+
+    if secret.subject_sheet_id != target_sheet.pk:
+        return False
+    try:
+        worn = active_persona_for_sheet(target_sheet)
+    except Persona.DoesNotExist:
+        return False
+    return same_face_for(viewer_sheet, secret.subject_face, worn)
 
 
 class LeverageHeldPrerequisite(Prerequisite):
@@ -875,7 +895,7 @@ class LeverageHeldPrerequisite(Prerequisite):
         )
         if target_persona is None:
             return False, "No such target."
-        if has_leverage(holder_sheet=actor_sheet, subject_sheet=target_persona.character_sheet):
+        if has_leverage(holder_sheet=actor_sheet, subject_persona=target_persona):
             return True, ""
         return False, "You hold no leverage over them."
 

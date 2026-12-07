@@ -13,7 +13,7 @@ covers the websocket path, and CrimeEvidence is not an ObjectDB anyway).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
@@ -141,6 +141,9 @@ class StartFrameJobAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.MENTAL
     target_type: TargetType = TargetType.SINGLE
+    # The frame is pinned on the face named, worn now or not; the culprit check compares faces,
+    # so nothing it hands back ties that face to the character behind it (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     # PLACEHOLDER cost magnitudes — a heavier lift than the light smear.
     ap_cost: int = 2
@@ -180,7 +183,7 @@ class StartFrameJobAction(Action):
             project = start_frame_job(
                 actor,
                 evidence=evidence,
-                subject_sheet=target_persona.character_sheet,
+                subject_persona=target_persona,
                 crime_kind=crime_kind,
                 content=content,
             )

@@ -53,13 +53,16 @@ class HasLeverageTests(TestCase):
     def test_true_when_leverage_exists(self) -> None:
         lev = LeverageFactory()
         self.assertTrue(
-            has_leverage(holder_sheet=lev.holder_sheet, subject_sheet=lev.subject_sheet)
+            has_leverage(
+                holder_sheet=lev.holder_sheet, subject_persona=lev.subject_sheet.primary_persona
+            )
         )
 
     def test_false_without_leverage(self) -> None:
         self.assertFalse(
             has_leverage(
-                holder_sheet=CharacterSheetFactory(), subject_sheet=CharacterSheetFactory()
+                holder_sheet=CharacterSheetFactory(),
+                subject_persona=CharacterSheetFactory().primary_persona,
             )
         )
 
@@ -67,9 +70,13 @@ class HasLeverageTests(TestCase):
         lev = LeverageFactory()
         other = CharacterSheetFactory()
         # holder holds leverage over subject, not over an unrelated sheet
-        self.assertFalse(has_leverage(holder_sheet=lev.holder_sheet, subject_sheet=other))
+        self.assertFalse(
+            has_leverage(holder_sheet=lev.holder_sheet, subject_persona=other.primary_persona)
+        )
         # and an unrelated holder has none over subject
-        self.assertFalse(has_leverage(holder_sheet=other, subject_sheet=lev.subject_sheet))
+        self.assertFalse(
+            has_leverage(holder_sheet=other, subject_persona=lev.subject_sheet.primary_persona)
+        )
 
 
 class RevealLeveragedSecretTests(TestCase):

@@ -165,7 +165,7 @@ def coerce_into_asset(
 
     if not has_leverage(
         holder_sheet=coercer_persona.character_sheet,
-        subject_sheet=target_persona.character_sheet,
+        subject_persona=target_persona,
     ):
         msg = "You hold no leverage over them."
         raise CoercionError(msg, user_message=msg)

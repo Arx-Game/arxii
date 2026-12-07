@@ -455,8 +455,11 @@ def _gossip_heat(task: OrgTask, delta: int) -> list[str]:
     target = task.target_persona
     if target is None:
         return ["No one to whisper about."]
+    from world.secrets.services import about_face_q  # noqa: PLC0415
+
+    # Gossip about the face aimed at, never about another face of its character (#5403).
     row = (
-        SecretGossip.objects.filter(secret__subject_sheet=target.character_sheet)
+        SecretGossip.objects.filter(about_face_q(target, prefix="secret__"))
         .order_by("-heat")
         .first()
     )

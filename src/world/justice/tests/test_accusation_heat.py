@@ -108,7 +108,7 @@ class FileCriminalAccusationTests(AccusationHeatFixture, TestCase):
         target = CharacterSheetFactory()
         secret = file_criminal_accusation(
             accuser_persona=accuser.primary_persona,
-            subject_sheet=target,
+            subject_persona=target.primary_persona,
             content="They robbed the treasury.",
             crime_kind=self.theft,
             level=SecretLevel.WHISPERS,
@@ -126,7 +126,7 @@ class FileCriminalAccusationTests(AccusationHeatFixture, TestCase):
         target = CharacterSheetFactory()
         secret = file_criminal_accusation(
             accuser_persona=accuser.primary_persona,
-            subject_sheet=target,
+            subject_persona=target.primary_persona,
             content="They robbed the treasury.",
             crime_kind=self.theft,
         )

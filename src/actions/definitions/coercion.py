@@ -10,7 +10,7 @@ register instead.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
@@ -37,6 +37,9 @@ class CoerceAssetAction(Action):
     category: str = "social"
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
+    # Leverage is over the face named (``has_leverage``), worn now or not, so success never
+    # says the face is the person the leverage was won over (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     def get_prerequisites(self) -> list[Prerequisite]:
         from actions.prerequisites import LeverageHeldPrerequisite  # noqa: PLC0415

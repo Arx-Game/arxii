@@ -22,7 +22,8 @@ from world.tasking.factories import TaskTemplateFactory
 from world.tasking.models import OrgTask
 
 # Actions that take the aimed-at face as ``target_persona_id``. ``issue_org_task`` is not one:
-# its mark need not be present, so it may name a face not worn now.
+# its mark need not be present, so it may name a face not worn now. Nor are accuse, smear,
+# frame job and coerce: they act on the face named (world/secrets/tests/test_accusing_a_face.py).
 BY_TARGET_PERSONA_ID = (
     "look",
     "glance",
@@ -35,10 +36,6 @@ BY_TARGET_PERSONA_ID = (
     "flirt",
     "intimidate",
     "charm_asset",
-    "coerce",
-    "start_frame_job",
-    "mint_accusation",
-    "smear_accusation",
     "send_away",
     "invite_to_voyage",
     "org_invite",

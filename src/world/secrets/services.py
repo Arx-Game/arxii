@@ -23,7 +23,8 @@ from world.secrets.models import Leverage, Secret, SecretKnowledge, SecretVictim
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from django.db.models import QuerySet
+    from django.db.models import Q, QuerySet
+    from django.db.models.functions import Coalesce
 
     from world.character_sheets.models import CharacterSheet
     from world.missions.models import MissionDeedRecord
@@ -56,8 +57,12 @@ def author_secret(  # noqa: PLR0913 — keyword-only; each arg is a distinct sec
     mission_deed: MissionDeedRecord | None = None,
     scene: Scene | None = None,
     hook: Secret | None = None,
+    subject_persona: Persona | None = None,
 ) -> Secret:
     """Author a secret about ``subject_sheet``, enforcing the anchor-scales-with-level rule.
+
+    ``subject_persona`` names the face the secret is about when it was aimed at one (#5403):
+    an accusation of the Grey Fox is about the Grey Fox. Left out, it is the subject's own face.
 
     Raises ``SecretError`` if the request violates an invariant (e.g. a player-flavor secret
     above Level 1, or a player-flavor secret carrying an act anchor). The model's ``clean`` is
@@ -81,6 +86,7 @@ def author_secret(  # noqa: PLR0913 — keyword-only; each arg is a distinct sec
         mission_deed=mission_deed,
         scene=scene,
         hook=hook,
+        subject_persona=subject_persona,
     )
     try:
         secret.full_clean()
@@ -227,7 +233,7 @@ def author_player_flavor_secret(
 def mint_accusation(  # noqa: PLR0913 — keyword-only; each arg is a distinct secret field
     *,
     accuser_persona: Persona,
-    subject_sheet: CharacterSheet,
+    subject_persona: Persona,
     content: str,
     level: int = SecretLevel.UNCOMMON_KNOWLEDGE,
     category: SecretCategory | None = None,
@@ -243,11 +249,14 @@ def mint_accusation(  # noqa: PLR0913 — keyword-only; each arg is a distinct s
     a stored flag; a leaked accusation mints heat/reputation like a true scandal until disproven.
 
     This is the FIRST mint path where the subject is **not** the actor: an accusation is about a
-    target, so ``subject_sheet`` must differ from the accuser's own sheet (no self-framing).
+    target, so ``subject_persona`` must not be one of the accuser's own faces (no self-framing).
+    The accusation is about the face named (#5403): its subject is that persona's character, and
+    every reader sees the persona's name (``Secret.subject_name``), never the character behind it.
     ``level`` is clamped to ``ACCUSATION_MAX_LEVEL`` (PLACEHOLDER cap). **The consent gate is NOT
     enforced here** — the caller (``MintAccusationAction``) checks ``consent_blocks_targeting``
     against the target's ``hostile`` antagonism category before minting.
     """
+    subject_sheet = subject_persona.character_sheet
     if accuser_persona.character_sheet_id == subject_sheet.pk:
         msg = "An accusation must be about someone else, not yourself."
         raise SecretError(msg, user_message=msg)
@@ -256,6 +265,7 @@ def mint_accusation(  # noqa: PLR0913 — keyword-only; each arg is a distinct s
         raise SecretError(msg, user_message=msg)
     secret = author_secret(
         subject_sheet=subject_sheet,
+        subject_persona=subject_persona,
         provenance=SecretProvenance.ACCUSATION,
         level=level,
         content=content,
@@ -509,14 +519,15 @@ def expose_secret(secret: Secret, *, societies: Iterable[Society]) -> SecretExpo
       delta (``severity`` or, if null, the level default); persona victims are recorded only
       (their personal-grudge effect is deferred — see ``SecretVictim``).
 
-    Reputation is attributed to the subject's primary persona (only established/primary identities
-    accrue reputation, enforced downstream). Idempotent across re-exposure.
+    Reputation is attributed to the face the secret is about (``Secret.subject_face``, #5403;
+    only established/primary identities accrue reputation, enforced downstream). Idempotent
+    across re-exposure.
     """
     from world.societies.renown import (  # noqa: PLC0415 — cross-app, avoid import cycle at load
         apply_archetype_society_reputation,
     )
 
-    persona = secret.subject_sheet.primary_persona
+    persona = secret.subject_face
     already_exposed = set(secret.societies_exposed.values_list("pk", flat=True))
     newly = [society for society in societies if society.pk not in already_exposed]
     first_exposure = not already_exposed and bool(newly)
@@ -558,9 +569,7 @@ def reverse_secret_exposure(secret: Secret, *, numerator: int = 1, denominator: 
         compute_archetype_society_delta,
     )
 
-    persona = secret.subject_sheet.primary_persona
-    if persona is None:
-        return
+    persona = secret.subject_face
     societies = list(secret.societies_exposed.all())
     if not societies:
         return
@@ -591,13 +600,58 @@ _OWN_SORTS: dict[str, tuple[str, ...]] = {
     "recent": ("-created_date",),
     "category": ("category__name", "-level"),
 }
+#: The known-shelf sort that orders by the name a reader sees for the subject.
+_SUBJECT_SORT = "subject"
 _KNOWN_SORTS: dict[str, tuple[str, ...]] = {
     "level": ("-secret__level", "-found_at"),
     "recent": ("-found_at",),
     "category": ("secret__category__name", "-secret__level"),
-    "subject": ("secret__subject_sheet__character__db_key", "-secret__level"),
+    # Ordered by the name a reader sees (``subject_face_name``, annotated below), never the
+    # real name behind a mask (#5403).
+    _SUBJECT_SORT: ("subject_face_name", "-secret__level"),
 }
 SECRET_SORT_KEYS: tuple[str, ...] = tuple(_KNOWN_SORTS)
+
+
+def about_face_q(persona: Persona, *, prefix: str = "") -> Q:
+    """Rows whose secret is about ``persona``'s face (#5403); ``prefix`` reaches the secret.
+
+    The query form of ``Secret.subject_face``: a secret names ``subject_persona`` when set,
+    and its subject's PRIMARY face when not. So a person's tab never lists what was said
+    about one of their masks.
+    """
+    from django.db.models import Q  # noqa: PLC0415
+
+    from world.scenes.constants import PersonaType  # noqa: PLC0415
+
+    about = Q(**{f"{prefix}subject_persona": persona})
+    if persona.persona_type == PersonaType.PRIMARY:
+        about |= Q(
+            **{
+                f"{prefix}subject_persona__isnull": True,
+                f"{prefix}subject_sheet_id": persona.character_sheet_id,
+            }
+        )
+    return about
+
+
+def _subject_face_name(prefix: str) -> Coalesce:
+    """The name ``Secret.subject_name`` reads, as a query expression (for ordering only)."""
+    from django.db.models import CharField, OuterRef, Subquery  # noqa: PLC0415
+    from django.db.models.functions import Coalesce  # noqa: PLC0415
+
+    from world.scenes.constants import PersonaType  # noqa: PLC0415
+    from world.scenes.models import Persona  # noqa: PLC0415
+
+    primary_name = Persona.objects.filter(
+        character_sheet_id=OuterRef(f"{prefix}subject_sheet_id"),
+        persona_type=PersonaType.PRIMARY,
+    ).values("name")[:1]
+    return Coalesce(
+        f"{prefix}subject_persona__name",
+        Subquery(primary_name),
+        output_field=CharField(),
+    )
 
 
 def secrets_owned_by(sheet: CharacterSheet, *, sort: str = "level") -> QuerySet[Secret]:
@@ -618,7 +672,15 @@ def secrets_owned_by(sheet: CharacterSheet, *, sort: str = "level") -> QuerySet[
     return (
         Secret.objects.filter(Q(subject_sheet=sheet) & aware)
         .distinct()
-        .select_related("category", "author_persona", "legend_deed", "mission_deed", "scene")
+        .select_related(
+            "category",
+            "author_persona",
+            "subject_persona",
+            "subject_sheet",
+            "legend_deed",
+            "mission_deed",
+            "scene",
+        )
         .order_by(*order)
     )
 
@@ -636,12 +698,14 @@ def _current_roster_entry_for(sheet: CharacterSheet) -> RosterEntry | None:
 def known_secrets_for(
     roster_entry: RosterEntry,
     *,
-    subject_sheet: CharacterSheet | None = None,
+    subject_persona: Persona | None = None,
     sort: str = "recent",
 ) -> QuerySet[SecretKnowledge]:
     """The secrets a character has **learned about others** — held records (#1334).
 
-    Optionally scoped to one ``subject_sheet`` (a single person's tab). Partial-knowledge layers
+    Optionally scoped to one face, ``subject_persona`` (a single person's tab, #5403: the
+    secrets about that face, never the ones about another face of the same character).
+    Partial-knowledge layers
     stay locked per the held row; the serializer/command renders locked layers as "Unknown".
     Query-free downstream: pulls the subject name + category + author. ``sort`` ∈ ``_KNOWN_SORTS``.
     """
@@ -649,14 +713,17 @@ def known_secrets_for(
         "secret",
         "secret__category",
         "secret__author_persona",
-        "secret__subject_sheet__character",
+        "secret__subject_persona",
+        "secret__subject_sheet",
         "secret__legend_deed",
         "secret__mission_deed",
         "secret__scene",
     )
-    if subject_sheet is not None:
-        qs = qs.filter(secret__subject_sheet=subject_sheet)
+    if subject_persona is not None:
+        qs = qs.filter(about_face_q(subject_persona, prefix="secret__"))
     order = _KNOWN_SORTS.get(sort, _KNOWN_SORTS["recent"])
+    if sort == _SUBJECT_SORT:
+        qs = qs.annotate(subject_face_name=_subject_face_name("secret__"))
     return qs.order_by(*order)
 
 
@@ -685,7 +752,9 @@ def secrets_explaining(
         return SecretKnowledge.objects.none()
     return (
         SecretKnowledge.objects.filter(roster_entry=roster_entry, **anchor_filter)
-        .select_related("secret", "secret__category", "secret__subject_sheet__character")
+        .select_related(
+            "secret", "secret__category", "secret__subject_persona", "secret__subject_sheet"
+        )
         .order_by("-found_at")
     )
 
@@ -711,20 +780,31 @@ def mint_leverage(
     return leverage
 
 
-def has_leverage(*, holder_sheet: CharacterSheet, subject_sheet: CharacterSheet) -> bool:
-    """True if ``holder_sheet`` holds any standing leverage over ``subject_sheet`` (#1680).
+def has_leverage(*, holder_sheet: CharacterSheet, subject_persona: Persona) -> bool:
+    """True if ``holder_sheet`` holds standing leverage over the face ``subject_persona`` (#1680).
 
-    The read behind the ``has_leverage_over`` predicate leaf and the ``FAVOR`` offer gate.
+    Leverage is over the face its secret is about (``Secret.subject_face``, #5403): leverage
+    from a secret about Alice reaches Alice's own face and not her Grey Fox mask, unless the
+    holder has discovered that the two faces are one person (``same_face_for``). So coercing a
+    mask never succeeds because of what is held over the person under it.
     """
-    return Leverage.objects.filter(holder_sheet=holder_sheet, subject_sheet=subject_sheet).exists()
+    from world.scenes.services import same_face_for  # noqa: PLC0415
+
+    held = Leverage.objects.filter(
+        holder_sheet=holder_sheet, subject_sheet_id=subject_persona.character_sheet_id
+    ).select_related("founded_on__subject_persona", "founded_on__subject_sheet")
+    return any(
+        same_face_for(holder_sheet, row.founded_on.subject_face, subject_persona) for row in held
+    )
 
 
 def reveal_leveraged_secret(*, revealer_sheet: CharacterSheet, secret: Secret) -> bool:
     """Play the blackmail card: expose ``secret`` and spend the leverage founded on it (#1680).
 
     Guarded to a holder — you can only reveal a secret you actually hold leverage from.
-    Fires the exposure→renown bridge (``expose_secret``) against the **subject's own
-    societies** (their circles judge the archetypes by their principles; victim-org hits
+    Fires the exposure→renown bridge (``expose_secret``) against the societies of the **face
+    the secret is about** (#5403: a mask's secret never reaches the circles of the face under
+    it; they judge the archetypes by their principles; victim-org hits
     fire regardless via the relational channel). Once public it is no longer *secret*
     leverage, so every ``Leverage`` founded on it clears — a one-time card. Already-coerced
     ``NPCAsset`` relationships persist (they're a separate, standing consequence).
@@ -735,9 +815,9 @@ def reveal_leveraged_secret(*, revealer_sheet: CharacterSheet, secret: Secret) -
 
     if not Leverage.objects.filter(holder_sheet=revealer_sheet, founded_on=secret).exists():
         return False
-    society_ids = OrganizationMembership.objects.filter(
-        persona__character_sheet=secret.subject_sheet
-    ).values_list("organization__society_id", flat=True)
+    society_ids = OrganizationMembership.objects.filter(persona=secret.subject_face).values_list(
+        "organization__society_id", flat=True
+    )
     societies = Society.objects.filter(pk__in=set(society_ids))
     expose_secret(secret, societies=societies)
     # The secret is out — leverage founded on it is spent (coerced assets stay).

@@ -70,14 +70,13 @@ def own_secret_entries(sheet: CharacterSheet) -> list[OwnSecretEntry]:
     (``secrets_owned_by``) with the category, author and anchors joined."""
     from world.secrets.services import secrets_owned_by  # noqa: PLC0415
 
-    subject = sheet.character.db_key
     return [
         own_secret_entry(
             secret_id=secret.pk,
             level=secret.level,
             content=secret.content,
             provenance=secret.provenance,
-            subject=subject,
+            subject=secret.subject_name,
             author=secret.author_persona.name if secret.author_persona_id else "",
             category=secret.category.name if secret.category_id else "",
             consequences=secret.consequences,

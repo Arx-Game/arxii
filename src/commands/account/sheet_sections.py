@@ -79,6 +79,7 @@ def _render_secret_section(command: Command) -> list[str]:
     Mirrors the web Secrets tab. Your own show in full; secrets about others render any layer you
     haven't uncovered as "Unknown". Scoped to the active (viewing) character.
     """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.secrets.services import known_secrets_for, secrets_owned_by  # noqa: PLC0415
 
     viewer = _viewer_sheet(command)
@@ -91,7 +92,10 @@ def _render_secret_section(command: Command) -> list[str]:
     target_sheet = _resolve_target_sheet(command, arg)
     if target_sheet is None:
         return []
-    return _render_known(known_secrets_for(entry, subject_sheet=target_sheet))
+    # The name searched finds the face being worn, so the secrets listed are about that face
+    # and never about another face of the same character (#5403).
+    face = active_persona_for_sheet(target_sheet)
+    return _render_known(known_secrets_for(entry, subject_persona=face))
 
 
 def _anchor_summary(secret: Secret) -> str | None:

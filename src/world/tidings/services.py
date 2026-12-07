@@ -110,7 +110,7 @@ def _scandal_item(secret: Secret) -> PublicFeedItem:
     return PublicFeedItem(
         kind=FeedItemKind.SCANDAL,
         headline=secret.content,
-        subject=secret.subject_sheet.character.db_key,
+        subject=secret.subject_name,  # the face the scandal is about (#5403)
         occurred_at=secret.updated_date,
         category=_category_for(secret.archetypes.all()),
     )
@@ -136,7 +136,7 @@ def public_feed_for_societies(
     )
     scandals = (
         Secret.objects.filter(societies_exposed__id__in=society_ids)
-        .select_related("subject_sheet__character")
+        .select_related("subject_persona", "subject_sheet")
         .prefetch_related("archetypes")  # noqa: PREFETCH_STRING
         .order_by("-updated_date")
         .distinct()[:limit]

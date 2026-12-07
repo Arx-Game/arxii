@@ -10,11 +10,16 @@ This module owns the secret *content* (slice 1). Discovery + the per-knower held
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from world.secrets.constants import SecretLevel, SecretProvenance
+
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
 
 # App-qualified model path repeated across FK references; centralized for dedup.
 _CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
@@ -63,6 +68,19 @@ class Secret(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="secrets",
         help_text="The character this secret is about — and its sole owner.",
+    )
+    #: #5403: the face the secret is about, when it is not the subject's own. An accusation is
+    #: aimed at a persona, so Bob's accusation of the Grey Fox names the Grey Fox everywhere a
+    #: player reads it. Null means the subject's PRIMARY face (every secret not aimed at a face).
+    #: PROTECT: play never deletes a persona, and staff removal (``remove_persona``) refuses one
+    #: with history; falling back to the primary face would name the real person.
+    subject_persona = models.ForeignKey(
+        "arxii.Persona",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="secrets_as_subject",
+        help_text="The face this secret is about (#5403); blank means the subject's own face.",
     )
     level = models.PositiveSmallIntegerField(
         choices=SecretLevel.choices,
@@ -243,6 +261,22 @@ class Secret(SharedMemoryModel):
         return f"{self.get_level_display()} secret about {self.subject_sheet_id}"
 
     @property
+    def subject_face(self) -> Persona:
+        """The face this secret is about: ``subject_persona``, else the subject's PRIMARY (#5403).
+
+        Every reader of "who is this secret about" (a list, a feed, heat, reputation, leverage)
+        goes through this, so a secret aimed at a mask never names the person under it.
+        """
+        if self.subject_persona_id is not None:
+            return self.subject_persona
+        return self.subject_sheet.primary_persona
+
+    @property
+    def subject_name(self) -> str:
+        """The name a reader sees for this secret's subject: its face's name (#5403)."""
+        return self.subject_face.name
+
+    @property
     def is_act_anchored(self) -> bool:
         """Whether this secret is the hidden truth behind a recorded act (#1573).
 
@@ -276,6 +310,12 @@ class Secret(SharedMemoryModel):
         if self.is_act_anchored and self.provenance == SecretProvenance.PLAYER_FLAVOR:
             msg = "A secret anchored to a recorded act is evidenced, not player-flavor."
             raise ValidationError({"provenance": msg})
+        if (
+            self.subject_persona_id is not None
+            and self.subject_persona.character_sheet_id != self.subject_sheet_id
+        ):
+            msg = "The face a secret is about must be one of its subject's own."
+            raise ValidationError({"subject_persona": msg})
         if (
             self.subject_item_instance_id is not None
             and self.subject_item_template_id is not None

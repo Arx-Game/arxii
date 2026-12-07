@@ -20,7 +20,7 @@ from world.items.models import EquippedItem, ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.models import Persona
 from world.scenes.place_services import active_places
-from world.scenes.services import active_persona_for_sheet, persona_discovery_between
+from world.scenes.services import active_persona_for_sheet, same_face_for
 
 
 def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:
@@ -61,12 +61,7 @@ def persona_answers_for(actor: ObjectDB, persona_id: object) -> bool:
         worn = active_persona_for_sheet(sheet)
     except Persona.DoesNotExist:
         return False
-    if worn.pk == persona.pk:
-        return True
-    viewer_sheet = actor.character_sheet
-    return viewer_sheet is not None and (
-        persona_discovery_between(persona, worn, viewer_sheet) is not None
-    )
+    return same_face_for(actor.character_sheet, persona, worn)
 
 
 def persona_not_worn_refusal(

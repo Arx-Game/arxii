@@ -82,7 +82,7 @@ class FrameJobFixture(TestCase):
     def _start(self, **overrides):
         kwargs = {
             "evidence": self.evidence,
-            "subject_sheet": self.patsy_sheet,
+            "subject_persona": self.patsy_sheet.primary_persona,
             "crime_kind": self.theft,
             "content": "They did the deed — the evidence says so.",
         }
@@ -98,6 +98,7 @@ class StartFrameJobTests(FrameJobFixture):
         details = project.frame_job_details
         assert details.evidence == self.evidence
         assert details.subject_sheet == self.patsy_sheet
+        assert details.subject_persona == self.patsy_sheet.primary_persona
         assert details.crime_kind == self.theft
         evidence = CrimeEvidence.objects.get(pk=self.evidence.pk)
         assert evidence.state == EvidenceState.TAMPERING
@@ -109,13 +110,12 @@ class StartFrameJobTests(FrameJobFixture):
 
     def test_cannot_frame_the_actual_culprit(self):
         # Pinning the crime on the persona who actually did it isn't a frame.
-        culprit_sheet = self.deed.persona.character_sheet
         with self.assertRaises(EvidenceError):
-            self._start(subject_sheet=culprit_sheet)
+            self._start(subject_persona=self.deed.persona)
 
     def test_cannot_frame_yourself(self):
         with self.assertRaises(EvidenceError):
-            self._start(subject_sheet=self.framer_sheet)
+            self._start(subject_persona=self.framer_sheet.primary_persona)
 
     def test_requires_holding_gathered_evidence(self):
         self.evidence.state = EvidenceState.AT_SCENE
@@ -136,7 +136,7 @@ class StartFrameJobTests(FrameJobFixture):
             preference=pref, category=hostile, mode=ConsentMode.ALLOWLIST
         )
         with self.assertRaises(EvidenceError):
-            self._start(subject_sheet=tenure.roster_entry.character_sheet)
+            self._start(subject_persona=tenure.roster_entry.character_sheet.primary_persona)
 
 
 @tag("postgres")  # completion places hub counter-clues (AreaClosure walk)
@@ -171,7 +171,7 @@ class ResolveFrameJobTests(FrameJobFixture):
         tenure = RosterTenureFactory()
         subject_sheet = tenure.roster_entry.character_sheet
         hostile = SocialConsentCategoryFactory(key="hostile", default_mode=ConsentMode.EVERYONE)
-        project = self._start(subject_sheet=subject_sheet)
+        project = self._start(subject_persona=subject_sheet.primary_persona)
         # The patsy locks down between start and completion.
         pref = SocialConsentPreferenceFactory(tenure=tenure)
         SocialConsentCategoryRuleFactory(

@@ -92,7 +92,14 @@ class SecretAdmin(admin.ModelAdmin):
     list_display = ["__str__", "level", "category", "provenance", "created_date"]
     list_filter = ["level", "provenance", "category"]
     search_fields = ["content", "consequences"]
-    raw_id_fields = ["subject_sheet", "author_persona", "hook", "about_persona", "story"]
+    raw_id_fields = [
+        "subject_sheet",
+        "subject_persona",
+        "author_persona",
+        "hook",
+        "about_persona",
+        "story",
+    ]
     readonly_fields = [
         "created_date",
         "updated_date",

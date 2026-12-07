@@ -470,6 +470,21 @@ def persona_discovery_between(
     ).first()
 
 
+def same_face_for(viewer_sheet: CharacterSheet | None, persona: Persona, other: Persona) -> bool:
+    """Whether ``viewer_sheet`` may treat ``persona`` and ``other`` as one face (#5403).
+
+    True when they are the same persona, or the viewer holds a ``PersonaDiscovery`` linking
+    them. Two faces of one character are otherwise different people to everyone else, so a
+    refusal, a success or a message never differs because they share a character. The one rule
+    the worn-face gate (``persona_answers_for``), leverage and the frame job's culprit check share.
+    """
+    if persona.pk == other.pk:
+        return True
+    return viewer_sheet is not None and (
+        persona_discovery_between(persona, other, viewer_sheet) is not None
+    )
+
+
 def record_persona_discovery(
     persona: Persona | None, linked: Persona | None, discovered_by: CharacterSheet
 ) -> PersonaDiscovery | None:
