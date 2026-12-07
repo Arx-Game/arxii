@@ -55,6 +55,7 @@ from world.mechanics.derived_amount_models import DerivedAmountMixin
 
 if TYPE_CHECKING:
     from world.conditions.handlers import ConditionTemplateReactiveHandler
+    from world.scenes.models import Persona
 
 # FK string constants reused across many fields / NaturalKeyConfig dependency
 # lists below. Centralized to avoid the duplicated-literal SonarCloud smell
@@ -2061,6 +2062,17 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
         related_name="conditions_caused",
         help_text="Character who applied this condition",
     )
+    source_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The face the one who applied this wore, when it was someone else (#5403). "
+            "Players are shown this name, not whoever that face turns out to be."
+        ),
+    )
     source_technique = models.ForeignKey(
         "arxii.Technique",
         on_delete=models.SET_NULL,
@@ -2272,6 +2284,21 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
             "edge to seal, chosen at cast time. Null for non-position conditions."
         ),
     )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Record the source's face when the condition is first written (#5403)."""
+        if self._state.adding and self.source_persona_id is None:
+            self.source_persona = self._face_of_source()
+        super().save(*args, **kwargs)
+
+    def _face_of_source(self) -> Persona | None:
+        """The face someone else wore laying this; None for no source, herself or no sheet."""
+        if self.source_character_id is None or self.source_character_id == self.target_id:
+            return None
+        sheet = self.source_character.character_sheet
+        if sheet is None:
+            return None
+        return sheet.active_persona or next(iter(sheet.cached_primary_persona), None)
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Settle the treat requests that point here, then delete (#4475).

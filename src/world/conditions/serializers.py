@@ -16,7 +16,7 @@ from world.conditions.constants import (
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
 )
-from world.conditions.control_loss import display_name_of
+from world.conditions.control_loss import condition_source_name
 from world.conditions.models import (
     CapabilityType,
     ConditionCategory,
@@ -375,13 +375,11 @@ class ConditionInstanceSerializer(serializers.ModelSerializer):
         return max(obj.severity, top, 1)
 
     def get_source_character_name(self, obj: ConditionInstance) -> str | None:
-        """The name others know the source character by: her persona, never her key (#5347).
+        """The face the source wore when it was laid, never her key (#5347, #5403).
 
         A disguised healer stays disguised on the nudge card, as in the telnet offer line.
         """
-        if obj.source_character:
-            return display_name_of(obj.source_character)
-        return None
+        return condition_source_name(obj)
 
     def get_source_technique_name(self, obj: ConditionInstance) -> str | None:
         """Get the name of the source technique."""

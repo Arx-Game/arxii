@@ -679,7 +679,14 @@ class ConditionInstanceAdmin(admin.ModelAdmin):
     readonly_fields = ["applied_at", "source_item", "place_room", "place_scene"]
     # read-only: no widget is rendered. detected_by has its own through model, so Django
     # renders no widget for it; ConditionInstanceDetectionInline edits it with an autocomplete.
-    large_table_widget_exempt = ["source_item", "place_room", "place_scene", "detected_by"]
+    # source_persona is written by save() (#5403) and is on no fieldset.
+    large_table_widget_exempt = [
+        "source_item",
+        "place_room",
+        "place_scene",
+        "detected_by",
+        "source_persona",
+    ]
 
     fieldsets = [
         (None, {"fields": ["target", "condition"]}),

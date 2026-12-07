@@ -18,6 +18,8 @@ from integration_tests.test_look_and_glance_journeys import _LookCase
 from world.achievements.factories import AchievementFactory
 from world.achievements.services import grant_achievement
 from world.assets.factories import NPCAssetFactory
+from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.services import apply_condition
 from world.consent.factories import SocialConsentCategoryFactory
 from world.events.constants import EventStatus
 from world.events.services import create_event
@@ -526,6 +528,16 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
         wren = self.api(self.account_of(self.wren))
         seen = wren.get(f"/api/achievements/achievements/{found.pk}/").json()
         self.assertEqual(seen["discovery"]["discoverer_names"], ["Stag"])
+
+    def test_a_condition_the_mask_laid_stays_the_masks(self) -> None:
+        template = ConditionTemplateFactory()
+        apply_condition(self.wren, template, source_character=self.rook)
+        own = self.rook_sheet.primary_persona
+        self.web(self.rook, "set_active_persona", persona_id=own.pk)
+
+        wren = self.api(self.account_of(self.wren))
+        rows = wren.get("/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.wren.pk)).json()
+        self.assertEqual([row["source_character_name"] for row in rows], ["Stag"])
 
     def test_a_duel_challenge_keeps_the_face_it_was_sent_to(self) -> None:
         self.told("duel challenge Stag")

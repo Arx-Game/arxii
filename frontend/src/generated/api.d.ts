@@ -33944,7 +33944,7 @@ export interface components {
       /** @description Held suppressed until the bearer accepts or declines a behaviour-changing condition from a vow perk, a technique or a signature (#5347) */
       readonly awaiting_consent: boolean;
       /**
-       * @description The name others know the source character by: her persona, never her key (#5347).
+       * @description The face the source wore when it was laid, never her key (#5347, #5403).
        *
        *     A disguised healer stays disguised on the nudge card, as in the telnet offer line.
        */

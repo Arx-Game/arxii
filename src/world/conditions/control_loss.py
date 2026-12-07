@@ -554,6 +554,18 @@ def display_name_of(character: ObjectDB) -> str:  # noqa: OBJECTDB_PARAM
     return persona_names_for_sheets([sheet.pk]).get(sheet.pk, character.key)
 
 
+def condition_source_name(instance: ConditionInstance) -> str | None:
+    """The name players read for a condition's source, or None for no source (#5403).
+
+    The face recorded when it was laid. A row with none (an older row, a source with no
+    sheet) reads the face worn now, or the object's key.
+    """
+    if instance.source_persona_id is not None:
+        return instance.source_persona.name
+    source = instance.source_character
+    return None if source is None else display_name_of(source)
+
+
 def _roller_sheet(character: ObjectDB) -> CharacterSheet | None:  # noqa: OBJECTDB_PARAM
     """The sheet of a character who rolls: a player character only (NPCs are targets)."""
     from typeclasses.characters import Character  # noqa: PLC0415

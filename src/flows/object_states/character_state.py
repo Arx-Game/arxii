@@ -559,12 +559,9 @@ def _allegiance_source_name(instance: "ConditionInstance") -> str:
     """The hold's source, by persona (never ``str(participant)``) -- same
     fallback convention as ``world.combat.won_over._source_label``: a source
     with no persona-mapped entry falls back to its own ``ObjectDB.key``."""
-    from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
+    from world.conditions.control_loss import condition_source_name  # noqa: PLC0415
 
-    source = instance.source_character
-    if source is None:
-        return ""
-    return persona_names_for_sheets([source.pk]).get(source.pk, source.key)
+    return condition_source_name(instance) or ""
 
 
 _SECONDS_PER_HOUR = 3600

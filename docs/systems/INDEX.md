@@ -1680,6 +1680,9 @@ day) is **authored as rows, never modeled per space.** There is deliberately no
 ### Conditions
 Persistent states that modify capabilities, checks, and resistances with stage progression and interactions.
 
+- **A source is named by face (#5403):** `ConditionInstance.source_persona` records the face
+  worn by someone else laying a condition; `control_loss.condition_source_name` and the
+  allegiance, won-over and reactive lines read it (an older row reads the face worn now).
 - **Intoxication (#2852, ADR-0184):** `intoxication_content.ensure_intoxication_content`
   (Intoxicated staged Tipsy/Drunk/Sodden/Blackout, IC-clock expiry; Hungover with a
   willpower `ConditionModifierEffect` — the #2845 moon impairment predicate's food) +
