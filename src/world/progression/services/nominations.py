@@ -17,7 +17,6 @@ from django.db import transaction
 from django.db.models import QuerySet
 from evennia.accounts.models import AccountDB
 
-from world.character_sheets.models import CharacterSheet
 from world.game_clock.models import GameWeek
 from world.game_clock.week_services import get_current_game_week
 from world.progression.constants import NominationTargetType
@@ -25,6 +24,7 @@ from world.progression.models import Nomination
 from world.progression.types import ProgressionError
 from world.roster.models import RosterEntry
 from world.roster.selectors import get_account_for_character
+from world.scenes.models import Persona
 
 
 def _persona_ids_for(account: AccountDB) -> list[int]:
@@ -45,10 +45,8 @@ def _persona_ids_for(account: AccountDB) -> list[int]:
     )
 
 
-def _visible_interaction_sheet(
-    account: AccountDB, target_id: int, game_week: GameWeek
-) -> CharacterSheet:
-    """The sheet behind a pose the account can see and that was posed this week."""
+def _visible_interaction_face(account: AccountDB, target_id: int, game_week: GameWeek) -> Persona:
+    """The face of a pose the account can see and that was posed this week."""
     from world.scenes.models import Interaction
 
     interaction = Interaction.objects.filter(pk=target_id).select_related("persona").first()
@@ -67,11 +65,11 @@ def _visible_interaction_sheet(
     )
     if not visible:
         raise ProgressionError(ProgressionError.NOT_VISIBLE)
-    return interaction.persona.character_sheet
+    return interaction.persona
 
 
-def _visible_journal_sheet(target_id: int, game_week: GameWeek) -> CharacterSheet:
-    """The sheet behind a public journal entry written this week.
+def _visible_journal_face(target_id: int, game_week: GameWeek) -> Persona:
+    """The face that signs a public journal entry written this week.
 
     A post mortem (revealed, never public) is not nominable (#3941 Decision 16).
     """
@@ -84,21 +82,21 @@ def _visible_journal_sheet(target_id: int, game_week: GameWeek) -> CharacterShee
         raise ProgressionError(ProgressionError.NOT_THIS_WEEK)
     if not entry.is_public:
         raise ProgressionError(ProgressionError.NOT_VISIBLE)
-    return entry.author
+    return entry.author.primary_persona
 
 
 def resolve_nominee(
     account: AccountDB, target_type: str, target_id: int, game_week: GameWeek
-) -> CharacterSheet:
-    """The character a nomination of ``target_type``:``target_id`` would pay.
+) -> Persona:
+    """The face a nomination of ``target_type``:``target_id`` is for; its character is paid.
 
     Raises ``ProgressionError`` when the piece is missing, not from this week,
     or not something the account could see.
     """
     if target_type == NominationTargetType.INTERACTION:
-        return _visible_interaction_sheet(account, target_id, game_week)
+        return _visible_interaction_face(account, target_id, game_week)
     if target_type == NominationTargetType.JOURNAL:
-        return _visible_journal_sheet(target_id, game_week)
+        return _visible_journal_face(target_id, game_week)
     raise ProgressionError(ProgressionError.NO_AUTHOR)
 
 
@@ -111,7 +109,8 @@ def nominate(nominator: AccountDB, target_type: str, target_id: int) -> Nominati
     or a piece this account already cited this week.
     """
     game_week = get_current_game_week()
-    nominee = resolve_nominee(nominator, target_type, target_id, game_week)
+    face = resolve_nominee(nominator, target_type, target_id, game_week)
+    nominee = face.character_sheet
     nominee_account = get_account_for_character(nominee.character)
     if nominee_account is None:
         raise ProgressionError(ProgressionError.NO_PLAYER)
@@ -129,6 +128,7 @@ def nominate(nominator: AccountDB, target_type: str, target_id: int) -> Nominati
         nominator=nominator,
         game_week=game_week,
         nominee=nominee,
+        nominee_persona=face,
         target_type=target_type,
         target_id=target_id,
     )
@@ -161,7 +161,7 @@ def nominations_by_account(nominator: AccountDB) -> QuerySet[Nomination]:
         nominator=nominator,
         game_week=get_current_game_week(),
         processed=False,
-    ).select_related("nominee__character")
+    ).select_related("nominee_persona")
 
 
 def has_nominated(nominator: AccountDB, target_type: str, target_id: int) -> bool:

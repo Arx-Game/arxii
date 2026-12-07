@@ -53,7 +53,7 @@ class NominateViewTests(NominationViewTestCase):
             format="json",
         )
         assert response.status_code == status.HTTP_201_CREATED, response.data
-        assert response.data["nominee_name"] == self.writer_persona.character_sheet.character.db_key
+        assert response.data["nominee_name"] == self.writer_persona.name
         assert response.data["target_type"] == NominationTargetType.INTERACTION
         assert Nomination.objects.filter(nominator=self.nominator, target_id=self.pose.pk).exists()
 

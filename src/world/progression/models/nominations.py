@@ -20,6 +20,8 @@ Settlement (``services.nomination_processing``) runs on the weekly rollover
 and pays four paths on one stepped curve; see ``constants.NOMINATION_*``.
 """
 
+from typing import Any
+
 from django.db import models
 from evennia.accounts.models import AccountDB
 
@@ -52,6 +54,21 @@ class Nomination(SharedMemoryModel):
         related_name="nominations_received",
         help_text="The character whose prose it was; the XP lands on this sheet's player.",
     )
+    # The face the nominator read (#5403). The XP is the sheet's; the nominator's own list
+    # names this face, which may be a mask they cannot see behind.
+    nominee_persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="nominations_naming",
+        help_text="The face the cited piece was written under.",
+    )
+    nominee_face_name = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="That face's name, still shown if the face is removed.",
+    )
     target_type = models.CharField(
         max_length=25,
         choices=NominationTargetType.choices,
@@ -78,6 +95,21 @@ class Nomination(SharedMemoryModel):
         indexes = [
             models.Index(fields=["nominee", "game_week"], name="nomination_nominee_week_idx"),
         ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """A row with no face given names the nominee's primary one."""
+        if not self.nominee_face_name:
+            if self.nominee_persona_id is None:
+                self.nominee_persona = self.nominee.primary_persona
+            self.nominee_face_name = self.nominee_persona.name
+        super().save(*args, **kwargs)
+
+    @property
+    def shown_name(self) -> str:
+        """The name of the face that was nominated."""
+        if self.nominee_persona is not None:
+            return self.nominee_persona.name
+        return self.nominee_face_name
 
     def __str__(self) -> str:
         return (

@@ -168,9 +168,7 @@ class CmdNominate(ArxCommand):
             raise CommandError(msg)
         rows = nominations_by_account(account)
         lines = ["Your nominations this week (they cannot see these):"]
-        lines.extend(
-            f"  {row.nominee.character.db_key}: {row.target_type} #{row.target_id}" for row in rows
-        )
+        lines.extend(f"  {row.shown_name}: {row.target_type} #{row.target_id}" for row in rows)
         if len(lines) == 1:
             lines.append("  (none)")
         self.msg("\n".join(lines))
