@@ -584,9 +584,9 @@ rule gets a Hypothesis property whose statement comes from a spec, a docstring
 or a ruling. An existing unit test is removed when the PR names the file and line
 of a journey or property test that asserts the same rule with the same expected
 value (ADR-5471); where none does, the property or journey is written first.
-Never build a `Cmd` and call `.func()` by hand. The curated journeys live in `docs/testing/journeys.md` and a
-PR names the row its change is covered by; `docs/testing/README.md` has the
-rubric and recipes.
+Never build a `Cmd` and call `.func()` by hand. The curated journeys live in
+`docs/testing/journeys.md` and a PR names the row its change is covered by;
+`docs/testing/README.md` has the rubric and recipes.
 
 **Many rules on one situation share one scenario.** Build the situation once in
 `setUpTestData`, store only primary keys on the class, flush the idmapper on the last
