@@ -18,6 +18,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.testing import register_test_cache_flusher
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 
 if TYPE_CHECKING:
@@ -950,6 +951,13 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         if self._touches_target_caches():
             type(self).clear_trait_cache()
         return super().delete(*args, **kwargs)
+
+
+# The target maps live on the class, outside the identity map, so a test's rollback does not
+# reach them: a botch-immunity target one test authors would otherwise stay in the map for
+# the next test in the process and make every roll read for it (#5403). Each test starts
+# with the maps unbuilt, as a fresh process does.
+register_test_cache_flusher(ModifierTarget.clear_trait_cache)
 
 
 class ModifierSource(SharedMemoryModel):
