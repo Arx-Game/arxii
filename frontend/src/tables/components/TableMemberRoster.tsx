@@ -82,13 +82,13 @@ export function TableMemberRoster({ table, onRemove }: TableMemberRosterProps) {
             </span>
           </div>
           <div className="flex items-center gap-2">
-            {isGM && (
+            {isGM && membership.character_sheet !== null && (
               <button
                 type="button"
                 className="rounded border px-2 py-1 text-xs hover:bg-accent"
                 onClick={() =>
                   setPreparedTextMember({
-                    characterSheetId: membership.character_sheet,
+                    characterSheetId: membership.character_sheet!,
                     characterName: membership.persona_name,
                   })
                 }

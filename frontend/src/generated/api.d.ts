@@ -37767,8 +37767,13 @@ export interface components {
       readonly table_name: string;
       persona: number;
       readonly persona_name: string;
-      /** @description The persona's CharacterSheet pk (#2631 — lets the sheet page find the viewer's memberships for the update-request form). */
-      readonly character_sheet: number;
+      /**
+       * @description The persona's CharacterSheet pk (#2631: the sheet page finds the viewer's own).
+       *
+       *     Null for another member who may not link the persona to its character (#5403). The
+       *     table's GM, who runs the story, gets it.
+       */
+      readonly character_sheet: number | null;
       /** Format: date-time */
       readonly joined_at: string;
       /** Format: date-time */

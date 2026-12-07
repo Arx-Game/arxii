@@ -20,7 +20,7 @@ from world.consent.factories import SocialConsentCategoryFactory
 from world.events.constants import EventStatus
 from world.events.services import create_event
 from world.gm.constants import GMLevel
-from world.gm.factories import GMProfileFactory
+from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
 from world.items.factories import (
     FashionPresentationFactory,
     ItemInstanceFactory,
@@ -452,6 +452,18 @@ class NamedAlterEgoPayloadJourneyTests(_StagCase):
 
     def test_nobody_else_is_told_whose_face_it_is(self) -> None:
         self.assertHidden(self.wren)
+
+    def test_a_table_roster_does_not_tell_the_other_members(self) -> None:
+        table = GMTableFactory()
+        GMTableMembershipFactory(table=table, persona=self.vess)
+        GMTableMembershipFactory(table=table, persona=self.wren.sheet_data.primary_persona)
+        url = f"/api/gm/table-memberships/?table={table.pk}"
+
+        rows = self.read(self.wren, url)["results"]
+        sheets = {row["persona_name"]: row["character_sheet"] for row in rows}
+        self.assertEqual(sheets, {"Vess": None, "Wren": self.wren.sheet_data.pk})
+        gm_rows = self.api(table.gm.account).get(url).json()["results"]
+        self.assertNotIn(None, [row["character_sheet"] for row in gm_rows])
 
     def test_its_own_player_and_staff_are_told(self) -> None:
         [mine] = self.read(self.rook, "/api/scenes/")["results"][0]["participants"]
