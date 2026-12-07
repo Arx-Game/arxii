@@ -68,6 +68,8 @@ from world.vitals.services import (
 
 _ANNOUNCE_PERFORM_CHECK = "world.checks.announce.perform_check"
 _SELECT_PERFORM_CHECK = "world.checks.consequence_resolution.perform_check"
+# The death check is rolled by ``roll_death_check`` in the vitals service (#5424), not by the pool.
+_DEATH_PERFORM_CHECK = "world.vitals.services.perform_check"
 
 
 def _wire_knockout_pool(*, failure_outcome):
@@ -280,7 +282,7 @@ class TrapHitBleedOutTests(SeededLevelLadderMixin, TestCase):
     """Trap hit crossing the death threshold (health ≤ 0) applies Bleeding-Out.
 
     @tag("postgres"): applying the progressive Bleeding-Out condition uses DISTINCT ON.
-    Both the detection check and the death vitals check are forced to fail via patch.
+    The detection check, the pool's selection roll and the death roll are forced to fail via patch.
     """
 
     def setUp(self) -> None:
@@ -337,6 +339,7 @@ class TrapHitBleedOutTests(SeededLevelLadderMixin, TestCase):
         with (
             patch(_ANNOUNCE_PERFORM_CHECK, side_effect=self._always_fail),
             patch(_SELECT_PERFORM_CHECK, side_effect=self._always_fail),
+            patch(_DEATH_PERFORM_CHECK, side_effect=self._always_fail),
         ):
             check_room_traps_on_entry(self.character, self.room)
 
