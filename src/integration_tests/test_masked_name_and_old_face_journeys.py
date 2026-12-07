@@ -2,7 +2,9 @@
 
 Alice wears a mask called the Grey Fox in the Lantern, and Bob stands beside her. Bob must
 not reach her through her real name, and once she takes the mask off he must not reach her
-through the Fox either: no command tells him the Fox is whoever stands there.
+through the Fox either: no command tells him the Fox is whoever stands there. An organization
+task is the exception: its mark need not be present, so it may name a face not worn now
+(``actions/tests/test_old_face_regressions.py``).
 """
 
 from integration_tests.test_look_and_glance_journeys import DESCRIPTION, NOT_VISIBLE_LINE, _LookCase

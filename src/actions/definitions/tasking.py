@@ -9,7 +9,7 @@ service layer; no business logic lives here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
 
@@ -142,6 +142,9 @@ class IssueOrgTaskAction(Action):
     category: str = _CATEGORY
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SELF
+    # A task acts on a face's standing and its mark need not be present, so any face the
+    # issuer knows may be named, worn now or not (#5403).
+    persona_target_kwargs: ClassVar[frozenset[str]] = frozenset()
 
     def execute(
         self,

@@ -1,7 +1,7 @@
 """What an action must refuse once the face it was aimed at is no longer worn (#5403).
 
 Bob met Alice as the Grey Fox. She has taken the mask off. A look at the Fox already answers
-"You can't see them from here."; every other action that takes a persona id gets the same
+"You can't see them from here."; the other actions that take a persona id get the same
 answer from the one gate in ``Action.check_availability``, so none of them tells Bob that
 the Fox is whoever stands there now.
 """
@@ -15,8 +15,14 @@ from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.models import CharacterSheet
 from world.roster.factories import RosterEntryFactory
 from world.scenes.services import create_mask, record_persona_discovery
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.societies.models import OrganizationRank
+from world.tasking.constants import TaskTargetKind
+from world.tasking.factories import TaskTemplateFactory
+from world.tasking.models import OrgTask
 
-# Actions that take the aimed-at face as ``target_persona_id``.
+# Actions that take the aimed-at face as ``target_persona_id``. ``issue_org_task`` is not one:
+# its mark need not be present, so it may name a face not worn now.
 BY_TARGET_PERSONA_ID = (
     "look",
     "glance",
@@ -33,7 +39,6 @@ BY_TARGET_PERSONA_ID = (
     "start_frame_job",
     "mint_accusation",
     "smear_accusation",
-    "issue_org_task",
     "send_away",
     "invite_to_voyage",
     "org_invite",
@@ -99,6 +104,34 @@ class OldFaceAcrossActionsTests(TestCase):
         """Regression for #5403."""
         self._wear(self.mask)
         self._assert_refused(self.viewer, self.own_face)
+
+    @tag("regression")
+    def test_an_organization_task_may_still_name_an_old_mask(self) -> None:
+        """Regression for #5403."""
+        org = OrganizationFactory()
+        rank = (
+            OrganizationRank.objects.filter(organization=org, can_manage_ranks=True)
+            .order_by("tier")
+            .first()
+        )
+        OrganizationMembershipFactory(
+            organization=org, persona=self.viewer.sheet_data.primary_persona, rank=rank
+        )
+        template = TaskTemplateFactory(target_kind=TaskTargetKind.PERSONA)
+        self._wear(self.own_face)
+
+        result = get_action("issue_org_task").run(
+            self.viewer,
+            template_id=template.pk,
+            org_id=org.pk,
+            target_persona_id=self.mask.pk,
+        )
+
+        self.assertTrue(result.success, result.message)
+        task_id = result.data["task_id"]
+        self.assertEqual(result.message, f"Task #{task_id} issued: {template.name}.")
+        self.assertEqual(result.data, {"task_id": task_id})
+        self.assertEqual(OrgTask.objects.get(pk=task_id).target_persona, self.mask)
 
     def test_the_face_being_worn_is_not_refused_on_that_ground(self) -> None:
         self._wear(self.mask)

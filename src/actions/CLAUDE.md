@@ -673,14 +673,20 @@ They do not use the command system, dispatchers, or handlers.
   linking the two (`target_resolution.persona_answers_for`, #5403; the persona menu asks the same
   function). Every refused target, absent, concealed or an unanswered persona, gets the one message
   `LOOK_NOT_VISIBLE_MESSAGE` (`actions.constants.CANNOT_SEE_THEM_MESSAGE`), which never names the target.
-  **No action reaches a character through a face not worn now (#5403).** `Action.check_availability`
+  **An action does not reach a character through a face not worn now (#5403).** `Action.check_availability`
   asks `persona_answers_for` for every kwarg named in `Action.persona_target_kwargs` (default
   `target_persona_id`; `challenge`, `identify`, `sense_mood` and `rally` add an integer `target`,
   which the persona menu sends as a persona id) and, on a face not worn,
   refuses with that one line and no other reason. It runs first in `run()`, the persona menu and the
   availability reads, and `_dispatch_scene_adaptive` asks it too because a round declaration skips
   `run()`. A new action that takes a persona id needs nothing; one that reads a persona id under
-  another kwarg name adds that name to `persona_target_kwargs`. A resolved character (telnet resolves a
+  another kwarg name adds that name to `persona_target_kwargs`. `issue_org_task` empties the set,
+  because a task acts on a face's standing and its mark need not be present. An action may empty it
+  only if nothing the actor gets back (a message, a refusal, a row it lets them read) ties the face
+  aimed at to the character behind it. `mint_accusation`, `smear_accusation`, `start_frame_job` and
+  `coerce` do not pass that test today and stay gated: a minted secret lists its subject by real
+  name, the frame job refuses a patsy who did the deed under another face, and leverage is held
+  over the character, whichever face is named. A resolved character (telnet resolves a
   typed name first, see `world.scenes.name_search`) is never checked here. Not covered: kwargs that
   name a role other than "who the action is aimed at" (`persona_id` for the actor's own face,
   `sender_persona_id`, `holder_persona_id`, `mentor_persona_id`, `tenant_persona_id`,
