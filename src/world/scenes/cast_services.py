@@ -72,7 +72,7 @@ from world.scenes.narrator import get_or_create_narrator_persona
 from world.scenes.types import CastResult, EnhancedSceneActionResult
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from evennia.objects.models import ObjectDB
 
@@ -86,6 +86,7 @@ if TYPE_CHECKING:
     from world.magic.types.pull import CastPullDeclaration
     from world.quirks.types import CheckContext, OpenedCheckContext
     from world.scenes.models import Interaction, Persona, Scene
+    from world.vitals.models import Wound
 
 
 def _supplied_or_single(
@@ -635,6 +636,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     resolved_intensity: int,
     targets_by_kind: dict[str, list],
     vow_effects: list[FiredVowEffect],
+    chosen_wounds: Mapping[int, Wound] | None = None,
 ) -> None:
     """What the cast does to its targets, run as the roll settles.
 
@@ -709,6 +711,7 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
         source_character=character,
         scene=scene,
         cast_roll=cast_roll,
+        chosen_wounds=chosen_wounds,
     )
     # Covenant vow added effects (#4581): the staff-authored payload the caster's own
     # vow, or a co-present covenant ally's, adds to this cast. Same resolved targets
@@ -784,6 +787,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     use_base_form: bool = False,
     position_params: dict[str, int] | None = None,
     preferred_resonance: Resonance | None = None,
+    chosen_wound: Wound | None = None,
 ) -> tuple[EnhancedSceneActionResult | None, PowerLedger | None, Interaction | None]:
     """Resolve a persisted standalone-cast request, mark it RESOLVED, author the OUTCOME pose.
 
@@ -800,6 +804,8 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
             immediate path), derived from ``confirm_soulfray_risk`` - that flag
             means "the caster confirmed this cast" on the immediate path, so it
             doubles as consent there.
+        chosen_wound: The wound a heal at ``target_persona`` was aimed at (#5436), or ``None``
+            to mend the target's most healable wound.
     """
     soulfray_consented = confirm_soulfray_risk if soulfray_consented is None else soulfray_consented
     character = caster_persona.character_sheet.character
@@ -828,11 +834,17 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         resolution=None,
         target=target_persona.character_sheet if target_persona is not None else None,
     )
+    chosen_wounds = (
+        {target_persona.character_sheet_id: chosen_wound}
+        if chosen_wound is not None and target_persona is not None
+        else None
+    )
     heal = heal_roll_inputs(
         technique=technique,
         targets_by_kind=targets_by_kind,
         source_character=character,
         vow_effects=vow_effects,
+        chosen_wounds=chosen_wounds,
     )
 
     # #5381: what the caster says this cast is about, opened as the roll happens. The
@@ -878,6 +890,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
             resolved_intensity=resolved_intensity,
             targets_by_kind=targets_by_kind,
             vow_effects=vow_effects,
+            chosen_wounds=chosen_wounds,
         ),
     )
 
@@ -1105,6 +1118,7 @@ def _route_other_pc_cast(  # noqa: PLR0913
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
     check_context: CheckContext | None = None,
+    chosen_wound: Wound | None = None,
 ) -> CastResult:
     """Route a cast directed at another PC (not the caster's own sheet).
 
@@ -1133,6 +1147,7 @@ def _route_other_pc_cast(  # noqa: PLR0913
             preferred_resonance=preferred_resonance,
             cast_openly=cast_openly,
             check_context=check_context,
+            chosen_wound=chosen_wound,
         )
     if is_technique_hostile(technique):
         if cast_pull is not None:
@@ -1162,6 +1177,7 @@ def _route_other_pc_cast(  # noqa: PLR0913
         preferred_resonance=preferred_resonance,
         cast_openly=cast_openly,
         check_context=check_context,
+        chosen_wound=chosen_wound,
     )
 
 
@@ -1183,6 +1199,7 @@ def request_technique_cast(  # noqa: PLR0913
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
     check_context: CheckContext | None = None,
+    chosen_wound: Wound | None = None,
 ) -> CastResult:
     """Route a standalone technique cast per the combat/immediate matrix.
 
@@ -1224,6 +1241,9 @@ def request_technique_cast(  # noqa: PLR0913
             the self/room/no-target immediate path resolves in this same call and
             has no later resolution step to gate. Defaults ``False`` so all existing
             callers are unaffected.
+        chosen_wound: The wound a heal at ``target_persona`` is aimed at (#5436). Read only by
+            a treatment that mends; it falls back to the target's most healable wound when it
+            is not the target's or has nothing left to heal.
         cast_openly: One-way waiver of the caster's style-imposed cast concealment
             for this cast (#2710). It can only remove concealment a subtle style
             already imposes; it can never add concealment to an overt style.
@@ -1311,6 +1331,7 @@ def request_technique_cast(  # noqa: PLR0913
             preferred_resonance=preferred_resonance,
             cast_openly=cast_openly,
             check_context=check_context,
+            chosen_wound=chosen_wound,
         )
 
     return _route_immediate_cast(
@@ -1328,6 +1349,7 @@ def request_technique_cast(  # noqa: PLR0913
         preferred_resonance=preferred_resonance,
         cast_openly=cast_openly,
         check_context=check_context,
+        chosen_wound=chosen_wound,
     )
 
 
@@ -1499,6 +1521,7 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
     preferred_resonance: Resonance | None = None,
     cast_openly: bool = False,
     check_context: CheckContext | None = None,
+    chosen_wound: Wound | None = None,
 ) -> CastResult:
     """Self/room/no-target cast → resolve now, persist RESOLVED, author OUTCOME pose.
 
@@ -1559,6 +1582,7 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             use_base_form=use_base_form,
             position_params=position_params,
             preferred_resonance=preferred_resonance,
+            chosen_wound=chosen_wound,
         )
 
     return CastResult(

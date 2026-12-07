@@ -232,6 +232,7 @@ class PlayerActionSerializer(serializers.Serializer):
     is_ultimate = serializers.BooleanField(read_only=True)
     enchants_strike = serializers.BooleanField(read_only=True)
     enchant_damage_types = serializers.ListField(child=serializers.CharField(), read_only=True)
+    mends = serializers.BooleanField(read_only=True)
 
     @extend_schema_field(CheckTypeMinimalSerializer)
     def get_check_type(self, obj: PlayerAction) -> dict[str, object] | None:

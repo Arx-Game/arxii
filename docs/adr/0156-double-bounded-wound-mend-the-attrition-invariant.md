@@ -139,3 +139,6 @@ running total, so a stored copy could only drift).
 > Status: accepted · Source: issue #2644 (lore repo `design/covenant-vows-consolidated.md` §3.1)
 > · Related: ADR-0010 (FK direction specific→general), ADR-0007 (no JSON fields), ADR-0013 (no
 > data migrations pre-production)
+>
+> Partly superseded by ADR-5436: a wound is now its own record (`Wound`), not a condition's
+> one-to-one `WoundDetails`. The one-try-per-healer and never-to-full limits stand, keyed on the wound.

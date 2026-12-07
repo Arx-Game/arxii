@@ -18,10 +18,7 @@ from rest_framework.response import Response
 
 from flows.models.triggers import TriggerDefinition
 from web.api.mixins import CharacterContextMixin
-from world.conditions.constants import (
-    TARGET_EFFECT_ALTERATION,
-    TARGET_EFFECT_CONDITION,
-)
+from world.conditions.constants import TARGET_EFFECT_ALTERATION
 from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
 from world.conditions.models import (
     CapabilityType,
@@ -54,6 +51,7 @@ from world.conditions.services import (
     scaled_resistance_value,
 )
 from world.conditions.types import CapabilitySummary, EffectLookups
+from world.vitals.serializers import WoundSummarySerializer
 
 _NO_CHARACTER_FOUND_DETAIL = "No character found."
 
@@ -600,7 +598,10 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
         serialized: list[dict[str, object]] = []
         for candidate in candidates:
             target_effect_type = candidate["target_effect_type"]
-            if target_effect_type == TARGET_EFFECT_CONDITION:
+            wound = candidate["wound"]
+            if candidate["target_effect"] is None:
+                target_effect = None
+            elif isinstance(candidate["target_effect"], ConditionInstance):
                 target_effect = ConditionInstanceSerializer(
                     candidate["target_effect"], many=False
                 ).data
@@ -617,6 +618,7 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                     "treatment": TreatmentTemplateSerializer(candidate["treatment"]).data,
                     "target_effect_type": target_effect_type,
                     "target_effect": target_effect,
+                    "wound": WoundSummarySerializer(wound).data if wound is not None else None,
                     "bond_thread": bond_thread.id if bond_thread else None,
                     "scene_id": scene.id,
                 }

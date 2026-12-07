@@ -3010,8 +3010,9 @@ and `docs/adr/adr-5347-c-one-consent-rule-for-vow-perks-techniques-and-signature
 - **Authored numbers.** `AuraPowerConfig.affinity_edge_percent` (default 25) and
   `edge_mitigation_percent_per_skill_point` (default 0), in the "Edges" fieldset of `AuraPowerConfigAdmin`.
   `ClashConfig.affinity_tilt_coefficient` and `clash.affinity_tilt` are gone: the tilt never reached a roll.
-- **The wound remembers its source.** `WoundDetails.source_affinity` (nullable, `SET_NULL`) is stamped when a
-  wound is applied (`vitals.services._record_wound_details`, `_wound_source_affinity`): the damage type's
+- **The wound remembers its source.** `Wound.source_affinity` (nullable, `SET_NULL`) is stamped when a
+  major wound is recorded (`vitals.services._record_major_wound`, `_wound_source_affinity`; #5436 renamed
+  `WoundDetails` to `Wound`, and a minor wound carries none): the damage type's
   resonance's affinity when it has one, else the attacker's affinity through `entity_affinity`. Steel with no
   attacker affinity has none. The `WOUND_SOURCE_AFFINITY` situation reads it, so a healer's vow perk can answer a
   wound by what made it (`TARGET_AFFINITY` reads the target's affinity, optionally at a share threshold).

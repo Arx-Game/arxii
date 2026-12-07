@@ -230,7 +230,7 @@ modules import combat/checks contexts at function level, never the reverse):
   covenant members present are below that percent of their health together, a kindling situation),
   `TARGET_AFFINITY` (requires `affinity`, allows `threshold_percent`; the target's affinity, read through
   `entity_affinity`) and `WOUND_SOURCE_AFFINITY` (requires `affinity`; the wound being healed was caused by that
-  affinity, read from `WoundDetails.source_affinity`). `ATTACKER_AFFINITY` reads through `entity_affinity` too, so
+  affinity, read from `Wound.source_affinity` of the wound the heal mends). `ATTACKER_AFFINITY` reads through `entity_affinity` too, so
   an NPC opponent's authored affinity counts. #3771 added `PLACE_CHARGED` (no params), which only a kindling
   row can use: it takes its affinity from the resonance being kindled, so it never holds on a vow
   perk, rung or added effect, and those admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`).

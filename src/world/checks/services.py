@@ -1172,6 +1172,7 @@ def botch_floor_level(levels: "Iterable[int]") -> int | None:
 def botch_immunity_sources(
     character_sheet: "CharacterSheet",
     check_type: "CheckType",
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
 ) -> list[ModifierContribution]:
     """Every source the character holds on the botch_immunity targets for ``check_type``.
 
@@ -1198,14 +1199,18 @@ def botch_immunity_sources(
                 source_kind=ModifierSourceKind.CONDITION, source_label=label, value=value
             )
             for label, value in get_condition_modifier_breakdown(
-                character_sheet, target, unscaled=True
+                character_sheet, target, unscaled=True, active_conditions=active_conditions
             )
             if value != 0
         )
     return sources
 
 
-def is_botch_immune(character_sheet: "CharacterSheet", check_type: "CheckType") -> bool:
+def is_botch_immune(
+    character_sheet: "CharacterSheet",
+    check_type: "CheckType",
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
+) -> bool:
     """Whether the character cannot botch at ``check_type`` (#4386).
 
     The spec's sum: ``get_modifier_total + get_condition_modifier_total`` over the active
@@ -1219,7 +1224,9 @@ def is_botch_immune(character_sheet: "CharacterSheet", check_type: "CheckType") 
 
     total = sum(
         get_modifier_total(character_sheet, target)
-        + get_condition_modifier_total(character_sheet, target, unscaled=True)
+        + get_condition_modifier_total(
+            character_sheet, target, unscaled=True, active_conditions=active_conditions
+        )
         for target in ModifierTarget.botch_immunity_targets_for(check_type)
     )
     return total > 0
@@ -1228,6 +1235,7 @@ def is_botch_immune(character_sheet: "CharacterSheet", check_type: "CheckType") 
 def _botch_immunity_contributions(
     character_sheet: "CharacterSheet",
     check_type: "CheckType",
+    active_conditions: "Sequence[ConditionInstance] | None" = None,
 ) -> list[ModifierContribution]:
     """The "Cannot botch: <source>" breakdown lines for an immune character (#4386).
 
@@ -1235,7 +1243,7 @@ def _botch_immunity_contributions(
     ``extra_modifiers_total`` are unchanged. Empty when ``is_botch_immune`` says the
     character is not immune. A label is cut to what a recorded modifier row holds.
     """
-    if not is_botch_immune(character_sheet, check_type):
+    if not is_botch_immune(character_sheet, check_type, active_conditions):
         return []
     return [
         ModifierContribution(
@@ -1243,7 +1251,7 @@ def _botch_immunity_contributions(
             source_label=f"Cannot botch: {source.source_label}"[:MODIFIER_SOURCE_LABEL_MAX_LENGTH],
             value=0,
         )
-        for source in botch_immunity_sources(character_sheet, check_type)
+        for source in botch_immunity_sources(character_sheet, check_type, active_conditions)
         if source.value > 0
     ]
 
@@ -2415,7 +2423,9 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
     # A value-0 "Cannot botch: <source>" line per source when the character holds niche
     # botch immunity here; the floor itself applies in ``_apply_outcome_guarantees``.
     if isinstance(check_type, _DjangoModel):
-        contributions.extend(_botch_immunity_contributions(character_sheet, check_type))
+        contributions.extend(
+            _botch_immunity_contributions(character_sheet, check_type, active_conditions)
+        )
 
     # --- CALLER-SUPPLIED contributions (combat strain/affinity, effort, ...) ---
     # Appended last so the gathered condition/rollmod/scene ordering stays stable.

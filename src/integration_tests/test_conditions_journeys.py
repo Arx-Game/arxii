@@ -43,8 +43,8 @@ from world.scenes.models import Interaction, Scene
 from world.seeds.game_content.social import SocialContent
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
-from world.vitals.constants import SLEEPING_CONDITION_NAME, WOUND_CRIPPLING_NAME
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import SLEEPING_CONDITION_NAME, WOUND_CRIPPLING_NAME, WoundKind
+from world.vitals.models import CharacterVitals, Wound
 from world.vitals.seeds import seed_survivability_content
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
@@ -339,7 +339,12 @@ class FirstAidOnAWound(JourneyCase):
         )
         self.gash = ConditionTemplateFactory(name="Deep Gash")
         self.wound = ConditionInstanceFactory(target=self.ysmay, condition=self.gash, severity=1)
-        WoundDetails.objects.create(condition_instance=self.wound, damage_taken=20)
+        Wound.objects.create(
+            character_sheet=self.wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=self.wound,
+            damage_taken=20,
+        )
         CharacterVitals.objects.create(
             character_sheet=self.ysmay.sheet_data, health=30, max_health=100, base_max_health=100
         )
@@ -369,7 +374,7 @@ class FirstAidOnAWound(JourneyCase):
         )
 
     def mended(self) -> int:
-        details = WoundDetails.objects.filter(condition_instance=self.wound)
+        details = Wound.objects.filter(condition_instance=self.wound)
         return details.values_list("health_mended_total", flat=True).get()
 
     def ysmays_health(self) -> int:
@@ -390,7 +395,7 @@ class FirstAidOnAWound(JourneyCase):
 
     def test_a_wound_that_remembers_its_source_is_tended_for_the_same_half(self) -> None:
         _celestial, _primal, abyssal = ensure_conversion_pairs()
-        details = WoundDetails.objects.get(condition_instance=self.wound)
+        details = Wound.objects.get(condition_instance=self.wound)
         details.source_affinity = abyssal
         details.save(update_fields=["source_affinity"])
         self.tending("Linen Bandage", anima_cost=0)
@@ -466,7 +471,7 @@ class AWoundRemembersWhatDealtIt(SeededLevelLadderMixin, JourneyCase):
 
     def stamped_sources(self) -> list[str | None]:
         """What each of her wounds remembers of its source, as the database holds it."""
-        rows = WoundDetails.objects.filter(condition_instance__target=self.ysmay)
+        rows = Wound.objects.filter(condition_instance__target=self.ysmay)
         return list(rows.values_list("source_affinity__name", flat=True))
 
     def test_an_abyssal_creatures_wound_remembers_the_abyss(self) -> None:

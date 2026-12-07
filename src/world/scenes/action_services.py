@@ -84,7 +84,7 @@ def _describe_treatment_outcome(
     helper_persona: Persona,
     target_persona: Persona,
     treatment: TreatmentTemplate,
-    target_effect: ConditionInstance | PendingAlteration,
+    target_effect: ConditionInstance | PendingAlteration | None,
     outcome: TreatmentOutcome,
 ) -> str:
     """Render a short IC description of what treatment produced."""
@@ -132,8 +132,13 @@ def settle_treatment_requests_for_condition(instance: ConditionInstance) -> None
             request.target_condition_template = instance.condition
             request.target_condition_name = instance.condition.name
             fields += ["target_condition_template", "target_condition_name"]
-        # The request being resolved keeps its status for its own resolution to set.
-        if request.pk != resolving and request.status in open_statuses:
+        # The request being resolved keeps its status for its own resolution to set. A request
+        # that names a wound outlives its condition: the wound can still be mended (#5436).
+        if (
+            request.pk != resolving
+            and request.target_wound_id is None
+            and request.status in open_statuses
+        ):
             if request.status == ActionRequestStatus.PENDING:
                 lapsed.append(request)
             request.status = ActionRequestStatus.EXPIRED
@@ -180,7 +185,7 @@ def _resolve_treatment_request(
     target_effect = action_request.target_condition_instance
     if target_effect is None:
         target_effect = action_request.target_pending_alteration
-        if target_effect is None:
+        if target_effect is None and action_request.target_wound_id is None:
             msg = "Treatment request has no target effect."
             raise ValueError(msg)
 
@@ -196,6 +201,7 @@ def _resolve_treatment_request(
             target_effect=target_effect,
             bond_thread=action_request.thread_used,
             mend_cap_fraction=None if is_magical_treatment(treatment) else FIRST_AID_MEND_FRACTION,
+            mend_wound_target=action_request.target_wound,
         )
     finally:
         _RESOLVING_TREATMENT_REQUEST.reset(token)
@@ -293,6 +299,7 @@ if TYPE_CHECKING:
     from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
     from world.scenes.place_models import Place
+    from world.vitals.models import Wound
     from world.worship.types import InvocationChoice, InvocationRequest
 
 
@@ -825,6 +832,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     treatment: TreatmentTemplate | None = None,
     target_condition_instance: ConditionInstance | None = None,
     target_pending_alteration: PendingAlteration | None = None,
+    target_wound: Wound | None = None,
     thread_used: Thread | None = None,
     boon: BoonAsk | None = None,
     invoke: InvocationChoice | None = None,
@@ -874,6 +882,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
             Set at creation — not after, via a post-hoc save — so it's already on the
             row before auto-resolve may fire for an NPC target (#2214).
         target_condition_instance: Optional ConditionInstance being treated.
+        target_wound: Optional Wound a mending treatment names (#5436).
         target_pending_alteration: Optional PendingAlteration being treated.
         thread_used: Optional bond Thread paying a treatment's cost.
         boon: Optional structured-ask payload (#2540, boon action only). Validated
@@ -970,6 +979,7 @@ def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
         treatment=treatment,
         target_condition_instance=target_condition_instance,
         target_pending_alteration=target_pending_alteration,
+        target_wound=target_wound,
         thread_used=thread_used,
         invoke_being=invocation.being if invocation is not None else None,
         invoke_line=invocation.player_line if invocation is not None else "",

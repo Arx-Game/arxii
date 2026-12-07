@@ -88,6 +88,7 @@ if TYPE_CHECKING:
     from world.magic.types.pull import CastPullDeclaration, PowerPart, PullActionContext
     from world.magic.types.substance import SubstancePlan
     from world.mechanics.models import ModifierTarget
+    from world.vitals.models import Wound
 
 
 logger = logging.getLogger(__name__)
@@ -2111,6 +2112,7 @@ def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
     strain_power_bonus: int,
     burn: BurnResult | None,
     cast_check: CastCheck | None,
+    chosen_wound: Wound | None = None,
 ) -> CastEdge | None:
     """What this cast's affinity edge is made of, or None when it has none (#5347).
 
@@ -2131,7 +2133,7 @@ def _build_cast_edge(  # noqa: PLR0913 - one edge's inputs, all keyword
 
     # The target is read first: most casts have none with an affinity, and those return here
     # before the caster's sheet is looked up.
-    target_affinity, is_wound, skill_rank = edge_target_for_cast(technique, target)
+    target_affinity, is_wound, skill_rank = edge_target_for_cast(technique, target, chosen_wound)
     if target_affinity is None:
         return None
     sheet = _get_character_sheet(character)
@@ -2704,6 +2706,7 @@ def use_technique(  # noqa: PLR0913
     prior_place_resists: Sequence[PlaceResist] = (),
     prior_worth_by_affinity: Mapping[int, int] | None = None,
     defer_place_lines: bool = False,
+    chosen_wound: Wound | None = None,
 ) -> TechniqueUseResult:
     """Orchestrate technique use from cost validation through post-cast events.
 
@@ -2730,6 +2733,9 @@ def use_technique(  # noqa: PLR0913
     ``combat_burn_for`` (``PullBurnAction``), and the burn declared for that action
     resolves here, once, with every forced part: one ceiling and one strain roll, as a
     scene cast's does (#5347).
+
+    ``chosen_wound`` (#5436) is the wound a heal was aimed at; a Mend cast reads its edge from
+    it, as the treatment mends it, else from the target's most healable wound.
 
     ``cast_check`` is the check this cast rolls, when the caller already holds it (#4450);
     a paid cast pull builds its involved traits from it. ``None`` re-resolves the caster's
@@ -2855,6 +2861,7 @@ def use_technique(  # noqa: PLR0913
         strain_power_bonus=strain_power_bonus,
         burn=surplus_burn,
         cast_check=cast_check,
+        chosen_wound=chosen_wound,
     )
     preparation = _prepare_technique_cast(
         character=character,

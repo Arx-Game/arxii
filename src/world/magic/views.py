@@ -43,7 +43,6 @@ from actions.definitions.thread_perks import (
 from web.api.mixins import CharacterContextMixin
 from web.api.permissions import MayPlayCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
-from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
 from world.items.models import ItemInstance
 from world.magic.constants import (
@@ -254,6 +253,7 @@ from world.magic.views_actor import PuppetActorMixin
 from world.roster.models import RosterEntry
 from world.scenes.models import Interaction, Scene, SceneParticipation
 from world.stories.pagination import StandardResultsSetPagination
+from world.vitals.models import Wound
 
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
 _ERR_THREAD_NOT_FOUND = "Thread not found or not owned by the actor."
@@ -1348,11 +1348,12 @@ def _cast_preview_target(sheet: CharacterSheet, target_id: int) -> ObjectDB | No
     return target
 
 
-def _cast_preview_wound(wound_id: int | None, target: ObjectDB | None) -> ConditionInstance | None:  # noqa: OBJECTDB_PARAM - the previewed target
-    """The wound a heal preview mends, or None unless it is an active one on ``target`` (#5347)."""
+def _cast_preview_wound(wound_id: int | None, target: ObjectDB | None) -> Wound | None:  # noqa: OBJECTDB_PARAM - the previewed target
+    """The wound a heal preview mends, or None unless it is one of ``target``'s (#5347, #5436)."""
     if wound_id is None or target is None:
         return None
-    return ConditionInstance.objects.filter(pk=wound_id, target=target).first()
+    # A wound's sheet shares its character's pk, so the target's pk names the sheet.
+    return Wound.objects.filter(pk=wound_id, character_sheet_id=target.pk).first()
 
 
 class ThreadPullPreviewView(APIView):

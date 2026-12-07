@@ -904,6 +904,8 @@ class SceneActionRequestCreateSerializer(serializers.Serializer):
     treatment_id = serializers.IntegerField(required=False, allow_null=True)
     target_condition_instance_id = serializers.IntegerField(required=False, allow_null=True)
     target_pending_alteration_id = serializers.IntegerField(required=False, allow_null=True)
+    # #5436: a mending treatment names the wound it mends, in place of a condition or alteration.
+    target_wound_id = serializers.IntegerField(required=False, allow_null=True)
     bond_thread_id = serializers.IntegerField(required=False, allow_null=True)
     # #1919: Optional thread-pull declaration on social actions. Validated via
     # _validate_pull_declaration (social path — no hostile-technique check).

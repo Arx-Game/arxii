@@ -93,6 +93,10 @@ export interface TreatmentTargetEffect {
  * or null), NOT an object — so `bond_thread` is sent directly as
  * `bond_thread_id` on the action-request body.
  *
+ * A mending treatment is offered once per open wound (`target_effect_type === 'wound'`): `wound`
+ * is the wound, and its condition is never named on screen. A condition or alteration candidate
+ * carries no wound.
+ *
  * `target_effect` is narrowed from the generated `{ [key: string]: unknown }`
  * DictField to {@link TreatmentTargetEffect} so callers can read `id`/`name`/
  * `character_name` without unsafe casts. Source of truth:
@@ -102,7 +106,8 @@ export type TreatmentCandidate = Omit<
   components['schemas']['TreatmentCandidate'],
   'target_effect'
 > & {
-  target_effect: TreatmentTargetEffect;
+  /** Null for a wound candidate (#5436): the wound is the target, in `wound`. */
+  target_effect: TreatmentTargetEffect | null;
 };
 
 /** Response body for GET /api/conditions/treatments/?target_persona_id=<id>. */

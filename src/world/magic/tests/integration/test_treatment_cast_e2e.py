@@ -34,7 +34,8 @@ from world.scenes.cast_services import request_technique_cast
 from world.scenes.tests.cast_test_helpers import CastScenarioMixin, grant_technique
 from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.models import CheckOutcome
-from world.vitals.models import CharacterVitals, WoundDetails
+from world.vitals.constants import WoundKind
+from world.vitals.models import CharacterVitals, Wound
 
 
 class _FixedCheckResult:
@@ -104,7 +105,12 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
             condition=condition,
             severity=1,
         )
-        WoundDetails.objects.create(condition_instance=wound, damage_taken=damage_taken)
+        Wound.objects.create(
+            character_sheet=wound.target.sheet_data,
+            kind=WoundKind.MAJOR,
+            condition_instance=wound,
+            damage_taken=damage_taken,
+        )
         return wound
 
     def _make_treatment_technique(self, *, intensity: int, treatment_template):

@@ -87,6 +87,8 @@ export interface RoundActionTyped extends RoundAction {
   is_ready: boolean;
   maneuver: 'flee' | 'cover' | 'interpose' | 'await_opening' | 'taunt' | 'strike' | null;
   focused_ally_target: number | null;
+  /** Wound id a declared heal names on its ally target (#5436), else null. */
+  focused_wound?: number | null;
   /** CombatParticipant PK of the ally a declared Rally is for (#3771), else null. */
   rally_target?: number | null;
   /** CombatOpponent PK a taunt is aimed at (#4737); null for an ally target. */
