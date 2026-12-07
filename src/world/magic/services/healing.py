@@ -67,6 +67,10 @@ class HealAmount:
 def heal_amount(sheet: CharacterSheet, roll: CastRoll) -> HealAmount:
     """The level of ``sheet``'s heal on ``roll`` and the amount it reads in the healing range.
 
+    A heal's cast roll plays the part of a strike's attack roll and its healing level the part
+    of a hit's damage level, so a pull reaches both the roll and the level, as it does for
+    damage (#5424).
+
     Raises ``ModifierConfigError`` when the healing lanes are not seeded, as a blow's damage
     does.
     """

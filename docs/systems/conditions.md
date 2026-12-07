@@ -353,7 +353,7 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
   survivability seeder; code never looks Physical up by name). Every damage seam calls it at
   entry: `apply_damage_to_participant`, `apply_damage_to_opponent`, `apply_resolved_damage`,
   `process_damage_consequences` and
-  `CombatTechniqueResolver._profile_damage`. So Physical and all-types resistance rows, cover,
+  `CombatTechniqueResolver.plan_profile`. So Physical and all-types resistance rows, cover,
   property bonuses, damage interactions and Physical's consequence pools all meet weapon hits.
   With no Physical row configured (an empty database) untyped damage stays untyped.
 - **Incorporeal is resistance, never untargetability.** `ConditionCategory.grants_intangibility`

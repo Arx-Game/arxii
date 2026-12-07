@@ -3,7 +3,9 @@
 **Combat on levels (#5424, ADR-5424-B):** damage, healing, toughness, the barrier pool, clash
 difficulty and anima cost are all levels now. A hit is read once from the damage range at the
 attacker's level plus the technique's size, every boost and the impact grade's share, then cut by
-the mitigation the gap to the target's toughness picks. Built: the damage level and impact roll
+the mitigation the gap to the target's toughness picks. A hit with several damage parts has one
+level, and each part takes the slice of its range that its own size earns, so splitting a
+technique into parts never adds damage. Built: the damage level and impact roll
 (`world/combat/services/damage_level.py`), the player defense roll and toughness roll, the barrier
 pool, clashes on difficulty, combos across rounds, Soulfray death by a failed check, heals on the
 cast roll, and the anima cost multiplier. Migration `0108` first sets a default damage size (Large) on every damage row that had a

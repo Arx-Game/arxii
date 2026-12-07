@@ -77,7 +77,10 @@
   `resolve_impact`, `toughness_level`, `npc_blow_damage`). The penetration contest, the
   damage budget columns, `DamageSuccessLevelMultiplier` and flat soak are removed (ADR-5424-B);
   `ignores_soak`, `resistance_shift` and `bypasses_wards` stay and now act on toughness levels
-  and the barrier pool. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
+  and the barrier pool. The damage parts of one hit (a technique's typed profiles, an enchanted
+  Strike's weapon part and typed parts) share one level: `DamageGatherer.part` gives each part's
+  own size, and `DamageGatherer.levels` joins them into the hit's one level and the slice of its
+  range each part takes. Details: [Combat Defense Composition](COMBAT_DEFENSES.md).
 
 - **Magical skills (#4450, ADR-4450):** every magical roll adds skills staff choose in admin;
   no skill is named in code. `MagicActivity` (23 kinds of roll) plus `MagicActivitySkill`
@@ -7779,7 +7782,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
     Traps only; does not mint ChallengeInstances (see mechanics.md Situation System).
   - `property_damage_bonus(target, damage_type) -> int` (#1793) — sums `PropertyDamageModifier`
     rows for a target's active `Property` set; folded into combat technique damage in
-    `CombatTechniqueResolver._profile_damage` (`world/combat/services/`)
+    `CombatTechniqueResolver.plan_profile` (`world/combat/services/`)
   - `volatile_object_property(target) -> ObjectProperty | None` (#2210) — the
     `ObjectProperty` row making `target` "volatile" (its `Property` carries a
     `PropertyDetonation`), or `None`. Consumed by combat redirect resolution
@@ -9412,8 +9415,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   (`strike_to_hit`: `Technique.strike_to_hit_size` on the TO_HIT lane at the cast level;
   `ModifierSourceKind.TECHNIQUE`, one labelled line via
   `CombatTechniqueResolver.extra_hit_contributions`) and the typed parts
-  (`StrikeEnchantment.typed_parts`, through `_profile_damage`), then `land_strike` rolls the
-  hit and the damage and applies the weapon's part and each typed part through
+  (`StrikeEnchantment.typed_plans` and `typed_parts`, through `plan_profile` and `part_damage`),
+  then `land_strike` rolls the hit and the damage, joins the weapon's part and the typed parts
+  into one damage level, and applies the weapon's part and each typed part through
   `apply_damage_to_opponent` on its own; `finish_strike` counts allegiance breaks, fatigue and
   narration once. The technique roll is a third recorded row (`CombatRollKind.TECHNIQUE`,
   "Technique roll: ...", its skill and the anima paid); the damage row lists the parts. A

@@ -170,7 +170,8 @@ marked **[POWER]** read the derived power (landed-effect side).
      capability values.
    - **Combat:** `CombatTechniqueResolver.__call__` receives the effective power,
      adds the `COMBAT_PULL` stage, then reads the damage level (the caster's level plus the
-     technique's size and the impact grade's share, `world/combat/services/damage_level.py`)
+     technique's size and the impact grade's share, `world/combat/services/damage_level.py`; one level
+     for all the damage parts of the cast, each taking the slice its size earns)
      against the target's toughness level and resistance profile, and applies the resulting
      amount with `apply_damage_to_opponent`. Condition scaling reads the resulting power. **[POWER]**
    - **Clash:** a check-only resolve function; power is captured for `outcome_to_delta`

@@ -444,7 +444,7 @@ def _roll_hit(
     )
     from world.mechanics.level_terms import covenant_roll_points  # noqa: PLC0415
 
-    # The vow's attack bonus and the round's pulls boost each attack once (ADR-5092): an
+    # The vow's attack bonus and the round's pulls boost each attack once (ADR-5092, ADR-5424-B): an
     # enchanted Strike's technique roll is the attack that takes them, and its grade sets the
     # Strike's to-hit, so its hit roll takes neither as well (#5424).
     if enchantment is None:

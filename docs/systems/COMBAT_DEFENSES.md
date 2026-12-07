@@ -13,6 +13,10 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
 - The attacker gathers a damage level: the level its own check rating reaches, the
   technique's `damage_size`, the equipped weapon's level and every boost (pulls, kindling,
   burned resonance, covenant and charge terms).
+- A hit has one damage level however many damage parts it has. The base, the boosts and the size
+  of every part count once (`DamageGatherer.levels`), the damage is read from that range once,
+  and each part takes the slice its own size earns. A part keeps its own damage type, so it meets
+  the toughness and resistance of that type alone. A hit of one part reads its own level.
 - An impact roll against the target's toughness sets the grade. The attack's grade is the
   floor: a critical attack gives at least a Success, a Success gives at least a Partial
   Success.
