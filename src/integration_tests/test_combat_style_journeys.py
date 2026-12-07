@@ -411,9 +411,10 @@ class _DefenseYard(_TheYard):
     """Each fighter wears light armor; the evasion style counts half of it. ``blow`` is what
     the blade's strike is worth to the fighter it hits (``npc_blow_damage``, #5424)."""
 
-    def defend(self, fighter) -> dict[str, Any]:
-        """Resolve one blade blow at ``fighter``, its defence roll a plain failure; return
-        what the defence roll was handed."""
+    def defend(self, fighter) -> list[dict[str, Any]]:
+        """Resolve one blade blow at ``fighter``, every roll she makes a plain failure; return
+        what each was handed, in order. A blow that is not avoided draws two: the defence roll,
+        then the toughness roll that decides how much of it lands (#5424)."""
         rolled: list[dict[str, Any]] = []
 
         def defence(character, *_args: object, **kwargs: object) -> MagicMock:
@@ -428,8 +429,8 @@ class _DefenseYard(_TheYard):
             defense_check_fn=defence,
             offense_check_fn=lambda *_a, **_k: make_check_result(2),
         )
-        self.assertEqual(len(rolled), 1)
-        return rolled[0]
+        self.assertEqual(len(rolled), 2)
+        return rolled
 
     def styled(self, *gear: str):
         return _style(*gear, defense_style=DefenseStyle.EVASION, armor_share_tenths=5)
@@ -445,11 +446,14 @@ class DefendingInStyle(_DefenseYard):
         style = self.styled(GearArchetype.MELEE_ONE_HAND, GearArchetype.LIGHT_ARMOR)
         mira = self.fighter("Mira", style=style)
 
-        roll = self.defend(mira)
+        rolls = self.defend(mira)
 
-        self.assertEqual(
-            tuple(roll["extra_traits"]), (ExtraTraitTerm(trait=style.skill, weight=ONE),)
-        )
+        # The style's skill adds to every combat check while she fights in the style, so
+        # both the defence roll and the toughness roll carry it.
+        for roll in rolls:
+            self.assertEqual(
+                tuple(roll["extra_traits"]), (ExtraTraitTerm(trait=style.skill, weight=ONE),)
+            )
         self.assertEqual(self.health(mira), 100 - self.blow)
 
     def test_unlisted_armor_lapses_the_skill_and_keeps_the_armor_share(self) -> None:
@@ -457,9 +461,10 @@ class DefendingInStyle(_DefenseYard):
             "Mira", style=self.styled(GearArchetype.MELEE_ONE_HAND, GearArchetype.HEAVY_ARMOR)
         )
 
-        roll = self.defend(mira)
+        rolls = self.defend(mira)
 
-        self.assertEqual(tuple(roll["extra_traits"]), ())
+        for roll in rolls:
+            self.assertEqual(tuple(roll["extra_traits"]), ())
         # The defense type still applies, and the same blow lands as under listed armor.
         self.assertEqual(self.health(mira), 100 - self.blow)
 
@@ -467,9 +472,10 @@ class DefendingInStyle(_DefenseYard):
         mira = self.fighter("Mira", style=self.styled(GearArchetype.LIGHT_ARMOR))
         _swear(mira.sheet_data, CovenantRoleFactory(name="Bulwark"))
 
-        roll = self.defend(mira)
+        rolls = self.defend(mira)
 
-        self.assertEqual(tuple(roll["extra_traits"]), ())
+        for roll in rolls:
+            self.assertEqual(tuple(roll["extra_traits"]), ())
 
 
 class ReadingTheDefenseRoll(_DefenseYard):
