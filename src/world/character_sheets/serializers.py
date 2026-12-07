@@ -2365,14 +2365,15 @@ _WORN_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
 )
 
 
-def _build_worn(sheet: CharacterSheet, *, privileged: bool) -> list[WornEntry]:
-    """Build the Wearing block: what the character has on, as anyone would see it.
+def _build_worn(
+    sheet: CharacterSheet, *, privileged: bool, request: Request | None = None
+) -> list[WornEntry]:
+    """Build the Wearing block: what the character has on, as this viewer would see it.
 
-    Visibility is the #2985 layer walk, not a permission tier. ``compute_worn_visibility``
-    is the one predicate the look command, the skin read and the show/conceal verbs all
-    share, so a shift is under a coat here for the same reason it is there. What differs
-    per viewer is only what happens to a covered piece: it is dropped for everyone except
-    the owner and staff, who keep it flagged so the sheet can say it is there and unseen.
+    Visibility is not a permission tier. Another viewer reads ``visible_worn_items_for``,
+    the one list of what a viewer sees worn (the layer walk, and no piece concealed from
+    them, #5403). The owner and staff keep every piece, one the layer walk covers flagged
+    so the sheet can say it is there and unseen.
 
     This lives on the sheet rather than on the equipped-items endpoint deliberately. That
     endpoint refuses anyone but the character's own player, which would make the whole
@@ -2383,6 +2384,7 @@ def _build_worn(sheet: CharacterSheet, *, privileged: bool) -> list[WornEntry]:
     if not rows:
         return []
     visibility = compute_worn_visibility(rows)
+    shown = None if privileged else _seen_worn_ids(sheet, request)
 
     entries: list[WornEntry] = []
     seen: set[int] = set()
@@ -2393,7 +2395,7 @@ def _build_worn(sheet: CharacterSheet, *, privileged: bool) -> list[WornEntry]:
             continue
         seen.add(instance.pk)
         is_hidden = not visibility.is_visible(instance.pk)
-        if is_hidden and not privileged:
+        if shown is not None and instance.pk not in shown:
             continue
         # The owner and staff read a natural weapon in its own block (#4898), so it is
         # not listed twice; anyone else sees it here, as anything worn on the skin.
@@ -2408,6 +2410,18 @@ def _build_worn(sheet: CharacterSheet, *, privileged: bool) -> list[WornEntry]:
             )
         )
     return entries
+
+
+def _seen_worn_ids(sheet: CharacterSheet, request: Request | None) -> set[int]:
+    """The ids of the worn items the character looking at this sheet can see."""
+    from world.items.services.appearance import visible_worn_items_for  # noqa: PLC0415
+    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
+
+    viewer = resolve_viewer_sheet(request)
+    observer = viewer.character if viewer is not None else None
+    return {
+        worn.item_instance.pk for worn in visible_worn_items_for(sheet.character, observer=observer)
+    }
 
 
 def _build_natural_weapons(sheet: CharacterSheet) -> list[NaturalWeaponEntry]:
@@ -2736,9 +2750,9 @@ class CharacterSheetSerializer(serializers.Serializer):
             "profile_picture": _build_profile_picture(sheet, active, shows_real_face),
             **_build_face_details(sheet, user, privileged, access, shows_real_face),
             "plate_ink": sheet.plate_ink,
-            # Worn things are visible things, so this is ungated by tier — only the
-            # layer walk decides, and only a covered piece is owner-only.
-            "worn": _build_worn(sheet, privileged=privileged),
+            # Worn things are visible things, so this is ungated by tier: what the viewer
+            # can see decides, and a covered piece is owner-only.
+            "worn": _build_worn(sheet, privileged=privileged, request=request),
             # Ties' Mentors block. Owner and staff only, like the covenant roles it
             # sits beside.
             "mentors": _build_mentors(sheet, privileged=privileged),

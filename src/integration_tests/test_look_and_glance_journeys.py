@@ -14,6 +14,7 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import MagicMock, PropertyMock, patch
 
+from django.test import tag
 from evennia.utils.ansi import strip_ansi
 
 from actions.constants import ActionBackend
@@ -29,7 +30,11 @@ from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.conditions.constants import DurationType
-from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.forms.constants import MarkingKind
 from world.forms.models import DetailsBox, HiddenFeature, LookOutcomeAward, LookResult
 from world.forms.services.markings import grant_marking
@@ -429,6 +434,10 @@ class RoomListFollowsTheFaceJourneyTests(_LookCase):
         self.assertEqual(row["persona_id"], self.mask.pk)
 
 
+def _names(shown: dict) -> list[str]:
+    return [entry["name"] for entry in shown["worn"]]
+
+
 class MaskedSheetJourneyTests(_LookCase):
     """Wren opens the web sheet of Rook, who wears the Stag Mask."""
 
@@ -447,6 +456,35 @@ class MaskedSheetJourneyTests(_LookCase):
         )
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
+
+    @tag("regression")
+    def test_a_concealed_worn_piece_is_not_listed_for_another_viewer(self) -> None:
+        """Regression for #5403. The sheet lists what the viewer can see worn, as look does."""
+        charm = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="<charm>"),
+            holder_character_sheet=self.rook_sheet,
+            game_object=ObjectDBFactory(
+                db_key="<charm>",
+                db_typeclass_path="typeclasses.objects.Object",
+                location=self.rook,
+            ),
+        )
+        EquippedItemFactory(
+            character=self.rook_sheet,
+            item_instance=charm,
+            body_region=BodyRegion.NECK,
+            equipment_layer=EquipmentLayer.BASE,
+        )
+        self.rook.equipped_items.invalidate()
+        self.assertEqual(_names(self.sheet_as(self.wren)), ["<charm>"])
+
+        hidden = ConditionTemplateFactory(
+            category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        ConditionInstanceFactory(target=charm.game_object, condition=hidden)
+
+        self.assertEqual(_names(self.sheet_as(self.wren)), [])
+        self.assertEqual(_names(self.sheet_as(self.rook)), ["<charm>"])
 
     def test_the_sheet_reads_the_mask_until_the_viewer_knows_who_is_under_it(self) -> None:
         shown = self.sheet_as(self.wren)
