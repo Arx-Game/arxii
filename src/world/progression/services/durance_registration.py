@@ -90,7 +90,7 @@ def _post_testament(
     text = (testament or "").strip()
     if not text:
         text = _compose_testament(inductee_sheet)
-    return _post_declaration(inductee_sheet.character, text)
+    return _post_declaration(inductee_sheet.character, text, as_self=True)
 
 
 def _record_witnesses(

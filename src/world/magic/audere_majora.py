@@ -734,12 +734,16 @@ def _primary_class_level(character: ObjectDB):
     return primary_class_level(character)
 
 
-def _post_declaration(character: ObjectDB, text: str):
-    """Create a POSE interaction for the crossing declaration, posed by the face worn.
+def _post_declaration(character: ObjectDB, text: str, *, as_self: bool = False):
+    """Create a POSE interaction for a declaration, posed by the face worn (#5403).
+
+    ``as_self`` poses it under the PRIMARY persona instead, for a rite that records the act
+    under the character's own name (an honor, a Durance testament): a mask posing text that
+    the record signs with the real name would tie the two together.
 
     Returns (scene, interaction) on success.
     Returns (None, None) when there is no active scene at the character's location.
-    Returns (scene, None) when the character has no primary persona.
+    Returns (scene, None) when the character has no persona.
     Returns (scene, None) when text is empty — callers must enforce non-empty text.
     """
     from world.scenes.constants import InteractionMode  # noqa: PLC0415
@@ -757,7 +761,8 @@ def _post_declaration(character: ObjectDB, text: str):
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     try:
-        persona = active_persona_for_sheet(character.sheet_data)
+        sheet = character.sheet_data
+        persona = sheet.primary_persona if as_self else active_persona_for_sheet(sheet)
     except (AttributeError, Persona.DoesNotExist):
         return scene, None
 

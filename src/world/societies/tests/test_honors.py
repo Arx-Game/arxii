@@ -6,9 +6,10 @@ that an exception was raised. Posthumous tests assert the absence of any life-st
 gate, per Decision 7 — honoring the dead is unrestricted by design.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
+from evennia_extensions.factories import RoomProfileFactory
 from world.achievements.models import PersonaTitle
 from world.character_creation.constants import SHROUDWATCH_ACADEMY_NAME
 from world.character_sheets.factories import CharacterSheetFactory
@@ -18,6 +19,7 @@ from world.currency.services import mint_favor_token
 from world.journals.models import JournalEntry, WeeklyJournalXP
 from world.scenes.constants import PersonaType
 from world.scenes.factories import InteractionFactory, PersonaFactory, SceneFactory
+from world.scenes.models import Interaction
 from world.scenes.services import set_active_persona
 from world.societies.constants import DeedKnowledgeSource
 from world.societies.factories import (
@@ -668,6 +670,29 @@ class HonorDeedSuccessTests(TestCase):
             journal_body="b",
         )
         assert LegendHonor.objects.filter(pk=honor.pk).exists()
+
+    @tag("regression")
+    def test_the_rite_is_posed_by_the_same_face_that_is_recorded(self) -> None:
+        """Regression for #5403. A masked honorer's pose never links the mask to the name."""
+        mask = PersonaFactory(
+            character_sheet=self.honorer_sheet, persona_type=PersonaType.TEMPORARY
+        )
+        set_active_persona(self.honorer_sheet, mask)
+        room = RoomProfileFactory()
+        self.honorer_sheet.character.location = room.objectdb
+        scene = SceneFactory(location=room, is_active=True)
+
+        honor_deed(
+            character_sheet=self.honorer_sheet,
+            ritual=None,
+            honoree_persona=self.honoree_persona,
+            deed=self.deed,
+            journal_title="t",
+            journal_body="b",
+        )
+
+        posed = Interaction.objects.get(scene=scene)
+        assert posed.persona_id == self.honorer_persona.pk
 
     def test_honorer_recorded_as_primary_persona_even_when_masked(self) -> None:
         """#3466 whole-branch-review C1: the rite is always performed as yourself.

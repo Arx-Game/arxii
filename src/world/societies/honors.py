@@ -409,7 +409,7 @@ def honor_deed(  # noqa: PLR0913
 
         from world.magic.audere_majora import _post_declaration  # noqa: PLC0415
 
-        _post_declaration(character_sheet.character, journal_body)
+        _post_declaration(character_sheet.character, journal_body, as_self=True)
 
         # --- Step 8: title check ---------------------------------------------
         from world.achievements.services import maybe_grant_deed_title  # noqa: PLC0415
