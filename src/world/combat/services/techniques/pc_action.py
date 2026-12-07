@@ -326,6 +326,32 @@ def _resolve_pc_main_action(
     return resolve_pc_technique(participant, action, offense_check_fn)
 
 
+def _record_cast_aftermath(  # noqa: PLR0913 - one cast's result and what it feeds
+    participant: CombatParticipant,
+    action: CombatRoundAction,
+    technique: Technique,
+    target: CombatOpponent | None,
+    combat_result: CombatTechniqueResult,
+    cast_check: CastCheck | None,
+    outcome: ActionOutcome,
+) -> None:
+    """Put a cast that went off into ``outcome`` and feed what it earned or revealed.
+
+    The damage it dealt and the opponent it critically hit go into ``outcome``. A miss, the
+    deed's award, an entrance's dramatic moment, an insight and a weakness selection follow
+    in that order.
+    """
+    outcome.damage_results.extend(combat_result.damage_results)
+    if target is not None and cast_was_critical(combat_result):
+        outcome.crit_opponent_id = target.pk
+    _maybe_record_miss(participant, target, combat_result)
+    award_for_technique_cast(participant, action, combat_result, cast_check)
+    if action.from_entrance:
+        _maybe_suggest_entrance_dramatic_moment(participant, combat_result)
+    _maybe_produce_insight_for_cast(participant, combat_result, technique)
+    _maybe_create_weakness_selection_for_cast(participant, combat_result, technique, target)
+
+
 def resolve_pc_technique(
     participant: CombatParticipant,
     action: CombatRoundAction,
@@ -403,15 +429,9 @@ def resolve_pc_technique(
             _release_action_check_context(opened_context)
             _broadcast_cast_stopped(participant, action, technique, combat_result)
             return outcome
-        outcome.damage_results.extend(combat_result.damage_results)
-        if target is not None and cast_was_critical(combat_result):
-            outcome.crit_opponent_id = target.pk
-        _maybe_record_miss(participant, target, combat_result)
-        award_for_technique_cast(participant, action, combat_result, cast_check)
-        if action.from_entrance:
-            _maybe_suggest_entrance_dramatic_moment(participant, combat_result)
-        _maybe_produce_insight_for_cast(participant, combat_result, technique)
-        _maybe_create_weakness_selection_for_cast(participant, combat_result, technique, target)
+        _record_cast_aftermath(
+            participant, action, technique, target, combat_result, cast_check, outcome
+        )
 
     # Combo rider: appended in addition to the pipeline result when the
     # action is combo-upgraded and the target is alive.
