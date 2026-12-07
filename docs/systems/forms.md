@@ -215,7 +215,8 @@ triggers).
 | Function | Purpose |
 |----------|---------|
 | `resolve_appearance(sheet, *, reveal=NOTHING_REVEALED, persona=None) -> Appearance` | The details box, the Oddities, the visible traits and the claims a viewer reads. `AppearanceReveal(keys, everything)` says what the viewer turned up. |
-| `FaceRead(sheet, persona=None)` | One reading of a face for one render: `appearance(reveal)`, `revealable_keys`, `scar_marks`, `claims`, `pronouns`, each read at most once. Look and glance make one and pass it as `face=` to the reveal functions, `read_with_sight`, `scar_oddity_lines` and `read_details`. Never stored (ADR-0260). |
+| `FaceRead(sheet, persona=None)` | One reading of a face for one render: `appearance(reveal)`, `revealable_keys`, `scar_marks`, `claims`, `pronouns`, and the rows they share (`conditions`, `hidden_rows`, `scar_templates`, `markings`), each read at most once. Look and glance make one and pass it as `face=` to the reveal functions, `read_with_sight`, `scar_oddity_lines`, `read_details` and the status and marking lines. Never stored (ADR-0260). |
+| `face_markings(sheet, persona=None)` | The markings a face shows and the ones beneath a worn kit, in one read (`FaceMarkings`). `visible_markings_for(..., markings=)` and `revealable_marking_keys(..., markings=)` take it so a render reads the form once. |
 | `revealable_detail_keys(sheet, *, persona=None)` | What a look could still turn up (traits, box fields, `scar:<pk>`, `marking:<pk>`). Server side only, because sending the keys would say that something is hidden. |
 | `presented_traits(sheet, *, persona=None)`, `real_traits(sheet, *, through_clothing=True)` | The visible traits alone, and the real ones. |
 | `shown_claims` / `real_claims`, `shown_reading` / `real_reading` | The species, gender, age, height and pronouns presented or real, alone or with the traits. |
