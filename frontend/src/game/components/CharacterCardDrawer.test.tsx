@@ -253,6 +253,22 @@ describe('CharacterCardDrawer', () => {
     });
   });
 
+  it('starts a journal about a face that is on the public roster (Regression for #5403)', () => {
+    mockSearchMatch(matchedEntry([liveTenure()]));
+    renderWithProviders(
+      <CharacterCardDrawer
+        persona={PERSONA}
+        onClose={vi.fn()}
+        viewerEntryId={1}
+        onWhisper={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Write a journal' }));
+
+    expect(screen.getByLabelText('About a character')).toHaveValue('Alice');
+  });
+
   it('fires onClose when the drawer close control is activated', () => {
     mockNoSearchResult(false);
     const onClose = vi.fn();

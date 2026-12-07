@@ -50,9 +50,9 @@ export interface CharacterCardDrawerProps {
  * offered for any face on a card, a disguise or a temporary one included: a tie is with
  * the face (#5403), and the face goes along as router state because no search lists a
  * temporary one. It replaced "Record an impression", whose writeup dialog went with the writeups.
- * "Write a journal" (#2160) opens `JournalComposerDialog`: pre-tagged with the
- * character's name when `entry` resolves, and otherwise already about the face on
- * the card (#5403), which no name search lists. "Message the player" (#2160) opens
+ * "Write a journal" (#2160) opens `JournalComposerDialog` already about the face on
+ * the card (#5403), roster match or not, and pre-tagged with the character's name
+ * when `entry` resolves. "Message the player" (#2160) opens
  * `MessagePlayerDialog` - an OOC message to whoever currently plays this
  * character, pre-addressed to their live tenure
  * (`entry.tenures.find(t => t.end_date === null)`) - hidden when there's no
@@ -220,7 +220,7 @@ export function CharacterCardDrawer({
               open={journalOpen}
               onClose={() => setJournalOpen(false)}
               initialTags={entry ? [entry.character.name] : undefined}
-              initialAbout={entry ? undefined : { id: persona.id, name: persona.name }}
+              initialAbout={{ id: persona.id, name: persona.name }}
             />
             {entry && liveTenure && (
               <MessagePlayerDialog
