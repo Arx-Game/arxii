@@ -7,7 +7,7 @@ that named the Stag, not a line the whole room hears, and not the Stag's own mut
 
 from datetime import timedelta
 
-from django.test import tag
+from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
 
@@ -21,7 +21,20 @@ from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.locations.factories import LocationOwnershipFactory
+from world.magic.constants import TargetKind
+from world.magic.factories import (
+    AffinityFactory,
+    CharacterAuraFactory,
+    CharacterResonanceFactory,
+    CharacterThreadWeavingUnlockFactory,
+    ResonanceFactory,
+    ThreadWeavingUnlockFactory,
+    wire_soul_tether_content,
+)
+from world.magic.models.soul_tether import PendingStageAdvanceOffer
 from world.npc_services.factories import NPCRoleFactory
+from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
+from world.relationships.models import CharacterRelationship
 from world.room_features.constants import RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import VaultDetails
@@ -101,6 +114,50 @@ class MaskedTargetNamingJourneyTests(_StagCase):
             heard = strip_ansi(self.said(listener))
             self.assertIn("Stag", heard, listener.key)
             self.assertNotIn("Rook", heard, listener.key)
+
+
+@tag("regression")
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class BearingTheMasksBurdenJourneyTests(_StagCase):
+    """Regression for #5403. What a Sineater typed at the Stag is told names the Stag."""
+
+    def test_the_bond_and_the_brace_name_the_mask(self) -> None:
+        wren = self.wren.sheet_data
+        for sheet, shares in ((self.rook_sheet, (10, 10, 80)), (wren, (10, 80, 10))):
+            CharacterAuraFactory(
+                character=sheet, celestial=shares[0], primal=shares[1], abyssal=shares[2]
+            )
+        wire_soul_tether_content()
+        resonance = ResonanceFactory(name="Hunger", affinity=AffinityFactory(name="Abyssal"))
+        CharacterResonanceFactory(character_sheet=self.rook_sheet, resonance=resonance)
+        CharacterThreadWeavingUnlockFactory(
+            character=self.rook_sheet,
+            unlock=ThreadWeavingUnlockFactory(
+                target_kind=TargetKind.RELATIONSHIP_TRACK,
+                unlock_type=RelationshipTypeFactory(),
+                unlock_trait=None,
+            ),
+        )
+        CharacterRelationshipFactory(source=self.rook_sheet, target=wren)
+        CharacterRelationshipFactory(source=wren, target=self.rook_sheet)
+        scene = SceneFactory(room=self.room)
+
+        told = self.told("tether bear Stag resonance=Hunger")
+        self.assertIn("A Soul Tether forms between you and", told)
+        self.assertNamesOnlyTheMask(told, "tether bear")
+
+        PendingStageAdvanceOffer.objects.create(
+            sinner_sheet=self.rook_sheet,
+            sineater_sheet=wren,
+            relationship=CharacterRelationship.objects.get(source=self.rook_sheet, target=wren),
+            scene=scene,
+            resonance=resonance,
+            sinner_corruption_stage=2,
+            commit_units_max=5,
+            strain_cost_per_unit=1,
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        self.assertNamesOnlyTheMask(self.told("sineater brace Stag sins=0"), "brace/decline")
 
 
 @tag("regression")

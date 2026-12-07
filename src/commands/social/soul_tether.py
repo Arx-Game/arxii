@@ -229,7 +229,7 @@ class CmdTether(ArxCommand):
         except SoulTetherError as exc:
             raise CommandError(exc.user_message) from exc
 
-        self.msg(success_fmt.format(partner=partner_char))
+        self.msg(success_fmt.format(partner=partner_char.get_display_name(self.caller)))
 
     def _do_dissolve(self, args: str) -> None:
         """Sever the Soul Tether bond."""
@@ -388,11 +388,12 @@ class CmdSineater(ArxCommand):
         except SoulTetherError as exc:
             raise CommandError(exc.user_message) from exc
 
+        sinner_name = sinner_char.get_display_name(self.caller)
         if result.declined:
-            self.msg(f"You decline the stage-advance pledge for {sinner_char}.")
+            self.msg(f"You decline the stage-advance pledge for {sinner_name}.")
         else:
             self.msg(
-                f"You pledge against {sinner_char}'s darkening. "
+                f"You pledge against {sinner_name}'s darkening. "
                 f"{result.hollow_drained} sins consumed, "
                 f"{result.strain_severity_added} strain borne."
             )
@@ -425,7 +426,7 @@ class CmdSineater(ArxCommand):
             raise CommandError(exc.user_message) from exc
 
         self.msg(
-            f"You pull {sinner_char} back from the edge. "
+            f"You pull {sinner_char.get_display_name(self.caller)} back from the edge. "
             f"Corruption severity reduced by {result.severity_reduced}. "
             f"The strain on the tether takes {result.sineater_strain_taken} of your resolve."
         )
