@@ -11,6 +11,7 @@ from django.db import models
 from evennia.utils.idmapper.manager import SharedMemoryManager
 
 from core.deletion import IdentityMapCollector
+from core.row_caches import pop_parent_lists_of
 from core.table_cache import forget_table_reads
 from evennia_extensions.cached_property import PopsParentRowsMixin, pop_parent_list
 
@@ -101,13 +102,18 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
 
     def update_with_reason(self, *, reason: str, **kwargs: Any) -> int:
         """Perform an intentional raw UPDATE after requiring its reason."""
-        # A row a parent keeps in a cached list is read again by that parent (#5403).
+        # A row a parent keeps in a cached list is read again by that parent (#5403). The
+        # rows are found again by pk after the write, since it may change what the
+        # filter selects on (``filter(persona=a).update_with_reason(persona=b)``).
+        pks = list(self.values_list("pk", flat=True)) if _has_parent_lists(self.model) else []
         parents = _parent_list_ids(self)
         with _allow_shared_memory_write(reason):
             updated = super().update(**kwargs)
         forget_table_reads(self.model)
         _pop_parent_lists(self.model, parents)
-        _pop_parent_lists(self.model, _parent_list_ids(self))
+        if pks:
+            moved_to = _parent_list_ids(self.model._base_manager.filter(pk__in=pks))  # noqa: SLF001
+            _pop_parent_lists(self.model, moved_to)
         return updated
 
     def bulk_update_with_reason(
@@ -123,14 +129,14 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
         with _allow_shared_memory_write(reason):
             updated = super().bulk_update(objs, fields, batch_size=batch_size)
         forget_table_reads(self.model)
-        _pop_parent_lists_of(objs)
+        pop_parent_lists_of(objs)
         return updated
 
     def bulk_create(self, objs: Iterable[Any], *args: Any, **kwargs: Any) -> list[Any]:
         """Django's ``bulk_create``, which calls no ``save()``: drop the table's reads."""
         created = super().bulk_create(objs, *args, **kwargs)
         forget_table_reads(self.model)
-        _pop_parent_lists_of(created)
+        pop_parent_lists_of(created)
         # New rows that skipped ``save()`` are not in the identity map, so a whole-table
         # or singleton read that already ran must read the table again (#5403).
         manager = self.model._default_manager  # noqa: SLF001 - Django's manager API
@@ -141,19 +147,15 @@ class ArxSharedMemoryQuerySet(models.QuerySet):
         return created
 
 
-def _pop_parent_lists_of(objs: list[Any]) -> None:
-    """Pop each parent list these rows belong to (``PopsParentRowsMixin``, #5403), for a
-    write that calls no ``save()``."""
-    for obj in objs:
-        if isinstance(obj, PopsParentRowsMixin):
-            obj._pop_parent_rows(obj._current_parent_ids())  # noqa: SLF001 - the mixin's own pair
+def _has_parent_lists(model: type) -> bool:
+    return issubclass(model, PopsParentRowsMixin) and bool(model.parent_cached_rows)
 
 
 def _parent_list_ids(queryset: Any) -> dict[str, set[Any]]:
     """The parents whose cached lists hold the rows of ``queryset``, by foreign key. Empty,
     and no query, for a model no parent keeps a list of."""
     model = queryset.model
-    if not issubclass(model, PopsParentRowsMixin):
+    if not _has_parent_lists(model):
         return {}
     fields = list(dict.fromkeys(entry[0] for entry in model.parent_cached_rows))
     attnames = [model._meta.get_field(field).attname for field in fields]  # noqa: SLF001

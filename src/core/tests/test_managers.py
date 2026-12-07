@@ -6,8 +6,11 @@ from django.test.utils import CaptureQueriesContext
 
 from core.managers import SharedMemoryWriteError
 from world.boards.models import BoardPost
+from world.forms.factories import FormTraitFactory
+from world.forms.models import PersonaTraitDescriptor
 from world.magic.factories import SoulfrayConfigFactory
 from world.magic.models.soulfray import SoulfrayConfig
+from world.scenes.factories import PersonaFactory
 
 
 class CachedSingletonTests(TestCase):
@@ -208,3 +211,40 @@ class SharedMemoryWriteGuardTests(TestCase):
         )
 
         self.assertEqual(updated, 2)
+
+
+@tag("regression")
+class AQuerysetWriteThatMovesARowPopsBothParents(TestCase):
+    """A raw update that moves a row to another parent pops the list of each parent."""
+
+    def setUp(self) -> None:
+        self.first = PersonaFactory()
+        self.second = PersonaFactory()
+        self.row = PersonaTraitDescriptor.objects.create(
+            persona=self.first, trait=FormTraitFactory(), text="<words>"
+        )
+
+    def test_update_with_reason_pops_the_parent_the_row_moved_to(self) -> None:
+        """Regression for #5403. The read after the update re-ran the filter on the old
+        parent, so the new parent kept its list without the row."""
+        self.assertEqual(self.second.cached_trait_descriptors, [])
+        PersonaTraitDescriptor.objects.filter(persona=self.first).update_with_reason(
+            reason="test moves a row between parents", persona=self.second
+        )
+        self.assertEqual([r.pk for r in self.second.cached_trait_descriptors], [self.row.pk])
+
+    def test_bulk_update_with_reason_pops_the_parent_the_row_left(self) -> None:
+        """Regression for #5403. A bulk update popped only the parent the row moved to,
+        and the next move popped from a stale record of where the row had been."""
+        self.assertEqual(self.first.cached_trait_descriptors, [self.row])
+        self.row.persona = self.second
+        PersonaTraitDescriptor.objects.bulk_update_with_reason(
+            [self.row], ["persona"], reason="test moves a row between parents"
+        )
+        self.assertEqual(self.first.cached_trait_descriptors, [])
+        self.assertEqual(self.second.cached_trait_descriptors, [self.row])
+        self.row.persona = self.first
+        PersonaTraitDescriptor.objects.bulk_update_with_reason(
+            [self.row], ["persona"], reason="test moves the row back"
+        )
+        self.assertEqual(self.second.cached_trait_descriptors, [])

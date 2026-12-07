@@ -98,10 +98,10 @@ class PopsParentRowsMixin:
     ``save()`` pops the list on the parent the row points at now and, when the key was
     moved, on the parent it pointed at before; ``delete()`` pops it on the parent. Each pop
     is ``pop_cached_rows``: one name, through the identity map, so a parent nobody loaded
-    costs nothing. A queryset or cascade delete skips ``delete()``, but it nulls each
-    deleted row's pk and ``PrunedCachedProperty`` drops such a row on read. A queryset
-    ``update_with_reason``, ``bulk_update_with_reason`` or ``bulk_create`` pops the same lists
-    (``core.managers``).
+    costs nothing. A queryset or cascade delete skips ``delete()``; the identity-map
+    collector pops the same lists for each row it deletes (``core.deletion``). A queryset
+    ``update_with_reason``, ``bulk_update_with_reason`` or ``bulk_create`` pops them too
+    (``core.managers``), as does an admin data import (``core.row_caches``).
 
     A third item names the model the list lives on when it is not the key's own target, for
     a key whose value is also that model's pk: ``("character", "equipped_items", ObjectDB)``
@@ -124,14 +124,23 @@ class PopsParentRowsMixin:
         for entry in self.parent_cached_rows:
             pop_parent_list(type(self), entry, ids.get(entry[0]))
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        super().save(*args, **kwargs)  # type: ignore[misc]
+    def pop_parent_lists_after_write(self) -> None:
+        """Pop the lists of the parents the row points at now and, where a key moved, of
+        the parent it pointed at before, then remember where it points now.
+
+        ``save()`` calls this; so does every write that skips ``save()``
+        (``core.row_caches.pop_parent_lists_of``).
+        """
         before, now = self._parent_row_ids, self._current_parent_ids()
         self._pop_parent_rows(now)
         moved = {field: pk for field, pk in before.items() if pk != now.get(field)}
         if moved:
             self._pop_parent_rows(moved)
         self._parent_row_ids = now
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        super().save(*args, **kwargs)  # type: ignore[misc]
+        self.pop_parent_lists_after_write()
 
     def delete(self, *args: Any, **kwargs: Any) -> Any:
         ids = self._current_parent_ids()
