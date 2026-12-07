@@ -225,6 +225,8 @@ function sheetPayload(ties: unknown[], tiesApThisWeek: number | null) {
       description: '',
       form_traits: [],
       striking_features: [],
+      // The sheet always sends the details lines the face leaves unknown (#5403).
+      unknown_lines: [],
     },
     stats: {},
     skills: [],
