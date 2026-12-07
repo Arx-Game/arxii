@@ -54,7 +54,7 @@ from world.conditions.factories import (
     UnconsciousConditionFactory,
 )
 from world.conditions.models import ConditionInstance, ConditionTemplate
-from world.conditions.services import apply_condition, spend_condition_use
+from world.conditions.services import apply_condition, remove_condition, spend_condition_use
 from world.magic.effect_palette_content import ensure_force_field_content
 from world.scenes.constants import InteractionMode, PersonaType
 from world.scenes.factories import PersonaFactory
@@ -211,20 +211,41 @@ class StrikeBackIsNarrated(_TheYardWatched):
         self.assertEqual(self.brute.health, 50 - 3 - 3)
         self.assertNotIn("{hero}", " ".join(self._lines_since(mark)))
 
-    def test_the_line_names_the_face_a_character_presents(self) -> None:
+    def test_the_line_names_the_face_that_laid_the_ward(self) -> None:
+        """A ward keeps the face it was laid under (#5403), so a later change links nothing."""
         veil = PersonaFactory(
             character_sheet=self.brenna.sheet_data,
             name="the Veiled Warden",
             persona_type=PersonaType.ESTABLISHED,
         )
+        own_face = self.brenna.sheet_data.primary_persona
         set_active_persona(self.brenna.sheet_data, veil)
 
         mark = self._mark()
         self._round()
 
-        line = f"Thorns lash from Cassian and rake {BRUTE}, as the Veiled Warden willed."
-        self.assertRoomHeard(line, mark)
-        self.assertNotIn("Brenna", line)
+        # setUp laid the ward barefaced: veiling up afterwards does not put the veil on it.
+        self.assertRoomHeard(f"Thorns lash from Cassian and rake {BRUTE}, as Brenna willed.", mark)
+        self.assertNotIn(
+            f"Thorns lash from Cassian and rake {BRUTE}, as the Veiled Warden willed.",
+            self._lines_since(mark),
+        )
+
+        # Laid again under the veil, the ward keeps the veil after she takes it off.
+        remove_condition(self.cassian, self.thorn_ward)
+        apply_condition(self.cassian, self.thorn_ward, source_character=self.brenna)
+        set_active_persona(self.brenna.sheet_data, own_face)
+        self._next_round()
+        mark = self._mark()
+        self._round()
+
+        self.assertRoomHeard(
+            f"Thorns lash from Cassian and rake {BRUTE}, as the Veiled Warden willed.", mark
+        )
+        self.assertNotIn(
+            f"Thorns lash from Cassian and rake {BRUTE}, as Brenna willed.",
+            self._lines_since(mark),
+        )
 
     def test_a_hidden_ward_is_told_only_to_the_bearer_and_the_source(self) -> None:
         self.thorn_ward.is_visible_to_others = False
