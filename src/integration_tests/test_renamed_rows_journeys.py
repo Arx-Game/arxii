@@ -297,6 +297,11 @@ class RenamingBleedingOutChangesNothing(SeededLevelLadderMixin, _StaffRenameRows
 
     PERIL_SPIKE = 5
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_damage_levels()  # the captain's blow reads its damage off the level tables (#5424)
+
     def setUp(self) -> None:
         from world.vitals.seeds import seed_survivability_content
 
