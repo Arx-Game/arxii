@@ -97,8 +97,10 @@ class DetectClashOpportunitiesTests(TestCase):
         self.assertEqual(clash.status, ClashStatus.ACTIVE)
         self.assertEqual(clash.npc_opponent, opponent)
         self.assertEqual(clash.resolution_consequence_pool, pool)
-        self.assertEqual(clash.pc_win_threshold, 10)
-        self.assertEqual(clash.npc_win_threshold, 10)
+        # The factory's technique carries one Large damage profile (a size of 50, five tenths of
+        # a level) and the NPC entry has no attack size, so the larger side, five, sets both.
+        self.assertEqual(clash.pc_win_threshold, 5)
+        self.assertEqual(clash.npc_win_threshold, 5)
         self.assertEqual(clash.started_round, 1)
 
     def test_lock_sustaining_from_lock_applying_pc_technique(self):
