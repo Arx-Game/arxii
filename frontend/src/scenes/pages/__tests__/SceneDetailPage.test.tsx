@@ -292,6 +292,8 @@ vi.mock('@/magic/queries', () => ({
   usePendingEntryFlourishOffers: () => ({ data: { results: [] } }),
   useRespondToEntryFlourish: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useCharacterResonances: vi.fn(() => ({ data: [], isLoading: false })),
+  // The journal composer in the character-card drawer (#5403: offered for any face).
+  useRefreshRecordedActs: () => () => {},
 }));
 
 // SelfCheckPanel + CheckCallPromptCard (#3295) self-fetching queries — same
