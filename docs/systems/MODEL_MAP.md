@@ -4784,7 +4784,7 @@
 
 ### Service Functions
 - `apparent_height_inches(sheet: 'CharacterSheet') -> 'int | None' - The body's height as it shows under the face worn now.`
-- `apply_disguise(character: 'Any', disguise_form: 'CharacterForm', *, kind: 'DisguiseKind' = DisguiseKind.MUNDANE, concealment_level: 'ConcealmentLevel' = ConcealmentLevel.NONE, kit_instance: 'Any' = None) -> 'CharacterFormState' - Paint a fake overlay over the character's real form (#1110).`
+- `apply_disguise(character: 'Any', disguise_form: 'CharacterForm', *, kind: 'DisguiseKind' = DisguiseKind.MUNDANE, concealment_level: 'ConcealmentLevel' = ConcealmentLevel.NONE) -> 'CharacterFormState' - Paint a fake overlay over the character's real form (#1110).`
 - `assume_alternate_self(sheet: 'CharacterSheet', alt: 'AlternateSelf', instance_value: 'float' = 1.0) -> 'ActiveAlternateSelf' - Assume an alternate self — swap in form/persona facets, create the`
 - `assume_alternate_self_for_audere(sheet: 'CharacterSheet', alt: 'AlternateSelf') -> 'bool' - Put her in the alternate self whose reveal card she chose at Audere (#4731).`
 - `attempt_revert_form(sheet: 'CharacterSheet') -> 'CompulsionAttempt' - The player's entry point for changing back (#4802, #4887).`
@@ -6114,6 +6114,7 @@
   - project -> projects.Project [OneToOne]
   - evidence -> justice.CrimeEvidence [FK]
   - subject_sheet -> character_sheets.CharacterSheet [FK]
+  - subject_persona -> scenes.Persona [FK] (nullable)
   - crime_kind -> justice.CrimeKind [FK]
 
 ### GuardEncounter
@@ -6172,7 +6173,7 @@
 - `area_for_room(room: 'ObjectDB') -> 'Area | None'`
 - `associate_heat(*, from_persona: 'Persona', to_persona: 'Persona') -> 'int' - Re-apply one persona's heat onto another — the outing/identification seam.`
 - `enforcing_society_for(area: 'Area | None') -> 'Society | None' - Nearest ``dominant_society`` walking up from ``area`` (self first).`
-- `file_criminal_accusation(*, accuser_persona: 'Persona', subject_sheet: 'CharacterSheet', content: 'str', crime_kind: 'CrimeKind', level: 'int' = SecretLevel.WHISPERS, real_deed: 'LegendEntry | None' = None, area: 'Area | None' = None, scale: 'int' = 1) -> 'Secret' - Author a criminal accusation and land its heat in one move.`
+- `file_criminal_accusation(*, accuser_persona: 'Persona', subject_persona: 'Persona', content: 'str', crime_kind: 'CrimeKind', level: 'int' = SecretLevel.WHISPERS, real_deed: 'LegendEntry | None' = None, area: 'Area | None' = None, scale: 'int' = 1) -> 'Secret' - Author a criminal accusation and land its heat in one move.`
 - `heat_decay_tick() -> 'int' - Daily tick: decay every heat row toward zero and drop the cold ones.`
 - `heat_for(persona: 'Persona', room: 'ObjectDB', *, include_sources: 'bool' = False) -> 'HeatReading' - The pursuit picture for ``persona`` standing in ``room`` — the one read seam.`
 - `law_for(area: 'Area | None', crime_kind: 'CrimeKind') -> 'AreaLaw | None' - The law governing ``crime_kind`` at ``area`` — most-specific-wins.`
@@ -10261,6 +10262,7 @@
   - vault_deposits <- items.VaultHolding
   - org_vault_events <- items.OrgVaultEvent
   - heat_rows <- justice.PersonaHeat
+  - frame_jobs_against <- justice.FrameJobDetails
   - lie_low_states <- justice.LieLowState
   - pardons_granted <- justice.PardonGrant
   - pardons_received <- justice.PardonGrant
@@ -10303,6 +10305,7 @@
   - window_reactions <- scenes.WindowReaction
   - opened_speaker_queues <- scenes.SpeakerQueue
   - speaker_queue_entries <- scenes.SpeakerQueueEntry
+  - secrets_as_subject <- secrets.Secret
   - authored_secrets <- secrets.Secret
   - secrets_about <- secrets.Secret
   - secret_victimhoods <- secrets.SecretVictim
@@ -10576,6 +10579,7 @@
 - `personas_for_sheets(sheet_ids: 'Iterable[int]') -> 'dict[int, Persona]' - Batched ``active_persona_for_sheet``: the face each sheet presents, two queries.`
 - `record_persona_discovery(persona: 'Persona | None', linked: 'Persona | None', discovered_by: 'CharacterSheet') -> 'PersonaDiscovery | None' - Record that ``discovered_by`` learned ``persona`` and ``linked`` are the same person.`
 - `register_unseen_observer(scene: 'Scene', observer: 'CharacterSheet', source_label: 'str') -> 'None' - Record that observer can unseen-witness scene; broadcast the OOC state if new.`
+- `same_face_for(viewer_sheet: 'CharacterSheet | None', persona: 'Persona', other: 'Persona') -> 'bool' - Whether ``viewer_sheet`` may treat ``persona`` and ``other`` as one face (#5403).`
 - `set_active_persona(sheet: 'CharacterSheet', persona: 'Persona') -> 'None' - Set the character's active face (#981) — the ONLY mutator.`
 - `set_persona_profile(persona: 'Persona', *, concept: 'str | None' = None, quote: 'str | None' = None, never_do: 'str | None' = None, protect: 'str | None' = None, fear: 'str | None' = None, background: 'str | None' = None, edited_by: 'AccountDB | None' = None) -> 'Profile' - Author the fabricated bio a non-primary persona presents — its **Guise Sheet** (#1270).`
 - `sheet_is_in_scene(sheet: 'CharacterSheet', scene: 'Scene') -> 'bool' - Whether ``sheet`` is part of ``scene``: she posed in it, or her player joined it.`
@@ -10597,6 +10601,7 @@
 ### Secret
 **Foreign Keys:**
   - subject_sheet -> character_sheets.CharacterSheet [FK]
+  - subject_persona -> scenes.Persona [FK] (nullable)
   - category -> secrets.SecretCategory [FK] (nullable)
   - author_persona -> scenes.Persona [FK] (nullable)
   - hook -> secrets.Secret [FK] (nullable)
@@ -10654,18 +10659,19 @@
   - persona -> scenes.Persona [FK] (nullable)
 
 ### Service Functions
+- `about_face_q(persona: 'Persona', *, prefix: 'str' = '') -> 'Q' - Rows whose secret is about ``persona``'s face (#5403); ``prefix`` reaches the secret.`
 - `accusation_permitted(*, framer_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'bool' - Target-side consent gate for a frame-job (#1825) — may *framer* accuse *target*?`
 - `add_secret_victim(secret: 'Secret', *, organization: 'Organization | None' = None, persona: 'Persona | None' = None, severity: 'int | None' = None) -> 'SecretVictim' - Name a victim of ``secret``'s underlying fact: an organization or a persona (#4448).`
 - `author_player_flavor_secret(*, subject_sheet: 'CharacterSheet', author_persona: 'Persona', content: 'str', category: 'SecretCategory | None' = None) -> 'Secret' - Author a Level-1 player-flavor secret (the only tier a player may free-write).`
-- `author_secret(*, subject_sheet: 'CharacterSheet', provenance: 'str', level: 'int' = SecretLevel.UNCOMMON_KNOWLEDGE, content: 'str' = '', category: 'SecretCategory | None' = None, consequences: 'str' = '', subject_aware: 'bool' = True, author_persona: 'Persona | None' = None, legend_deed: 'LegendEntry | None' = None, mission_deed: 'MissionDeedRecord | None' = None, scene: 'Scene | None' = None, hook: 'Secret | None' = None) -> 'Secret' - Author a secret about ``subject_sheet``, enforcing the anchor-scales-with-level rule.`
+- `author_secret(*, subject_sheet: 'CharacterSheet', provenance: 'str', level: 'int' = SecretLevel.UNCOMMON_KNOWLEDGE, content: 'str' = '', category: 'SecretCategory | None' = None, consequences: 'str' = '', subject_aware: 'bool' = True, author_persona: 'Persona | None' = None, legend_deed: 'LegendEntry | None' = None, mission_deed: 'MissionDeedRecord | None' = None, scene: 'Scene | None' = None, hook: 'Secret | None' = None, subject_persona: 'Persona | None' = None) -> 'Secret' - Author a secret about ``subject_sheet``, enforcing the anchor-scales-with-level rule.`
 - `author_truth(hook: 'Secret', *, content: 'str', level: 'int' = SecretLevel.UNCOMMON_KNOWLEDGE, category: 'SecretCategory | None' = None, consequences: 'str' = '') -> 'Secret' - Write the truth under a hook, unknown to its subject until revealed (#4397).`
 - `character_knows_secret(*, knower_sheet: 'CharacterSheet', secret: 'Secret') -> 'bool' - True if the character (by current tenure) holds knowledge of ``secret`` (#1680).`
 - `expose_secret(secret: 'Secret', *, societies: 'Iterable[Society]') -> 'SecretExposureResult' - Fire the reputation consequences of a secret becoming known to ``societies`` (#1429).`
 - `grant_secret_knowledge(*, roster_entry: 'RosterEntry', secret: 'Secret', knows_category: 'bool' = False, knows_consequences: 'bool' = False) -> 'SecretKnowledge' - Record that a character knows a secret, unlocking the given layers (idempotent).`
-- `has_leverage(*, holder_sheet: 'CharacterSheet', subject_sheet: 'CharacterSheet') -> 'bool' - True if ``holder_sheet`` holds any standing leverage over ``subject_sheet`` (#1680).`
+- `has_leverage(*, holder_sheet: 'CharacterSheet', subject_persona: 'Persona') -> 'bool' - True if ``holder_sheet`` holds standing leverage over the face ``subject_persona`` (#1680).`
 - `hooks_for_subject(sheet: 'CharacterSheet') -> 'QuerySet[Secret]' - Every hook a character carries, for the GM at their table (#4397).`
-- `known_secrets_for(roster_entry: 'RosterEntry', *, subject_sheet: 'CharacterSheet | None' = None, sort: 'str' = 'recent') -> 'QuerySet[SecretKnowledge]' - The secrets a character has **learned about others** — held records (#1334).`
-- `mint_accusation(*, accuser_persona: 'Persona', subject_sheet: 'CharacterSheet', content: 'str', level: 'int' = SecretLevel.UNCOMMON_KNOWLEDGE, category: 'SecretCategory | None' = None, legend_deed: 'LegendEntry | None' = None, mission_deed: 'MissionDeedRecord | None' = None, scene: 'Scene | None' = None) -> 'Secret' - Mint a player-authored ACCUSATION — a false scandal about *someone else* (#1825).`
+- `known_secrets_for(roster_entry: 'RosterEntry', *, subject_persona: 'Persona | None' = None, sort: 'str' = 'recent') -> 'QuerySet[SecretKnowledge]' - The secrets a character has **learned about others** — held records (#1334).`
+- `mint_accusation(*, accuser_persona: 'Persona', subject_persona: 'Persona', content: 'str', level: 'int' = SecretLevel.UNCOMMON_KNOWLEDGE, category: 'SecretCategory | None' = None, legend_deed: 'LegendEntry | None' = None, mission_deed: 'MissionDeedRecord | None' = None, scene: 'Scene | None' = None) -> 'Secret' - Mint a player-authored ACCUSATION — a false scandal about *someone else* (#1825).`
 - `mint_leverage(*, holder_sheet: 'CharacterSheet', subject_sheet: 'CharacterSheet', founded_on: 'Secret') -> 'Leverage' - Record standing leverage ``holder_sheet`` holds over ``subject_sheet`` (#1680).`
 - `register_secret_grievance(*, roster_entry: 'RosterEntry', secret: 'Secret', option: 'GrievanceOption | None' = None, custom_points: 'int | None' = None) -> 'CharacterRelationship' - A secret's victim registers a grievance against its subject (#1429).`
 - `reveal_leveraged_secret(*, revealer_sheet: 'CharacterSheet', secret: 'Secret') -> 'bool' - Play the blackmail card: expose ``secret`` and spend the leverage founded on it (#1680).`
