@@ -690,7 +690,7 @@ def _soulfray_refusal(warning: SoulfrayWarning) -> StandoffActionResult:
     """The cast stopped at the Soulfray checkpoint: warn, spend nothing, offer to accept."""
     return StandoffActionResult(
         success=False,
-        message=f"{warning.stage_description} Accept the Soulfray risk to display anyway.",
+        message=f"{warning.summary_text} Accept the Soulfray risk to display anyway.",
         soulfray_warning=warning,
     )
 

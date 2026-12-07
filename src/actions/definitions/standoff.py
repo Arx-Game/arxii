@@ -73,8 +73,8 @@ def _to_result(outcome: StandoffActionResult) -> ActionResult:
             "stage_name": warning.stage_name,
             "stage_description": warning.stage_description,
             "has_death_risk": warning.has_death_risk,
-            "loss_chance_percent": warning.loss_chance_percent,
-            "loss_chance_line": warning.loss_chance_line,
+            "loss_risk": warning.loss_risk,
+            "loss_risk_line": warning.loss_risk_line,
         }
     return ActionResult(success=outcome.success, message=message, data=data)
 

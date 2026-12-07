@@ -11450,8 +11450,8 @@ combat, poison, spells, exhaustion, and any damage source.
     `difficulty_level` means the vitals base level. `resolve_loss_check(...)` rolls it for
     a Soulfray `character_loss` row at the row's `Consequence.death_check_difficulty_level`,
     draws a failure from `SoulfrayConfig.death_failure_pool` (a coma, or death) and returns
-    whether the character was lost; `loss_chance_percent(...)` reads the same roll's odds
-    from `describe_check` for the Soulfray warning's `loss_chance_percent`.
+    whether the character was lost. The Soulfray warning's `loss_risk` is read from the
+    stage pool's rows (`world.magic.services.soulfray.loss_risk_of`), not from this roll.
   - `defer_or_apply_certain_death(character_sheet) -> bool` (#4098) - a failed Soulfray
     death check that draws a `character_loss` row calls this instead of killing
     synchronously (no longer on the `character_loss` pick itself, #5424). Under an

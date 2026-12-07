@@ -68,6 +68,8 @@ def announce_soulfray_check_ins(encounter: CombatEncounter) -> None:
             continue
         character = participant.character_sheet.character
         line = CHECK_IN_LINE.format(stage=warning.stage_name)
+        if warning.loss_risk_line:
+            line = f"{line} {warning.loss_risk_line}"
         transaction.on_commit(lambda c=character, msg=line: c.msg(msg))
 
 

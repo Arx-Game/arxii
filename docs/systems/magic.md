@@ -5006,8 +5006,10 @@ outright: it rolls the one death check (`world.vitals.services.roll_death_check`
 row's `Consequence.death_check_difficulty_level` (blank: the vitals base), and a failure
 draws from `SoulfrayConfig.death_failure_pool`, whose death row is the certain death below
 and whose coma row applies Unconscious. With no pool, a roll below zero is the loss. The
-warning carries `SoulfrayWarning.loss_chance_percent` (and the sentence
-`loss_chance_line`), derived from the stage draw's and the death check's own check cards.
+warning carries `SoulfrayWarning.loss_risk` (`LossRisk`, and the line `loss_risk_line`),
+read from the stage pool's own rows with no odds computed (`loss_risk_of`): rows that can
+lose the character holding half or more of the pool's weight read "WARNING: HIGH risk of
+character loss", any less "Warning: risk of character loss". Only a lethal context shows it.
 
 **Deferred certain death.** Soulfray's `character_loss` consequence under Audere no
 longer kills synchronously - see the "Soulfray" note below, `docs/systems/INDEX.md`'s

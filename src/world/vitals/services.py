@@ -357,47 +357,6 @@ def resolve_loss_check(
     return lost
 
 
-def loss_chance_percent(
-    character_sheet: CharacterSheet,
-    *,
-    difficulty_level: int | None,
-    failure_pool: ConsequencePool | None,
-) -> float | None:
-    """The percent chance ``resolve_loss_check`` ends with the character lost (#5424).
-
-    Read from the check card of the same roll (``describe_check``): each result's chance
-    times the share of its failure-pool outcomes that can lose the character. With no pool,
-    the chance of a result below zero. ``None`` when the death check is not authored or no
-    result chart exists to read the odds from.
-    """
-    from world.checks.display import describe_check, pool_rows  # noqa: PLC0415
-    from world.magic.services import survivability_save_baselines  # noqa: PLC0415
-
-    check_type = _ensure_death_check_type()
-    if check_type is None:
-        return None
-    card = describe_check(
-        character_sheet.character,
-        check_type,
-        death_difficulty_points(death_check_level(character_sheet, difficulty_level)),
-        pool_rows(failure_pool),
-        extra_modifiers=survivability_save_baselines(character_sheet.character).death,
-    )
-    if card.rank_gap is None:
-        return None
-    # A result the roll cannot land on carries no chance, so it adds nothing.
-    if failure_pool is None:
-        return float(
-            sum(result.chance_percent or 0 for result in card.results if result.success_level < 0)
-        )
-    return sum(
-        (result.chance_percent or 0)
-        * sum(outcome.weight_percent for outcome in result.outcomes if outcome.can_kill)
-        / 100
-        for result in card.results
-    )
-
-
 def calculate_wound_difficulty(*, damage: int, max_health: int, level: int) -> int:
     """Scale wound check difficulty by how far damage exceeds 50% threshold.
 

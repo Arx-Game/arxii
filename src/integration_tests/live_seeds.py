@@ -6385,43 +6385,14 @@ def _levels_loss_pool() -> object:
     return pool
 
 
-def _levels_soulfray_loss_chance(character_id: int) -> None:
-    """Make the shortfall seed's Fraying stage able to lose the character, with its odds readable.
+def _levels_soulfray_loss_risk() -> None:
+    """Give the shortfall seed's Fraying stage a pool whose rows can lose the character.
 
-    The loss chance is two real rolls read off check cards: the stage's resilience roll and the
-    death check. This gives the resilience roll and the death check their traits, the result chart
-    their rows, the death failure pool its rows, and the Fraying stage a pool whose rows can kill.
-    Idempotent: a second run adds no second pool.
+    The warning reads the risk from that pool's own rows. Idempotent: a second run adds no
+    second pool.
     """
-    from django.test import override_settings  # noqa: PLC0415
-
-    from world.checks.models import CheckTypeTrait  # noqa: PLC0415
     from world.conditions.models import ConditionStage  # noqa: PLC0415
-    from world.magic.models import SoulfrayConfig  # noqa: PLC0415
-    from world.seeds.checks import seed_check_resolution_tables  # noqa: PLC0415
-    from world.seeds.modifier_values import seed_modifier_value_tables  # noqa: PLC0415
-    from world.traits.models import CharacterTraitValue, Trait, TraitType  # noqa: PLC0415
-    from world.vitals.seeds import (  # noqa: PLC0415
-        ensure_soulfray_death_failure_pool,
-        ensure_unconscious_condition,
-    )
-    from world.vitals.services import _ensure_death_check_type  # noqa: PLC0415
 
-    with override_settings(SEED_SAMPLE_CONTENT=True):
-        seed_check_resolution_tables()
-        seed_modifier_value_tables()
-        _ensure_death_check_type()
-        death_pool = ensure_soulfray_death_failure_pool(ensure_unconscious_condition())
-    willpower = Trait.objects.filter(name__iexact="willpower").first() or Trait.objects.create(
-        name="willpower", trait_type=TraitType.STAT
-    )
-    CharacterTraitValue.objects.get_or_create(
-        character_id=character_id, trait=willpower, defaults={"value": 30}
-    )
-    config = SoulfrayConfig.objects.first()
-    CheckTypeTrait.objects.get_or_create(check_type=config.resilience_check_type, trait=willpower)
-    config.death_failure_pool = death_pool
-    config.save(update_fields=["death_failure_pool"])
     stage = ConditionStage.objects.get(name=SOULFRAY_SHORTFALL_STAGE)
     if stage.consequence_pool_id is None:
         stage.consequence_pool = _levels_loss_pool()
@@ -6432,8 +6403,8 @@ def seed_combat_levels_spec() -> CombatLevelsSeed:
     """Everything the #5424 evidence spec reads, in an ``rt_`` database only.
 
     The combat panel: ``e2e_test_account``'s Strike Tester in a deadly fight, able to dodge,
-    with no anima left. The Soulfray rows: the Fraying stage can lose the character, and its
-    death check and resilience roll can be read. The scene: the shadow caster of
+    with no anima left. The Soulfray rows: the Fraying stage's pool can lose the character
+    (a quarter of its weight). The scene: the shadow caster of
     :func:`seed_soulfray_shortfall_spec`, owned by ``rt_5424_scene``. The technique builder: a
     staff account, two damage types and a gift so the page loads. Idempotent.
     """
@@ -6445,7 +6416,7 @@ def seed_combat_levels_spec() -> CombatLevelsSeed:
 
     _levels_account(LEVELS_SPEC_SCENE_ACCOUNT, staff=False)
     scene = seed_soulfray_shortfall_spec(username=LEVELS_SPEC_SCENE_ACCOUNT)
-    _levels_soulfray_loss_chance(scene.character_id)
+    _levels_soulfray_loss_risk()
 
     _levels_account(LEVELS_SPEC_STAFF_ACCOUNT, staff=True)
     for name in ("Physical", "Fire"):

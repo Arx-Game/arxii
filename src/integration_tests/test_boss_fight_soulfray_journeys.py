@@ -2,7 +2,7 @@
 
 A Soulfray outcome that can lose the character no longer kills outright. It rolls the one death
 check, a failure draws from the staff failure pool (a coma she can be roused from, or death),
-and the warning that asks her to accept the risk shows the chance of losing the character. Each
+and the warning that asks her to accept the risk names the risk of losing the character. Each
 test is a variation of ``BossFightScenarioCase``: the scenario's caster is the frayed character
 and her Soulfray ladder is built here, once, from ``<placeholder>`` rows.
 
@@ -159,52 +159,37 @@ class SoulfrayVariations(BossFightScenarioCase):
 
     # -- the warning ------------------------------------------------------------
 
-    def test_soulfray_warning_shows_loss_chance(self) -> None:
-        """A deep push shows a loss chance that matches the stage (Verification 9).
+    def test_soulfray_warning_names_the_loss_risk(self) -> None:
+        """A deep push warns of losing the character, more direly the more of the stage's pool
+        can lose her (Verification 9).
 
-        The failure pool is first made a death row at every result, so a kill row of the
-        stage draw is the whole loss. Tearing's pool is a quarter kill rows and Ripping's
-        three quarters, at every result the roll can land on, so the chances are 25 and 75
-        whatever the caster rolls. A stage with no pool shows no chance. The seeded failure
-        pool loses her only on a failed death check, so its chance is smaller.
+        Read from the stage pools' own rows, never from odds: Fraying's pool has no row that
+        can lose her, so no line; Tearing's is a quarter loss rows, under half, so the plain
+        warning; Ripping's is three quarters, half or more, so the HIGH warning.
         """
-        config = self.config()
-        config.death_failure_pool = _pool_of(
-            "<placeholder> death at every result",
-            [
-                (tier, f"<placeholder> lost at {tier.name}", True, 1)
-                for tier in CheckOutcome.objects.all()
-            ],
-        )
-        config.save(update_fields=["death_failure_pool"])
-
-        chances = {}
+        warnings = {}
         for name in ("fraying", "tearing", "ripping"):
             ConditionInstance.objects.filter(target=self.caster()).delete()
             self.frayed_at(name)
-            chances[name] = get_soulfray_warning(self.caster())
+            warnings[name] = get_soulfray_warning(self.caster())
 
-        self.assertEqual(chances["fraying"].loss_chance_line, "")
-        self.assertEqual(chances["tearing"].loss_chance_percent, 25)
-        self.assertEqual(chances["ripping"].loss_chance_percent, 75)
-        self.assertTrue(chances["ripping"].has_death_risk)
+        self.assertEqual(warnings["fraying"].loss_risk_line, "")
+        self.assertEqual(warnings["tearing"].loss_risk_line, "Warning: risk of character loss")
+        self.assertEqual(warnings["ripping"].loss_risk_line, "WARNING: HIGH risk of character loss")
+        self.assertTrue(warnings["ripping"].has_death_risk)
 
-    def test_soulfray_warning_with_the_seeded_pool_is_lower(self) -> None:
-        """With the seeded failure pool the warning is lower than the draw's own chance: a
-        passing death check loses nothing. Ripping's pool is three kill rows in four at every
-        result, so a draw reaches the death check 75 times in 100. The seeded pool draws
-        death on a Failure or a Critical Failure, which the Hard, Steep, Very Hard, Dire and
-        Hopeless result charts all give 45 times in 100 (2 and 43, 3 and 42, 5 and 40, 7 and
-        38), so the chance is 75 percent of 45, 33.75, shown as 34."""
+    def test_a_scene_never_names_the_loss_risk(self) -> None:
+        """Out of a deadly fight nothing can lose the character, so the warning names the stage
+        and no loss risk."""
         self.frayed_at("ripping")
 
-        warning = get_soulfray_warning(self.caster())
+        warning = get_soulfray_warning(self.caster(), lethal=False)
 
-        self.assertEqual(warning.loss_chance_percent, 34)
+        self.assertEqual(warning.loss_risk_line, "")
 
-    def test_the_cast_prompt_names_the_chance(self) -> None:
+    def test_the_cast_prompt_names_the_loss_risk(self) -> None:
         """A lethal cast that overspends her anima asks her to accept the risk, and the
-        prompt she reads through the cast command carries the chance."""
+        prompt she reads through the cast command carries the loss risk."""
         self.lethal_fight()
         caster = self.frayed_at("tearing")
         anima = CharacterAnima.objects.get(character=caster.sheet_data)
@@ -216,9 +201,8 @@ class SoulfrayVariations(BossFightScenarioCase):
 
         told = self.telnet(caster, f"cast {technique.name} at {self.boss().name}")
 
-        # Tearing's pool is a quarter kill rows at every result, and the seeded failure pool
-        # then loses her on 45 in 100 death checks: 25 percent of 45 is 11.25, shown as 11.
-        self.assertIn("Chance of losing the character: 11%", told)
+        # Tearing's pool is a quarter loss rows: under half, so the plain warning.
+        self.assertIn("Warning: risk of character loss", told)
         self.assertIn("accept soulfray", told)
 
     # -- the death check ----------------------------------------------------------

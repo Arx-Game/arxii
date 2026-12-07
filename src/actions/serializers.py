@@ -37,7 +37,7 @@ from actions.errors import ActionDispatchError
 from actions.result_extraction import extract_dispatch_message_data
 from actions.types import ActionRef, ActionResult, DispatchResult, PersonaMenu, PlayerAction
 from world.checks.serializers import CheckCardSerializer
-from world.magic.constants import PlaceStage
+from world.magic.constants import LossRisk, PlaceStage
 from world.magic.serializers_substance import SurroundingsLineSerializer
 
 
@@ -88,8 +88,8 @@ class SoulfrayWarningSerializer(serializers.Serializer):
     has_death_risk = serializers.BooleanField(read_only=True)
     anima_shortfall = serializers.IntegerField(read_only=True)
     shortfall_line = serializers.CharField(read_only=True)
-    loss_chance_percent = serializers.IntegerField(read_only=True, allow_null=True)
-    loss_chance_line = serializers.CharField(read_only=True)
+    loss_risk = serializers.ChoiceField(choices=LossRisk.choices, read_only=True, allow_null=True)
+    loss_risk_line = serializers.CharField(read_only=True)
 
 
 class FuryTierOptionSerializer(serializers.Serializer):

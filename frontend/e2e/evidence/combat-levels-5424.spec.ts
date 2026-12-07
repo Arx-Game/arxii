@@ -12,9 +12,9 @@ import { test, expect, type Page } from '@playwright/test';
  *    switch shows for her (a character with a magic way to defend sees both; the vitest case
  *    for the dialog covers that).
  *  - In the deadly fight, with no anima left, choosing the strike's enchantment shows the
- *    Soulfray warning, which reads "Chance of losing the character: N%." with N above 0 because
- *    the Fraying stage holds a row that can lose the character. A scene cast never shows this
- *    line: a scene cast is never lethal.
+ *    Soulfray warning, which reads "Warning: risk of character loss" because a quarter of the
+ *    Fraying stage's pool can lose the character (under half, so not the HIGH line). A scene
+ *    cast never shows this line: a scene cast is never lethal.
  *  - The scene action panel has no slider and no "Strain commitment" text on any action.
  *  - The technique builder's damage row has a "Size" select (Trace to Major) where the "Base
  *    dmg" and "x Intensity" number fields were.
@@ -122,7 +122,7 @@ test.describe('combat levels (#5424)', () => {
     });
   });
 
-  test('the Soulfray warning shows the chance of losing the character', async ({
+  test('the Soulfray warning names the risk of losing the character', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120_000);
@@ -138,11 +138,12 @@ test.describe('combat levels (#5424)', () => {
     const gate = control.getByTestId('soulfray-accept-gate');
     await expect(gate).toBeVisible({ timeout: 15000 });
     await gate.scrollIntoViewIfNeeded();
-    const chance = gate.getByTestId('soulfray-loss-chance');
-    await expect(chance).toHaveText(/^Chance of losing the character: [1-9]\d*%\.$/);
-    await page.screenshot({ path: testInfo.outputPath('soulfray-warning-loss-chance.png') });
+    await expect(gate.getByTestId('soulfray-loss-risk')).toHaveText(
+      'Warning: risk of character loss'
+    );
+    await page.screenshot({ path: testInfo.outputPath('soulfray-warning-loss-risk.png') });
     await control.screenshot({
-      path: testInfo.outputPath('soulfray-warning-loss-chance-gate.png'),
+      path: testInfo.outputPath('soulfray-warning-loss-risk-gate.png'),
     });
   });
 

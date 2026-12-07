@@ -40002,6 +40002,12 @@ export interface components {
      */
     LocationModeEnum: 'anywhere' | 'anchor' | 'rooms' | 'instance' | 'area';
     /**
+     * @description * `risk` - Warning: risk of character loss
+     *     * `high` - WARNING: HIGH risk of character loss
+     * @enum {string}
+     */
+    LossRiskEnum: 'risk' | 'high';
+    /**
      * @description * `ALIVE` - Alive
      *     * `CAPTURED` - Captured
      *     * `UNKNOWN` - Whereabouts unknown
@@ -53740,8 +53746,9 @@ export interface components {
       readonly has_death_risk: boolean;
       readonly anima_shortfall: number;
       readonly shortfall_line: string;
-      readonly loss_chance_percent: number | null;
-      readonly loss_chance_line: string;
+      readonly loss_risk:
+        (components['schemas']['LossRiskEnum'] | components['schemas']['NullEnum']) | null;
+      readonly loss_risk_line: string;
     };
     SpeakerQueue: {
       readonly id: number;

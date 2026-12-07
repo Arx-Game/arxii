@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from world.checks.models import Consequence
     from world.checks.types import CheckResult, ResolutionContext
     from world.conditions.models import ConditionStage, ConditionTemplate
+    from world.magic.constants import LossRisk
     from world.magic.models import CharacterAnima
     from world.magic.models.affinity import Affinity
     from world.magic.types.burn import SurplusDraw
@@ -164,7 +165,6 @@ def get_soulfray_warning(
 
     if requested_cost is not None and anima is not None:
         projected = _projected_stage_warning(
-            character=character,
             soulfray_instance=soulfray_instance,
             requested_cost=requested_cost,
             anima=anima,
@@ -188,17 +188,12 @@ def get_soulfray_warning(
         stage_name=stage.name,
         stage_description=stage.description,
         has_death_risk=has_death_risk,
-        loss_chance_percent=(
-            _loss_chance_percent(character, rows, SoulfrayConfig.objects.cached_singleton())
-            if lethal
-            else None
-        ),
+        loss_risk=loss_risk_of(rows) if lethal else None,
     )
 
 
 def _projected_stage_warning(
     *,
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - any puppet; read only for its sheet
     soulfray_instance: object | None,
     requested_cost: int,
     anima: CharacterAnima,
@@ -241,68 +236,24 @@ def _projected_stage_warning(
         stage_description=summary.stage.description,
         has_death_risk=summary.can_kill,
         anima_shortfall=shortfall,
-        loss_chance_percent=(
-            _loss_chance_percent(character, list(summary.consequences), config) if lethal else None
-        ),
+        loss_risk=loss_risk_of(summary.consequences) if lethal else None,
     )
 
 
-def _loss_chance_percent(
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - any puppet; read only for its sheet
-    rows: Sequence[WeightedConsequence],
-    config: SoulfrayConfig | None,
-) -> int | None:
-    """The whole-percent chance one draw at a stage ends with the character lost (#5424).
+def loss_risk_of(rows: Sequence[WeightedConsequence]) -> LossRisk | None:
+    """How dire a stage pool's risk of losing the character reads (#5424).
 
-    Two real rolls in a row, each read from the check card of the roll itself
-    (``describe_check``), never a second chance model. The stage's draw (the resilience
-    check) lands on a row that can lose the character with the card's chance for that
-    result times the row's share of it; that row's death check (``loss_chance_percent`` in
-    vitals, at the row's ``death_check_difficulty_level``) then loses the character with
-    the card's chance over the failure pool. ``None`` when the stage holds no such row, the
-    character has no sheet, or no result chart exists to read the odds from.
+    A plain read of the pool's own rows, with no odds computed: ``HIGH`` when the rows that
+    can lose the character hold at least ``LOSS_RISK_HIGH_PERCENT`` of the pool's weight,
+    ``RISK`` when they hold any less, ``None`` when no row can lose the character.
     """
-    from world.checks.display import describe_check  # noqa: PLC0415
-    from world.checks.services import difficulty_points  # noqa: PLC0415
-    from world.magic.constants import MagicActivity  # noqa: PLC0415
-    from world.magic.services.magic_skills import activity_skill_terms  # noqa: PLC0415
-    from world.vitals.services import loss_chance_percent  # noqa: PLC0415
+    from world.magic.constants import LOSS_RISK_HIGH_PERCENT, LossRisk  # noqa: PLC0415
 
-    sheet = character.character_sheet
-    killers = [row for row in rows if row.character_loss]
-    if sheet is None or config is None or not killers:
+    total = sum(row.weight for row in rows)
+    lost = sum(row.weight for row in rows if row.character_loss)
+    if lost <= 0 or total <= 0:
         return None
-    card = describe_check(
-        character,
-        config.resilience_check_type,
-        difficulty_points(config.base_check_difficulty_level),
-        rows,
-        extra_traits=activity_skill_terms(MagicActivity.SOULFRAY_RESILIENCE),
-    )
-    if card.rank_gap is None:
-        return None
-    # A result the roll cannot land on carries no chance, so a row there is never drawn.
-    draw_chance = {result.success_level: result.chance_percent or 0 for result in card.results}
-    level_weight: dict[int, int] = defaultdict(int)
-    for row in rows:
-        level_weight[int(row.outcome_tier.success_level)] += row.weight
-    death_chance: dict[int | None, float | None] = {}
-    total = 0.0
-    for row in killers:
-        level = int(row.outcome_tier.success_level)
-        chance = draw_chance.get(level, 0)
-        if level_weight[level] <= 0:
-            return None
-        death_level = row.consequence.death_check_difficulty_level
-        if death_level not in death_chance:
-            death_chance[death_level] = loss_chance_percent(
-                sheet, difficulty_level=death_level, failure_pool=config.death_failure_pool
-            )
-        lost = death_chance[death_level]
-        if lost is None:
-            return None
-        total += chance * (row.weight / level_weight[level]) * lost / 100
-    return max(round(total), 1) if total > 0 else 0
+    return LossRisk.HIGH if lost * 100 >= total * LOSS_RISK_HIGH_PERCENT else LossRisk.RISK
 
 
 def soulfray_condition_id() -> int | None:

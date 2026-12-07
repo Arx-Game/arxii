@@ -70780,6 +70780,14 @@ components:
         * `rooms` - Authored Rooms
         * `instance` - Spawned Instance
         * `area` - Target Area
+    LossRiskEnum:
+      enum:
+      - risk
+      - high
+      type: string
+      description: |-
+        * `risk` - Warning: risk of character loss
+        * `high` - WARNING: HIGH risk of character loss
     MachineMatchLifecycleStateEnum:
       enum:
       - ALIVE
@@ -96636,18 +96644,20 @@ components:
         shortfall_line:
           type: string
           readOnly: true
-        loss_chance_percent:
-          type: integer
+        loss_risk:
           readOnly: true
           nullable: true
-        loss_chance_line:
+          oneOf:
+          - $ref: '#/components/schemas/LossRiskEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        loss_risk_line:
           type: string
           readOnly: true
       required:
       - anima_shortfall
       - has_death_risk
-      - loss_chance_line
-      - loss_chance_percent
+      - loss_risk
+      - loss_risk_line
       - shortfall_line
       - stage_description
       - stage_name

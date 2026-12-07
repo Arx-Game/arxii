@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from world.checks.models import Consequence
     from world.checks.types import CheckResult
     from world.conditions.models import ConditionStage
-    from world.magic.constants import PlaceStage
+    from world.magic.constants import LossRisk, PlaceStage
     from world.magic.models import KindledStrengthTier, Resonance, Restriction, Technique
     from world.magic.types.burn import SafeAmount
     from world.magic.types.drift import FocusOutcome
@@ -71,9 +71,9 @@ class SoulfrayWarning:
     stage_description: str
     has_death_risk: bool
     anima_shortfall: int = 0
-    # Whole percent chance one draw at this stage ends with the character lost (#5424); None
-    # when the stage holds no row that can lose her or the odds cannot be read.
-    loss_chance_percent: int | None = None
+    # How dire the stage's risk of losing the character reads (#5424); None when the stage
+    # holds no row that can lose her or the context is not lethal.
+    loss_risk: LossRisk | None = None
 
     @property
     def shortfall_line(self) -> str:
@@ -90,19 +90,19 @@ class SoulfrayWarning:
 
     @property
     def summary_text(self) -> str:
-        """The shortfall, the stage description and the loss chance, as one run of sentences."""
-        parts = (self.shortfall_line, self.stage_description, self.loss_chance_line)
+        """The shortfall, the stage description and the loss risk, as one run of sentences."""
+        parts = (self.shortfall_line, self.stage_description, self.loss_risk_line)
         return " ".join(part for part in parts if part)
 
     @property
-    def loss_chance_line(self) -> str:
-        """The one sentence every surface shows for the chance of losing the character.
+    def loss_risk_line(self) -> str:
+        """The one line every surface shows for the risk of losing the character.
 
         Empty when the stage holds no row that can lose her.
         """
-        if self.loss_chance_percent is None:
+        if self.loss_risk is None:
             return ""
-        return f"Chance of losing the character: {self.loss_chance_percent}%."
+        return str(self.loss_risk.label)
 
 
 @dataclass(frozen=True)

@@ -1765,7 +1765,8 @@ def _blink_entries(
     in_fight = context.hops is not None
     entries = []
     seen = set(offered)
-    stage_warning = get_soulfray_warning(character)
+    # Only a fight can lose the character; out of one the stage warns without the loss line.
+    stage_warning = get_soulfray_warning(character, lethal=in_fight)
     met, reasons = context.move_met, [] if context.move_met else [context.move_reason]
     for movement in turn_movement_sources(character, CreatureTraversal.BLINKS):
         cost = movement_use_cost(character, movement, in_fight=in_fight)

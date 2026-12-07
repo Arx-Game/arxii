@@ -1414,3 +1414,18 @@ STARTER_POWER_CURVE: tuple[tuple[int, int], ...] = (
 #: "the place's resonance swells the working"; a gift's substance line (#5018) shares the
 #: ENVIRONMENT stage but is not the place's resonance, so narration must tell them apart.
 RESONANCE_ENVIRONMENT_LEDGER_LABEL = "resonance environment"
+
+
+class LossRisk(models.TextChoices):
+    """How dire a Soulfray stage's risk of losing the character reads (#5424).
+
+    Read from the stage pool's own rows, never from computed odds: ``HIGH`` when rows that can
+    lose the character hold half or more of the pool's weight, ``RISK`` below that.
+    """
+
+    RISK = "risk", "Warning: risk of character loss"
+    HIGH = "high", "WARNING: HIGH risk of character loss"
+
+
+#: The share of a stage pool's weight, in percent, at which its loss risk reads HIGH.
+LOSS_RISK_HIGH_PERCENT = 50

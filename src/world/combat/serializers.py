@@ -541,6 +541,8 @@ def _warning_payload(warning: Any) -> dict[str, Any] | None:
         "stage_name": warning.stage_name,
         "stage_description": warning.stage_description,
         "has_death_risk": warning.has_death_risk,
+        "loss_risk": warning.loss_risk,
+        "loss_risk_line": warning.loss_risk_line,
     }
 
 
