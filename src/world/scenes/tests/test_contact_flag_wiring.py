@@ -247,18 +247,12 @@ class PageContactFlagTests(TestCase):
         )
 
     def _run_page(self, sender_char, target_char) -> None:
-        """Invoke CmdPage.func with the sender's puppet set."""
-        from unittest.mock import patch
-
-        with patch(
-            "commands.evennia_overrides.communication.search.object_search",
-            return_value=[target_char],
-        ):
-            cmd = CmdPage()
-            cmd.caller = self.blocked_acct
-            cmd.session = MagicMock(puppet=sender_char)
-            cmd.args = f"{target_char.db_key}=hello"
-            cmd.func()
+        """Invoke CmdPage.func with the sender's puppet set; the target is looked up for real."""
+        cmd = CmdPage()
+        cmd.caller = self.blocked_acct
+        cmd.session = MagicMock(puppet=sender_char)
+        cmd.args = f"{target_char.db_key}=hello"
+        cmd.func()
 
     def test_page_from_blocked_player_fires_flag(self) -> None:
         """A blocked player paging the blocker fires a flag (scene=None)."""
