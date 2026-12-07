@@ -873,13 +873,16 @@ def _solemnize_wedding_honorees(honorees) -> None:
     from world.roster.services.kinship import (  # noqa: PLC0415
         KinshipServiceError,
         ensure_node_for_sheet,
+        open_wedlock_union_among,
         record_marriage,
+        record_union_faces,
     )
     from world.societies.houses.models import Betrothal  # noqa: PLC0415
     from world.societies.houses.pact_services import solemnize_wedding  # noqa: PLC0415
     from world.societies.houses.services import HousesServiceError  # noqa: PLC0415
 
-    nodes = {ensure_node_for_sheet(h.honoree_sheet) for h in honorees}
+    nodes_by_sheet = {h.honoree_sheet_id: ensure_node_for_sheet(h.honoree_sheet) for h in honorees}
+    nodes = set(nodes_by_sheet.values())
     if len(nodes) < 2:  # noqa: PLR2004 — a wedding takes two
         return
     kin_ids = {node.pk for node in nodes}
@@ -892,13 +895,19 @@ def _solemnize_wedding_honorees(honorees) -> None:
         .order_by("created_at")
         .first()
     )
+    members = sorted(nodes, key=lambda node: node.pk)
+    new_union = open_wedlock_union_among(members) is None
     try:
         if betrothal is not None and betrothal.is_active:
-            solemnize_wedding(betrothal)
-            return
-        record_marriage(sorted(nodes, key=lambda node: node.pk), started_at=timezone.now())
+            union = solemnize_wedding(betrothal).union
+        else:
+            shown = {nodes_by_sheet[h.honoree_sheet_id].pk: h.shown_name for h in honorees}
+            union = record_marriage(members, started_at=timezone.now(), shown=shown)
     except (HousesServiceError, KinshipServiceError) as exc:
         raise CeremonyError(str(exc), user_message=exc.user_message) from exc
+    # The faces the rite named (#5403); a removed one reads as the primary, so nothing hides.
+    faces = [h.honoree_persona or h.honoree_sheet.primary_persona for h in honorees]
+    record_union_faces(union, faces, new_union=new_union)
 
 
 def _record_coronation(ceremony: Ceremony, honoree: CeremonyHonoree) -> None:

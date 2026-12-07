@@ -18,6 +18,13 @@ from integration_tests.test_look_and_glance_journeys import _LookCase
 from world.achievements.factories import AchievementFactory
 from world.achievements.services import grant_achievement
 from world.assets.factories import NPCAssetFactory
+from world.ceremonies.constants import CeremonyTypeKey
+from world.ceremonies.factories import CeremonyTypeFactory
+from world.ceremonies.services import (
+    finish_ceremony,
+    open_ceremony,
+    respond_to_wedding_consent_offer,
+)
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import apply_condition
 from world.consent.factories import SocialConsentCategoryFactory
@@ -63,6 +70,7 @@ from world.relationships.models import CharacterRelationship
 from world.room_features.constants import RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import VaultDetails
+from world.roster.factories import UnionKindFactory
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction
@@ -74,6 +82,8 @@ from world.scenes.services import (
 )
 from world.scenes.speaker_queue_models import SpeakerQueueEntry
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.worship.factories import WorshippedBeingFactory
+from world.worship.models import WorshipDeclaration
 
 
 class _StagCase(_LookCase):
@@ -588,6 +598,47 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
         [row] = wren.get("/api/combat/duel-challenges/").json()["results"]
         self.assertEqual(row["challenged"], {"id": None, "name": "Stag"})
         self.assertEqual(row["challenger"]["id"], self.wren.sheet_data.pk)
+
+
+@tag("regression")
+class MaskedWeddingJourneyTests(_StagCase):
+    """Regression for #5403. The Stag's wedding says nothing about who wears the Stag."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        CeremonyTypeFactory(key=CeremonyTypeKey.WEDDING, name="Wedding")
+        UnionKindFactory(name="Marriage")
+        being = WorshippedBeingFactory()
+        WorshipDeclaration.objects.create(character_sheet=self.ash.sheet_data, public_being=being)
+        self.bram = self.make_player("Bram", room=self.room)
+        self.ceremony = open_ceremony(
+            officiant_persona=self.ash.sheet_data.primary_persona,
+            type_key=CeremonyTypeKey.WEDDING,
+            honoree_faces=[self.stag, self.wren.sheet_data.primary_persona],
+            location_profile=RoomProfile.objects.get_or_create(objectdb=self.room)[0],
+        )
+        for honoree in self.ceremony.honorees.all():
+            offer = honoree.wedding_consent_offer
+            account = self.account_of(honoree.honoree_sheet.character)
+            respond_to_wedding_consent_offer(offer, account=account, accept=True)
+        finish_ceremony(ceremony=self.ceremony)
+
+    def read(self, character: ObjectDB, url: str) -> dict:
+        return self.api(self.account_of(character)).get(url).json()
+
+    def spouses(self, viewer, whose) -> int:
+        tree = self.read(viewer, f"/api/roster/kin/tree/{whose.pk}/")
+        return len(tree["unions"])
+
+    def test_the_rite_names_the_faces_and_no_stranger_reads_a_marriage(self) -> None:
+        seen = self.read(self.bram, f"/api/ceremonies/ceremonies/{self.ceremony.pk}/")
+        self.assertEqual(sorted(row["honoree_name"] for row in seen["honorees"]), ["Stag", "Wren"])
+        self.assertEqual(self.spouses(self.bram, self.rook), 0)
+        self.assertEqual(self.spouses(self.bram, self.wren), 0)
+
+    def test_the_couple_read_their_own_marriage(self) -> None:
+        self.assertEqual(self.spouses(self.rook, self.rook), 1)
+        self.assertEqual(self.spouses(self.wren, self.wren), 1)
 
 
 def _give(holder, name: str) -> None:

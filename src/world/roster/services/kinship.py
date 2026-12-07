@@ -42,11 +42,13 @@ from world.roster.models import (
     Soul,
     SoulIncarnation,
     Union,
+    UnionFace,
     UnionKind,
 )
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.scenes.models import Persona
     from world.secrets.models import Secret
     from world.societies.houses.services import TreeNames
     from world.societies.models import Organization
@@ -96,9 +98,61 @@ def fact_visible(fact: object, viewer: object) -> bool:
     """
     if viewer is OMNISCIENT:
         return True
+    if isinstance(fact, Union) and not union_faces_known(
+        fact, None if viewer is None else viewer.character_sheet
+    ):
+        return False
     if fact.is_public_record:
         return True
     return _viewer_knows(fact.secret, viewer)
+
+
+def union_faces_known(union: Union, viewer_sheet: CharacterSheet | None) -> bool:
+    """Whether ``viewer_sheet`` may read a union made under faces (#5403).
+
+    One of the two may, and so may someone who knows every face that married. Anyone else
+    reads no marriage on either character: the rite's own record names the faces.
+    """
+    from world.scenes.persona_display import identity_revealed_to_viewer  # noqa: PLC0415
+
+    if not union.made_under_faces:
+        return True
+    if viewer_sheet is None:
+        return False
+    faces = [row.persona for row in union.cached_faces]
+    if any(face is not None and face.character_sheet_id == viewer_sheet.pk for face in faces):
+        return True
+    return bool(faces) and all(
+        face is not None and identity_revealed_to_viewer(face, viewer_sheet=viewer_sheet)
+        for face in faces
+    )
+
+
+@transaction.atomic
+def record_union_faces(union: Union, faces: list[Persona], *, new_union: bool) -> None:
+    """Keep the faces a wedding named, when one of them is not its wearer's own (#5403).
+
+    A wedding under both own faces opens the record, whatever it was before. A rite under a
+    face between two already openly married hides nothing.
+    """
+    from world.scenes.constants import PersonaType  # noqa: PLC0415
+
+    open_rite = all(
+        face.persona_type == PersonaType.PRIMARY and not face.is_fake_name for face in faces
+    )
+    if open_rite:
+        if union.made_under_faces:
+            for row in union.cached_faces:
+                row.delete()
+            union.made_under_faces = False
+            union.save(update_fields=["made_under_faces"])
+        return
+    if not new_union:
+        return
+    union.made_under_faces = True
+    union.save(update_fields=["made_under_faces"])
+    for face in faces:
+        UnionFace.objects.create(union=union, persona=face, face_name=face.name)
 
 
 # ---------------------------------------------------------------------------
@@ -345,13 +399,21 @@ MARRIAGE_MEMBERS = 2
 MARRIAGE_IS_TWO_MESSAGE = "A marriage is between two people."
 
 
-def already_married_message(person: Kinsperson) -> str:
-    """The refusal a wedding or the admin gives for a person a marriage still binds."""
-    return f"{person.display_name} is already married; that marriage must end first."
+def already_married_message(person: Kinsperson, *, name: str = "") -> str:
+    """The refusal a wedding or the admin gives for a person a marriage still binds.
+
+    ``name`` is the face a wedding named them by (#5403).
+    """
+    return f"{name or person.display_name} is already married; that marriage must end first."
 
 
 @transaction.atomic
-def record_marriage(members: list[Kinsperson], *, started_at: object | None = None) -> Union:
+def record_marriage(
+    members: list[Kinsperson],
+    *,
+    started_at: object | None = None,
+    shown: dict[int, str] | None = None,
+) -> Union:
     """Marry ``members`` under the realm's wedlock kind (#4232).
 
     What a wedding records when no betrothal stands between the honorees: the
@@ -369,7 +431,7 @@ def record_marriage(members: list[Kinsperson], *, started_at: object | None = No
         return existing
     for member in members:
         if binding_marriage_of(member) is not None:
-            msg = already_married_message(member)
+            msg = already_married_message(member, name=(shown or {}).get(member.pk, ""))
             raise KinshipServiceError(msg, user_message=msg)
     return record_union(kind=wedlock_union_kind(), members=members, started_at=started_at)
 

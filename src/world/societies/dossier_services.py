@@ -15,6 +15,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 
 if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
     from world.societies.models import Organization
 
@@ -64,7 +65,8 @@ def _stature_block(org: Organization) -> dict:
     }
 
 
-def _pact_rows(org: Organization) -> list[dict]:
+def _pact_rows(org: Organization, viewer_sheet: CharacterSheet | None) -> list[dict]:
+    from world.roster.services.kinship import union_faces_known  # noqa: PLC0415
     from world.societies.houses.models import MarriagePact  # noqa: PLC0415
     from world.societies.houses.pact_services import standing_org_pacts  # noqa: PLC0415
 
@@ -90,8 +92,10 @@ def _pact_rows(org: Organization) -> list[dict]:
         )
     marriages = MarriagePact.objects.filter(
         models.Q(senior_house=org) | models.Q(junior_house=org), dissolved_at__isnull=True
-    ).select_related("senior_house", "junior_house")
+    ).select_related("senior_house", "junior_house", "union")
     for pact in marriages:
+        if not union_faces_known(pact.union, viewer_sheet):
+            continue  # a wedding under a face (#5403): the betrothal still reads as standing
         other = pact.junior_house if pact.senior_house_id == org.pk else pact.senior_house
         kinds = [c.get_kind_display() for c in pact.commitments.all()]
         rows.append(
@@ -105,21 +109,39 @@ def _pact_rows(org: Organization) -> list[dict]:
     return rows
 
 
-def _betrothal_rows(org: Organization) -> list[str]:
+def _betrothal_rows(org: Organization, viewer_sheet: CharacterSheet | None) -> list[str]:
     from world.societies.houses.models import Betrothal  # noqa: PLC0415
 
-    rows = Betrothal.objects.filter(
-        models.Q(senior_house=org) | models.Q(junior_house=org),
-        broken_at__isnull=True,
-        wed_at__isnull=True,
-    ).select_related("kinsperson_a", "kinsperson_b", "senior_house", "junior_house")
+    houses = models.Q(senior_house=org) | models.Q(junior_house=org)
+    rows = Betrothal.objects.filter(houses, broken_at__isnull=True).select_related(
+        "kinsperson_a", "kinsperson_b", "senior_house", "junior_house"
+    )
+    veiled = _hidden_wedding_pairs(org, viewer_sheet)
     return [
         (
             f"{b.kinsperson_a.display_name} to {b.kinsperson_b.display_name} "
             f"({b.senior_house.name} & {b.junior_house.name})"
         )
         for b in rows
-        if b.is_active
+        if (b.wed_at is None and b.is_active)
+        or (b.wed_at is not None and {b.kinsperson_a_id, b.kinsperson_b_id} in veiled)
+    ]
+
+
+def _hidden_wedding_pairs(org: Organization, viewer_sheet: CharacterSheet | None) -> list[set[int]]:
+    """The couples wed under faces this reader may not read: still betrothed to them (#5403)."""
+    from world.roster.services.kinship import union_faces_known  # noqa: PLC0415
+    from world.societies.houses.models import MarriagePact  # noqa: PLC0415
+
+    pacts = MarriagePact.objects.filter(
+        models.Q(senior_house=org) | models.Q(junior_house=org),
+        dissolved_at__isnull=True,
+        union__made_under_faces=True,
+    ).select_related("union")
+    return [
+        set(pact.union.members.values_list("pk", flat=True))
+        for pact in pacts
+        if not union_faces_known(pact.union, viewer_sheet)
     ]
 
 
@@ -218,12 +240,13 @@ def _consort_rows(org: Organization) -> list[dict]:
 
 def build_dossier(org: Organization, *, viewer: Persona | None) -> dict:
     """Assemble the dossier payload the serializer renders."""
+    viewer_sheet = None if viewer is None else viewer.character_sheet
     payload = {
         "name": org.name,
         "org_type_name": org.org_type.name if org.org_type_id else "",
         "family_name": org.family.name if org.family_id else "",
-        "pacts": _pact_rows(org),
-        "betrothals": _betrothal_rows(org),
+        "pacts": _pact_rows(org, viewer_sheet),
+        "betrothals": _betrothal_rows(org, viewer_sheet),
         "open_crises": _crisis_rows(org, _viewer_org_ids(viewer)),
         "recent_shifts": _shift_rows(org),
         "consorts": _consort_rows(org),

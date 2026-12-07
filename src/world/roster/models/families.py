@@ -18,11 +18,14 @@ ordered incarnations, so chains (PC ← Monique ← Covet) are transitively
 consistent by construction and knowledge is per-life.
 """
 
+from typing import Any, ClassVar
+
 from django.db import models
 from evennia.accounts.models import AccountDB
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.roster.constants import (
     DefinitionTier,
     MembershipBasis,
@@ -521,12 +524,52 @@ class Union(SharedMemoryModel):
         related_name="+",
         help_text="Secret gating a hidden union. Hidden with no secret = staff-only.",
     )
+    made_under_faces = models.BooleanField(
+        default=False,
+        help_text=(
+            "A wedding named a face that is not its wearer's own (#5403): the union is "
+            "read only by the two and by someone who knows every face in `faces`."
+        ),
+    )
 
     class Meta:
         ordering = ["pk"]
 
     def __str__(self) -> str:
         return f"Union<{self.kind.name}>(#{self.pk})"
+
+    @PrunedCachedProperty
+    def cached_faces(self) -> list["UnionFace"]:
+        """The faces that married, read once per change."""
+        return list(self.faces.select_related("persona"))
+
+
+class UnionFace(PopsParentRowsMixin, SharedMemoryModel):
+    """One face a union was made under (#5403). Written only for a wedding under a face."""
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("union", "cached_faces")]
+
+    union = models.ForeignKey(Union, on_delete=models.CASCADE, related_name="faces")
+    persona = models.ForeignKey(
+        "arxii.Persona",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The face that married. A removed face leaves the union unread.",
+    )
+    face_name = models.CharField(
+        max_length=255, help_text="That face's name, kept if it is removed."
+    )
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["union", "persona"], name="unique_union_face"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.face_name} in union #{self.union_id}"
 
 
 class ParentageEdge(SharedMemoryModel):

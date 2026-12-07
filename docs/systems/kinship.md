@@ -132,6 +132,16 @@ maintenance), `mint_from_pool`, `claim_appable_node` (CG bind,
 constraint-checked), `ensure_node_for_sheet`, `define_deferred`
 (holder-gated). Errors: `KinshipServiceError.user_message`.
 
+A wedding under a face (#5403): `record_union_faces` (called by the wedding
+rite) sets `Union.made_under_faces` and writes one `UnionFace` per spouse when
+either face is not its wearer's own. `fact_visible` then shows that union only
+to the two, to staff and to a viewer who knows every face
+(`union_faces_known`); the house dossier hides its marriage pact the same way
+and keeps listing the betrothal. The rite's own record
+(`CeremonyHonoree`) names the faces, and the legal effects stay on the
+characters. A later wedding of the same pair under both own faces opens the
+record.
+
 Readers (all viewer-aware; `viewer` = RosterEntry, `None` = public-only,
 `OMNISCIENT` sentinel = staff): `parents_of`, `children_of`, `siblings_of`
 (full/half), `spouses_of`, `step_parents_of`, `unions_of`,
