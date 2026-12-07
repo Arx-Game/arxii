@@ -17,7 +17,6 @@ from typing import Any
 from django.test import tag
 
 from evennia_extensions.factories import AccountFactory
-from evennia_extensions.models import PlayerAllowList
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import OriginTemplateSlotFactory
 from world.character_creation.models import CharacterOriginSlot
@@ -34,6 +33,7 @@ from world.relationships.constants import LabelAwareness
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipLabelFactory
 from world.scenes.models import Persona
 from world.scenes.services import record_persona_discovery
+from world.scenes.tests.friend_helpers import befriend
 from world.worship.factories import WorshippedBeingFactory
 from world.worship.models import WorshipDeclaration
 
@@ -135,10 +135,7 @@ class AMaskedSheetUsesMaskedPermissions(JourneyCase):
         self.sheet.magic_visibility = SheetVisibility.FRIENDS
         self.sheet.stats_visibility = SheetVisibility.FRIENDS
         self.sheet.save(update_fields=["magic_visibility", "stats_visibility"])
-        PlayerAllowList.objects.create(
-            owner=self.account_of(self.alice).player_data,
-            allowed_player=self.account_of(self.bob).player_data,
-        )
+        befriend(self.account_of(self.alice).player_data, self.account_of(self.bob).player_data)
         self.assertIsNotNone(self.bob_reads_magic()["aura"])
 
         self.telnet(self.alice, "persona create Gray Fox")
