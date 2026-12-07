@@ -139,7 +139,10 @@ class OpenOfferTests(DriftOfferTestBase):
     def test_finished_scene_still_cached_on_the_room_opens_nothing(self) -> None:
         self.assertEqual(get_active_scene(self.room), self.scene)
         self.scene.finish_scene()
-        self.assertEqual(get_active_scene(self.room), self.scene)  # stale cache, not invalidated
+        # Finishing the scene in this process clears the room's cache (#5403); a finish
+        # written by another process does not, so stand the stale cache up by hand.
+        self.room._active_scene_cache = self.scene
+        self.assertEqual(get_active_scene(self.room), self.scene)
         self.deed()
         self.assertFalse(DriftConversionOffer.objects.exists())
         self.assertTrue(ResonanceGrant.objects.filter(resonance=self.dawnlight).exists())
