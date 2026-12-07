@@ -40,6 +40,7 @@ from world.scenes.level_services import scene_for_character
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.checks.models import CheckType
     from world.scenes.models import Persona, Scene
 
 #: What the target privately reads on noticing a look that saw through (call 86). ``name`` is
@@ -198,18 +199,20 @@ def look_reveal(
     """
     if sees_everything(viewer_sheet, target_sheet):
         return SEES_EVERYTHING
+    face = face or FaceRead(target_sheet)
+    # No persona worn is no key; nothing to reveal needs no key, so its scene is not read.
+    if face.persona is None or not face.revealable_keys:
+        return NOTHING_REVEALED
+    revealable = face.revealable_keys
     key = look_key(viewer_sheet, target_sheet)
     if key is None:
-        return NOTHING_REVEALED
-    face = face or FaceRead(target_sheet, key.persona)
-    revealable = face.revealable_keys
-    if not revealable:
         return NOTHING_REVEALED
     stored = key.stored(LookResultKind.LOOK)
     if stored is not None:
         return _stored_reveal(stored, revealable)
     # A missing check type must not turn a look into an error only a hidden thing raises.
-    if perception_check_type() is None:
+    check_type = perception_check_type()
+    if check_type is None:
         return NOTHING_REVEALED
     target = target_sheet.character
     result = resolve_perception_check(
@@ -218,12 +221,13 @@ def look_reveal(
         scene=key.scene,
         ease=disguise_sight_ease(viewer_sheet, presented_disguise_kind(target)),
         silent=True,
+        check_type=check_type,
     )
     kept, created = key.store(LookResultKind.LOOK, result.success_level)
     reveal = _stored_reveal(kept, revealable)
     # A look that found the roll already kept leaves the notice to the call that kept it.
     if created and reveal.keys:
-        _target_may_notice(key, target_sheet)
+        _target_may_notice(key, target_sheet, check_type)
     return reveal
 
 
@@ -262,7 +266,7 @@ def sight_reveal(
     return AppearanceReveal(keys=earlier.keys | drawn)
 
 
-def _target_may_notice(key: LookKey, target_sheet: CharacterSheet) -> None:
+def _target_may_notice(key: LookKey, target_sheet: CharacterSheet, check_type: CheckType) -> None:
     """The target rolls Perception against a look that saw through (call 86).
 
     Silent like the look. A viewer the target cannot perceive is never named, and neither
@@ -290,6 +294,7 @@ def _target_may_notice(key: LookKey, target_sheet: CharacterSheet) -> None:
         level=get_character_path_level(viewer),
         scene=key.scene,
         silent=True,
+        check_type=check_type,
     )
     if result.success_level <= 0:
         return

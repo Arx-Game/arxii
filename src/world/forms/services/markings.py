@@ -27,9 +27,11 @@ from world.forms.models import (
     FormType,
     HiddenFeature,
 )
-from world.forms.types import NOTHING_REVEALED, AppearanceReveal
+from world.forms.types import NOTHING_REVEALED, AppearanceReveal, FaceMarkings
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -135,18 +137,41 @@ def _needs_a_look(
     )
 
 
+def face_markings(
+    sheet: CharacterSheet,
+    persona: Persona | None = None,
+    *,
+    read_hidden: Callable[[], Sequence[HiddenFeature]] | None = None,
+) -> FaceMarkings:
+    """The markings ``persona``'s face puts on show, those a worn kit covers, and those the
+    face says it hides. ``persona`` is the face read; without one it is the face worn now.
+    ``read_hidden`` gives that face's rows, from a caller that reads them once."""
+    shown, beneath = _face_markings(sheet, persona)
+    # Which markings the face hides matters only when it has any.
+    said_hidden: set[int] = set()
+    if (shown or beneath) and read_hidden is not None:
+        said_hidden = {row.marking_id for row in read_hidden() if row.marking_id is not None}
+    elif shown or beneath:
+        said_hidden = _said_hidden_ids(sheet, persona)
+    return FaceMarkings(shown=shown, beneath=beneath, said_hidden=frozenset(said_hidden))
+
+
 def revealable_marking_keys(
-    sheet: CharacterSheet, *, persona: Persona | None = None
+    sheet: CharacterSheet,
+    *,
+    persona: Persona | None = None,
+    markings: FaceMarkings | None = None,
 ) -> frozenset[str]:
     """The keys of the markings a look could still turn up.
 
     Those the face hides, and the true form's that a worn kit covers. Server side only:
-    sending the keys to a viewer would say that something is hidden.
+    sending the keys to a viewer would say that something is hidden. ``markings`` is the
+    face's, from a caller that has read them (``FaceRead.markings``).
     """
     from world.items.services.appearance import covered_regions  # noqa: PLC0415
 
-    shown, beneath = _face_markings(sheet, persona)
-    said_hidden = _said_hidden_ids(sheet, persona)
+    markings = markings or face_markings(sheet, persona)
+    shown, beneath, said_hidden = markings.shown, markings.beneath, markings.said_hidden
     beneath_ids = {marking.pk for marking in beneath}
     clothed = covered_regions(sheet.character) if beneath else set()
     return frozenset(
@@ -161,6 +186,7 @@ def visible_markings_for(
     observer: object | None = None,
     *,
     reveal: AppearanceReveal = NOTHING_REVEALED,
+    markings: FaceMarkings | None = None,
 ) -> list[FormMarking]:
     """Markings of ``character`` visible to ``observer`` (#2985).
 
@@ -173,7 +199,8 @@ def visible_markings_for(
     covers, is hidden until ``reveal`` finds it; otherwise it shows iff every worn layer at
     its region is see-through (cut/material/worn-open).
 
-    Missing form state or form ⇒ ``[]``, never a raise.
+    Missing form state or form ⇒ ``[]``, never a raise. ``markings`` is the face worn now's,
+    from a caller that has read them (``FaceRead.markings``).
     """
     from world.forms.services.appearance import presented_form  # noqa: PLC0415
     from world.items.services.appearance import covered_regions  # noqa: PLC0415
@@ -185,16 +212,19 @@ def visible_markings_for(
     if bypass and not reveal.everything:
         form = presented_form(sheet, pierced=True)
         return list(form.markings.all()) if form is not None else []
-    shown, beneath = _face_markings(sheet)
-    markings = [*shown, *beneath]
-    if not markings or reveal.everything:
-        return markings
+    if markings is None:
+        shown, beneath = _face_markings(sheet)
+    else:
+        shown, beneath = markings.shown, markings.beneath
+    every = [*shown, *beneath]
+    if not every or reveal.everything:
+        return every
     clothed = covered_regions(character)
-    said_hidden = _said_hidden_ids(sheet)
+    said_hidden = markings.said_hidden if markings is not None else _said_hidden_ids(sheet)
     beneath_ids = {marking.pk for marking in beneath}
     return [
         marking
-        for marking in markings
+        for marking in every
         if (
             reveal.shows(marking_detail_key(marking.pk))
             if _needs_a_look(marking, said_hidden=said_hidden, beneath=beneath_ids, clothed=clothed)

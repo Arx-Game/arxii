@@ -51,6 +51,7 @@ from world.forms.types import (
     BoxLine,
     FaceClaims,
     FaceKind,
+    FaceMarkings,
     FaceReading,
     OddityLine,
     PresentedTrait,
@@ -65,6 +66,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.character_sheets.types import PronounsData
     from world.conditions.models import ConditionInstance
+    from world.magic.models import MagicalAlterationTemplate
     from world.magic.services.sight_reading import _Mark
     from world.scenes.models import Persona
 
@@ -272,7 +274,13 @@ def worn_overlay(sheet: CharacterSheet, persona: Persona | None) -> CharacterFor
     return state.active_fake_overlay
 
 
-def _face(sheet: CharacterSheet, persona: Persona | None) -> _Face:
+def _face(
+    sheet: CharacterSheet,
+    persona: Persona | None,
+    read_hidden: Callable[[], Sequence[HiddenFeature]] | None = None,
+) -> _Face:
+    """The layers ``persona``'s face is composed from. ``read_hidden`` gives the rows the
+    persona's box says how it hides, from a caller that reads them once."""
     primary = persona is None or persona.persona_type == PersonaType.PRIMARY
     overlay = worn_overlay(sheet, persona)
     rows: list[PersonaTraitDescriptor] = []
@@ -289,7 +297,9 @@ def _face(sheet: CharacterSheet, persona: Persona | None) -> _Face:
     }
 
     persona_hidden: set[int] = set()
-    if persona_box is not None:
+    if persona_box is not None and read_hidden is not None:
+        persona_hidden = {row.trait_id for row in read_hidden() if row.trait_id is not None}
+    elif persona_box is not None:
         persona_hidden = set(
             HiddenFeature.objects.filter(box=persona_box, trait__isnull=False).values_list(
                 "trait_id", flat=True
@@ -653,7 +663,23 @@ class FaceRead:
 
     @cached_property
     def _layers(self) -> _Face:
-        return _face(self.sheet, self.persona)
+        return _face(self.sheet, self.persona, lambda: self.hidden_rows)
+
+    @cached_property
+    def hidden_rows(self) -> list[HiddenFeature]:
+        """Every part the face's box says how it hides: traits, scars, corruption and
+        markings, read once for all of them. Read only when one of them asks."""
+        if self.persona is None:
+            return []
+        return list(HiddenFeature.objects.filter(box__persona=self.persona))
+
+    @cached_property
+    def _primary_rows(self) -> list[PersonaTraitDescriptor]:
+        """The primary face's words: the rows already read when this face is the primary."""
+        persona = self.persona
+        if persona is not None and persona.persona_type == PersonaType.PRIMARY:
+            return list(self._layers.rows.values())
+        return _primary_rows(self.sheet)
 
     @cached_property
     def _filled(self) -> dict[int, _Shown]:
@@ -680,7 +706,7 @@ class FaceRead:
         if layout is None:
             real: dict[int, _Shown] = {}
             if compared:
-                real = _fill_all(_real_face(_primary_rows(self.sheet)), self._body)
+                real = _fill_all(_real_face(self._primary_rows), self._body)
             traits = {
                 item.trait.pk: item.trait for item in (*real.values(), *self._filled.values())
             }
@@ -743,7 +769,12 @@ class FaceRead:
         from world.magic.services.sight_reading import read_marks  # noqa: PLC0415
 
         return read_marks(
-            self.sheet, self.persona, read_pronouns=lambda: self.pronouns, active=self.conditions
+            self.sheet,
+            self.persona,
+            read_pronouns=lambda: self.pronouns,
+            active=self.conditions,
+            templates=self.scar_templates,
+            read_hidden=lambda: self.hidden_rows,
         )
 
     @cached_property
@@ -757,6 +788,32 @@ class FaceRead:
         return active_condition_instances_by_sheet([self.sheet.pk])
 
     @cached_property
+    def scar_templates(self) -> dict[int, MagicalAlterationTemplate]:
+        """The Mage Scar of each active condition that is one, by condition template id.
+
+        Read once for the marks and for keeping scars off the Status line.
+        """
+        from world.magic.models import MagicalAlterationTemplate  # noqa: PLC0415
+
+        condition_ids = {instance.condition_id for instance in self.conditions}
+        if not condition_ids:
+            return {}
+        return {
+            template.condition_template_id: template
+            for template in MagicalAlterationTemplate.objects.filter(
+                condition_template_id__in=condition_ids
+            )
+        }
+
+    @cached_property
+    def markings(self) -> FaceMarkings:
+        """The markings the face puts on show, those a worn kit covers, and those the face
+        says it hides. Read once for what a look could turn up and for the Markings line."""
+        from world.forms.services.markings import face_markings  # noqa: PLC0415
+
+        return face_markings(self.sheet, self.persona, read_hidden=lambda: self.hidden_rows)
+
+    @cached_property
     def revealable_keys(self) -> frozenset[str]:
         """The detail keys a look could still turn up (``revealable_detail_keys``)."""
         from world.forms.services.markings import revealable_marking_keys  # noqa: PLC0415
@@ -768,8 +825,13 @@ class FaceRead:
         appearance = self._compose(lambda _key: True, through_clothing=False)
         return (
             revealable_scar_keys(self.sheet, marks=self.scar_marks)
-            | revealable_corruption_keys(self.sheet, persona=self.persona, active=self.conditions)
-            | revealable_marking_keys(self.sheet, persona=self.persona)
+            | revealable_corruption_keys(
+                self.sheet,
+                persona=self.persona,
+                active=self.conditions,
+                read_hidden=lambda: self.hidden_rows,
+            )
+            | revealable_marking_keys(self.sheet, persona=self.persona, markings=self.markings)
             | frozenset(
                 [line.key for line in appearance.box if line.real]
                 + [line.key for line in appearance.oddities if line.revealed]

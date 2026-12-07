@@ -128,40 +128,52 @@ def _presented_persona(sheet: CharacterSheet) -> Persona | None:
         return None
 
 
-def read_marks(
+def read_marks(  # noqa: PLR0913 - keyword-only reads a caller already made
     sheet: CharacterSheet,
     persona: Persona | None = None,
     *,
     read_pronouns: Callable[[], PronounsData] | None = None,
     active: Sequence[ConditionInstance] | None = None,
+    templates: Mapping[int, MagicalAlterationTemplate] | None = None,
+    read_hidden: Callable[[], Sequence[HiddenFeature]] | None = None,
 ) -> list[_Mark]:
     """The Mage Scars and corruption marks ``sheet`` bears, oldest first.
 
     ``persona`` is the face read; without one it is the face worn now. ``read_pronouns``
     gives the pronouns the face goes by; they are asked for only when a line has a slot.
-    ``active`` is the sheet's active conditions, from a caller that has read them.
+    ``active`` is the sheet's active conditions, and ``templates`` the Mage Scar of each of
+    them that is one (by condition template id), and ``read_hidden`` the rows the face's box
+    says how it hides, from a caller that has read them.
     """
     if active is None:
         active = active_condition_instances_by_sheet([sheet.pk])
     instances = sorted((i for i in active if i.resolved_at is None), key=lambda i: i.pk)
     if not instances:
         return []
-    templates = {
-        template.condition_template_id: template
-        for template in MagicalAlterationTemplate.objects.filter(
-            condition_template_id__in=[i.condition_id for i in instances]
-        )
-    }
+    wanted = {i.condition_id for i in instances}
+    if templates is None:
+        templates = {
+            template.condition_template_id: template
+            for template in MagicalAlterationTemplate.objects.filter(
+                condition_template_id__in=wanted
+            )
+        }
+    else:
+        templates = {key: value for key, value in templates.items() if key in wanted}
     if persona is None and templates:
         persona = _presented_persona(sheet)
     if not templates or persona is None:
         return []
 
-    said_hidden = set(
-        HiddenFeature.objects.filter(
-            box__persona=persona, scar_template_id__in=[t.pk for t in templates.values()]
-        ).values_list("scar_template_id", flat=True)
-    )
+    scar_ids = {t.pk for t in templates.values()}
+    if read_hidden is not None:
+        said_hidden = {row.scar_template_id for row in read_hidden()} & scar_ids
+    else:
+        said_hidden = set(
+            HiddenFeature.objects.filter(
+                box__persona=persona, scar_template_id__in=scar_ids
+            ).values_list("scar_template_id", flat=True)
+        )
     concealed = face_conceals_fully(sheet, persona)
     looks = scar_looks_for([sheet.pk])
     spots = {
@@ -312,12 +324,13 @@ def _corruption_hidden_ids(
     sheet: CharacterSheet,
     persona: Persona | None,
     active: Sequence[ConditionInstance] | None = None,
+    read_hidden: Callable[[], Sequence[HiddenFeature]] | None = None,
 ) -> list[int]:
     """The corruption conditions others can see on ``sheet`` that the face hides.
 
     The strongest kit concealment hides them all; otherwise the face's persona hides each one
     its box says how it hides. ``persona`` is the face looked at; without one it is the face
-    worn now.
+    worn now. ``read_hidden`` gives that face's rows, from a caller that reads them once.
     """
     ids = visible_corruption_ids(sheet, active)
     if not ids or face_conceals_fully(sheet, persona):
@@ -325,11 +338,14 @@ def _corruption_hidden_ids(
     face = persona or _presented_persona(sheet)
     if face is None:
         return []
-    said = set(
-        HiddenFeature.objects.filter(
-            box__persona=face, corruption_condition_id__in=ids
-        ).values_list("corruption_condition_id", flat=True)
-    )
+    if read_hidden is not None:
+        said = {row.corruption_condition_id for row in read_hidden()}
+    else:
+        said = set(
+            HiddenFeature.objects.filter(
+                box__persona=face, corruption_condition_id__in=ids
+            ).values_list("corruption_condition_id", flat=True)
+        )
     return [condition_id for condition_id in ids if condition_id in said]
 
 
@@ -339,6 +355,7 @@ def corruption_kept_from(
     *,
     persona: Persona | None = None,
     active: Sequence[ConditionInstance] | None = None,
+    read_hidden: Callable[[], Sequence[HiddenFeature]] | None = None,
 ) -> frozenset[int]:
     """The corruption conditions a viewer with ``reveal`` is kept from reading on ``sheet``.
 
@@ -351,7 +368,7 @@ def corruption_kept_from(
         return frozenset()
     return frozenset(
         condition_id
-        for condition_id in _corruption_hidden_ids(sheet, persona, active)
+        for condition_id in _corruption_hidden_ids(sheet, persona, active, read_hidden)
         if not reveal.shows(corruption_detail_key(condition_id))
     )
 
@@ -361,10 +378,12 @@ def revealable_corruption_keys(
     *,
     persona: Persona | None = None,
     active: Sequence[ConditionInstance] | None = None,
+    read_hidden: Callable[[], Sequence[HiddenFeature]] | None = None,
 ) -> frozenset[str]:
     """The keys of the corruption looks a look could still turn up: those the face hides."""
     return frozenset(
-        corruption_detail_key(i) for i in _corruption_hidden_ids(sheet, persona, active)
+        corruption_detail_key(i)
+        for i in _corruption_hidden_ids(sheet, persona, active, read_hidden)
     )
 
 

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from world.character_sheets.models import Gender
     from world.character_sheets.types import PronounsData
-    from world.forms.models import HeightBand
+    from world.forms.models import FormMarking, HeightBand
     from world.scenes.models import PersonaDiscovery
     from world.species.models import Species
 
@@ -312,3 +312,16 @@ class DetailsEditorState:
     traits: list[DetailsTraitRow]
     features: list[DetailsFeatureRow]
     scars: list[DetailsScarRow]
+
+
+@dataclass(frozen=True)
+class FaceMarkings:
+    """The markings one face puts on show, read once per render (#5403).
+
+    ``shown`` are the presented form's, ``beneath`` the true form's that a worn kit covers,
+    and ``said_hidden`` the ids of those the face says how it hides.
+    """
+
+    shown: list[FormMarking]
+    beneath: list[FormMarking]
+    said_hidden: frozenset[int]

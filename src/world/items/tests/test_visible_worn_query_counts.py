@@ -223,21 +223,21 @@ class VisibleItemDetailQueryCountTests(_SharedSetupMixin, TestCase):
         1. Session lookup (DRF auth).
         2. ItemInstance fetch with select_related (template, quality_tier,
            game_object, image, template image, currency_instrument).
-        3. Current public Persona lookup for typed worn-item resolution.
-        4. Wearer active-concealment EXISTS check.
-        5. Live ItemInstance fetch constrained to the asserted holder.
-        6. EquippedItem membership EXISTS check.
-        7. Item active-concealment EXISTS check.
-        8. ``can_steal`` (#1909): active RosterTenure lookup for the coat's
+        3. Wearer active-concealment EXISTS check.
+        4. Live ItemInstance fetch constrained to the asserted holder.
+        5. EquippedItem membership read.
+        6. Item active-concealment read.
+        7. ``can_steal`` (#1909): active RosterTenure lookup for the coat's
            owner sheet (``steal_permitted`` -> ``_active_tenure_for_sheet``).
-        9. ``can_steal``: active RosterTenure lookup for the viewer/taker
+        8. ``can_steal``: active RosterTenure lookup for the viewer/taker
            sheet (same helper, other side).
-        10. ``can_steal``: read-only ``SocialConsentCategory`` lookup for the
-            "theft" key. The missing category defaults to denial and short-circuits
-            consent without a preference or whitelist query.
+        9. ``can_steal``: read-only ``SocialConsentCategory`` lookup for the
+           "theft" key. The missing category defaults to denial and short-circuits
+           consent without a preference or whitelist query.
 
-        The observer ``ObjectDB.objects.get(pk=...)`` hits the
-        SharedMemoryModel identity map (warmed by prior GETs) and runs no
+        The observer ``ObjectDB.objects.get(pk=...)`` and the owner persona's
+        ``Persona.objects.get(pk=...)`` hit the
+        SharedMemoryModel identity map (warmed by prior GETs) and run no
         query. Layer visibility walks the warmed equipment handler, but
         live scope checks deliberately repeat so stale equipment cannot
         authorize a concealed wearer, moved item or destroyed item.
@@ -251,8 +251,8 @@ class VisibleItemDetailQueryCountTests(_SharedSetupMixin, TestCase):
         # Warm-up call (loads session, equipment handlers for observable chars).
         self.client.get(url)
 
-        # Five live worn-scope checks plus five detail/steal-consent reads.
+        # Four live worn-scope checks plus five detail/steal-consent reads.
         # Missing theft category short-circuits consent; do not add a query.
-        with self.assertNumQueries(10):
+        with self.assertNumQueries(9):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

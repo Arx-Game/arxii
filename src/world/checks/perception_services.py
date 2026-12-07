@@ -49,6 +49,7 @@ def resolve_perception_check(  # noqa: PLR0913 - keyword-only options of the one
     scene: Scene | None = None,
     ease: int = 0,
     silent: bool = False,
+    check_type: CheckType | None = None,
 ) -> CheckResult:
     """Resolve the canonical perception check for ``observer_sheet``.
 
@@ -74,6 +75,7 @@ def resolve_perception_check(  # noqa: PLR0913 - keyword-only options of the one
         scene: The scene whose surroundings may modify the roll.
         ease: Points taken off the difficulty (an eye for disguises, #5337).
         silent: Record no Legend and spend no once-only bonus (#5403).
+        check_type: The "Perception" CheckType, from a caller that has already read it.
 
     Returns:
         CheckResult from ``perform_check_with_modifiers``.
@@ -81,7 +83,7 @@ def resolve_perception_check(  # noqa: PLR0913 - keyword-only options of the one
     Raises:
         ValueError: If the "Perception" CheckType is not seeded/active.
     """
-    check_type = perception_check_type()
+    check_type = check_type or perception_check_type()
     if check_type is None:
         msg = (
             f"Perception CheckType '{PERCEPTION_CHECK_TYPE_NAME}' is not seeded or "

@@ -18,10 +18,12 @@ from world.scenes.services import create_mask
 from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.traits.models import CheckOutcome
 
-#: The most queries a second look or glance at this masked character may cost. They measure
-#: 42 and 30; before the face was read once they measured 59 and 47.
-LOOK_QUERIES = 44
-GLANCE_QUERIES = 32
+#: The most queries a second look or glance at this masked character may cost, measured on
+#: the SQLite test database. Main has no glance and no details box, so this scene cannot be
+#: measured there. The nearest scene main can hold (a mask with no details box, one scar,
+#: three garments) costs a second look 34 queries on main and 39 on this branch.
+LOOK_QUERIES = 36
+GLANCE_QUERIES = 27
 
 
 class MaskedTargetQueryTests(TestCase):

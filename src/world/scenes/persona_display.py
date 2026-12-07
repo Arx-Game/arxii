@@ -217,21 +217,27 @@ def resolve_display_for_viewer(
         return persona.name, False
     if is_staff:
         return _staff_reveal(persona)
-    if viewer_sheet is not None:
-        discovery = (
-            PersonaDiscovery.objects.filter(
-                Q(persona_id=persona.pk) | Q(linked_to_id=persona.pk),
-                discovered_by=viewer_sheet,
-            )
-            .select_related("persona", "linked_to")
-            .first()
-        )
-        if discovery is not None:
-            linked = (
-                discovery.linked_to if discovery.persona_id == persona.pk else discovery.persona
-            )
-            return f"{persona.name} ({linked.name})", True
+    linked = _discovered_link(persona, viewer_sheet)
+    if linked is not None:
+        return f"{persona.name} ({linked.name})", True
     return compose_sdesc(persona), False
+
+
+def _discovered_link(persona: Persona, viewer_sheet: CharacterSheet | None) -> Persona | None:
+    """The face the viewer's own ``PersonaDiscovery`` links to ``persona``, or None."""
+    if viewer_sheet is None:
+        return None
+    discovery = (
+        PersonaDiscovery.objects.filter(
+            Q(persona_id=persona.pk) | Q(linked_to_id=persona.pk),
+            discovered_by=viewer_sheet,
+        )
+        .select_related("persona", "linked_to")
+        .first()
+    )
+    if discovery is None:
+        return None
+    return discovery.linked_to if discovery.persona_id == persona.pk else discovery.persona
 
 
 def identity_revealed_to_viewer(
@@ -253,5 +259,4 @@ def identity_revealed_to_viewer(
         return True
     if not persona.is_fake_name:
         return persona.persona_type == PersonaType.PRIMARY
-    _name, is_discovered = resolve_display_for_viewer(persona, viewer_sheet=viewer_sheet)
-    return is_discovered
+    return _discovered_link(persona, viewer_sheet) is not None

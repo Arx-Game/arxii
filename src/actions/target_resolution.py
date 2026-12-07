@@ -15,7 +15,7 @@ from actions.target_menu_types import MenuTargetKind, MenuTargetRequest, Resolve
 from core_management.permissions import is_staff_observer
 from flows.object_states.base_state import project_display_name
 from flows.service_functions.serializers.room_state import exit_hidden_from_viewer
-from world.conditions.services import can_perceive, passes_concealment_check
+from world.conditions.services import can_perceive, concealed_from, passes_concealment_check
 from world.items.models import EquippedItem, ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.models import Persona
@@ -122,48 +122,71 @@ def _resolve_worn_menu_item(
     request: MenuTargetRequest,
 ) -> ResolvedMenuTarget | None:
     """Resolve exposed equipment under a current public owner assertion."""
-    persona = Persona.objects.filter(pk=request.owner_persona_id).first()
-    if persona is None:
-        return None
-    sheet = persona.character_sheet
-    if active_persona_for_sheet(sheet) != persona:
-        return None
-    wearer = sheet.character
-    room = actor.location
-    if room is None or wearer.location != room:
-        return None
-    if actor.pk != wearer.pk and not can_perceive(actor, wearer):
-        return None
-
-    item = (
-        ItemInstance.objects.in_play()
-        .filter(
-            pk=request.target_id,
-            holder_character_sheet=sheet,
-            contained_in__isnull=True,
-        )
-        .select_related("template", "game_object")
-        .first()
+    assert request.owner_persona_id is not None  # noqa: S101 - checked by the caller
+    item = resolve_worn_menu_items(actor, request.owner_persona_id, [request.target_id]).get(
+        request.target_id
     )
     if item is None:
-        return None
-    if not EquippedItem.objects.filter(character=sheet, item_instance=item).exists():
-        return None
-    game_object = item.game_object
-    if game_object is not None and (
-        game_object.location != wearer or not passes_concealment_check(actor, game_object)
-    ):
-        return None
-    if not any(
-        row.item_instance.pk == item.pk for row in visible_worn_items_for(wearer, observer=actor)
-    ):
         return None
     return ResolvedMenuTarget(
         request=request,
         label=item.display_name,
         item=item,
-        game_object=game_object,
+        game_object=item.game_object,
     )
+
+
+def resolve_worn_menu_items(
+    actor: ObjectDB, owner_persona_id: int, item_ids: list[int]
+) -> dict[int, ItemInstance]:
+    """The items among ``item_ids`` that a worn-item menu request for this owner resolves.
+
+    The one worn-equipment scope rule: the owner persona is the face worn now, the wearer is
+    in the actor's room and perceived, and each item is in play, held and equipped by the
+    wearer, on the wearer, not concealed and not hidden under another layer. A whole worn
+    list costs the same few queries as one item (#5403).
+    """
+    if not item_ids:
+        return {}
+    try:
+        persona = Persona.objects.get(pk=owner_persona_id)
+    except Persona.DoesNotExist:
+        return {}
+    sheet = persona.character_sheet
+    if active_persona_for_sheet(sheet) != persona:
+        return {}
+    wearer = sheet.character
+    room = actor.location
+    if room is None or wearer.location != room:
+        return {}
+    if actor.pk != wearer.pk and not can_perceive(actor, wearer):
+        return {}
+
+    items = list(
+        ItemInstance.objects.in_play()
+        .filter(pk__in=item_ids, holder_character_sheet=sheet, contained_in__isnull=True)
+        .select_related("template", "game_object")
+    )
+    if not items:
+        return {}
+    equipped = set(
+        EquippedItem.objects.filter(character=sheet, item_instance__in=items).values_list(
+            "item_instance_id", flat=True
+        )
+    )
+    objects = [item.game_object for item in items if item.game_object is not None]
+    unseen = concealed_from(actor.character_sheet, [obj.pk for obj in objects]) if objects else ()
+    visible = {row.item_instance.pk for row in visible_worn_items_for(wearer, observer=actor)}
+    return {
+        item.pk: item
+        for item in items
+        if item.pk in equipped
+        and item.pk in visible
+        and (
+            item.game_object is None
+            or (item.game_object.location == wearer and item.game_object.pk not in unseen)
+        )
+    }
 
 
 def _resolve_menu_item(

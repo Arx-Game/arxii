@@ -20,11 +20,11 @@ from actions.definitions.room_target_helpers import (
     room_target,
 )
 from actions.prerequisites import Prerequisite
-from actions.target_menu_types import MenuTargetKind, MenuTargetRequest
+from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import (
     persona_answers_for,
-    resolve_menu_target,
     resolve_persona_pk_to_character,
+    resolve_worn_menu_items,
 )
 from actions.types import ActionContext, ActionResult, TargetType
 from core_management.permissions import is_staff_observer
@@ -105,14 +105,12 @@ def _character_look_worn_data(actor: ObjectDB, target: ObjectDB) -> dict[str, An
         persona = active_persona_for_sheet(sheet)
     except Persona.DoesNotExist:
         return {}
+    worn = visible_worn_items_for(target, observer=actor)
+    # Each row is one the item menu would resolve, checked for the whole list at once.
+    resolvable = resolve_worn_menu_items(actor, persona.pk, [row.item_instance.pk for row in worn])
     rows = []
-    for row in visible_worn_items_for(target, observer=actor):
-        request = MenuTargetRequest(
-            kind=MenuTargetKind.ITEMS,
-            target_id=row.item_instance.pk,
-            owner_persona_id=persona.pk,
-        )
-        if resolve_menu_target(actor, request) is not None:
+    for row in worn:
+        if row.item_instance.pk in resolvable:
             data = dict(VisibleWornItemSerializer(row).data)
             data["owner_persona_id"] = persona.pk
             rows.append(data)

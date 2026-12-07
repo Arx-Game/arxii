@@ -185,12 +185,14 @@ class CharacterState(BaseState):
         self,
         looker: "BaseState | object | None" = None,
         reveal: AppearanceReveal = NOTHING_REVEALED,
+        face: "FaceRead | None" = None,
     ) -> list[OddityLine]:
         """The visible body markings (#2985), each saying whether it was seen through.
 
         Visibility (coverage, hiding, disguise/overlay resolution) is entirely
         ``visible_markings_for``'s contract. A marking is ``revealed`` when it is a
-        hidden one ``reveal`` found (#5403).
+        hidden one ``reveal`` found (#5403). ``face`` is the face worn now, from a caller
+        that has read it.
         """
         from world.forms.services.markings import (  # noqa: PLC0415
             marking_detail_key,
@@ -198,7 +200,12 @@ class CharacterState(BaseState):
         )
 
         observer = looker.obj if looker is not None and hasattr(looker, "obj") else None
-        visible = visible_markings_for(self.obj, observer=observer, reveal=reveal)
+        visible = visible_markings_for(
+            self.obj,
+            observer=observer,
+            reveal=reveal,
+            markings=face.markings if face is not None else None,
+        )
         lines: list[OddityLine] = []
         for marking in visible:
             key = marking_detail_key(marking.pk)
@@ -300,14 +307,18 @@ class CharacterState(BaseState):
         # depletion pick instead of listing separately: deep hunger (severity
         # 3+, PLACEHOLDER) outranks any tiredness wording.
         looking_at_self = looker is not None and hasattr(looker, "obj") and looker.obj == self.obj
-        active = get_active_conditions(self.obj).exclude(
-            condition__magical_alteration__isnull=False
-        )
-        unseen = corruption_kept_from(
-            sheet,
-            reveal if reveal is not None else self._viewer_reveal(looker, sheet),
-            active=face.conditions if face is not None else None,
-        )
+        active = _without_mage_scars(list(get_active_conditions(self.obj)), face)
+        reveal = reveal if reveal is not None else self._viewer_reveal(looker, sheet)
+        if face is not None:
+            unseen = corruption_kept_from(
+                sheet,
+                reveal,
+                persona=face.persona,
+                active=face.conditions,
+                read_hidden=lambda: face.hidden_rows,
+            )
+        else:
+            unseen = corruption_kept_from(sheet, reveal)
         visible = sorted(
             (
                 c
@@ -443,7 +454,7 @@ class CharacterState(BaseState):
             status=self.get_display_status(looker=looker, reveal=reveal, face=face),
             allegiance=self.get_display_allegiance(looker=looker),
             wearing=self.get_display_worn(looker=looker),
-            markings=self.marking_lines(looker=looker, reveal=reveal),
+            markings=self.marking_lines(looker=looker, reveal=reveal, face=face),
         )
 
     def return_appearance(
@@ -595,6 +606,26 @@ def _bind_window_open_for(obj: "ObjectDB") -> bool:  # noqa: OBJECTDB_PARAM - th
         .first()
     )
     return opponent is not None and bind_window_open(opponent)
+
+
+def _without_mage_scars(
+    active: "list[ConditionInstance]", face: "FaceRead | None"
+) -> "list[ConditionInstance]":
+    """``active`` less the Mage Scars, whose lines sit under Oddities (#5403).
+
+    ``face`` has already read which of the character's conditions are scars; only a
+    condition it did not read is asked about here.
+    """
+    from world.magic.services.sight_reading import mage_scar_ids  # noqa: PLC0415
+
+    condition_ids = {instance.condition_id for instance in active}
+    scars: set[int] = set()
+    if face is not None:
+        scars = set(face.scar_templates)
+        condition_ids -= {instance.condition_id for instance in face.conditions}
+    if condition_ids:
+        scars |= set(mage_scar_ids(condition_ids))
+    return [instance for instance in active if instance.condition_id not in scars]
 
 
 def _is_ravenous_condition(instance: "ConditionInstance") -> bool:

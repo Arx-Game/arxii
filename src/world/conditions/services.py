@@ -575,18 +575,19 @@ def active_concealments(target: "ObjectDB") -> QuerySet[ConditionInstance]:  # n
     return _concealing(target.condition_instances.all())
 
 
-def concealed_from(actor_sheet: "CharacterSheet", target_ids: Iterable[int]) -> frozenset[int]:
+def concealed_from(
+    actor_sheet: "CharacterSheet | None", target_ids: Iterable[int]
+) -> frozenset[int]:
     """The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, in one query.
 
     The batched form of ``passes_concealment_check``: a target is unseen while it carries an
     active concealing condition (the ``active_concealments`` filter) that the observer has
-    not detected (#1225).
+    not detected (#1225). An observer with no sheet has detected nothing.
     """
-    return frozenset(
-        _concealing(ConditionInstance.objects.filter(target_id__in=list(target_ids)))
-        .exclude(detected_by=actor_sheet)
-        .values_list("target_id", flat=True)
-    )
+    concealing = _concealing(ConditionInstance.objects.filter(target_id__in=list(target_ids)))
+    if actor_sheet is not None:
+        concealing = concealing.exclude(detected_by=actor_sheet)
+    return frozenset(concealing.values_list("target_id", flat=True))
 
 
 def _resolve_source_vow_anchor(
