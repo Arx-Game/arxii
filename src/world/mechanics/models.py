@@ -18,6 +18,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from core.testing import register_test_cache_flusher
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 
 if TYPE_CHECKING:
@@ -950,6 +951,11 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         if self._touches_target_caches():
             type(self).clear_trait_cache()
         return super().delete(*args, **kwargs)
+
+
+# The maps live on the class, so a test's rollback never empties them: without this, a target
+# one test made stays in the maps for every later test in the same process.
+register_test_cache_flusher(ModifierTarget.clear_trait_cache)
 
 
 class ModifierSource(SharedMemoryModel):
