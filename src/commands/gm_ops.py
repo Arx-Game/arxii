@@ -56,7 +56,6 @@ from typing import TYPE_CHECKING, Any
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
-from commands.utils.gm_resolution import resolve_character_sheet_in_room
 
 if TYPE_CHECKING:
     from actions.base import Action
@@ -238,14 +237,18 @@ class CmdGMDashboard(ArxCommand):
         Only a caller who passes ``action``'s own gate finds a masked character by real
         name; anyone else gets what a name nobody has gets (#5403).
         """
-        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
+        from world.scenes.real_person import sheet_in_room_for_gm_tool  # noqa: PLC0415
 
         room = self.caller.location
         if room is None:
             msg = "You are not in a room."
             raise CommandError(msg)
-        with gm_tool_lookup(authorized=action.check_availability(self.caller).available):
-            sheet = resolve_character_sheet_in_room(self.caller, name, room=room)
+        sheet = sheet_in_room_for_gm_tool(
+            self.caller,
+            name,
+            room=room,
+            gate_passed=action.check_availability(self.caller).available,
+        )
         return sheet.character
 
     def _handle_check(self, rest: str) -> None:
@@ -487,14 +490,18 @@ class CmdGMDashboard(ArxCommand):
         every other subverb here uses.
         """
         from actions.definitions.gm_adjudication import SummonPlayerAction  # noqa: PLC0415
-        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
+        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
 
         name = rest.strip()
         if not name:
             raise CommandError(_USAGE_SUMMON)
         action = SummonPlayerAction()
-        with gm_tool_lookup(authorized=action.check_availability(self.caller).available):
-            target = self.caller.search(name, global_search=True)
+        target = find_for_gm_tool(
+            self.caller,
+            name,
+            gate_passed=action.check_availability(self.caller).available,
+            global_search=True,
+        )
         if not target:
             return
 

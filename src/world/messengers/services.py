@@ -42,13 +42,11 @@ from world.scenes.block_services import (
     coded_block_active,
     persona_player,
 )
-from world.scenes.constants import PersonaType
+from world.scenes.known_faces import contact_faces, contact_faces_named
 from world.scenes.models import Persona
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-
-_ADDRESSABLE_TYPES = (PersonaType.PRIMARY, PersonaType.ESTABLISHED)
 
 NO_METHOD = "No messenger can carry a missive for you."
 METHOD_NOT_YOURS = "You cannot send by that means."
@@ -94,19 +92,19 @@ def default_method_for(sheet: CharacterSheet) -> TransmissionMethod:
 
 
 def addressable_personas() -> QuerySet[Persona]:
-    """Every face a missive can be addressed to: primary or established, never a system one.
+    """Every face a missive can be addressed to now: ``known_faces.contact_faces``.
 
     The one rule for addressing by name, by id, and the compose "To" picker.
     """
-    return Persona.objects.filter(persona_type__in=_ADDRESSABLE_TYPES, is_system=False)
+    return contact_faces()
 
 
 def find_addressable_persona(name: str) -> Persona:
-    """The one primary or established persona going by ``name`` (any case).
+    """The one contactable persona going by ``name`` (any case).
 
     The refusal wording never depends on who owns the persona.
     """
-    matches = list(addressable_personas().filter(name__iexact=name.strip())[:2])
+    matches = contact_faces_named(name)
     if not matches:
         raise MissiveError(NO_SUCH_PERSONA)
     if len(matches) > 1:

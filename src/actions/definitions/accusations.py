@@ -44,7 +44,7 @@ class MintAccusationAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
         from world.secrets.constants import SecretLevel  # noqa: PLC0415
         from world.secrets.services import (  # noqa: PLC0415
@@ -61,11 +61,7 @@ class MintAccusationAction(Action):
         if framer_sheet is None:
             return _ActionResult(success=False, message="You have no character identity.")
 
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return _ActionResult(success=False, message="No such target.")
         target_sheet = target_persona.character_sheet
@@ -199,18 +195,14 @@ class SmearAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.secrets.gossip import GossipError, plant_smear  # noqa: PLC0415
         from world.secrets.services import SecretError  # noqa: PLC0415
 
         content = (kwargs.get("content") or "").strip()
         if not content:
             return _ActionResult(success=False, message="Smear them with what? (say the claim)")
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return _ActionResult(success=False, message="No such target.")
         room = actor.location

@@ -473,7 +473,8 @@ class EntranceAction(_SocialTemplateAction):
         from world.combat.constants import OpponentStatus, ParticipantStatus  # noqa: PLC0415
         from world.combat.models import CombatOpponent, CombatParticipant  # noqa: PLC0415
         from world.magic.models import Technique  # noqa: PLC0415
-        from world.scenes.models import Persona, Scene  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
+        from world.scenes.models import Scene  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
         scene = Scene.objects.filter(location_id=actor.db_location_id, is_active=True).first()
@@ -506,9 +507,8 @@ class EntranceAction(_SocialTemplateAction):
 
         target: Persona | None = None
         if target_persona_id is not None:
-            try:
-                target = Persona.objects.get(pk=target_persona_id)
-            except Persona.DoesNotExist:
+            target = known_persona(target_persona_id)
+            if target is None:
                 return _ActionResult(success=False, message="Target persona not found.")
 
         battle_context = self._resolve_battle_context(actor_sheet, scene)

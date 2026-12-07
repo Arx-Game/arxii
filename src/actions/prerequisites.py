@@ -883,7 +883,7 @@ class LeverageHeldPrerequisite(Prerequisite):
         target: ObjectDB | None = None,
         context: dict | None = None,
     ) -> tuple[bool, str]:
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.secrets.services import has_leverage  # noqa: PLC0415
 
         kwargs = (context or {}).get("kwargs", {})
@@ -891,9 +891,7 @@ class LeverageHeldPrerequisite(Prerequisite):
         actor_sheet = resolve_actor_sheet(actor)
         if actor_sheet is None or target_persona_id is None:
             return False, "Coerce whom?"
-        target_persona = (
-            Persona.objects.filter(pk=target_persona_id).select_related("character_sheet").first()
-        )
+        target_persona = known_persona(target_persona_id)
         if target_persona is None:
             return False, "No such target."
         if has_leverage(holder_sheet=actor_sheet, subject_persona=target_persona):
@@ -926,16 +924,14 @@ class SocialConsentPrerequisite(Prerequisite):
             social_action_closed_to_sender,
             untagged_action_refusal,
         )
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         target_persona_id = (context or {}).get("kwargs", {}).get("target_persona_id")
         actor_sheet = resolve_actor_sheet(actor)
         if target_persona_id is None or actor_sheet is None:
             return True, ""
-        target_persona = (
-            Persona.objects.filter(pk=target_persona_id).select_related("character_sheet").first()
-        )
+        target_persona = known_persona(target_persona_id)
         if target_persona is None:
             return True, ""
         initiator_persona = active_persona_for_sheet(actor_sheet)

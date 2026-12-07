@@ -179,7 +179,7 @@ def resolve_character_sheet_in_room(
 
     The name is matched as ``caller`` knows it (``matches_typed_name``, #5403): the face
     worn now, and a real name only where the caller may know who is under that face. A GM
-    tool wraps this in ``gm_tool_lookup`` with the answer of its own gate.
+    tool calls it through ``real_person.sheet_in_room_for_gm_tool`` instead.
 
     Args:
         caller: The one typing the name.

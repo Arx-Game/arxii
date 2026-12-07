@@ -7,7 +7,6 @@ from typing import Any, ClassVar
 from django.core.exceptions import ObjectDoesNotExist
 from evennia import Command
 from evennia.accounts.models import AccountDB
-from evennia.utils import search
 
 from actions.definitions.communication import (
     OOC_USAGE,
@@ -25,6 +24,7 @@ from commands.frontend import FrontendMetadataMixin
 from commands.frontend_types import UsageEntry
 from commands.utils.argsplit import split_bracketed_prefix
 from world.scenes.place_models import Place
+from world.scenes.real_person import objects_for_page
 
 _CMD_ALL_LOCK = "cmd:all()"
 _SWITCH_PROMPT = "prompt"
@@ -239,7 +239,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base]
 
     def _resolve_target(self, charname: str) -> Any | None:
         """Resolve *charname* to a rostered character, messaging the caller on any miss."""
-        characters = search.object_search(charname, exact=True)
+        characters = objects_for_page(charname)
         if not characters:
             self.caller.msg(f"Could not find character '{charname}'.")
             return None

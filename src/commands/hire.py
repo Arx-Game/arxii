@@ -19,7 +19,7 @@ from commands.command import ArxCommand
 from commands.exceptions import CommandError
 from world.npc_services.models import NPCRole, OfferSummons
 from world.npc_services.services import serialize_npc_session_state
-from world.scenes.name_search import personas_named
+from world.scenes.known_faces import contact_faces_named
 
 
 class CmdHire(ArxCommand):
@@ -111,7 +111,7 @@ class CmdHire(ArxCommand):
         Someone standing here is their active persona; otherwise the name is a
         persona's own (#3657 tranche 14: this had asked ``caller.search``, which
         only ever returns game objects, for a ``Persona``, so no name was ever
-        found), reached as ``personas_named`` allows (#5403). Several personas of
+        found) among the faces that can be contacted (#5403). Several personas of
         one name are named back, never guessed at.
         """
         if not name:
@@ -121,7 +121,7 @@ class CmdHire(ArxCommand):
             from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
             return active_persona_for_sheet(found[0].character_sheet).pk
-        personas = personas_named(self.caller, name)
+        personas = contact_faces_named(name)
         if len(personas) > 1:
             msg = f"More than one persona is called '{name}'."
             raise CommandError(msg)

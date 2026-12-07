@@ -163,6 +163,7 @@ class CmdNetwork(ArxCommand):
         """
         from world.assets.constants import AssetStatus  # noqa: PLC0415
         from world.assets.models import NPCAsset  # noqa: PLC0415
+        from world.scenes.known_faces import filter_by_face_name  # noqa: PLC0415
         from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
         if not name:
@@ -183,7 +184,7 @@ class CmdNetwork(ArxCommand):
         )
         if name.isdigit():
             return reachable.filter(pk=int(name)).first()
-        return reachable.filter(asset_persona__name__iexact=name).first()
+        return filter_by_face_name(reachable, "asset_persona", name).first()
 
     def _active_persona(self) -> Persona | None:
         from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415

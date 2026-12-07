@@ -315,12 +315,9 @@ def _scene_adaptive_target(kwargs: dict[str, Any]) -> Any:
     target_persona_id = kwargs.get("target_persona_id")
     if target_persona_id is None:
         return None
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
-    try:
-        return Persona.objects.get(pk=target_persona_id)
-    except Persona.DoesNotExist:
-        return None
+    return known_persona(target_persona_id)
 
 
 def _refuse_during_anti_spam_cooldown(sheet: CharacterSheet | None) -> None:

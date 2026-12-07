@@ -483,10 +483,14 @@ class CmdEvent(ArxCommand):
         value = kwargs[token]
         target_type = _INVITE_TARGET_TOKENS[token]
         model = {"persona": Persona, "organization": Organization, "society": Society}[target_type]
-        if model is Persona and not value.isdigit():
-            from world.scenes.name_search import invitable_persona_named  # noqa: PLC0415
+        if model is Persona:
+            from world.scenes.known_faces import contact_face, contact_faces_named  # noqa: PLC0415
 
-            persona = invitable_persona_named(value)
+            persona = (
+                contact_face(value)
+                if value.isdigit()
+                else next(iter(contact_faces_named(value)), None)
+            )
             if persona is None:
                 msg = f"No {token} '{value}' found."
                 raise CommandError(msg)
@@ -507,9 +511,13 @@ class CmdEvent(ArxCommand):
 
     def _resolve_persona_id(self, value: str, *, label: str) -> int:
         """Resolve a persona by name (iexact) or pk to its id (for ``by=``)."""
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import faces_named, known_persona  # noqa: PLC0415
 
-        return self._resolve_target_id(Persona, value, label=label)
+        persona = known_persona(value) if value.isdigit() else next(iter(faces_named(value)), None)
+        if persona is None:
+            msg = f"No {label} '{value}' found."
+            raise CommandError(msg)
+        return persona.pk
 
     # -- parsing helpers -----------------------------------------------------
 

@@ -12,56 +12,35 @@ from evennia.objects.models import ObjectDB
 from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.kwarg_parsing import id_kwarg
 from actions.target_menu_types import MenuTargetKind, MenuTargetRequest, ResolvedMenuTarget
-from core_management.permissions import is_staff_observer
 from flows.object_states.base_state import project_display_name
 from flows.service_functions.serializers.room_state import exit_hidden_from_viewer
 from world.conditions.services import can_perceive, concealed_from, passes_concealment_check
 from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
-from world.scenes.models import Persona
+from world.scenes.known_faces import known_persona
+from world.scenes.name_search import face_reaches
 from world.scenes.place_services import active_places
-from world.scenes.services import active_persona_for_sheet, same_face_for
+from world.scenes.real_person import character_behind
+from world.scenes.services import active_persona_for_sheet
 
 
 def resolve_persona_pk_to_character(persona_id: object) -> ObjectDB | None:
     """Return the character behind the ``Persona`` with pk ``persona_id``, or ``None``."""
-    from world.scenes.models import Persona  # noqa: PLC0415
-
-    if persona_id is None:
-        return None
-    try:
-        persona = Persona.objects.get(pk=persona_id)
-    except (Persona.DoesNotExist, TypeError, ValueError):
-        return None
-    return persona.character_sheet.character
+    persona = known_persona(persona_id)
+    return None if persona is None else character_behind(persona)
 
 
 def persona_answers_for(actor: ObjectDB, persona_id: object) -> bool:
     """Whether an action aimed at this persona may reach the character behind it (#5403).
 
-    Only the face being worn is answered, so a click on an old pose never connects one face
-    to another. The character, staff, and a viewer whose ``PersonaDiscovery`` already links
-    the two faces are answered for any of them. An id that names no persona answers True:
-    there is no one behind it to give away.
+    The rule is ``world.scenes.name_search.face_reaches``. An id that names no persona answers
+    True: there is no one behind it to give away.
 
-    This is the one rule a look, the persona menu and ``Action.check_availability`` (for every
+    This is the one gate a look, the persona menu and ``Action.check_availability`` (for every
     action that takes a persona id) share.
     """
-    pk = id_kwarg(persona_id)
-    if pk is None:
-        return True
-    try:
-        persona = Persona.objects.get(pk=pk)
-    except Persona.DoesNotExist:
-        return True
-    sheet = persona.character_sheet
-    if sheet.pk == actor.pk or is_staff_observer(actor):
-        return True
-    try:
-        worn = active_persona_for_sheet(sheet)
-    except Persona.DoesNotExist:
-        return False
-    return same_face_for(actor.character_sheet, persona, worn)
+    persona = known_persona(id_kwarg(persona_id))
+    return persona is None or face_reaches(actor, persona)
 
 
 def persona_not_worn_refusal(
@@ -148,9 +127,8 @@ def resolve_worn_menu_items(
     """
     if not item_ids:
         return {}
-    try:
-        persona = Persona.objects.get(pk=owner_persona_id)
-    except Persona.DoesNotExist:
+    persona = known_persona(owner_persona_id)
+    if persona is None:
         return {}
     sheet = persona.character_sheet
     if active_persona_for_sheet(sheet) != persona:

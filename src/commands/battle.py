@@ -52,7 +52,6 @@ from commands.exceptions import CommandError
 from commands.parsing import parse_kv_and_flags
 from commands.utils.gm_resolution import (
     resolve_account_or_none,
-    resolve_character_sheet_in_room,
     resolve_model_by_pk_or_name,
 )
 
@@ -1107,7 +1106,7 @@ class CmdBattle(ArxCommand):
     def _enlist_participant(self, rest: list[str]) -> None:
         """``battle enlist <character> = <side>[, <front>]`` (#2010)."""
         from actions.definitions.battles import EnlistBattleParticipantAction  # noqa: PLC0415
-        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
+        from world.scenes.real_person import sheet_in_room_for_gm_tool  # noqa: PLC0415
 
         usage = "Usage: battle enlist <character> = <side>[, <front>]"
         text = " ".join(rest).strip()
@@ -1129,10 +1128,9 @@ class CmdBattle(ArxCommand):
             raise CommandError(msg)
         # The staging battle above is the caller's own, so their GM gate decides (#5403).
         authorized = EnlistBattleParticipantAction().check_availability(self.caller).available
-        with gm_tool_lookup(authorized=authorized):
-            character_sheet = resolve_character_sheet_in_room(
-                self.caller, character_name, room=room
-            )
+        character_sheet = sheet_in_room_for_gm_tool(
+            self.caller, character_name, room=room, gate_passed=authorized
+        )
 
         side = self._resolve_side(battle, side_name)
 

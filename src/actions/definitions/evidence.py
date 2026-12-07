@@ -159,7 +159,7 @@ class StartFrameJobAction(Action):
         from world.justice.evidence import EvidenceError  # noqa: PLC0415
         from world.justice.frame_jobs import start_frame_job  # noqa: PLC0415
         from world.justice.models import CrimeKind  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         content = (kwargs.get("content") or "").strip()
         if not content:
@@ -167,11 +167,7 @@ class StartFrameJobAction(Action):
         evidence = _resolve_evidence(kwargs.get("evidence_id"))
         if evidence is None:
             return ActionResult(success=False, message=_NO_EVIDENCE_MSG)
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return ActionResult(success=False, message="No such target.")
         crime_kind = CrimeKind.objects.filter(

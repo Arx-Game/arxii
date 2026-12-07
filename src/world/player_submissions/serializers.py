@@ -174,25 +174,15 @@ def _persona_named(name: str) -> Persona:
         raise serializers.ValidationError(
             {"reported_persona_name": "Please name the player you are reporting."}
         )
-    # Case-insensitive exact match.
-    reported = (
-        Persona.objects.select_related(
-            "character_sheet__character", "character_sheet__roster_entry"
-        )
-        .filter(name__iexact=name)
-        .first()
-    )
+    from world.scenes.known_faces import faces_named  # noqa: PLC0415
+    from world.scenes.real_person import sheets_by_real_name  # noqa: PLC0415
+
+    # Case-insensitive exact match: the face named, else the character of that real name.
+    reported = next(iter(faces_named(name)), None)
     if reported is None:
-        # Fall back to character name.
-        from evennia.objects.models import ObjectDB  # noqa: PLC0415
-
-        char = ObjectDB.objects.filter(db_key__iexact=name).first()
-        if char is not None:
-            from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
-            sheet = CharacterSheet.objects.filter(character=char).first()
-            if sheet is not None:
-                reported = sheet.primary_persona
+        sheet = sheets_by_real_name(name).first()
+        if sheet is not None:
+            reported = sheet.primary_persona
     if reported is None:
         raise serializers.ValidationError(
             {"reported_persona_name": f"No persona or character named '{name}' found."}

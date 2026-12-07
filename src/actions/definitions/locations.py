@@ -578,12 +578,12 @@ class AssignRoomTenantAction(_RoomBuilderAction):
     ) -> ActionResult:
         from world.locations.constants import LocationRole  # noqa: PLC0415
         from world.locations.services import RoomEditError, assign_room_tenant  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         room = _resolve_room(actor, kwargs)
         if room is None:
             return ActionResult(success=False, message=_no_room_message(kwargs))
-        tenant = Persona.objects.filter(pk=kwargs.get("tenant_persona_id")).first()
+        tenant = known_persona(kwargs.get("tenant_persona_id"))
         if tenant is None:
             return ActionResult(success=False, message="No such persona.")
         kind = str(kwargs.get("kind") or LocationRole.TENANT).lower()

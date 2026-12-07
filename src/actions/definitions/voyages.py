@@ -256,7 +256,7 @@ class InviteToVoyageAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import contact_face  # noqa: PLC0415
         from world.travel.services import invite_to_voyage  # noqa: PLC0415
 
         target_persona_id = kwargs.get("target_persona_id")
@@ -271,7 +271,7 @@ class InviteToVoyageAction(Action):
         if voyage is None:
             return ActionResult(success=False, message=_NOT_ON_VOYAGE)
 
-        invitee = Persona.objects.filter(pk=target_persona_id).first()
+        invitee = contact_face(target_persona_id)
         if invitee is None:
             return ActionResult(success=False, message="That person doesn't exist.")
 

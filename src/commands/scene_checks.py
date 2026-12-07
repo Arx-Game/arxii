@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 
 from commands.command import ArxCommand
 from commands.exceptions import CommandError
-from commands.utils.gm_resolution import resolve_character_sheet_in_room
 from commands.utils.invocation import invocation_choice_for, split_invocation
 from world.scenes.action_constants import DifficultyChoice
 
@@ -189,7 +188,7 @@ class CmdCallCheck(ArxCommand):
 
     def _call(self, raw: str) -> None:
         from actions.definitions.scene_checks import CallForCheckAction  # noqa: PLC0415
-        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
+        from world.scenes.real_person import sheet_in_room_for_gm_tool  # noqa: PLC0415
 
         raw = raw.strip()
         if "=" not in raw:
@@ -214,8 +213,9 @@ class CmdCallCheck(ArxCommand):
             target_name = raw_name.strip()
             if not target_name:
                 continue
-            with gm_tool_lookup(authorized=authorized):
-                sheet = resolve_character_sheet_in_room(self.caller, target_name, room=room)
+            sheet = sheet_in_room_for_gm_tool(
+                self.caller, target_name, room=room, gate_passed=authorized
+            )
             targets.append(sheet.character)
 
         result = CallForCheckAction().run(

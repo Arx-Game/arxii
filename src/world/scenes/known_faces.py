@@ -1,0 +1,136 @@
+"""A face I know: a name or a persona id (#5403, ADR-5403-C).
+
+One of the three services that find another person. The other two are ``name_search`` (someone
+I can see) and ``real_person`` (who is behind a face). This one answers with exactly the
+persona named. It never swaps it for the face worn now and never reduces it to the character.
+
+Two kinds of caller:
+
+- A record about a person (an accusation, a keepsake, a dedication, an honour) may name any
+  face: ``known_persona`` and ``faces_named``. The game keeps no list of the faces a character
+  has met, so a name is not checked against one.
+- Contact addressed to a person (a letter, vault access, an invitation, a hire) reaches a
+  primary or established face, and any other face only while it is worn: ``contact_faces``. A
+  temporary mask that has been taken off cannot be contacted.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from django.db.models import F, Q
+
+from world.scenes.constants import PersonaType
+from world.scenes.models import Persona
+from world.scenes.name_search import finds_by_real_name, worn_persona_of_sheet
+from world.scenes.persona_display import identity_revealed_to_viewer
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+    from django.db.models import QuerySet
+    from evennia.objects.models import ObjectDB
+
+
+_LASTING_TYPES = (PersonaType.PRIMARY, PersonaType.ESTABLISHED)
+
+
+def _pk_of(value: object) -> object:
+    """Typed digits as an int, so the identity map can answer without a query."""
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value)
+    return value
+
+
+def known_persona(persona_id: object) -> Persona | None:
+    """Exactly the persona with this id, or None for no id or an id nobody has."""
+    if persona_id is None or persona_id == "":
+        return None
+    try:
+        return Persona.objects.get(pk=_pk_of(persona_id))
+    except (Persona.DoesNotExist, TypeError, ValueError):
+        return None
+
+
+def _best_first(personas: Iterable[Persona]) -> list[Persona]:
+    """Several faces of one name: one worn now first, then primary, established, the rest."""
+
+    def rank(persona: Persona) -> tuple[bool, int, int]:
+        worn = worn_persona_of_sheet(persona.character_sheet)
+        lasting = (
+            _LASTING_TYPES.index(persona.persona_type)
+            if persona.persona_type in _LASTING_TYPES
+            else len(_LASTING_TYPES)
+        )
+        return (worn is None or worn.pk != persona.pk, lasting, persona.pk)
+
+    return sorted(personas, key=rank)
+
+
+def faces_named(typed: str) -> list[Persona]:
+    """Every face called ``typed`` (any case), worn or not, for a record about a person."""
+    wanted = typed.strip()
+    if not wanted:
+        return []
+    return _best_first(
+        Persona.objects.filter(name__iexact=wanted).select_related("character_sheet")
+    )
+
+
+def contact_faces() -> QuerySet[Persona]:
+    """Every face that can be contacted now: primary, established, or worn; never a system one."""
+    return Persona.objects.filter(
+        Q(persona_type__in=_LASTING_TYPES) | Q(character_sheet__active_persona=F("pk")),
+        is_system=False,
+    )
+
+
+def contact_face(persona_id: object) -> Persona | None:
+    """The face with this id if it can be contacted now, else None."""
+    persona = known_persona(persona_id)
+    if persona is None or not contact_faces().filter(pk=persona.pk).exists():
+        return None
+    return persona
+
+
+def contact_faces_named(typed: str) -> list[Persona]:
+    """The faces called ``typed`` (any case) that can be contacted now."""
+    wanted = typed.strip()
+    if not wanted:
+        return []
+    return _best_first(
+        contact_faces().filter(name__iexact=wanted).select_related("character_sheet")
+    )
+
+
+def matches_face_name(viewer: ObjectDB, face: Persona, typed: str) -> bool:
+    """Whether ``typed`` names ``face``, a face a row was made against, worn now or not.
+
+    The face's own name always matches. The character's real name matches only where the
+    viewer may know who is behind that face.
+    """
+    wanted = typed.strip().lower()
+    if not wanted:
+        return False
+    if face.name.lower() == wanted:
+        return True
+    knows = finds_by_real_name(viewer) or identity_revealed_to_viewer(
+        face, viewer_sheet=viewer.character_sheet
+    )
+    return knows and face.character_sheet.character.key.lower() == wanted
+
+
+def rows_with_face_named(
+    rows: Iterable[Any], typed: str, *, face: Callable[[Any], Persona | None]
+) -> list[Any]:
+    """The ``rows`` whose face is called ``typed`` (any case). ``face`` reads a row's face."""
+    wanted = typed.strip().lower()
+    return [row for row in rows if (persona := face(row)) and persona.name.lower() == wanted]
+
+
+def filter_by_face_name(queryset: QuerySet, face_field: str, typed: str) -> QuerySet:
+    """The rows of ``queryset`` whose ``face_field`` persona is called ``typed`` (any case).
+
+    For a command that names a face on rows it already holds (a block, a mute, an asset).
+    """
+    return queryset.filter(**{f"{face_field}__name__iexact": typed})

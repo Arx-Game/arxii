@@ -250,13 +250,14 @@ class CmdGMTable(ArxCommand):
         return left, right
 
     def _resolve_persona(self, value: str) -> Persona:
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import faces_named, known_persona  # noqa: PLC0415
 
+        # Any face: ``join_table`` is what refuses a temporary one.
         token = value.strip().removeprefix("#")
         if token.isdigit():
-            persona = Persona.objects.filter(pk=int(token)).first()
+            persona = known_persona(token)
         else:
-            persona = Persona.objects.filter(name__iexact=value.strip()).first()
+            persona = next(iter(faces_named(value)), None)
         if persona is None:
             msg = f"No persona '{value.strip()}'."
             raise CommandError(msg)

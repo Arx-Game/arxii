@@ -155,7 +155,7 @@ class IssueOrgTaskAction(Action):
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
         from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.societies.houses.models import Domain, DomainCrisis  # noqa: PLC0415
         from world.societies.houses.services import is_org_leader  # noqa: PLC0415
         from world.societies.models import Organization  # noqa: PLC0415
@@ -183,7 +183,7 @@ class IssueOrgTaskAction(Action):
                 target_room=RoomProfile.objects.filter(pk=kwargs.get("target_room_id")).first(),
                 target_org=Organization.objects.filter(pk=kwargs.get("target_org_id")).first(),
                 target_domain=Domain.objects.filter(pk=kwargs.get("target_domain_id")).first(),
-                target_persona=Persona.objects.filter(pk=kwargs.get("target_persona_id")).first(),
+                target_persona=known_persona(kwargs.get("target_persona_id")),
                 target_crisis=DomainCrisis.objects.filter(
                     pk=kwargs.get("target_crisis_id")
                 ).first(),

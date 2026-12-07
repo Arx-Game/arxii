@@ -230,7 +230,7 @@ class CmdFrame(ArxCommand):
 
     def _start_frame(self, raw: str) -> None:
         from actions.definitions.evidence import StartFrameJobAction  # noqa: PLC0415
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+        from world.scenes.known_faces import faces_named  # noqa: PLC0415
 
         name, sep, rest = raw.partition("=")
         crime_slug, csep, claim = rest.partition(":")
@@ -242,15 +242,16 @@ class CmdFrame(ArxCommand):
         if not held:
             self.msg("You hold no gathered evidence to doctor.")
             return
-        # Global search — a patsy needn't be standing in your workshop.
-        target = self.caller.search(name, global_search=True)
-        if target is None:
-            return  # search() already messaged the caller
-        sheet = target.character_sheet
-        if sheet is None:
-            no_identity = f"{target} has no character identity."
-            raise CommandError(no_identity)
-        persona = active_persona_for_sheet(sheet)
+        # A patsy needn't be standing in your workshop, or wearing the face you frame: the
+        # claim is made against exactly the face named (#5403).
+        faces = faces_named(name)
+        if not faces:
+            msg = f"Could not find '{name}'."
+            raise CommandError(msg)
+        if len(faces) > 1:
+            msg = f"More than one persona is called '{name}'."
+            raise CommandError(msg)
+        persona = faces[0]
         # One held evidence = the obvious pick; several = the most recent gather.
         result = StartFrameJobAction().run(
             self.caller,

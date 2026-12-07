@@ -60,10 +60,11 @@ def _own_block(command: ArxCommand, name: str) -> Block | None:
 
     A block made against a mask is lifted by the mask's name after the mask comes off.
     """
+    from world.scenes.known_faces import filter_by_face_name  # noqa: PLC0415
     from world.scenes.models import Block  # noqa: PLC0415
 
     own = Block.objects.filter(owner__account=command.account)
-    block = own.filter(blocked_persona__name__iexact=name).first()
+    block = filter_by_face_name(own, "blocked_persona", name).first()
     if block is not None:
         return block
     _, face = _target_persona(command, name)
@@ -253,7 +254,11 @@ class CmdUnmute(ArxCommand):
             name = self.require_args("Usage: +unmute <character>")
             owner, _ = PlayerData.objects.get_or_create(account=self.account)
             # A mute made against a mask is lifted by its name after the mask comes off.
-            row = Mute.objects.filter(owner=owner, muted_persona__name__iexact=name).first()
+            from world.scenes.known_faces import filter_by_face_name  # noqa: PLC0415
+
+            row = filter_by_face_name(
+                Mute.objects.filter(owner=owner), "muted_persona", name
+            ).first()
             target_persona = row.muted_persona if row else _target_persona(self, name)[1]
             unmute(owner=owner, muted_persona=target_persona)
             self.msg(f"Unmuted {name}.")

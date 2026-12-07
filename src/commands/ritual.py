@@ -346,15 +346,15 @@ class CmdRitual(ArxCommand):
         from world.magic.services.anima_ritual_endorsement import (  # noqa: PLC0415
             pending_endorsements_for,
         )
+        from world.scenes.known_faces import rows_with_face_named  # noqa: PLC0415
 
         sheet = self.caller.character_sheet
         waiting = (
-            [
-                row
-                for row in pending_endorsements_for(sheet)
-                if row.performer_persona is not None
-                and row.performer_persona.name.lower() == performer_name.lower()
-            ]
+            rows_with_face_named(
+                pending_endorsements_for(sheet),
+                performer_name,
+                face=lambda row: row.performer_persona,
+            )
             if sheet is not None and performer_name
             else []
         )
@@ -939,9 +939,9 @@ class CmdRitual(ArxCommand):
         refused with a disambiguation message rather than silently picking the
         first - a paid, irreversible rite is the wrong place to guess.
         """
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import faces_named  # noqa: PLC0415
 
-        matches = list(Persona.objects.filter(name__iexact=honoree_name))
+        matches = faces_named(honoree_name)
         if not matches:
             msg = f"No one named '{honoree_name}' is known to have any deeds."
             raise CommandError(msg)

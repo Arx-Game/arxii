@@ -194,7 +194,7 @@ class AppointDomainOfficeAction(Action):
     target_type: TargetType = TargetType.SELF
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.societies.houses.constants import DOMAIN_STEWARD_OFFICE  # noqa: PLC0415
         from world.societies.houses.services import is_org_leader  # noqa: PLC0415
         from world.societies.office_services import appoint_office  # noqa: PLC0415
@@ -209,7 +209,7 @@ class AppointDomainOfficeAction(Action):
         org = domain.owner_org
         if not is_org_leader(persona, org):
             return ActionResult(success=False, message=_MSG_NOT_LEADER)
-        holder = Persona.objects.filter(pk=kwargs.get("holder_persona_id")).first()
+        holder = known_persona(kwargs.get("holder_persona_id"))
         if holder is None:
             return ActionResult(success=False, message=_MSG_NO_HOLDER)
         feeds_check = None

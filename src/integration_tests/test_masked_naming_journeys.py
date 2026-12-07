@@ -20,6 +20,9 @@ from world.events.services import create_event
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.items.models import Keepsake
+from world.justice.constants import EvidenceState
+from world.justice.factories import CrimeEvidenceFactory
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -32,6 +35,9 @@ from world.magic.factories import (
     wire_soul_tether_content,
 )
 from world.magic.models.soul_tether import PendingStageAdvanceOffer
+from world.messengers.factories import TransmissionMethodFactory
+from world.messengers.models import Missive
+from world.messengers.services import NO_SUCH_PERSONA
 from world.npc_services.factories import NPCRoleFactory
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
@@ -40,6 +46,7 @@ from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatur
 from world.room_features.models import VaultDetails
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.services import active_persona_for_sheet, create_mask
+from world.scenes.speaker_queue_models import SpeakerQueueEntry
 
 
 class _StagCase(_LookCase):
@@ -243,15 +250,37 @@ class TypedRealNameJourneyTests(_StagCase):
         self.telnet(self.rook, "whisper Wren=yes")
         self.assertEqual(self.scene.interactions.order_by("pk").last().persona, self.stag)
 
-    def test_hire_and_keepsake_do_not_find_the_real_name(self) -> None:
+    def test_a_real_name_reaches_the_primary_face_and_never_the_mask(self) -> None:
         NPCRoleFactory(name="Broker")
-        self.assertEqual(self.told("hire Broker as Rook"), "Could not find persona 'Rook'.")
-        _give(self.wren, "Locket")
-        self.assertEqual(
-            self.told("keepsake Locket = person Rook ; words"),
-            "You have no 'Rook' to keep it for.",
-        )
-        self.assertIn("Stag", self.told("keepsake Locket = person Stag ; words"))
+        hired = self.told("hire Broker as Rook")
+        self.assertIn("You begin speaking with Rook.", hired)
+        self.assertNotIn("Stag", hired)
+        own = self.rook_sheet.primary_persona
+        for item, name, face in (("Locket", "Rook", own), ("Ribbon", "Stag", self.stag)):
+            _give(self.wren, item)
+            self.told(f"keepsake {item} = person {name} ; words")
+            self.assertEqual(Keepsake.objects.latest("pk").subject_persona, face, name)
+
+    def test_a_letter_reaches_the_mask_while_it_is_worn(self) -> None:
+        TransmissionMethodFactory(name="Courier", ic_delay_minutes=0)
+        for name, face in (("Stag", self.stag), ("Rook", self.rook_sheet.primary_persona)):
+            told = self.told(f"missive/send {name}=Who are you?")
+            self.assertIn(f"Your missive to {name} is on its way.", told)
+            self.assertEqual(Missive.objects.latest("pk").recipient_persona, face, name)
+
+    def test_a_frame_job_is_aimed_at_the_face_that_was_named(self) -> None:
+        item = ItemInstanceFactory(holder_character_sheet=self.wren.sheet_data)
+        CrimeEvidenceFactory(state=EvidenceState.GATHERED, item_instance=item)
+        for name in ("Rook", "Stag"):
+            told = self.told(f"frame {name} = no-such-crime : a lie")
+            self.assertEqual(told, "There's no such crime to pin on them.", name)
+
+    def test_the_speaker_line_is_cleared_of_the_mask(self) -> None:
+        """Regression for #5403. The Stag joined the line, and the Stag is who is skipped."""
+        self.telnet(self.wren, "line open")
+        self.telnet(self.rook, "line join")
+        self.assertNamesOnlyTheMask(self.told("line skip Stag"), "line skip")
+        self.assertFalse(SpeakerQueueEntry.objects.filter(persona=self.stag).exists())
 
     def test_a_gm_command_answers_a_non_gm_as_for_nobody(self) -> None:
         SceneParticipationFactory(scene=self.scene, account=self.wren.db_account, is_owner=True)
@@ -287,14 +316,14 @@ class OldMaskNameJourneyTests(_StagCase):
         self.profile = RoomProfile.objects.get_or_create(objectdb=self.room)[0]
         LocationOwnershipFactory(on_room=True, room_profile=self.profile, holder_persona=self.owner)
 
-    def test_hire_and_keepsake_do_not_find_it(self) -> None:
+    def test_no_contact_reaches_it_and_a_record_still_names_it(self) -> None:
         NPCRoleFactory(name="Broker")
         self.assertEqual(self.told("hire Broker as Stag"), "Could not find persona 'Stag'.")
+        TransmissionMethodFactory(name="Courier", ic_delay_minutes=0)
+        self.assertEqual(self.told("missive/send Stag=Who are you?"), NO_SUCH_PERSONA)
         _give(self.wren, "Locket")
-        self.assertEqual(
-            self.told("keepsake Locket = person Stag ; words"),
-            "You have no 'Stag' to keep it for.",
-        )
+        self.told("keepsake Locket = person Stag ; words")
+        self.assertEqual(Keepsake.objects.latest("pk").subject_persona, self.stag)
 
     def test_vault_access_and_an_event_invitation_do_not_find_it(self) -> None:
         kind = RoomFeatureKindFactory(service_strategy=RoomFeatureServiceStrategy.VAULT)
@@ -309,8 +338,9 @@ class OldMaskNameJourneyTests(_StagCase):
             scheduled_real_time=timezone.now() + timedelta(days=7),
             host_persona=self.owner,
         )
-        told = self.told(f"event invite {event.pk} persona=Stag")
-        self.assertEqual(told, "No persona 'Stag' found.")
+        for typed in ("Stag", str(self.stag.pk)):
+            told = self.told(f"event invite {event.pk} persona={typed}")
+            self.assertEqual(told, f"No persona '{typed}' found.")
 
 
 @tag("regression")

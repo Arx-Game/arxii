@@ -62,7 +62,7 @@ class StartNPCInteractionAction(Action):
 
         from world.npc_services.models import NPCRole  # noqa: PLC0415
         from world.npc_services.services import start_interaction  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import contact_face  # noqa: PLC0415
         from world.scenes.services import (  # noqa: PLC0415
             MissingPrimaryPersonaError,
             persona_for_character,
@@ -80,7 +80,7 @@ class StartNPCInteractionAction(Action):
 
         npc_persona = None
         if npc_persona_id is not None:
-            npc_persona = Persona.objects.filter(pk=npc_persona_id).first()
+            npc_persona = contact_face(npc_persona_id)
             if npc_persona is None:
                 return ActionResult(success=False, message="That NPC persona was not found.")
 

@@ -62,15 +62,6 @@ def society_reach(society: Society) -> Reach:
 
 def find_character(name: str) -> CharacterSheet | None:
     """A character sheet by its character's key or by the name a persona of it carries."""
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.real_person import sheet_by_any_name  # noqa: PLC0415
 
-    name = name.strip()
-    if not name:
-        return None
-    return (
-        CharacterSheet.objects.filter(
-            Q(character__db_key__iexact=name) | Q(personas__name__iexact=name)
-        )
-        .distinct()
-        .first()
-    )
+    return sheet_by_any_name(name)

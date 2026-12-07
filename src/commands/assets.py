@@ -48,9 +48,10 @@ class CmdIntroduce(ArxCommand):
             self.msg("No active character sheet.")
             return
 
-        asset = NPCAsset.objects.filter(
-            promoter_persona=persona,
-            asset_persona__name__iexact=asset_name,
+        from world.scenes.known_faces import filter_by_face_name  # noqa: PLC0415
+
+        asset = filter_by_face_name(
+            NPCAsset.objects.filter(promoter_persona=persona), "asset_persona", asset_name
         ).first()
         if asset is None:
             self.msg(f"You don't own an asset named '{asset_name}'.")

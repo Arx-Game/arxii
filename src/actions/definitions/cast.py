@@ -167,6 +167,7 @@ class CastTechniqueAction(Action):
         """
         from world.magic.models import Technique  # noqa: PLC0415
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.models import Persona, Scene  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
@@ -187,9 +188,8 @@ class CastTechniqueAction(Action):
 
         target: Persona | None = None
         if target_persona_id is not None:
-            try:
-                target = Persona.objects.get(pk=target_persona_id)
-            except Persona.DoesNotExist:
+            target = known_persona(target_persona_id)
+            if target is None:
                 return ActionResult(success=False, message="Target persona not found.")
 
         # #1619: Resolve the preferred resonance for multi-resonance variant

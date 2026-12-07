@@ -417,6 +417,7 @@ def _prayed_for(actor: ObjectDB, kwargs: dict[str, Any]):
     is the same refusal.
     """
     from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     persona_id = kwargs.get("on_behalf_of_persona_id")
@@ -438,13 +439,13 @@ def _prayed_for(actor: ObjectDB, kwargs: dict[str, Any]):
         if persona_id not in (None, ""):
             if str(face.pk) == str(persona_id):
                 return sheet, None
-        elif face.name.lower() == name:
+        elif matches_typed_name(actor, occupant, name):
             return sheet, None
     return None, refusal
 
 
 def _resolve_recipient(kwargs: dict[str, Any]):
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.real_person import sheets_by_real_name  # noqa: PLC0415
 
     recipient = kwargs.get("recipient")
     if recipient is not None:
@@ -452,7 +453,7 @@ def _resolve_recipient(kwargs: dict[str, Any]):
     name = (kwargs.get("recipient_name") or "").strip()
     if not name:
         return None, ActionResult(success=False, message="Name the recipient.")
-    sheet = CharacterSheet.objects.filter(character__db_key__iexact=name).first()
+    sheet = sheets_by_real_name(name).first()
     if sheet is None:
         return None, ActionResult(success=False, message=f"No character '{name}' is known.")
     return sheet, None

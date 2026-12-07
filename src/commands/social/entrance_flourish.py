@@ -80,15 +80,15 @@ def _resolve_target_persona_id_in_room(caller: ObjectDB, target_name: str) -> in
         CommandError: If there is no active scene, or no matching persona is found.
     """
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.known_faces import rows_with_face_named  # noqa: PLC0415
 
     scene = get_active_scene(caller.location)
     if scene is None:
         msg = "There is no active scene here."
         raise CommandError(msg)
-    name_lower = target_name.lower()
-    for persona in scene.persona_handler.took_part_personas():
-        if persona.name.lower() == name_lower:
-            return persona.pk
+    took_part = scene.persona_handler.took_part_personas()
+    for persona in rows_with_face_named(took_part, target_name, face=lambda row: row):
+        return persona.pk
     msg = f"No persona named '{target_name}' is participating in this scene."
     raise CommandError(msg)
 

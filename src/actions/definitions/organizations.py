@@ -80,6 +80,7 @@ def _actor_persona(actor: ObjectDB) -> Persona | None:
 def _resolve_target_value(value: Any) -> Persona | None:
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
@@ -98,10 +99,7 @@ def _resolve_target_value(value: Any) -> Persona | None:
             return active_persona_for_sheet(sheet)
         except ObjectDoesNotExist:
             return None
-    try:
-        return Persona.objects.filter(pk=int(value)).select_related("character_sheet").first()
-    except (TypeError, ValueError):
-        return None
+    return known_persona(value)
 
 
 def _resolve_target_persona(kwargs: dict[str, Any]) -> Persona | None:

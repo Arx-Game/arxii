@@ -34,17 +34,13 @@ def _resolve_send_away_target(kwargs: dict) -> tuple[ObjectDB | None, CombatOppo
     """(NPC body, CombatOpponent or None) from ``combat_opponent_id`` or
     ``target_persona_id``."""
     from world.combat.models import CombatOpponent  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
     opponent_id = kwargs.get("combat_opponent_id")
     if opponent_id:
         opponent = CombatOpponent.objects.filter(pk=opponent_id).select_related("objectdb").first()
         return (opponent.objectdb if opponent else None), opponent
-    persona = (
-        Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-        .select_related("character_sheet__character")
-        .first()
-    )
+    persona = known_persona(kwargs.get("target_persona_id"))
     return (persona.character_sheet.character if persona else None), None
 
 

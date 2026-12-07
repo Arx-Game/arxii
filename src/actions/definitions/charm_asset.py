@@ -53,14 +53,10 @@ class CharmedByActorPrerequisite(Prerequisite):
         from world.conditions.constants import Allegiance  # noqa: PLC0415
         from world.npc_services.allegiance import actor_holds_sway_present  # noqa: PLC0415
         from world.roster.services.activity import is_player_character  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
         kwargs = (context or {}).get("kwargs", {})
-        persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet__character")
-            .first()
-        )
+        persona = known_persona(kwargs.get("target_persona_id"))
         body = persona.character_sheet.character if persona else None
         if (
             body is None
@@ -98,7 +94,7 @@ class CharmAssetAction(Action):
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
         from world.assets.services import CharmError, charm_into_asset  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
         role_context = kwargs.get("role_context")
@@ -107,11 +103,7 @@ class CharmAssetAction(Action):
                 success=False,
                 message="Acquire them as what? (informant / contact / personal-favor)",
             )
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet__character")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return _ActionResult(success=False, message="No such target.")
 

@@ -214,7 +214,7 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
     name, a deed by its title, a being, an organization or a person by name, a place as
     written. Raises ``KeepsakeRefused`` when it names nothing the character can keep for."""
     from world.relationships.models import CharacterRelationship  # noqa: PLC0415
-    from world.scenes.name_search import personas_named  # noqa: PLC0415
+    from world.scenes.known_faces import faces_named, rows_with_face_named  # noqa: PLC0415
     from world.societies.models import LegendEntry, Organization  # noqa: PLC0415
     from world.worship.models import WorshippedBeing  # noqa: PLC0415
 
@@ -226,7 +226,8 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
         ties = CharacterRelationship.objects.filter(
             source=sheet, target__isnull=False, is_active=True
         ).select_related("target")
-        row = next((t for t in ties if t.target.primary_persona.name.lower() == text.lower()), None)
+        named = rows_with_face_named(ties, text, face=lambda tie: tie.target.primary_persona)
+        row = next(iter(named), None)
     elif kind == KeepsakeSubject.DEED:
         row = LegendEntry.objects.filter(
             persona__character_sheet=sheet, is_active=True, title__iexact=text
@@ -236,13 +237,9 @@ def find_subject_by_name(sheet: CharacterSheet, kind: str, name: str) -> Keepsak
     elif kind == KeepsakeSubject.ORGANIZATION:
         row = Organization.objects.filter(name__iexact=text).first()
     elif kind == KeepsakeSubject.PERSON:
-        # Reached by the face worn now, never by one taken off (#5403).
+        # A record about a face: exactly the one named, worn or not (#5403).
         row = next(
-            (
-                persona
-                for persona in personas_named(sheet.character, text)
-                if persona.character_sheet_id != sheet.pk
-            ),
+            (persona for persona in faces_named(text) if persona.character_sheet_id != sheet.pk),
             None,
         )
     if row is None:

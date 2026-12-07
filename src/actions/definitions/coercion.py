@@ -54,7 +54,7 @@ class CoerceAssetAction(Action):
     ) -> ActionResult:
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
         from world.assets.services import CoercionError, coerce_into_asset  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
+        from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.services import persona_for_character  # noqa: PLC0415
 
         role_context = kwargs.get("role_context")
@@ -63,11 +63,7 @@ class CoerceAssetAction(Action):
                 success=False,
                 message="Coerce them as what? (informant / contact / personal-favor)",
             )
-        target_persona = (
-            Persona.objects.filter(pk=kwargs.get("target_persona_id"))
-            .select_related("character_sheet__character")
-            .first()
-        )
+        target_persona = known_persona(kwargs.get("target_persona_id"))
         if target_persona is None:
             return _ActionResult(success=False, message="No such target.")
 

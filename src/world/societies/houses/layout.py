@@ -317,6 +317,7 @@ from world.areas.worldmap.services import (  # noqa: E402
 from world.character_sheets.models import CharacterSheet  # noqa: E402
 from world.npc_services.models import NameCulture, NameCultureEntry, NamePart  # noqa: E402
 from world.realms.models import Realm  # noqa: E402
+from world.scenes.real_person import sheets_by_real_name  # noqa: E402
 from world.societies.houses.almanach import (  # noqa: E402
     charter_fief,
     name_rung,
@@ -749,7 +750,7 @@ class _Walk:
 
     @staticmethod
     def _sheet_named(name: str) -> CharacterSheet | None:
-        return CharacterSheet.objects.filter(character__db_key__iexact=name).first()
+        return sheets_by_real_name(name).first()
 
     def _count(self, root: _Rung, report: KingdomReport) -> None:
         def walk(rung: _Rung) -> None:

@@ -18,7 +18,6 @@ from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from commands.utils.gm_resolution import (
     resolve_account_or_none,
-    resolve_character_sheet_in_room,
     resolve_model_by_pk_or_name,
 )
 from world.combat.constants import OpponentStatus, OpponentTier
@@ -120,6 +119,7 @@ def _resolve_participant_in_encounter(
     from django.core.exceptions import MultipleObjectsReturned, ObjectDoesNotExist  # noqa: PLC0415
 
     from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.scenes.real_person import rows_by_real_name  # noqa: PLC0415
 
     queryset = CombatParticipant.objects.filter(encounter=encounter)
     not_found_msg = f"No participant named {value!r} in this encounter."
@@ -128,7 +128,7 @@ def _resolve_participant_in_encounter(
         if value.isdigit():
             participant = queryset.get(pk=value)
         else:
-            participant = queryset.get(character_sheet__character__db_key__iexact=value)
+            participant = rows_by_real_name(queryset, "character_sheet", value).get()
     except (ObjectDoesNotExist, MultipleObjectsReturned) as exc:
         raise CommandError(not_found_msg) from exc
 
@@ -410,10 +410,10 @@ def _resolve_opponent_persona(
     from world.combat.services.boss.opponent import (  # noqa: PLC0415
         _acting_story_for_encounter,
     )
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
     from world.stories.services.cast import may_stand_persona  # noqa: PLC0415
 
-    persona = Persona.objects.filter(pk=persona_id).select_related("character_sheet").first()
+    persona = known_persona(persona_id)
     if persona is None:
         return ActionResult(success=False, message="No such named NPC.")
     is_staff = bool(account is not None and account.is_staff)
@@ -597,7 +597,7 @@ class AddEncounterParticipantAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.combat.services import add_participant  # noqa: PLC0415
-        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
+        from world.scenes.real_person import sheet_in_room_for_gm_tool  # noqa: PLC0415
 
         encounter, error = _active_encounter_for_gm(actor)
         if error:
@@ -607,12 +607,11 @@ class AddEncounterParticipantAction(Action):
 
         try:
             # ``_active_encounter_for_gm`` passed: this is the encounter's GM (#5403).
-            with gm_tool_lookup():
-                sheet = resolve_character_sheet_in_room(
-                    actor,
-                    str(character_sheet_id),
-                    room=encounter.room,
-                )
+            sheet = sheet_in_room_for_gm_tool(
+                actor,
+                str(character_sheet_id),
+                room=encounter.room,
+            )
         except CommandError as err:
             return ActionResult(success=False, message=str(err))
 

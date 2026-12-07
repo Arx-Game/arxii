@@ -301,7 +301,7 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
     """
     from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
     from world.conditions.services import can_perceive  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
 
     target = kwargs.get("target")
     persona_id = kwargs.get("target_persona_id")
@@ -313,7 +313,7 @@ def _rally_target(actor: ObjectDB, kwargs: dict[str, Any]) -> tuple[ObjectDB | N
         target = resolve_persona_pk_to_character(persona_id)
         if target is None or not can_perceive(actor, target):
             return None, "They are not here."
-        name = Persona.objects.get(pk=persona_id).name
+        name = known_persona(persona_id).name
     else:
         name = target.get_display_name(actor)
     if target == actor:

@@ -8,7 +8,6 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.utils import timezone
 
@@ -51,6 +50,7 @@ from world.scenes.interaction_services import (
     write_target_personas,
 )
 from world.scenes.models import Interaction, Persona, Scene
+from world.scenes.real_person import player_tenure_behind
 from world.scenes.types import EnhancedSceneActionResult, SocialPullRolls
 
 CustomActionResolver = Callable[["SceneActionRequest"], "EnhancedSceneActionResult | None"]
@@ -290,7 +290,6 @@ if TYPE_CHECKING:
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import CastPullDeclaration, ResolvedPullEffect
     from world.quirks.types import CheckContext, OpenedCheckContext
-    from world.roster.models import RosterTenure
     from world.scenes.boon_services import BoonAsk
     from world.scenes.place_models import Place
     from world.worship.types import InvocationChoice, InvocationRequest
@@ -676,7 +675,7 @@ def social_actions_closed_to_sender(
             closed.add(template.pk)
             continue
         templates_by_group.setdefault(template.consent_category_id, []).append(template)
-    owner_tenure = _persona_current_tenure(target_persona)
+    owner_tenure = player_tenure_behind(target_persona)
     if owner_tenure is None:
         return closed
     worn = _worn_faces(initiator_persona, target_persona)
@@ -692,7 +691,7 @@ def social_actions_closed_to_sender(
     actor_tenure = (
         None
         if _identity_hidden_between(worn_initiator, worn_target)
-        else _persona_current_tenure(worn_initiator)
+        else player_tenure_behind(worn_initiator)
     )
     sender_is_story_npc = is_story_npc(initiator_persona.character_sheet)
     for group_templates in templates_by_group.values():
@@ -1214,21 +1213,6 @@ def _npc_passive_resist_increment(persona: Persona) -> int:
     return compute_resist_increment(persona.character_sheet.character, EffortLevel.MEDIUM)
 
 
-def _persona_current_tenure(persona: Persona | None) -> RosterTenure | None:
-    """Resolve a persona to its character's active RosterTenure, or None.
-
-    Walks ``persona → character_sheet → roster_entry → current_tenure``; any broken
-    link (or a persona with no rostered character) yields ``None``.
-    """
-    if persona is None:
-        return None
-    try:
-        entry = persona.character_sheet.roster_entry
-    except (AttributeError, ObjectDoesNotExist):
-        return None
-    return entry.current_tenure if entry is not None else None
-
-
 def _blacklist_initiator_for_denier(
     action_request: SceneActionRequest, denier_persona: Persona | None
 ) -> None:
@@ -1251,8 +1235,8 @@ def _blacklist_initiator_for_denier(
     category = template.consent_category if template is not None else None
     if category is None:
         return
-    owner_tenure = _persona_current_tenure(denier_persona)
-    blocked_tenure = _persona_current_tenure(action_request.initiator_persona)
+    owner_tenure = player_tenure_behind(denier_persona)
+    blocked_tenure = player_tenure_behind(action_request.initiator_persona)
     if owner_tenure is None or blocked_tenure is None:
         return
     from world.consent.services import add_social_consent_blacklist  # noqa: PLC0415

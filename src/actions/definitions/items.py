@@ -1258,7 +1258,7 @@ class GrantItemAction(Action):
         from world.items.services.narrative_grants import (  # noqa: PLC0415
             grant_touchstone_item_to_character,
         )
-        from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
+        from world.scenes.real_person import find_for_gm_tool  # noqa: PLC0415
 
         target_name = (kwargs.get("target_name") or "").strip()
         template_name = (kwargs.get("template_name") or "").strip()
@@ -1271,8 +1271,7 @@ class GrantItemAction(Action):
         # Quiet: the loud search had told the actor "Could not find" as a bare
         # untyped line the web cannot place, and the action then answered nothing
         # (#3657 tranche 10). The refusal is this action's own, typed line.
-        with gm_tool_lookup():
-            matches = actor.search(target_name, global_search=True, quiet=True)
+        matches = find_for_gm_tool(actor, target_name, global_search=True, quiet=True)
         if not matches:
             return ActionResult(success=False, message=f"Could not find '{target_name}'.")
         if len(matches) > 1:

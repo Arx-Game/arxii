@@ -164,10 +164,9 @@ def _resolve_gm_grant_target(
     its own return-statement count low (PLR0911), mirroring
     ``gm_combat.py``'s ``_validate_add_opponent_kwargs`` pattern.
     """
-    from commands.utils.gm_resolution import resolve_character_sheet_in_room  # noqa: PLC0415
     from core_management.permissions import is_staff_observer  # noqa: PLC0415
     from world.gm.models import GMProfile  # noqa: PLC0415
-    from world.scenes.name_search import gm_tool_lookup  # noqa: PLC0415
+    from world.scenes.real_person import sheet_in_room_for_gm_tool  # noqa: PLC0415
     from world.scenes.scene_admin_services import resolve_actor_account  # noqa: PLC0415
 
     target_name = target_name.strip()
@@ -179,8 +178,9 @@ def _resolve_gm_grant_target(
     try:
         # A co-owner may grant too, but only GM standing finds a masked character by real
         # name (#5403).
-        with gm_tool_lookup(authorized=gm_standing):
-            target_sheet = resolve_character_sheet_in_room(actor, target_name, room=room)
+        target_sheet = sheet_in_room_for_gm_tool(
+            actor, target_name, room=room, gate_passed=gm_standing
+        )
     except CommandError as err:
         return ActionResult(success=False, message=str(err))
 

@@ -832,16 +832,17 @@ class CmdDeclareTechnique(_CombatCommandMixin, DispatchCommand):
             return None
 
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+        from world.scenes.known_faces import rows_with_face_named  # noqa: PLC0415
 
-        name = self._target_name.lower()
+        name = self._target_name
         scene = get_active_scene(self.caller.location)
         if scene is None:
             msg = "There is no active scene here."
             raise CommandError(msg)
 
-        for persona in scene.persona_handler.took_part_personas():
-            if persona.name.lower() == name:
-                return persona.pk
+        took_part = scene.persona_handler.took_part_personas()
+        for persona in rows_with_face_named(took_part, name, face=lambda row: row):
+            return persona.pk
 
         msg = f"No persona named '{self._target_name}' is participating in this scene."
         raise CommandError(msg)

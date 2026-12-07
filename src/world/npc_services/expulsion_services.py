@@ -161,14 +161,11 @@ def lift_expulsion_bar(*, actor: ObjectDB, room: ObjectDB, name: str) -> tuple[b
 
 def _barred_name(actor: ObjectDB, bar: ExpulsionBar, face_id: int | None, typed: str) -> str | None:
     """What to call the barred one in the reply, or None when ``typed`` does not name them."""
-    from world.scenes.models import Persona  # noqa: PLC0415
-    from world.scenes.name_search import (  # noqa: PLC0415
-        matches_face_name,
-        matches_typed_name,
-    )
+    from world.scenes.known_faces import known_persona, matches_face_name  # noqa: PLC0415
+    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
 
     if face_id is not None:
-        face = Persona.objects.get(pk=face_id)
+        face = known_persona(face_id)
         return face.name if matches_face_name(actor, face, typed) else None
     character = bar.barred_sheet.character
     if character is not None and matches_typed_name(actor, character, typed):
