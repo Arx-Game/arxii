@@ -6,6 +6,7 @@
  */
 import type { LatticeView } from './latticeState';
 import type { Label } from './mapViews';
+import { applyNameStyle, NAME_STYLES, nameText } from './nameStyles';
 import type { RegionMapFootprint, RegionMapPips, RegionMapSummary } from '../types';
 
 export const PIP_PX = 6;
@@ -169,6 +170,36 @@ export function drawRegionMap(
   drawPendingPips(ctx, b, options);
 }
 
+/** The county line (owner ruling 2026-12-07), in screen pixels at every zoom. */
+export const COUNTY_LINE_PX = 1.5;
+const COUNTY_LINE_COLOR = 'rgba(26, 20, 12, 0.85)';
+
+/**
+ * The outer edges of each footprint as flat `[x1, y1, x2, y2, ...]` segments on pip
+ * corners (pip (x, y) spans x..x+1 and y..y+1), in world pips. An edge two of the
+ * footprints share is listed once.
+ */
+export function edgeSegments(footprints: RegionMapFootprint[]): number[] {
+  const out: number[] = [];
+  const seen = new Set<string>();
+  const push = (x1: number, y1: number, x2: number, y2: number) => {
+    const key = `${x1},${y1},${x2},${y2}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(x1, y1, x2, y2);
+  };
+  for (const footprint of footprints) {
+    const own = new Set(footprint.pips.map(([x, y]) => pipKey(x, y)));
+    for (const [x, y] of footprint.pips) {
+      if (!own.has(pipKey(x, y - 1))) push(x, y, x + 1, y);
+      if (!own.has(pipKey(x, y + 1))) push(x, y + 1, x + 1, y + 1);
+      if (!own.has(pipKey(x - 1, y))) push(x, y, x, y + 1);
+      if (!own.has(pipKey(x + 1, y))) push(x + 1, y, x + 1, y + 1);
+    }
+  }
+  return out;
+}
+
 /** A seat marker in screen pixels: its centre and radius. */
 export interface ScreenMarker {
   x: number;
@@ -180,16 +211,28 @@ export interface ScreenMarker {
  * The names layer (#5030): a viewport-sized canvas over the map, untransformed, redrawn on
  * every view, zoom or pan change. `markers` and `labels` are already in screen pixels; a
  * capital's marker is larger than a plain barony's (#5157). `ghost` is the marker a seat
- * drag carries under the pointer.
+ * drag carries under the pointer. `countyEdges` are `edgeSegments` already in screen
+ * pixels, stroked first so every marker and name lies over them.
  */
 export function drawNamesLayer(
   ctx: CanvasRenderingContext2D,
   size: { width: number; height: number },
   markers: ScreenMarker[],
   labels: Label[],
-  ghost: ScreenMarker | null = null
+  ghost: ScreenMarker | null = null,
+  countyEdges: number[] = []
 ): void {
   ctx.clearRect(0, 0, size.width, size.height);
+  if (countyEdges.length > 0) {
+    ctx.strokeStyle = COUNTY_LINE_COLOR;
+    ctx.lineWidth = COUNTY_LINE_PX;
+    ctx.beginPath();
+    for (let i = 0; i < countyEdges.length; i += 4) {
+      ctx.moveTo(countyEdges[i], countyEdges[i + 1]);
+      ctx.lineTo(countyEdges[i + 2], countyEdges[i + 3]);
+    }
+    ctx.stroke();
+  }
   ctx.fillStyle = '#1a140c';
   ctx.strokeStyle = 'rgba(255, 250, 240, 0.9)';
   ctx.lineWidth = 1.5;
@@ -199,16 +242,21 @@ export function drawNamesLayer(
     ctx.fill();
     ctx.stroke();
   }
-  ctx.font = '12px "Cormorant Garamond", Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(255, 250, 240, 0.9)';
-  ctx.fillStyle = '#1a140c';
-  for (const label of labels) {
-    ctx.strokeText(label.text, label.x, label.y);
-    ctx.fillText(label.text, label.x, label.y);
+  // the sprawl names first, largest first, so every smaller name lies over them
+  const ordered = [...labels].sort((a, b) => NAME_STYLES[b.tier].px - NAME_STYLES[a.tier].px);
+  for (const label of ordered) {
+    const style = NAME_STYLES[label.tier];
+    applyNameStyle(ctx, label.tier);
+    const text = nameText(label.text, label.tier);
+    ctx.lineWidth = style.haloWidth;
+    ctx.strokeStyle = style.halo;
+    ctx.fillStyle = style.fill;
+    ctx.strokeText(text, label.x, label.y);
+    ctx.fillText(text, label.x, label.y);
   }
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   if (ghost) {
     ctx.fillStyle = 'rgba(26, 94, 42, 0.75)';
     ctx.beginPath();
