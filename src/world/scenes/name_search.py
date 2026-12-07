@@ -208,11 +208,12 @@ def narrow_to_worn_names(
 
     A character whose real name the searcher may not know is dropped from ``results``; every
     character (other than the searcher) whose worn persona carries the typed name is added.
-    Staff are left as Evennia found them. A GM acting as a GM, and a searcher looking at their
-    own character, lose nothing Evennia found. ``candidates`` is None for a global search.
+    Staff, a GM acting as a GM, and a searcher looking at their own character lose nothing
+    Evennia found, and still match by the face worn. ``candidates`` is None for a global
+    search.
     """
     found = list(results)
-    if not isinstance(searchdata, str) or not searchdata.strip() or is_staff_observer(searcher):
+    if not isinstance(searchdata, str) or not searchdata.strip():
         return found
     knows_all = _finds_by_real_name(searcher)
     viewer_sheet = searcher.character_sheet

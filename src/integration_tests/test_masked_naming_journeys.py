@@ -242,6 +242,21 @@ class OldMaskNameJourneyTests(_StagCase):
         self.assertEqual(told, "No persona 'Stag' found.")
 
 
+@tag("regression")
+class StaffTypedNameJourneyTests(_StagCase):
+    """Regression for #5403. Staff find the Stag by either name."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        account = self.wren.db_account
+        account.is_staff = True
+        account.save()
+
+    def test_both_names_find_him(self) -> None:
+        for line in ("look Stag", "look Rook"):
+            self.assertNotIn("Could not find", self.told(line), line)
+
+
 def _give(holder, name: str) -> None:
     """An item called ``name`` in ``holder``'s hands."""
     obj = ObjectDBFactory(db_key=name, db_typeclass_path="typeclasses.objects.Object")
