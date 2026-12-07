@@ -89774,6 +89774,9 @@ components:
           items:
             type: string
           readOnly: true
+        mends:
+          type: boolean
+          readOnly: true
       required:
       - action_category
       - action_template
@@ -89791,6 +89794,7 @@ components:
       - enhancements
       - is_movement
       - is_ultimate
+      - mends
       - position_target_shape
       - prerequisite_met
       - prerequisite_reasons

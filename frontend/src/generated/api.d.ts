@@ -50506,6 +50506,7 @@ export interface components {
       readonly is_ultimate: boolean;
       readonly enchants_strike: boolean;
       readonly enchant_damage_types: string[];
+      readonly mends: boolean;
     };
     /**
      * @description Owner-authored ``PlayerBoundary`` CRUD shape.
