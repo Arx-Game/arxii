@@ -42,7 +42,7 @@ from world.scenes.block_services import (
     coded_block_active,
     persona_player,
 )
-from world.scenes.known_faces import contact_faces, contact_faces_named
+from world.scenes.known_faces import listed_faces, listed_faces_named
 from world.scenes.models import Persona
 
 if TYPE_CHECKING:
@@ -92,19 +92,19 @@ def default_method_for(sheet: CharacterSheet) -> TransmissionMethod:
 
 
 def addressable_personas() -> QuerySet[Persona]:
-    """Every face a missive can be addressed to now: ``known_faces.contact_faces``.
+    """Every face a missive can be addressed to: primary or established, never a system one.
 
     The one rule for addressing by name, by id, and the compose "To" picker.
     """
-    return contact_faces()
+    return listed_faces()
 
 
 def find_addressable_persona(name: str) -> Persona:
-    """The one contactable persona going by ``name`` (any case).
+    """The one primary or established persona going by ``name`` (any case).
 
     The refusal wording never depends on who owns the persona.
     """
-    matches = contact_faces_named(name)
+    matches = listed_faces_named(name)
     if not matches:
         raise MissiveError(NO_SUCH_PERSONA)
     if len(matches) > 1:

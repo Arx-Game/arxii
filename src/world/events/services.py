@@ -21,6 +21,8 @@ from world.events.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
+
     from evennia.objects.models import ObjectDB
 
     from world.currency.models import CharacterPurse, OrganizationTreasury
@@ -31,6 +33,7 @@ from world.game_clock.jump import JumpPlan
 from world.game_clock.models import GameClock
 from world.progression.services.scene_rewards import on_scene_finished
 from world.scenes.constants import ScenePrivacyMode
+from world.scenes.known_faces import is_listed_face
 from world.scenes.models import Persona, Scene
 from world.societies.models import Organization, Society
 
@@ -537,6 +540,31 @@ def cancel_event(event: Event) -> Event:
 def add_host(event: Event, persona: Persona, *, is_primary: bool = False) -> EventHost:
     """Add a host to an event."""
     return EventHost.objects.create(event=event, persona=persona, is_primary=is_primary)
+
+
+def invitations_shown_to(
+    invitations: "Iterable[EventInvitation]",
+    hosts: "Iterable[EventHost]",
+    *,
+    sheet_ids: "Collection[int]",
+    is_staff: bool,
+) -> list[EventInvitation]:
+    """The invitations a viewer playing ``sheet_ids`` reads off an event's guest list (#5403).
+
+    An invitation to a face no list may show (a temporary mask) is read only by a host, staff
+    and the character it was sent to.
+    """
+    if is_staff or any(
+        host.persona and host.persona.character_sheet_id in sheet_ids for host in hosts
+    ):
+        return list(invitations)
+    return [
+        invitation
+        for invitation in invitations
+        if (face := invitation.target_persona) is None
+        or is_listed_face(face)
+        or face.character_sheet_id in sheet_ids
+    ]
 
 
 def invite_persona(

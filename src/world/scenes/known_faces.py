@@ -4,13 +4,16 @@ One of the three services that find another person. The other two are ``name_sea
 I can see) and ``real_person`` (who is behind a face). This one answers with exactly the
 persona named. It never swaps it for the face worn now and never reduces it to the character.
 
-Two kinds of caller:
+Three kinds of caller:
 
 - A record about a person (an accusation, a keepsake, a dedication, an honour) may name any
   face: ``known_persona`` and ``faces_named``. The game keeps no list of the faces a character
   has met, so a name is not checked against one.
-- Contact addressed to a person (a letter, vault access, an invitation, a hire) reaches a
-  primary or established face, and any other face only while it is worn: ``contact_faces``. A
+- A list or picker a player can browse, and a letter, reach primary and established faces
+  only: ``listed_faces``. A temporary mask is on no list, worn or not, because the list would
+  show which masks are out in the world.
+- Contact where the player types a face's whole name or clicks it (vault access, an
+  invitation, a hire) also reaches any other face while it is worn: ``contact_faces``. A
   temporary mask that has been taken off cannot be contacted.
 """
 
@@ -75,6 +78,38 @@ def faces_named(typed: str) -> list[Persona]:
     return _best_first(
         Persona.objects.filter(name__iexact=wanted).select_related("character_sheet")
     )
+
+
+def listed_faces() -> QuerySet[Persona]:
+    """The faces a list, a picker or a letter may reach: primary or established, no system one."""
+    return Persona.objects.filter(persona_type__in=_LASTING_TYPES, is_system=False)
+
+
+def is_listed_face(persona: Persona) -> bool:
+    """Whether ``persona`` is one of ``listed_faces``, read off the row in hand."""
+    return persona.persona_type in _LASTING_TYPES and not persona.is_system
+
+
+def listed_faces_named(typed: str) -> list[Persona]:
+    """The listed faces called ``typed`` (any case), whether worn or not."""
+    wanted = typed.strip()
+    if not wanted:
+        return []
+    return list(listed_faces().filter(name__iexact=wanted).select_related("character_sheet"))
+
+
+def browsable_by(queryset: QuerySet[Persona], account: Any) -> QuerySet[Persona]:
+    """``queryset`` as ``account`` may browse it (#5403).
+
+    Listed faces for everyone, every face of the account's own characters, and every face for
+    staff.
+    """
+    if account.is_staff:
+        return queryset
+    shown = Q(pk__in=listed_faces().values("pk"))
+    if account.is_authenticated:
+        shown |= Q(character_sheet_id__in=account.played_character_sheet_ids)
+    return queryset.filter(shown)
 
 
 def contact_faces() -> QuerySet[Persona]:

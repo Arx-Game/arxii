@@ -568,10 +568,16 @@ class CmdEvent(ArxCommand):
         hosts = list(event.hosts.select_related("persona"))
         if hosts:
             lines.append("|wHosts:|n " + ", ".join(self._host_label(h) for h in hosts))
-        invitations = list(
+        from world.events.services import invitations_shown_to  # noqa: PLC0415
+
+        account = self._account()
+        invitations = invitations_shown_to(
             event.invitations.select_related(
                 "target_persona", "target_organization", "target_society"
-            )
+            ),
+            hosts,
+            sheet_ids=account.played_character_sheet_ids,
+            is_staff=account.is_staff,
         )
         if invitations:
             lines.append("|wInvitations:|n")

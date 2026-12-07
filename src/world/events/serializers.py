@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.events.constants import InvitationTargetType
@@ -11,6 +12,7 @@ from world.events.models import (
     EventInvitation,
     EventModification,
 )
+from world.events.services import invitations_shown_to
 from world.game_clock.serializers import IcDateDisplayField
 
 
@@ -103,7 +105,7 @@ class EventListSerializer(serializers.ModelSerializer):
 
 class EventDetailSerializer(serializers.ModelSerializer):
     hosts = EventHostSerializer(source="hosts_cached", many=True, read_only=True)
-    invitations = EventInvitationSerializer(source="invitations_cached", many=True, read_only=True)
+    invitations = serializers.SerializerMethodField()
     modification = EventModificationSerializer(read_only=True, allow_null=True)
     grandeur_contributions = EventGrandeurContributionSerializer(
         source="grandeur_contributions_cached", many=True, read_only=True
@@ -141,6 +143,19 @@ class EventDetailSerializer(serializers.ModelSerializer):
             "is_gm",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(EventInvitationSerializer(many=True))
+    def get_invitations(self, obj: Event) -> list[dict]:
+        request = self.context.get("request")
+        user = request.user if request else None
+        signed_in = user is not None and user.is_authenticated
+        shown = invitations_shown_to(
+            obj.invitations_cached,
+            obj.hosts_cached,
+            sheet_ids=user.played_character_sheet_ids if signed_in else (),
+            is_staff=bool(signed_in and user.is_staff),
+        )
+        return EventInvitationSerializer(shown, many=True).data
 
     def get_grandeur_total_spent(self, obj: Event) -> int:
         return sum(row.amount_spent for row in obj.grandeur_contributions_cached)

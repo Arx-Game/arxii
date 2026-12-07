@@ -3,7 +3,10 @@ from django.utils import timezone
 import django_filters
 
 from world.scenes.constants import SceneStatus
+from world.scenes.known_faces import browsable_by
 from world.scenes.models import Persona, Scene, SceneSummaryRevision
+
+_LIST_ACTION = "list"
 
 
 class SceneFilter(django_filters.FilterSet):
@@ -73,6 +76,19 @@ class PersonaFilter(django_filters.FilterSet):
     class Meta:
         model = Persona
         fields = ["scene", "character", "character_sheet", "persona_type"]
+
+    def filter_queryset(self, queryset: QuerySet[Persona]) -> QuerySet[Persona]:
+        """A list that is not one scene's own shows no temporary mask (#5403).
+
+        The list is the type-ahead behind the web's person pickers. A scene's list shows who
+        spoke in it, masks included, as the scene's log does.
+        """
+        queryset = super().filter_queryset(queryset)
+        if self.request is None or self.form.cleaned_data.get("scene") is not None:
+            return queryset
+        if self.request.parser_context["view"].action != _LIST_ACTION:
+            return queryset
+        return browsable_by(queryset, self.request.user)
 
     def filter_character_sheet(
         self, queryset: QuerySet[Persona], name: str, value: int

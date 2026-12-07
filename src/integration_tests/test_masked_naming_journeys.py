@@ -9,6 +9,7 @@ from datetime import timedelta
 
 from django.test import override_settings, tag
 from django.utils import timezone
+from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import ObjectDBFactory
@@ -16,6 +17,7 @@ from evennia_extensions.models import RoomProfile
 from integration_tests.test_look_and_glance_journeys import _LookCase
 from world.assets.factories import NPCAssetFactory
 from world.consent.factories import SocialConsentCategoryFactory
+from world.events.constants import EventStatus
 from world.events.services import create_event
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
@@ -261,12 +263,36 @@ class TypedRealNameJourneyTests(_StagCase):
             self.told(f"keepsake {item} = person {name} ; words")
             self.assertEqual(Keepsake.objects.latest("pk").subject_persona, face, name)
 
-    def test_a_letter_reaches_the_mask_while_it_is_worn(self) -> None:
+    def test_no_list_or_letter_shows_the_mask_while_it_is_worn(self) -> None:
         TransmissionMethodFactory(name="Courier", ic_delay_minutes=0)
-        for name, face in (("Stag", self.stag), ("Rook", self.rook_sheet.primary_persona)):
-            told = self.told(f"missive/send {name}=Who are you?")
-            self.assertIn(f"Your missive to {name} is on its way.", told)
-            self.assertEqual(Missive.objects.latest("pk").recipient_persona, face, name)
+        self.assertEqual(self.told("missive/send Stag=Who are you?"), NO_SUCH_PERSONA)
+        self.web(self.wren, "send_missive", recipient_persona_id=self.stag.pk, body="Who?")
+        self.assertFalse(Missive.objects.exists())
+        self.assertIn("is on its way.", self.told("missive/send Rook=Who are you?"))
+
+        def listed(character: ObjectDB, url: str) -> set[str]:
+            data = self.api(character.db_account).get(url).json()
+            return {row["name"] for row in (data if isinstance(data, list) else data["results"])}
+
+        self.assertNotIn("Stag", listed(self.wren, "/api/missives/addressees/?search=Sta"))
+        self.assertNotIn("Stag", listed(self.wren, "/api/personas/?search=Sta"))
+        self.assertIn("Stag", listed(self.rook, "/api/personas/?search=Sta"))
+
+        # The host types the mask's full name; only a host reads it off the guest list.
+        event = create_event(
+            name="Feast",
+            location_id=RoomProfile.objects.get_or_create(objectdb=self.room)[0].pk,
+            scheduled_real_time=timezone.now() + timedelta(days=7),
+            host_persona=self.wren.sheet_data.primary_persona,
+            status=EventStatus.SCHEDULED,
+        )
+        self.told(f"event invite {event.pk} persona=Stag")
+        for character, shown in ((self.wren, True), (self.ash, False)):
+            page = self.api(character.db_account).get(f"/api/events/{event.pk}/").json()
+            names = [row["target_name"] for row in page["invitations"]]
+            self.assertEqual("Stag" in names, shown, character.key)
+            told = self.telnet(character, f"event show {event.pk}")
+            self.assertEqual("Stag" in told, shown, character.key)
 
     def test_a_frame_job_is_aimed_at_the_face_that_was_named(self) -> None:
         item = ItemInstanceFactory(holder_character_sheet=self.wren.sheet_data)

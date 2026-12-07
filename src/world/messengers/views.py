@@ -189,9 +189,8 @@ class MissiveViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, GenericVi
     def addressees(self, request: Request) -> Response:
         """Faces a missive can be addressed to whose name contains ``search``.
 
-        Primary and established faces, and any other face while it is worn, never a system
-        one; by name, at most ten; id and name only, never who plays them.
-        A search shorter than two characters finds nobody.
+        Primary and established, non-system personas, by name, at most ten; id and name
+        only, never who plays them. A search shorter than two characters finds nobody.
         """
         filterset = MissiveAddresseeFilterSet(
             request.query_params, queryset=addressable_personas().order_by("name"), request=request
