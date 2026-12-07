@@ -63,12 +63,15 @@ def visible_worn_items_for(
         - ``observer is character`` (looking at yourself), OR
         - ``observer`` is a staff user (via ``is_staff_observer``).
 
-    Concealment is not bypassed: an item is left out, for every observer the wearer
-    included, while its game object carries a concealing condition the observer has not
-    detected (#1225; the wearer acts on her own concealed item only once she detects it,
-    #4184). This is the one list of what a viewer sees worn: the telnet "Wearing:" line,
-    the web look's worn rows and the worn-item menu all read it (#5403).
-    ``observer=None`` (the default) applies hiding and has detected nothing.
+    An item destroyed, or whose game object is no longer on her, is not worn and shows to
+    nobody (#4184). The same two see every other item she wears. Anyone else also misses
+    an item while its game object carries a concealing condition they have not detected
+    (#1225). This is the one
+    list of what a viewer sees worn: the telnet "Wearing:" line, the web look's worn rows
+    and the visible-worn endpoint all read it (#5403). Seeing is not acting: the worn-item
+    menu (``resolve_worn_menu_items``) also refuses a concealed item to its own wearer until
+    she detects it (#4184). ``observer=None`` (the default) applies hiding and has
+    detected nothing.
     """
     bypass_hiding = observer is character or is_staff_observer(observer)
 
@@ -78,8 +81,11 @@ def visible_worn_items_for(
     if not rows:
         return []
 
+    # The layer walk runs over every equipped row, so a layer that left her still hides
+    # what it covered: the list fails closed (#4184).
     shown = rows if bypass_hiding else [row for row in rows if _slot_shows(rows, row)]
-    unseen = _concealed_worn(shown, observer)
+    shown = [row for row in shown if _on_her(row, character)]
+    unseen = frozenset() if bypass_hiding else _concealed_worn(shown, observer)
     return [
         VisibleWornItem(
             item_instance=row.item_instance,
@@ -89,6 +95,17 @@ def visible_worn_items_for(
         for row in shown
         if row.item_instance.game_object_id not in unseen
     ]
+
+
+def _on_her(row: EquippedItem, character: ObjectDB) -> bool:
+    """Whether the item behind ``row`` is still in play and on ``character`` (#4184).
+
+    Free on a repeat: the game object is loaded once onto the cached item.
+    """
+    item = row.item_instance
+    if item.destroyed_at is not None:
+        return False
+    return item.game_object_id is None or item.game_object.location == character
 
 
 def _concealed_worn(rows: list[EquippedItem], observer: object | None) -> frozenset[int]:

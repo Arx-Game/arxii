@@ -24,7 +24,6 @@ from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import (
     persona_answers_for,
     resolve_persona_pk_to_character,
-    resolve_worn_menu_items,
 )
 from actions.types import ActionContext, ActionResult, TargetType
 from core_management.permissions import is_staff_observer
@@ -105,15 +104,13 @@ def _character_look_worn_data(actor: ObjectDB, target: ObjectDB) -> dict[str, An
         persona = active_persona_for_sheet(sheet)
     except Persona.DoesNotExist:
         return {}
-    worn = visible_worn_items_for(target, observer=actor)
-    # Each row is one the item menu would resolve, checked for the whole list at once.
-    resolvable = resolve_worn_menu_items(actor, persona.pk, [row.item_instance.pk for row in worn])
+    # What she sees worn, the same list as the telnet "Wearing:" line (#5403). Whether she
+    # can act on a row is the item menu's question (``resolve_worn_menu_items``).
     rows = []
-    for row in worn:
-        if row.item_instance.pk in resolvable:
-            data = dict(VisibleWornItemSerializer(row).data)
-            data["owner_persona_id"] = persona.pk
-            rows.append(data)
+    for row in visible_worn_items_for(target, observer=actor):
+        data = dict(VisibleWornItemSerializer(row).data)
+        data["owner_persona_id"] = persona.pk
+        rows.append(data)
     return {"visible_worn_items": rows}
 
 

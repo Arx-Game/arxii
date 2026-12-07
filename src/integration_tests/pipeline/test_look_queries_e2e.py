@@ -30,6 +30,7 @@ from rest_framework.test import APIClient
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.registry import get_action
+from actions.target_resolution import resolve_worn_menu_items
 from actions.types import ActionRef
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -398,8 +399,13 @@ class LookingTwiceScene(_TheLantern):
 
     def test_a_concealed_worn_item(self) -> None:
         self.conceal(self.garments[0].item_instance.game_object)
+        staff = _make_player("Hobb", self.room)
+        staff.db_account.is_staff = True
+        staff.db_account.save()
         with force_every_check_outcome(self.success):
             self.assert_repeats_are_free(self.wren, "concealed item")
+            self.assert_repeats_are_free(self.rook, "concealed item, the wearer")
+            self.assert_repeats_are_free(staff, "concealed item, staff")
         self.assertNotIn(f"{GARMENT}0", self.worn_on_web())
 
     def test_a_second_viewer(self) -> None:
@@ -627,13 +633,26 @@ class WritesShowOnTheNextLook(_TheLantern):
     def test_a_concealed_worn_item_in_the_look_text(self) -> None:
         """Regression for #5403. The look's "Wearing:" line, which telnet shows, named a
         concealed garment to a viewer who had not detected it; only the web's worn rows
-        left it out. Both now read one list."""
+        left it out. Both now read one list. The wearer and staff still see it listed, and
+        the wearer still cannot act on it before she detects it (#4184)."""
         cloak = f"{GARMENT}0"
         hiding = self.conceal(self.garments[0].item_instance.game_object)
         told = self.look()
         self.assertIn(f"{GARMENT}1", told)
         self.assertNotIn(cloak, told)
         self.assertNotIn(cloak, self.worn_on_web())
+
+        self.assertIn(cloak, self.look(self.rook))
+        self.assertIn(cloak, self.worn_on_web(self.rook))
+        cloak_pk = self.garments[0].item_instance.pk
+        self.assertEqual(resolve_worn_menu_items(self.rook, self.worn.pk, [cloak_pk]), {})
+
+        staff = _make_player("Hobb", self.room)
+        staff.db_account.is_staff = True
+        staff.db_account.save()
+        self.assertIn(cloak, self.look(staff))
+        self.assertIn(cloak, self.worn_on_web(staff))
+
         hiding.detected_by.add(self.wren.sheet_data)
         self.assertIn(cloak, self.look())
         self.assertIn(cloak, self.worn_on_web())

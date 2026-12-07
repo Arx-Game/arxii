@@ -15,7 +15,7 @@ from actions.target_menu_types import MenuTargetKind, MenuTargetRequest, Resolve
 from core_management.permissions import is_staff_observer
 from flows.object_states.base_state import project_display_name
 from flows.service_functions.serializers.room_state import exit_hidden_from_viewer
-from world.conditions.services import can_perceive, passes_concealment_check
+from world.conditions.services import can_perceive, concealed_from, passes_concealment_check
 from world.items.models import ItemInstance
 from world.items.services.appearance import visible_worn_items_for
 from world.scenes.models import Persona
@@ -173,11 +173,17 @@ def resolve_worn_menu_items(
         and row.item_instance.holder_character_sheet_id == sheet.pk
         and row.item_instance.contained_in_id is None
     }
-    # visible_worn_items_for already left out what the actor has not detected (#5403).
+    if not items:
+        return {}
+    # Acting asks more than seeing: the wearer and staff see a concealed item listed, but
+    # nobody acts on one before detecting it, the wearer included (#4184).
+    objects = [item.game_object for item in items.values() if item.game_object is not None]
+    unseen = concealed_from(actor.character_sheet, [obj.pk for obj in objects]) if objects else ()
     return {
         pk: item
         for pk, item in items.items()
-        if item.game_object is None or item.game_object.location == wearer
+        if item.game_object is None
+        or (item.game_object.location == wearer and item.game_object.pk not in unseen)
     }
 
 
