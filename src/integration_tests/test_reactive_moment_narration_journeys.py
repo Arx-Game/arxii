@@ -205,8 +205,10 @@ class StrikeBackIsNarrated(_TheYardWatched):
 
         self.assertRoomHeard(f"Cassian's Rotten Thorn strikes {BRUTE} back.", mark)
         self.brute.refresh_from_db()
-        # The brute's 50 health, less the 5 of the Thorn Ward in setUp and the 5 of this ward.
-        self.assertEqual(self.brute.health, 50 - 5 - 5)
+        # The brute's 50 health, less the Thorn Ward in setUp and this ward. Each 5 reads back
+        # as level 1 and meets the mook brute's toughness of 1, a gap of 0 that mitigates 40
+        # percent (the seeded row): 5 less 40 percent is 3.
+        self.assertEqual(self.brute.health, 50 - 3 - 3)
         self.assertNotIn("{hero}", " ".join(self._lines_since(mark)))
 
     def test_the_line_names_the_face_a_character_presents(self) -> None:
